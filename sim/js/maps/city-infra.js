@@ -1,6 +1,7 @@
 // 네온 시티 기반 시설: 천변(가라앉은 물길)과 다리, 모노레일 고가와 역, 거리 소품
 import * as THREE from "../../vendor/three.module.min.js";
 import { DEG, MAG, CYA, YEL, GRN, ORG, RED, WARM, NEON, ring, bar, gable, tree, roundRect } from "./city-kit.js";
+import { BASIN, BZ0, BZ1, onLaneRoad } from "./city-outer.js";
 
 export const ROADS = [-150, -90, -30, 30, 90, 150];
 export const RAIL_Y = 13.2;          // 모노레일 빔 윗면
@@ -21,13 +22,16 @@ function longBox(w, x0, x1, y, z, sy, sz, color, o = {}) {
 export function stream(w, K) {
   const Z0 = 49, Z1 = 71, WEIR = [-124, 174];
   const weir = (x) => Math.abs(x - WEIR[0]) < 2 || Math.abs(x - WEIR[1]) < 2;
-  w.col.setTerrain((x, z) => (z > Z0 && z < Z1 ? (z > 52.5 && z < 67.5 && !weir(x) ? -7 : -5) : 0));
-  for (const b of [[-930, 930, -930, Z0], [-930, 930, Z1, 930]]) w.ground(0x3a3d46, "wetasphalt", 9, { vary: 0.08, env: 1.4, bounds: b });
+  // 순환대로 바깥(|x| > BASIN)에서는 물길이 강으로 넓어진다(z BZ0..BZ1, 동 부두·서 수문). 강바닥·안벽은 city-outer.js
+  const wide = (x, z) => Math.abs(x) > BASIN && z > BZ0 && z < BZ1;
+  w.col.setTerrain((x, z) => (wide(x, z) ? -7 : z > Z0 && z < Z1 ? (z > 52.5 && z < 67.5 && !weir(x) ? -7 : -5) : 0));
+  for (const b of [[-930, 930, -930, BZ0], [-930, 930, BZ1, 930]]) w.ground(0x3a3d46, "wetasphalt", 9, { vary: 0.08, env: 1.4, bounds: b });
+  for (const zc of [(BZ0 + Z0) / 2, (BZ1 + Z1) / 2]) w.box(0, -0.4, zc, BASIN * 2, 0.4, Z0 - BZ0, 0x3a3d46, { col: false, ao: false, mat: "std:wetasphalt", tile: 9 });   // 강 사이 도심 구간의 바닥
   w.water(-5.5, 0x16405a);
-  w.box(0, -7.6, 60, 1860, 0.6, 15.4, 0x0b1820, { col: false, ao: false });
+  w.box(0, -7.6, 60, BASIN * 2, 0.6, 15.4, 0x0b1820, { col: false, ao: false });
   for (const s of [-1, 1]) {
-    w.box(0, -7.6, 60 + s * 9.25, 1860, 2.6, 3.5, 0x555a64, { col: false, mat: "std:concrete", tile: 5 });      // 산책로(윗면 -5)
-    longBox(w, -930, 930, -7.6, 60 + s * 11.5, 7.55, 1, 0x4a4f5a, { mat: "std:concrete", tile: 6 });          // 옹벽
+    w.box(0, -7.6, 60 + s * 9.25, BASIN * 2, 2.6, 3.5, 0x555a64, { col: false, mat: "std:concrete", tile: 5 });      // 산책로(윗면 -5)
+    longBox(w, -BASIN, BASIN, -7.6, 60 + s * 11.5, 7.55, 1, 0x4a4f5a, { mat: "std:concrete", tile: 6 });          // 옹벽
     glow(w, 0, -1.4, 60 + s * 10.97, 470, 0.16, 0.06, s < 0 ? CYA : MAG);
     glow(w, 0, -4.99, 60 + s * 7.56, 470, 0.05, 0.1, s < 0 ? CYA : MAG);
     for (let x = -210; x <= 210; x += 30) w.pool(x + 15, -5, 60 + s * 9.25, 5, s < 0 ? CYA : MAG, 0.22);
@@ -161,7 +165,7 @@ export function station(w, K, cx, cz, id, c, side) {
 export function streets(w, K) {
   const r = w.rand, nearX = (c) => Math.min(...ROADS.map((q) => Math.abs(c - q)));
   for (const p of ROADS) {
-    for (let c = -225; c <= 225; c += 10) {
+    for (let c = -205; c <= 205; c += 10) {
       if (nearX(c) < 11) continue;
       if (c < 46 || c > 74) glow(w, p, 0.03, c, 0.2, 0.03, 4, 0x3c4048);
       glow(w, c, 0.03, p, 4, 0.03, 0.2, 0x3c4048);
@@ -169,7 +173,7 @@ export function streets(w, K) {
     for (let m = -3; m <= 3; m++) {
       for (const [x, z, ry] of [[p - 7.7, m * 60 + 9, 90], [p + 7.7, m * 60 - 9, -90], [m * 60 + 9, p - 7.7, 0], [m * 60 - 9, p + 7.7, 180]]) {
         if ((ry === 90 || ry === -90) && z > 38.5 && z < 81.5) continue;       // 천변 구간
-        if (!blocked(K, x, z, 0.6)) w.lamp(x, z, 7, WARM, ry);
+        if (!blocked(K, x, z, 0.6) && !onLaneRoad(x, z)) w.lamp(x, z, 7, WARM, ry);      // 주 비행로(북대로·남대로)에는 가로등을 세우지 않는다
       }
     }
   }
@@ -183,7 +187,7 @@ export function streets(w, K) {
     const d = ix * iz > 0 ? -1 : 1;
     for (const s of [-1, 1]) {
       const px = ix + s * 7.6, pz = iz + s * d * 7.6;
-      if (blocked(K, px, pz, 0.8)) continue;
+      if (blocked(K, px, pz, 0.8) || onLaneRoad(px, pz)) continue;
       w.cyl(px, 0, pz, 0.14, 7.6, 0x2c3138, { mat: "paint", rt: 0.1 });
       bar(w, px, 7.3, pz, px - s * 5.2, 7.3, pz, 0.07, 0x2c3138);
       const hx = px - s * 5.2, on = (ix + iz + s * 30) % 120 === 0;
@@ -194,7 +198,7 @@ export function streets(w, K) {
   // 주차 차량(남쪽 거리)
   for (let i = 0; i < 30; i++) {
     const p = ROADS[(r() * 6) | 0], z = 99 + r() * 104, side = p === 150 ? 5.9 : p === 30 ? -5.9 : r() < 0.5 ? -5.9 : 5.9, c = [0xb33a3a, 0x2f5fa0, 0xd9d9d9, 0x2b2b2b, 0xc9a23a, 0x3d8a5a][i % 6];
-    if (Math.abs(z - 150) < 13 || blocked(K, p + side, z, 2.6)) continue;
+    if (Math.abs(z - 150) < 13 || blocked(K, p + side, z, 2.6) || p === 30) continue;      // 남대로(주 비행로)는 비워 둔다
     w.box(p + side, 0.25, z, 1.8, 0.8, 4.3, c, { mat: "paint" }); w.box(p + side, 1.05, z + 0.2, 1.6, 0.55, 2.2, 0x1c2430, { col: false });
     K.block.push([p + side - 1, p + side + 1, z - 4.6, z + 4.6]);
   }
@@ -207,7 +211,7 @@ export function padTrees(w, K, cx, cz) {
     if (r() < 0.45) continue;
     for (const t of [-13, 0, 13]) {
       const x = cx + dx * 21.4 + (dx ? 0 : t + r() * 3), z = cz + dz * 21.4 + (dz ? 0 : t + r() * 3);
-      if (r() < 0.25 || blocked(K, x, z, 2.5)) continue;
+      if (r() < 0.25 || blocked(K, x, z, 2.5) || onLaneRoad(x, z, 11.5)) continue;
       tree(w, x, 0.18, z, 0.85 + r() * 0.3, { hue: 0.28 + r() * 0.06 });
     }
   }

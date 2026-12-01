@@ -371,7 +371,7 @@ const OPEN = {
     P(w, x, 0.18, z, 44, 0.04, 44, 0x565c6a, { mat: "std:concrete", tile: 4 });
     for (const [R, c] of [[9, CYA], [17, YEL]]) ring(w, x, 0.25, z, R, 0.14, dim(c, 0.7), { col: false, seg: 44, sides: 4 });
     w.cyl(x, 0.2, z, 4, 0.06, dim(CYA, 0.4), { mat: "glow", col: false }); w.pool(x, 0.26, z, 22, CYA, 0.2);
-    for (const [dx, dz] of [[-19, -19], [-19, 19], [19, -19]]) tree(w, x + dx, 0.18, z + dz, 1.05, { hue: 0.29 });
+    for (const [dx, dz] of [[-19, -19], [-19, 19]]) tree(w, x + dx, 0.18, z + dz, 1.05, { hue: 0.29 });      // 동쪽 가장자리는 북대로 비행로라 비운다
     w.box(x + 19, 0.18, z + 19, 1.3, 9, 1.3, 0x2c3138); for (const e of [-1, 1]) glow(w, x + 19, 6.6, z + 19 + e * 0.7, 1.0, 1.6, 0.08, dim(WARM, 0.9));
     glow(w, x + 19, 9.2, z + 19, 1.5, 0.2, 1.5, CYA); w.pool(x + 19, 0.26, z + 19, 7, WARM, 0.35);
     for (const [dx, dz] of [[-21, 0], [0, -21], [0, 21]]) { glow(w, x + dx, 0.2, z + dz, 0.3, 1, 0.3, WARM); w.pool(x + dx, 0.26, z + dz, 6, WARM, 0.35); }
@@ -402,6 +402,33 @@ const OPEN = {
     for (const [dx, dz] of [[-20, -20], [20, 20]]) { truss(w, x + dx, 0.2, z + dz, x + dx, 12, z + dz, 1.0, YEL); glow(w, x + dx, 11.6, z + dz, 2.2, 0.5, 2.2, dim(0xfff0c8, 0.9)); w.pool(x + dx * 0.7, 0.26, z + dz * 0.7, 14, WARM, 0.35); }
     for (const [dx, ry] of [[-8, 0], [8, 0]]) w.box(x + dx, 0.2, z + 22.4, 9, 1.1, 0.4, 0xdadada, { ry, mat: "std:hazard", tile: 2 });
     w.pool(x, 0.26, z, 20, ORG, 0.12);
+  },
+
+  // 금융 광장(-60,-60): 하늘탑 북서쪽. 시세 전광판 기둥(임무 장치)이 남서 모서리에 서서 광장을 본다(동쪽 가장자리는 북대로 비행로)
+  finance(w, K, x, z) {
+    P(w, x, 0.18, z, 44, 0.04, 44, 0x5a6070, { mat: "std:concrete", tile: 4 });
+    for (const [R, c] of [[10, MAG], [18, CYA]]) ring(w, x, 0.25, z, R, 0.14, dim(c, 0.7), { col: false, seg: 44, sides: 4 });
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * 6.283; glow(w, x + Math.cos(a) * 14, 0.24, z + Math.sin(a) * 14, i % 2 ? 0.2 : 7, 0.03, i % 2 ? 7 : 0.2, dim(WARM, 0.5)); }
+    w.pool(x, 0.26, z, 22, MAG, 0.16);
+    const tx = x - 19.5, tz = z + 19.5;
+    w.box(tx, 0.18, tz, 2.2, 16, 2.2, 0x12151c); w.box(tx, 16.18, tz, 3.2, 0.5, 3.2, 0x3a4050, { col: false });
+    for (let k = 0; k < 4; k++) { const y = 3.4 + k * 3.1, c = [GRN, RED, GRN, YEL][k]; glow(w, tx + 1.13, y, tz - 0.2, 0.06, 2.3, 1.5, dim(c, 0.8)); glow(w, tx - 0.2, y, tz - 1.13, 1.5, 2.3, 0.06, dim(c, 0.8)); }
+    glow(w, tx, 16.7, tz, 3.4, 0.25, 3.4, CYA); w.pool(tx + 3, 0.26, tz - 3, 8, CYA, 0.3); K.beacons.push([tx, 17.6, tz, 0.4]);
+    for (const [dx, dz] of [[-19, -19], [-19, -2]]) { conc(w, x + dx, 0.18, z + dz, 4.4, 0.7, 4.4, 0x596273); tree(w, x + dx, 0.88, z + dz, 1.0, { hue: 0.3 }); }
+    for (const [dx, dz] of [[-21, 0], [0, -21], [21, 0], [0, 21]]) { glow(w, x + dx, 0.2, z + dz, 0.3, 1, 0.3, WARM); w.pool(x + dx, 0.26, z + dz, 6, WARM, 0.35); }
+  },
+  // 축제 마당(180,120): 대관람차 동쪽. 줄무늬 천막은 남북 가장자리에만, 가운데는 비운다. 북동 모서리에 풍선 아치 기둥
+  fair(w, K, x, z) {
+    P(w, x, 0.18, z, 44, 0.04, 44, 0x5c5560, { mat: "std:concrete", tile: 4 });
+    for (const [R, c] of [[9, YEL], [17, MAG]]) ring(w, x, 0.25, z, R, 0.14, dim(c, 0.7), { col: false, seg: 44, sides: 4 });
+    w.pool(x, 0.26, z, 22, YEL, 0.16);
+    const TC = [0xd94a5a, 0x2f8cff, 0xe8b23a, 0x35b06a];
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
+      const tx = x - 15 + i * 10, tz = z + s * 19;
+      w.box(tx, 0.18, tz, 6.4, 2.4, 4.4, 0x2a2e38, { col: true }); hip(w, tx, 2.58, tz, 7.4, 1.8, 5.4, TC[(i + (s > 0 ? 1 : 0)) % 4], { mat: "paint", col: false });
+      glow(w, tx, 0.5, tz - s * 2.24, 5.4, 1.5, 0.08, dim(WARM, 0.55)); w.pool(tx, 0.26, tz - s * 4.5, 5, WARM, 0.35);
+    }
+    for (const sx of [-1, 1]) { const px = x + sx * 21.2; w.pipe(px, 0.18, z - 21.2, px, 8, z - 21.2, 0.2, 0xdfe3ea); w.pipe(px, 0.18, z + 21.2, px, 8, z + 21.2, 0.2, 0xdfe3ea); for (let k = 0; k <= 8; k++) { const zz = z - 21.2 + k * 5.3; glow(w, px, 7.6 - Math.sin((k / 8) * Math.PI) * 1.6, zz, 0.4, 0.4, 0.4, [YEL, MAG, CYA, GRN][k % 4]); } }
   },
 };
 

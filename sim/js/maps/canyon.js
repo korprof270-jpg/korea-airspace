@@ -414,7 +414,7 @@ function build(w) {
   for (const t of TRACKS) if (t.start) KEEP.push([t.start.pos[0], t.start.pos[2], 7]);
   // 레이싱 라인(캣멀-롬 곡선)과 차량 경로를 잘게 나눈 꺾은선으로 만들어 그 주변을 비운다
   const sample = (pts, loop) => new THREE.CatmullRomCurve3(pts.map((q) => V3(q[0], 0, q[2])), loop, "centripetal").getPoints(pts.length * 8).map((v) => [v.x, v.z]);
-  const LINES = [...GROUND_PATHS.map((p) => [sample(p, true), 7, true]), ...TRACKS.map((t) => [sample(t.gates.map((g) => g.p), t.loop !== false), t.id === "falls" ? 11 : 9, t.loop !== false]), ...LANES.map((l) => [l.pts, 12, false])];   // 주 비행로 아래도 비운다(폭 24m)
+  const LINES = [...GROUND_PATHS.map((p) => [sample(p, true), 7, true]), ...TRACKS.map((t) => [sample(t.gates.map((g) => g.p), t.loop !== false), t.id === "falls" ? 11 : 9, t.loop !== false]), ...LANES.map((l) => [l.pts, 14, false])];   // 주 비행로 아래도 비운다(바위까지 폭 24m)
   const dc = Math.cos(DAM.ry * Math.PI / 180), ds = Math.sin(DAM.ry * Math.PI / 180);
   const clear = (x, z, m = 0) => {
     if ((x - DAM.x) * ds + (z - DAM.z) * dc > -6 && H(x, z) < 37) return false;      // 저수지 물속

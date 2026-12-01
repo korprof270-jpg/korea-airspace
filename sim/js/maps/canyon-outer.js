@@ -34,9 +34,9 @@ export const LANES = [
   // 풍력 단지 → 동쪽 벼랑길 → 메사
   { pts: [[302, 14], [304, -50], [336, -102], [338, -152], [MESA.x, MESA.z + 22]] },
   // 후두 정원·붉은 기지 → 메사
-  { pts: [[214, -108], [244, -150], [282, -186], [MESA.x - 22, MESA.z]] },
+  { pts: [[214, -108], [244, -150], [270, -188], [292, MESA.z + 1], [MESA.x - 22, MESA.z + 1]] },
   // 메사 → 남쪽 고원 → 트레슬 동쪽 끝
-  { pts: [[322, -236], [280, -296], [204, -346], [112, -362], [66, -362]] },
+  { pts: [[316, -232], [280, -296], [204, -346], [112, -362], [66, -362]] },
   // 유적 앞마당 → 호수 서쪽 벼랑 → 하류 분지
   { pts: [[-176, -238], [-150, -276], [-108, -318], [-66, -338], [ZONE.trestle[0] - 6, ZONE.trestle[1]]] },
   // 유적 → 서쪽 숲 → 곁협곡 들머리 → 분지 → 서쪽 출구(천연 돌다리 아래)
@@ -113,23 +113,23 @@ function pumpStation(w, KEEP) {
 function observatory(w, KEEP) {
   const { x: mx, z: mz } = MESA, y = w.h(mx, mz), H = (x, z) => w.h(x, z);
   // 가운데 헬기장(바닥 표시만)
-  w.cyl(mx, y - 0.25, mz, 9, 0.4, 0x8f8a80, { mat: "std:concrete", tile: 6, col: false });
-  w.box(mx - 2.2, y + 0.16, mz, 1, 0.06, 6.6, WHITE, { mat: "paint", col: false }); w.box(mx + 2.2, y + 0.16, mz, 1, 0.06, 6.6, WHITE, { mat: "paint", col: false }); w.box(mx, y + 0.16, mz, 4.4, 0.06, 1, WHITE, { mat: "paint", col: false });
+  w.cyl(mx, y - 1.4, mz, 9, 2.1, 0x8f8a80, { mat: "std:concrete", tile: 6, col: false });      // 꼭대기가 살짝 울퉁불퉁해서 판을 0.7m 띄운다
+  w.box(mx - 2.2, y + 0.7, mz, 1, 0.06, 6.6, WHITE, { mat: "paint", col: false }); w.box(mx + 2.2, y + 0.7, mz, 1, 0.06, 6.6, WHITE, { mat: "paint", col: false }); w.box(mx, y + 0.7, mz, 4.4, 0.06, 1, WHITE, { mat: "paint", col: false });
   // 임무 장치: 심우주 안테나(지름 28m 큰 접시) — 동쪽 가장자리
   const top = dish(w, mx + 34, mz - 10, 14, 13);
   w.sph(mx + 34, top + 0.6, mz - 10, 0.45, 0xff3030, { mat: "glow", col: false });
   w.gap("큰 접시 기둥 스치기", mx + 34, H(mx + 34, mz - 10) + 6.5, mz - 22, 90, 10, 11, 400);
   // 관측 돔(북서)
-  { const dx = mx - 30, dz = mz + 16, dy = H(dx, dz) - 0.4; w.cyl(dx, dy, dz, 8.5, 6.5, WHITE, { mat: "paint" }); w.sph(dx, dy + 6.5, dz, 8.5, 0xe6e9ee, { mat: "paint" }); w.box(dx + 4.6, dy + 9.4, dz - 4.6, 2.2, 5.4, 2.2, 0x2c3138, { mat: "paint", col: false, ry: 45, rx: 0 }); w.box(dx, dy + 6.3, dz, 18, 0.5, 18, DARK, { mat: "std:concrete", tile: 6, col: false, ry: 45 }); }
-  // 작은 접시 3기(남쪽 가장자리, 간섭계 배열)
-  for (const [dx, dz] of [[-20, -34], [0, -39], [20, -34]]) dish(w, mx + dx, mz + dz, 5, 5.5);
-  // 송신 철탑(북쪽 가장자리)
-  { const tx = mx + 4, tz = mz + 38, ty = H(tx, tz) - 0.4, leg = [0, 1, 2].map((i) => { const a = (i / 3) * Math.PI * 2 + 0.4; return [Math.cos(a), Math.sin(a)]; });
+  { const dx = mx - 30, dz = mz + 22, dy = H(dx, dz) - 0.4; w.cyl(dx, dy, dz, 8.5, 6.5, WHITE, { mat: "paint" }); w.sph(dx, dy + 6.5, dz, 8.5, 0xe6e9ee, { mat: "paint" }); w.box(dx + 4.6, dy + 9.4, dz - 4.6, 2.2, 5.4, 2.2, 0x2c3138, { mat: "paint", col: false, ry: 45, rx: 0 }); w.box(dx, dy + 6.3, dz, 18, 0.5, 18, DARK, { mat: "std:concrete", tile: 6, col: false, ry: 45 }); }
+  // 작은 접시 3기(남동 가장자리, 간섭계 배열) — 남서쪽은 트레슬로 가는 비행로가 지나가므로 비운다
+  for (const [dx, dz] of [[-4, -40], [12, -39], [27, -33]]) dish(w, mx + dx, mz + dz, 5, 5.5);
+  // 송신 철탑(북동 가장자리 — 북쪽은 풍력 단지에서 오는 비행로)
+  { const tx = mx + 25, tz = mz + 30, ty = H(tx, tz) - 0.4, leg = [0, 1, 2].map((i) => { const a = (i / 3) * Math.PI * 2 + 0.4; return [Math.cos(a), Math.sin(a)]; });
     for (let lv = 0; lv < 5; lv++) { const ya = ty + lv * 7, yb = ya + 7, ra = 3 - lv * 0.5, rb = 3 - (lv + 1) * 0.5, col = lv % 2 ? WHITE : RED;
       for (let i = 0; i < 3; i++) { const [c0, s0] = leg[i], [c1, s1] = leg[(i + 1) % 3]; beam(w, [tx + c0 * ra, ya, tz + s0 * ra], [tx + c0 * rb, yb, tz + s0 * rb], 0.3, col); beam(w, [tx + c0 * ra, ya, tz + s0 * ra], [tx + c1 * rb, yb, tz + s1 * rb], 0.16, col, { col: false }); } }
     w.pipe(tx, ty + 35, tz, tx, ty + 42, tz, 0.12, WHITE, { col: false }); w.sph(tx, ty + 42.3, tz, 0.5, 0xff3030, { mat: "glow", col: false }); }
   // 관제동(서쪽 가장자리)
-  { const cx = mx - 36, cz = mz - 12, cy = H(cx, cz) - 0.3; w.box(cx, cy, cz, 7, 4.4, 15, 0xe9e2d2, { mat: "std:concrete", tile: 5 }); w.box(cx, cy + 4.4, cz, 8, 0.4, 16, 0x5f6b78, { mat: "paint", col: false }); w.box(cx + 3.55, cy + 2.1, cz, 0.1, 1.3, 11, WARM, { mat: "glow", col: false }); }
+  { const cx = mx - 36, cz = mz - 18, cy = H(cx, cz) - 0.3; w.box(cx, cy, cz, 7, 4.4, 15, 0xe9e2d2, { mat: "std:concrete", tile: 5 }); w.box(cx, cy + 4.4, cz, 8, 0.4, 16, 0x5f6b78, { mat: "paint", col: false }); w.box(cx + 3.55, cy + 2.1, cz, 0.1, 1.3, 11, WARM, { mat: "glow", col: false }); }
   KEEP.push([mx, mz, MESA.rt + 6]);
 }
 
@@ -139,7 +139,7 @@ function trestle(w, KEEP) {
   let xl = rx, xr = rx;
   while (H(xl) < DECK - 0.6 && xl > rx - 160) xl -= 1;
   while (H(xr) < DECK - 0.6 && xr < rx + 160) xr += 1;
-  const half = 17;                               // 강 위 가운데 경간(폭 34m)은 교각 없이 철골 트러스
+  const half = 20;                               // 강 위 가운데 경간(폭 40m)은 교각 없이 철골 트러스
   // 상판·침목·레일
   w.box((xl + xr) / 2, DECK - 0.9, z, xr - xl + 10, 0.9, 4.6, WOOD2, { mat: "std:wood", tile: 3 });
   for (const s of [-0.75, 0.75]) w.box((xl + xr) / 2, DECK, z + s, xr - xl + 10, 0.16, 0.16, 0x3a3f47, { mat: "metal", col: false });
@@ -158,7 +158,7 @@ function trestle(w, KEEP) {
     const n = 6, P = (i) => { const t = i / n; return [rx - half + t * half * 2, DECK - 0.9 - 5.5 * Math.sin(Math.PI * t), z + s]; };
     for (let i = 0; i < n; i++) { beam(w, P(i), P(i + 1), 0.45, RUST, { col: i > 0 && i < n - 1 }); if (i) beam(w, P(i), [P(i)[0], DECK - 0.9, z + s], 0.28, RUST, { col: false }); }
   }
-  w.gap("트레슬 가운데 경간", rx, (DECK - 7) / 2 + 1, z, 0, 30, DECK - 9, 350);
+  w.gap("트레슬 가운데 경간", rx, (DECK - 7) / 2 + 1, z, 0, 36, DECK - 9, 350);
   { const bx = bents.filter((x) => x < rx).sort((a, b) => b - a); if (bx.length > 1) w.gap("트레슬 교각 사이", (bx[0] + bx[1]) / 2, Math.max(H((bx[0] + bx[1]) / 2), 0) + 12, z, 0, 12.6, 20, 500); }
   // 양쪽 터널 문(돌 테두리 + 어두운 안쪽)
   for (const [x, s] of [[xl, -1], [xr, 1]]) {
@@ -172,8 +172,8 @@ function trestle(w, KEEP) {
   F.box(-5, 0.5, 0, 10, 3.0, 2.8, 0x2f6f5a, { mat: "paint" }); F.box(-8.2, 3.5, 0, 3.2, 1.5, 2.9, 0x2f6f5a, { mat: "paint", col: false }); F.box(-8.2, 5.0, 0, 3.8, 0.25, 3.2, 0x1e2a26, { mat: "paint", col: false });
   F.cyl(-2.4, 3.5, 0, 0.5, 1.5, 0x1e2a26, { mat: "paint", col: false }); F.box(-5, 0, 0, 10.6, 0.5, 2.2, 0x2c3138, { mat: "paint", col: false }); F.box(0.1, 1.8, 0, 0.1, 0.7, 1.4, WARM, { mat: "glow", col: false });
   for (let i = 0; i < 4; i++) { const u = -15.5 - i * 8.6; F.box(u, 0.5, 0, 7.6, 2.4, 2.7, i % 2 ? RUST : 0x6b4a3a, { mat: "std:corrug", tile: 3 }); F.box(u, 0, 0, 8, 0.5, 2.1, 0x2c3138, { mat: "paint", col: false }); F.cone(u, 2.6, 0, 1.5, 1.3, i % 2 ? 0x8d8378 : 0xb5673c, { mat: "std:rock", col: false, grad: [0.75, 1.05] }); }
-  // 분지 바닥의 급수탑과 보선 창고(트레슬 서쪽 기슭, 가장자리)
-  { const ux = xl + 16, uz = z + 18, uy = w.h(ux, uz); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) beam(w, [ux + a * 2.6, uy - 0.5, uz + b * 2.6], [ux + a * 2, uy + 9, uz + b * 2], 0.34, WOOD2, { mat: "std" });
+  // 분지 바닥의 급수탑(트레슬 서쪽 기슭). 강 비행로에서 34m 떨어뜨리고 싸움터 원의 가장자리에 둔다
+  { const uz = z + 10, ux = riverX(uz) - 34, uy = w.h(ux, uz); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) beam(w, [ux + a * 2.6, uy - 0.5, uz + b * 2.6], [ux + a * 2, uy + 9, uz + b * 2], 0.34, WOOD2, { mat: "std" });
     w.cyl(ux, uy + 9, uz, 3.4, 5.4, RUST, { mat: "std:wood", tile: 2 }); w.cone(ux, uy + 14.4, uz, 4, 2.2, 0x5a3a2c, { mat: "std", col: false, grad: [0.8, 1.05] }); KEEP.push([ux, uz, 7]); }
   KEEP.push([ZONE.trestle[0], ZONE.trestle[1], 31]);
 }

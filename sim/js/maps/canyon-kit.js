@@ -210,8 +210,15 @@ export function hoodoo(w, x, z, h, rad, colors = [0xd98a58, 0xf0c79a, 0xc9703f])
 
 // ── 물 ───────────────────────────────────────────────────
 // 강·바다와 같은 수면 재질을 쓰는 추가 수면(저수지·못)
+// 높은 곳의 수면(저수지·타른). 본 수면 재질을 베끼되 물가 거품은 끈다 — 물가 깊이 지도는 강 수면(0m) 기준이라, 그대로 쓰면 수면 전체가 흰 거품이 된다
 export function waterPatch(w, geo, color = 0x1e6a70) {
-  const m = w.waterMesh && w.waterMesh.material ? w.waterMesh.material : new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 });
+  let m = w._patchMat;
+  if (!m) {
+    const base = w.waterMesh && w.waterMesh.material;
+    if (base && base.uniforms) { m = base.clone(); m.uniforms.time = base.uniforms.time; m.uniforms.shore.value.set(0, 1, 0, 0); m.uniforms.tShore.value = null; }
+    else m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 });
+    w._patchMat = m; w.disposables.push(m);
+  }
   const mesh = new THREE.Mesh(geo, m);
   mesh.renderOrder = 3;
   w.scene.add(mesh);

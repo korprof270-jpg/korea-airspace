@@ -4,6 +4,7 @@
 //  남쪽     세관 정문: 조차장 건널목 남쪽의 검문 차양과 컨테이너 검색대, 통신탑, 고가도로. 항만으로 드나드는 육로의 목
 //  남동쪽   변전소: 주 변압기와 문형 철구, 송전 철탑. 송전선이 여기서 남동쪽으로 뻗는다(원경 철탑 줄의 첫 기)
 //  등대 옆 선착장(기존 '등대 방파제' 구역의 발 디딜 곳), 외곽 담장과 고가도로, 구역을 잇는 주 비행로 유도등
+//  비행 경계는 맵 반경 - 2(= 358)다. 드나드는 구조물은 모두 그 안에, 고가도로·서쪽 담장·동쪽 탱크 열은 바로 바깥에서 벽 노릇을 한다
 //  w.rand 를 쓰지 않는다(기존 무작위 소품 배치가 달라지지 않게). 구조·좌표만 만들고 임무 로직은 없다.
 import { beam } from "./canyon-kit.js";
 import { lane } from "./lanes.js";
@@ -14,18 +15,18 @@ const CC = [0xb5452f, 0x2f6fb0, 0x3d8b5a, 0xd9a441, 0x8a8f99, 0xc96a2b];
 
 // 바다 위 갑판 [x0, x1, z0, z1, 윗면 높이]: 지형 높이로 넣어 지상 유닛·거점이 설 수 있게 한다
 export const PLAT = [60, 156, -344, -262, 3], PIER = [-94, -38, -298, -246, 1.4];
-export const PYLON = [344, 302];   // 변전소 송전 철탑(원경 철탑 줄이 여기서 이어진다)
+export const PYLON = [337, 302];   // 변전소 송전 철탑(원경 철탑 줄이 여기서 이어진다)
 const inside = (b, x, z) => x > b[0] && x < b[1] && z > b[2] && z < b[3];
 export const outerH = (x, z) => (inside(PLAT, x, z) ? PLAT[4] : inside(PIER, x, z) ? PIER[4] : -3.2);
 
 // 주 비행로 중심선 (폭 22m). 외곽 순환(청록)과 안쪽 연결로(연두)
 export const LANES = {
-  ring: [[-372, -150], [-372, -24], [-346, 10], [-326, 40], [-326, 300], [-17.5, 300], [214, 300], [288, 302], [326, 272], [326, -118], [332, -150], [322, -200], [240, -262], [170, -296], [46, -296], [-30, -268], [-66, -270], [-100, -236], [-150, -222], [-250, -176], [-300, -150], [-372, -150]],
+  ring: [[-286, -160], [-286, -30], [-300, 4], [-326, 40], [-326, 300], [-17.5, 300], [214, 300], [280, 302], [300, 250], [326, 215], [326, -118], [332, -150], [322, -200], [240, -262], [170, -296], [46, -296], [-30, -268], [-66, -270], [-100, -236], [-150, -222], [-250, -176], [-286, -160]],
   gate: [[-17.5, 300], [-17.5, 32]],                                    // 세관 정문 → 건널목 → 중앙 광장
   west: [[-326, 32], [-190, 32], [12, 32]],                             // 건선거 → 조선소 남쪽 야드 → 창고 앞
   mid: [[12, 32], [12, -94]],                                           // 중앙 작업 차로 → 부두
   east: [[12, -8], [128, -8], [160, -25], [214, -25]],                  // 탱크 앞 마당 → 컨베이어 아래 → 수로
-  canal: [[214, 300], [214, -128], [204, -200], [170, -296]],           // 수로(다리 아래) → 해상 플랫폼
+  canal: [[214, 300], [214, -128], [198, -200], [170, -296]],           // 수로(다리 아래) → 해상 플랫폼
   quay: [[12, -94], [-78, -94], [-88, -128], [-92, -190], [-100, -236]],   // 부두 에이프런 → 어시장 앞바다 → 등대 선착장
 };
 
@@ -99,16 +100,16 @@ function dryDock(w) {
     for (const dz of [-1.4, 0, 1.4]) deco(w, x0 - 4.5, 26.8, z + dz, 0.9, 0.2, 1, WARM, { mat: "glow", rz: -20 });
   }
   w.pool(X, 0.03, -44, 18, 0xffe2b0, 0.3);
-  // 도크 머리 마당(전투 공간, 중심 -332, 14): 바닥 표시만 두고 엄폐물은 가장자리에
-  flat(w, -332, 14, 70, 62, 0x8f949b, { y: 0.016, mat: "std:concrete", tile: 7 });
-  for (const [x, z, sx, sz] of [[-332, -17, 60, 0.4], [-332, 45, 60, 0.4], [-362, 14, 0.4, 62], [-302, 14, 0.4, 62]]) flat(w, x, z, sx, sz, 0xe0b52a);
-  flat(w, -332, 14, 12, 12, 0xdadada, { y: 0.03, mat: "std:hazard", tile: 4 });
-  w.box(-378, 0, 36, 10, 7, 8, 0x9c5a3a, { mat: "std:panel", tile: 4, ry: 8 }); w.box(-377, 0, 52, 8, 5, 7, 0xb5482f, { mat: "std:panel", tile: 4, ry: -6 });   // 선체 블록
-  for (let k = 0; k < 4; k++) w.box(-368, k * 0.32, -22, 9 - k * 0.5, 0.3, 4, [0x7a7f88, 0x8a6a52, 0x6f7781][k % 3], { ry: 6 + k * 3, mat: "metal" });
+  // 도크 머리 마당(전투 공간, 중심 -328, 14): 바닥 표시만 두고 엄폐물은 가장자리에
+  flat(w, -328, 14, 62, 62, 0x8f949b, { y: 0.016, mat: "std:concrete", tile: 7 });
+  for (const [x, z, sx, sz] of [[-328, -17, 60, 0.4], [-328, 45, 60, 0.4], [-358, 14, 0.4, 62], [-298, 14, 0.4, 62]]) flat(w, x, z, sx, sz, 0xe0b52a);
+  flat(w, -328, 14, 12, 12, 0xdadada, { y: 0.03, mat: "std:hazard", tile: 4 });
+  w.box(-351, 0, 50, 10, 7, 8, 0x9c5a3a, { mat: "std:panel", tile: 4, ry: 8 }); w.box(-349, 0, 36, 8, 5, 7, 0xb5482f, { mat: "std:panel", tile: 4, ry: -6 });   // 선체 블록
+  for (let k = 0; k < 4; k++) w.box(-350, k * 0.32, -24, 9 - k * 0.5, 0.3, 4, [0x7a7f88, 0x8a6a52, 0x6f7781][k % 3], { ry: 6 + k * 3, mat: "metal" });
   // 프로펠러(설치 대기 중인 대형 스크루)
   w.cyl(-300, 0, 56, 2.4, 0.8, 0x6d7683, { mat: "paint" }); w.cyl(-300, 0.8, 56, 0.9, 3.4, 0xc9973a, { mat: "metal" });
   for (let k = 0; k < 4; k++) { const a = k * 1.571 + 0.4; deco(w, -300 + Math.cos(a) * 2.2, 1.4, 56 + Math.sin(a) * 2.2, 3.2, 2.4, 0.3, 0xc9973a, { mat: "metal", ry: -a * 57.3 + 25, rz: 12 }); }
-  w.lamp(-364, 48, 10, 0xffd9a0, 90, 2); w.lamp(-300, -24, 10, 0xffd9a0, -90, 2);
+  w.lamp(-356, 8, 10, 0xffd9a0, 90, 2); w.lamp(-300, -24, 10, 0xffd9a0, -90, 2);
 }
 
 // ── 해상 플랫폼 (북쪽 바다): 다리 넷으로 선 잭업 바지. 북쪽 띠에 설비, 가운데·남쪽 갑판은 비운다 ──
@@ -174,10 +175,10 @@ function lightPier(w) {
 // ── 세관 정문 (남쪽): 가운데 길은 하늘이 열린 주 비행로, 양옆 검문 차양은 낮게 꿰는 선택 경로 ──
 function customs(w) {
   const GX = -17.5;
-  flat(w, GX, 312, 15, 122, 0x5d616b, { y: 0.022, mat: "std:asphalt", tile: 6 });
+  flat(w, GX, 311, 15, 98, 0x5d616b, { y: 0.022, mat: "std:asphalt", tile: 6 });
+  flat(w, -56, 300, 540, 24, 0x5d616b, { y: 0.018, mat: "std:asphalt", tile: 6 });   // 담장 바깥 순환 도로(외곽 주 비행로가 이 위를 지난다)
   flat(w, GX, 318, 150, 76, 0x8a8f96, { y: 0.014, mat: "std:concrete", tile: 7 });
-  for (const s of [-7.2, 7.2]) flat(w, GX + s, 312, 0.16, 122, 0xdcdcd6, { y: 0.04 });
-  for (const s of [-1, 1]) for (const z of [SGATE[0], SGATE[1]].map(() => 262)) void s, void z;
+  for (const s of [-7.2, 7.2]) flat(w, GX + s, 275, 0.16, 26, 0xdcdcd6, { y: 0.04 });
   for (const x of SGATE) { w.box(x, 0, 262, 1.6, 5, 1.6, CONC, { mat: "std:concrete", tile: 3 }); dot(w, x, 5.3, 262, WARM, 0.7); }
   // 검문 차양 두 채 (서쪽 입항 · 동쪽 출항). 가운데 x -32..-3 은 비운다
   for (const [cx, c] of [[-48, 0x1d3557], [13, 0x1d3557]]) {
@@ -189,7 +190,7 @@ function customs(w) {
     w.gap("검문 차양 아래", cx - 10, 4, 278, 0, 8, 6.4, 400); w.gap("검문 차양 아래", cx + 10, 4, 278, 0, 8, 6.4, 400);
   }
   // 컨테이너 검색대(구역 고유 장치): 흰 문형 틀과 검사 중인 트레일러
-  const sx = 44, sz = 300;
+  const sx = 44, sz = 323;
   for (const dz of [-6, 6]) { for (const s of [-1, 1]) w.box(sx + s * 5, 0, sz + dz, 1.2, 7.4, 1.6, WHITE, { mat: "paint" }); w.box(sx, 7.4, sz + dz, 11.2, 1.3, 1.6, WHITE, { mat: "paint" }); }
   for (const s of [-1, 1]) { w.box(sx + s * 5, 0.2, sz, 0.9, 7, 10.4, 0xe0a52a, { mat: "std:panel", tile: 3 }); deco(w, sx + s * 5.5 * 1, 5.6, sz, 0.1, 1, 6, 0xffb020, { mat: "glow" }); }
   w.box(sx, 0.4, sz + 1, 2.5, 1, 13, DARK, { mat: "paint" }); w.container(sx, 1.4, sz + 1, 90, 0x2f6fb0); w.box(sx, 0.5, sz - 8.4, 2.5, 2.9, 2.6, 0xe9e7e0, { mat: "paint" });
@@ -204,7 +205,7 @@ function customs(w) {
   w.box(tx + 9, 0, tz + 2, 6, 3.4, 5, 0x8a8f99, { mat: "std:panel", tile: 3 });
   w.gap("통신탑 다리 사이", tx, 5, tz, 0, 9, 8, 450); w.gap("통신탑 다리 사이", tx, 5, tz, 90, 9, 8, 450);
   // 세관 청사와 화물차 대기장(서쪽 가장자리)
-  w.building(-92, 284, 22, 12, 11, 0xb9b3a8, { roof: false }); w.box(-92, 11.7, 284, 4, 1.6, 3, 0x5a616c, { mat: "std:panel", tile: 3 });
+  w.building(-92, 280, 22, 12, 11, 0xb9b3a8, { roof: false }); w.box(-92, 11.7, 280, 4, 1.6, 3, 0x5a616c, { mat: "std:panel", tile: 3 });
   for (let i = 0; i < 4; i++) {
     const x = -96 + i * 8.4, z = 322 + (i % 2) * 3;
     w.box(x, 0.4, z, 2.5, 1, 13, DARK, { mat: "paint" }); w.container(x, 1.4, z, 90, CC[(i * 2 + 1) % 6]); w.box(x, 0.5, z - 8.4, 2.5, 2.9, 2.6, [0xb33a3a, 0xe9e7e0, 0x2f5fa0, 0xe0a52a][i], { mat: "paint" });
@@ -212,12 +213,12 @@ function customs(w) {
   for (let i = 0; i < 5; i++) flat(w, -100.2 + i * 8.4, 322, 0.16, 26, 0xdcdcd6, { y: 0.04 });
   // 마당 한가운데(전투 공간 중심 -17.5, 320)는 비우고 바닥 표시만
   flat(w, GX, 320, 12, 12, 0xdadada, { y: 0.03, mat: "std:hazard", tile: 4 });
-  for (const [x, z, ry, arm] of [[-58, 300, 90, 2], [-58, 344, 90, 2], [24, 344, -90, 2], [-36, 262.8, 0, 2], [-2, 262.8, 0, 2]]) void arm, ry, w.lamp(x, z, 10, 0xffd9a0, ry, 2);
+  for (const [x, z, ry] of [[-58, 286, 90], [-58, 344, 90], [24, 344, -90], [-36, 262.8, 0], [-2, 262.8, 0]]) w.lamp(x, z, 10, 0xffd9a0, ry, 2);
 }
 
 // ── 남쪽 고가도로와 외곽 담장: 넓어진 맵의 가장자리 ──
 function edges(w) {
-  const VZ = 374, DY = 13;
+  const VZ = 366, DY = 13;   // 비행 경계(맵 반경 - 2 = 358) 바로 바깥: 고가도로가 남쪽 끝의 벽이 된다
   for (const [x0, x1] of [[-400, CH0 - 6], [CH1 + 6, 400]]) {
     w.box((x0 + x1) / 2, DY, VZ, x1 - x0, 1.4, 12, 0x6a707a, { mat: "std:concrete", tile: 6 });
     for (const s of [-5.8, 5.8]) w.box((x0 + x1) / 2, DY + 1.4, VZ + s, x1 - x0, 1, 0.3, 0xcfd3d8, { col: false });
@@ -225,39 +226,37 @@ function edges(w) {
   }
   w.box((CH0 + CH1) / 2, DY, VZ, CH1 - CH0 + 12, 1.4, 12, 0x6a707a, { mat: "std:concrete", tile: 6 });
   for (const s of [-5.8, 5.8]) w.box((CH0 + CH1) / 2, DY + 1.4, VZ + s, CH1 - CH0 + 12, 1, 0.3, 0xcfd3d8, { col: false });
-  for (const x of [-250, -120, 110, 300]) w.gap("고가도로 아래", x + 2, 6, VZ, 0, 28, 11, 300);
-  w.gap("고가도로 아래 수로", (CH0 + CH1) / 2, 5.6, VZ, 0, 28, 11.5, 400);
-  // 서·동 담장 (보이지 않는 경계 벽 바로 안쪽)
-  for (const x of [-399, 399]) w.box(x, 0, 120, 0.6, 3.4, 496, 0x8d9197, { mat: "std:concrete", tile: 6 });
+  // 서·동 담장: 서쪽은 비행 경계 바로 바깥, 동쪽은 탱크 열 뒤
+  for (const x of [-361, 399]) w.box(x, 0, 120, 0.6, 3.4, 496, 0x8d9197, { mat: "std:concrete", tile: 6 });
 }
 
 // ── 변전소 (남동쪽, 수로 동쪽): 마당(중심 288, 302)은 비우고 설비는 동·남쪽에 ──
 function substation(w) {
   const [px, pz] = PYLON, GY = 0x6a7080;
-  flat(w, 300, 306, 130, 84, 0x8f8f8a, { y: 0.016, mat: "std:concrete", tile: 7 });
-  flat(w, 344, 304, 44, 80, 0x77736c, { y: 0.024, mat: "std:dirt", tile: 4 });
+  flat(w, 298, 306, 124, 84, 0x8f8f8a, { y: 0.016, mat: "std:concrete", tile: 7 });
+  flat(w, 337, 304, 40, 80, 0x77736c, { y: 0.024, mat: "std:dirt", tile: 4 });
   // 송전 철탑(대표 구조물)
   lattice(w, px, pz, 0, 46, 6, 1, 5, [GY, 0x7a8090], 0.55);
   for (const y of [30, 37, 43]) { const e = 10 - (y - 30) * 0.3; beam(w, [px, y, pz - e], [px, y, pz + e], 0.5, GY); for (const s of [-1, 1]) w.cyl(px, y - 1.6, pz + s * (e - 0.6), 0.25, 1.6, 0xb9b3a8, { col: false, ao: false }); }
   dot(w, px, 46.8, pz, 0xff3030, 0.8);
   w.gap("송전 철탑 다리 사이", px, 6, pz, 0, 10, 9, 450); w.gap("송전 철탑 다리 사이", px, 6, pz, 90, 10, 9, 450);
   // 문형 철구 네 틀과 모선
-  for (const x of [326, 362]) for (const z of [278, 326]) {
+  for (const x of [322, 352]) for (const z of [278, 326]) {
     for (const s of [-1, 1]) beam(w, [x, 0, z + s * 10], [x, 13, z + s * 10], 0.7, GY);
     beam(w, [x, 13, z - 10.4], [x, 13, z + 10.4], 0.8, GY);
-    for (const dz of [-6, 0, 6]) { w.cyl(x, 10.6, z + dz, 0.28, 2.4, 0xb9b3a8, { col: false, ao: false }); bar(w, [x, 10.6, z + dz], [x === 326 ? 362 : 326, 10.6, z + dz], 0.09, 0x3a3f4a); }
+    for (const dz of [-6, 0, 6]) { w.cyl(x, 10.6, z + dz, 0.28, 2.4, 0xb9b3a8, { col: false, ao: false }); bar(w, [x, 10.6, z + dz], [x === 322 ? 352 : 322, 10.6, z + dz], 0.09, 0x3a3f4a); }
     w.gap("문형 철구 아래", x, 6, z, 90, 18, 11, 350);
   }
-  for (const z of [278, 326]) for (const dz of [-6, 0, 6]) bar(w, [344, 10.6, z + dz], [px, 30, pz + Math.sign(z - pz) * 9], 0.07, 0x3a3f4a);
+  for (const z of [278, 326]) for (const dz of [-6, 0, 6]) bar(w, [px, 10.6, z + dz], [px, 30, pz + Math.sign(z - pz) * 9], 0.07, 0x3a3f4a);
   // 주 변압기 3기(구역 고유 장치)와 방화벽
   for (let i = 0; i < 3; i++) {
-    const x = 330 + i * 14, z = 346;
+    const x = 324 + i * 13, z = 346;
     w.box(x, 0, z, 8, 5.4, 5.6, 0x6d7683, { mat: "std:panel", tile: 3 }); w.box(x, 5.4, z, 5, 1.2, 3, 0x5a616c, { mat: "paint" });
     for (const dx of [-2.4, 0, 2.4]) { w.cyl(x + dx, 6.6, z, 0.3, 2.6, 0xb9b3a8, { col: false, ao: false }); dot(w, x + dx, 9.3, z, 0xdadada, 0.3); }
     for (let k = 0; k < 5; k++) deco(w, x - 3 + k * 1.5, 0.6, z + 3.4, 0.9, 3.8, 0.8, 0x565d68);
     w.pipe(x - 3, 7.4, z - 1.6, x + 3, 7.4, z - 1.6, 0.6, 0x8a8f99, { col: false });
-    if (i < 2) w.box(x + 7, 0, z, 0.6, 8, 9, CONC, { mat: "std:concrete", tile: 4 });
-    deco(w, x, 0.02, z, 11, 0.3, 9, 0x4a4f58);
+    if (i < 2) w.box(x + 6.5, 0, z, 0.6, 8, 9, CONC, { mat: "std:concrete", tile: 4 });
+    deco(w, x, 0.02, z, 10.4, 0.3, 9, 0x4a4f58);
   }
   // 제어동(남쪽)과 가장자리 엄폐물
   w.building(290, 352, 30, 9, 8, 0xb9b3a8, { roof: false }); deco(w, 290, 3.2, 347.4, 5, 0.3, 2, 0x1d3557, { mat: "paint" });

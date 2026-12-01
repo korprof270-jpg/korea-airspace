@@ -126,7 +126,7 @@ export function refinery(w) {
   const fg = new THREE.ConeGeometry(2.3, 9, 8); fg.translate(0, 4.5, 0);
   const f1 = new THREE.Mesh(fg, fm), f2 = new THREE.Mesh(fg, fm2); f2.scale.set(0.5, 0.55, 0.5);
   flame.add(f1, f2); flame.position.set(fx, 56, fz); w.scene.add(flame);
-  w.updaters.push((dt, t) => { const k = 1 + 0.1 * Math.sin(t * 1.7) + 0.05 * Math.sin(t * 2.9); flame.scale.set(1 + 0.05 * Math.sin(t * 1.3), k, 1 + 0.05 * Math.cos(t * 1.1)); flame.rotation.z = 0.08 * Math.sin(t * 0.9);   // 천천히 일렁인다(빠른 깜빡임 금지) });
+  w.updaters.push((dt, t) => { const k = 1 + 0.1 * Math.sin(t * 1.7) + 0.05 * Math.sin(t * 2.9); flame.scale.set(1 + 0.05 * Math.sin(t * 1.3), k, 1 + 0.05 * Math.cos(t * 1.1)); flame.rotation.z = 0.08 * Math.sin(t * 0.9); });   // 천천히 일렁인다(빠른 깜빡임 금지)
   w.pool(fx, 0, fz, 34, 0xff9a4a, 0.5);
   coolingTower(w, TOWER[0], TOWER[1]);
   w.building(286, 112, 14, 10, 8, 0xb9b3a8);

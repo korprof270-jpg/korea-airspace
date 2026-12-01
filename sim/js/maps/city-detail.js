@@ -3,6 +3,7 @@
 // 기존 배치의 난수 순서를 건드리지 않도록 city.js 가 다른 구역을 다 지은 뒤에 부른다.
 import * as THREE from "../../vendor/three.module.min.js";
 import { DEG, MAG, CYA, YEL, GRN, ORG, VIO, RED, WARM, NEON, TRS, G, ring, bar, hip, tree, people, Signs, icon, neonText } from "./city-kit.js";
+import { onLaneRoad } from "./city-outer.js";
 
 const ROADS = [-150, -90, -30, 30, 90, 150];
 const GY = 0.18;                                   // 보도(패드) 윗면
@@ -136,8 +137,9 @@ function walks(w, K, near) {
         if (w.col.blocked(_p.set(x, 1.3, z), 1.1)) continue;
         let kind = mix[(r() * mix.length) | 0];
         const tall = kind === "cafe" || kind === "signpost" || kind === "vending";
-        if (shelter && Math.abs(t) < 12 && !near(x, z, 7, 9)) { kind = "shelter"; shelter = false; }
-        else if (tall && near(x, z, 4.5, 8)) kind = "bollards";
+        const lane = onLaneRoad(x, z, 11.5);                                   // 주 비행로 가장자리에는 키 큰 것을 두지 않는다
+        if (shelter && Math.abs(t) < 12 && !near(x, z, 7, 9) && !lane) { kind = "shelter"; shelter = false; }
+        else if (tall && (lane || near(x, z, 4.5, 8))) kind = "bollards";
         ITEM[kind](w, ob(w, x, z, Math.atan2(dx, dz) / DEG), K);
       }
     }
@@ -183,26 +185,7 @@ function roads(w, K) {
     if (m !== 1) P(w, p + s * 6.1, 0.014, m * 60, 1.3, 0.02, 44, 0x6a2f36, { ao: false });
     P(w, m * 60, 0.014, p + s * 6.1, 44, 0.02, 1.3, 0x6a2f36, { ao: false });
   }
-  // 맵 바깥 고리 도로(±210)와 밖으로 뻗는 도로의 차선·가로등 불빛
-  for (const p of [-210, 210]) {
-    for (let c = -205; c <= 205; c += 10) { glow(w, p, 0.03, c, 0.2, 0.03, 4, 0x3c4048); glow(w, c, 0.03, p, 4, 0.03, 0.2, 0x3c4048); }
-    const e = Math.sign(p) * 7.6;
-    for (let c = -195; c <= 195; c += 30) {
-      if (Math.abs(c - 60) > 14) { glow(w, p + e, 6.6, c, 0.5, 0.12, 0.3, WARM); w.pool(p + e * 0.7, 0.05, c, 8, WARM, 0.42); }
-      glow(w, c, 6.6, p + e, 0.3, 0.12, 0.5, WARM); w.pool(c, 0.05, p + e * 0.7, 8, WARM, 0.42);
-    }
-    // 고리 도로가 천변을 건너는 다리
-    w.box(p, -1.2, 60, 14, 1.22, 22.2, 0x454a55, { mat: "std:concrete", tile: 6 });
-    for (const s of [-1, 1]) { P(w, p + s * 6.8, 0.02, 60, 0.3, 1.0, 22.2, 0x596273); glow(w, p + s * 6.8, 1.02, 60, 0.12, 0.08, 22.2, WARM); }
-  }
   for (const [x, z] of [[-146, -52], [154, -10], [-86, 172], [26, 176], [-152, 100]]) K.steam.push([x, 0.1, z, 0.7, 3.4]);          // 김 나는 맨홀
-  for (const p of [...ROADS, -210, 210]) for (let c = 225; c <= 335; c += 10) for (const s of [-1, 1]) {
-    glow(w, p, 0.03, s * c, 0.2, 0.03, 4, 0x3c4048); glow(w, s * c, 0.03, p, 4, 0.03, 0.2, 0x3c4048);
-    if (c % 30 === 5) for (const e of [-7.6, 7.6]) {
-      glow(w, p + e, 6.6, s * c, 0.5, 0.12, 0.3, WARM); w.pool(p + e * 0.75, 0.05, s * c, 8, WARM, 0.42);
-      glow(w, s * c, 6.6, p + e, 0.3, 0.12, 0.5, WARM); w.pool(s * c, 0.05, p + e * 0.75, 8, WARM, 0.42);
-    }
-  }
 }
 
 // ── 일반 빌딩: 모서리 기둥·층띠·옥상 난간과 설비·현관·돌출 간판·옥상 광고판 ──
@@ -524,50 +507,6 @@ function streamPlus(w, K) {
   }
 }
 
-// ── 맵 바깥 원경: 이어지는 블록·먼 스카이라인·능선·사장교 ──
-function outskirts(w, K) {
-  const r = w.rand, COOL = [0x6f7a8c, 0x5d6678, 0x66758a, 0x566a7a, 0x4f5a70, 0x7a8496], MID = [0x7a7384, 0x80796e, 0x6c7480, 0x77706a];
-  const lit = (x, y, z, sx, sy, sz, c, col) => w.box(x, y, z, sx, sy, sz, c, { mat: "lit:facadelit", tile: 24, ao: false, col });
-  for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) {
-    const ring4 = Math.max(Math.abs(i), Math.abs(j));
-    if (ring4 < 4 || j === 1) continue;
-    const cx = i * 60, cz = j * 60, near4 = ring4 === 4;
-    P(w, cx, 0, cz, 46, 0.18, 46, 0x464a54, { mat: "std:concrete", tile: 5 });
-    const n = r() < 0.45 ? 2 : 1, ns = r() < 0.5, hmax = near4 ? 34 : 52;
-    for (let k = 0; k < n; k++) {
-      const s = n === 2 ? (k ? 1 : -1) : 0, wd = n === 2 ? (ns ? 17 : 38) : 30 + r() * 8, dp = n === 2 ? (ns ? 38 : 17) : 30 + r() * 8, h = 10 + r() * r() * hmax + (near4 ? 0 : 6);
-      const x = cx + (ns ? s * 11 : 0), z = cz + (ns ? 0 : s * 11), nc = pick(w, NEON);
-      lit(x, 0, z, wd, h, dp, pick(w, r() < 0.5 ? COOL : MID), near4);
-      P(w, x, h, z, wd + 0.6, 0.7, dp + 0.6, 0x343943);
-      if (r() < 0.45) for (const e of [-1, 1]) { glow(w, x, h + 0.5, z + e * dp * 0.485, wd * 0.97, 0.25, 0.25, nc); glow(w, x + e * wd * 0.485, h + 0.5, z, 0.25, 0.25, dp * 0.97, nc); }
-      if (r() < 0.5) { const e = r() < 0.5 ? 1 : -1; glow(w, x + e * (wd / 2 + 0.25) * (ns ? 0 : 1) + (ns ? (r() - 0.5) * wd * 0.5 : 0), h * 0.45, z + (ns ? e * (dp / 2 + 0.25) : (r() - 0.5) * dp * 0.5), ns ? 2 : 0.4, Math.min(h * 0.4, 12), ns ? 0.4 : 2, nc); }
-      if (r() < 0.6) P(w, x + (r() - 0.5) * (wd - 8), h + 0.7, z + (r() - 0.5) * (dp - 8), 3 + r() * 3, 1.4 + r() * 1.4, 3 + r() * 3, 0x5a616c);
-      if (h > 44) K.beacons.push([x, h + 2, z, 0.7]);
-    }
-    w.pool(cx + (r() - 0.5) * 30, 0.2, cz + (r() < 0.5 ? 21 : -21), 9, r() < 0.6 ? WARM : pick(w, NEON), 0.3);
-  }
-  // 먼 스카이라인 둘째 겹(안개에 잠긴 실루엣)
-  for (let i = 0; i < 64; i++) {
-    const a = (i / 64) * 6.283 + r() * 0.07, d = 500 + r() * 210, x = Math.cos(a) * d, z = Math.sin(a) * d, s = 30 + r() * 30, h = 36 + r() * r() * 150;
-    if (Math.abs(z - 60) < 40 || Math.abs(z - 150) < 26) continue;
-    w.box(x, 0, z, s, h, s * (0.7 + r() * 0.5), pick(w, COOL), { mat: "lit:facadelit", tile: 24, ao: false, col: false, ry: r() * 40 });
-    if (h > 80) { K.beacons.push([x, h + 2, z, 1.6]); if (r() < 0.6) w.box(x, h, z, s * 0.45, 12 + r() * 16, s * 0.4, 0x4f5a70, { mat: "lit:facadelit", tile: 24, ao: false, col: false }); }
-    if (r() < 0.35) glow(w, x, h + 0.2, z, s * 0.9, 0.8, 0.8, pick(w, NEON), { ry: r() * 90 });
-  }
-  // 능선: 겹쳐진 어두운 산
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * 6.283 + 0.35 + r() * 0.25, d = 830 + r() * 160, R = 200 + r() * 170, h = 60 + r() * 110;
-    w.cone(Math.cos(a) * d, 0, Math.sin(a) * d, R, h, i % 2 ? 0x0d1326 : 0x121a30, { col: false, mat: "flat", grad: [0.7, 1.2] });
-    if (i % 5 === 2) { const x = Math.cos(a) * d, z = Math.sin(a) * d; w.pipe(x, h - 3, z, x, h + 34, z, 1.6, 0x3a4660, { col: false }); K.beacons.push([x, h + 36, z, 2.6]); }
-  }
-  // 동쪽 하류의 사장교(천변 위, 멀리)
-  for (const bx of [330, -350]) {
-    P(w, bx, 3, 60, 16, 1.4, 120, 0x474c57); for (const s of [-1, 1]) glow(w, bx + s * 8, 4.6, 60, 0.3, 0.3, 120, dim(WARM, 0.8));
-    for (const s of [-1, 1]) { P(w, bx, 0, 60 + s * 16, 5, 78, 4, 0x8a93a8, { ao: false }); K.beacons.push([bx, 80, 60 + s * 16, 1.2]); }
-    for (const s of [-1, 1]) for (const e of [-1, 1]) for (let k = 1; k <= 5; k++) bar(w, bx + e * 3, 78 - k * 9, 60 + s * 16, bx + e * 6, 4.6, 60 + s * (16 + k * 9), 0.18, dim(bx > 0 ? CYA : MAG, 0.6), "glow", 4);
-  }
-}
-
 // ── 덧붙임: 승강기 레일, 고가도로 표지 문, 정류장 표지 ──
 function extras(w, K) {
   // 유리 승강기 레일(움직이는 칸은 city-fx)
@@ -594,6 +533,6 @@ export function detail(w, K, def) {
   walks(w, K, near); roads(w, K); towers(w, K, near); apts(w, K);
   spirePlus(w, K); gatePlus(w, K, -180, 120); marketBack(w, K); parkPlus(w, K, 0, 120); fairPlus(w, K, near); sitePlus(w, K, near);
   domePlus(w, K, 0, -180); hotelPlus(w, K, 60, 120); basePlus(w, K, 180, -180, RED); basePlus(w, K, -180, 180, 0x2f8cff);
-  streamPlus(w, K); extras(w, K); outskirts(w, K);
-  K.signs2.finish(0.05);
+  streamPlus(w, K); extras(w, K);          // 맵 바깥 원경은 city-outer.js 가 짓는다
+  K.signs2.finish(0);
 }

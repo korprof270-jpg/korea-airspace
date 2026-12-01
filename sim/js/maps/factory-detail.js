@@ -262,8 +262,8 @@ function quay(w, K) {
       deco(w, px, y + 1.2, pz, ry ? 2.2 : 0.05, 0.12, ry ? 0.05 : 2.2, 0x30343a, { ao: false });
     }
   };
-  for (let row = 0; row < 5; row++) for (let i = 0; i < 6; i++) {
-    if ((row === 2 && (i === 2 || i === 3)) || (row === 4 && i === 0)) continue;
+  for (let row = 1; row < 4; row++) for (let i = 0; i < 6; i++) {   // 야적장 줄 수는 factory.js 와 같게(북·남 줄은 덜어 냈다)
+    if (row === 2 && (i === 2 || i === 3)) continue;
     const st = 1 + ((row * 7 + i * 3) % 3);
     for (let k = 0; k < st; k++) doors(42 + i * 15.5, k * 2.6, 26 + row * 19 + (k % 2 ? 0.3 : 0), 0);
   }
@@ -778,7 +778,7 @@ function finishLife(w, K) {
     if (!list.length) continue;
     const mesh = new THREE.Mesh(merged(list.map(([x, y, z, s]) => [BOXG, M(x, y, z, s, s, s), g ? 0xffb020 : 0xff3030])), new THREE.MeshBasicMaterial({ vertexColors: true }));
     mesh.frustumCulled = false; w.scene.add(mesh);
-    w.updaters.push((dt, t) => { const k = g ? 0.6 + 0.4 * Math.sin(t * 1.5) : 0.55 + 0.45 * Math.sin(t * 1.1); mesh.material.color.setScalar(glow * k);   // 느리고 부드럽게(빠른 점멸은 눈이 아프다) });
+    w.updaters.push((dt, t) => { const k = g ? 0.6 + 0.4 * Math.sin(t * 1.5) : 0.55 + 0.45 * Math.sin(t * 1.1); mesh.material.color.setScalar(glow * k); });   // 느리고 부드럽게(빠른 점멸은 눈이 아프다)
   }
   // 용접 불꽃: 제각기 천천히 밝아졌다 사그라든다(번쩍임 없음)
   if (K.sparks.length) {

@@ -262,8 +262,8 @@ export default {
   seed: 23,
   env: {
     sky: { top: 0x27407e, horizon: 0xff9a58, bottom: 0x5c4a52 }, sunDir: [-0.62, 0.17, -0.77], sunColor: 0xffae6a, sun: 3.5,
-    hemi: 0.5, hemiSky: 0x8fa8e8, hemiGround: 0x5a4038, cloud: 0.6, cloudLit: 0xffc296, cloudDark: 0x63547c, horizonGlow: 0x5a2410,
-    fog: { color: 0xdfa786, near: 200, far: 1500 }, lamps: true, exposure: 1.05,
+    hemi: 0.62, hemiSky: 0x8fa8e8, hemiGround: 0x6a4c42, cloud: 0.6, cloudLit: 0xffc296, cloudDark: 0x63547c, horizonGlow: 0x5a2410,
+    fog: { color: 0xdfa786, near: 260, far: 1700 }, lamps: true, exposure: 1.05,   // V1.68: 그늘진 면을 조금 밝히고 안개 시작을 늦춰 150m 밖 실루엣이 묻히지 않게
   },
   spawn: { pos: [0, 0.3, 130], yaw: 0 },
   build,
