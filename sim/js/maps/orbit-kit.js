@@ -17,11 +17,39 @@ export const OCT = [[HALF, -(CH - HALF)], [HALF, CH - HALF], [CH - HALF, HALF], 
 // 갑판 바깥으로 나간 거리(안쪽이면 음수)
 export const outside = (x, z) => Math.max(Math.abs(x) - HALF, Math.abs(z) - HALF, (Math.abs(x) + Math.abs(z) - CH) / Math.SQRT2);
 export const onDeck = (x, z, m = 0) => outside(x, z) <= -m;
-// 높이: 갑판 위는 0, 가장자리 밖은 가파르게 떨어져 수백 m 아래 숨은 바닥에 닿는다(허공)
-export function height(x, z) {
-  const d = outside(x, z);
-  return d <= 0 ? 0 : Math.max(VOID, -d * 7);
+// ── 바깥 갑판(확장): 주 갑판 밖에 매단 판과 그 사이를 잇는 다리. orbit-outer.js 가 불러올 때 등록한다 ──
+//  판   { x0, x1, z0, z1, y, cut: [sx, sz, c] }  축에 나란한 사각형, 주 갑판 쪽 모서리는 sx·x + sz·z ≥ c 로 깎는다
+//  다리 { a: [x, z], b: [x, z], hw, ya, yb, r0, r1 }  a → b 로 놓인 폭 2·hw 의 경사로(높이 ya → yb)
+export const FLOORS = [];
+export function addFloor(f) {
+  if (f.a) { const dx = f.b[0] - f.a[0], dz = f.b[1] - f.a[1]; f.L = Math.hypot(dx, dz); f.ux = dx / f.L; f.uz = dz / f.L; }
+  FLOORS.push(f); return f;
 }
+// 판·다리 바깥으로 나간 거리(안쪽이면 음수)
+export function floorOut(f, x, z) {
+  if (f.a) { const px = x - f.a[0], pz = z - f.a[1], u = px * f.ux + pz * f.uz, v = Math.abs(px * f.uz - pz * f.ux); return Math.max(-u, u - f.L, v - f.hw); }
+  const d = Math.max(f.x0 - x, x - f.x1, f.z0 - z, z - f.z1);
+  return f.cut ? Math.max(d, (f.cut[2] - (f.cut[0] * x + f.cut[1] * z)) / Math.SQRT2) : d;
+}
+export function floorY(f, x, z) {
+  if (!f.a) return f.y;
+  const r0 = f.r0 || 0, t = Math.min(1, Math.max(0, ((x - f.a[0]) * f.ux + (z - f.a[1]) * f.uz - r0) / (f.L - r0 - (f.r1 || 0))));   // 양 끝 r0·r1 은 평평한 턱
+  return f.ya + (f.yb - f.ya) * t;
+}
+// 높이: 갑판 위는 0, 바깥 판·다리 위는 그 높이, 가장자리 밖은 가파르게 떨어져 수백 m 아래 숨은 바닥에 닿는다(허공)
+export function height(x, z) {
+  let d = outside(x, z);
+  if (d <= 0) return 0;
+  let y = 0;
+  for (let i = 0; i < FLOORS.length; i++) {
+    const f = FLOORS[i], e = floorOut(f, x, z);
+    if (e <= 0) return floorY(f, x, z);
+    if (e < d) { d = e; y = floorY(f, x, z); }
+  }
+  return Math.max(VOID, y - d * 7);
+}
+// 주 갑판이든 바깥 판이든 바닥 위인가
+export const onFloor = (x, z) => outside(x, z) <= 0 || FLOORS.some((f) => floorOut(f, x, z) <= 0);
 
 // 결정론적 난수 해시
 export function hash(x, y) { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }

@@ -179,9 +179,10 @@ export function hall(w, K) {
   }
   // 크레인 레일
   for (const rx of CRANE_X) {
-    w.box(rx, 0, zc, 2.2, 0.9, L + 36, IRON, { mat: "paint" });
-    w.box(rx, 0.9, zc, 0.5, 0.2, L + 36, GUN, { mat: "metal", col: false });
-    for (const ze of [zc - L / 2 - 18, zc + L / 2 + 18]) { w.box(rx, 0, ze, 3, 2.4, 1.6, HAZ, { mat: "std:hazard", tile: 2 }); }
+    // V1.70: 남쪽 끝을 8 m 줄였다(동쪽 대로 비행로를 침범하지 않게. 크레인이 오가는 범위는 그대로)
+    w.box(rx, 0, zc - 4, 2.2, 0.9, L + 28, IRON, { mat: "paint" });
+    w.box(rx, 0.9, zc - 4, 0.5, 0.2, L + 28, GUN, { mat: "metal", col: false });
+    for (const ze of [zc - L / 2 - 18, zc + L / 2 + 10]) { w.box(rx, 0, ze, 3, 2.4, 1.6, HAZ, { mat: "std:hazard", tile: 2 }); }
   }
   // 갠트리 크레인 둘: 각자 반쪽 구간을 오간다
   const span = CRANE_X[1] - CRANE_X[0], cxm = (CRANE_X[0] + CRANE_X[1]) / 2, Y = CRANE_Y;

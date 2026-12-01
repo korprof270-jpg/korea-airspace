@@ -69,13 +69,15 @@ export function hull(w, K) {
     }
     w.box(mx + ox * 0.2, -3.2, mz + oz * 0.2, L, 1.2, 0.3, YEL, { mat: "std:hazard", tile: 2, col: false, ry, ao: false });
     // 갑판 테두리 턱(경고 줄무늬) — 낮아서 넘어 날 수 있다
-    w.box(mx - ox * 0.8, 0, mz - oz * 0.8, L + 1.5, 0.9, 1.6, YEL, { mat: "std:hazard", tile: 2, ry, ao: false });
+    // 깎인 변(홀수 번째)은 가운데 30 m 를 터 둔다 — 바깥 판으로 가는 척추 다리 들머리
+    if (i % 2) for (const sd of [-1, 1]) { const l = (L - 30) / 2, u = sd * (15 + l / 2); w.box(mx + tx * u - ox * 0.8, 0, mz + tz * u - oz * 0.8, l + 0.8, 0.9, 1.6, YEL, { mat: "std:hazard", tile: 2, ry, ao: false }); }
+    else w.box(mx - ox * 0.8, 0, mz - oz * 0.8, L + 1.5, 0.9, 1.6, YEL, { mat: "std:hazard", tile: 2, ry, ao: false });
     w.box(mx - ox * 2.6, 0, mz - oz * 2.6, L - 2, 0.06, 0.5, WH, { col: false, ry, ao: false });
     // 충돌 벽: 바깥 아래에서 선체 안으로 파고들지 못하게
     w.col.addBox(V3(mx - ox * 3, -30, mz - oz * 3), V3(L / 2 + 3, 29, 3), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry * DEG, 0)));
     // 테두리 표시등
     const lights = Math.round(L / 20);
-    for (let s = 0; s <= lights; s++) { const u = s / lights - 0.5; K.blink.add(mx + tx * u * L - ox * 0.8, 1.3, mz + tz * u * L - oz * 0.8, s % 2 ? RED : AMB, 0.34, s); }
+    for (let s = 0; s <= lights; s++) { const u = s / lights - 0.5; if (i % 2 && Math.abs(u) < 0.1) continue; K.blink.add(mx + tx * u * L - ox * 0.8, 1.3, mz + tz * u * L - oz * 0.8, s % 2 ? RED : AMB, 0.34, s); }
   }
   // 용골 엔진: 아래로 향한 노즐 + 푸른 불꽃
   for (const [x, z] of [[0, 0], [60, 60], [-60, 60], [60, -60], [-60, -60]]) {
@@ -166,7 +168,7 @@ export function reactor(w, K) {
   bm.position.set(x, 163, z); bm.renderOrder = 6; w.scene.add(bm);
   const bm2 = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.2, 120, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xc8f6ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   bm2.position.copy(bm.position); bm2.renderOrder = 6; w.scene.add(bm2);
-  w.updaters.push((dt, t) => { bm.material.opacity = 0.18 + 0.06 * Math.sin(t * 3.1); });
+  w.updaters.push((dt, t) => { bm.material.opacity = 0.19 + 0.03 * Math.sin(t * 0.7); });   // 아주 느리고 얕게만 숨 쉰다(빠른 맥동 금지)
   // 자이로 고리: 수평 큰 고리 + 기울어진 두 고리. 고리와 기둥 사이로 날 수 있다
   const RS = [[34, 48, 90, 0], [27, 32, 72, 20], [27, 64, 72, 110]];
   for (const [R, y, pitch, yaw] of RS) {
@@ -350,6 +352,7 @@ export function guns(w, K) {
   // 가장자리의 작은 근접 방어 포탑
   const n = OCT.length;
   for (let i = 0; i < n; i++) {
+    if (i % 2) continue;   // 깎인 변 가운데는 바깥 판으로 가는 다리 들머리라 비운다
     const a = OCT[i], b = OCT[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.max(1, Math.round(L / 90));
     for (let j = 0; j < k; j++) {
       const t = (j + 0.5) / k, px = a[0] + (b[0] - a[0]) * t, pz = a[1] + (b[1] - a[1]) * t, d = Math.hypot(px, pz), x = px - (px / d) * 7, z = pz - (pz / d) * 7;

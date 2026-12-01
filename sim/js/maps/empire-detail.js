@@ -38,7 +38,7 @@ export function towers(w, K, ctx) {
   return lights;
 }
 
-// ── 성벽 안쪽 공장 블록 줄: 벽에 붙어 2단으로 쌓인 상자들, 붉은 창 띠, 배기구 ──
+// ── 옛 성벽 선(±252) 안쪽 공장 블록 줄: 2단으로 쌓인 상자들, 붉은 창 띠, 배기구 ──
 export function rimBlocks(w, K, ctx) {
   const r = w.rand;
   const sides = [[1, 0, -1], [1, 0, 1], [0, 1, -1], [0, 1, 1]];   // [축이 x 인가, z 인가, 부호]
@@ -49,17 +49,19 @@ export function rimBlocks(w, K, ctx) {
       s += L + 2 + r() * 6;
       if (!ctx.free(x, z, Math.max(sx, sz) / 2 - 2)) continue;
       const h1 = 18 + r() * 26, h2 = r() < 0.6 ? 8 + r() * 22 : 0;
-      w.box(x, 0, z, sx, h1, sz, r() < 0.5 ? BLK : BLK2, { mat: "std:panel", tile: 8 });
-      w.box(x, h1 - 5, z, sx + 0.24, 1.1, sz + 0.24, RED, { mat: "glow", col: false });
-      w.box(x, h1, z, sx + 0.8, 0.8, sz + 0.8, IRON, { mat: "paint", col: false });
+      // V1.70: 옛 성벽 자리. 네 변 가운데(대로 끝 ±112 m)는 바깥 구역으로 트고, 모서리 쪽 블록 줄만 남긴다. 난수는 그대로 뽑아 안쪽 배치가 달라지지 않게 한다
+      const show = Math.abs(c) - L / 2 > 112, B = show ? (...a) => w.box(...a) : () => {};
+      B(x, 0, z, sx, h1, sz, r() < 0.5 ? BLK : BLK2, { mat: "std:panel", tile: 8 });
+      B(x, h1 - 5, z, sx + 0.24, 1.1, sz + 0.24, RED, { mat: "glow", col: false });
+      B(x, h1, z, sx + 0.8, 0.8, sz + 0.8, IRON, { mat: "paint", col: false });
       if (h2) {
         const k = 0.55 + r() * 0.25, ox = ax ? (r() - 0.5) * L * 0.3 : sg * D * 0.15, oz = ax ? sg * D * 0.15 : (r() - 0.5) * L * 0.3;
-        w.box(x + ox, h1, z + oz, sx * (ax ? k : 0.6), h2, sz * (ax ? 0.6 : k), IRON, { mat: "std:panel", tile: 8 });
-        w.box(x + ox, h1 + h2 - 3, z + oz, sx * (ax ? k : 0.6) + 0.24, 0.8, sz * (ax ? 0.6 : k) + 0.24, RED2, { mat: "glow", col: false });
+        B(x + ox, h1, z + oz, sx * (ax ? k : 0.6), h2, sz * (ax ? 0.6 : k), IRON, { mat: "std:panel", tile: 8 });
+        B(x + ox, h1 + h2 - 3, z + oz, sx * (ax ? k : 0.6) + 0.24, 0.8, sz * (ax ? 0.6 : k) + 0.24, RED2, { mat: "glow", col: false });
       }
       // 앞면 배기구
       const fx = ax ? x : x - sg * (D / 2 + 0.1), fz = ax ? z - sg * (D / 2 + 0.1) : z;
-      w.box(fx, 3, fz, ax ? 4 : 0.2, 2.4, ax ? 0.2 : 4, ORG, { mat: "glow", col: false });
+      B(fx, 3, fz, ax ? 4 : 0.2, 2.4, ax ? 0.2 : 4, ORG, { mat: "glow", col: false });
       ctx.taken.push([x, z, Math.max(sx, sz) / 2]);
     }
   }

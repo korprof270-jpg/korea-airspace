@@ -149,8 +149,12 @@ export function fence(w, K, S) {
     w.col.addBox(V3(mx, 1.45, mz), V3(L / 2, 1.45, 0.15), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry * DEG, 0)));
   };
   const gw = 7;
-  run(-X, z0, X, z0); run(-X, z0, -X, z1); run(X, z0, X, z1);
-  run(-X, z1, GATE_X - gw, z1); run(GATE_X + gw, z1, X, z1);
+  // V1.70: 외곽 구역으로 나가는 주 비행로 자리는 24m 씩 터 둔다(북 x 95 · 서 z -10 · 동 z -110 · 남 x 0)
+  run(-X, z0, 83, z0); run(107, z0, X, z0);
+  run(-X, z0, -X, -22); run(-X, 2, -X, z1);
+  run(X, z0, X, -122); run(X, -98, X, z1);
+  run(-X, z1, -12, z1); run(12, z1, GATE_X - gw, z1); run(GATE_X + gw, z1, X, z1);
+  for (const [gx, gz] of [[83, z0], [107, z0], [-X, -22], [-X, 2], [X, -122], [X, -98], [-12, z1], [12, z1]]) w.box(gx, 0, gz, 0.7, 3.6, 0.7, 0x8f8a80, { mat: "std:concrete" });
   // 정문: 기둥 문 + 간판 + 초소 + 차단기(들어 올림)
   for (const s of [-1, 1]) { w.box(GATE_X + s * (gw + 0.8), 0, z1, 1.6, 7.2, 1.6, 0x8f8a80, { mat: "std:concrete" }); }
   w.box(GATE_X, 7.2, z1, 2 * gw + 3.2, 1.6, 1.2, NAVY, { mat: "paint" });

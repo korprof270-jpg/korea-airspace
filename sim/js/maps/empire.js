@@ -4,19 +4,23 @@
 //  · 남동: 쇳물이 끓는 용광로 구덩이 셋과 국자 갠트리, 굴뚝   · 남서: 적층 공장 블록(동서 터널)
 //  · 남쪽을 가로지르는 동서 컨베이어 다리, 둘레: 순환 대로와 철골 아치 넷, 대로의 감시 거상, 성벽과 모서리 탐조등
 //  · 첨탑에서 네 철탑으로 늘어진 붉은 에너지선, 원경은 끝없는 탑의 지평선과 연기 기둥
+//  · 바깥 띠(V1.70, 반경 230 → 310, 성벽 252 → 320): 남 열병 광장 · 동 조차장 · 서 드론 부화장 · 북 냉각 운하, 북동 출정문 (empire-outer.js)
 import * as THREE from "../../vendor/three.module.min.js";
 import { Blinkers, lane, arch, height, DEG, RED, RED2, GUN, BLK2, SP, PLAZA, ROAD_R, AVE, PITS, HIVES, HALL, CRANE_X, CONV_A, CONV_B, CABLES, PYLONS, WALL } from "./empire-kit.js";
 import { ground, markings, spire, walls } from "./empire-base.js";
 import { hives, foundry, hall, conveyors, cableForest, energyLines } from "./empire-works.js";
 import { towers, rimBlocks, stacks, sentinels, props, lightsAll } from "./empire-detail.js";
 import { sky } from "./empire-sky.js";
+import { outer } from "./empire-outer.js";
 
 export { height };
 
 // ── 순환 대로 위의 점(각도 증가 방향: 남 → 서 → 북 → 동) ──
 const RP = (deg, r = ROAD_R) => [Math.cos(deg * DEG) * r, Math.sin(deg * DEG) * r];
 const at = (deg, y, r = ROAD_R) => { const [x, z] = RP(deg, r); return [x, y, z]; };
-const ARCHES = [90, 180, 270, 0].map((d) => ({ d, p: RP(d), yaw: d % 180 === 0 ? 0 : 90 }));
+// V1.70: 서·북·동 아치는 45° 돌려 세웠다(폭 40 m) — 발이 방사 대로 한가운데가 아니라 길모퉁이에 서서, 순환 대로와 방사 대로(주 비행로)가 모두 아치 밑을 지난다.
+// 남쪽 아치는 침투·추적 경로가 발 사이를 누비므로 그대로 둔다
+const ARCHES = [[90, 90, 30], [180, -45, 40], [270, 45, 40], [0, -45, 40]].map(([d, yaw, span]) => ({ d, p: RP(d), yaw, span }));
 const XA = Math.asin(CONV_A.z / ROAD_R) / DEG, XB = 180 + Math.acos(-CONV_B.x / ROAD_R) / DEG;   // 컨베이어와 대로가 만나는 각
 
 const G = (t, p, o = {}) => ({ t, p, ...o });
@@ -102,7 +106,7 @@ function build(w) {
 
   hives(w, K); foundry(w, K); hall(w, K); conveyors(w, K, legBlocked);
   cableForest(w, K, (x, z) => free(x, z, 1, true)); energyLines(w, K);
-  for (const a of ARCHES) arch(w, K, a.p[0], a.p[1], 30, 22, a.yaw, { name: "제국 대로 아치 아래", color: GUN, accent: RED, light: RED });
+  for (const a of ARCHES) arch(w, K, a.p[0], a.p[1], a.span, 22, a.yaw, { name: "제국 대로 아치 아래", color: GUN, accent: RED, light: RED });
 
   const t0 = performance.now(), ctx = { free, cap, taken };
   sentinels(w, K, ctx);
@@ -111,6 +115,7 @@ function build(w) {
   const tl = towers(w, K, ctx);
   props(w, K, ctx);
   lightsAll(w, tl);
+  outer(w, K);                                                        // V1.70 바깥 띠: 열병 광장·조차장·드론 부화장·냉각 운하 + 주 비행로 유도등
   K.blink.finish();
   w.detailMs = Math.round(performance.now() - t0);
 }
@@ -119,14 +124,14 @@ export default {
   id: "empire",
   name: "기계제국 수도",
   desc: "AI 에이아가 다스리는 기계제국의 심장. 붉은 심장이 뛰는 첨탑, 검은 모노리스 숲, 용광로 구덩이와 조립동, 드론 부품이 흐르는 거대 컨베이어, 케이블 숲. 하늘은 연기로 붉다",
-  size: 230,
+  size: 310,
   ceiling: 200,
   seed: 307,
   env: {
     lamps: true, noWind: true, cloud: 0.7, cloudLit: 0xff7a3a, cloudDark: 0x3a1410, horizonGlow: 0x8a2408,
     sky: { top: 0x1a0807, horizon: 0xb8461c, bottom: 0x2a0c08 }, sunDir: [-0.35, 0.2, -0.92], sunColor: 0xff8a52, sun: 2.6, sunDisc: 4,
     hemi: 0.62, hemiSky: 0xff9a6a, hemiGround: 0x3a1a14, toon: { sun: 0.6, fill: 0.32 },
-    fog: { color: 0x4a1c10, near: 110, far: 900 }, exposure: 1.06, glow: 2.1, bloom: { strength: 0.5, radius: 0.55, threshold: 0.88 },
+    fog: { color: 0x4a1c10, near: 260, far: 1150 }, exposure: 1.06, glow: 2.1, bloom: { strength: 0.5, radius: 0.55, threshold: 0.88 },
     outline: { color: 0x0a0404, mul: 0.8 }, look: { scatter: 0.35, aoTint: 0x2a0c0c },
   },
   spawn: { pos: SPAWN, yaw: 0 },

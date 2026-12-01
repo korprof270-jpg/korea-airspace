@@ -95,7 +95,7 @@ export function trees(w, K, ctx) {
 
 // ── 가로등 ──
 export function lamps(w) {
-  for (let x = -230; x <= 230; x += 46) w.lamp(x, ROAD.z1 - 5.5, 7, 0xffe2a8, 180, 1.4);
+  for (let x = -230; x <= 230; x += 46) if (x) w.lamp(x, ROAD.z1 - 5.5, 7, 0xffe2a8, 180, 1.4);   // V1.70: x 0 은 남쪽 주 비행로 자리라 비운다
   for (let x = -230; x <= 230; x += 46) w.lamp(x + 23, -127, 7, 0xffe2a8, 0, 1.4);
   for (let z = -190; z <= -130; z += 30) { w.lamp(-104.5, z, 6, 0xffe2a8, 90, 1.2); w.lamp(129.5, z, 6, 0xffe2a8, -90, 1.2); }
   for (let z = 175; z <= 245; z += 24) w.lamp(185.5, z, 7, 0xffe2a8, -90, 1.4);

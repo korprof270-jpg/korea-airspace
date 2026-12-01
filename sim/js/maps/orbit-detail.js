@@ -20,7 +20,7 @@ export function infestation(w, K, ctx) {
     n++;
   }
   // 커다란 결정 첨탑 셋
-  for (const [x, z, s] of [[188, -62, 2.2], [76, -206, 1.9], [212, -196, 1.6]]) {
+  for (const [x, z, s] of [[188, -62, 2.2], [76, -206, 1.9], [226, -160, 1.6]]) {
     if (!ctx.free(x, z, 10)) continue;
     w.blob(x, 0.4, z, 7 * s, 2.2 * s, 7 * s, FLESH, { mat: "paint", col: false });
     shard(w, x, 0, z, 2.6 * s, 22 * s, 6, 30, VIO);

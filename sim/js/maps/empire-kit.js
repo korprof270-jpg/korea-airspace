@@ -25,10 +25,20 @@ export const CONV_B = { x: -110, z0: -222, z1: -24, y: 30 };        // 남북 �
 export const HIVES = [[-70, 62, 44], [-188, 58, 40], [-82, 196, 40]];  // 적층 공장 블록 [x, z, 한 변]
 export const CABLES = { x0: 150, x1: 222, z0: -114, z1: -22, y: 46 };  // 케이블 숲
 export const PYLONS = [[-214, -168, 92], [222, -128, 84], [200, 140, 86], [-200, 140, 90]];   // 에너지선 철탑 [x, z, 높이]
-export const WALL = 252;
+export const WALL = 252;                       // 옛 성벽 선(V1.70 부터 안쪽 시가지의 경계. 무작위 배치는 이 값을 그대로 쓴다)
+export const OWALL = 320;                      // V1.70 바깥 성벽(맵 반경 310 바로 밖). 북동 모서리는 출정문으로 트여 있다
+export const NEGATE = 236;                     // 출정문: 북쪽 성벽은 x < NEGATE, 동쪽 성벽은 z > -NEGATE 까지만
+export const CANAL = { z: -288, hw: 11, x0: -214, x1: 214, d: 6 };   // 북쪽 냉각 운하(동서, 폭 22 m, 깊이 6 m)
 
-// 높이: 바닥은 0, 용광로 구덩이만 9 m 아래로 꺼진다 (안쪽 평평, 가장자리 5 m 경사)
+// 높이: 바닥은 0, 용광로 구덩이만 9 m 아래로 꺼진다 (안쪽 평평, 가장자리 5 m 경사). 북쪽 냉각 운하는 6 m 아래(둑 3 m 경사, 양 끝은 12 m 비탈)
+export function canalK(x, z) {
+  const dz = CANAL.hw + 3 - Math.abs(z - CANAL.z);
+  if (dz <= 0) return 0;
+  const ex = Math.min(x - (CANAL.x0 - 12), CANAL.x1 + 12 - x) / 12;
+  return ex <= 0 ? 0 : Math.min(1, dz / 3) * Math.min(1, ex);
+}
 export function height(x, z) {
+  if (z < CANAL.z + CANAL.hw + 3) { const k = canalK(x, z); if (k > 0) return -CANAL.d * k; }
   for (const [cx, cz, R] of PITS) {
     const d = Math.hypot(x - cx, z - cz);
     if (d < R) return d < R - 5 ? -PIT_D : -PIT_D * (R - d) / 5;
