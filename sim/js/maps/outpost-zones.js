@@ -274,24 +274,24 @@ function road(w, K, ctx) {
     if (i % 5 === 2) { const p = canyonPoint(x, i % 2 ? 7.2 : -7.2); if (ctx.free(p[0], p[1], 1, 6)) post(w, p[0], height(p[0], p[1]), p[1], 4.6, ORG, 9); }
   });
   CHECKPOINTS.forEach((x, i) => {
-    const c = canyonPoint(x, 0), ry = canyonYaw(x), P = local(c[0], c[1], ry), outer = i === 0 || i === 3, hw = canyonHW(x);
-    w.box(c[0], 0.1, c[1], 0.36, 0.06, 12.6, RED, { ...GL, ry, ao: false });
+    const c = canyonPoint(x, 0), ry = canyonYaw(x), P = local(c[0], c[1], ry), outer = i === 0 || i === 3, hw = canyonHW(x), T = outer ? 14.2 : 8.8;   // 바깥 두 검문소는 주 비행로가 지나므로 문 폭을 22 m 로 넓혔다(V1.71)
+    w.box(c[0], 0.1, c[1], 0.36, 0.06, T * 2 - 5, RED, { ...GL, ry, ao: false });
     for (const sv of [-1, 1]) {
-      const [tx, tz] = P(0, sv * 8.8), ty = height(tx, tz) - 0.4;
+      const [tx, tz] = P(0, sv * T), ty = height(tx, tz) - 0.4;
       w.box(tx, ty, tz, 4.6, 13.4, 4.6, BLK, { mat: "std:panel", tile: 4, ry });
       w.box(tx, ty + 10.4, tz, 4.8, 1, 4.8, RED, { ...GL, ry });
       w.box(tx, ty + 13.4, tz, 5.4, 0.6, 5.4, IRON, { ry, col: false }); w.box(tx, ty + 14, tz, 2.4, 1.6, 2.4, BLK2, { ry, col: false });
       K.blink.add(tx, ty + 16.2, tz, RED, 0.45, sv > 0 ? i : i + 1);
       // 들어 올린 차단봉(열려 있다)과 붉은 끝등
-      const [ax, az] = P(0, sv * 6.3), [bx, bz] = P(0, sv * 4.6);
+      const [ax, az] = P(0, sv * (T - 2.5)), [bx, bz] = P(0, sv * (T - 4.2));
       beam(w, [ax, 3.2, az], [bx, 12.6, bz], 0.36, HAZ, NC); ball(w, bx, 12.9, bz, 0.34, RED);
       w.pool(tx, 0.1, tz, 11, RED, 0.4);
       // 장벽: 탑에서 협곡 벽까지(바깥 두 검문소) 또는 짧은 날개벽(안쪽 둘)
-      const L = outer ? hw + 5 - 11.1 : 6.5, [wx, wz] = P(0, sv * (11.1 + L / 2));
+      const L = outer ? hw + 5 - T - 2.3 : 6.5, [wx, wz] = P(0, sv * (T + 2.3 + L / 2));
       w.box(wx, height(wx, wz) - 0.6, wz, 2, outer ? 8.6 : 5.6, L, BLK2, { mat: "std:panel", tile: 4, ry });
       w.box(wx, height(wx, wz) + (outer ? 6.6 : 3.8), wz, 2.1, 0.4, L, RED, { ...GL, ry });
       // 콘크리트 블록과 강철 고슴도치
-      for (const su of [-1, 1]) { const [qx, qz] = P(su * 6.5, sv * 7.6); w.box(qx, 0, qz, 3.2, 1.2, 0.9, 0x5a5350, { mat: "std:concrete", ry }); const [hx, hz] = P(su * 11, sv * (9.5 + i)); hedgehog(w, hx, height(hx, hz), hz, 0.9, i * 31); }
+      for (const su of [-1, 1]) { const [qx, qz] = P(su * 6.5, sv * (T - 1.2)); w.box(qx, 0, qz, 3.2, 1.2, 0.9, 0x5a5350, { mat: "std:concrete", ry }); const [hx, hz] = P(su * 11, sv * (outer ? T + 1.5 : 9.5 + i)); hedgehog(w, hx, height(hx, hz), hz, 0.9, i * 31); }
       ctx.taken.push([tx, tz, 6]);
     }
     // 초소(남쪽)와 포탑

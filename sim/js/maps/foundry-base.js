@@ -11,7 +11,7 @@ const ASPH = 0x2c2f36;
 
 // ── 지형과 도로 ──
 export function ground(w, K) {
-  w.terrain(height, colorFn, { flat: "dirt", flatTint: "1.08, 1.12, 1.22", rockTint: "0.74, 0.8, 0.95", rockLo: 0.34, rockHi: 0.56, seg: w.quality === "low" ? 260 : 320 });
+  w.terrain(height, colorFn, { flat: "dirt", flatTint: "1.08, 1.12, 1.22", rockTint: "0.74, 0.8, 0.95", rockLo: 0.34, rockHi: 0.56, seg: w.quality === "low" ? 300 : 372 });   // 반경 320: 칸 크기 ~3.1 m 를 지킨다
   const road = (x, z, sx, sz, ry = 0, c = ASPH) => w.box(x, -0.06, z, sx, 0.18, sz, c, { mat: "std:asphalt", tile: 6, ry, col: false, ao: false });
   // 순환로: 구덩이를 도는 12 m 도로 + 가운데 점선 + 바깥 눈 둑
   const N = 60, L = 2 * Math.PI * ROAD_R / N;
@@ -33,7 +33,7 @@ export function ground(w, K) {
   road(128, -22, 11, 262);
   road(128, -22, 0.3, 262, 0, 0x8a8f98);
   // 철도 자갈 바닥(복선)
-  w.box(0, -0.05, RAIL.z, 470, 0.25, 15, 0x4a4d55, { mat: "std:concrete", tile: 5, col: false, ao: false });
+  w.box(0, -0.05, RAIL.z, 690, 0.25, 15, 0x4a4d55, { mat: "std:concrete", tile: 5, col: false, ao: false });
 }
 
 // ── 조립 구덩이: 옹벽 · 가장자리 덧판 · 턱 · 바닥 표식 ──

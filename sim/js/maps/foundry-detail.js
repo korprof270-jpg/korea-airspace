@@ -2,7 +2,7 @@
 import * as THREE from "../../vendor/three.module.min.js";
 import {
   M, beam, prop, ring, octa, ball, lattice, V3, DEG, hash, searchlights, BLK, BLK2, IRON, STEEL, GUN, RUST, RED, RED2, DRED, ORG, EMB, HAZ,
-  SNOW, SNOW2, CONC, CONC2, C, PIT_R, PIT_D, ROAD_R, RIM, HALL, PSTN, PARADE, polar, height, chanDist, inCause, edge, industry, snowCap,
+  SNOW, SNOW2, CONC, CONC2, C, PIT_R, PIT_D, ROAD_R, RIM, rimT, HALL, PSTN, PARADE, polar, height, chanDist, inCause, edge, industry, snowCap,
 } from "./foundry-kit.js";
 import { snowfall } from "./snow-kit.js";
 
@@ -64,11 +64,12 @@ export function props(w, K, ctx) {
     ctx.taken.push([x, z, 5]); n++;
   }
   n = 0;
-  for (let i = 0; i < 2600 && n < 230; i++) {
-    const a = r() * 6.283, d = 214 + r() * 150, x = Math.cos(a) * d * 1.05, z = Math.sin(a) * d * 1.05, e = edge(x, z);
-    if (e < RIM - 10 || e > RIM + 120 || Math.abs(z + 180) < 16 || (e < RIM && !ctx.free(x, z, 3, 16))) continue;
-    if (hash(Math.round(x / 40), Math.round(z / 40)) < 0.35) continue;      // 무리 사이 빈터
-    const y = height(x, z) - 0.4, s = 0.8 + r() * 0.9, col = e < RIM + 12;
+  // V1.71: 산 자락이 바깥(반경 316)으로 물러났다 — 옛 자락 선 밖 눈밭과 새 산비탈에 심는다. 바깥 구역·비행로·빙하·슬래그 더미는 피한다
+  for (let i = 0; i < 6400 && n < 330; i++) {
+    const a = r() * 6.283, d = 222 + r() * 250, x = Math.cos(a) * d * 1.05, z = Math.sin(a) * d * 1.05, e = edge(x, z), t = rimT(x, z);
+    if (e < RIM - 10 || t > 110 || Math.abs(z + 180) < 16 || (e < RIM ? !ctx.free(x, z, 3, 16) : ctx.outerBlocked(x, z, 5))) continue;
+    if (hash(Math.round(x / 40), Math.round(z / 40)) < (t < -6 ? 0.62 : 0.35)) continue;      // 무리 사이 빈터(평지는 더 듬성듬성)
+    const y = height(x, z) - 0.4, s = 0.8 + r() * 0.9, col = t < 12;
     w.cyl(x, y, z, 0.35 * s, 3 * s, 0x3a2c22, { col: false, rt: 0.2 * s });
     for (let q = 0; q < 3; q++) {
       w.cone(x, y + (2 + q * 3.2) * s, z, (3.6 - q * 0.95) * s, 5.2 * s, q % 2 ? 0x1f3b33 : 0x24443a, { col: col && q === 0, mat: "leaf" });
@@ -99,7 +100,7 @@ export function props(w, K, ctx) {
     w.updaters.push((dt, t) => { fans.forEach(([x, y, z], i) => { mm.makeRotationY(t * (2.4 + i * 0.3)).setPosition(x, y, z); im.setMatrixAt(i, mm); }); im.instanceMatrix.needsUpdate = true; });
   }
   // 둘레 울타리(가장자리 산자락 앞)와 경고 표지
-  for (const [ax, az, bx, bz] of [[-214, -140, -214, -100], [-214, 60, -214, 130], [214, -60, 214, 0], [214, 40, 214, 100], [-120, 222, -60, 222], [-200, 214, -128, 222], [128, 222, 196, 216]]) {
+  for (const [ax, az, bx, bz] of [[-214, -150, -214, -128], [-214, 60, -214, 130], [214, -60, 214, 0], [214, 40, 214, 100], [-120, 222, -60, 222], [-200, 214, -128, 222], [128, 222, 196, 216]]) {
     w.wall(ax, az, bx, bz, 3.2, 0.3, 0x30343c, { col: false });
     w.wall(ax, az, bx, bz, 0.35, 0.5, RED, { mat: "glow", col: false, y: 2.6 });
   }
@@ -147,7 +148,7 @@ export function effects(w, K) {
     }
     pg.attributes.position.needsUpdate = true; pg.attributes.color.needsUpdate = true;
     weld.forEach((s, i) => {
-      const si = src.indexOf(s), on = Math.sin(t * (0.9 + (si % 5) * 0.23) + si * 1.9) > 0.15, f = on ? 0.5 + 0.5 * Math.abs(Math.sin(t * 37 + i * 3)) : 0.0001;
+      const si = src.indexOf(s), v = Math.sin(t * (0.9 + (si % 5) * 0.23) + si * 1.9) - 0.15, f = v > 0 ? (0.62 + 0.1 * Math.sin(t * 1.3 + i * 3)) * Math.min(1, v * 3) + 0.0001 : 0.0001;   // V1.71: 빠른 번쩍임 대신 은은한 불빛(눈이 덜 피로하게)
       mm.makeScale(f, f, f).setPosition(s[0], s[1], s[2]); flash.setMatrixAt(i, mm);
     });
     flash.instanceMatrix.needsUpdate = true;

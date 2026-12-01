@@ -145,8 +145,8 @@ export function bridges(w, K, ctx) {
 export function railway(w, K) {
   const { z: RZ, zA, zB } = RAIL;
   for (const tz of [zA, zB]) {
-    for (const o of [-0.75, 0.75]) w.box(0, 0.2, tz + o, 470, 0.22, 0.2, GUN, { mat: "metal", col: false, ao: false });
-    for (let x = -232; x <= 232; x += 4) w.box(x, 0.12, tz, 0.7, 0.12, 2.9, 0x2a2420, { col: false, ao: false });
+    for (const o of [-0.75, 0.75]) w.box(0, 0.2, tz + o, 690, 0.22, 0.2, GUN, { mat: "metal", col: false, ao: false });
+    for (let x = -332; x <= 332; x += 4) w.box(x, 0.12, tz, 0.7, 0.12, 2.9, 0x2a2420, { col: false, ao: false });
   }
   // 터널 단면: 안폭 18 m, 높이 10 m
   const HW = SPUR.half, TH = 10.5;
@@ -178,10 +178,13 @@ export function railway(w, K) {
   tube(SPUR.x0, SPUR.x1, true); portal(SPUR.x0 - 1, -1); portal(SPUR.x1 + 1, 1);
   for (let x = SPUR.x0 + 8; x < SPUR.x1; x += 12) w.pool(x, 0.1, RZ, 10, ORG, 0.35);
   w.gap("철도 터널", SPUR.x, 5.3, RZ, 90, HW * 2 - 2, TH - 1.5, 500);
-  // 산으로 들어가는 양 끝 굴: 안쪽은 검은 막으로 막혀 있다
+  // 동·서 둔덕 터널(V1.71: 양쪽이 뚫려 바깥 고리로 나가는 지름길)과, 바깥 산으로 들어가는 양 끝 굴(안쪽은 검은 막으로 막혀 있다)
   for (const sg of [-1, 1]) {
-    tube(sg * 207, sg * 264, true); portal(sg * 206, -sg);
-    w.box(sg * 224, 0, RZ, 1, TH, HW * 2, 0x050608, { col: true, ao: false });
+    tube(sg * 207, sg * 250, true); portal(sg * 206, -sg); portal(sg * 251, sg);
+    for (let x = 214; x < 250; x += 12) w.pool(sg * x, 0.1, RZ, 10, ORG, 0.35);
+    w.gap(sg > 0 ? "동쪽 철도 터널" : "서쪽 철도 터널", sg * 228.5, 5.3, RZ, 90, HW * 2 - 2, TH - 1.5, 400);
+    tube(sg * 317, sg * 368, true); portal(sg * 316, -sg);
+    w.box(sg * 334, 0, RZ, 1, TH, HW * 2, 0x050608, { col: true, ao: false });
   }
   // 열차: 기관차 + 화차 여섯(거신 부품을 싣고 있다). 서쪽 굴에서 나와 하역 갠트리 밑에 섰다가 동쪽 굴로 들어간다
   const body = [], glow = [], boxes = [];
@@ -222,7 +225,7 @@ export function railway(w, K) {
   train.add(prop(w, body, "paint"), prop(w, glow, "glow", false));
   train.position.set(-400, 0, zA); w.scene.add(train);
   w.rider(train, boxes, "train");
-  const ease = (u) => u * u * (3 - 2 * u), STOP = -36, A = -236 - 0, B = 236 + LEN;
+  const ease = (u) => u * u * (3 - 2 * u), STOP = -36, A = -346, B = 346 + LEN;   // 바깥 굴(±334 검은 막) 뒤에서 나와 뒤로 사라진다
   w.updaters.push((dt, t) => {
     const u = t % 92;
     // 기관차 앞머리 위치(동쪽으로 달린다): 열차는 앞머리에서 서쪽으로 늘어서 있다

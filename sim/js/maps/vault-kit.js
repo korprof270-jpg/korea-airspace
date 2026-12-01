@@ -30,7 +30,65 @@ export const MAZE = { x0: 116, x1: 188, z0: -74, z1: 74, NS: [124, 150, 176], EW
 export const PADS = [[92, 152], [128, 124], [156, 88]];      // 착륙장
 export const DEPOT = { x: -118, z: 118 };                    // 남서 코어 적치장
 
-export function height() { return 0; }
+// ── 성 밖 황무지의 높이 (V1.71 확장) ──
+//  성벽에서 팔각 거리 256 m 까지는 평지(외곽로·초소·검문소). 그 바깥은 낮은 둔덕이 깔리고, 네 모서리에 구역마다 지형이 있다
+//  OUT: 모서리 구역 중심 [x, z, 방위(도)]. 구역 국소 좌표는 (u: 성벽과 나란한 접선, v: 바깥쪽) — sideFrame 과 같은 방향
+export const OUT = { se: [250, 250, 45], sw: [-250, 250, 135], nw: [-250, -250, 225], ne: [250, -250, 315] };
+export const octD = (x, z) => Math.max(Math.abs(x), Math.abs(z), (Math.abs(x) + Math.abs(z)) * Math.SQRT1_2);
+export const outLocal = (c, x, z) => { const a = c[2] * DEG, s = Math.sin(a), k = Math.cos(a), dx = x - c[0], dz = z - c[1]; return [dx * s - dz * k, dx * k + dz * s]; };
+const ss = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+const bump = (d, s) => Math.exp(-(d / s) * (d / s));
+// 구덩이(운석공·포탄 구덩이): 반경 R, 깊이 dep, 둘레 둔덕 rim
+const crater = (h, u, v, cu, cv, R, dep, rim) => { const d = Math.hypot(u - cu, v - cv); return h - (d < R ? dep * (1 - (d / R) * (d / R)) : 0) + rim * bump(d - R, R * 0.22); };
+// 바닥이 평평한 못(폐액 못): 반경 R, 바닥 높이 floor
+const pit = (h, u, v, cu, cv, R, floor) => { const d = Math.hypot(u - cu, v - cv); return mix(h, floor, 1 - ss(R - 6, R, d)) + 1.6 * bump(d - R - 2, 3); };
+function relief(x, z) {
+  const ax = Math.abs(x), az = Math.abs(z), m = Math.max(ax, az), o = Math.max(m, (ax + az) * Math.SQRT1_2);
+  if (o <= 256 || m >= 338) return 0;
+  const k = ss(256, 280, o) * (1 - ss(322, 338, m)), n = Math.min(ax, az);
+  let h = 1.7 + 1.4 * Math.sin(x * 0.043 + 1.1) * Math.sin(z * 0.037 + 2.3) + 0.8 * Math.sin((x + z) * 0.061 + 0.7);
+  // 동서남북 띠: 전방 방어선의 흙 둑(대로 자리는 끊긴다)
+  h += 5.5 * bump(m - 306, 6) * ss(14, 26, n) * (1 - ss(120, 150, n));
+  const c = x > 0 ? (z > 0 ? OUT.se : OUT.ne) : (z > 0 ? OUT.sw : OUT.nw), [u, v] = outLocal(c, x, z), d = Math.hypot(u, v), au = Math.abs(u);
+  if (c === OUT.ne) {
+    // 북동 추락 지대: 한가운데 큰 운석공(지름 60 m)과 둘레의 작은 구덩이들, 추락한 순찰함이 밀어 올린 흙더미
+    h = mix(h, 2, 1 - ss(34, 58, d));
+    h = crater(h, u, v, 0, 0, 30, 6.5, 3.2);
+    h = crater(h, u, v, -62, -30, 13, 4, 2); h = crater(h, u, v, 60, -36, 12, 3.5, 2); h = crater(h, u, v, -18, -74, 11, 3.5, 1.8); h = crater(h, u, v, 14, 78, 9, 3, 1.5); h = crater(h, u, v, 84, 6, 10, 3, 1.6); h = crater(h, u, v, -86, 2, 9, 3, 1.5);
+    h += 5 * bump(v - 66, 6) * (1 - ss(30, 44, au));
+  } else if (c === OUT.se) {
+    // 남동 코어 수송 철도역: 고른 역 마당과 선로 둑(높이 2.5 m), 양 끝의 슬래그 더미
+    h = mix(h, 2.5, (1 - ss(60, 78, au)) * ss(-58, -40, v) * (1 - ss(56, 66, v)));
+    h += 11 * bump(Math.hypot(u + 80, v - 4), 13) + 9 * bump(Math.hypot(u - 82, v - 2), 12) + 6 * bump(Math.hypot(u + 60, v + 62), 10);
+  } else if (c === OUT.sw) {
+    // 남서 폐액 처리장: 고른 마당, 성벽 쪽을 가로지르는 폐액 수로(깊이 4.5 m, 낮게 날 수 있는 선택 경로)와 바깥쪽 폐액 못 셋
+    h = mix(h, 2, 1 - ss(34, 52, d));
+    const run = 1 - ss(58, 68, au), dv = Math.abs(v + 44);
+    h = mix(h, -4.5, (1 - ss(5, 9.5, dv)) * run) + 1.2 * bump(dv - 11.5, 2.5) * run;
+    h = pit(h, u, v, -26, 46, 16, -3.5); h = pit(h, u, v, 24, 46, 16, -3.5); h = pit(h, u, v, 60, 6, 13, -3.5);
+  } else {
+    // 북서 중계 능선: 고른 변전 마당과 그 뒤를 막는 능선(높이 15 m, 봉우리 셋에 중계 철탑), 양옆의 낮은 언덕
+    h = mix(h, 2, 1 - ss(32, 44, d));
+    h += 15 * bump(v - 52, 11) * (0.72 + 0.28 * Math.cos((u * Math.PI) / 18)) * (1 - ss(70, 96, au));
+    h += 7 * bump(Math.hypot(u + 78, v - 4), 12) + 8 * bump(Math.hypot(u - 76, v + 2), 13);
+  }
+  return h * k;
+}
+// 높이 격자(4 m 칸, ±340 m): 바닥 메시와 충돌이 같은 값을 쓰도록 한 번만 구워 둔다
+export const GRID = { n: 170, cell: 4, half: 340, data: null };
+export function heightGrid() {
+  if (GRID.data) return GRID.data;
+  const { n, cell, half } = GRID, D = (GRID.data = new Float32Array((n + 1) * (n + 1)));
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) D[j * (n + 1) + i] = relief(-half + i * cell, -half + j * cell);
+  return D;
+}
+export function height(x, z) {
+  const { n, cell, half } = GRID;
+  if (Math.abs(x) >= half || Math.abs(z) >= half || octD(x, z) <= 256) return 0;
+  const D = heightGrid(), fx = (x + half) / cell, fz = (z + half) / cell, i = Math.min(n - 1, fx | 0), j = Math.min(n - 1, fz | 0), a = fx - i, b = fz - j, q = j * (n + 1) + i;
+  return (D[q] * (1 - a) + D[q + 1] * a) * (1 - b) + (D[q + n + 1] * (1 - a) + D[q + n + 2] * a) * b;
+}
 // 성벽 안쪽인가 (m: 벽 중심선에서 안으로 들어온 여유)
 export const inside = (x, z, m = 0) => Math.max(Math.abs(x), Math.abs(z), (Math.abs(x) + Math.abs(z)) * Math.SQRT1_2) < WALL - m;
 // 각도(도) → 반경 r 인 점
@@ -114,7 +172,7 @@ export class Beams {
     const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide, fog: false });   // 바깥 면만: 기둥 안으로 들어가도 화면이 빛에 묻히지 않는다
     const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6;
     this.w.scene.add(mesh); this.w.disposables.push(g, m);
-    this.w.updaters.push((dt, t) => { m.opacity = 0.82 + Math.sin(t * 1.3) * 0.1 + Math.sin(t * 5.1) * 0.05; });
+    this.w.updaters.push((dt, t) => { m.opacity = 0.84 + Math.sin(t * 0.9) * 0.08; });   // V1.71: 빠른 떨림을 빼고 느린 숨결만
   }
 }
 

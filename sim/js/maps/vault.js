@@ -5,12 +5,14 @@
 //  · 서쪽: 냉각탑 셋과 증기   · 동쪽: 두 층 배관 미로   · 남동: 착륙장과 수송정   · 남서: 코어 적치장과 갠트리 크레인
 //  · 북서: 배전 구역(축전기 열과 레이더)   · 북동: 연병장   · 둘레: 팔각 성벽, 동서남북 성문 망루, 모서리 탐조등 탑
 //  · 성 밖: 검은 황무지와 외곽로, 먼 제국 탑의 지평선과 연기 기둥, 하늘의 순찰함
+//  · V1.71 확장(반경 240 → 320): 황무지에 높낮이가 생기고 네 모서리에 추락 지대(북동)·코어 수송역(남동)·폐액 처리장(남서)·중계 능선(북서), 동서남북에 전방 방어선 — vault-outer.js
 import * as THREE from "../../vendor/three.module.min.js";
 import { Blinkers, lane, Beams, Steam, searchlights, height, polar, inside, DEG, WALL, WALL_H, ROAD_R, AVE, SILOS, SILO_R, RAIL_R, PRISON, YARD, COOL, MAZE, PADS, DEPOT, V_TOP } from "./vault-kit.js";
 import { ground, markings, vault, silos, walls } from "./vault-base.js";
 import { prison, cooling, maze, rail, pads, stockyard } from "./vault-zones.js";
 import { powerField, parade, outskirts, blocks, props, drones } from "./vault-detail.js";
 import { sky } from "./vault-sky.js";
+import { outer, wasteland } from "./vault-outer.js";
 
 export { height };
 
@@ -69,7 +71,7 @@ function build(w) {
   const K = { blink: new Blinkers(w), beams: new Beams(w), steam: new Steam(w), lights: [] };
   w.col.setTerrain(height);
   sky(w, K);
-  ground(w); markings(w, K); vault(w, K); silos(w, K); walls(w, K);
+  ground(w); wasteland(w); markings(w, K); vault(w, K); silos(w, K); walls(w, K);
 
   // ── 비워 둘 곳과 지나는 선 ──
   const KEEP = [...DEPOTS.map((p) => [p[0], p[1], 13]), ...STRIKE.turrets.map((p) => [p[0], p[1], 8]), [STRIKE.core[0], STRIKE.core[1], 20], [SUPPLY.depot[0], SUPPLY.depot[1], 16], ...SUPPLY.camps.map((p) => [p[0], p[1], 13]), ...SUPPLY.turrets.map((p) => [p[0], p[1], 8]),
@@ -101,6 +103,7 @@ function build(w) {
 
   const t0 = performance.now(), ctx = { free, cap, taken, inside, KEEP, LINES, turrets: STRIKE.turrets };
   powerField(w, K, ctx); parade(w, K, ctx); outskirts(w, K, ctx); blocks(w, K, ctx); props(w, K, ctx); drones(w, K);
+  outer(w, K);
   searchlights(w, K.lights);
   K.beams.finish(); K.steam.finish(); K.blink.finish();
   w.detailMs = Math.round(performance.now() - t0);
@@ -110,13 +113,13 @@ export default {
   id: "vault",
   name: "제국 코어 저장고",
   desc: "기계제국 에이아가 빼앗은 에너지 코어를 쌓아 둔 요새 기지의 밤. 청록 빛기둥이 솟는 코어 저장고와 사일로 고리, 북쪽의 포로 감시탑, 냉각탑과 배관 미로를 팔각 성벽과 붉은 탐조등이 에워싼다",
-  size: 240,
+  size: 320,
   ceiling: 200,
   seed: 5127,
   env: {
     night: true, stars: true, lamps: true, noWind: true, cloud: 0.34, cloudLit: 0x1d3a4a, cloudDark: 0x070b12, horizonGlow: 0x0b3340,
     sky: { top: 0x02040a, horizon: 0x0e2230, bottom: 0x04070c }, sunDir: [0.42, 0.55, 0.62], sunColor: 0x9cc4e8, sun: 1.45, sunDisc: 2.5,
-    hemi: 1.5, hemiSky: 0x5f86a8, hemiGround: 0x1c2630, fog: { color: 0x07121b, near: 130, far: 980 }, exposure: 1.08, glow: 2.0,
+    hemi: 1.72, hemiSky: 0x6890b2, hemiGround: 0x232e3a, fog: { color: 0x07121b, near: 260, far: 1150 }, exposure: 1.08, glow: 2.0,
     bloom: { strength: 0.6, radius: 0.6, threshold: 0.84 }, outline: { color: 0x163040, mul: 0.5 }, look: { aoTint: 0x0c1c2c },
   },
   spawn: { pos: SPAWN, yaw: 0 },

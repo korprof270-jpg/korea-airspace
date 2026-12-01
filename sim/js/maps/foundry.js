@@ -5,6 +5,7 @@
 //  · 남서: 부품 야적장(거대한 손가락·관절 고리·장갑판·예비 발)과 갠트리 크레인 둘(손·다리 마디)
 //  · 서쪽: 얼어붙은 냉각호와 냉각관·증기, 발전소와 송전 철탑   · 남쪽: 진입로와 연병장, 병영, 격납고, 남동쪽 수비대 진지
 //  · 둘레: 눈 덮인 산 능선과 먼 봉우리, 내리는 눈, 구름에 섞이는 연기, 탐조등
+//  · V1.71 확장(반경 235 → 320): 산 자락을 바깥으로 물리고 바깥 고리에 새 구역 5곳 — 북동 광석 터미널 · 동 슬래그 처리장 · 서 빙하 취수장 · 남서 시험 사격장 · 남 고갯길 관문 (foundry-outer.js)
 import * as THREE from "../../vendor/three.module.min.js";
 import { Blinkers, Lava, Steam, height, polar, C, ROAD_R, CHAN, CAUSE, HALL, RAIL, SPUR, YARD, NGAN, LAKE, FURN, PARADE, PSTN, PIT_R, chanDist, inCause, edge, RIM } from "./foundry-kit.js";
 import { ground, pit, channels, titan, scaffold } from "./foundry-base.js";
@@ -12,6 +13,7 @@ import { furnaces, hall, bridges, railway, lake, power } from "./foundry-works.j
 import { yard, cranes, garrison } from "./foundry-yard.js";
 import { props, lights, effects } from "./foundry-detail.js";
 import { sky } from "./foundry-sky.js";
+import { outer, outerBlocked, laneNear } from "./foundry-outer.js";
 
 export { height };
 
@@ -79,7 +81,7 @@ function build(w) {
     [HALL.x0 - 6, HALL.x1 + 6, HALL.z - HALL.w / 2 - 6, HALL.z + HALL.w / 2 + 6],
     ...FURN.map(([x, z]) => [x - 26, x + 30, z - 24, z + 24]),
     [YARD.x0 - 6, YARD.x1 + 6, YARD.z0 - 6, YARD.z1 + 6], [-210, -52, 44, YARD.z0],
-    [NGAN.x0 - 6, NGAN.x1 + 6, NGAN.z0 - 6, NGAN.z1 + 6], [-236, 236, RAIL.z - 11, RAIL.z + 11],
+    [NGAN.x0 - 6, NGAN.x1 + 6, NGAN.z0 - 6, NGAN.z1 + 6], [-236, 236, RAIL.z - 11, RAIL.z + 11],   // 무작위 배치는 옛 범위(±236) 안에서만 한다
     [SPUR.x0 - 6, SPUR.x1 + 6, -236, -146], [PSTN.x - 40, PSTN.x + 32, PSTN.z - 22, PSTN.z + 24],
     [48, 116, 92, 152], [48, 116, 168, 216], [121, 135, -156, 112],
   ];
@@ -98,6 +100,7 @@ function build(w) {
   const free = (x, z, m = 0, h = 6) => {
     if (edge(x, z) > RIM - 6 - m) return false;
     if (onRoad(x, z, m)) return false;
+    if (laneNear(x, z, 12 + m)) return false;                 // 주 비행로(폭 22 m)는 비운다
     if (chanDist(x, z) < 10 + m || inCause(x, z, 3 + m)) return false;
     if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2 + m) return false;
     for (const [fx, fz, fr] of KEEP) if (Math.hypot(x - fx, z - fz) < fr + m) return false;
@@ -105,13 +108,14 @@ function build(w) {
     for (const B of BOXES) if (inBox(x, z, m, B)) return false;
     return clearCol(x, z, 0, h, 8 + m);
   };
-  const ctx = { free, clear, clearCol, taken, KEEP, LINES };
+  const ctx = { free, clear, clearCol, taken, KEEP, LINES, outerBlocked };
 
   pit(w, K); channels(w, K); titan(w, K); scaffold(w, K, ctx);
   furnaces(w, K, ctx); hall(w, K, ctx); bridges(w, K, ctx); railway(w, K, ctx); lake(w, K, ctx); power(w, K, ctx);
   yard(w, K, ctx); cranes(w, K, ctx); garrison(w, K, ctx);
   const t0 = performance.now();
   props(w, K, ctx); lights(w, K, ctx); effects(w, K, ctx);
+  outer(w, K);   // 바깥 고리(새 구역과 주 비행로) — 기존 무작위 배치 뒤에 놓는다
   K.lava.build(w); K.steam.finish(w); K.smoke.finish(w, 0x5a5f6b, 0.78); K.blink.finish();
   w.detailMs = Math.round(performance.now() - t0);
 }
@@ -120,14 +124,14 @@ export default {
   id: "foundry",
   name: "거신 공창",
   desc: "설산 빙하 골짜기에 숨은 기계제국의 조립 공창. 지름 120 m 구덩이에 선 미완성 거신 오메가, 눈밭을 가르는 주황빛 쇳물 수로와 고로, 거대한 손과 머리를 나르는 갠트리 크레인, 거인의 팔다리가 널린 야적장",
-  size: 235,
+  size: 320,
   ceiling: 200,
   seed: 6117,
   env: {
     lamps: true, cloud: 0.86, cloudLit: 0xe2e8f0, cloudDark: 0x66748a,
     sky: { top: 0x566c88, horizon: 0xbcc8d6, bottom: 0xcfd8e2 }, sunDir: [-0.42, 0.46, 0.68], sunColor: 0xe6edf8, sun: 2.1, sunDisc: 2.5,
     hemi: 0.78, hemiSky: 0xc2d2ea, hemiGround: 0x93a3ba, toon: { sun: 0.6, fill: 0.4 },
-    fog: { color: 0xb4c1d2, near: 170, far: 1250 }, exposure: 0.93, glow: 2.2, bloom: { strength: 0.42, radius: 0.5, threshold: 0.92 },
+    fog: { color: 0xb4c1d2, near: 260, far: 1350 }, exposure: 0.93, glow: 2.2, bloom: { strength: 0.42, radius: 0.5, threshold: 0.92 },
     outline: { color: 0x0a0d14, mul: 0.8 }, look: { scatter: 0.3, aoTint: 0x1c2a44 },
   },
   spawn: { pos: SPAWN, yaw: 0 },
