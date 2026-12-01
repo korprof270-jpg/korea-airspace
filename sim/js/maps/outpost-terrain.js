@@ -4,6 +4,7 @@
 //  · 남쪽 곁협곡: 주 협곡(x ≈ 72)에서 남쪽으로 빠져 연합 고원(서)과 시추 메사(동)를 가른다
 //  · 북서 바늘 협곡: 주 협곡(x ≈ -122)에서 북쪽으로 난 좁은 틈. 포대 메사(서)와 요새 메사(동)를 가른다
 //  · 메사 높이: 남서 연합 고원 30, 남동 시추 메사 38, 북쪽 요새 메사 54, 북동 감시 뷰트 82
+//  · 바깥 고리(V1.71 확장, 반경 230 → 310): 서 호송대 무덤(넓어진 협곡 분지) · 동 수문 댐(분지와 댐 뒤 저수지) · 남 청음 초소(곁협곡 끝의 숨은 분지) · 북 채석장(계단식 구덩이와 운반로)
 
 export function hash(x, y) { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
 export function vnoise(x, y) {
@@ -30,6 +31,8 @@ export const NECKS = [-212, -92, 97, 212];
 export function canyonHW(x) {
   let w = 25 + 5 * gauss(x, 0, 60);
   for (const n of NECKS) w -= 5 * gauss(x, n, 14);
+  // 바깥 고리: 서쪽 호송대 무덤 분지, 동쪽 댐 앞 분지, 댐 뒤 저수지
+  w += 13 * gauss(x, WRECK_X, 24) + 12 * gauss(x, BASIN_X, 20) + 14 * sm(DAM_X + 2, DAM_X + 26, x);
   return w;
 }
 // 중심선 위의 점에서 옆으로 off 만큼 민 점 (off > 0 = 남쪽). [x, z]
@@ -40,10 +43,18 @@ export function canyonPoint(x, off = 0) {
 // 협곡 방향의 yaw(도): w.box 의 ry 로 쓰면 긴 변(x 축)이 협곡을 따라 눕는다
 export const canyonYaw = (x) => (-Math.atan(canyonSlope(x)) * 180) / Math.PI;
 
+// ── 바깥 고리의 지형 기준 ──
+export const WRECK_X = -272;                                               // 서: 호송대 무덤 분지(주 협곡 바닥)
+export const BASIN_X = 250, DAM_X = 284, RES_Y = 27;                       // 동: 댐 앞 분지 · 수문 댐 · 저수지 수면 높이
+export const POST_Z = 272;                                                 // 남: 청음 초소 분지(남쪽 곁협곡 끝)
+export const QUARRY = { x: -30, z: -270, r: 30, rim: 46, y: 30, ramp: [-4, -214] };   // 북: 채석장(바닥 반폭 · 테두리 반폭 · 바닥 높이 · 운반로 꼭대기)
+export const RAILGUN = [34, -284];                                         // 채석장 동쪽 메사 위 레일건 포대
+
 // ── 곁협곡 중심선 (z → x) ──
 export const sideSX = (z) => 72 - 26 * Math.sin((z + 11) * 0.016);       // 남쪽 곁협곡 (z > -14)
 export const sideNX = (z) => -122 - 20 * Math.sin((z + 58) * 0.018);     // 북서 바늘 협곡 (z < -58)
 export const SIDE_S_HW = 13, SIDE_N_HW = 11;
+export const sideSHW = (z) => SIDE_S_HW + 22 * gauss(z, POST_Z, 21);       // 청음 초소 분지에서 넓어진다
 export const sideSFloor = (z) => 5 * sm(20, 230, z);
 export const sideNFloor = (z) => 8 * sm(-70, -230, z);
 
@@ -67,6 +78,7 @@ export const FLATS = [
   [-112, 128, 46, "blue"], [0, -192, 40, "red"], [-178, -160, 46, "strike"],
   [-195, -67, 15, "pad1", 24], [165, -13, 15, "pad2", 28],                // 절벽 턱을 깎아 낸 착륙장
   [-30, 196, 14, "dep0"], [196, 112, 14, "dep1"], [102, -196, 14, "dep2"], [-143, -42, 10, "dep3", 0],
+  [RAILGUN[0], RAILGUN[1], 14, "rail"],
   [-178, 196, 14, "supply"], [-40, 60, 12, "camp0"], [206, 204, 12, "camp1"], [110, -70, 12, "camp2"], [-205, 84, 12, "camp3"],
   [150, 152, 56, "rigs"], [211, -58, 11, "ropeN"], [212, 58, 11, "ropeS"],
 ];
@@ -83,11 +95,12 @@ function raw(x, z) {
   const zc = canyonZ(x), s = canyonSlope(x), dm = Math.abs(z - zc) / Math.sqrt(1 + s * s);
   const n2 = fbm(x * 0.03 + 7, z * 0.03 + 3, 3), n3 = vnoise(x * 0.11, z * 0.11);
   const jit = (n2 - 0.5) * 7 + (n3 - 0.5) * 1.6;
-  let k = wallK(dm, canyonHW(x), jit), floor = FLOOR;
+  const res = sm(DAM_X - 1, DAM_X + 3, x);                               // 댐 뒤: 바닥이 곧 저수지 수면
+  let k = wallK(dm, canyonHW(x), jit), floor = FLOOR + RES_Y * res;
   let sx = 1e9;
   if (z > zc - 8) {
     sx = sideSX(z);
-    const ss = (sideSX(z + 1.5) - sideSX(z - 1.5)) / 3, ks = wallK(Math.abs(x - sx) / Math.sqrt(1 + ss * ss), SIDE_S_HW, jit * 0.7);
+    const ss = (sideSX(z + 1.5) - sideSX(z - 1.5)) / 3, ks = wallK(Math.abs(x - sx) / Math.sqrt(1 + ss * ss), sideSHW(z), jit * 0.7);
     if (ks < 1) { floor = Math.max(floor, (1 - ks) * sideSFloor(z)); k = Math.min(k, ks); }
   }
   if (z < zc + 8) {
@@ -97,18 +110,18 @@ function raw(x, z) {
   // 메사 윗면 높이: 북 54 / 남서 30 / 남동 38, 맵 밖은 들쭉날쭉한 메사 지대, 맨 바깥은 사막 평원으로 떨어진다
   const south = sm(-12, 12, z - zc);
   let M = N_TOP + ((sx < 1e8 ? S_TOP + (SE_TOP - S_TOP) * sm(-10, 10, x - sx) : S_TOP) - N_TOP) * south;
-  const far = sm(238, 300, Math.max(Math.abs(x), Math.abs(z)));
+  const far = sm(318, 380, Math.max(Math.abs(x), Math.abs(z)));
   if (far > 0) {
     const q = fbm(x * 0.0055 + 3, z * 0.0055 + 11, 3);
     M += far * (30 * sm(0.53, 0.56, q) + 26 * sm(0.63, 0.66, q) - 16 * sm(0.44, 0.4, q));
     const q2 = fbm(x * 0.004 + 50, z * 0.004 + 20, 2);
-    M *= (1 - sm(400, 455, Math.hypot(x, z) + (q - 0.5) * 140 + (q2 - 0.5) * 260)) * (1 - sm(440, 482, Math.max(Math.abs(x), Math.abs(z))));
+    M *= (1 - sm(480, 535, Math.hypot(x, z) + (q - 0.5) * 140 + (q2 - 0.5) * 260)) * (1 - sm(520, 562, Math.max(Math.abs(x), Math.abs(z))));
   }
   M += (fbm(x * 0.012 + 1, z * 0.012 + 5, 3) - 0.5) * 2.4;
   let h = floor + (M - floor) * Math.pow(k, 0.85);
   // 절벽의 바위 주름, 바닥의 잔 굴곡(길 둘레는 평평)
   const rg = 1 - Math.abs(vnoise(x * 0.06 + 3, z * 0.06 + 8) * 2 - 1);
-  h += rg * rg * 5 * k * (1 - k) * 4 + (n2 - 0.5) * 1.6 * (1 - k) * sm(6, 15, dm) + (n3 - 0.5) * 0.5 * k;
+  h += rg * rg * 5 * k * (1 - k) * 4 + (n2 - 0.5) * 1.6 * (1 - k) * sm(6, 15, dm) * (1 - res) + (n3 - 0.5) * 0.5 * k;
   for (let i = 0; i < BUTTES.length; i++) {
     const b = BUTTES[i], db = Math.hypot(x - b[0], z - b[1]);
     if (db > b[3] + 8) continue;
@@ -137,6 +150,15 @@ export function height(x, z) {
     if (x > COURT.x0 - 4 && x < COURT.x1 + 4 && z > COURT.z0 - 4 && z < COURT.z1 + 4) h = COURT.y - 0.6;
     else if (z > FORT.back - 4) for (const hx of HANGARS) if (Math.abs(x - hx) < HANGAR_HW + 4) h = Math.min(h, COURT.y - 0.6);
   }
+  // 채석장: 모서리가 둥근 네모 구덩이(턱 하나) + 남동쪽 적 본부 터로 오르는 운반로
+  const qx = x - QUARRY.x, qz = z - QUARRY.z;
+  if (Math.abs(qx) < 64 && Math.abs(qz) < 64) {
+    let k = sm(QUARRY.r, QUARRY.rim, Math.sqrt(Math.sqrt(qx * qx * qx * qx + qz * qz * qz * qz)));
+    k += (Math.round(k * 2) / 2 - k) * 0.8;
+    const rx = QUARRY.ramp[0] - QUARRY.x, rz = QUARRY.ramp[1] - QUARRY.z, L = Math.hypot(rx, rz), t = (qx * rx + qz * rz) / L;
+    if (t > 0 && t < L + 6) k = Math.min(k, Math.max(sm(26, L, t), sm(10, 16, Math.abs(qx * rz - qz * rx) / L)));
+    if (k < 1) h = Math.min(h, QUARRY.y + (h - QUARRY.y) * k);
+  }
   return h;
 }
 
@@ -151,6 +173,10 @@ export function colorFn(x, y, z, slope) {
   const n = fbm(x * 0.02 + 3, z * 0.02 + 5, 3), zc = canyonZ(x), s = canyonSlope(x), dm = Math.abs(z - zc) / Math.sqrt(1 + s * s);
   // 안뜰·격납고 바닥: 검은 강철판
   if (x > COURT.x0 - 6 && x < COURT.x1 + 6 && z > COURT.z0 - 6 && z < FORT.front[0] && y < COURT.y + 1.5 && y > 8) return 0x3a3536;
+  // 댐 뒤 저수지(바닥이 수면 높이): 짙은 청록 물빛
+  if (x > DAM_X + 1 && dm < canyonHW(x) + 3 && y < RES_Y + 0.8) return x < 470 ? mix(0x2c6a70, 0x245a66, n) : mix(0xdca284, 0xc88868, n);
+  // 채석장: 갓 잘라 낸 밝은 사암
+  if (Math.abs(x - QUARRY.x) < QUARRY.rim + 2 && Math.abs(z - QUARRY.z) < QUARRY.rim + 2 && y < N_TOP - 3) return slope > 0.3 ? mix(0xe8c49c, 0xd8a67c, n) : mix(0xe0b88e, 0xcc9c74, n);
   // 가파른 사면: 높이에 따른 지층 띠
   if (slope > 0.26) {
     const band = y * 0.17 + n * 2 + Math.sin(x * 0.03 + z * 0.02) * 0.6, i = Math.floor(band), f = band - i;
@@ -169,7 +195,7 @@ function colorFlat(x, y, z, n, dm) {
   }
   let c = mix(mix(0xbe7850, 0xa65c3e, sm(0.4, 0.7, n)), 0xd09468, sm(0.55, 0.8, n2) * 0.6);
   // 제국이 다진 땅: 요새 메사·포대 메사는 그을린 잿빛, 시추 메사는 기름 얼룩
-  if (z < canyonZ(x) && Math.abs(x) < 236 && z > -236) c = mix(c, 0x8a5c4a, 0.55 + 0.25 * n2);
+  if (z < canyonZ(x) && Math.abs(x) < 316 && z > -316) c = mix(c, 0x8a5c4a, 0.55 + 0.25 * n2);
   const dr = Math.hypot(x - 150, z - 150);
   if (dr < 95) c = mix(c, mix(0x5c4438, 0x7a5a48, n2), sm(95, 50, dr) * 0.75);
   const db = Math.hypot(x + 112, z - 128);
