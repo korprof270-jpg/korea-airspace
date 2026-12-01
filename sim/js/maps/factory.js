@@ -1,7 +1,9 @@
 // 맵 2: 석양의 항만 — 부두·창고·야적장을 중심으로 조선소(서), 정유 단지와 수로·사장교(동), 조차장(남), 방파제와 등대(바다)
+//  V1.68 확장(factory-outer.js): 건선거(서쪽 끝), 해상 플랫폼(북쪽 바다), 세관 정문·통신탑(남쪽), 변전소(남동쪽) + 구역을 잇는 주 비행로 유도등
 import * as THREE from "../../vendor/three.module.min.js";
 import { detail } from "./factory-detail.js";
-import { QUAY, CH0, CH1, BRIDGE_Z, TOWER, HULL, TUG_PATH, channel, refinery, conveyor, shipyard, fishMarket, railYard, site, reefers, seaside, stockyard, plume } from "./factory-zones.js";
+import { QUAY, CH0, CH1, BRIDGE_Z, TOWER, HULL, TUG_PATH, DOCK, channel, refinery, conveyor, shipyard, fishMarket, railYard, site, reefers, seaside, stockyard, plume } from "./factory-zones.js";
+import { outer, outerH } from "./factory-outer.js";
 
 // 축에 나란한 벽에 구멍(문·창)을 뚫어 만든다. axis: "x"(동서 방향 벽) | "z"(남북 방향 벽)
 // holes: [{ at: 벽 시작점부터의 중심 거리, w, y0, y1 }]
@@ -27,7 +29,7 @@ function wall(w, axis, x, z, len, h, holes, color, t = 0.5) {
 // 부두·화물선·크레인
 function harbor(w) {
   const r = w.rand, CONC = 0xa9a9a4;
-  for (const [x0, x1] of [[-450, CH0], [CH1, 450]]) {
+  for (const [x0, x1] of [[-450, DOCK[0]], [DOCK[1], CH0], [CH1, 450]]) {   // 건선거 물길 앞은 비운다
     w.box((x0 + x1) / 2, -4, QUAY - 0.8, x1 - x0, 4.1, 1.6, CONC, { mat: "std:concrete", tile: 6 });
     w.box((x0 + x1) / 2, 0.02, QUAY + 3, x1 - x0, 0.03, 0.5, 0xe0b52a, { col: false, ao: false });
   }
@@ -103,7 +105,7 @@ function extras(w) {
   for (let i = 0; i < 4; i++) for (let k = 0; k < 2 + (i % 2); k++) w.container(150 + (i % 2) * 3, k * 2.6, -100 + i * 6, 90, cc[(i + k * 2) % 6]);
   // 가로등 (석양 무렵 켜짐)
   for (let x = -180; x <= 180; x += 40) { w.lamp(x, -106, 10, 0xffd9a0, 0, 2); w.lamp(x, 192, 9, 0xffd9a0, 180, 2); }
-  for (const [x, z, ry] of [[-110, -4, 90], [-20, 30, 90], [0, 100, -90], [22, -20, 90], [150, 40, -90], [-100, 110, 90], [60, 130, 180], [-20, -92, 0], [120, -96, 0]]) w.lamp(x, z, 9, 0xffd9a0, ry, 2);
+  for (const [x, z, ry] of [[-110, -4, 90], [-20, 46, 90], [0, 100, -90], [24, -20, 90], [150, 40, -90], [-100, 110, 90], [60, 136, 180], [-20, -92, 0]]) w.lamp(x, z, 9, 0xffd9a0, ry, 2);
   // 팔레트·드럼통·타이어 더미
   for (let i = 0; i < 46; i++) {
     const x = (r() * 2 - 1) * 185, z = -100 + r() * 280;
@@ -117,13 +119,14 @@ function extras(w) {
   // 담장 안쪽 나무와 잡초
   for (let i = 0; i < 70; i++) {
     const side = (r() * 3) | 0, t = (r() * 2 - 1) * 196;
-    const x = side === 0 ? -296 + r() * 4 : side === 1 ? 297 + r() * 3 : t, z = side === 2 ? 202 - r() * 4 : side === 0 ? Math.abs(t) + 2 : Math.max(-80, t);
-    if (side === 1 && Math.abs(z - TOWER[1]) < 26) continue;
+    let x = side === 0 ? -296 + r() * 4 : side === 1 ? 394 + r() * 3 : t, z = side === 2 ? 202 - r() * 4 : side === 0 ? Math.abs(t) + 2 : Math.max(-80, t);
+    if (side === 0 && z < 60) z += 100;                         // 서쪽 진입 비행로(z 10~50)를 틔운다
+    if (side === 2 && x > -40 && x < 4) x += x < -18 ? -26 : 26;   // 정문 길
     w.tree(x, z, 0.9 + r() * 0.6, r() < 0.3 ? "bush" : "round");
   }
   // 원경: 이웃 공장 실루엣
   for (let i = 0; i < 26; i++) {
-    const a = 0.35 + (i / 26) * 2.45, d = 440 + r() * 240, x = Math.cos(a) * d * (i % 2 ? 1 : -1), z = Math.abs(Math.sin(a)) * d * 0.9 + 60;
+    const a = 0.35 + (i / 26) * 2.45, d = 640 + r() * 240, x = Math.cos(a) * d * (i % 2 ? 1 : -1), z = Math.abs(Math.sin(a)) * d * 0.9 + 60;
     const h = 14 + r() * 36;
     if (r() < 0.3) { w.cyl(x, 0, z, 4 + r() * 3, h * 2, 0x6a6470, { rt: 3, col: false }); w.sph(x, h * 2 + 1, z, 0.9, 0xff3030, { mat: "glow", col: false }); }
     else w.box(x, 0, z, 30 + r() * 50, h, 24 + r() * 40, [0x5a5f6c, 0x6b6470, 0x4f5562][i % 3], { col: false, mat: "std:corrug", tile: 3, ry: r() * 30 });
@@ -132,9 +135,11 @@ function extras(w) {
 
 function build(w) {
   const r = w.rand;
-  // 부두(z < -128) 북쪽은 바다, 동쪽에는 정유 단지 섬을 가르는 수로(x 198..230)
-  w.col.setTerrain((x, z) => (z < QUAY || (x > CH0 && x < CH1) ? -3.2 : 0));
-  w.ground(0x858a92, "wetasphalt", 10, { bounds: [-900, CH0, QUAY, 900], env: 1.25 });
+  // 부두(z < -128) 북쪽은 바다, 동쪽에는 정유 단지 섬을 가르는 수로(x 198..230), 서쪽 끝에는 건선거 물길. 바다 위 갑판(해상 플랫폼·등대 선착장)은 outerH
+  w.col.setTerrain((x, z) => (z < QUAY ? outerH(x, z) : (x > CH0 && x < CH1) || (x > DOCK[0] && x < DOCK[1] && z < DOCK[2]) ? -3.2 : 0));
+  w.ground(0x858a92, "wetasphalt", 10, { bounds: [-900, DOCK[0], QUAY, 900], env: 1.25 });
+  w.ground(0x858a92, "wetasphalt", 10, { bounds: [DOCK[0], DOCK[1], DOCK[2], 900], env: 1.25 });
+  w.ground(0x858a92, "wetasphalt", 10, { bounds: [DOCK[1], CH0, QUAY, 900], env: 1.25 });
   w.ground(0x8d8a86, "wetasphalt", 10, { bounds: [CH1, 900, QUAY, 900], env: 1.25 });
   w.water(-1.2, 0x1c4658);
   harbor(w);
@@ -169,11 +174,12 @@ function build(w) {
 
   // ── 컨테이너 야적장 (x 30..130, z 20..110) ──
   const cols = [0xb5452f, 0x2f6fb0, 0x3d8b5a, 0xd9a441, 0x8a8f99, 0x7a3fa0, 0xc96a2b];
-  for (let row = 0; row < 5; row++) {
+  // 북쪽(z 26)·남쪽(z 102) 줄은 덜어 냈다: 탱크 앞 마당과 남쪽 하역장이 지름 60m 넘게 열린다
+  for (let row = 1; row < 4; row++) {
     const z = 26 + row * 19;
     for (let i = 0; i < 6; i++) {
       const x = 42 + i * 15.5;
-      if ((row === 2 && (i === 2 || i === 3)) || (row === 4 && i === 0)) continue; // 통로
+      if (row === 2 && (i === 2 || i === 3)) continue; // 통로
       const stack = 1 + ((row * 7 + i * 3) % 3);
       for (let k = 0; k < stack; k++) w.container(x, k * 2.6, z + (k % 2 ? 0.3 : 0), 0, cols[(row * 3 + i + k * 2) % cols.length]);
     }
@@ -228,7 +234,7 @@ function build(w) {
   w.gap("철골 타워 1층", TX, 4.2, TZ, 90, 18, 7.6, 250);
 
   // ── 화물 열차·트럭·잡동사니 ──
-  for (const [x, z, ry] of [[-104, -6, 0], [-128, 22, 0], [10, -30, 90], [-24, 172, 90]]) { w.box(x, 0.5, z, 2.5, 2.8, 7, 0x3d6b4f, { ry }); w.box(x, 0.5, z - (ry ? 0 : 5), 2.4, 2.2, 2.4, 0xdadada, { ry }); }
+  for (const [x, z, ry] of [[-104, -6, 0], [-128, 4, 0], [28, -30, 90], [-52, 172, 90]]) { w.box(x, 0.5, z, 2.5, 2.8, 7, 0x3d6b4f, { ry }); w.box(x, 0.5, z - (ry ? 0 : 5), 2.4, 2.2, 2.4, 0xdadada, { ry }); }
   for (let i = 0; i < 26; i++) {
     const x = (r() * 2 - 1) * 190, z = (r() * 2 - 1) * 190;
     if (w.col.blocked(new THREE.Vector3(x, 1.5, z), 5) || (Math.abs(x) < 30 && Math.abs(z - 130) < 30)) continue;
@@ -242,6 +248,7 @@ function build(w) {
     for (const dx of [-1.3, 0, 1.3]) w.box(x + dx, 23.8, z, 0.9, 0.2, 1.2, 0xfff0c8, { mat: "glow", col: false });
     w.pool(x, 0, z, 26, 0xffe2b0, 0.42); w.shaft(x, 23.8, z, 0.5, 9, 23.6, 0xffe2b0, 0.014);
   }
+  outer(w);    // 확장 구역과 주 비행로 (factory-outer.js). w.rand 를 쓰지 않아 기존 무작위 배치가 그대로다
   detail(w);   // 디테일 보강 (factory-detail.js): 바닥 표시·소품·간판·움직이는 요소·원경
 }
 
@@ -250,8 +257,8 @@ const G = (t, x, y, z, o = {}) => ({ t, p: [x, y, z], ...o });
 export default {
   id: "factory",
   name: "석양의 항만",
-  desc: "화물선과 부두 크레인, 창고·야적장을 중심으로 조선소의 선체 늑골과 골리앗 크레인, 사장교 너머 정유 단지의 냉각탑, 조차장과 등대까지. 통과할 틈이 많은 프리스타일 명소",
-  size: 260,
+  desc: "화물선과 부두 크레인, 창고·야적장을 중심으로 조선소와 건선거, 사장교 너머 정유 단지의 냉각탑, 조차장과 세관 정문, 변전소, 등대와 먼바다의 해상 플랫폼까지. 통과할 틈이 많은 프리스타일 명소",
+  size: 360,
   seed: 23,
   env: {
     sky: { top: 0x27407e, horizon: 0xff9a58, bottom: 0x5c4a52 }, sunDir: [-0.62, 0.17, -0.77], sunColor: 0xffae6a, sun: 3.5,

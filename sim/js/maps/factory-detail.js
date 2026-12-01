@@ -3,7 +3,8 @@
 import * as THREE from "../../vendor/three.module.min.js";
 import { M, beam, merged, frame } from "./canyon-kit.js";
 import { ring, Signs, icon } from "./city-kit.js";
-import { QUAY, CH0, CH1, BRIDGE_Z, TOWER, HULL, SITE, plume } from "./factory-zones.js";
+import { PYLON } from "./factory-outer.js";
+import { QUAY, CH0, CH1, BRIDGE_Z, TOWER, HULL, SITE, ETX, plume } from "./factory-zones.js";
 
 const DEG = Math.PI / 180;
 const CONC = 0xa9a9a4, STEEL = 0x4a525c, DARK = 0x2c3138, RED = 0xd9432f, WHITE = 0xf2f0ea, YEL = 0xe0a52a, WARM = 0xffe2b0, ORG = 0xff7a1a;
@@ -142,7 +143,7 @@ function ground(w, K) {
   zebra(-126, 187, false); zebra(143, 118, true); zebra(-188, 46, true); zebra(100, 187, false);
   for (const [x, z, hz] of [[-131.5, 187, 0], [-120.5, 187, 0], [94.5, 187, 0], [105.5, 187, 0]]) flat(w, x, z, hz ? 9 : 0.4, hz ? 0.4 : 9, WH);
   // 야적장 칸 표시: 줄마다 양옆 실선, 칸막이, 줄 번호 색판
-  for (let row = 0; row < 5; row++) {
+  for (let row = 1; row < 4; row++) {
     const z = 26 + row * 19;
     for (const s of [-1.75, 1.75]) line(w, 34.5, z + s, 126.5, z + s, WH, 0.12);
     for (let i = 0; i <= 6; i++) line(w, 34.5 + i * 15.33, z - 1.75, 34.5 + i * 15.33, z + 1.75, WH, 0.12);
@@ -362,8 +363,8 @@ function yard(w, K) {
   deco(w, 99.4, 19.6, 60, 2.4, 2.4, 3, 0xe9e7e0, { mat: "paint" }); deco(w, 99.4, 20.2, 58.46, 2, 1.4, 0.08, 0x9fd0ff, { mat: "glass" }); deco(w, 96, 12.95, 65, 12.4, 0.35, 2.6, YG, { mat: "paint" });
   for (const dz of [-1, 1]) bar(w, [96 + dz * 5, 22, 65], [96 + dz * 5, 13.3, 65], 0.08, 0x22262c);
   // 줄 끝 표지 기둥과 가로등, 원뿔 표지
-  for (let row = 0; row < 5; row++) { const z = 26 + row * 19; bar(w, [32.6, 0, z], [32.6, 3.6, z], 0.12, STEEL); deco(w, 32.6, 3.6, z, 0.16, 1.2, 1.6, CC[row], { mat: "paint" }); }
-  w.lamp(33, 26, 9, 0xffd9a0, 90, 2); w.lamp(33, 64, 9, 0xffd9a0, 90, 2); w.lamp(129.6, 45, 9, 0xffd9a0, -90, 2); w.lamp(129.6, 83, 9, 0xffd9a0, -90, 2);
+  for (let row = 1; row < 4; row++) { const z = 26 + row * 19; bar(w, [32.6, 0, z], [32.6, 3.6, z], 0.12, STEEL); deco(w, 32.6, 3.6, z, 0.16, 1.2, 1.6, CC[row], { mat: "paint" }); }
+  w.lamp(33, 45, 9, 0xffd9a0, 90, 2); w.lamp(33, 64, 9, 0xffd9a0, 90, 2); w.lamp(129.6, 45, 9, 0xffd9a0, -90, 2); w.lamp(129.6, 83, 9, 0xffd9a0, -90, 2);
   for (const [x, z] of [[72, 58.5], [72, 69.5], [89.5, 58.5], [89.5, 69.5], [36, 112], [39, 113.4]]) w.cone(x, 0, z, 0.24, 0.62, ORG, { mat: "paint", col: false });
 }
 
@@ -479,7 +480,7 @@ function railYard(w, K) {
   K.signs.add("rail", -160, 7, 217.5, 6, { ry: 180 }); K.signs.add("rail", -139.7, 6.6, 226, 5, { ry: 90 });
   // 건널목 (x -20): 깔판, 차단기, 경보등
   flat(w, -20, 234, 7, 33, 0x8a6a4a, { y: 0.2, mat: "std:wood", tile: 2 }); flat(w, -20, 204, 8, 26, 0x5d616b, { y: 0.022, mat: "std:asphalt", tile: 6 });
-  for (const [x, z, s] of [[-24.6, 216.4, 1], [-15.4, 251.6, -1]]) {
+  for (const [x, z, s] of [[-31, 216.4, 1], [-6, 251.6, -1]]) {
     bar(w, [x, 0, z], [x, 4, z], 0.16, WHITE); bar(w, [x, 1.1, z], [x + s * 5.4, 3.6, z], 0.14, RED);
     deco(w, x, 3.2, z, 1.5, 0.12, 0.12, WHITE, { rz: 45 }); deco(w, x, 3.2, z, 1.5, 0.12, 0.12, WHITE, { rz: -45 });
     K.blink.push([x - 0.5, 2.6, z, 0.3, 1], [x + 0.5, 2.6, z, 0.3, 1]);
@@ -542,9 +543,9 @@ function yardBuildings(w, K) {
   for (let i = 0; i < 9; i++) flat(w, -168 + i * 4.6 + 2.3, 124.6, 1.6, 0.5, YEL, { y: 0.045 });
   // 남쪽 울타리와 정문 초소·차단기
   const fence = (x0, x1, z) => { w.box((x0 + x1) / 2, 0, z, x1 - x0, 2.1, 0.12, 0x6f8a86, { mat: "glass" }); for (const y of [0.1, 2.1]) bar(w, [x0, y, z], [x1, y, z], 0.07, STEEL); const n = Math.round((x1 - x0) / 4); for (let i = 0; i <= n; i++) bar(w, [x0 + ((x1 - x0) * i) / n, 0, z], [x0 + ((x1 - x0) * i) / n, 2.3, z], 0.09, STEEL); };
-  fence(-196, -30, 205.5); fence(-10, 140, 205.5); fence(160, 194, 205.5);
+  fence(-196, -30, 205.5); fence(-6, 140, 205.5); fence(160, 194, 205.5);
   w.box(-33.5, 0, 203, 3, 2.8, 3, 0xe9e7e0, { mat: "paint" }); deco(w, -33.5, 2.8, 203, 3.6, 0.2, 3.6, 0x1d3557, { mat: "paint" }); deco(w, -31.96, 1.2, 203, 0.06, 1, 2, 0xffe2a8, { mat: "glow" });
-  K.signs.add("gate", -33.5, 3.8, 201.2, 3.4, { ry: 180 }); K.signs.add("slow", -11, 2.4, 201, 2.4, { ry: 180 }); bar(w, [-11, 0, 201.05], [-11, 2, 201.05], 0.1, STEEL);
+  K.signs.add("gate", -33.5, 3.8, 201.2, 3.4, { ry: 180 }); K.signs.add("slow", -6.6, 2.4, 201, 2.4, { ry: 180 }); bar(w, [-6.6, 0, 201.05], [-6.6, 2, 201.05], 0.1, STEEL);
   bar(w, [-30.6, 0, 205.5], [-30.6, 1.2, 205.5], 0.24, YEL); bar(w, [-30.6, 1.1, 205.5], [-12, 5.2, 205.5], 0.14, WHITE);
   K.blink.push([-30.6, 1.5, 205.5, 0.3, 1]);
   // 정비동: 문틀·차양·환기 터빈, 대기 중인 지게차와 타이어·드럼
@@ -637,7 +638,7 @@ function refineryDetail(w, K) {
   for (const [x0, z0, x1, z1] of [[278, 78.5, 290, 78.5], [278, 96.5, 290, 96.5], [278, 78.5, 278, 96.5], [290, 78.5, 290, 96.5]]) { for (const y of [1, 2]) bar(w, [x0, y, z0], [x1, y, z1], 0.06, YEL); for (let i = 0; i <= 4; i++) { const t = i / 4; bar(w, [x0 + (x1 - x0) * t, 0, z0 + (z1 - z0) * t], [x0 + (x1 - x0) * t, 2.1, z0 + (z1 - z0) * t], 0.08, YEL); } }
   K.signs.add("fire", 277.9, 1.5, 87.5, 2.4, { ry: -90 }); K.signs.add("oil", 278.9, 5.3, 112, 6, { ry: -90 }); K.signs.add("fire", 239.2, 1.6, 37, 2.6, { ry: -90 });
   // 동쪽 원경 탱크: 나선 계단·난간·색 띠
-  for (const z of [-60, 0, 60, 120]) { spiral(w, 332, z, 17.05, 0.5, 14, Math.PI * 0.72, Math.PI * 1.22, STEEL, YEL, 1.2); ring(w, 332, 15, z, 16.8, 0.07, YEL, { col: false, mat: "paint", seg: 32, sides: 4 }); w.cyl(332, 10.6, z, 17.08, 1.3, [0x2f6fb0, 0xc94a3a][(z / 60 + 2) % 2 | 0], { col: false, ao: false, mat: "paint" }); }
+  for (const z of [-60, 0, 60, 120]) { spiral(w, ETX, z, 17.05, 0.5, 14, Math.PI * 0.72, Math.PI * 1.22, STEEL, YEL, 1.2); ring(w, ETX, 15, z, 16.8, 0.07, YEL, { col: false, mat: "paint", seg: 32, sides: 4 }); w.cyl(ETX, 10.6, z, 17.08, 1.3, [0x2f6fb0, 0xc94a3a][(z / 60 + 2) % 2 | 0], { col: false, ao: false, mat: "paint" }); }
   // 유조선과 잔교: 흘수선, 중앙 통로 난간, 마스트·레이더·깃발, 잔교 등
   const X0 = 258, Z0 = -191, bx = 289;
   deco(w, X0, 0.45, Z0, 80.12, 0.4, 14.12, 0xe9e7e0, { mat: "paint", ao: false });
@@ -709,9 +710,9 @@ function backdrop(w, K) {
   w.box(-560, -2, -70, 260, 2.4, 110, 0x7c7a80, { col: false });
   for (let i = 0; i < 14; i++) w.box(-460 - (i % 7) * 26, 0.4, -20 + Math.floor(i / 7) * 16, 22, 5 + ((i * 7) % 3) * 2.6, 9, CC[(i * 3) % CC.length], { col: false, mat: "std:corrug", tile: 3 });
   // 송전탑 줄(남동쪽으로 멀어진다)
-  let prev = null;
-  for (let k = 0; k < 6; k++) {
-    const x = 330 + k * 86, z = 300 + k * 58, h = 44;
+  let prev = [PYLON[0], PYLON[1]];   // 첫 기는 변전소의 실물 철탑(factory-outer.js)
+  for (let k = 1; k < 7; k++) {
+    const x = PYLON[0] + k * 86, z = PYLON[1] + k * 58, h = 44;
     for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) bar(w, [x + a * 5, 0, z + b * 5], [x + a * 0.8, h, z + b * 0.8], 0.5, 0x6a7080);
     for (const y of [30, 37, 43]) bar(w, [x - 9 + (y - 30) * 0.3, y, z], [x + 9 - (y - 30) * 0.3, y, z], 0.4, 0x6a7080);
     for (const y of [14, 26]) { const e = 5 - (y / h) * 4.2; bar(w, [x - e, y, z - e], [x + e, y, z + e], 0.3, 0x6a7080); bar(w, [x + e, y, z - e], [x - e, y, z + e], 0.3, 0x6a7080); }
@@ -771,20 +772,20 @@ const _s2 = new THREE.Quaternion();
 // ── 깜박이는 경광등·회전체 등 움직이는 요소 마무리 ──
 function finishLife(w, K) {
   const glow = w.env.glow ?? 2.4;
-  // 경광등: 0 = 느린 적색 점멸(항공 장애등), 1 = 빠른 황색 점멸(작업 경광등)
+  // 경광등: 0 = 적색 항공 장애등, 1 = 황색 작업 경광등. 둘 다 천천히 밝아졌다 어두워진다
   for (const g of [0, 1]) {
     const list = K.blink.filter((b) => b[4] === g);
     if (!list.length) continue;
     const mesh = new THREE.Mesh(merged(list.map(([x, y, z, s]) => [BOXG, M(x, y, z, s, s, s), g ? 0xffb020 : 0xff3030])), new THREE.MeshBasicMaterial({ vertexColors: true }));
     mesh.frustumCulled = false; w.scene.add(mesh);
-    w.updaters.push((dt, t) => { const k = g ? (Math.sin(t * 7) > 0.2 ? 1 : 0.12) : 0.25 + 0.75 * Math.max(0, Math.sin(t * 2.2)) ** 4; mesh.material.color.setScalar(glow * k); });
+    w.updaters.push((dt, t) => { const k = g ? 0.6 + 0.4 * Math.sin(t * 1.5) : 0.55 + 0.45 * Math.sin(t * 1.1); mesh.material.color.setScalar(glow * k);   // 느리고 부드럽게(빠른 점멸은 눈이 아프다) });
   }
-  // 용접 불꽃: 제각기 불규칙하게 번쩍인다
+  // 용접 불꽃: 제각기 천천히 밝아졌다 사그라든다(번쩍임 없음)
   if (K.sparks.length) {
     const sm = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.8, 4) });
     const sg = merged([[BOXG, M(0, 0, 0, 0.9, 0.12, 0.12), 0xffffff], [BOXG, M(0, 0, 0, 0.12, 0.9, 0.12), 0xffffff], [BOXG, M(0, 0, 0, 0.12, 0.12, 0.9), 0xffffff], [BOXG, M(0, 0, 0, 0.36, 0.36, 0.36), 0xffffff]]);
     const sp = K.sparks.map((p) => { const m = new THREE.Mesh(sg, sm); m.position.set(p[0], p[1], p[2]); w.scene.add(m); return m; });
-    w.updaters.push((dt, t) => sp.forEach((m, i) => { const on = Math.sin(t * 0.7 + i * 2.1) > -0.2 && Math.sin(t * 31 + i * 5) * Math.sin(t * 47.3 + i) > 0.1; m.visible = on; if (on) { m.rotation.set(t * 9 + i, t * 13, 0); m.scale.setScalar(0.6 + 0.6 * Math.abs(Math.sin(t * 61 + i))); } }));
+    w.updaters.push((dt, t) => sp.forEach((m, i) => { const k = Math.max(0, Math.sin(t * 0.7 + i * 2.1) + 0.2); m.visible = k > 0.02; if (k > 0.02) { m.rotation.set(t * 0.8 + i, t * 1.1, 0); m.scale.setScalar(Math.min(1, k * 2) * (0.75 + 0.15 * Math.sin(t * 2.3 + i))); } }));
   }
   // 회전체: 지붕 환기 터빈, 배의 레이더
   const im = (geo, mat, list) => { const m = new THREE.InstancedMesh(geo, mat, list.length); m.frustumCulled = false; w.scene.add(m); return m; };

@@ -2,7 +2,7 @@
 // (구조·트랙·임무 좌표는 canyon.js 그대로. 여기서는 보는 맛만 더한다 — 큰 것만 충돌, 작은 소품은 충돌 없음)
 import * as THREE from "../../vendor/three.module.min.js";
 import { M, beam, prop, mat, merged } from "./canyon-kit.js";
-import { riverX, DAM, LAKE, FALLS, TARN, flat, slotPoint, dryness, lakeE } from "./canyon-terrain.js";
+import { riverX, DAM, LAKE, FALLS, TARN, flat, slotPoint, dryness, lakeE, sideAt } from "./canyon-terrain.js";
 
 const DEG = Math.PI / 180, V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -516,11 +516,11 @@ function farRing(w) {
   const N = 26;
   for (let i = 0; i < N; i++) {
     const a = (i / N) * Math.PI * 2 + 0.07, off = Math.abs(Math.cos(a)) > 0.985 ? 1 : 0;      // 강이 빠져나가는 남북 끝은 한 칸 뒤로
-    const d = 668 + r() * 70 + off * 190, x = Math.sin(a) * d, z = Math.cos(a) * d;
+    const d = 768 + r() * 70 + off * 190, x = Math.sin(a) * d, z = Math.cos(a) * d;
     mesa(x, z, 118 + r() * 40, 78 + r() * 34, 66 + r() * 34, a / DEG, dryness(x) > 0.5 ? 0xdba768 : 0x8fae4c);
   }
   for (let i = 0; i < 15; i++) {
-    const a = (i / 15) * Math.PI * 2 + 0.3 + r() * 0.2, d = 860 + r() * 190, x = Math.sin(a) * d, z = Math.cos(a) * d, rad = 44 + r() * 52;
+    const a = (i / 15) * Math.PI * 2 + 0.3 + r() * 0.2, d = 960 + r() * 190, x = Math.sin(a) * d, z = Math.cos(a) * d, rad = 44 + r() * 52;
     mesa(x, z, rad, rad * (0.8 + r() * 0.6), 150 + r() * 95, r() * 180, 0xf0d6ab);
     if (i % 3 === 0) { const sx = x + rad * 1.5 * Math.cos(a), sz = z - rad * 1.5 * Math.sin(a); for (const [k, c] of [[0, 0xb85f38], [1, 0xd98a58], [2, 0xe9b98a]]) w.mesh(T.taper, M(sx, -3 + k * 46, sz, 15 - k * 3.4, 46, 15 - k * 3.4, 0, k * 40, 0), c, "std"); w.mesh(T.rock[i % 4], M(sx, 138, sz, 13, 7, 13), 0xc9703f, "std"); }
   }
@@ -589,9 +589,9 @@ export function detail(w, K, KEEP, o) {
 function wild(w, clear, slope) {
   const r = w.rand, H = (x, z) => w.h(x, z);
   const scatter = (count, tries, R, fn) => { let n = 0; for (let i = 0; i < tries && n < count; i++) if (fn((r() * 2 - 1) * R, (r() * 2 - 1) * R)) n++; };
-  const nearCanyon = (x, z) => Math.abs(x - riverX(z)) < 125 || lakeE(x, z) < 1.6;
+  const nearCanyon = (x, z) => Math.abs(x - riverX(z)) < 125 || lakeE(x, z) < 1.6 || sideAt(x, z)[0] > 0;
   // 벼랑 턱에 붙은 덤불
-  scatter(300, 14000, 330, (x, z) => {
+  scatter(390, 19000, 430, (x, z) => {
     const y = H(x, z), s = slope(x, z);
     if (y < 5 || s < 0.75 || s > 2.4 || !nearCanyon(x, z) || !clear(x, z, -3)) return false;
     const dry = dryness(x) > 0.5, c = dry ? [0x8a9a4a, 0xa9a24e, 0x6f8a3c][(r() * 3) | 0] : [0x3f7a44, 0x4f8a3c, 0x6aa34a][(r() * 3) | 0], sz = 0.9 + r() * 1.3;
@@ -600,7 +600,7 @@ function wild(w, clear, slope) {
     return true;
   });
   // 절벽에서 삐져나온 암반 턱
-  scatter(90, 9000, 330, (x, z) => {
+  scatter(120, 12000, 430, (x, z) => {
     const y = H(x, z), s = slope(x, z);
     if (y < 6 || s < 1.0 || s > 3 || !nearCanyon(x, z) || !clear(x, z, -2)) return false;
     const gx = H(x + 2, z) - H(x - 2, z), gz = H(x, z + 2) - H(x, z - 2);
@@ -608,7 +608,7 @@ function wild(w, clear, slope) {
     return true;
   });
   // 동쪽 고원의 선인장
-  scatter(64, 6000, 320, (x, z) => {
+  scatter(84, 8000, 420, (x, z) => {
     const y = H(x, z);
     if (y < 30 || dryness(x) < 0.62 || slope(x, z) > 0.28 || !clear(x, z, 1)) return false;
     const h = 3.2 + r() * 3, c = r() < 0.5 ? 0x4f8a4a : 0x5a9a58, yaw = r() * 360, L = local(w, x, z, yaw, y - 0.2);
@@ -618,7 +618,7 @@ function wild(w, clear, slope) {
     return true;
   });
   // 유카·용설란 포기
-  scatter(170, 6000, 320, (x, z) => {
+  scatter(220, 8000, 420, (x, z) => {
     const y = H(x, z);
     if (y < 30 || dryness(x) < 0.45 || slope(x, z) > 0.5 || !clear(x, z, -3)) return false;
     const s = 0.7 + r() * 0.7, c = r() < 0.5 ? 0x7a9a5a : 0x9aa860, a0 = r() * 360;
