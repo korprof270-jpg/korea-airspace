@@ -13,7 +13,7 @@ export function lane(w, pts, o = {}) {
       // 가운데 화살(∧ 두 획) + 양쪽 길가 표지
       w.box(x + uz * 0.9, y, z - ux * 0.9, 0.35, 0.08, 2.6, color, { ry: ry + 28, col: false, mat: "glow" });
       w.box(x - uz * 0.9, y, z + ux * 0.9, 0.35, 0.08, 2.6, color, { ry: ry - 28, col: false, mat: "glow" });
-      for (const s of [-1, 1]) w.box(x + uz * half * s, y, z - ux * half * s, 0.5, 0.5, 0.5, color, { col: false, mat: "glow" });
+      for (const s of [-1, 1]) w.box(x + uz * half * s, y, z - ux * half * s, 0.8, 0.8, 0.8, color, { col: false, mat: "glow" });
     }
     carry = (carry - L) % step; if (carry < 0) carry += step;
   }
