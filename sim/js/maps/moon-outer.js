@@ -196,7 +196,7 @@ function oldBase(w) {
     w.box(x + 8, y - 0.4, z + 6, 6, 3.4, 5, OLD2, { mat: "std:panel", tile: 3 });
   }
   // 쓰러진 옛 태양광 판(북동쪽)과 버려진 로버(서쪽), 빈 연료통
-  for (const [i, [az, r]] of [[-70, 37], [-62, 41], [-18, 39]].entries()) { const [x, z] = pol(c, az, r); w.box(x, y + 0.2 + i * 0.3, z, 7, 0.2, 3.6, NAVY, { mat: "paint", ry: az + i * 30, rz: i === 1 ? 24 : 6, col: i === 1 }); w.pipe(x, y - 0.2, z, x, y + 1.4, z, 0.14, OLD2, { col: false }); }
+  for (const [i, [az, r]] of [[-66, 42], [-22, 43], [-15, 38]].entries()) { const [x, z] = pol(c, az, r); w.box(x, y + 0.2 + i * 0.3, z, 7, 0.2, 3.6, NAVY, { mat: "paint", ry: az + i * 30, rz: i === 1 ? 24 : 6, col: i === 1 }); w.pipe(x, y - 0.2, z, x, y + 1.4, z, 0.14, OLD2, { col: false }); }
   {
     const [x, z] = pol(c, 156, 35);
     w.box(x, y + 0.9, z, 3.4, 1.3, 5.2, OLD, { mat: "paint", ry: 24 }); w.box(x + 0.3, y + 2.2, z - 0.6, 2.4, 1.2, 2, OLD2, { mat: "paint", col: false, ry: 24 });
@@ -259,7 +259,7 @@ function field(w) {
   }
   // 인양 장비: 지게차 로더와 잘라 낸 외판 더미(남서)
   { const [x, z] = pol(c, 128, 38); for (let i = 0; i < 3; i++) w.box(x + i * 0.6, y - 0.1 + i * 0.5, z - i * 0.4, 7, 0.4, 4.4, 0x9aa0aa, { mat: "paint", ry: 20 + i * 14, col: i === 2 }); w.box(x - 8, y + 0.6, z - 2, 3, 2.4, 4.6, 0xe0b62a, { mat: "paint", ry: 40 }); }
-  flood(w, c, 206, 44, 0xdfeaff); flood(w, c, -22, 43, 0xdfeaff); flood(w, c, 122, 44, 0xdfeaff);
+  flood(w, c, 206, 44, 0xdfeaff); flood(w, c, -33, 44, 0xdfeaff); flood(w, c, 122, 44, 0xdfeaff);
 }
 
 export function outer(w) {

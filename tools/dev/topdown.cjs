@@ -26,7 +26,7 @@ const MAPS = process.argv.slice(2);
       [...document.body.children].forEach((e) => { if (e !== d && e.tagName !== "CANVAS" && !e.querySelector("canvas")) e.style.visibility = "hidden"; });
       for (const [n, x, z, r] of info.zones) { const px = (x / info.S * 0.5 + 0.5) * 900, py = (z / info.S * 0.5 + 0.5) * 900, rr = r / info.S * 450; const e = document.createElement("div"); e.style.cssText = `position:absolute;left:${px - rr}px;top:${py - rr}px;width:${rr * 2}px;height:${rr * 2}px;border:2px solid #ff0;border-radius:50%;color:#fff;font:700 11px sans-serif;text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap`; e.textContent = n; d.appendChild(e); } }, info);
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `top_${map}.png` });
+    await page.screenshot({ path: `top_${map}.png`, timeout: 180000 });
     console.log(map, info.S, info.zones.length);
     await page.close();
   }

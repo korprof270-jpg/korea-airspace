@@ -1,5 +1,6 @@
 // 맵: 화산섬 — 한낮의 열대 화산섬. 용암 호수가 끓는 분화구와 바다로 흘러드는 용암 강, 용암 동굴,
 // 흰 모래 라군의 수상 방갈로와 리조트, 정글 폭포와 흔들다리, 신전·거석상, 활주로와 수상기, 시스택·난파선·등대
+// V1.69: 반경 300 → 400. 바깥 바다 고리에 초승달 섬·지열 곶·외항·환초를 더하고 주 비행로 유도등을 깔았다(island-outer.js, 새 땅은 island-terrain.js)
 import * as THREE from "../../vendor/three.module.min.js";
 import { WY, VOLCANO, RIVER, LAGOON, STRIP, APRON, ROAD, STACKS, LIGHT, REEF, FLATS, flat, height, colorFn, forest, lavaZone, lagE, lavaL, lava2L, tubeL, riverL, VENT, onOuter } from "./island-terrain.js";
 import { M, frame, beam, flora, rockArch, fallSheet, foamRings, prop } from "./canyon-kit.js";

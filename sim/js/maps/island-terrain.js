@@ -255,6 +255,8 @@ export function colorFn(x, y, z, slope) {
   const n = fbm(x * 0.02 + 3, z * 0.02 + 5, 3), n2 = fbm(x * 0.07 + 9, z * 0.07 + 2, 2);
   const lz = lavaZone(x, z), V = VOLCANO, dv = Math.hypot(x - V.x, z - V.z);
   const basalt = mix(0x2c2a30, 0x4a4248, n2);
+  // 지열 곶: 물가까지 검은 현무암(풀빛이 비치지 않게)
+  if (x > 190 && z < -150 && y > -4.1) { const [gu, gv] = geoUV(x, z); if (Math.hypot(gu / GEO.hu, gv / GEO.hv) < 1.3) return mix(mix(basalt, 0x26242a, sm(0.45, 0.7, n)), 0x1c1a20, sm(1.2, -1.0, y) * 0.6); }
   // 외항의 방파제(잿빛 사석)와 부두 안벽
   if (x > 270 && Math.abs(z - 8) < 110) {
     if (Math.min(moleN.at(x, z)[0], moleS.at(x, z)[0]) < 12.5 && y > -3.6) return mix(mix(0x8d8a84, 0x6c6a68, n2), 0x4c5a5c, sm(-0.6, -2.4, y));
