@@ -97,7 +97,7 @@ function pipeline(w) {
   let acc = 0;
   for (let i = 0; i < P.length - 1; i++) {
     const [ax, az] = P[i], [bx, bz] = P[i + 1], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
-    for (let d = 0; d < L; d += 15, acc += 15) if (acc > 52 && acc < 306) pts.push([ax + ux * d - uz * 17, az + uz * d + ux * 17]);   // 골의 동쪽 가장자리(비행로 밖)
+    for (let d = 0; d < L; d += 15, acc += 15) if (acc > 52 && acc < 306) pts.push([ax + ux * d + uz * 17, az + uz * d - ux * 17]);   // 골의 동쪽 가장자리(비행로 밖)
   }
   const a = pol(ZONE.ice, 52, 42), b = pol(ZONE.depot, -42, 44);
   const all = [a, ...pts, b].map(([x, z]) => [x, w.h(x, z) + 2.6, z]);
