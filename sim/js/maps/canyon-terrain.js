@@ -55,6 +55,7 @@ function smooth(pts, sub = 5) {
   return out;
 }
 export const SLOT = smooth(SLOT_CP);
+export const ROOM = { x: 118, z: -122, r: 25 };
 const SLOT_LEN = polyLen(SLOT), STREAM_LEN = polyLen(STREAM);
 const SLOT_BB = bbox(SLOT, 24), STREAM_BB = bbox(STREAM, 22);
 // 협곡 안의 바위 기둥 [x, z, 반경, 높이]
@@ -100,9 +101,11 @@ export const flat = (name) => FLATS.find((f) => f[3] === name);
 export function slotAt(x, z) {
   if (!inBB(x, z, SLOT_BB)) return [0, 0, 99];
   const [d, t] = polyDist(x, z, SLOT, SLOT_LEN);
-  const wide = 1 + 1.7 * gauss(t, 0.56, 0.075) - 0.12 * gauss(t, 0.3, 0.06);       // 가운데 '대성당' 방(V1.68: 싸울 수 있게 넓혔다), 좁은 목
+  const wide = 1 + 0.9 * gauss(t, 0.56, 0.07) - 0.12 * gauss(t, 0.3, 0.06);        // 가운데 '대성당' 방, 좁은 목
   const n = vnoise(x * 0.09 + 31, z * 0.09 + 7) - 0.5;
-  return [1 - sm(5.2 * wide, 12.5 * wide + 1.5, d + n * 2.4), t, d];
+  // V1.68: 대성당 방을 서쪽으로 넓혀 싸울 자리를 만든다(동쪽 벼랑 위 버기 길은 그대로)
+  const dr = Math.hypot(x - ROOM.x, z - ROOM.z), room = dr < ROOM.r + 9 ? 1 - sm(ROOM.r - 9, ROOM.r + 6, dr + n * 2.4) : 0;
+  return [Math.max(1 - sm(5.2 * wide, 12.5 * wide + 1.5, d + n * 2.4), room), t, d];
 }
 // 슬롯 중심선 위의 점 (t: 0 = 본류 쪽 입구, 1 = 호수 쪽 입구)
 export function slotPoint(t) {
