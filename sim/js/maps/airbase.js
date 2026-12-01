@@ -5,6 +5,7 @@
 //  · 동: 관제탑과 작전본부(브리핑실), 주차장, 유류고와 급유 패드, 회전 감시 레이더
 //  · 북쪽 생활 구역: 생활관 넷, 연병장과 사열대·깃발, 비행단 본부, 급수탑, 헬기장, 정비고 / 서북: 레이돔
 //  · 담장과 정문, 그 밖은 황금 논과 한옥·아파트 마을, 소나무 능선
+//  V1.70: 반경 250 → 340. 담장 밖 바깥 띠의 새 구역(방공 언덕·탄약고·비상대기 구역·엔진 시운전장·퇴역기 보관소·마을 장터)과 주 비행로는 airbase-outer.js
 import * as THREE from "../../vendor/three.module.min.js";
 import {
   Blinkers, PaintSigns, height, colorFn, RWY, TWY, HANGARS, HF, HD, HW, TOWER, OPS, TANKS, RADAR, RADOME, BARRACKS, PARADE, HQ, WTOWER, HELI, MOTOR, FENCE, ROAD, JETS, JET_Z, TRANS, GATE_X,
@@ -12,8 +13,9 @@ import {
 import { runway, approach, ils, pavement, hangars, tower, ops } from "./airbase-base.js";
 import { radar, fuel, quarters, fence, windsocks, apron, flags } from "./airbase-detail.js";
 import { village, trees, lamps, life } from "./airbase-life.js";
+import { outer, lanePoints, CLEAR, LANES } from "./airbase-outer.js";
 
-export { height };
+export { height, LANES };
 
 const G = (t, p, o = {}) => ({ t, p, ...o });
 
@@ -95,12 +97,19 @@ const SIGNS = [
   { id: "shop3", text: ["기사식당", "DINER"], fg: "#ffffff", bg: "#b8312f", w: 240, h: 32 },
   { id: "shop4", text: ["PC방", "PC ROOM"], fg: "#ffffff", bg: "#2f6fb0", w: 240, h: 32 },
   { id: "bus", text: ["버스", "BUS"], fg: "#ffffff", bg: "#2f6fb0", w: 96, h: 64 },
+  // V1.70 외곽 구역
+  { id: "ammo", text: ["탄약고 · 화기엄금", "MUNITIONS"], fg: "#ffffff", bg: "#c0282a", w: 256, h: 37 },
+  { id: "sam", text: ["방공 포대", "AIR DEFENCE"], fg: "#ffffff", bg: "#4a5631", w: 192, h: 32 },
+  { id: "alert", text: ["비상대기실", "ALERT"], fg: "#ffffff", bg: "#c0282a", w: 192, h: 32 },
+  { id: "cell", text: ["엔진 시운전장", "ENGINE TEST"], fg: "#111111", bg: "#f3c22c", w: 224, h: 32 },
+  { id: "bone", text: ["퇴역기 보관소", "BONEYARD"], fg: "#ffffff", bg: "#23407e", w: 240, h: 32 },
+  { id: "mill", text: ["정미소", "RICE MILL"], fg: "#ffffff", bg: "#7a3a2c", w: 160, h: 28 },
 ];
 
 function build(w) {
   const K = { blink: new Blinkers(w) };
   const S = new PaintSigns(w, SIGNS);
-  w.terrain(height, colorFn, { flat: "grass", flatTint: "1.04, 1.0, 0.9", rockTint: "1.0, 0.96, 0.9", rockLo: 0.3, rockHi: 0.55 });
+  w.terrain(height, colorFn, { flat: "grass", flatTint: "1.04, 1.0, 0.9", rockTint: "1.0, 0.96, 0.9", rockLo: 0.3, rockHi: 0.55, seg: Math.round(((w.size + 260) / 510) * (w.quality === "low" ? 200 : 300)) });   // 칸 크기(3.4m) 유지
   runway(w, K); approach(w, K); ils(w, K); pavement(w, K, S);
   hangars(w, K, S); tower(w, K, S); ops(w, K, S);
   radar(w, K); fuel(w, K, S);
@@ -114,7 +123,10 @@ function build(w) {
     ...BARRACKS.map(([x, z]) => [x - 18, x + 18, z - 7, z + 9]), [HQ[0] - 16, HQ[0] + 16, HQ[1] - 10, HQ[1] + 13], [PARADE[0] - 33, PARADE[0] + 33, PARADE[1] - 30, PARADE[1] + 21], [MOTOR[0] - 24, MOTOR[0] + 24, MOTOR[1] - 8, MOTOR[1] + 22]];
   const sample = (pts, loop) => new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(q[0], q[1], q[2])), loop, "centripetal").getPoints(pts.length * 10);
   const LINES = TRACKS.map((t) => sample(t.gates.map((g) => g.p), t.loop !== false)).concat([sample(DRONE, true)]);
+  KEEP.push(...CLEAR.circles); BOXES.push(...CLEAR.boxes);   // V1.70 외곽 구역 터
+  const LP = lanePoints();                                    // 주 비행로(폭 22m)에는 나무를 심지 않는다
   const free = (x, z, m = 0) => {
+    for (const [lx, lz] of LP) if (Math.abs(x - lx) < 14 + m && Math.abs(z - lz) < 14 + m && Math.hypot(x - lx, z - lz) < 14 + m) return false;
     for (const [fx, fz, fr] of KEEP) if (Math.hypot(x - fx, z - fz) < fr + m) return false;
     for (const [x0, x1, z0, z1] of BOXES) if (x > x0 - m && x < x1 + m && z > z0 - m && z < z1 + m) return false;
     for (const L of LINES) for (let i = 0; i < L.length; i += 2) { const p = L[i]; if (p.y < 24 && Math.abs(x - p.x) < 12 + m && Math.hypot(x - p.x, z - p.z) < 9 + m) return false; }
@@ -122,6 +134,7 @@ function build(w) {
   };
   const t0 = performance.now(), ctx = { free };
   village(w, K, S); trees(w, K, ctx); lamps(w); life(w, K);
+  outer(w, K, S);                                // 바깥 띠의 새 구역과 주 비행로 (w.rand 순서를 건드리지 않게 맨 뒤)
   S.finish();
   K.blink.finish();
   w.detailMs = Math.round(performance.now() - t0);
@@ -130,14 +143,14 @@ function build(w) {
 export default {
   id: "airbase",
   name: "비행기지",
-  desc: "휴마 연합 비행단과 은빛 편대의 본거지. 활주로와 진입등, 문이 열린 아치형 격납고, 관제탑과 작전본부, 레이더와 유류고, 생활관과 연병장 너머로 황금 논과 소나무 능선이 펼쳐진다",
-  size: 250,
+  desc: "휴마 연합 비행단과 은빛 편대의 본거지. 활주로와 진입등, 문이 열린 아치형 격납고, 관제탑과 작전본부, 레이더와 유류고, 생활관과 연병장. 담장 밖으로는 방공 언덕과 탄약고, 비상대기 격납고, 퇴역기 보관소, 황금 논과 마을이 둘러 있다",
+  size: 340,
   ceiling: 170,
   seed: 909,
   env: {
     sky: { top: 0x3a74c8, horizon: 0xffcf98, bottom: 0xb59a78 }, sunDir: [-0.66, 0.32, 0.36], sunColor: 0xffd7a0, sun: 3.4,
     hemi: 0.5, hemiSky: 0xbcd2ff, hemiGround: 0x9a8058, cloud: 0.46, cloudLit: 0xffe6c4, cloudDark: 0xa496ac, horizonGlow: 0x7a4a20,
-    fog: { color: 0xf1d2a8, near: 280, far: 1750 }, glow: 1.7, exposure: 1.02,
+    fog: { color: 0xf1d2a8, near: 320, far: 1900 }, glow: 1.7, exposure: 1.02,
   },
   spawn: { pos: [-35, 0.3, -30], yaw: 0 },
   thumb: { pos: [-170, 70, 236], look: [-40, 4, -40] },

@@ -3,16 +3,16 @@ import * as THREE from "../../vendor/three.module.min.js";
 import {
   M, beam, ring, octa, V3, DEG, hash, prism, mat, height,
   BLK, BLK2, IRON, STEEL, GUN, RUST, RED, RED2, DRED, ORG, EMB, HAZ,
-  SP, PLAZA, ROAD_R, AVE, PITS, PIT_D, WALL,
+  SP, PLAZA, ROAD_R, AVE, PITS, PIT_D, WALL, OWALL, NEGATE, canalK,
 } from "./empire-kit.js";
 
 const O8 = Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * Math.PI * 2 + Math.PI / 8; return [Math.cos(a), Math.sin(a)]; });
 
-// ── 바닥: 가운데 ±264 m 는 2.5 m 격자(구덩이 경사를 살린다), 바깥은 큰 판 네 장 ──
+// ── 바닥: 가운데 ±322 m(바깥 성벽까지)는 2.9 m 격자(구덩이·운하 경사를 살린다), 바깥은 큰 판 네 장 ──
 export function ground(w) {
-  const H = 264, N = 212, g = new THREE.PlaneGeometry(H * 2, H * 2, N, N);
+  const H = OWALL + 2, N = 224, g = new THREE.PlaneGeometry(H * 2, H * 2, N, N);
   g.rotateX(-Math.PI / 2);
-  const P = g.attributes.position, U = g.attributes.uv, col = new Float32Array(P.count * 3), c = new THREE.Color(), hot = new THREE.Color(0xff6a1a);
+  const P = g.attributes.position, U = g.attributes.uv, col = new Float32Array(P.count * 3), c = new THREE.Color(), hot = new THREE.Color(0xff6a1a), cool = new THREE.Color(0x10323a);
   const TONES = [0x3a3c42, 0x34363c, 0x403f42, 0x2f3137, 0x3b3a3c];
   for (let i = 0; i < P.count; i++) {
     const x = P.getX(i), z = P.getZ(i), y = height(x, z);
@@ -22,7 +22,7 @@ export function ground(w) {
     c.set(TONES[(hash(Math.floor((x + 400) / 24), Math.floor((z + 400) / 24)) * TONES.length) | 0]);
     if (Math.abs(r0 - ROAD_R) < 8 || (Math.abs(x) < AVE && (z > 0 || z < SP[1])) || (Math.abs(z) < AVE && Math.abs(x) > 0)) c.multiplyScalar(0.62);
     if (Math.hypot(x - SP[0], z - SP[1]) < PLAZA) c.set(0x2b2c31);
-    if (y < -0.05) { const k = -y / PIT_D; c.set(0x2a1c18).lerp(hot, k * k * 0.85); }
+    if (y < -0.05) { if (canalK(x, z) > 0) c.set(0x24282e).lerp(cool, canalK(x, z) * 0.7); else { const k = -y / PIT_D; c.set(0x2a1c18).lerp(hot, k * k * 0.85); } }
     const k = 1 + (hash(Math.floor(x / 6), Math.floor(z / 6)) - 0.5) * 0.08;
     col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k;
   }
@@ -96,7 +96,7 @@ export function markings(w, K) {
       const [p0, p1, L] = pulseL[k], ry = Math.atan2(-(p1[1] - p0[1]), p1[0] - p0[0]);
       e.set(0, ry, 0); q.setFromEuler(e);
       for (let j = 0; j < 5; j++, i++) {
-        const u = ((t * 22 / Math.max(L, 40) + j / 5 + k * 0.13) % 1);
+        const u = ((t * 9 / Math.max(L, 40) + j / 5 + k * 0.13) % 1);
         pv.set(p0[0] + (p1[0] - p0[0]) * u, 0.08, p0[1] + (p1[1] - p0[1]) * u);
         tm.compose(pv, q, sv.set(5, 1, 0.95)); im.setMatrixAt(i, tm);
       }
@@ -168,7 +168,7 @@ export function spire(w, K) {
   w.pipe(x, 160, z, x, 186, z, 0.5, RED, { mat: "glow", col: false });
   K.blink.add(x, 190.6, z, RED, 1.1, 0);
 
-  // ── 움직이는 심장: 이중 박동으로 부풀고 밝아진다. 바깥 빛 껍질, 서로 엇갈려 도는 자이로 고리 둘 ──
+  // ── 움직이는 심장: 느린 숨결처럼 천천히 부풀고 밝아진다. 바깥 빛 껍질, 서로 엇갈려 도는 자이로 고리 둘 ──
   const hm = new THREE.MeshBasicMaterial({ color: 0xff2a30 });
   const heart = new THREE.Mesh(new THREE.IcosahedronGeometry(5.4, 2), hm);
   heart.position.set(x, HEART_Y, z);
@@ -186,13 +186,14 @@ export function spire(w, K) {
   for (const m of [shell, glowS, bm]) m.renderOrder = 6;
   const base = new THREE.Color(0xff2a30);
   w.updaters.push((dt, t) => {
-    const p = t % 1.25, beat = Math.exp(-((p - 0.05) ** 2) * 160) + 0.65 * Math.exp(-((p - 0.32) ** 2) * 160);
-    const k = 1.15 + beat * 1.9;
+    // V1.70: 날카로운 이중 박동 → 6초 주기의 느린 숨결(눈이 피로하지 않게 밝기 변화도 작게)
+    const beat = 0.5 + 0.5 * Math.sin(t * (Math.PI * 2 / 6));
+    const k = 1.5 + beat * 0.5;
     hm.color.copy(base).multiplyScalar(k);
-    heart.scale.setScalar(1 + beat * 0.09);
-    shell.scale.setScalar(1 + beat * 0.22); shell.material.opacity = 0.18 + beat * 0.3;
-    glowS.material.opacity = 0.05 + beat * 0.09;
-    bm.material.opacity = 0.08 + beat * 0.1;
+    heart.scale.setScalar(1 + beat * 0.05);
+    shell.scale.setScalar(1 + beat * 0.1); shell.material.opacity = 0.22 + beat * 0.1;
+    glowS.material.opacity = 0.07 + beat * 0.03;
+    bm.material.opacity = 0.1 + beat * 0.04;
     g1.rotation.set(t * 0.7, t * 0.4, 0); g2.rotation.set(-t * 0.5 + 1.2, 0, t * 0.6);
     heart.rotation.y = t * 0.2;
   });
@@ -203,22 +204,24 @@ export function spire(w, K) {
   w.gap("첨탑 왕관 고리", x, 132, z, 0, 14, 14, 500, 90);
 }
 
-// ── 외곽 성벽: 검은 판벽, 위쪽 붉은 띠와 총안, 모서리 탑(탐조등 자리) ──
-export const CORNERS = [[-WALL, -WALL], [WALL, -WALL], [-WALL, WALL], [WALL, WALL]];
+// ── 바깥 성벽(V1.70: 252 → 320 m 로 밀어냈다): 검은 판벽, 위쪽 붉은 띠, 버팀 기둥, 모서리 탑(탐조등 자리) ──
+//  북동 모서리는 성벽 없이 트인 출정문: 문탑 둘 사이로 원정군이 나가는 길(돌파 작전의 적 본진이 이 바깥에 선다)
+export const CORNERS = [[-OWALL, -OWALL], [NEGATE, -OWALL], [OWALL, -NEGATE], [-OWALL, OWALL], [OWALL, OWALL]];
 export function walls(w, K) {
-  const Hh = 34, T = 6;
-  for (const [x, z, sx, sz] of [[0, -WALL, WALL * 2, T], [0, WALL, WALL * 2, T], [-WALL, 0, T, WALL * 2], [WALL, 0, T, WALL * 2]]) {
+  const Hh = 34, T = 6, W = OWALL, c = (NEGATE - W) / 2, L1 = NEGATE + W;
+  // [중심 x, 중심 z, x 길이, z 길이, 안쪽 방향 부호]
+  for (const [x, z, sx, sz, sg] of [[c, -W, L1, T, 1], [0, W, W * 2, T, -1], [-W, 0, T, W * 2, 1], [W, -c, T, L1, -1]]) {
     w.box(x, 0, z, sx, Hh, sz, BLK, { mat: "std:panel", tile: 8 });
     w.box(x, Hh, z, sx + 1, 1.4, sz + 1, IRON, { mat: "paint", col: false });
     w.box(x, Hh - 6, z, sx + 0.3, 1.1, sz + 0.3, RED, { mat: "glow", col: false });
     w.box(x, 0, z, sx + 2, 4, sz + 2, IRON, { mat: "paint", col: false });
     // 버팀 기둥
     const L = Math.max(sx, sz), along = sx > sz;
-    for (let s = -L / 2 + 20; s < L / 2 - 10; s += 28) {
-      const bx2 = along ? s : x - Math.sign(x) * 4, bz2 = along ? z - Math.sign(z) * 4 : s;
+    for (let s = -L / 2 + 20, i = 0; s < L / 2 - 10; s += 32, i++) {
+      const bx2 = along ? x + s : x + sg * 4, bz2 = along ? z + sg * 4 : z + s;
       w.box(bx2, 0, bz2, along ? 4 : 3, Hh + 4, along ? 3 : 4, BLK2, { mat: "std:panel" });
-      w.box(bx2 - (along ? 0 : Math.sign(x) * 1.6), 6, bz2 - (along ? Math.sign(z) * 1.6 : 0), along ? 0.5 : 0.12, Hh - 8, along ? 0.12 : 0.5, RED, { mat: "glow", col: false });
-      K.blink.add(bx2, Hh + 4.8, bz2, RED, 0.45, (s / 28) & 1);
+      w.box(bx2 + (along ? 0 : sg * 1.6), 6, bz2 + (along ? sg * 1.6 : 0), along ? 0.5 : 0.12, Hh - 8, along ? 0.12 : 0.5, RED, { mat: "glow", col: false });
+      K.blink.add(bx2, Hh + 4.8, bz2, RED, 0.45, i & 1);
     }
   }
   for (const [x, z] of CORNERS) {

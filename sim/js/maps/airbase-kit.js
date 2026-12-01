@@ -36,21 +36,58 @@ export { sm };
 // 결정론적 난수 해시
 export function hash(x, y) { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
 
-// ── 지형: 기지 안은 평지, 북쪽은 소나무 숲 능선, 동서는 구릉, 남쪽 들녘 너머 먼 산 ──
+// ── V1.70 외곽(반경 250 → 340) 배치 상수: 지형·구조물·식생이 같이 쓴다 ──
+export const SAMHILL = { x: 40, z: -292, y: 24, r0: 42, r1: 76 };      // 방공 언덕: 북쪽 능선에서 뻗어 나온 평평한 꼭대기
+export const MUN = [298, -110];                                         // 탄약고 마당
+export const IGLOOS = [[312, -168, 0, 1], [312, -52, 0, -1], [323, -206, -1, 0], [323, -14, -1, 0]];   // 흙 덮은 탄약고 [x, z, 문이 보는 방향 dx, dz]
+export const IGLOO = { hw: 12, back: 13, front: 7, h: 7 };              // 흙더미 반폭, 뒤·앞 길이(앞 끝에 콘크리트 앞벽), 높이
+export const BERMS = [[265, -156, 265, -131, 5.5], [265, -89, 265, -64, 5.5], [-324, 285, -272, 285, 6.5]];   // 방폭 둑 [ax, az, bx, bz, 높이]: 탄약고 서쪽 둘, 시운전장 뒤 하나
+export const ALERT = [-298, -10], SHELTER = { x: -302, zs: [-64, 44], R: 12, L: 30 };   // 비상대기 주기장과 강화 격납고 둘(남북으로 관통)
+export const BONE = [-180, 272], CELL = [-298, 226], SQUARE = [180, 292];   // 퇴역기 보관소, 엔진 시운전장, 마을 장터
+export const DITCH = { z: 180, x1: 84, depth: 5 };                      // 남쪽 담장 밖 배수로(서쪽 끝 ~ x1)
+export const KNOLL = [322, 306, 16, 60];                                // 남동 구석 솔밭 언덕 [x, z, 높이, 반경]
+// 평평하게 고르는 터 [x0, x1, z0, z1]: 남쪽 산자락이 닿는 곳
+export const LEVEL = [[-254, -108, 218, 326], [146, 240, 258, 326], [-336, -262, 192, 290]];
+
+const dRect = (x, z, [x0, x1, z0, z1]) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
+const dSeg = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
+
+// ── 지형: 기지 안은 평지, 북쪽은 소나무 숲 능선(방공 언덕이 뻗어 나온다), 동서 구릉은 비행 경계 밖, 남쪽 들녘 너머 먼 산 ──
 export function height(x, z) {
   const n1 = Math.sin(x * 0.021 + 0.7) * Math.sin(z * 0.017 + 1.9), n2 = Math.sin(x * 0.053 + z * 0.041) * 0.5 + Math.sin(x * 0.11 - z * 0.07) * 0.2;
   let h = 0;
   const dn = -222 - z;                                                  // 북쪽 능선
   if (dn > 0) h += (38 + 22 * n1) * sm(0, 120, dn) + 10 * sm(60, 200, dn) * (1 + n2);
-  const de = Math.abs(x) - 300;                                         // 동서 구릉 (서쪽 진입등 회랑은 낮게)
+  const de = Math.abs(x) - 338;                                         // 동서 구릉 (서쪽 진입등 회랑은 낮게)
   if (de > 0) { const lane = x < 0 ? 1 - 0.75 * (1 - sm(30, 70, Math.abs(z - RWY.z))) : 1; h += (30 + 18 * n1) * sm(0, 140, de) * lane + 6 * sm(0, 60, de) * n2 * lane; }
-  const ds = z - 268;                                                   // 남쪽 먼 산
+  const ds = z - 300;                                                   // 남쪽 먼 산
   if (ds > 0) h += (34 + 20 * n1) * sm(0, 150, ds) + 8 * sm(40, 160, ds) * (1 + n2);
+  // 남동 구석 솔밭 언덕
+  { const [kx, kz, kh, kr] = KNOLL, d = Math.hypot(x - kx, z - kz); if (d < kr) h += kh * (1 - sm(0.15, 1, d / kr)); }
+  // 고른 터
+  for (const r of LEVEL) { const d = dRect(x, z, r); if (d < 16) h *= sm(0, 16, d); }
+  // 방공 언덕: 꼭대기는 평지, 둘레는 능선과 기지 쪽으로 흘러내린다
+  { const S = SAMHILL, d = Math.hypot(x - S.x, z - S.z); if (d < S.r1) { const m = 1 - sm(S.r0, S.r1, d); h = h * (1 - m) + S.y * m; } }
+  // 흙 덮은 탄약고: 뒤와 옆은 흙 비탈, 앞은 잘라 낸다(앞벽이 가린다)
+  for (const [ix, iz, dx, dz] of IGLOOS) {
+    const v = (x - ix) * dx + (z - iz) * dz, u = Math.abs((x - ix) * dz - (z - iz) * dx);
+    if (v > IGLOO.front || v < -IGLOO.back - 1 || u > IGLOO.hw + 1) continue;
+    h = Math.max(h, IGLOO.h * (1 - sm(0.5, 1, u / IGLOO.hw)) * (1 - sm(-3, -IGLOO.back, v)));
+  }
+  // 방폭 둑
+  for (const [ax, az, bx, bz, bh] of BERMS) { const d = dSeg(x, z, ax, az, bx, bz); if (d < 8) h = Math.max(h, bh * (1 - sm(1.5, 8, d))); }
+  // 배수로: 바닥 폭 8, 윗폭 20
+  if (x < DITCH.x1 && Math.abs(z - DITCH.z) < 10) h -= DITCH.depth * (1 - sm(4, 10, Math.abs(z - DITCH.z))) * (1 - sm(DITCH.x1 - 16, DITCH.x1, x));
   return h;
 }
+const GROUNDS = [[268, 338, -222, 2, 0xb3a98f], [-252, -110, 220, 324, 0xbda778], [-334, -264, 194, 288, 0xa9a595], [-336, -262, -84, 64, 0x93a155], [146, 240, 258, 326, 0xb9aa86],
+  [SAMHILL.x - 40, SAMHILL.x + 40, SAMHILL.z - 40, SAMHILL.z + 40, 0xb7a57c]];
 const _c = new THREE.Color(), _c2 = new THREE.Color();
 export function colorFn(x, y, z, slope) {
   const n = Math.sin(x * 0.05 + z * 0.03) * Math.sin(z * 0.045 - x * 0.02), n2 = Math.sin(x * 0.19 + 2) * Math.sin(z * 0.17 + 1);
+  if (y < -0.4) return _c.set(0x8f8a7c).lerp(_c2.set(0x5f6a52), Math.min(1, (-y - 0.4) / 4));   // 배수로: 콘크리트 비탈과 이끼 낀 바닥
+  // 외곽 터: 탄약고 자갈 마당, 퇴역기 보관소 마른 흙, 시운전장·비상대기 콘크리트 둘레, 방공 언덕 꼭대기 다진 흙
+  for (const [x0, x1, z0, z1, c] of GROUNDS) if (x > x0 && x < x1 && z > z0 && z < z1 && (y < 1.5 || c === 0xb7a57c)) return _c.set(c).multiplyScalar(0.95 + n2 * 0.05 + n * 0.03);
   if (y > 1.5) {
     // 소나무 숲 능선: 짙은 초록 + 군데군데 단풍 든 활엽수 얼룩
     _c.set(n > 0.35 ? 0x7d6a2c : n < -0.3 ? 0x3f5a2c : 0x4d6a32).lerp(_c2.set(0x8b8a4a), (n2 + 1) * 0.1);

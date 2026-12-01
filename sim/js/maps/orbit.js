@@ -2,12 +2,14 @@
 //  · 가운데 북쪽: 반응로 탑(자이로 고리·에너지 구·하늘로 솟는 빛기둥)   · 북: 격납고 세 동(옆문을 꿰는 터널)
 //  · 동: 도킹 관제탑과 갑판 밖으로 뻗은 도킹 암, 정박한 수송선   · 서: 방열판 숲, 갑판 밖 날개 방열판
 //  · 남: 주포대 넷   · 북동: 에일 생체 결정에 감염된 구역   · 둘레: 순환 도로와 네 개의 캣워크 아치, 고리문
-//  · 갑판 밖은 허공 — 발아래 지구, 하늘 높이 에일 행성, 떠다니는 소행성
+//  · 네 모서리 밖(확장): 북동 결정 광산 · 남동 조선 갠트리 · 남서 태양돛 배열 · 북서 화물 고리 — 척추 다리로 이어진 바깥 판 (orbit-outer.js)
+//  · 그 밖은 허공 — 발아래 지구, 하늘 높이 에일 행성, 떠다니는 소행성
 import * as THREE from "../../vendor/three.module.min.js";
 import { Blinkers, lane, arch, ringGate, height, onDeck, HALF, DEG, CYA, VIO2, AMB, ORG, NAVY } from "./orbit-kit.js";
 import { deck, hull, markings, reactor, hangars, docks, radiators, guns, masts, bridges, conduits, REACTOR, HANGARS, HZ, HW, HD, DOCKS, DOCK_X, RAD_X, RAD_Z, GUNS, MASTS, ROAD_R, PAD, shuttle } from "./orbit-base.js";
 import { infestation, asteroids, props } from "./orbit-detail.js";
 import { sky } from "./orbit-sky.js";
+import { outer, laneDist } from "./orbit-outer.js";
 
 export { height };
 
@@ -89,7 +91,7 @@ function build(w) {
   const roadD = (x, z) => Math.abs(Math.hypot(x, z) - ROAD_R);
   const taken = [];
   const free = (x, z, m = 0) => {
-    if (roadD(x, z) < 9 + m) return false;
+    if (roadD(x, z) < 9 + m || laneDist(x, z) < 13 + m) return false;   // 순환 도로와 바깥 구역으로 가는 주 비행로는 비운다
     for (const [fx, fz, fr] of KEEP) if (Math.hypot(x - fx, z - fz) < fr + m) return false;
     for (const [fx, fz, fr] of taken) if (Math.hypot(x - fx, z - fz) < fr + m) return false;
     for (const [x0, x1, z0, z1] of BOXES) if (x > x0 - m && x < x1 + m && z > z0 - m && z < z1 + m) return false;
@@ -106,6 +108,7 @@ function build(w) {
   infestation(w, K, ctx);
   asteroids(w, K, ctx);
   props(w, K, ctx);
+  outer(w, K);   // 바깥 갑판 네 구역과 주 비행로 유도등(확장)
   K.blink.finish();
   w.detailMs = Math.round(performance.now() - t0);
 }
@@ -114,7 +117,7 @@ export default {
   id: "orbit",
   name: "궤도 요새 아크라이트",
   desc: "지구 궤도에 떠 있는 거대한 방위 요새. 반응로 탑과 격납고 터널, 도킹 암, 방열판 숲, 주포대, 그리고 갑판을 잠식한 에일의 보랏빛 결정. 갑판 밖은 허공이다",
-  size: 230,
+  size: 310,   // 확장: 주 갑판(반 240) 밖 네 모서리의 바깥 판까지. 비행 한계는 308
   ceiling: 190,
   seed: 211,
   env: {

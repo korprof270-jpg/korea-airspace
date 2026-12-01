@@ -69,7 +69,7 @@ export function ils(w, K) {
 export function approach(w, K) {
   const z = RWY.z, pts = [];
   const bar = (x, half, n, color = 0xfff2cc) => {
-    const gy = w.h(x, z), H = 1.2 + Math.max(0, -gy) + Math.min(9, (RWY.x0 - x) * 0.035);
+    const gy = w.h(x, z), H = 1.2 + Math.max(0, -gy) + Math.min(9, Math.max(0, x < 0 ? RWY.x0 - x : x - RWY.x1) * 0.035);   // V1.70: 동쪽 진입등 기둥 높이가 음수가 되던 것을 고침
     w.box(x, gy, z, 0.5, H, 0.5, 0xd8d2c4, { mat: "paint" });
     w.box(x, gy + H, z, 0.5, 0.35, half * 2 + 0.6, 0xd8d2c4, { col: false });
     for (let k = 0; k < n; k++) { const zz = z - half + (k * 2 * half) / Math.max(1, n - 1); w.box(x, gy + H + 0.35, zz, 0.5, 0.35, 0.5, color, { mat: "glow", col: false }); }
@@ -78,11 +78,15 @@ export function approach(w, K) {
   for (let x = RWY.x0 - 34; x > RWY.x0 - 220; x -= 22) bar(x, 2.2, 5);
   bar(RWY.x0 - 122, 15, 13);   // 가로대
   for (let x = RWY.x1 + 34; x < RWY.x1 + 110; x += 22) bar(x, 2.2, 5);
-  // 섬광등: 서쪽 끝에서 문턱까지 0.5초에 달린다
+  // 유도 불빛: 서쪽 끝에서 문턱까지 3초에 걸쳐 미끄러지듯 흐르고 2초 쉰다 (V1.70: 0.5초 섬광은 눈이 아파 느리고 은은하게)
   const west = pts.filter((p) => p[0] < RWY.x0 && Math.abs(p[0] - (RWY.x0 - 122)) > 1).sort((a, b) => a[0] - b[0]);
-  const flash = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 3, 3.2), fog: false }));
+  const flash = new THREE.Mesh(new THREE.SphereGeometry(0.8, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 1.6, 1.3), fog: false }));
   w.scene.add(flash); w.disposables.push(flash.geometry, flash.material);
-  w.updaters.push((dt, t) => { const k = (t * 2) % 1.6; if (k >= 1) { flash.visible = false; return; } flash.visible = true; const p = west[Math.min(west.length - 1, Math.floor(k * west.length))]; flash.position.set(p[0], p[1], p[2]); });
+  w.updaters.push((dt, t) => {
+    const k = ((t / 5) % 1) / 0.6; if (k >= 1) { flash.visible = false; return; }
+    const f = k * (west.length - 1), i = Math.min(west.length - 2, Math.floor(f)), a = west[i], b = west[i + 1], u = f - i;
+    flash.visible = true; flash.position.set(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2]);
+  });
 }
 
 // ── 유도로·연결로·계류장·도로 ──
