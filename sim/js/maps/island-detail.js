@@ -85,9 +85,9 @@ function sea(D) {
   g.setAttribute("color", new THREE.BufferAttribute(col, 3));
   const bed = new THREE.Mesh(g, makeTerrainMaterial({ flat: "dirt", flatTint: "1.3, 1.3, 1.22", rockTint: "1.05, 1.0, 1.0", rockLo: 0.26, rockHi: 0.46 }));
   bed.position.y = -4.55; bed.receiveShadow = false; w.scene.add(bed); w.disposables.push(g, bed.material);
-  // 원경의 작은 섬들(충돌 없음): 바위 둔덕 + 숲 + 모래톱 + 야자수 몇 그루
+  // 원경의 작은 섬들(충돌 없음): 바위 둔덕 + 숲 + 모래톱 + 야자수 몇 그루. 넓어진 비행 구역(돌파 작전 반경 640) 밖에 둔다
   const P3 = palmGeo();
-  [[-540, 330, 48, 30, 15, 5], [450, 480, 40, 27, 12, 4], [650, -250, 62, 40, 30, 3], [-760, 70, 52, 36, 24, 3], [575, 130, 26, 20, 8, 3], [90, -720, 80, 46, 40, 0], [-250, 640, 34, 24, 10, 4]].forEach(([x, z, rx, rz, h, np], i) => {
+  [[-650, 400, 58, 36, 18, 5], [450, 480, 40, 27, 12, 4], [650, -250, 62, 40, 30, 3], [-760, 70, 52, 36, 24, 3], [720, 165, 33, 25, 10, 3], [90, -720, 80, 46, 40, 0], [-250, 640, 34, 24, 10, 4]].forEach(([x, z, rx, rz, h, np], i) => {
     const ry = i * 67;
     disc(w, x, WY + 0.22, z, rx * 1.16, rz * 1.16, 0xf3e2b4, "std", ry);
     w.mesh(K.T.rock[i % 4], M(x, WY - 1, z, rx * 0.92, h, rz * 0.92, 0, ry, 0), 0x77726a, "std:rock");
@@ -339,8 +339,9 @@ function airstrip(D) {
     for (const d of [-1, 0, 1]) ball(w, S.x + d * (1.3 - i * 0.12), top + 0.16, z, 0.13, 0xffd24a);
     if (e > 0) AP.push([S.x, top + 0.5, z]);
   }
-  const sm0 = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.4, 2.6) }), strobe = new THREE.Mesh(G.oct, sm0); strobe.scale.setScalar(0.3); w.scene.add(strobe); w.disposables.push(sm0);
-  w.updaters.push((dt, t) => { const k = Math.floor((t * 5) % 9); strobe.visible = k < 4; if (k < 4) strobe.position.fromArray(AP[3 - k]); });
+  const sm0 = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.6, 1.7) }), strobe = new THREE.Mesh(G.oct, sm0); strobe.scale.setScalar(0.3); w.scene.add(strobe); w.disposables.push(sm0);
+  // 진입등 유도 불빛: 깜빡이지 않고 바다 쪽 끝에서 활주로 쪽으로 천천히 미끄러진다(V1.69 — 빠른 점멸은 눈이 아프다)
+  w.updaters.push((dt, t) => { const u = (t * 0.3) % 1; strobe.position.set(AP[3][0] + (AP[0][0] - AP[3][0]) * u, AP[3][1] + (AP[0][1] - AP[3][1]) * u, AP[3][2] + (AP[0][2] - AP[3][2]) * u); });
   // 연료 트럭(탱크 옆), 수하물 수레, 고깔, 상자
   { const tx = 134.2, tz = -45, ty = w.h(tx, tz);
     w.box(tx, ty + 0.45, tz, 2, 0.4, 6.6, DARK); w.box(tx, ty + 0.85, tz - 2.5, 2.1, 1.7, 1.7, YEL, { mat: "paint" }); bx(w, tx, ty + 1.75, tz - 3.0, 1.9, 0.6, 0.72, 0x27405c, { mat: "paint" });

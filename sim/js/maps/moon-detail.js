@@ -573,12 +573,12 @@ function fieldSites({ w, K, P, S, ok, life }) {
   }
 }
 
-// ── 원경: 동쪽 고지대의 전초 기지와 능선 위 중계탑 (맵 밖, 충돌 없음) ──
+// ── 동쪽 고지대의 전초 기지(V1.69 부터 비행 구역 안 — 얼음 채굴 분지의 숙소. 돔과 로켓에는 충돌이 있다)와 능선 위 중계탑 ──
 function farOutpost({ w, K, life }) {
   const x0 = 376, z0 = -94, y = w.h(x0, z0) + 0.5;
   for (const [dx, dz, R, c] of [[0, 0, 17, CYA], [-26, 14, 11, AMB], [18, 22, 9, CYA], [-14, -22, 8, GRN]]) {
     const x = x0 + dx, z = z0 + dz, yy = Math.min(y, w.h(x, z));
-    dome(w, x, yy, z, R, WH, { col: false }); ring(w, x, yy + R * 0.32, z, R * 0.95, 0.5, ORG, { pitch: 90, col: false, seg: 20 });
+    dome(w, x, yy, z, R, WH); ring(w, x, yy + R * 0.32, z, R * 0.95, 0.5, ORG, { pitch: 90, col: false, seg: 20 });
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; w.box(x + Math.cos(a) * R * 0.9, yy + R * 0.42, z + Math.sin(a) * R * 0.9, R * 0.22, R * 0.1, 0.6, c, { mat: "glow", col: false, ry: -a / DEG + 90 }); }
     w.pool(x, yy + 0.3, z, R * 2, c, 0.3);
   }
@@ -587,7 +587,7 @@ function farOutpost({ w, K, life }) {
   w.cyl(x0 + 30, y - 2, z0 - 14, 2.2, 44, WH, { col: false, mat: "paint", rt: 1.4 }); w.cyl(x0 + 30, y + 42, z0 - 14, 5, 3, DK, { col: false, mat: "paint" }); w.cyl(x0 + 30, y + 43, z0 - 14, 5.1, 1.1, CYA, { col: false, mat: "glow" });
   K.blink.add(x0 + 30, y + 50, z0 - 14, RED, 1.1, 0); w.pipe(x0 + 30, y + 45, z0 - 14, x0 + 30, y + 50, z0 - 14, 0.2, WH2, { col: false });
   const rx = x0 - 6, rz = z0 + 44, ry = Math.min(y, w.h(rx, rz));
-  w.cyl(rx, ry + 3, rz, 2.6, 26, WH, { col: false, mat: "paint" }); w.cyl(rx, ry + 29, rz, 2.6, 6, ORG, { col: false, mat: "paint", rt: 0.2 }); w.cyl(rx, ry + 12, rz, 2.68, 1.6, ORG, { col: false, mat: "paint" });
+  w.cyl(rx, ry + 3, rz, 2.6, 26, WH, { mat: "paint" }); w.cyl(rx, ry + 29, rz, 2.6, 6, ORG, { col: false, mat: "paint", rt: 0.2 }); w.cyl(rx, ry + 12, rz, 2.68, 1.6, ORG, { col: false, mat: "paint" });
   for (const s of [-1, 1]) beam(w, [rx + 5, ry, rz + s * 2], [rx + 5, ry + 30, rz + s * 2], 0.5, 0xd9432f, { col: false }); for (const yy of [8, 16, 24, 30]) beam(w, [rx + 5, ry + yy, rz - 2], [rx + 5, ry + yy, rz + 2], 0.4, WH, { col: false });
   w.box(rx, ry - 0.5, rz, 16, 1.2, 16, 0x70747e, { col: false, mat: "std:concrete" }); w.pool(rx, ry + 0.9, rz, 16, AMB, 0.5); K.blink.add(rx + 5, ry + 31.5, rz, RED, 0.9, 1);
   for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; K.blink.add(x0 + Math.cos(a) * 46, w.h(x0 + Math.cos(a) * 46, z0 + Math.sin(a) * 46) + 2, z0 + Math.sin(a) * 46, i % 2 ? AMB : CYA, 0.7, i); }

@@ -47,6 +47,20 @@ export const FLATS = [
 ];
 export const flat = (name) => FLATS.find((f) => f[3] === name);
 
+// ── 바깥 바다 고리(V1.69 확장, 반경 300 → 400)의 새 땅 ──
+// 북: 초승달 섬 — 작은 칼데라의 남쪽 벽이 무너져 바다가 들어온 만. rim: 테두리 반경, top: 테두리 높이, open: 터진 방향
+export const CRESCENT = { x: -68, z: -322, rim: 54, top: 40, open: Math.PI / 2, notch: -2.35 };
+// 북동: 지열 곶 — 용암 삼각주 앞바다의 식은 용암 대지. u = 해안과 나란한 긴 축, v = 섬 쪽(+)·난바다 쪽(-)
+export const GEO = { x: 262, z: -226, ry: -49.2, hu: 66, hv: 34, y: 4.2, knoll: 6.8 };
+const GC = Math.cos((GEO.ry * Math.PI) / 180), GS = Math.sin((GEO.ry * Math.PI) / 180);
+export const geoUV = (x, z) => [(x - GEO.x) * GC - (z - GEO.z) * GS, (x - GEO.x) * GS + (z - GEO.z) * GC];
+// 남서: 환초 — 모래 고리(모투)와 얕은 초호. pass: 배가 드나드는 물길 방향 둘, motu: 가장 큰 모투(북쪽)
+export const ATOLL = { x: -128, z: 316, r: 48, pass: [-0.45, 2.5], motu: -1.65 };
+export const MOTU = [ATOLL.x + Math.cos(ATOLL.motu) * (ATOLL.r + 3), ATOLL.z + Math.sin(ATOLL.motu) * (ATOLL.r + 3)];
+// 동: 외항 — 앞바다의 매립 부두(quay)와 방파제 두 줄. 정박지(x, z)는 서쪽으로 열려 있다
+export const PORT = { x: 300, z: 8, y: 1.3, quay: { x: 370, z: 8, hx: 16, hz: 46 } };
+export const MOLE_N = [[378, -42], [356, -64], [322, -74], [290, -66]], MOLE_S = [[378, 58], [356, 80], [324, 88], [298, 82]];
+
 // ── 꺾은선 도구 ──
 // 점에서 꺾은선까지의 거리와 진행 비율(0..1)
 function polyDist(px, pz, pts, len) {
@@ -92,6 +106,7 @@ export function line(cp, margin, sub = 5) {
     dir(t) { const a = this.point(t - 0.01), b = this.point(t + 0.01), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; },
   };
 }
+export const moleN = line(MOLE_N, 16, 4), moleS = line(MOLE_S, 16, 4);
 export const lavaL = line(LAVA, 40), lava2L = line(LAVA2, 30), tubeL = line(TUBE, 34), riverL = line(RIVER, 34), roadL = line(ROAD, 16, 4);
 
 // 라군: 타원 정규 거리
@@ -178,7 +193,44 @@ function raw(x, z) {
   if (dli < LIGHT.r * 1.6) h = Math.max(h, SEA + (LIGHT.h - SEA) * sm(LIGHT.r * 1.5, LIGHT.r * 0.6, dli + (n3 - 0.5) * 3));
   const dre = Math.hypot(x - REEF.x, z - REEF.z);
   if (dre < REEF.r) h = Math.max(h, SEA + 2.1 * sm(REEF.r, REEF.r * 0.4, dre) + (n3 - 0.5) * 0.5);
+  return outerLand(x, z, h, n2, n3);
+}
+// 바깥 바다 고리의 땅(모두 바다 바닥에서 솟는다 — 본섬 지형은 건드리지 않는다)
+function outerLand(x, z, h, n2, n3) {
+  if (x * x + z * z < 236 * 236) return h;
+  // 초승달 섬: 고리 모양 테두리(안쪽은 가파른 벽, 바깥은 완만한 비탈), 남쪽은 터져서 만이 된다
+  { const C = CRESCENT, dc = Math.hypot(x - C.x, z - C.z);
+    if (dc < C.rim + 26) {
+      const a = Math.atan2(z - C.z, x - C.x), d = dc + (n3 - 0.5) * 3;
+      const m = 1 - gauss(angDiff(a, C.open), 0, 0.5);
+      const top = C.top * (0.86 + 0.14 * Math.sin(3 * a + 0.6) + (n2 - 0.5) * 0.18) * (1 - 0.62 * gauss(angDiff(a, C.notch), 0, 0.16));
+      const prof = d >= C.rim ? Math.pow(sm(C.rim + 20, C.rim, d), 1.35) : sm(C.rim - 17, C.rim - 2, d);
+      h = Math.max(h, SEA + (top - SEA) * prof * sm(0.12, 0.6, m));
+    } }
+  // 지열 곶: 낮은 현무암 대지 + 북서 끝의 시추 둔덕
+  { const [u, v] = geoUV(x, z);
+    if (Math.abs(u) < GEO.hu + 14 && Math.abs(v) < GEO.hv + 14) {
+      const e = Math.hypot(u / GEO.hu, v / GEO.hv) + (n2 - 0.5) * 0.14;
+      h = Math.max(h, SEA + (GEO.y - SEA) * sm(1.14, 0.93, e) + GEO.knoll * sm(-30, -40, u) * sm(1.0, 0.82, e));
+    } }
+  // 환초: 모래 고리(물길 두 곳은 끊긴다), 얕은 초호, 북쪽의 큰 모투
+  { const A = ATOLL, da = Math.hypot(x - A.x, z - A.z);
+    if (da < A.r + 26) {
+      const a = Math.atan2(z - A.z, x - A.x);
+      const mm = Math.max(0, 1 - gauss(angDiff(a, A.pass[0]), 0, 0.26) - gauss(angDiff(a, A.pass[1]), 0, 0.22)) * (0.84 + 0.16 * Math.sin(3 * a + 1));
+      h = Math.max(h, SEA + 5.7 * gauss(da + (n2 - 0.5) * 7, A.r, 8.5) * mm);
+      if (da < A.r) h = Math.max(h, -3.05 + n2 * 0.35);
+      h = Math.max(h, SEA + 6.0 * sm(19, 8, Math.hypot(x - MOTU[0], z - MOTU[1]) + (n3 - 0.5) * 2));
+    } }
+  // 외항: 매립 부두(평평한 콘크리트 터)와 돌 방파제
+  { const k = sm(7, 0, rectD(x, z, PORT.quay)); if (k > 0) h = Math.max(h, SEA + (PORT.y - SEA) * sm(0, 0.55, k));
+    for (const L of [moleN, moleS]) { const dm = L.at(x, z)[0]; if (dm < 13) h = Math.max(h, SEA + (6.4 + n3 * 1.2) * sm(12, 2.5, dm)); } }
   return h;
+}
+// 바깥 고리의 새 땅 위인가 — 본섬 식생 뿌리기가 이 자리를 건너뛰어, 확장 전과 같은 난수 순서를 지킨다
+export function onOuter(x, z) {
+  if (x * x + z * z < 236 * 236) return false;
+  return outerLand(x, z, SEA, fbm(x * 0.03 + 11, z * 0.03 + 5, 3), vnoise(x * 0.12, z * 0.12)) > SEA + 0.01;
 }
 const FLAT_H = FLATS.map(([x, z, , , fh]) => fh ?? raw(x, z));
 export function height(x, z) {
@@ -203,6 +255,13 @@ export function colorFn(x, y, z, slope) {
   const n = fbm(x * 0.02 + 3, z * 0.02 + 5, 3), n2 = fbm(x * 0.07 + 9, z * 0.07 + 2, 2);
   const lz = lavaZone(x, z), V = VOLCANO, dv = Math.hypot(x - V.x, z - V.z);
   const basalt = mix(0x2c2a30, 0x4a4248, n2);
+  // 지열 곶: 물가까지 검은 현무암(풀빛이 비치지 않게)
+  if (x > 190 && z < -150 && y > -4.1) { const [gu, gv] = geoUV(x, z); if (Math.hypot(gu / GEO.hu, gv / GEO.hv) < 1.3) return mix(mix(basalt, 0x26242a, sm(0.45, 0.7, n)), 0x1c1a20, sm(1.2, -1.0, y) * 0.6); }
+  // 외항의 방파제(잿빛 사석)와 부두 안벽
+  if (x > 270 && Math.abs(z - 8) < 110) {
+    if (Math.min(moleN.at(x, z)[0], moleS.at(x, z)[0]) < 12.5 && y > -3.6) return mix(mix(0x8d8a84, 0x6c6a68, n2), 0x4c5a5c, sm(-0.6, -2.4, y));
+    if (rectD(x, z, PORT.quay) < 7 && y > -3.9) return mix(0x9c988e, 0x5a6466, sm(0.2, -2.6, y));
+  }
   // 용암 고랑 가장자리: 달아오른 검붉은 돌
   const [dl, tl] = lavaL.at(x, z);
   if (dl < 16 && tl > 0.03) return mix(mix(0x7a2410, 0x2a2024, sm(5, 12, dl)), basalt, sm(11, 16, dl));

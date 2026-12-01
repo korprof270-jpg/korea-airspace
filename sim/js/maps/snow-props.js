@@ -402,8 +402,8 @@ function finishFx(w, S) {
     w.scene.add(im); w.disposables.push(g);
     w.updaters.push((dt, t) => {
       for (let i = 0; i < F.length; i++) {
-        const f = F[i], k = f[3], hy = 0.85 + 0.3 * Math.sin(t * 9 + i * 2.1) + 0.14 * Math.sin(t * 23 + i);
-        _m.compose(_p.set(f[0] + Math.sin(t * 6 + i) * 0.04, f[1], f[2]), _q.identity(), _s.set(0.5 * k * (1 + 0.1 * Math.sin(t * 7 + i)), 1.35 * k * hy, 0.5 * k)); im.setMatrixAt(i * 2, _m);
+        const f = F[i], k = f[3], hy = 0.85 + 0.22 * Math.sin(t * 3.1 + i * 2.1) + 0.08 * Math.sin(t * 6.3 + i);   // 불꽃은 천천히 일렁인다(빠른 맥동 금지)
+        _m.compose(_p.set(f[0] + Math.sin(t * 2.4 + i) * 0.04, f[1], f[2]), _q.identity(), _s.set(0.5 * k * (1 + 0.1 * Math.sin(t * 2.9 + i)), 1.35 * k * hy, 0.5 * k)); im.setMatrixAt(i * 2, _m);
         _m.compose(_p.set(f[0] + 0.1 * k, f[1], f[2] + 0.06 * k), _q.identity(), _s.set(0.28 * k, 0.9 * k * (1.7 - hy), 0.28 * k)); im.setMatrixAt(i * 2 + 1, _m);
       }
       im.instanceMatrix.needsUpdate = true;
@@ -411,7 +411,7 @@ function finishFx(w, S) {
   }
   if (S.blink.length) {
     const b = prop(w, S.blink.map(([x, y, z, rr]) => [OCT, M(x, y, z, rr, rr * 1.2, rr), 0xff3030]), "glow", false);
-    w.updaters.push((dt, t) => { b.visible = t % 1.6 < 0.8; });
+    void b;                                      // 경광등은 켜진 채 둔다(깜빡임 금지 — 맵 재디자인 기준)
   }
 }
 // 큰길 가장자리를 오가는 행인 넷(닿으면 부딪힌다)
