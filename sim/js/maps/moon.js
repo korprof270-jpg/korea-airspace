@@ -1,12 +1,14 @@
 // 맵: 달 기지 — 별이 가득한 검은 하늘과 커다란 지구 아래, 잿빛 평원에 세운 기지
 //  · 가운데: 거주 구역(돔·기둥 위 모듈·연결 통로)과 착륙장   · 남동: 로켓 발사대와 갠트리   · 북동: 태양광 단지·집열탑
 //  · 남서: 온실 돔과 깊은 채굴 크레이터   · 북서: 산마루로 오르는 매스 드라이버   · 북: 전파 관측 고원   · 남~동: 굽이치는 릴과 용암 동굴
+//  · 바깥 고리(V1.69, 반경 300 → 400): 동 얼음 채굴 분지 · 남동 추진제 저장소 · 남 1세대 폐기지 · 서 제2 착륙장 (moon-outer.js)
 import * as THREE from "../../vendor/three.module.min.js";
 import { flora } from "./canyon-kit.js";
 import { height, colorFn, fbm, reserved, POCKS, ROAD, HUB, PADS, DISH, MINE, driverPoint, rillePoint } from "./moon-terrain.js";
 import { Blinkers, earth, lane } from "./moon-kit.js";
 import { regolith, Paint, groundPaint, pebbles, horizon } from "./moon-ground.js";
 import { detail } from "./moon-detail.js";
+import { outer, LANES as FLYWAYS } from "./moon-outer.js";
 import { habitat, pads, launch, solar, greenhouse, driver, observatory, mine, rille, outposts } from "./moon-base.js";
 
 export { height };
@@ -15,15 +17,16 @@ const EARTH_DIR = [-0.28, 0.4, -0.87];
 
 function build(w) {
   const r = w.rand, K = { blink: new Blinkers(w) };
-  w.terrain(height, colorFn, { flat: "dirt", seg: 260, flatTint: "1.04, 1.1, 1.27", rockTint: "0.98, 0.98, 1.03", rockLo: 0.45, rockHi: 0.72 });
+  w.terrain(height, colorFn, { flat: "dirt", seg: Math.round(((w.size + 260) / 560) * 260), flatTint: "1.04, 1.1, 1.27", rockTint: "0.98, 0.98, 1.03", rockLo: 0.45, rockHi: 0.72 });
   regolith(w);
   earth(w, EARTH_DIR);
   habitat(w, K); pads(w, K); launch(w, K); solar(w, K); greenhouse(w, K); driver(w, K); observatory(w, K); mine(w, K); rille(w, K); outposts(w, K);
+  outer(w);                                                           // 바깥 고리의 새 구역 4곳 + 주 비행로 유도등
 
   // ── 바위밭: 구조물·도로·트랙·임무 지점 주변은 비운다 ──
   const KEEP = [...DEPOTS, ...STRIKE.turrets, STRIKE.core, SUPPLY.depot, ...SUPPLY.camps, ...SUPPLY.turrets].map((p) => [p[0], p[1], 8]);
   const sample = (pts, loop) => new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(q[0], 0, q[2])), loop, "centripetal").getPoints(pts.length * 8).map((v) => [v.x, v.z]);
-  const LINES = [...TRACKS.map((t) => [sample(t.gates.map((g) => g.p), t.loop !== false), 8]), [sample(BUGGY, true), 6], [sample(LOADER, true), 5]];
+  const LINES = [...TRACKS.map((t) => [sample(t.gates.map((g) => g.p), t.loop !== false), 8]), [sample(BUGGY, true), 6], [sample(LOADER, true), 5], ...FLYWAYS.map((l) => [l, 12])];   // 주 비행로(폭 22m) 위에도 바위·소품을 두지 않는다
   for (const t of TRACKS) if (t.start) KEEP.push([t.start.pos[0], t.start.pos[2], 8]);
   const clear = (x, z, m = 0, keep = KEEP, lines = LINES) => {
     for (const [fx, fz, fr] of keep) if (Math.hypot(x - fx, z - fz) < fr + m) return false;
@@ -35,14 +38,14 @@ function build(w) {
   };
   const F = flora(w), GREYS = [0xa8a6a2, 0x8d8c8a, 0xc2bfb8], rocks = [];
   let n = 0;
-  for (let i = 0; i < 9000 && n < 520; i++) {
-    const x = (r() * 2 - 1) * 345, z = (r() * 2 - 1) * 345, dens = fbm(x * 0.02 + 50, z * 0.02 + 20, 2), s = 0.6 + r() * r() * 3.2;
+  for (let i = 0; i < 12000 && n < 700; i++) {
+    const x = (r() * 2 - 1) * 445, z = (r() * 2 - 1) * 445, dens = fbm(x * 0.02 + 50, z * 0.02 + 20, 2), s = 0.6 + r() * r() * 3.2;
     if ((dens < 0.52 && r() > 0.12) || reserved(x, z, 3) || !clear(x, z)) continue;
     F.rock(x, z, s, GREYS[i % 3]); rocks.push([x, z, s]); n++;
   }
   // 크레이터 테두리에 튕겨 나온 바위
   for (const [px, pz, R] of POCKS) {
-    if (R < 13 || Math.abs(px) > 340 || Math.abs(pz) > 340) continue;
+    if (R < 13 || Math.abs(px) > 440 || Math.abs(pz) > 440) continue;
     for (let k = 0; k < 4; k++) { const a = r() * 6.28, d = R * (1.05 + r() * 0.5), x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d; if (!reserved(x, z, 3) && clear(x, z)) { const s = 0.8 + r() * 1.8; F.rock(x, z, s, GREYS[k % 3]); rocks.push([x, z, s]); } }
   }
 
@@ -107,8 +110,8 @@ const TRACKS = [
 export default {
   id: "moon",
   name: "달 기지",
-  desc: "검은 하늘에 지구가 떠 있는 월면 기지. 돔과 모듈 사이 통로, 로켓 갠트리, 매스 드라이버의 가속 고리, 채굴 크레이터와 용암 동굴까지",
-  size: 300,
+  desc: "검은 하늘에 지구가 떠 있는 월면 기지. 돔과 모듈 사이 통로, 로켓 갠트리, 매스 드라이버의 가속 고리, 채굴 크레이터와 용암 동굴, 바깥 고지대의 얼음 분지·추진제 저장소·옛 기지·추락 화물선까지",
+  size: 400,
   ceiling: 200,
   seed: 73,
   env: {

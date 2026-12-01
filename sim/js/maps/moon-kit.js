@@ -94,7 +94,7 @@ export function dish(w, x, y, z, R, az, tilt, o = {}) {
   return { P, top: y + ph + 1.6 };
 }
 
-// 깜박이는 표시등: 두 무리가 번갈아 켜진다 (메시 2개)
+// 표시등: 두 무리가 천천히 번갈아 켜진다 (메시 2개)
 export class Blinkers {
   constructor(w) { this.w = w; this.parts = [[], []]; }
   add(x, y, z, color = RED, r = 0.32, group = 0) { this.parts[group & 1].push([lowSph(), M(x, y, z, r, r, r), color]); }
@@ -104,7 +104,7 @@ export class Blinkers {
       const m = new THREE.Mesh(merged(p), new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(2.2, 2.2, 2.2) }));
       m.frustumCulled = false; this.w.scene.add(m); return m;
     });
-    this.w.updaters.push((dt, t) => { const k = (t * 1.1) % 2; if (ms[0]) ms[0].visible = k < 0.5; if (ms[1]) ms[1].visible = k >= 1 && k < 1.5; });
+    this.w.updaters.push((dt, t) => { const k = (t * 0.25) % 1; if (ms[0]) ms[0].visible = k < 0.5; if (ms[1]) ms[1].visible = k >= 0.5; });   // V1.69: 짧은 점멸 → 2초마다 번갈아(눈이 덜 피로하게)
   }
 }
 

@@ -1,12 +1,14 @@
 // 맵: 설국 산장 — 맑게 갠 겨울 낮의 알프스 마을. 스키 슬로프와 곤돌라, 스키 점프대, 얼어붙은 호수와 얼음 폭포,
 // 얼음 골짜기의 트레슬 다리, 빙하 크레바스와 얼음 동굴, 정상 천문대
+//  확장: 반경 300 → 400. 바깥 고리의 새 구역(상류 댐·산악 철도역·바이애슬론 경기장·빙하 연구 기지)과 주 비행로는 snow-outer.js
 import * as THREE from "../../vendor/three.module.min.js";
 import { M, flora } from "./canyon-kit.js";
-import { height, colorFn, forest, valE, lakeE, gorgeAt, crevAt, LAKE, POND, MESA, PISTE, GORGE, CREV, ROAD, ROAD_CP, PLOUGH_CP, FLATS, flat } from "./snow-terrain.js";
+import { height, colorFn, forest, valE, lakeE, resE, gorgeAt, crevAt, RAIL, LAKE, POND, MESA, PISTE, GORGE, CREV, ROAD, ROAD_CP, PLOUGH_CP, FLATS, flat } from "./snow-terrain.js";
 import { SNOW, snowPine, CHALETS } from "./snow-kit.js";
 import { snowGround, decals, groundPaint, wild } from "./snow-detail.js";
 import { props } from "./snow-props.js";
 import { places, SITE } from "./snow-places.js";
+import { outer, lanes, LANES } from "./snow-outer.js";
 
 export { height };
 
@@ -27,12 +29,14 @@ function build(w) {
   const r = w.rand, H = (x, z) => w.h(x, z);
   KEEP.length = 0;
   const K = flora(w);
-  w.terrain(height, colorFn, { flat: "dirt", flatTint: "1.06, 1.11, 1.24", rockTint: "0.86, 0.92, 1.08", rockLo: 0.3, rockHi: 0.5 });
+  // 반경을 넓혀도 지형 격자 한 칸(약 3.7m)이 커지지 않게 칸 수를 늘린다(좁은 크레바스·골짜기가 뭉개지지 않도록)
+  w.terrain(height, colorFn, { seg: w.quality === "low" ? 236 : 354, flat: "dirt", flatTint: "1.06, 1.11, 1.24", rockTint: "0.86, 0.92, 1.08", rockLo: 0.3, rockHi: 0.5 });
   snowGround(w);
   const slope = (x, z) => Math.max(Math.abs(H(x + 2, z) - H(x - 2, z)), Math.abs(H(x, z + 2) - H(x, z - 2))) / 4;
 
   CHALETS.length = 0;
   places(w, K, KEEP);
+  outer(w, K, KEEP);                             // 바깥 고리의 새 구역 4곳
   // 디테일: 지면 그림(스키 자국·발자국·얼음 금)과 구역별 소품·작은 움직임
   { const D = decals(w); groundPaint(w, D); props(w, K, KEEP, D, { blue: flat("blue"), red: flat("red"), depots: DEPOTS }); D.finish(); }
 
@@ -42,9 +46,11 @@ function build(w) {
   for (const t of TRACKS) if (t.start) KEEP.push([t.start.pos[0], t.start.pos[2], 8]);
   KEEP.push([SPAWN[0], SPAWN[2], 10], [BOSS[0], BOSS[2], 20]);
   const sample = (pts, loop) => new THREE.CatmullRomCurve3(pts.map((q) => V3(q[0], 0, q[2])), loop, "centripetal").getPoints(pts.length * 8).map((v) => [v.x, v.z]);
-  const LINES = [...GROUND_PATHS.map((p) => [sample(p, true), 7, true]), ...TRACKS.map((t) => [sample(t.gates.map((g) => g.p), t.loop !== false), 9, t.loop !== false]), [sample(DRONE, true), 6, true]];
+  const LINES = [...GROUND_PATHS.map((p) => [sample(p, true), 7, true]), ...TRACKS.map((t) => [sample(t.gates.map((g) => g.p), t.loop !== false), 9, t.loop !== false]), [sample(DRONE, true), 6, true],
+    ...LANES.map((l) => [l.pts, 13, false])];    // 주 비행로 위에는 나무·바위를 두지 않는다
   const clear = (x, z, m = 0) => {
     if (lakeE(x, z) < 1.1 || Math.hypot(x - POND.x, z - POND.z) < POND.r + 3) return false;
+    if (resE(x, z) < 1.12 || (Math.abs(x - RAIL.x) < 17 && z > RAIL.z0 - 12 && z < RAIL.z1 + 4)) return false;   // 저수지 얼음판·철길 절개지
     if (x > -52 && x < 126 && z > 120 && z < 228) return false;                           // 마을 안은 손으로 심는다
     if (x > 36 && x < 84 && z > 66 && z < 124) return false;                              // 비행 훈련 코스 구역은 비워 둔다
     const ps = PISTE.at(x, z); if (ps && ps[0] < 19 + m) return false;
@@ -89,9 +95,25 @@ function build(w) {
     K.rock(x, z, 0.8 + r() * r() * 3.6, [0x8b93a6, 0x6d778c, 0xa3aab8][(r() * 3) | 0]); return true;
   });
   scatter(110, 5000, (x, z) => { if (slope(x, z) > 0.2 || !clear(x, z, -2)) return false; K.rock(x, z, 0.8 + r() * 1.4, r() < 0.5 ? SNOW : 0xdfe9f5, false); return true; });
+  // 바깥 고리(확장분)의 숲·덤불·바위: 기존 배치와 겹치지 않게 345m 밖에만 따로 뿌린다
+  const ring = (x, z) => Math.max(Math.abs(x), Math.abs(z)) > 345;
+  scatter(400, 16000, (x, z) => {
+    if (!ring(x, z)) return false;
+    const y = H(x, z);
+    if (y < 0.7 || y > 128 || slope(x, z) > 0.46 || !clear(x, z)) return false;
+    const f = forest(x, z); if (f < 0.42 && r() > 0.22) return false;
+    snowPine(w, K.T, x, z, 0.75 + r() * 0.8 + (f > 0.6 ? 0.2 : 0) - Math.max(0, y - 90) * 0.008); return true;
+  }, 450);
+  scatter(70, 4000, (x, z) => { if (!ring(x, z) || H(x, z) > 120 || slope(x, z) > 0.5 || !clear(x, z, -3)) return false; K.bush(x, z, 0.6 + r() * 0.7, [0xe9f1fa, 0xd6e6f6, 0xf4f8fd][(r() * 3) | 0]); return true; }, 450);
+  scatter(110, 5000, (x, z) => {
+    const s = slope(x, z);
+    if (!ring(x, z) || s > 0.95 || !clear(x, z, -2) || (s < 0.14 && r() < 0.7)) return false;
+    K.rock(x, z, 0.8 + r() * r() * 3.6, [0x8b93a6, 0x6d778c, 0xa3aab8][(r() * 3) | 0]); return true;
+  }, 450);
   // 얼음 골짜기 바닥의 얼음 덩어리
   wild(w, K, clear, slope);
   for (let t = 0.1; t < 0.98; t += 0.05 + r() * 0.05) { const p = GORGE.point(t), d = GORGE.dir(t), s = r() < 0.5 ? -1 : 1, x = p[0] - d[1] * s * (5 + r() * 2), z = p[1] + d[0] * s * (5 + r() * 2); K.rock(x, z, 1 + r() * 1.2, r() < 0.5 ? 0xcfeaf7 : 0x9fb0c4, false); }
+  lanes(w);                                      // 주 비행로 유도등 (지형·구조물을 다 만든 뒤)
 }
 
 // ── 경로·트랙 데이터 (지형 함수로 높이를 계산한다) ──
@@ -156,8 +178,8 @@ const TRACKS = [
 export default {
   id: "snow",
   name: "설국 산장",
-  desc: "맑게 갠 겨울 낮의 알프스 마을. 스키 슬로프와 곤돌라, 스키 점프대, 얼어붙은 호수와 얼음 폭포, 빙하 크레바스의 얼음 동굴, 정상 천문대까지",
-  size: 300,
+  desc: "맑게 갠 겨울 낮의 알프스 마을. 스키 슬로프와 곤돌라, 스키 점프대, 얼어붙은 호수와 얼음 폭포, 빙하 크레바스의 얼음 동굴, 정상 천문대, 바깥 고리의 상류 댐·산악 철도역·바이애슬론 경기장·빙하 연구 기지까지",
+  size: 400,
   ceiling: 230,
   seed: 73,
   env: {

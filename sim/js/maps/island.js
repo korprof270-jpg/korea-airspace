@@ -1,11 +1,12 @@
 // 맵: 화산섬 — 한낮의 열대 화산섬. 용암 호수가 끓는 분화구와 바다로 흘러드는 용암 강, 용암 동굴,
 // 흰 모래 라군의 수상 방갈로와 리조트, 정글 폭포와 흔들다리, 신전·거석상, 활주로와 수상기, 시스택·난파선·등대
 import * as THREE from "../../vendor/three.module.min.js";
-import { WY, VOLCANO, RIVER, LAGOON, STRIP, APRON, ROAD, STACKS, LIGHT, REEF, FLATS, flat, height, colorFn, forest, lavaZone, lagE, lavaL, lava2L, tubeL, riverL, VENT } from "./island-terrain.js";
+import { WY, VOLCANO, RIVER, LAGOON, STRIP, APRON, ROAD, STACKS, LIGHT, REEF, FLATS, flat, height, colorFn, forest, lavaZone, lagE, lavaL, lava2L, tubeL, riverL, VENT, onOuter } from "./island-terrain.js";
 import { M, frame, beam, flora, rockArch, fallSheet, foamRings, prop } from "./canyon-kit.js";
 import { plume } from "./factory-zones.js";
 import { palmKit, hut, PYRAMID, lavaMaterial, ribbon, gulls, planeParts, boatParts } from "./island-kit.js";
 import { detail, ball } from "./island-detail.js";
+import { outer, onLane } from "./island-outer.js";
 
 export { height };
 
@@ -463,7 +464,7 @@ function life(w) {
     w.rider(mesh, [box]);
     w.updaters.push((dt, t) => { const a = t * sp, x = cx + Math.cos(a) * rx, z = cz + Math.sin(a) * rz; mesh.position.set(x, y + Math.sin(t * 1.9 + cx) * bob, z); mesh.rotation.y = Math.atan2(Math.sin(a) * rx * Math.sign(sp), -Math.cos(a) * rz * Math.sign(sp)); });
   };
-  loop(prop(w, boatParts("fish", 0x2a9d8f)), -150, -264, 58, 14, 0.07, WY + 0.2, 0.06, [0, 1.2, 0, 1.4, 1.6, 4.6]);
+  loop(prop(w, boatParts("fish", 0x2a9d8f)), -170, -262, 44, 14, 0.07, WY + 0.2, 0.06, [0, 1.2, 0, 1.4, 1.6, 4.6]);   // 초승달 섬 서쪽 기슭을 비켜 돈다
   loop(prop(w, boatParts("fish", 0xd9432f)), 124, 264, 48, 16, -0.08, WY + 0.2, 0.06, [0, 1.2, 0, 1.4, 1.6, 4.6]);
   loop(prop(w, boatParts("ski", 0x35c06a)), 12, 229, 22, 14, 0.5, WY + 0.12, 0.05, [0, 0.8, 0, 0.7, 1, 1.8]);
   const sp = prop(w, planeParts(WHITE, RED, true));
@@ -476,7 +477,8 @@ function build(w) {
   const r = w.rand, H = (x, z) => w.h(x, z);
   KEEP.length = 0;
   K = flora(w); palm = palmKit(w);
-  w.terrain(height, colorFn, { flat: "dirt", flatTint: "1.3, 1.3, 1.22", rockTint: "1.05, 1.0, 1.0", rockLo: 0.26, rockHi: 0.46 });
+  // 지형 격자는 넓어진 반경에 맞춰 촘촘함을 유지한다(반경 300일 때 300칸)
+  w.terrain(height, colorFn, { flat: "dirt", flatTint: "1.3, 1.3, 1.22", rockTint: "1.05, 1.0, 1.0", rockLo: 0.26, rockHi: 0.46, seg: Math.round(((w.size + 260) / 560) * (w.quality === "low" ? 200 : 300)) });
   w.water(WY, 0x0f93b2);
   const slope = (x, z) => Math.max(Math.abs(H(x + 2, z) - H(x - 2, z)), Math.abs(H(x, z + 2) - H(x, z - 2))) / 4;
 
@@ -520,7 +522,8 @@ function build(w) {
   const J = detail(w, { K, palm, KEEP, clearOf });
   // 볼거리 가까이인가: 비행 라인·터 주변은 촘촘하고 정교하게, 먼 곳은 성기고 가볍게 심는다
   const near = (x, z) => lineGap(x, z) < 38 || FLATS.some((f) => Math.hypot(x - f[0], z - f[1]) < f[2] + 36);
-  const scatter = (count, tries, fn) => { let n = 0; for (let i = 0; i < tries && n < count; i++) if (fn((r() * 2 - 1) * 300, (r() * 2 - 1) * 300)) n++; };
+  // 뿌리는 범위는 확장 전의 본섬(±300) 그대로. 바깥 고리의 새 땅은 건너뛴다(그 자리는 예전에 바다라 어차피 심기지 않았다 → 난수 순서가 예전과 같다)
+  const scatter = (count, tries, fn) => { let n = 0; for (let i = 0; i < tries && n < count; i++) { const x = (r() * 2 - 1) * 300, z = (r() * 2 - 1) * 300; if (!onOuter(x, z) && fn(x, z)) n++; } };
   // 해안 평지의 야자수 숲
   scatter(225, 9000, (x, z) => {
     const y = H(x, z);
@@ -528,6 +531,8 @@ function build(w) {
     if (forest(x + 90, z) < 0.46 && r() > 0.2) return false;
     const nr = near(x, z);
     if (!nr && r() < 0.25) return false;
+    // 주 비행로 위에는 심지 않는다. 난수는 심을 때와 똑같이 6개를 써서 나머지 식생 배치가 예전 그대로 남게 한다
+    if (onLane(x, z)) { for (let i = 0; i < 6; i++) r(); return true; }
     palm(x, z, 6.5 + r() * 4.5, undefined, 0, !nr); return true;
   });
   // 정글 언덕: 활엽수 사이로 우산 모양 큰키나무, 꽃나무, 대나무, 나무고사리, 키 큰 야자수
@@ -574,6 +579,9 @@ function build(w) {
   scatter(70, 6000, (x, z) => { const y = H(x, z); if (y < WY - 1.2 || y > WY + 0.6 || lagE(x, z) < 1.3 || !clear(x, z, -2)) return false; J.rock(x, z, 1 + r() * 1.8, lavaZone(x, z) > 0.4 ? 0x3a363c : 0x8a8478); return true; });
   scatter(90, 6000, (x, z) => { const y = H(x, z); if (y < 0.2 || y > 1.2 || lavaZone(x, z) > 0.4 || !clear(x, z, -2)) return false; K.reed(x, z, 0.5 + r() * 0.4, r() < 0.5 ? 0xb9c86a : 0x9ab85a); return true; });
   scatter(110, 9000, (x, z) => { const y = H(x, z); if (y < WY - 0.2 || y > 0.5 || riverL.at(x, z)[0] > 26) return false; K.reed(x, z, 0.9 + r() * 0.7, r() < 0.5 ? 0x9ac45a : 0x6fae4c); return true; });
+
+  // 바깥 바다 고리(island-outer.js): 초승달 섬·지열 곶·외항·환초와 주 비행로. 본섬의 난수 순서를 바꾸지 않게 맨 끝에 짓는다
+  outer(w, { K, J, palm, KEEP, clearOf, slope, V3 });
 }
 
 // ── 경로·트랙 데이터 (지형 함수로 높이를 계산한다) ──
@@ -626,8 +634,8 @@ const TRACKS = [
 export default {
   id: "island",
   name: "화산섬",
-  desc: "한낮의 열대 화산섬. 용암 호수가 끓는 분화구와 바다로 흘러드는 용암 강, 용암 동굴, 흰 모래 라군의 수상 방갈로, 정글 폭포와 신전, 활주로와 난파선까지",
-  size: 300,
+  desc: "한낮의 열대 화산섬. 용암 호수가 끓는 분화구와 바다로 흘러드는 용암 강, 용암 동굴, 흰 모래 라군의 수상 방갈로, 정글 폭포와 신전, 활주로와 난파선, 앞바다의 초승달 섬·지열 곶·외항·환초까지",
+  size: 400,
   ceiling: 210,
   seed: 77,
   env: {

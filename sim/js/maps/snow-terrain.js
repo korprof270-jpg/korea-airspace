@@ -81,6 +81,16 @@ export const FLATS = [
 ];
 export const flat = (name) => FLATS.find((f) => f[3] === name);
 
+// ── 확장(반경 300 → 400): 바깥 고리에 새로 새긴 지물 ──
+// 북동: 얼음 골짜기 꼭대기를 댐으로 막은 상류 저수지(얼어붙은 타원). y = 얼음판 높이
+export const RES = { x: 202, z: -362, rx: 72, rz: 36, y: 76 };
+export const resE = (x, z) => Math.hypot((x - RES.x) / RES.rx, (z - RES.z) / RES.rz);
+// 깎고 메워 다진 넓은 터 [x, z, 반경, 높이, 이름] — 남: 산악 철도역 앞마당, 동: 바이애슬론 경기장, 서: 빙하 연구 기지
+export const PADS = [[40, 300, 36, 5, "station"], [330, 150, 40, 11, "biathlon"], [-345, -8, 38, 72, "glacier"]];
+export const pad = (name) => PADS.find((f) => f[4] === name);
+// 남: 역에서 남쪽 산허리 터널로 들어가는 철길(절개지). x 고정, z0 → z1(터널 입구), 노반 높이는 y(z)
+export const RAIL = { x: 84, z0: 258, z1: 344, y: (z) => 5 + 8 * sm(306, 344, z) };
+
 export const valE = (x, z) => Math.hypot((x - VAL.x) / VAL.rx, (z - VAL.z) / VAL.rz);
 export const lakeE = (x, z) => Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz);
 const GORGE_Y0 = 46;
@@ -129,6 +139,14 @@ function raw(x, z) {
   // 눈길은 살짝 다진다
   const rd = ROAD.at(x, z);
   if (rd && rd[0] < 8) h += (0.2 - h) * (1 - sm(4, 8, rd[0]));
+  // ── 바깥 고리 ──
+  // 다진 터: 비탈을 깎고 메운다
+  for (const [px, pz, pr, py] of PADS) { const d = Math.hypot(x - px, z - pz); if (d < pr * 1.6) h += (py - h) * sm(pr * 1.6, pr, d + (n3 - 0.5) * 3); }
+  // 철길 절개지
+  if (z > RAIL.z0 - 10 && z < RAIL.z1 + 5 && Math.abs(x - RAIL.x) < 16) h += (RAIL.y(z) - h) * (1 - sm(6, 15, Math.abs(x - RAIL.x))) * sm(RAIL.z0 - 10, RAIL.z0, z) * sm(RAIL.z1 + 4, RAIL.z1 - 1, z);
+  // 상류 저수지: 평평한 얼음판
+  const re = resE(x, z);
+  if (re < 1.2) h += (RES.y - h) * (1 - sm(0.96, 1.16, re));
   return h;
 }
 const FLAT_H = FLATS.map(([x, z]) => raw(x, z));
@@ -154,6 +172,13 @@ const SNOW = 0xe9f0f8, SNOW_B = 0xd2e0f2, ICE = 0xa9dcf2, ICE_D = 0x6fb9e2, ROCK
 export function colorFn(x, y, z, slope) {
   const n = fbm(x * 0.02 + 3, z * 0.02 + 5, 3);
   if (lakeE(x, z) < 1 || Math.hypot(x - POND.x, z - POND.z) < POND.r) return mix(ICE, 0xd6eef8, n);
+  if (x > 120 && z < -310 && resE(x, z) < 1) return mix(ICE, 0xd6eef8, n);                          // 상류 저수지 얼음
+  if (z > 250 && Math.abs(x - RAIL.x) < 4.2 && z < RAIL.z1 + 2) return mix(0x8f96a3, 0xb4bcc8, n);  // 철길 노반(눈 섞인 자갈)
+  for (const [px, pz, pr, , nm] of PADS) if (Math.hypot(x - px, z - pz) < pr - 1) {
+    if (nm === "station") return mix(0xcdd5df, 0xdfe6ee, n);                                       // 다진 역 앞마당
+    if (nm === "biathlon") return mix(0xf6fafe, 0xe2ecf9, sm(0.3, 0.7, vnoise(x * 0.06, z * 0.5)) * 0.7);   // 압설한 경기장
+    return mix(0xe4f0fa, 0xc4def2, sm(0.35, 0.7, n));                                              // 빙원(푸른 얼음이 비친다)
+  }
   const c = crevAt(x, z);
   if (c[0] > 0.04) {
     // 빙하 얼음: 높이에 따라 푸른 띠가 번갈아 나온다

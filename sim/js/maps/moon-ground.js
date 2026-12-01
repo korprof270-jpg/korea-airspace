@@ -190,7 +190,7 @@ export function pebbles(w, rocks) {
 // ── 원경: 지형 끝 너머로 겹쳐 보이는 두 겹의 능선(충돌 없음) ──
 export function horizon(w) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  for (const [R0, R1, H, seed, tone] of [[620, 900, 120, 3, 0.86], [860, 1350, 250, 11, 0.7]]) {
+  for (const [R0, R1, H, seed, tone] of [[720, 1000, 130, 3, 0.86], [960, 1450, 260, 11, 0.7]]) {
     const SEG = 150, rows = [[0, -40], [0.2, 0.42], [0.4, 0.92], [0.58, 1], [0.8, 0.5], [1, -40]], pos = [], col = [], idx = [];
     const ph = [1, 2, 3, 4, 5].map((k) => (Math.sin(seed * k * 12.9898) * 43758.5453) % 6.28);
     for (let i = 0; i <= SEG; i++) {
