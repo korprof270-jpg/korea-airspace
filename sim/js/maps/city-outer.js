@@ -329,17 +329,19 @@ function cornerLot(w, K, sx, sz) {
   w.pool(sx * 244, 0.2, sz * 244, 12, pick(w, NEON), 0.3);
 }
 
-// ── 맵 경계 밖 원경: 한 겹은 충돌 있는 건물(보이지 않는 벽 앞), 그 뒤는 실루엣 ──
+// ── 맵 경계 밖: 이어지는 블록(충돌 있음. 돌파 작전은 반경을 넓혀 여기까지 쓴다)과 그 뒤의 실루엣 ──
+//  경계에 붙은 한 겹(360)은 빈틈없이, 그 바깥 두 겹은 한 칸 건너 하나씩 비워 본진·결전장이 들어설 빈 터를 남긴다
 function beyond(w, K) {
   const r = w.rand;
   for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) {
     const ring6 = Math.max(Math.abs(i), Math.abs(j));
-    if (ring6 < 6 || j === 1 || (Math.abs(i) >= 6 && (j === 0 || j === 2) && r() < 2 && false)) continue;
-    if (ring6 > 6 && (i + j) % 2 && r() < 0.5) continue;
+    if (ring6 < 6 || j === 1) continue;
+    if (ring6 > 6 && (i + j) % 2) continue;
+    if (i >= 5 && j <= -5 && i - j <= 12) { P(w, i * 60, 0, j * 60, 46, 0.18, 46, 0x464a54, { mat: "std:concrete", tile: 5 }); w.pool(i * 60, 0.2, j * 60, 16, WARM, 0.25); continue; }   // 북동 모서리 밖 공터: 돌파 작전의 적 본진이 서는 자리(출발 기지의 대각선 맞은편)
     const cx = i * 60, cz = j * 60, near = ring6 === 6, n = r() < 0.4 ? 2 : 1, ns = r() < 0.5;
     for (let k = 0; k < n; k++) {
       const s = n === 2 ? (k ? 1 : -1) : 0, wd = n === 2 ? (ns ? 17 : 38) : 30 + r() * 8, dp = n === 2 ? (ns ? 38 : 17) : 30 + r() * 8, h = 18 + r() * r() * (near ? 60 : 90) + (near ? 10 : 0);
-      bldg(w, K, cx + (ns ? s * 11 : 0), cz + (ns ? 0 : s * 11), wd, dp, h, pick(w, r() < 0.5 ? COOL : MID), { col: near, plain: !near && r() < 0.5 });
+      bldg(w, K, cx + (ns ? s * 11 : 0), cz + (ns ? 0 : s * 11), wd, dp, h, pick(w, r() < 0.5 ? COOL : MID), { plain: !near && r() < 0.5 });
     }
   }
   // 먼 스카이라인(안개에 잠긴 실루엣)

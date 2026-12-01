@@ -107,7 +107,7 @@ const DEF = {
   seed: 37,
   env: {
     night: true, stars: true, sky: { top: 0x060918, horizon: 0x3a2a66, bottom: 0x0d1020 }, sunDir: [-0.35, 0.72, 0.42], sunColor: 0xa8baff, sun: 1.0,
-    hemi: 1.05, hemiSky: 0x6a74c0, hemiGround: 0x3a3050, fog: { color: 0x1d1838, near: 90, far: 760 }, glow: 1.9, windowGlow: 1.15, horizonGlow: 0x3a1848,
+    hemi: 1.15, hemiSky: 0x6a74c0, hemiGround: 0x3a3050, fog: { color: 0x1d1838, near: 110, far: 860 }, glow: 1.9, windowGlow: 1.15, horizonGlow: 0x3a1848,
   },
   spawn: { pos: [30, 0.4, 100], yaw: 0 },
   build,
