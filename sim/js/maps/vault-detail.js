@@ -7,6 +7,7 @@ import {
   WALL, WALL_H, ROAD_R, ROAD_HW, AVE, RAIL_R, YARD, COOL, MAZE, DEPOT, PRISON, SILO_D,
 } from "./vault-kit.js";
 import { flatArc } from "./vault-base.js";
+import { outerKeep } from "./vault-outer.js";
 
 const GL = { mat: "glow", col: false }, NC = { mat: "paint", col: false };
 const octD = (x, z) => Math.max(Math.abs(x), Math.abs(z), (Math.abs(x) + Math.abs(z)) * Math.SQRT1_2);
@@ -67,17 +68,17 @@ export function powerField(w, K, ctx) {
     }
     taken.push([gx, gz, 5]); n++;
   }
-  // 방전: 탑 꼭대기 사이를 튀는 번개(선분). 드문드문 번쩍인다
+  // 방전: 탑 꼭대기 사이에 걸린 방전 줄(선분). 번쩍이지 않고 천천히 모양만 바뀐다
   if (tops.length >= 2) {
     const pairs = tops.map((a, i) => [a, tops[(i + 1) % tops.length]]), SEG = 9, pos = new Float32Array(pairs.length * SEG * 6);
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: new THREE.Color(1.2, 3, 3.4) })); lines.frustumCulled = false;
+    const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: new THREE.Color(0.7, 1.9, 2.2) })); lines.frustumCulled = false;
     w.scene.add(lines); w.disposables.push(g, lines.material);
     let acc = 0, seed = 7; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
     w.updaters.push((dt) => {
-      acc += dt; if (acc < 0.07) return; acc = 0;
+      acc += dt; if (acc < 1.6 && g.userData.drawn) return; acc = 0; g.userData.drawn = true;   // V1.71: 번쩍임 금지 — 켜진 채로 1.6초마다 모양만 바뀐다
       pairs.forEach(([a, b], k) => {
-        const on = rnd() < 0.3; let px = a[0], py = a[2], pz = a[1];
+        const on = true; let px = a[0], py = a[2], pz = a[1];
         for (let i = 0; i < SEG; i++) {
           const u = (i + 1) / SEG, j = i === SEG - 1 ? 0 : 3.2, qx = a[0] + (b[0] - a[0]) * u + (rnd() - 0.5) * j, qy = a[2] + (b[2] - a[2]) * u + (rnd() - 0.5) * j + Math.sin(u * Math.PI) * 3, qz = a[1] + (b[1] - a[1]) * u + (rnd() - 0.5) * j;
           const o = (k * SEG + i) * 6;
@@ -283,7 +284,7 @@ export function outskirts(w, K, ctx) {
   // 바위
   for (let i = 0; i < 150; i++) {
     const x = (r() * 2 - 1) * 330, z = (r() * 2 - 1) * 330, o = octD(x, z), s = 1.5 + r() * r() * 5;
-    if (o < WALL + 9 + s || !clear(x, z, s)) continue;
+    if (o < WALL + 9 + s || !clear(x, z, s) || outerKeep(x, z, s)) continue;
     w.rock(x, z, s, r() < 0.5 ? 0x1c2026 : 0x23272e);
   }
   // 성문 밖 대전차 장애물과 검문 차단벽
@@ -320,7 +321,8 @@ export function outskirts(w, K, ctx) {
     const c = Math.cos(i * 90 * DEG), s = Math.sin(i * 90 * DEG), side = i % 2 ? 1 : -1;
     let prev = null;
     for (let k = 0; k < 7; k++) {
-      const d = 262 + k * 78 + k * k * 6, off = 26 * side, x = c * d - s * off, z = s * d + c * off, H = 46;
+      const d = 610 + k * 78 + k * k * 6,   // V1.71: 맵이 넓어져 행렬을 비행 구역(돌파 작전 포함) 밖에서 시작한다
+      off = 26 * side, x = c * d - s * off, z = s * d + c * off, H = 46;
       for (const a of [-1, 1]) for (const b of [-1, 1]) leg(x + a * 5, 0, z + b * 5, x + a * 1.2, H, z + b * 1.2, 0.7, body, BLK2);
       for (const y of [12, 24, 36]) { const q = 5 - (3.8 * y) / H; for (const a of [-1, 1]) { leg(x - q, y, z + a * q, x + q, y, z + a * q, 0.4, body, IRON); leg(x + a * q, y, z - q, x + a * q, y, z + q, 0.4, body, IRON); } }
       leg(x + s * 11, H - 3, z - c * 11, x - s * 11, H - 3, z + c * 11, 0.8, body, IRON);
@@ -335,11 +337,12 @@ export function outskirts(w, K, ctx) {
   // 경계 울타리: 비행 구역 가장자리의 붉은 표지 기둥
   for (let i = 0; i < 4; i++) {
     const F = frame(w, 0, 0, 90 - i * 90);
-    for (let u = -234; u <= 234; u += 18) {
+    for (let u = -324; u <= 324; u += 18) {
       if (Math.abs(u) < 14) continue;
-      const x = F.X(u, 244), z = F.Z(u, 244);
-      w.box(x, 0, z, 0.6, 5, 0.6, 0x23272e, { mat: "paint", col: false });
-      w.box(x, 5, z, 0.9, 0.5, 0.9, RED, GL);
+      const x = F.X(u, 326), z = F.Z(u, 326);
+      const y = w.h(x, z);
+      w.box(x, y, z, 0.6, 5, 0.6, 0x23272e, { mat: "paint", col: false });
+      w.box(x, y + 5, z, 0.9, 0.5, 0.9, RED, GL);
     }
   }
 }

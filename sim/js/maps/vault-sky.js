@@ -25,8 +25,8 @@ export function sky(w, K) {
   const r = w.rand, body = [], glow = [];
   // 원경 탑: 성 밖 황무지 너머, 멀수록 높고 빽빽하게. 창은 대개 붉고 드물게 청록
   for (let i = 0; i < 280; i++) {
-    const a = r() * Math.PI * 2, d = 330 + Math.pow(r(), 0.75) * 820, x = Math.cos(a) * d, z = Math.sin(a) * d;
-    const sx = 14 + r() * 30, sz = 14 + r() * 30, h = 30 + r() * 90 + (d - 330) * (0.12 + r() * 0.3), ry = r() < 0.65 ? 0 : 45;
+    const a = r() * Math.PI * 2, d = 600 + Math.pow(r(), 0.75) * 600, x = Math.cos(a) * d, z = Math.sin(a) * d;
+    const sx = 14 + r() * 30, sz = 14 + r() * 30, h = 60 + r() * 110 + (d - 600) * (0.14 + r() * 0.34), ry = r() < 0.65 ? 0 : 45;
     body.push([BOXG, M(x, h / 2, z, sx, h, sz, 0, ry, 0), r() < 0.5 ? BLK : BLK2]);
     const cy = r() < 0.16;
     for (let k = 0, n = 1 + ((r() * 3) | 0); k < n; k++) glow.push([BOXG, M(x, h * (0.3 + r() * 0.65), z, sx + 0.6, 1.4 + r() * 1.4, sz + 0.6, 0, ry, 0), cy ? CYA2 : r() < 0.85 ? RED : RED2]);
@@ -51,7 +51,7 @@ export function sky(w, K) {
   const gm = prop(w, glow, "glow", false); gm.frustumCulled = false;
   // 연기 기둥: 먼 제련 구역에서 밤하늘로
   const smoke = new Steam(w, 0x26303c, 0x04080c, 0.9, 0.022);
-  for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + 0.4 + r() * 0.5, d = 400 + r() * 380; smoke.add(Math.cos(a) * d, 50 + r() * 60, Math.sin(a) * d, 30 + r() * 22, 380, 7); }
+  for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + 0.4 + r() * 0.5, d = 640 + r() * 300; smoke.add(Math.cos(a) * d, 50 + r() * 60, Math.sin(a) * d, 30 + r() * 22, 380, 7); }
   smoke.finish();
   // 낮게 깔린 밤구름: 아래에서 기지 불빛을 받는 납작한 덩어리
   const cl = [], ico = new THREE.IcosahedronGeometry(1, 1);

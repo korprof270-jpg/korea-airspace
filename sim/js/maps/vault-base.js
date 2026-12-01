@@ -43,7 +43,7 @@ export function ground(w) {
     w.scene.add(m); w.disposables.push(g, m.material);
   };
   build(Array.from({ length: 17 }, (_, i) => (i / 16) * WALL), [0x262b33, 0x222730, 0x2b3038, 0x1f242c, 0x282d36], 8, "std:panel", 0.07);
-  build([WALL, 226, 262, 320, 430, 640, 1100, 2600], [0x191b1f, 0x1d1f22, 0x16181c, 0x1f2023], 16, "std:dirt", 0.12);
+  // 성 밖 황무지는 높이가 있는 바닥으로 따로 만든다(vault-outer.js 의 wasteland)
 }
 
 // ── 바닥 무늬: 저장고 광장, 안쪽 순환로, 네 대로(성문 밖까지), 사일로에서 저장고로 흐르는 청록 에너지 도관, 순찰로 ──
@@ -202,7 +202,7 @@ export function vault(w, K) {
   shellM.renderOrder = 6; halo.renderOrder = 6;
   const base = new THREE.Color(0x58ecff);
   w.updaters.push((dt, t) => {
-    const br = 0.5 + 0.5 * Math.sin(t * 1.5), fl = Math.sin(t * 9.3) * 0.04;
+    const br = 0.5 + 0.5 * Math.sin(t * 1.5), fl = 0;   // V1.71: 빠른 떨림 제거
     cm.color.copy(base).multiplyScalar(1.25 + br * 0.9 + fl);
     core.rotation.set(t * 0.17, t * 0.31, 0); core.scale.setScalar(1 + br * 0.06);
     shellM.scale.setScalar(1 + br * 0.16); shellM.material.opacity = 0.16 + br * 0.22;

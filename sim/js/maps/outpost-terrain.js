@@ -32,7 +32,7 @@ export function canyonHW(x) {
   let w = 25 + 5 * gauss(x, 0, 60);
   for (const n of NECKS) w -= 5 * gauss(x, n, 14);
   // 바깥 고리: 서쪽 호송대 무덤 분지, 동쪽 댐 앞 분지, 댐 뒤 저수지
-  w += 13 * gauss(x, WRECK_X, 24) + 12 * gauss(x, BASIN_X, 20) + 14 * sm(DAM_X + 2, DAM_X + 26, x);
+  w += 13 * gauss(x, WRECK_X, 28) + 12 * gauss(x, BASIN_X, 20) + 14 * sm(DAM_X + 2, DAM_X + 26, x);
   return w;
 }
 // 중심선 위의 점에서 옆으로 off 만큼 민 점 (off > 0 = 남쪽). [x, z]
@@ -44,7 +44,7 @@ export function canyonPoint(x, off = 0) {
 export const canyonYaw = (x) => (-Math.atan(canyonSlope(x)) * 180) / Math.PI;
 
 // ── 바깥 고리의 지형 기준 ──
-export const WRECK_X = -272;                                               // 서: 호송대 무덤 분지(주 협곡 바닥)
+export const WRECK_X = -264;                                               // 서: 호송대 무덤 분지(주 협곡 바닥)
 export const BASIN_X = 250, DAM_X = 284, RES_Y = 27;                       // 동: 댐 앞 분지 · 수문 댐 · 저수지 수면 높이
 export const POST_Z = 272;                                                 // 남: 청음 초소 분지(남쪽 곁협곡 끝)
 export const QUARRY = { x: -30, z: -270, r: 30, rim: 46, y: 30, ramp: [-4, -214] };   // 북: 채석장(바닥 반폭 · 테두리 반폭 · 바닥 높이 · 운반로 꼭대기)
@@ -53,8 +53,8 @@ export const RAILGUN = [34, -284];                                         // �
 // ── 곁협곡 중심선 (z → x) ──
 export const sideSX = (z) => 72 - 26 * Math.sin((z + 11) * 0.016);       // 남쪽 곁협곡 (z > -14)
 export const sideNX = (z) => -122 - 20 * Math.sin((z + 58) * 0.018);     // 북서 바늘 협곡 (z < -58)
-export const SIDE_S_HW = 13, SIDE_N_HW = 11;
-export const sideSHW = (z) => SIDE_S_HW + 22 * gauss(z, POST_Z, 21);       // 청음 초소 분지에서 넓어진다
+export const SIDE_S_HW = 15, SIDE_N_HW = 11;                               // 남쪽 곁협곡은 청음 초소로 가는 주 비행로라 2 m 씩 넓혔다(V1.71)
+export const sideSHW = (z) => SIDE_S_HW + 26 * gauss(z, POST_Z, 26);       // 청음 초소 분지에서 넓어진다
 export const sideSFloor = (z) => 5 * sm(20, 230, z);
 export const sideNFloor = (z) => 8 * sm(-70, -230, z);
 
@@ -156,7 +156,7 @@ export function height(x, z) {
     let k = sm(QUARRY.r, QUARRY.rim, Math.sqrt(Math.sqrt(qx * qx * qx * qx + qz * qz * qz * qz)));
     k += (Math.round(k * 2) / 2 - k) * 0.8;
     const rx = QUARRY.ramp[0] - QUARRY.x, rz = QUARRY.ramp[1] - QUARRY.z, L = Math.hypot(rx, rz), t = (qx * rx + qz * rz) / L;
-    if (t > 0 && t < L + 6) k = Math.min(k, Math.max(sm(26, L, t), sm(10, 16, Math.abs(qx * rz - qz * rx) / L)));
+    if (t > 0 && t < L + 6) k = Math.min(k, Math.max(sm(26, L, t), sm(13, 19, Math.abs(qx * rz - qz * rx) / L)));
     if (k < 1) h = Math.min(h, QUARRY.y + (h - QUARRY.y) * k);
   }
   return h;
@@ -176,7 +176,7 @@ export function colorFn(x, y, z, slope) {
   // 댐 뒤 저수지(바닥이 수면 높이): 짙은 청록 물빛
   if (x > DAM_X + 1 && dm < canyonHW(x) + 3 && y < RES_Y + 0.8) return x < 470 ? mix(0x2c6a70, 0x245a66, n) : mix(0xdca284, 0xc88868, n);
   // 채석장: 갓 잘라 낸 밝은 사암
-  if (Math.abs(x - QUARRY.x) < QUARRY.rim + 2 && Math.abs(z - QUARRY.z) < QUARRY.rim + 2 && y < N_TOP - 3) return slope > 0.3 ? mix(0xe8c49c, 0xd8a67c, n) : mix(0xe0b88e, 0xcc9c74, n);
+  if (Math.abs(x - QUARRY.x) < QUARRY.rim + 2 && Math.abs(z - QUARRY.z) < QUARRY.rim + 2 && y < N_TOP - 3) return slope > 0.3 ? mix(0xf0c8a0, 0xe0a67c, n) : mix(0xeebc90, 0xdc9c70, n);
   // 가파른 사면: 높이에 따른 지층 띠
   if (slope > 0.26) {
     const band = y * 0.17 + n * 2 + Math.sin(x * 0.03 + z * 0.02) * 0.6, i = Math.floor(band), f = band - i;
