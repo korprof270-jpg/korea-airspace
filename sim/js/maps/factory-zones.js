@@ -7,6 +7,8 @@ import { M, beam, flora, prop } from "./canyon-kit.js";
 
 export const QUAY = -128, CH0 = 198, CH1 = 230, SEA = -1.2;
 export const BRIDGE_Z = 92, TOWER = [272, 150], HULL = [-254, -116, -36], SITE = [66, 160];
+// 확장 구역(factory-outer.js)과 함께 쓰는 자리: 건선거 물길 [x0, x1, 남쪽 끝 z], 동쪽 탱크 열 x, 남쪽 담장의 정문 틈 [x0, x1]
+export const DOCK = [-352, -314, -34], ETX = 374, SGATE = [-36, -2];
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const CONC = 0xa9a9a4, STEEL = 0x4a525c, RED = 0xd9432f, WHITE = 0xf2f0ea, YEL = 0xe0a52a;
 const CC = [0xb5452f, 0x2f6fb0, 0x3d8b5a, 0xd9a441, 0x8a8f99, 0x7a3fa0, 0xc96a2b, 0x2a9d8f];
@@ -124,11 +126,11 @@ export function refinery(w) {
   const fg = new THREE.ConeGeometry(2.3, 9, 8); fg.translate(0, 4.5, 0);
   const f1 = new THREE.Mesh(fg, fm), f2 = new THREE.Mesh(fg, fm2); f2.scale.set(0.5, 0.55, 0.5);
   flame.add(f1, f2); flame.position.set(fx, 56, fz); w.scene.add(flame);
-  w.updaters.push((dt, t) => { const k = 1 + 0.18 * Math.sin(t * 9) + 0.12 * Math.sin(t * 23.7); flame.scale.set(1 + 0.1 * Math.sin(t * 13), k, 1 + 0.1 * Math.cos(t * 11)); flame.rotation.z = 0.12 * Math.sin(t * 3.1); });
+  w.updaters.push((dt, t) => { const k = 1 + 0.1 * Math.sin(t * 1.7) + 0.05 * Math.sin(t * 2.9); flame.scale.set(1 + 0.05 * Math.sin(t * 1.3), k, 1 + 0.05 * Math.cos(t * 1.1)); flame.rotation.z = 0.08 * Math.sin(t * 0.9); });   // 천천히 일렁인다(빠른 깜빡임 금지)
   w.pool(fx, 0, fz, 34, 0xff9a4a, 0.5);
   coolingTower(w, TOWER[0], TOWER[1]);
   w.building(286, 112, 14, 10, 8, 0xb9b3a8);
-  for (const z of [-60, 0, 60, 120]) { w.cyl(332, 0, z, 17, 14, 0xc9ced6, { mat: "metal", col: false }); w.cone(332, 14, z, 17, 2.4, 0xaab1ba, { col: false, mat: "std" }); }
+  for (const z of [-60, 0, 60, 120]) { w.cyl(ETX, 0, z, 17, 14, 0xc9ced6, { mat: "metal" }); w.cone(ETX, 14, z, 17, 2.4, 0xaab1ba, { col: false, mat: "std" }); }   // 동쪽 탱크 열: 탱크 앞 대로(x 300~355)를 비운다
   for (const [x, z, ry] of [[246, -116, 0], [292, -4, 90], [238, 126, 0], [292, 178, 90], [244, 192, 0]]) w.lamp(x, z, 9, 0xffd9a0, ry, 2);
   // 유조선 잔교와 유조선
   const JX = 262, X0 = 258, Z0 = -191, L = 80, B = 14, bx = X0 + L / 2 - 9;
@@ -233,7 +235,7 @@ export function fishMarket(w) {
 export function railYard(w) {
   const TZ = [222, 230, 238, 246];
   for (const z of TZ) { w.box(0, 0.03, z, 860, 0.08, 3.2, 0x4a4036, { col: false, ao: false }); for (const s of [-0.75, 0.75]) w.box(0, 0.1, z + s, 860, 0.1, 0.14, 0x8a8f99, { col: false, mat: "metal", ao: false }); }
-  for (let i = 0; i < 7; i++) w.box(-104 + i * 15.5, 0.5, 222, 14, 3.4, 2.9, [0x6b4a3a, 0x3d5a6b, 0x7a6a3a, 0x444a52][i % 4], { mat: "std:corrug", tile: 2.6 });
+  for (let i = 0; i < 5; i++) w.box(-104 + i * 15.5, 0.5, 222, 14, 3.4, 2.9, [0x6b4a3a, 0x3d5a6b, 0x7a6a3a, 0x444a52][i % 4], { mat: "std:corrug", tile: 2.6 });
   for (let i = 0; i < 5; i++) { const x = 66 + i * 15; w.pipe(x - 5.4, 2.6, 238, x + 5.4, 2.6, 238, 1.45, i % 2 ? 0xcfd3d8 : 0x2c3138, { mat: "paint" }); w.box(x, 0.5, 238, 12.6, 0.6, 2.6, 0x2c3138); }
   w.box(-112, 0.5, 230, 15, 3.9, 3, 0xd9772f, { mat: "paint" }); w.box(-116.5, 4.4, 230, 4, 1.2, 2.8, 0x2c3138, { mat: "paint" });
   w.box((CH0 + CH1) / 2, -0.7, 234, CH1 - CH0 + 6, 0.7, 34, 0x5a5f68, { mat: "std:concrete", tile: 6 });
@@ -259,7 +261,7 @@ export function railYard(w) {
   // 급수탑과 담장
   for (const [dx, dz] of [[-2.4, -2.4], [2.4, -2.4], [-2.4, 2.4], [2.4, 2.4]]) w.pipe(150 + dx, 0, 212 + dz, 150 + dx * 0.8, 12, 212 + dz * 0.8, 0.22, STEEL);
   w.cyl(150, 12, 212, 4, 6, 0xb5673c, { mat: "std:corrug", tile: 2 }); w.cone(150, 18, 212, 4.4, 2, 0x5a3a2c, { mat: "std", col: false, grad: [0.8, 1.05] });
-  w.box(-51, 0, 262, 498, 3, 0.6, 0x8d9197, { mat: "std:concrete", tile: 6 });
+  for (const [x0, x1] of [[-300, SGATE[0]], [SGATE[1], 198]]) w.box((x0 + x1) / 2, 0, 262, x1 - x0, 3, 0.6, 0x8d9197, { mat: "std:concrete", tile: 6 });   // 정문 길(건널목 남쪽)은 틔운다
   for (let x = -280; x <= 180; x += 46) w.lamp(x, 256, 10, 0xffd9a0, 180, 2);
   // 달리는 화물 열차 (가장 바깥 선로, 보이기만 한다)
   const parts = [[new THREE.BoxGeometry(17, 3.6, 3), M(0, 2.4, 0), 0xd9432f], [new THREE.BoxGeometry(4, 1.3, 3.04), M(5, 4.6, 0), 0xf2f0ea], [new THREE.BoxGeometry(0.2, 0.5, 2), M(8.6, 2.2, 0), 0xfff2c0]];
@@ -297,8 +299,9 @@ export function site(w) {
 
 // ── 냉동 컨테이너 더미, 리치 스태커 ──
 export function reefers(w) {
-  for (let row = 0; row < 2; row++) for (let i = 0; i < 5; i++) {
-    const x = -26 + i * 13, z = 160 + row * 6.4, st = 1 + ((i + row) % 3);
+  // 정문에서 중앙 광장으로 들어오는 비행로(x -30~-7)를 비우려고 동쪽으로 몰아 세 줄로 쌓았다
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 3; i++) {
+    const x = 4 + i * 13, z = 158 + row * 6.4, st = 1 + ((i + row) % 3);
     for (let k = 0; k < st; k++) { w.container(x, k * 2.6, z, 0, k % 2 ? 0xe9e7e0 : 0xf2f0ea); w.box(x - 6.14, k * 2.6 + 1.6, z, 0.06, 0.5, 1.4, (i + k + row) % 3 ? 0x35ff7a : 0xffb020, { mat: "glow", col: false }); }
   }
   for (const [x, z, ry] of [[156, 60, 90], [100, -96, 90]]) {

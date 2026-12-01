@@ -14,6 +14,21 @@ const gauss = (x, c, w) => Math.exp(-((x - c) * (x - c)) / (w * w));
 // 강 중심선 (z → x). 상류는 +z(댐), 하류는 -z(호수)
 export const riverX = (z) => 70 * Math.sin(z * 0.011) + 28 * Math.sin(z * 0.027 + 1.3);
 
+// 점에서 꺾은선까지의 거리와 진행 비율(0..1)
+function polyDist(px, pz, pts, len) {
+  let best = 1e9, bt = 0, acc = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const ax = pts[i][0], az = pts[i][1], dx = pts[i + 1][0] - ax, dz = pts[i + 1][1] - az, l2 = dx * dx + dz * dz;
+    const t = Math.min(1, Math.max(0, ((px - ax) * dx + (pz - az) * dz) / l2)), d = Math.hypot(px - ax - dx * t, pz - az - dz * t), l = Math.sqrt(l2);
+    if (d < best) { best = d; bt = acc + l * t; }
+    acc += l;
+  }
+  return [best, bt / len];
+}
+const polyLen = (pts) => { let s = 0; for (let i = 0; i < pts.length - 1; i++) s += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); return s; };
+const bbox = (pts, m) => [Math.min(...pts.map((p) => p[0])) - m, Math.max(...pts.map((p) => p[0])) + m, Math.min(...pts.map((p) => p[1])) - m, Math.max(...pts.map((p) => p[1])) + m];
+const inBB = (x, z, b) => x > b[0] && x < b[1] && z > b[2] && z < b[3];
+
 // ── 지형에 새긴 지물 ──────────────────────────────────────
 // 댐: 강과 직각이 되도록 돌려 놓는다 (ry 는 w.box 의 회전값, crest 는 마루 높이)
 export const DAM = { x: riverX(288), z: 288, ry: -56, crest: 46 };
@@ -40,38 +55,47 @@ function smooth(pts, sub = 5) {
   return out;
 }
 export const SLOT = smooth(SLOT_CP);
+export const ROOM = { x: 118, z: -122, r: 25 };
+const SLOT_LEN = polyLen(SLOT), STREAM_LEN = polyLen(STREAM);
+const SLOT_BB = bbox(SLOT, 24), STREAM_BB = bbox(STREAM, 22);
 // 협곡 안의 바위 기둥 [x, z, 반경, 높이]
 export const SPIRES = [[riverX(40) + 30, 40, 9, 34], [riverX(-150) - 34, -150, 12, 50], [riverX(186) - 28, 186, 9, 32], [riverX(-232) + 44, -224, 8, 26]];
 // 고원 위의 뷰트·메사 [x, z, 꼭대기 반경, 밑동 반경, 꼭대기 높이] — 뒤쪽은 원경용
 export const BUTTES = [
   [262, -238, 20, 40, 128], [158, -262, 12, 25, 112], [292, -118, 15, 30, 120], [-236, -262, 17, 34, 124], [-288, -150, 13, 27, 116], [262, 262, 16, 32, 118],
   [-292, 258, 18, 36, 126], [118, -302, 9, 19, 100], [228, -300, 8, 17, 104],
-  [450, -90, 60, 100, 150], [-455, 130, 70, 110, 146], [400, 380, 60, 95, 140], [-400, -380, 66, 105, 152], [-90, -480, 50, 85, 138], [130, 480, 55, 90, 142], [470, 180, 34, 60, 132], [-470, -120, 30, 56, 136],
+  [468, -70, 60, 100, 150], [-455, 130, 70, 110, 146], [400, 380, 60, 95, 140], [-400, -380, 66, 105, 152], [-90, -480, 50, 85, 138], [130, 480, 55, 90, 142], [470, 180, 34, 60, 132], [-470, -120, 30, 56, 136],
 ];
+// ── V1.68 확장(반경 300 → 400): 바깥 고리에 새로 새긴 지물 ──
+// 남동 고원의 큰 메사(전파 천문대가 올라앉는다): BUTTES 맨 앞에 넣는다
+export const MESA = { x: 336, z: -204, rt: 50, rb: 86, top: 104 };
+BUTTES.unshift([MESA.x, MESA.z, MESA.rt, MESA.rb, MESA.top]);
+// 하류 분지(폐철도 트레슬이 가로지른다): 호수 아래에서 강 골짜기가 넓어지는 타원 [x, z, rx, rz]
+export const BASIN = { x: -6, z: -340, rx: 64, rz: 46 };
+const basinE = (x, z) => Math.hypot((x - BASIN.x) / BASIN.rx, (z - BASIN.z) / BASIN.rz);
+// 상류 저수지 서쪽 기슭을 깎아 다진 양수 발전소 터 [x, z, 반경, 높이] (저수지 수면은 35)
+export const TERRACE = { x: -118, z: 348, r: 34, y: 38.5 };
+// 서쪽 곁협곡(절벽 마을): 고원에서 비탈로 내려와 둥근 분지를 지나 서쪽 맵 밖으로 빠진다
+export const SIDE = smooth([[-244, -50], [-280, -54], [-312, -50], [-338, -44], [-368, -34], [-410, -22], [-470, -12], [-560, -6], [-720, 0]], 4);
+const SIDE_BB = bbox(SIDE, 64);
+export const SIDE_MID = 96;                                              // 분지 한가운데까지의 길이(m)
+export const sideFloor = (s) => 42 + 41 * sm(58, 0, s) - 9 * sm(140, 300, s);
+// 곁협곡: [깎임 정도 0..1, 입구에서부터의 길이(m), 중심선 거리]
+export function sideAt(x, z) {
+  if (!inBB(x, z, SIDE_BB)) return [0, 0, 99];
+  const [d, s] = polyDist(x, z, SIDE, 1);
+  const half = 13 + 31 * gauss(s, SIDE_MID, 36);                          // 가운데 분지는 지름 80m 남짓, 앞뒤 통로는 폭 26m
+  const n = vnoise(x * 0.07 + 13, z * 0.07 + 41) - 0.5;
+  return [1 - sm(half - 4, half + 9, d + n * 5), s, d];
+}
+
 // 평평하게 다진 터 [x, z, 반경, 이름]
 export const FLATS = [
   [-190, 160, 40, "blue"], [200, -150, 40, "red"], [riverX(230) + 34, 230, 16, "spawn"], [riverX(60) - 31, 60, 13, "camp0"], [-192, -52, 16, "camp1"],
   [riverX(-190) + 34, -190, 13, "camp2"], [192, 100, 16, "camp3"], [134, -20, 13, "tower"], [206, 206, 36, "mine"], [-142, -230, 22, "ruins"], [-252, 96, 15, "ranger"],
-  [-150, -120, 9, "dep1"], [170, 60, 9, "dep2"],
+  [-150, -120, 9, "dep1"], [170, 60, 9, "dep2"], [-182, -222, 24, "ruinyard"],
 ];
 export const flat = (name) => FLATS.find((f) => f[3] === name);
-
-// 점에서 꺾은선까지의 거리와 진행 비율(0..1)
-function polyDist(px, pz, pts, len) {
-  let best = 1e9, bt = 0, acc = 0;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const ax = pts[i][0], az = pts[i][1], dx = pts[i + 1][0] - ax, dz = pts[i + 1][1] - az, l2 = dx * dx + dz * dz;
-    const t = Math.min(1, Math.max(0, ((px - ax) * dx + (pz - az) * dz) / l2)), d = Math.hypot(px - ax - dx * t, pz - az - dz * t), l = Math.sqrt(l2);
-    if (d < best) { best = d; bt = acc + l * t; }
-    acc += l;
-  }
-  return [best, bt / len];
-}
-const polyLen = (pts) => { let s = 0; for (let i = 0; i < pts.length - 1; i++) s += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); return s; };
-const SLOT_LEN = polyLen(SLOT), STREAM_LEN = polyLen(STREAM);
-const bbox = (pts, m) => [Math.min(...pts.map((p) => p[0])) - m, Math.max(...pts.map((p) => p[0])) + m, Math.min(...pts.map((p) => p[1])) - m, Math.max(...pts.map((p) => p[1])) + m];
-const SLOT_BB = bbox(SLOT, 24), STREAM_BB = bbox(STREAM, 22);
-const inBB = (x, z, b) => x > b[0] && x < b[1] && z > b[2] && z < b[3];
 
 // 슬롯 협곡: [깎임 정도 0..1, 진행 비율, 중심선 거리]
 export function slotAt(x, z) {
@@ -79,7 +103,9 @@ export function slotAt(x, z) {
   const [d, t] = polyDist(x, z, SLOT, SLOT_LEN);
   const wide = 1 + 0.9 * gauss(t, 0.56, 0.07) - 0.12 * gauss(t, 0.3, 0.06);        // 가운데 '대성당' 방, 좁은 목
   const n = vnoise(x * 0.09 + 31, z * 0.09 + 7) - 0.5;
-  return [1 - sm(5.2 * wide, 12.5 * wide + 1.5, d + n * 2.4), t, d];
+  // V1.68: 대성당 방을 서쪽으로 넓혀 싸울 자리를 만든다(동쪽 벼랑 위 버기 길은 그대로)
+  const dr = Math.hypot(x - ROOM.x, z - ROOM.z), room = dr < ROOM.r + 9 ? 1 - sm(ROOM.r - 9, ROOM.r + 6, dr + n * 2.4) : 0;
+  return [Math.max(1 - sm(5.2 * wide, 12.5 * wide + 1.5, d + n * 2.4), room), t, d];
 }
 // 슬롯 중심선 위의 점 (t: 0 = 본류 쪽 입구, 1 = 호수 쪽 입구)
 export function slotPoint(t) {
@@ -119,6 +145,8 @@ function raw(x, z) {
   if (sl[0] > 0) { floorAdd = slotFloor(sl[1]) * sl[0]; cut = Math.max(cut, sl[0]); }
   const le = lakeE(x, z);
   if (le < 1.6) cut = Math.max(cut, 1 - sm(0.84, 1.3, le * (1 + (n2 - 0.5) * 0.34)));
+  const be = basinE(x, z);
+  if (be < 1.6) cut = Math.max(cut, 1 - sm(0.8, 1.32, be * (1 + (n2 - 0.5) * 0.34)));          // 하류 분지
   wall *= 1 - cut;
 
   const rg = 1 - Math.abs(vnoise(x * 0.05 + 3, z * 0.05 + 8) * 2 - 1), rg2 = 1 - Math.abs(vnoise(x * 0.13, z * 0.13 + 5) * 2 - 1);
@@ -128,6 +156,13 @@ function raw(x, z) {
   if (le < 1) h -= 6.5 * (1 - sm(0.42, 0.82, le));                       // 호수 바닥
   const dp = Math.hypot(x - FALLS.pool[0], z - FALLS.pool[1]);
   if (dp < 22) h -= 6 * (1 - sm(7, FALLS.pool[2] + 4, dp));              // 용소
+
+  // 서쪽 곁협곡: 고원을 바닥 높이까지 깎아 낸다
+  const sd = sideAt(x, z);
+  if (sd[0] > 0) h += (sideFloor(sd[1]) + (n2 - 0.5) * 1.6 - h) * sd[0];
+  // 양수 발전소 터: 기슭을 깎고 물가를 메워 다진다
+  const dq = Math.hypot(x - TERRACE.x, z - TERRACE.z);
+  if (dq < TERRACE.r * 1.5) h += (TERRACE.y - h) * sm(TERRACE.r * 1.5, TERRACE.r, dq + (n3 - 0.5) * 3);
 
   for (const [sx, sz, r, sh] of SPIRES) { const k = sm(r, r * 0.5, Math.hypot(x - sx, z - sz)); if (k > 0) h = Math.max(h, k * (sh + (n3 - 0.5) * 3)); }
   const di = Math.hypot(x - ISLE.x, z - ISLE.z);
@@ -176,16 +211,20 @@ export function colorFn(x, y, z, slope) {
   const wet = y < 1.2 && (d < 24 || le < 1 || Math.hypot(x - FALLS.pool[0], z - FALLS.pool[1]) < 24);
   if (wet) return mix(0xecd9a8, 0x9b8a62, sm(0.9, -1.5, y));                                   // 물가 모래
   // 가파른 사면: 높이에 따른 지층 띠
-  if (slope > 0.3 || (sl[0] > 0.05 && sl[0] < 0.97)) {
+  const sdc = sideAt(x, z)[0];
+  if (slope > 0.3 || (sl[0] > 0.05 && sl[0] < 0.97) || (sdc > 0.08 && sdc < 0.9)) {
     const band = y * 0.16 + n * 2.2 + Math.sin(x * 0.03 + z * 0.02) * 0.6, i = Math.floor(band), f = band - i;
     const c = mix(STRATA[((i % 7) + 7) % 7], STRATA[(((i + 1) % 7) + 7) % 7], sm(0.7, 1, f));
-    if (slope > 0.42 || sl[0] > 0.05) return c;
+    if (slope > 0.42 || sl[0] > 0.05 || sdc > 0.08) return c;
     return mix(colorFlat(x, y, z, n, d, le, sl), c, sm(0.3, 0.42, slope));
   }
   return colorFlat(x, y, z, n, d, le, sl);
 }
 function colorFlat(x, y, z, n, d, le, sl) {
   if (sl[0] > 0.9) return mix(0xf0c890, 0xe0a070, n);                                           // 슬롯 바닥의 고운 모래
+  if (sideAt(x, z)[0] > 0.85) return mix(0xeccf9c, 0xd9a878, n);                                // 곁협곡 바닥의 마른 모래
+  if (Math.hypot(x - TERRACE.x, z - TERRACE.z) < TERRACE.r + 6 && y > 36) return mix(0xb9b2a4, 0xa39c90, n);   // 발전소 터의 자갈 다짐
+  if (Math.hypot(x - MESA.x, z - MESA.z) < MESA.rt && y > MESA.top - 4) return mix(0xe6c79a, 0xd6ae82, n);       // 천문대 메사 꼭대기
   if (y < 14 && (d < 70 || le < 1.25)) return mix(mix(0x9ccc4e, 0xc6bd62, n * 0.8), 0x7fb844, sm(9, 2, y) * 0.5);   // 골짜기 초지
   const dry = dryness(x), f = forest(x, z), n2 = fbm(x * 0.07 + 9, z * 0.07 + 2, 2);
   const dm = Math.hypot(x - 206, z - 206);

@@ -1,8 +1,10 @@
 // 맵: 붉은 협곡 — 댐에서 호수까지 강이 굽이치는 사암 협곡. 폭포 골짜기·바늘귀 협곡·광산·유적·풍력 단지
+//  V1.68: 반경 300 → 400. 바깥 고리의 새 구역(양수 발전소·메사 전파 천문대·폐철도 트레슬·절벽 마을 곁협곡)과 주 비행로는 canyon-outer.js
 import * as THREE from "../../vendor/three.module.min.js";
-import { riverX, height, colorFn, forest, dryness, lakeE, slotAt, slotPoint, DAM, LAKE, ISLE, FALLS, TARN, STREAM, FLATS, flat } from "./canyon-terrain.js";
+import { riverX, height, colorFn, forest, dryness, lakeE, slotAt, slotPoint, sideAt, ROOM, DAM, LAKE, ISLE, FALLS, TARN, STREAM, FLATS, flat } from "./canyon-terrain.js";
 import { M, frame, beam, flora, rockArch, hoodoo, waterPatch, fallSheet, foamRings, birds, balloon, balloonParts, prop } from "./canyon-kit.js";
 import { detail } from "./canyon-detail.js";
+import { outer, lanes, LANES } from "./canyon-outer.js";
 
 export { riverX, height };
 
@@ -11,7 +13,8 @@ const KEEP = [];                               // 식생을 비울 원 [x, z, r]
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const [SPX, SPZ] = flat("spawn"), [MX, MZ] = flat("mine"), [RUX, RUZ] = flat("ruins"), [RGX, RGZ] = flat("ranger"), [TWX, TWZ] = flat("tower");
 const TURBINES = [[244, -60, 0], [266, -6, 1.2], [278, 46, 2.1], [270, 104, 0.6]];
-const HOODOOS = [[148, -52, 14, 2.6], [172, -62, 22, 3.2], [190, -58, 11, 2.2], [182, -76, 17, 2.8], [164, -78, 9, 2], [198, -80, 20, 3], [176, -94, 13, 2.4], [154, -68, 8, 1.8], [206, -64, 9, 2], [192, -98, 10, 2.2], [168, -88, 16, 2.6], [214, -84, 13, 2.4]];
+// 후두 정원: V1.68 에서 가운데(184, -72) 지름 60m 를 싸움터로 비우고 기둥을 둘레로 옮겼다 (슬라럼 코스·버기 길에서 13m 이상)
+const HOODOOS = [[218, -68, 22, 3.2], [184, -26, 20, 3], [154, -88, 17, 2.8], [216, -32, 16, 2.6], [166, -40, 14, 2.6], [216, -50, 13, 2.4], [170, -22, 13, 2.4], [176, -34, 11, 2.2], [216, -82, 10, 2.2], [160, -32, 9, 2]];
 
 // 수평 사각형 수면 (꼭짓점 4개, 위를 향하도록 감는다)
 function quadGeo(pts, y) {
@@ -144,7 +147,7 @@ function slotDeco(w) {
   }
   // 대성당 방
   const [cx, cz] = slotPoint(0.56), [dx, dz] = dir(0.56), nx = -dz, nz = dx, y0 = H(cx, cz);
-  hoodoo(w, cx + nx * 5, cz + nz * 5, 21, 2.6);
+  { const hx = ROOM.x - 17, hz = ROOM.z - 11; hoodoo(w, hx, hz, 21, 2.6); KEEP.push([hx, hz, 5]); }      // 돌기둥은 넓힌 방의 서쪽 구석에 (가운데는 싸움터로 비운다)
   rockArch(w, cx - nx * 15 + dx * 13, cz - nz * 15 + dz * 13, cx + nx * 15 + dx * 13, cz + nz * 15 + dz * 13, y0 + 1, 17, 3, 0xc98a5a);
   w.gap("대성당 천연 다리", cx + dx * 13, y0 + 7.5, cz + dz * 13, Math.atan2(dx, dz) * 57.3, 18, 11, 500);
   for (const t of [0.02, 0.985]) {
@@ -370,7 +373,8 @@ function build(w) {
   const r = w.rand, H = (x, z) => w.h(x, z);
   KEEP.length = 0;
   K = flora(w);
-  w.terrain(height, colorFn, { flat: "dirt", flatTint: "1.4, 1.36, 1.2", rockTint: "1.32, 0.8, 0.55", rockLo: 0.2, rockHi: 0.4 });
+  // 맵이 넓어진 만큼 칸 수를 늘려 칸 크기(약 3.7m)를 지킨다 — 바늘귀 협곡 같은 좁은 지형이 뭉개지지 않게
+  w.terrain(height, colorFn, { flat: "dirt", flatTint: "1.4, 1.36, 1.2", rockTint: "1.32, 0.8, 0.55", rockLo: 0.2, rockHi: 0.4, seg: Math.round(((w.size + 260) / 560) * (w.quality === "low" ? 200 : 300)) });
   w.water(0, 0x1e6a70);
   const slope = (x, z) => Math.max(Math.abs(H(x + 2, z) - H(x - 2, z)), Math.abs(H(x, z + 2) - H(x, z - 2))) / 4;
 
@@ -388,6 +392,7 @@ function build(w) {
   ranger(w);
   lakeside(w);
   life(w);
+  outer(w, K, KEEP);                             // 바깥 고리의 새 구역 4곳
 
   // 강을 가로지르는 암석 아치 (z = 112)
   { const az = 112, cx = riverX(az); rockArch(w, cx - 17, az, cx + 17, az, 0.5, 25, 4.9, ROCK); w.gap("암석 아치", cx, 10.5, az, 0, 20, 17, 400); KEEP.push([cx - 17, az, 9], [cx + 17, az, 9]); }
@@ -409,7 +414,7 @@ function build(w) {
   for (const t of TRACKS) if (t.start) KEEP.push([t.start.pos[0], t.start.pos[2], 7]);
   // 레이싱 라인(캣멀-롬 곡선)과 차량 경로를 잘게 나눈 꺾은선으로 만들어 그 주변을 비운다
   const sample = (pts, loop) => new THREE.CatmullRomCurve3(pts.map((q) => V3(q[0], 0, q[2])), loop, "centripetal").getPoints(pts.length * 8).map((v) => [v.x, v.z]);
-  const LINES = [...GROUND_PATHS.map((p) => [sample(p, true), 7, true]), ...TRACKS.map((t) => [sample(t.gates.map((g) => g.p), t.loop !== false), t.id === "falls" ? 11 : 9, t.loop !== false])];
+  const LINES = [...GROUND_PATHS.map((p) => [sample(p, true), 7, true]), ...TRACKS.map((t) => [sample(t.gates.map((g) => g.p), t.loop !== false), t.id === "falls" ? 11 : 9, t.loop !== false]), ...LANES.map((l) => [l.pts, 14, false])];   // 주 비행로 아래도 비운다(바위까지 폭 24m)
   const dc = Math.cos(DAM.ry * Math.PI / 180), ds = Math.sin(DAM.ry * Math.PI / 180);
   const clear = (x, z, m = 0) => {
     if ((x - DAM.x) * ds + (z - DAM.z) * dc > -6 && H(x, z) < 37) return false;      // 저수지 물속
@@ -422,23 +427,23 @@ function build(w) {
     return true;
   };
   const valley = (x, z, y) => y < 15 && (Math.abs(x - riverX(z)) < 80 || lakeE(x, z) < 1.25);
-  const scatter = (count, tries, fn) => { let n = 0; for (let i = 0; i < tries && n < count; i++) if (fn((r() * 2 - 1) * 400, (r() * 2 - 1) * 400)) n++; };
+  const scatter = (count, tries, fn) => { let n = 0; for (let i = 0; i < tries && n < count; i++) if (fn((r() * 2 - 1) * 480, (r() * 2 - 1) * 480)) n++; };   // 맵 반경 400 + 바깥 띠
   // 서쪽 고원: 소나무 숲 군락
-  scatter(840, 9000, (x, z) => {
+  scatter(1120, 13000, (x, z) => {
     const y = H(x, z);
-    if (x > 40 || y < 30 || dryness(x) > 0.45 || slope(x, z) > 0.4 || !clear(x, z)) return false;
+    if (x > 40 || y < 30 || dryness(x) > 0.45 || slope(x, z) > 0.4 || sideAt(x, z)[0] > 0.1 || !clear(x, z)) return false;
     const f = forest(x, z); if (f < 0.44 && r() > 0.12) return false;
     K.pine(x, z, 0.8 + r() * 0.8 + (f > 0.6 ? 0.2 : 0)); return true;
   });
   // 동쪽 고원: 드문드문한 향나무·고사목
-  scatter(210, 5000, (x, z) => {
+  scatter(290, 7200, (x, z) => {
     const y = H(x, z);
     if (y < 30 || dryness(x) < 0.5 || slope(x, z) > 0.35 || !clear(x, z) || forest(x + 300, z) < 0.5) return false;
     if (r() < 0.22) K.snag(x, z, 0.8 + r() * 0.5); else if (r() < 0.4) K.pine(x, z, 0.6 + r() * 0.4, -0.06); else K.round(x, z, 0.55 + r() * 0.4, 0.2, 0.4);
     return true;
   });
   // 골짜기 바닥·호숫가: 활엽수 띠
-  scatter(380, 9000, (x, z) => {
+  scatter(450, 13000, (x, z) => {
     const y = H(x, z);
     if (y < 1.5 || !valley(x, z, y) || slope(x, z) > 0.4 || slotAt(x, z)[0] > 0.2 || !clear(x, z)) return false;
     K.round(x, z, 0.8 + r() * 0.7, r() < 0.2 ? 0.16 : 0.27); return true;
@@ -446,10 +451,10 @@ function build(w) {
   // 타른 주변 자작나무 풀밭
   for (let i = 0; i < 46; i++) { const a = r() * 6.28, d = TARN.r + 6 + r() * 26, x = TARN.x + Math.cos(a) * d, z = TARN.z + Math.sin(a) * d; if (slope(x, z) < 0.35 && clear(x, z) && H(x, z) > 40) K.round(x, z, 0.7 + r() * 0.5, 0.2 + r() * 0.04, 0.6); }
   // 물가의 갈대
-  scatter(300, 12000, (x, z) => { const y = H(x, z); if (y < -0.1 || y > 1.5 || !clear(x, z, -4)) return false; K.reed(x, z, 0.9 + r() * 0.7, r() < 0.5 ? 0xb7b45a : 0x8fae4c); return true; });
+  scatter(350, 17000, (x, z) => { const y = H(x, z); if (y < -0.1 || y > 1.5 || !clear(x, z, -4)) return false; K.reed(x, z, 0.9 + r() * 0.7, r() < 0.5 ? 0xb7b45a : 0x8fae4c); return true; });
   // 덤불: 골짜기는 꽃 덤불, 서쪽은 초록, 동쪽은 누런 덤불
   const FLOWER = [0xf06a9a, 0xffd23a, 0xf4f0e6, 0xb48cff];
-  scatter(480, 9000, (x, z) => {
+  scatter(640, 13000, (x, z) => {
     const y = H(x, z);
     if (y < 1.2 || slope(x, z) > 0.55 || !clear(x, z, -3)) return false;
     if (valley(x, z, y)) K.bush(x, z, 0.6 + r() * 0.6, r() < 0.55 ? FLOWER[(r() * 4) | 0] : undefined);
@@ -457,7 +462,7 @@ function build(w) {
     return true;
   });
   // 바위: 고원에 흩어진 것과 절벽 아래 너덜
-  scatter(320, 7000, (x, z) => {
+  scatter(430, 10000, (x, z) => {
     const y = H(x, z), s = slope(x, z);
     if (y < -0.4 || s > 0.9 || !clear(x, z, -2) || (s < 0.12 && r() < 0.6)) return false;
     K.rock(x, z, 0.7 + r() * r() * 3.4, [ROCK, 0xd98a58, 0xb9744a][(r() * 3) | 0]); return true;
@@ -465,6 +470,7 @@ function build(w) {
   // 강 위의 바위
   for (let z = -180; z < 250; z += 26 + r() * 30) { const x = riverX(z) + (r() < 0.5 ? -1 : 1) * (6.5 + r() * 3); if (clear(x, z, -6)) K.rock(x, z, 1.6 + r() * 1.2, 0xb08a68); }
   wild(clear, slope);
+  lanes(w);                                      // 주 비행로 유도등 (지형·구조물을 다 만든 뒤)
 }
 
 // ── 경로·트랙 데이터 (지형 함수로 높이를 계산한다) ──
@@ -516,14 +522,14 @@ const TRACKS = [
 export default {
   id: "canyon",
   name: "붉은 협곡",
-  desc: "댐에서 호수까지 강이 굽이치는 사암 협곡. 폭포 뒤 통로와 바늘귀 협곡, 돌다리·흔들다리, 광산·유적·풍력 단지까지",
-  size: 300,
+  desc: "댐에서 호수까지 강이 굽이치는 사암 협곡. 폭포 뒤 통로와 바늘귀 협곡, 돌다리·흔들다리, 광산·유적·풍력 단지에 메사 천문대·폐철도 트레슬·절벽 마을까지",
+  size: 400,
   ceiling: 190,
   seed: 51,
   env: {
     sky: { top: 0x3a66b0, horizon: 0xffd2a0, bottom: 0xc79a78 }, sunDir: [0.62, 0.36, -0.55], sunColor: 0xffc890, sun: 3.6,
-    hemi: 0.4, hemiSky: 0xbcd0ff, hemiGround: 0x8a5a3a, cloud: 0.52, cloudLit: 0xfff0dc, cloudDark: 0xb08a90,
-    fog: { color: 0xeccaa2, near: 220, far: 1700 }, exposure: 1.0,
+    hemi: 0.5, hemiSky: 0xbcd0ff, hemiGround: 0x8a5a3a, cloud: 0.52, cloudLit: 0xfff0dc, cloudDark: 0xb08a90,
+    fog: { color: 0xeccaa2, near: 280, far: 2200 }, exposure: 1.0,
   },
   spawn: { pos: [SPX + 2, 0, SPZ - 10], yaw: 12 },
   thumb: { pos: [30, 30, 50], look: [-80, 30, 15] },

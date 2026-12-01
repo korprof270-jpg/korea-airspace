@@ -451,7 +451,7 @@ export function park(w, K, cx, cz) {
   ring(w, cx, 5.4, cz, 5, 0.35, 0xfff0c0, { axis: "x", seg: 36 });                      // 연못 위 달 고리(동서로 통과)
   w.gap("공원 달 고리", cx, 5.4, cz, 90, 7, 7, 450);
     for (let i = 0; i < 18; i++) {
-    const a = r() * 6.283, d = 12 + r() * 9, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+    const a = r() * 6.283, d = 17.5 + r() * 4.5, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;      // 나무는 가장자리에만(가운데는 전투 공간)
     if (Math.abs(z - cz) < 4.5 || Math.max(Math.abs(x - cx), Math.abs(z - cz)) > 20.5 || (x - cx > 8 && z - cz > 8)) continue;
     tree(w, x, 0.18, z, 0.9 + r() * 0.5, { hue: 0.26 + r() * 0.06 });
   }
@@ -482,7 +482,7 @@ export function expressway(w, K) {
   w.box(0, 9, 150, 1040, 1, 12, 0x474c57, { mat: "std:concrete", tile: 6 });
   for (const s of [-1, 1]) { w.box(0, 10, 150 + s * 5.8, 1040, 0.9, 0.4, 0x6a7080); glow(w, 0, 10.9, 150 + s * 5.8, 470, 0.08, 0.12, dim(ORG, 0.8)); }
   for (let x = -480; x <= 480; x += 60) {
-    if (Math.abs(x) > 240) { conc(w, x, 0, 150, 2, 9, 9, 0x5a606c, { col: false }); continue; }
+    if (Math.abs(x) > 330) { conc(w, x, 0, 150, 2, 9, 9, 0x5a606c, { col: false }); continue; }
     for (const z of [145.5, 154.5]) w.pipe(x, 0, z, x, 9, z, 1.0, 0x5a606c, { mat: "std" });
     glow(w, x, 8.8, 150, 0.3, 0.1, 8, dim(CYA, 0.7));
     K.block.push([x - 2.5, x + 2.5, 143, 157]);

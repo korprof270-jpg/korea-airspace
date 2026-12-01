@@ -2,12 +2,14 @@
 //  · 가운데: 하늘탑(첨탑)과 금융가 타워들, 그 둘레를 도는 모노레일 순환선(±90 도로 위)
 //  · z 49..71: 도로보다 낮은 천변 물길과 다리 10개      · 북서: 아파트 단지   · 북동: 공사장(골조 빌딩·타워 크레인)
 //  · 남서: 성문과 야시장(아케이드·등불 골목)            · 남: 달빛 공원·호텔   · 남동: 대관람차와 야외 공연장, 고가도로
+//  · 외곽(V1.68 확장, city-outer.js): 순환대로(±220) 바깥으로 북 방송탑 광장 · 동 강나루 부두 · 남 종합운동장 · 서 상류 수문
 import { MAG, CYA, YEL, GRN, ORG, VIO, RED, ring, Signs, icon, neonText } from "./city-kit.js";
 import { BLOCK, tower, spire, gateTower, twinTowers, gardenDeck, crownTower, cylTower, construction, dome, ferrisBase, stage, market, cityGate, park, hotel, expressway, backdrop } from "./city-places.js";
 import { stream, monorail, station, streets, padTrees } from "./city-infra.js";
 import { life } from "./city-life.js";
 import { detail } from "./city-detail.js";
 import { fx } from "./city-fx.js";
+import { outer } from "./city-outer.js";
 
 // 도로를 따라 도는 둥근 사각 경로(지상 피사체용)
 function loop(x0, x1, z0, z1, v, c = 14) {
@@ -25,7 +27,7 @@ const SIGNS = [
   S("sing", ["노래방", "KARAOKE"], "note", MAG, VIO), S("pharm", ["약국", "PHARMACY"], "cross", GRN, GRN), S("mart", ["24시 마트", "24H MART"], "bolt", YEL, CYA),
   S("fish", ["횟집", "SEAFOOD"], "fish", CYA, 0xffffff), S("arcade", ["게임랜드", "ARCADE"], "star", MAG, CYA), S("post", ["드론 택배", "DRONE POST"], "drone", ORG, YEL),
   S("hotel", ["호텔 달빛", "HOTEL LUNA"], "moon", 0xffe9b0, VIO), S("luna", ["달빛 랜드", "LUNA PARK"], "wheel", MAG, YEL), S("caution", ["공사중", "CAUTION"], "warn", YEL, ORG),
-  S("stnN", ["하늘역", "SKY STN"], "train", 0xffffff, CYA), S("stnS", ["천변역", "RIVERSIDE"], "train", 0xffffff, YEL),
+  S("stnN", ["하늘역", "SKY STN"], "train", 0xffffff, CYA), S("stnS", ["천변역", "RIVERSIDE"], "train", 0xffffff, YEL), S("stadium", ["종합운동장", "STADIUM"], "star", 0xffffff, GRN),
   S("t0", ["분식", "SNACK"], "bowl", YEL, ORG, "tall"), S("t1", ["서점", "BOOKS"], "star", CYA, CYA, "tall"), S("t2", ["사진관", "PHOTO"], "heart", MAG, MAG, "tall"), S("t3", ["당구", "POOL"], "bolt", GRN, GRN, "tall"),
   S("t4", ["만화방", "COMIC"], "star", ORG, YEL, "tall"), S("t5", ["꽃집", "FLOWER"], "heart", 0xff8ad0, GRN, "tall"), S("t6", ["찻집", "TEA"], "cup", 0xffd9a0, RED, "tall"), S("t7", ["PC방", "PC"], "bolt", CYA, VIO, "tall"),
   {
@@ -56,6 +58,16 @@ const basePad = (c) => (w, K, x, z) => {
   ring(w, x, 0.24, z, 13, 0.2, c, { col: false, seg: 48, sides: 4 }); ring(w, x, 0.24, z, 20.5, 0.12, c, { col: false, seg: 56, sides: 4 });
   w.pool(x, 0.2, z, 22, c, 0.3);
 };
+// 건물을 덜어 내고 광장으로 비운 칸(작전 구역의 전투 공간). 광장은 city-outer.js 의 OPEN 이 짓는다
+const OPEN_CELLS = [["aptpark", -3, -2], ["station", -1, -2], ["yard", 2, -3], ["finance", -1, -1], ["fair", 3, 2]];
+const isOpen = (i, j) => OPEN_CELLS.some(([, a, b]) => a === i && b === j);
+// 짓지 않고 난수만 같은 만큼 쓴다(덜어 낸 건물 뒤에 오는 구역들의 모양이 예전 그대로 남게)
+function ghost(w, K, fn, ...a) {
+  const nop = () => {}, col = new Proxy({}, { get: (t, k) => (k === "blocked" ? () => false : nop) });
+  const gw = new Proxy(w, { get: (t, k) => (k === "rand" ? t.rand : k === "col" ? col : typeof t[k] === "function" ? nop : t[k]) });
+  const gk = new Proxy(K, { get: (t, k) => (Array.isArray(t[k]) ? t[k].slice() : k === "signs" ? { add: nop } : t[k]) });
+  fn(gw, gk, ...a);
+}
 const CELLS = [
   [-3, -3, gen("apt", 48, null, { neon: GRN })], [-2, -3, gen("apt", 56, null, { neon: CYA, ns: true })], [-1, -3, gen("L", 26)], [0, -3, dome], [1, -3, gen("pair", 28)], [2, -3, gen("cyl", 22, 0x6a6e76, { R: 15, neon: ORG })], [3, -3, basePad(RED)],
   [-3, -2, gen("apt", 44, null, { neon: YEL, ns: true })], [-2, -2, gen("apt", 40, null, { neon: GRN })], [-1, -2, gen("podium", 46)], [0, -2, gen("twin", 52)], [1, -2, gen("setback", 48)], [3, -2, gen("quad", 26)],
@@ -73,11 +85,13 @@ function build(w) {
   const rail = monorail(w, K);
   station(w, K, 0, -90, "stnN", CYA, -1); station(w, K, 0, 90, "stnS", YEL, -1);
   spire(w, K); twinTowers(w, K); gardenDeck(w, K); construction(w, K); market(w, K); expressway(w, K);
-  for (const [i, j, fn] of CELLS) fn(w, K, i * 60, j * 60);
-  backdrop(w, K);
+  for (const [i, j, fn] of CELLS) { if (isOpen(i, j)) ghost(w, K, fn, i * 60, j * 60); else fn(w, K, i * 60, j * 60); }
+  ghost(w, K, backdrop);      // 옛 원경(가짜 건물)은 짓지 않는다: 그 자리가 이제 실제 외곽 구역
   streets(w, K);
+  K.open = OPEN_CELLS.map(([kind, i, j]) => [kind, i * 60, j * 60]);
+  outer(w, K);                // 순환대로와 바깥 띠, 주 비행로 유도등
   detail(w, K, DEF);          // 디테일 보강(난수 순서를 지키려 맨 뒤에)
-  K.signs.finish();
+  K.signs.finish(0);          // 간판 밝기는 고정(깜빡임 없음)
   life(w, K, rail);
   fx(w, K);
 }
@@ -88,12 +102,12 @@ const DEF = {
   id: "city",
   name: "네온 시티",
   desc: "밤의 도심. 모노레일이 도는 금융가, 다리 아래로 흐르는 천변, 야시장과 대관람차까지 구역마다 다른 비행",
-  size: 230,
+  size: 320,
   ceiling: 170,
   seed: 37,
   env: {
     night: true, stars: true, sky: { top: 0x060918, horizon: 0x3a2a66, bottom: 0x0d1020 }, sunDir: [-0.35, 0.72, 0.42], sunColor: 0xa8baff, sun: 1.0,
-    hemi: 1.05, hemiSky: 0x6a74c0, hemiGround: 0x3a3050, fog: { color: 0x1d1838, near: 90, far: 760 }, glow: 1.9, windowGlow: 1.15, horizonGlow: 0x3a1848,
+    hemi: 1.15, hemiSky: 0x6a74c0, hemiGround: 0x3a3050, fog: { color: 0x1d1838, near: 110, far: 860 }, glow: 1.9, windowGlow: 1.15, horizonGlow: 0x3a1848,
   },
   spawn: { pos: [30, 0.4, 100], yaw: 0 },
   build,
