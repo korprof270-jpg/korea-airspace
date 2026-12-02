@@ -3,12 +3,14 @@
 //  · 북서: 결정·산호 첨탑 숲   · 북동: 갈비뼈 요람에 정박한 에일 모함   · 남서: 빛나는 포자 들판   · 남동: 해파리가 떠도는 빛 늪
 //  · 네 방위 디딤 섬: 노래 바위(북)·알 둥지(동)·어미나무(남)·숨구멍(서)
 //  · 섬 사이는 안개가 차오른 깊은 틈. 뼈 아치를 얹은 뿌리 등성이가 섬들을 잇고, 하늘엔 바위섬이 떠 있다
+//  · 확장(반경 240 → 330): 디딤 섬 너머 바깥 고리 섬 넷 — 듣는 벼랑(북북서)·알 산호초(동)·조상 뼈 무덤섬(남남동)·다리나무 항구(서) — ail-outer.js
 import * as THREE from "../../vendor/three.module.min.js";
 import { Blinkers, lane } from "./ail-kit.js";
 import { height, colorFn, land, BRIDGES, ROAD, LAKE } from "./ail-terrain.js";
 import { hive, hall, cradle, spires, lagoon, henge, nest, elderTree, vents, bridgeDecor, cliffRoots, PLAZA, HALL, HALL_R, CRADLE, SHIP_YAW, HENGE, TREE, NEST, VENTS } from "./ail-base.js";
 import { floaters, sporeField, flora, mist, spores, jellies, rays, farIslands } from "./ail-detail.js";
 import { sky } from "./ail-sky.js";
+import { outer, onLane } from "./ail-outer.js";
 
 export { height };
 
@@ -70,7 +72,7 @@ const RAY = [[-60, 40, -40], [-110, 52, -90], [-150, 60, -150], [-200, 50, -170]
 
 function build(w) {
   const K = { blink: new Blinkers(w) };
-  w.terrain(height, colorFn, { flat: "grass", flatTint: "1.08, 1.0, 1.5", rockTint: "0.86, 0.8, 1.12", rockLo: 0.34, rockHi: 0.6 });
+  w.terrain(height, colorFn, { seg: Math.round(((w.size + 260) / 560) * (w.quality === "low" ? 200 : 300)), flat: "grass", flatTint: "1.08, 1.0, 1.5", rockTint: "0.86, 0.8, 1.12", rockLo: 0.34, rockHi: 0.6 });
   sky(w);
   mist(w);
 
@@ -87,6 +89,7 @@ function build(w) {
   // low: 낮은 풀·포자처럼 부딪히지 않는 것 (트랙 선 검사를 느슨하게)
   const free = (x, z, m = 0, low = false) => {
     if (!road(x, z, m) || onBridge(x, z, m)) return false;
+    if (!low && onLane(x, z, 12 + m)) return false;   // 바깥 섬으로 가는 주 비행로
     for (const [fx, fz, fr] of KEEP) if (Math.hypot(x - fx, z - fz) < fr + m) return false;
     if (!low) for (const [fx, fz, fr] of taken) if (Math.hypot(x - fx, z - fz) < fr + m) return false;
     const gy = height(x, z);
@@ -108,6 +111,7 @@ function build(w) {
   floaters(w, K, ctx);
   farIslands(w);
   spores(w); jellies(w, ctx); rays(w);
+  outer(w, K, ctx);   // 바깥 고리 섬 넷과 주 비행로 (w.rand 를 마지막에 써서 안쪽 배치가 달라지지 않는다)
   K.blink.finish();
   w.detailMs = Math.round(performance.now() - t0);
 }
@@ -116,7 +120,7 @@ export default {
   id: "ail",
   name: "에일 행성 어미별",
   desc: "에일 종족의 고향. 고리 가스 행성이 걸린 보랏빛 하늘 아래 떠 있는 섬들 — 껍질 돔 도시와 합창당, 결정 첨탑 숲, 갈비뼈 요람의 모함, 포자 들판과 해파리 늪. 섬 사이는 안개 낀 틈이다",
-  size: 240,
+  size: 330,
   ceiling: 200,
   seed: 307,
   land,

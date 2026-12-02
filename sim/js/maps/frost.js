@@ -5,6 +5,7 @@
 //  · 남: 얼음 호수에 두 동강 나 처박힌 수송함(뒤쪽 화물칸 관통)
 //  · 동: 포격을 맞은 백설 시 — 통신탑과 학교(‘우리는 춥다’), 난방소 굴뚝, 길을 걸친 뚫린 건물, 대피소 돔
 //  · 북동: 야포 넷이 늘어선 포대 고지와 고갯길
+//  · 바깥 고리(확장, 반경 250 → 340): 북서 오로라 관측소 · 북동 빙하 폭격기 추락지 · 남동 디젤 발전소 · 남서 피오르 쇄빙선과 주 비행로 순환로 (frost-outer.js)
 import * as THREE from "../../vendor/three.module.min.js";
 import { flora } from "./canyon-kit.js";
 import { snowGround } from "./snow-detail.js";
@@ -14,6 +15,7 @@ import { signalTower, dishes, hangars, bunker, pavement, facilities } from "./fr
 import { town } from "./frost-town.js";
 import { canyon, wreck, artillery, camps, roadside, scatter, canyonP, wreckP, WRECK_YAW } from "./frost-detail.js";
 import { aurora, blizzard, searchlights, farFlashes } from "./frost-sky.js";
+import { outer, outerKeep } from "./frost-outer.js";
 
 export { height };
 
@@ -83,7 +85,7 @@ const SIGNS = [
 function build(w) {
   const K = { blink: new Blinkers(w) }, T = flora(w).T;
   const S = new PaintSigns(w, SIGNS);
-  w.terrain(height, colorFn, { flat: "dirt", flatTint: "1.04, 1.1, 1.26", rockTint: "0.8, 0.9, 1.12", rockLo: 0.3, rockHi: 0.5 });
+  w.terrain(height, colorFn, { seg: w.quality === "low" ? 236 : 352, flat: "dirt", flatTint: "1.04, 1.1, 1.26", rockTint: "0.8, 0.9, 1.12", rockLo: 0.3, rockHi: 0.5 });
   snowGround(w);
   aurora(w); farFlashes(w);
 
@@ -99,6 +101,7 @@ function build(w) {
   for (const t of TRACKS) { const g = t.gates, a = g[g.length - 1].p, b = g[1].p, L = Math.hypot(b[0] - a[0], b[2] - a[2]); KEEP.push([g[0].p[0] - (b[0] - a[0]) / L * 16, g[0].p[2] - (b[2] - a[2]) / L * 16, 10]); }
   const open = (x, z, m = 0) => !BOXES.some(([x0, x1, z0, z1]) => x > x0 - m && x < x1 + m && z > z0 - m && z < z1 + m);
   const free = (x, z, m = 0) => {
+    if (outerKeep(x, z, m)) return false;                              // 바깥 고리의 새 구역과 주 비행로
     for (const [fx, fz, fr] of KEEP) if (Math.hypot(x - fx, z - fz) < fr + m) return false;
     for (const L of LINES) for (const p of L) if (p.y - w.h(p.x, p.z) < 26 && Math.hypot(x - p.x, z - p.z) < 9 + m) return false;
     return true;
@@ -111,6 +114,7 @@ function build(w) {
   pavement(w, K, S); facilities(w, K, S, ctx);
   town(w, K, S);
   canyon(w, K, ctx); wreck(w, K, S); artillery(w, K, S, ctx);
+  outer(w);
   camps(w, K, [SUPPLY.camps[0], SUPPLY.camps[1], SUPPLY.camps[3]]);
 
   const t0 = performance.now();
@@ -137,14 +141,14 @@ export default {
   id: "frost",
   name: "설원 통신기지",
   desc: "에이아의 신호를 붙잡은 얼어붙은 전초기지. 맥박 치는 신호탑과 거대 접시 셋, 반지하 격납고, 얼음 협곡의 철교와 얼음 다리, 호수에 처박힌 수송함, 포격 맞은 백설 시와 대피소 돔. 북쪽 하늘엔 오로라가 걸렸다",
-  size: 250,
+  size: 340,                                                          // 확장 250 → 340 (지형 칸 3.4 m 를 지키려고 seg 300 → 352)
   ceiling: 190,
   seed: 631,
   env: {
     lamps: true, stars: true, cloud: 0.3, cloudLit: 0xf0a0a0, cloudDark: 0x2c3566, horizonGlow: 0xb0503c,
     sky: { top: 0x050b24, horizon: 0x5d68ac, bottom: 0x4a5684 }, sunDir: [-0.74, 0.17, 0.5], sunColor: 0xffb88e, sun: 2.7, sunDisc: 5,
     hemi: 0.66, hemiSky: 0x9ab8ff, hemiGround: 0x596a94, toon: { sun: 0.62, fill: 0.36 },
-    fog: { color: 0x6f7cb0, near: 220, far: 1500 }, exposure: 1.04, glow: 2.0, windowGlow: 1.2, bloom: { strength: 0.42, radius: 0.55, threshold: 0.9 },
+    fog: { color: 0x6f7cb0, near: 260, far: 1650 }, exposure: 1.04, glow: 2.0, windowGlow: 1.2, bloom: { strength: 0.42, radius: 0.55, threshold: 0.9 },
     look: { aoTint: 0x34447c },
   },
   spawn: { pos: SPAWN, yaw: 270 },

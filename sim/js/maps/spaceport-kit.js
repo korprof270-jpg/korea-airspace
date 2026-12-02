@@ -38,6 +38,14 @@ export const CAUSE2 = { a: [192, 2], b: [201, -32], y: 8, w: 7 };         // 플
 export const TANKS = [[85, -128], [113, -128], [141, -128], [85, -100], [113, -100], [141, -100]], TANK_R = 10;
 export const RADARS = [[40, -190], [72, -168], [92, -200]];
 export const HQ = [[124, -58, 13, 74], [132, -82, 12, 56], [116, -42, 10, 44]];                   // 함대 사령부 모노리스
+// ── V1.73 확장(반경 230 → 310)의 바깥 구역 (spaceport-outer.js) ──
+export const RAIL = { x: [-36, -24], z0: -312, z1: -250, portal: -306 };   // 궤도 화물역: 북쪽 산 굴에서 나온 복선 철길(남북)
+export const RIDGE_Z = -292;                                              // 북쪽 산줄기가 솟기 시작하는 선
+export const HEAD = { x0: -252, z0: 40, z1: 160, top: 20 };               // 남서 해안 절벽 곶(서쪽은 맵 밖까지, 북쪽은 완만한 오르막)
+export const DOCK = { x0: 232, x1: 300, z0: 20, z1: 190, bx0: 250, bx1: 286, bz0: 70 };   // 동쪽 수리 독 섬과 독 수조(남쪽으로 트임)
+export const LINKS = [[198, 238, 125, 139], [210, 238, 36, 50]];          // 섬으로 가는 둑길 [x0, x1, z0, z1]: 보루 → 섬, 1번 플랫폼 → 섬
+export const KNOLLS = [[-300, -250, 26, 10], [-302, -170, 18, 7], [150, -290, 34, 9], [214, -274, 22, 6]];   // 담장 밖 바위 언덕 [x, z, 반경, 높이]
+export const BARGE = { x: -224, z: 250, w: 30, l: 62 };                  // 남서 바다 부스터 회수 바지선
 
 export const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function hash(x, y) { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
@@ -57,6 +65,11 @@ export function madeD(x, z) {
     d = Math.max(d, MOLE_R - segD(x, z, MOLE[0], MOLE[1]), MOLE_R - segD(x, z, MOLE[1], MOLE[2]));
     d = Math.max(d, BASTION[2] - Math.hypot(x - BASTION[0], z - BASTION[1]), TIP[2] - Math.hypot(x - TIP[0], z - TIP[1]));
     for (const [px, pz, R] of PLATS) d = Math.max(d, R - Math.hypot(x - px, z - pz));
+    if (x > 190) {
+      const D = DOCK, isl = Math.min(x - D.x0, D.x1 - x, z - D.z0, D.z1 - z), bas = Math.min(x - D.bx0, D.bx1 - x, z - D.bz0);
+      d = Math.max(d, Math.min(isl, -bas));
+      for (const [x0, x1, z0, z1] of LINKS) d = Math.max(d, Math.min(x - x0, x1 - x, z - z0, z1 - z));
+    }
   }
   return d;
 }
@@ -82,13 +95,24 @@ export function height(x, z) {
   }
   if (h < 0 && madeD(x, z) > EDGE) h = 0;
   if (h === 0 && x < 0 && z < -20) h -= trenchD(x, z);
-  // 맵 밖 뭍: 북·서로 낮은 사구와 바위 언덕
+  // 맵 밖 뭍(V1.73: 반경 310 밖으로 물림): 북쪽은 화물역 뒤로 가파르게 솟는 산줄기, 서쪽은 낮은 사구와 바위 언덕
   if (d > 12) {
-    const e = Math.max(-244 - z, -244 - x);
-    if (e > 0) {
+    const eN = RIDGE_Z - z, eW = -318 - x;
+    if (eN > 0 || eW > 0) {
       const n1 = Math.sin(x * 0.021 + 0.7) * Math.sin(z * 0.017 + 1.9), n2 = Math.sin(x * 0.053 + z * 0.041) * 0.5 + Math.sin(x * 0.11 - z * 0.07) * 0.2;
-      h += ((22 + 13 * n1) * sm(0, 120, e) + 7 * sm(10, 90, e) * (1 + n2)) * sm(12, 60, d);
+      const hN = (36 + 12 * n1) * sm(0, 30, eN) + 14 * sm(30, 120, eN), hW = (22 + 13 * n1) * sm(0, 120, eW);
+      h += (Math.max(hN, hW) + 7 * sm(10, 90, Math.max(eN, eW)) * (1 + n2)) * sm(12, 60, d);
     }
+  }
+  // 담장 밖 들판의 바위 언덕(북서 모서리, 북동 들판)
+  if (d > 12 && (z < -244 || x < -244)) for (const [kx, kz, R, H] of KNOLLS) { const r = Math.hypot(x - kx, z - kz); if (r < R) h += H * sm(R, R * 0.25, r) * (1 + 0.15 * Math.sin(x * 0.2 + z * 0.13)); }
+  // 담장 밖 들판의 바위 언덕(북서 모서리, 북동 들판)
+  if (d > 12 && (z < -244 || x < -244)) for (const [kx, kz, R, H] of KNOLLS) { const r = Math.hypot(x - kx, z - kz); if (r < R) h += H * sm(R, R * 0.25, r) * (1 + 0.15 * Math.sin(x * 0.2 + z * 0.13)); }
+  // 남서 해안 절벽 곶: 바다 쪽(동·남)은 깎아지른 절벽, 북쪽 뭍에서는 완만히 오른다. 꼭대기는 평평한 포대 터
+  if (x < HEAD.x0 + 8 && z > HEAD.z0 - 4 && z < HEAD.z1 + 8) {
+    const k = sm(HEAD.x0 + 8, HEAD.x0, x) * sm(HEAD.z1 + 8, HEAD.z1, z) * sm(HEAD.z0, HEAD.z0 + 30, z);
+    const rough = 1 + 0.12 * Math.sin(x * 0.13 + z * 0.07) * (1 - sm(0.85, 1, k));
+    h = Math.max(h, HEAD.top * k * rough + SEA * (1 - k) * (h < 0 ? 1 : 0));
   }
   return h;
 }

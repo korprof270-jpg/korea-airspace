@@ -216,7 +216,7 @@ export function radars(w, K) {
   bar.add(bg); bar.position.set(rx, 25, rz);
   w.updaters.push((dt, t) => { bar.rotation.y = t * 0.9; });
   // 위상 배열 판: 비스듬히 누운 큰 검은 판에 붉은 격자
-  const [ax, az] = [16, -210];
+  const [ax, az] = [44, -224];   // V1.73: 북문 비행로를 비우려고 동쪽 담장 곁으로 옮김
   w.box(ax, 0, az, 26, 3, 5, BLK2, { mat: "std:panel", tile: 5 });
   w.box(ax, 2.2, az + 1.2, 24, 16, 1.4, BLK, { mat: "std:panel", tile: 4, rx: 24 });
   for (let k = 0; k < 5; k++) w.box(ax - 9.6 + k * 4.8, 3.4, az + 2.2, 0.25, 13.5, 0.2, RED, { mat: "glow", col: false, rx: 24 });

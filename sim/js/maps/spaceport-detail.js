@@ -96,10 +96,12 @@ export function perimeter(w, K) {
     w.box(x, 16, z, 9.2, 1, 9.2, WARM, { mat: "glow", col: false }); w.box(x, 18.4, z, 9.6, 0.6, 9.6, IRON, { col: false });
     w.pipe(x, 19, z, x, 27, z, 0.2, GUN, { col: false }); K.blink.add(x, 27.5, z, RED, 0.5, i);
   };
+  // V1.73: 담장 밖 새 구역으로 나가는 문 둘 — 북문(화물역으로, x 0~42)과 서문(절벽 곶으로, z 8~46). 문 자리는 담을 비우고 문탑만 세운다
+  const NG = [0, 42], WG = [8, 46];
   const xe = 252, zs = 90;
-  for (let x = -W0; x < xe; x += 70) { seg(x, -W0, Math.min(xe, x + 70), -W0); tower(x, -W0, x / 70); }
+  for (let x = -W0; x < xe; x += 70) { const x1 = Math.min(xe, x + 70); if (x < NG[0] && x1 >= NG[1]) { seg(x, -W0, NG[0], -W0); if (x1 > NG[1]) seg(NG[1], -W0, x1, -W0); tower(NG[0], -W0, 1); } else seg(x, -W0, x1, -W0); tower(x, -W0, x / 70); }
   tower(xe, -W0, 1);
-  for (let z = -W0; z < zs; z += 82) { seg(-W0, z, -W0, Math.min(zs, z + 82)); if (z > -W0) tower(-W0, z, z / 82); }
+  for (let z = -W0; z < zs; z += 82) { const z1 = Math.min(zs, z + 82); if (z <= WG[0] && z1 > WG[1]) { seg(-W0, WG[1], -W0, z1); tower(-W0, WG[1], 1); } else seg(-W0, z, -W0, z1); if (z > -W0) tower(-W0, z, z / 82); }
   tower(-W0, zs, 0);
 }
 
@@ -216,7 +218,7 @@ export function life(w, K) {
   // 먼바다 경비정: 맵 밖 바다를 오가는 작은 배 (한 메시)
   const hull = new THREE.BoxGeometry(1, 1, 1), bow = new THREE.ConeGeometry(1, 1, 4);
   const bg = merged([[hull, M(0, 0.9, 1, 5, 2.4, 14), HULL], [bow, M(0, 0.9, -9, 3.5, 6, 2.4, -90, 45, 0), HULL], [hull, M(0, 3.2, 2, 3.6, 2.6, 5), BLK2], [hull, M(0, 5, 2.4, 2.4, 1.4, 2.6), IRON], [hull, M(0, 7.5, 2.4, 0.25, 4, 0.25), IRON], [hull, M(0, 2.25, 1, 5.1, 0.3, 13), 0x8a1018], [hull, M(0, 0.2, 9, 7, 0.3, 6), 0xdfeaf0]]);
-  const BOATS = [[300, -60, 300, 300, 9, 0], [420, 240, -200, 330, 8, 2], [-260, 300, 240, 330, 10, 4], [330, -240, 262, 60, 7, 1], [-80, 300, 150, 290, 9, 3]];
+  const BOATS = [[338, -60, 338, 320, 9, 0], [420, 240, -200, 330, 8, 2], [-260, 318, 240, 336, 10, 4], [340, -250, 236, -112, 7, 1], [-80, 318, 150, 312, 9, 3]];   // V1.73: 넓힌 맵 밖으로
   const bm = new THREE.InstancedMesh(bg, new THREE.MeshLambertMaterial({ vertexColors: true }), BOATS.length); bm.frustumCulled = false; w.scene.add(bm); w.disposables.push(bg, bm.material);
   w.updaters.push((dt, t) => {
     BOATS.forEach(([ax, az, bx, bz, sp, ph], i) => {

@@ -4,6 +4,7 @@
 //  · 북: 레이더 밭   · 북동: 구형 연료 탱크 단지와 배관 다리   · 동: 함대 사령부 모노리스, 둑길 다리로 이어진 해상 플랫폼 둘
 //  · 남: 함대 항만 — 부두 둘과 문형 크레인, 정박한 전함 셋   · 남동: 해안포 방파제와 보루, 끝단의 관제 첨탑
 //  · 원경: 수평선의 함대 실루엣, 먼 곶, 솟구친 적운, 하늘로 사라지는 테더
+//  · V1.73 확장(반경 230 → 310): 담장 밖과 바다에 새 구역 넷 — 북 궤도 화물역(북문 밖) · 남서 해안 절벽 포대(서문 밖 곶) · 남서 바다 부스터 회수장 · 동 수리 독 섬(둑길 둘). 주 비행로 유도등과 함께 spaceport-outer.js
 import * as THREE from "../../vendor/three.module.min.js";
 import { Blinkers, Vapour, height, coast, madeD, DEG, ELEV, RING_R, PADS, PAD_R, TOWER_OFF, TRENCH, HANGARS, HG, PIERS, SHIPS, MOLE, MOLE_R, BASTION, TIP, PLATS, CAUSE, TANKS, TANK_R, RADARS, HQ, WY, SHAFT } from "./spaceport-kit.js";
 import { ground, quays, roads, elevator } from "./spaceport-base.js";
@@ -11,6 +12,7 @@ import { pads, hangars, tankFarm, radars, command } from "./spaceport-zones.js";
 import { fleet, piers, mole, offshore } from "./spaceport-harbour.js";
 import { movers, assembly, apron, perimeter, yard, sensorNet, shore, life, vents, control, crawler, pipeline, smallCraft, VAB, LCC } from "./spaceport-detail.js";
 import { sky } from "./spaceport-sky.js";
+import { outer, lanePoints } from "./spaceport-outer.js";
 
 export { height };
 
@@ -70,7 +72,7 @@ function build(w) {
   const KEEP = [...DEPOTS.map((p) => [p[0], p[1], 12]), ...STRIKE.turrets.map((p) => [p[0], p[1], 8]), [STRIKE.core[0], STRIKE.core[1], 19], [SUPPLY.depot[0], SUPPLY.depot[1], 12], ...SUPPLY.camps.map((p) => [p[0], p[1], 13]), ...SUPPLY.turrets.map((p) => [p[0], p[1], 8]),
     [COMBAT.blue[0], COMBAT.blue[1], 36], [COMBAT.red[0], COMBAT.red[1], 36], [SPAWN[0], SPAWN[2], 14], [BOSS[0] * 0.6, BOSS[2] * 0.6, 20], [EX, EZ, RING_R + 14],
     ...PADS.map((p) => [p.x, p.z, PAD_R + 6]), ...PADS.map((p) => [p.x + Math.cos(p.ta * DEG) * TOWER_OFF, p.z + Math.sin(p.ta * DEG) * TOWER_OFF, 12]),
-    ...TANKS.map(([x, z]) => [x, z, TANK_R + 5]), ...RADARS.map(([x, z]) => [x, z, 16]), [58, -196, 13], [16, -210, 16], [LCC[0], LCC[1], 22], ...HQ.map(([x, z, s]) => [x, z, s]), [112, -44, 10]];
+    ...TANKS.map(([x, z]) => [x, z, TANK_R + 5]), ...RADARS.map(([x, z]) => [x, z, 16]), [58, -196, 13], [44, -224, 16], [LCC[0], LCC[1], 22], ...HQ.map(([x, z, s]) => [x, z, s]), [112, -44, 10]];
   const BOXES = [
     ...HANGARS.map(([x, z]) => [x - HG.w / 2 - 3, x + HG.w / 2 + 3, z - HG.d / 2 - 12, z + HG.d / 2 + 12]),
     [60, 164, -122, -106], [-128, -20, 62, 76], [76, 102, 24, 36], [VAB.x - VAB.w / 2 - 14, VAB.x + VAB.w / 2 + 14, VAB.z - VAB.d / 2 - 16, VAB.z + VAB.d / 2 + 16],
@@ -78,6 +80,7 @@ function build(w) {
   const sample = (pts, loop) => new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(q[0], q[1], q[2])), loop, "centripetal").getPoints(pts.length * 12);
   const LINES = TRACKS.map((t) => sample(t.gates.map((g) => g.p), true)).concat([sample(SHUTTLE, true)]);
   const RD = sample(ROAD.map(([x, z]) => [x, 0, z]), false);
+  const LP = lanePoints().filter(([x, z]) => Math.abs(x) < 236 && Math.abs(z) < 236);   // V1.73 주 비행로 위는 소품을 두지 않는다
   for (const t of TRACKS) { const g = t.gates, a = g[g.length - 1].p, b = g[1].p, L = Math.hypot(b[0] - a[0], b[2] - a[2]); KEEP.push([g[0].p[0] - (b[0] - a[0]) / L * 16, g[0].p[2] - (b[2] - a[2]) / L * 16, 10]); }
   const taken = [];
   const trenchNear = (x, z, m) => PADS.some((p) => { const c = Math.cos(p.ta * DEG), s = Math.sin(p.ta * DEG), dx = x - p.x, dz = z - p.z; return Math.abs(dx * c + dz * s) < TRENCH.hw + 3 + m && Math.abs(-dx * s + dz * c) < TRENCH.hl + 3 + m; });
@@ -92,6 +95,7 @@ function build(w) {
     for (const B of BOXES) if (x > B[0] - m && x < B[1] + m && z > B[2] - m && z < B[3] + m) return false;
     if (trenchNear(x, z, m) || crawlD(x, z) < 13 + m) return false;
     for (const p of RD) if (Math.hypot(x - p.x, z - p.z) < 7.5 + m) return false;
+    for (const [lx, lz] of LP) if (Math.hypot(x - lx, z - lz) < 12 + m) return false;
     for (const L of LINES) for (const p of L) if (p.y < 26 && Math.hypot(x - p.x, z - p.z) < 9 + m) return false;
     return true;
   };
@@ -108,6 +112,7 @@ function build(w) {
   yard(w, K, ctx);
   sensorNet(w, K); shore(w, K); life(w, K);
   movers(w, K, ctx);
+  outer(w, K);   // 바깥 구역과 주 비행로 (무작위 배치를 건드리지 않게 맨 뒤)
   K.vap.finish();
   K.blink.finish();
   w.detailMs = Math.round(performance.now() - t0);
@@ -116,8 +121,8 @@ function build(w) {
 export default {
   id: "spaceport",
   name: "제국 궤도 발사기지",
-  desc: "남쪽 바다에 면한 기계제국의 궤도 발사기지이자 함대 항만. 구름 속으로 사라지는 궤도 엘리베이터, 증기를 뿜는 세 발사대, 전함이 정박한 부두와 해안포 방파제. 늦은 오후의 금빛 바다 위로 함대가 떠 있다",
-  size: 230,
+  desc: "남쪽 바다에 면한 기계제국의 궤도 발사기지이자 함대 항만. 구름 속으로 사라지는 궤도 엘리베이터, 증기를 뿜는 세 발사대, 전함이 정박한 부두와 해안포 방파제. 늦은 오후의 금빛 바다 위로 함대가 떠 있다. 담장 밖에는 산 굴에서 나온 화물역과 절벽 곶 포대, 바다에는 부스터 회수 바지선과 수리 독 섬",
+  size: 310,   // V1.73: 230 → 310. 비행 한계는 308
   ceiling: 220,
   seed: 733,
   env: {

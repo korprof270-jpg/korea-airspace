@@ -102,5 +102,5 @@ export function farFlashes(w) {
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   for (const it of list) it.m.map = tex;
   w.disposables.push(g, tex);
-  w.updaters.push((dt, t) => { for (const it of list) { const u = ((t + it.ph) % it.per) / it.per; it.m.opacity = u < 0.02 ? 0.9 : u < 0.12 ? 0.5 * (1 - (u - 0.02) / 0.1) : (u > 0.3 && u < 0.32 ? 0.6 : 0); } });
+  w.updaters.push((dt, t) => { for (const it of list) { const u = ((t + it.ph) % it.per) / it.per; it.m.opacity = u < 0.24 ? 0.4 * Math.sin((u / 0.24) * Math.PI) ** 2 : 0; } });   // 번쩍임 대신 천천히 밝아졌다 사그라든다
 }

@@ -2,14 +2,16 @@
 import {
   THREE, M, beam, prop, ring, V3, DEG, hash, sm, height, colorFn, coast, madeD, local, paint, strip, slab, circle, ringCol, truss,
   BLK, BLK2, IRON, STEEL, GUN, RED, RED2, DRED, HAZ, CONC2, CONC3, ASPH, ASPH2, WHT,
-  WY, SEA, ELEV, DRUM_R, WELL_R, RING_R, TUN, SHAFT, PADS, PAD_R, QUAY_Z, PIERS, MOLE, MOLE_R, BASTION, TIP, PLATS, eastX,
+  WY, SEA, ELEV, DRUM_R, WELL_R, RING_R, TUN, SHAFT, PADS, PAD_R, QUAY_Z, PIERS, MOLE, MOLE_R, BASTION, TIP, PLATS, eastX, DOCK, LINKS,
 } from "./spaceport-kit.js";
 
 const BOXG = new THREE.BoxGeometry(1, 1, 1);
 
 // ── 지형과 바다 ──
 export function ground(w) {
-  w.terrain(height, colorFn, { flat: "concrete", flatTint: "1.12, 1.12, 1.1", rockTint: "0.9, 0.9, 0.92", rockLo: 0.3, rockHi: 0.55 });
+  // V1.73: 반경을 키운 만큼 칸 수를 늘려 칸 크기(~3.3m)를 지킨다(돌파 작전의 넓힌 반경에서는 상한을 둔다)
+  const seg = Math.min(w.quality === "low" ? 240 : 360, Math.round(((w.size + 260) / 490) * (w.quality === "low" ? 200 : 300)));
+  w.terrain(height, colorFn, { flat: "concrete", flatTint: "1.12, 1.12, 1.1", rockTint: "0.9, 0.9, 0.92", rockLo: 0.3, rockHi: 0.55, seg });
   w.water(WY, 0x1d5f78);
 }
 
@@ -56,6 +58,11 @@ export function quays(w) {
   wallRing(w, TIP[0], TIP[1], TIP[2], 12, CONC3);
   wallRing(w, MOLE[0][0], MOLE[0][1], MOLE_R, 12, CONC3);
   for (const [x, z, R] of PLATS) wallRing(w, x, z, R, 16, BLK2);
+  // V1.73 수리 독 섬: 바깥 둘레(시계 방향) + 독 수조 안벽, 그리고 섬으로 가는 둑길 둘
+  const D = DOCK;
+  for (const [a, b] of [[[D.x1, D.z1], [D.bx1, D.z1]], [[D.bx0, D.z1], [D.x0, D.z1]], [[D.x0, D.z1], [D.x0, D.z0]], [[D.x0, D.z0], [D.x1, D.z0]], [[D.x1, D.z0], [D.x1, D.z1]],
+    [[D.bx0, D.bz0], [D.bx0, D.z1]], [[D.bx1, D.z1], [D.bx1, D.bz0]], [[D.bx1, D.bz0], [D.bx0, D.bz0]]]) wallRun(w, a, b, CONC3);
+  for (const [x0, x1, z0, z1] of LINKS) { wallRun(w, [x0, z0], [x1, z0], CONC3); wallRun(w, [x1, z1], [x0, z1], CONC3); }
 }
 
 // ── 도로와 바닥 표식 ──

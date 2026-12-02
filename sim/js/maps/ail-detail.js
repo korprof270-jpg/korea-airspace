@@ -194,7 +194,7 @@ export function jellies(w, ctx) {
     if (y < height(x, z) + 8 || !ctx.freeAir(x, y, z, 6 + R)) continue;
     add(x, y, z, 1 + r() * 1.8, R);
   }
-  for (let i = 0; i < 10; i++) { const a = r() * 6.28, d = 300 + r() * 500; add(Math.cos(a) * d, 60 + r() * 160, Math.sin(a) * d, 10 + r() * 14, 10 + r() * 20); }
+  for (let i = 0; i < 10; i++) { const a = r() * 6.28, d = 400 + r() * 500; add(Math.cos(a) * d, 60 + r() * 160, Math.sin(a) * d, 10 + r() * 14, 10 + r() * 20); }
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide, color: new THREE.Color(1.5, 1.5, 1.5) });
   const im = new THREE.InstancedMesh(jellyGeo(), mat, list.length);
   im.frustumCulled = false; im.renderOrder = 5;
@@ -244,7 +244,7 @@ export function rays(w) {
 export function farIslands(w) {
   const r = w.rand, parts = [], G0 = floatG();
   for (let i = 0; i < 22; i++) {
-    const a = (i / 22) * Math.PI * 2 + r() * 0.2, d = 420 + r() * 700, s = 30 + r() * 70, y = -30 + r() * 140;
+    const a = (i / 22) * Math.PI * 2 + r() * 0.2, d = 560 + r() * 700, s = 30 + r() * 70, y = -30 + r() * 140;
     parts.push([G0, M(Math.cos(a) * d, y, Math.sin(a) * d, s, s * (0.8 + r() * 0.6), s, 0, r() * 360, 0), r() < 0.5 ? 0x4a3070 : 0x3a2a64]);
     parts.push([G0, M(Math.cos(a) * d, y + 0.5, Math.sin(a) * d, s * 0.97, 0.1, s * 0.97, 0, r() * 360, 0), r() < 0.5 ? 0x3a9a90 : 0x6a42b0]);
     // 위에 선 첨탑 실루엣

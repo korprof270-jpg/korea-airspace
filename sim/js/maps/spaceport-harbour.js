@@ -17,7 +17,7 @@ function turret(w, x, y, z, dir, n = 2, s = 1) {
   w.box(x, y + 2.2, z - dir * 3.55 * s, 4.6 * s, 0.35, 0.15, RED, { mat: "glow", col: false });
   for (let k = 0; k < n; k++) { const ox = (k - (n - 1) / 2) * 1.9 * s; w.pipe(x + ox, y + 2.3 * s, z - dir * 3 * s, x + ox, y + 3.6 * s, z - dir * 13 * s, 0.36 * s, GUN, { col: false }); w.pipe(x + ox, y + 2.3 * s, z - dir * 3 * s, x + ox, y + 2.75 * s, z - dir * 6.4 * s, 0.6 * s, IRON, { col: false }); }
 }
-function warship(w, K, S, idx) {
+export function warship(w, K, S, idx) {
   const { x, z0, z1, bw } = S, L = z1 - z0, big = bw > 19, hb = bw / 2, D = 7, pierSide = idx === 0 ? -1 : idx === 1 ? 1 : -1;
   const out = (k) => [[x, z0 - (k - 1) * 12], [x + hb * 0.62 * k, z0 + 11], [x + hb * k, z0 + 28], [x + hb * k, z1 - 9], [x + hb * 0.8 * k, z1 + (k - 1) * 8], [x - hb * 0.8 * k, z1 + (k - 1) * 8], [x - hb * k, z1 - 9], [x - hb * k, z0 + 28], [x - hb * 0.62 * k, z0 + 11]];
   slab(w, out(1), WY - 2.5, 5, HULL, "paint");
@@ -218,7 +218,7 @@ export function offshore(w, K) {
   const at = (an, d) => [x + Math.cos(an * DEG) * d, z + Math.sin(an * DEG) * d];
   { const [bx, bz] = at(-20, 22); w.box(bx, 0, bz, 9, 13, 9, BLK2, { mat: "std:panel", tile: 5, ry: 62 }); w.box(bx, 13, bz, 11, 3, 11, BLK, { ry: 62, mat: "std:panel", tile: 4 }); w.box(bx, 13.8, bz, 11.2, 1.3, 11.2, WARM, { ry: 62, mat: "glow", col: false }); w.box(bx, 16, bz, 11.6, 0.6, 11.6, IRON, { ry: 62, col: false }); w.pipe(bx, 16.6, bz, bx, 28, bz, 0.2, GUN, { col: false }); K.blink.add(bx, 28.6, bz, RED, 0.5, 0); }
   { const [bx, bz] = at(140, 22); for (const o of [-3.4, 3.4]) { w.cyl(bx + o, 0, bz + o, 3, 7, WHT, { mat: "paint" }); w.cyl(bx + o, 5, bz + o, 3.05, 0.6, DRED, { col: false }); } }
-  { const [bx, bz] = at(58, 22); coastGun(w, K, bx, bz, 40, 0.8); }
+  { const [bx, bz] = at(100, 22); coastGun(w, K, bx, bz, 40, 0.8); }   // V1.73: 수리 독 둑길 쪽을 비움
   { const [bx, bz] = at(-150, 23); w.container(bx, 0, bz, 30, DRED); w.container(bx, 2.6, bz, 30, 0x30343c); w.container(bx + 1.6, 0, bz + 2.8, 30, RUST); }
   // 2번 플랫폼: 레이돔 탑
   const [x2, z2, R2] = PLATS[1];
