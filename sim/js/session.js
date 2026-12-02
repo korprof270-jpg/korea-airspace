@@ -6,6 +6,7 @@ import { Player, CAMERA_NAMES } from "./player.js";
 import { FX } from "./fx.js";
 import { Feel } from "./feel.js";
 import { MAPS } from "./maps/index.js";
+import { stageDef } from "./maps/stagevar.js";
 import { RaceMode } from "./modes/race.js";
 import { TrackingMode } from "./modes/tracking.js";
 import { FreestyleMode } from "./modes/freestyle.js";
@@ -31,7 +32,7 @@ export class Session {
     this.cfg = cfg;
     this.hud = game.hud;
     this.map = MAPS[cfg.map];
-    this.world = new World(this.map, game.q || "med", game.renderer);
+    this.world = new World(stageDef(this.map, cfg), game.q || "med", game.renderer);   // 돌파 작전: 작전 단계별 변형 맵 (그 밖의 모드는 기본맵 그대로)
     this.camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.05, 4000);
     this.fx = new FX(this.world.scene);
     this.applyQuality(game.q || "med");
