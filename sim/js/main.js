@@ -11,6 +11,7 @@ import { Session } from "./session.js";
 import "./modes/aos.js";   // 기지전(AOS) 모드: 서바이벌 · 매우 큰 맵
 import "./modes/strike.js";   // 서바이벌 · 돌파 작전 (맵마다 작전 1~5, 침투·교전·탈취·공성)
 import "./modes/raid.js";   // 레이드 · 우주 전쟁 (1시간 공동 보스전, 참가·관전)
+import "./modes/dronetag.js";   // 드론 태그 (팀 코인 쟁탈 · 팩맨식 코인 수집, 15단계씩)
 import { UI } from "./ui.js";
 import { PadUI } from "./padui.js";
 import { Perf } from "./perf.js";
