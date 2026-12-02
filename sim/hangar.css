@@ -239,6 +239,7 @@
 .hg.lo .hg-skt small { display: none; }
 .hg.lo .hg-side.sk .hg-lh { display: none; }
 .hg.lo .hg-side.sk .hg-list { padding-top: 6px; }
+.hg.lo .hg-side.sk .hg-skh { top: -6px; }
 .hg.lo .hg-side.sk .hg-det { height: 44%; }
 .hg.lo .hg-side.sk .hg-ds { display: none; }
 .hg.nar .hg-side.sk .hg-det { height: 44%; }
