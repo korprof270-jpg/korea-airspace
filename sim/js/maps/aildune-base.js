@@ -1,7 +1,7 @@
 // 유리 사막의 주 구조물: 공명 숲(노래 굳은 기둥·소리굽쇠 결정·오르간 관 결정·굳은 물결)과 유리 협곡 꾸밈(벽 결정·빛 줄기·결정 다리)
 import { THREE, M, V3, DEG, ring, shard, shardG, icoG, octG, hexG, hexTaperG, hexBeam, column, fork, pipes, crystals, lump, bead, ribArch,
   CT, CA, CP, CV, AMBER, ROSE, ICE, DEEP, TEAL, TEAL2, VIO2, PINK, BONE, BONE2 } from "./aildune-kit.js";
-import { height, mix, FOREST, RIM, FLOOR, CANYON_LEN, canyonPoint, canyonS, canyonHalf, canyonAt } from "./aildune-terrain.js";
+import { height, mix, FOREST, RIM, FLOOR, CANYON_LEN, canyonPoint, canyonS, canyonHalf, canyonAt, FALLS } from "./aildune-terrain.js";
 import { THREADED } from "./aildune-routes.js";
 
 // 비틀린 별 단면 기둥 조각: 아래(반경 r0, 각 a0) → 위(반경 r1, 각 a1), 높이 h. 골(안쪽 꼭짓점)이 나선을 그린다
@@ -76,10 +76,11 @@ export function monolith(w, K, V) {
   w.col.addSphere(V3(x, cy, z), 4.2);
   const cA = new THREE.Color(1.1, 2.2, 2.0), cB = new THREE.Color(2.6, 1.9, 1.2);
   w.updaters.push((dt, t) => {
-    const beat = Math.pow(0.5 + 0.5 * Math.sin(t * 1.7), 3), slow = 0.5 + 0.5 * Math.sin(t * 0.23);
-    core.scale.set(3.6 + beat * 0.7, 6.4 + beat * 1.1, 3.6 + beat * 0.7); core.rotation.y = t * 0.4;
-    coreM.color.copy(cA).lerp(cB, slow).multiplyScalar(0.75 + beat * 0.6);
-    halo.scale.setScalar(8 + beat * 5); haloM.opacity = 0.14 + beat * 0.22;
+    // 느린 숨(주기 ~6 s, 작은 진폭) — 빠른 맥동은 눈이 피로해 뺐다
+    const beat = 0.5 + 0.5 * Math.sin(t * 1.05), slow = 0.5 + 0.5 * Math.sin(t * 0.23);
+    core.scale.set(3.6 + beat * 0.3, 6.4 + beat * 0.5, 3.6 + beat * 0.3); core.rotation.y = t * 0.4;
+    coreM.color.copy(cA).lerp(cB, slow).multiplyScalar(0.9 + beat * 0.15);
+    halo.scale.setScalar(9 + beat * 1.5); haloM.opacity = 0.2 + beat * 0.05;
     orbit.rotation.y = -t * 0.12; orbit.position.y = cy + Math.sin(t * 0.5) * 1.2;
   });
   w.pool(x, y0 + 4.3, z, 16, TEAL, 0.5); w.pool(x, y0 + 0.2, z, 44, TEAL, 0.22);
@@ -177,6 +178,8 @@ export const BRIDGE_X = [-188, -90, -26, 92], BEAM_X = [-146, 33];   // 턱 높�
 export function canyon(w, K, V, ctx) {
   const r = w.rand, s0 = canyonS(-268), s1 = CANYON_LEN - 34, PAL = [[CT, TEAL], [CT, TEAL2], [CV, VIO2], [CA, AMBER], [CP, PINK]];
   const lean = (lx, lz) => Math.atan2(lx, lz) / DEG;
+  // 확장: 서쪽 끝 유리 폭포 분지(그릇 안)는 비운다 — 난수는 그대로 뽑아 나머지 배치가 바뀌지 않게 한다
+  const inB = (x, z) => Math.hypot(x - FALLS.x, z - FALLS.z) < FALLS.R + 26 || ctx.onLane(x, z, 13);   // 주 비행로 위도 비운다
   for (let s = s0; s < s1; s += 5.2) {
     const [cx, cz, tx, tz] = canyonPoint(s), nx = -tz, nz = tx, half = canyonHalf(s);
     for (const sd of [-1, 1]) {
@@ -186,7 +189,7 @@ export function canyon(w, K, V, ctx) {
         const big = r() < 0.3, rad = big ? 2.6 + r() * 1.4 : 1.2 + r() * 1.3, d = half + (big ? 3.4 : 1.6) + r() * 2.2, j = (r() - 0.5) * 4, x = cx + ox * d + tx * j, z = cz + oz * d + tz * j, y = height(x, z) - 1.6;
         const h = (big ? 16 : 7) + r() * (big ? 16 : 12), [cols, glow] = PAL[r() < 0.62 ? (r() * 2) | 0 : 2 + ((r() * 3) | 0)], az = lean(ox + tx * (r() - 0.5) * 0.6, oz + tz * (r() - 0.5) * 0.6), tilt = 9 + r() * 12;
         const glassy = r() < 0.45;
-        const okS = ctx.clear3(x, z, rad + h * Math.sin(tilt * DEG) + 1.5, y, y + h);
+        const okS = !inB(x, z) && ctx.clear3(x, z, rad + h * Math.sin(tilt * DEG) + 1.5, y, y + h);
         if (okS) shard(w, x, y, z, rad, h, tilt, az, glassy ? cols[2] : cols[1], { mat: glassy ? "glass" : "paint", col: big });
         if (!okS) { /* 코스 선 가까이는 비운다 */ } else if (glassy) shard(w, x, y + h * 0.08, z, rad * 0.4, h * 0.84, tilt, az, glow, { mat: "glow", col: false });
         else w.mesh(shardG(), M(x, y, z, rad * 1.05, h * 0.36, rad * 1.05, tilt, az, 0), cols[0], "paint");
@@ -195,14 +198,15 @@ export function canyon(w, K, V, ctx) {
       // 중턱 턱에 돋은 작은 결정
       if (r() < 0.55) {
         const d = half + 4.6 + r() * 2.4, j = (r() - 0.5) * 5, x = cx + ox * d + tx * j, z = cz + oz * d + tz * j, y = height(x, z) - 0.8, [cols, glow] = PAL[(r() * 5) | 0], h = 3 + r() * 6;
-        shard(w, x, y, z, 0.6 + r() * 0.9, h, 16 + r() * 26, lean(-ox, -oz) + (r() - 0.5) * 60, cols[1 + ((r() * 2) | 0)], { col: false });
-        if (r() < 0.4) shard(w, x, y, z, 0.3, h * 0.7, 30, lean(-ox, -oz), glow, { mat: "glow", col: false });
+        const ok = !inB(x, z), sr = 0.6 + r() * 0.9, st = 16 + r() * 26, saz = lean(-ox, -oz) + (r() - 0.5) * 60, sc = cols[1 + ((r() * 2) | 0)];
+        if (ok) shard(w, x, y, z, sr, h, st, saz, sc, { col: false });
+        if (r() < 0.4 && ok) shard(w, x, y, z, 0.3, h * 0.7, 30, lean(-ox, -oz), glow, { mat: "glow", col: false });
       }
       // 턱의 이빨: 협곡 위로 기울어 내민 결정
       if (r() < 0.5) {
         const d = half + 12.5 + r() * 4, j = (r() - 0.5) * 5, x = cx + ox * d + tx * j, z = cz + oz * d + tz * j, y = height(x, z) - 1;
         const [cols, glow] = PAL[(r() * 5) | 0], h = 4 + r() * 9, rad = 0.8 + r() * 1.3;
-        if (ctx.free(x, z, 1.5, true) && ctx.clear3(x, z, rad + h * 0.6 + 1, y, y + h)) {
+        if (!inB(x, z) && ctx.free(x, z, 1.5, true) && ctx.clear3(x, z, rad + h * 0.6 + 1, y, y + h)) {
           shard(w, x, y, z, rad, h, 14 + r() * 22, lean(-ox, -oz) + (r() - 0.5) * 50, cols[2], { mat: r() < 0.5 ? "glass" : "paint", col: h > 9 });
           shard(w, x, y + 0.5, z, rad * 0.36, h * 0.8, 14, lean(-ox, -oz), glow, { mat: "glow", col: false });
         }
@@ -216,7 +220,8 @@ export function canyon(w, K, V, ctx) {
     let j = (r() - 0.5) * 4;
     for (let i = 0; i <= 9; i++) { const d = half + 13.5 - i * 1.5, x = cx + nx * sd * d + tx * j, z = cz + nz * sd * d + tz * j; pts.push([x, height(x, z) + 0.3, z]); j += (r() - 0.5) * 3.4; }
     pts.push([cx + nx * sd * (half - 3.5) + tx * j, FLOOR + 0.5, cz + nz * sd * (half - 3.5) + tz * j]);
-    V.add(pts, 0.3, c, r(), 0.02);
+    const ph = r();
+    if (!inB(pts[0][0], pts[0][2])) V.add(pts, 0.3, c, ph, 0.02);
     k++;
   }
   const mid = [];

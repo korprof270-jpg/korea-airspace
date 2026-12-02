@@ -112,7 +112,7 @@ const mesaG = (() => {
 function farMesas(w, K) {
   const r = w.rand, sg = new THREE.ConeGeometry(1, 1, 5); sg.translate(0, 0.5, 0);
   for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * Math.PI * 2 + r() * 0.15, d = 420 + r() * 620, s = 40 + r() * 90, y = -40 + r() * 70 + (d > 700 ? 30 : 0);
+    const a = (i / 26) * Math.PI * 2 + r() * 0.15, d = 540 + r() * 560, s = 40 + r() * 90, y = -40 + r() * 70 + (d > 700 ? 30 : 0);   // 확장(반경 315) 바깥 고원과 겹치지 않게 더 멀리
     const x = Math.cos(a) * d, z = Math.sin(a) * d;
     w.mesh(mesaG(), M(x, y, z, s, s * (0.7 + r() * 0.5), s, 0, r() * 360, 0), r() < 0.5 ? 0x1e1c3c : 0x262448, "flat");
     w.mesh(mesaG(), M(x, y + 0.6, z, s * 0.96, 0.05, s * 0.96, 0, r() * 360, 0), r() < 0.5 ? 0x3c4a78 : 0x4a3a6e, "flat");
@@ -124,7 +124,7 @@ function farMesas(w, K) {
   }
   // 추락한 함대: 먼 메사에 처박히거나 구름 위로 기운 함선 잔해
   for (let i = 0; i < 7; i++) {
-    const a = 0.4 + i * 0.86 + r() * 0.3, d = 360 + r() * 300, x = Math.cos(a) * d, z = Math.sin(a) * d, L = 60 + r() * 70;
+    const a = 0.4 + i * 0.86 + r() * 0.3, d = 440 + r() * 280, x = Math.cos(a) * d, z = Math.sin(a) * d, L = 60 + r() * 70;
     const F = frame3(x, -20 + r() * 50, z, r() * 360, -14 - r() * 22, (r() - 0.5) * 50);
     hulk(w, null, F, { L, R: L * 0.15, t0: 0.15 + r() * 0.25, t1: 1, skin: 0.5, colors: [HULL, HULL2, 0x24183e], seam: 0.08, pods: 2, fins: 2, eye: 0x6a2a50 });
   }
@@ -167,29 +167,31 @@ export function storm(w, K) {
   const pt = new THREE.PointLight(0xffd890, 0, 160, 1.4); w.scene.add(pt);
   const flashPool = new THREE.Mesh(new THREE.CircleGeometry(16, 20), new THREE.MeshBasicMaterial({ color: 0xffc860, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
   flashPool.rotation.x = -Math.PI / 2; w.scene.add(flashPool); w.disposables.push(flashPool.geometry, flashPool.material, mat, mat2);
-  let next = 2.5, cur = null, life = 0, cloudT = 4, fl = 0;
+  // V1.7x: 눈이 아프지 않게 — 섬광은 드물고(9~18초) 부드럽게 차오르고 스러지며(약 2초), 낙뢰는 20~40초에 한 번, 깜박이지 않고 한 번 켜졌다가 서서히 사라진다
+  let next = 12, cur = null, life = 0, cloudT = 6, fl = 0, flT = 0, flA = 0;
+  const BOLT = 1.4;
   w.updaters.push((dt, t) => {
     U.t.value = t;
-    // 구름 속 섬광: 자주, 짧게, 두세 번 깜박인다
+    // 구름 속 섬광: 0.5초 동안 차오르고 1.5초 동안 스러진다
     cloudT -= dt;
-    if (cloudT <= 0) { cloudT = 1.2 + Math.random() * 3.5; fl = 0.7 + Math.random() * 0.6; const a = Math.random() * 6.28; U.fp.value.set(Math.cos(a), Math.sin(a)); }
-    // 낙뢰: 4~9초마다 하나
+    if (cloudT <= 0) { cloudT = 9 + Math.random() * 9; flT = 0; flA = 0.3 + Math.random() * 0.2; const a = Math.random() * 6.28; U.fp.value.set(Math.cos(a), Math.sin(a)); }
+    // 낙뢰
     next -= dt;
     if (next <= 0 && !cur) {
-      next = 4 + Math.random() * 5; cur = bolts[(Math.random() * bolts.length) | 0]; life = 0.55; cur.grp.visible = true; fl = 1.6;
+      next = 20 + Math.random() * 20; cur = bolts[(Math.random() * bolts.length) | 0]; life = BOLT; cur.grp.visible = true; flT = 0; flA = 0.55;
       const d = Math.hypot(cur.tg.x, cur.tg.z) || 1; U.fp.value.set(cur.tg.x / d, cur.tg.z / d);
       pt.position.set(cur.tg.x, cur.tg.y + 8, cur.tg.z); flashPool.position.set(cur.tg.x, cur.tg.y + 0.3, cur.tg.z);
     }
     if (cur) {
       life -= dt;
-      const on = life > 0.38 || (life > 0.2 && life < 0.3) || (life > 0.06 && life < 0.12);
-      cur.grp.visible = on; pt.intensity = on ? 14 : 2; flashPool.material.opacity = on ? 0.6 : 0.15;
+      const k = Math.min(1, (BOLT - life) / 0.15) * Math.min(1, Math.max(0, life) / 1.1);   // 0.15초에 켜지고 1.1초에 걸쳐 사라진다
+      mat.opacity = k * 0.85; mat2.opacity = k * 0.3; pt.intensity = k * 4; flashPool.material.opacity = k * 0.35;
       if (life <= 0) { cur.grp.visible = false; cur = null; pt.intensity = 0; flashPool.material.opacity = 0; }
     }
-    fl = Math.max(0, fl - dt * 3.2);
-    const flick = fl * (0.6 + 0.4 * Math.sin(t * 60));
-    U.fl.value = flick;
-    if (hemi) { hemi.intensity = h0 * (1 + flick * 0.5); hemi.color.copy(hc0).lerp(gold, Math.min(1, flick * 0.4)); }
+    flT += dt;
+    fl = flA * Math.min(1, flT / 0.5) * Math.max(0, 1 - Math.max(0, flT - 0.5) / 1.5);
+    U.fl.value = fl;
+    if (hemi) { hemi.intensity = h0 * (1 + fl * 0.3); hemi.color.copy(hc0).lerp(gold, Math.min(1, fl * 0.4)); }
   });
 }
 

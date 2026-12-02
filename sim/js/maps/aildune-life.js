@@ -113,14 +113,14 @@ export function life(w, K, ctx) {
     for (const m of [heart, crown, crownS]) { m.frustumCulled = false; w.scene.add(m); }
     w.disposables.push(hm, heart.geometry, ringG, crownS.geometry);
     w.updaters.push((dt, t) => {
-      const beat = Math.pow(0.5 + 0.5 * Math.sin(t * 2.6), 4);
-      heart.scale.set(2 + beat * 0.8, 2.6 + beat, 2 + beat * 0.8);
-      hm.color.setRGB(1.6 + beat * 1.6, 0.2 + beat * 0.2, 0.45 + beat * 0.4);
+      const beat = 0.5 + 0.5 * Math.sin(t * 1.2);   // 느린 숨(주기 ~5 s, 작은 진폭)
+      heart.scale.set(2.2 + beat * 0.25, 2.9 + beat * 0.3, 2.2 + beat * 0.25);
+      hm.color.setRGB(2.0 + beat * 0.4, 0.25 + beat * 0.05, 0.55 + beat * 0.1);
       crown.rotation.z = t * 0.3; crownS.rotation.y = t * 0.3; crown.position.y = crownS.position.y = y - 9 + Math.sin(t * 0.8) * 1.2;
     });
   }
 
-  // ── 유리 가루: 바람에 실려 떠도는 반짝이 ──
+  // ── 유리 가루: 바람에 실려 떠도는 반짝이(밝기는 아주 천천히만 바뀐다 — 반짝임 깜빡이 없음) ──
   {
     const n = 900, pos = new Float32Array(n * 3), seed = new Float32Array(n);
     for (let i = 0; i < n; i++) { const x = (r() * 2 - 1) * 260, z = (r() * 2 - 1) * 260; pos[i * 3] = x; pos[i * 3 + 1] = Math.max(height(x, z), -20) + 1 + r() * 26; pos[i * 3 + 2] = z; seed[i] = r() * 100; }
@@ -130,7 +130,7 @@ export function life(w, K, ctx) {
       vertexShader: `attribute float seed; uniform float t; varying float vA; varying float vS;
         void main(){ vec3 p = position; p.x += mod(t * 3.0 + seed * 7.0, 40.0) - 20.0; p.y += sin(t * 0.7 + seed) * 1.5; p.z += sin(t * 0.3 + seed * 3.0) * 4.0;
           vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
-          vA = 0.4 + 0.6 * pow(0.5 + 0.5 * sin(t * 3.0 + seed * 11.0), 6.0); vS = fract(seed * 0.37);
+          vA = 0.55 + 0.25 * (0.5 + 0.5 * sin(t * 0.8 + seed * 11.0)); vS = fract(seed * 0.37);
           gl_PointSize = clamp(260.0 / -mv.z, 1.0, 5.0); }`,
       fragmentShader: `varying float vA; varying float vS; void main(){ vec2 c = gl_PointCoord - 0.5; if (dot(c, c) > 0.25) discard;
           vec3 col = vS < 0.4 ? vec3(0.6, 1.0, 0.92) : vS < 0.7 ? vec3(1.0, 0.85, 0.55) : vec3(1.0, 0.6, 0.85);

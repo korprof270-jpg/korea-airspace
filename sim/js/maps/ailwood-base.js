@@ -224,8 +224,9 @@ function heartKnot(w, K) {
   core.position.set(hx, hy, hz); halo.position.copy(core.position);
   w.scene.add(core, halo); w.disposables.push(core.geometry, core.material, halo.geometry, halo.material);
   w.updaters.push((dt, t) => {
-    const b = Math.pow(Math.max(0, Math.sin(t * 2.4)), 6) + 0.6 * Math.pow(Math.max(0, Math.sin(t * 2.4 - 0.7)), 8);
-    core.scale.setScalar(1 + b * 0.16); halo.scale.setScalar(1 + b * 0.35); halo.material.opacity = 0.14 + b * 0.2;
+    // V1.74: 빠른 맥박(2.6초) → 느린 숨(약 5.2초)·작은 폭 — 눈이 피로하지 않게
+    const b = 0.5 + 0.5 * Math.sin(t * 1.2);
+    core.scale.setScalar(1 + b * 0.06); halo.scale.setScalar(1 + b * 0.12); halo.material.opacity = 0.15 + b * 0.06;
   });
   // 노래 조각: 옹이 위를 도는 빛 고리 둘
   const rings = [];

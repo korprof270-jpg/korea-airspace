@@ -61,7 +61,7 @@ function lanterns(w, K, ctx) {
   const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
   const tick = (dt, t) => {
     list.forEach((l, i) => {
-      const sw = Math.sin(t * 1.1 + l.ph) * 0.35, k = 1 + 0.15 * Math.sin(t * 2.3 + l.ph * 3);
+      const sw = Math.sin(t * 1.1 + l.ph) * 0.35, k = 1 + 0.05 * Math.sin(t * 0.9 + l.ph * 3);   // V1.74: 느리고 작게
       im.setMatrixAt(i, m.compose(p.set(l.x + sw, l.y + 0.4, l.z + Math.cos(t * 0.9 + l.ph) * 0.25), q, s.setScalar(l.s * k)));
     });
     im.instanceMatrix.needsUpdate = true;
@@ -173,7 +173,7 @@ function sporeClouds(w) {
         gl_PointSize = clamp(2600.0 * px * seed.y / -mv.z, 2.0, 220.0); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `varying vec3 vC; varying float vS; uniform float t;
       void main(){ vec2 q = gl_PointCoord - 0.5; float d = length(q); if (d > 0.5) discard;
-        float k = smoothstep(0.5, 0.0, d); k = k * k * (0.7 + 0.3 * sin(t * 0.8 + vS * 5.0));
+        float k = smoothstep(0.5, 0.0, d); k = k * k * (0.88 + 0.12 * sin(t * 0.5 + vS * 5.0));
         gl_FragColor = vec4(vC * k * 0.22, 1.0); }`,
   });
   const pts = new THREE.Points(g, mat);

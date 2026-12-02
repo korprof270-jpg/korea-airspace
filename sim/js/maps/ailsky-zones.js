@@ -143,7 +143,7 @@ function beacon(w, K, ctx) {
   const grp = new THREE.Group(); grp.position.set(x, top, z);
   for (const a of [0, Math.PI]) { const m = new THREE.Mesh(beamG, beamM); m.rotation.y = a; m.rotation.z = -0.06; m.frustumCulled = false; grp.add(m); }
   w.scene.add(grp); w.disposables.push(beamG, beamM);
-  w.updaters.push((dt, t) => { grp.rotation.y = t * 0.55; beamM.opacity = 0.04 + 0.02 * Math.sin(t * 3.1); });
+  w.updaters.push((dt, t) => { grp.rotation.y = t * 0.3; beamM.opacity = 0.045 + 0.01 * Math.sin(t * 0.8); });   // 느리게 돈다(번쩍임 없이)
   ctx.taken.push([x, z, 18]);
   // 둘레의 노래 돌: 작은 결정 기둥과 껍질 의자
   const I = PLT.se, r = w.rand;

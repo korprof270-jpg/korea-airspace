@@ -185,7 +185,7 @@ function sparks(w) {
     vertexShader: `attribute float seed; uniform float t; varying float vA; varying float vS;
       void main(){ float k = fract(t * (0.05 + seed * 0.07) + seed * 7.0); vec3 p = position;
         p.y += k * (40.0 + seed * 50.0); p.x += k * 60.0 * (0.6 + seed) + sin(t * 1.3 + seed * 30.0) * 3.0; p.z += k * 25.0 + cos(t * 1.1 + seed * 20.0) * 3.0;
-        vA = sin(k * 3.14159) * (0.5 + 0.5 * sin(t * 9.0 + seed * 50.0)); vS = seed;
+        vA = sin(k * 3.14159) * (0.75 + 0.25 * sin(t * 0.9 + seed * 50.0)); vS = seed;   // 반짝임 없이 천천히
         vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_PointSize = min(9.0, (2.0 + seed * 3.0) * 160.0 / -mv.z); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `varying float vA; varying float vS; void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard;
       vec3 c = mix(vec3(1.0, 0.75, 0.3), vec3(1.0, 0.92, 0.6), vS); gl_FragColor = vec4(c * 1.6, vA * 0.8 * (1.0 - d * 2.0));

@@ -18,7 +18,7 @@ export const MOTHER = { x: APSE.x, z: APSE.z, H: 98, R: 11 };
 
 // ── 지형과 바다 ──
 export function sea(w) {
-  w.terrain(height, colorFn, { flat: "grass", flatTint: "0.86, 1.02, 1.5", rockTint: "0.7, 0.8, 1.3", rockLo: 0.36, rockHi: 0.62 });
+  w.terrain(height, colorFn, { seg: w.quality === "low" ? 214 : 320, flat: "grass", flatTint: "0.86, 1.02, 1.5", rockTint: "0.7, 0.8, 1.3", rockLo: 0.36, rockHi: 0.62 });
   w.water(WY, 0x0b3a62);
   // 목구멍 자리는 수면을 뚫는다: 큰 고리 판으로 바꾼다
   const g = new THREE.RingGeometry(CHOIR.tR - 0.4, 1500, 72, 1);
