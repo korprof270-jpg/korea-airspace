@@ -4,9 +4,41 @@
 import city from "./city.js";
 import canyon from "./canyon.js";
 import empire from "./empire.js";
+import factory from "./factory.js";
+import snow from "./snow.js";
+import island from "./island.js";
+import moon from "./moon.js";
+import aildune from "./aildune.js";
+import ailsea from "./ailsea.js";
+import ailwood from "./ailwood.js";
+import ailsky from "./ailsky.js";
+import airbase from "./airbase.js";
+import orbit from "./orbit.js";
+import outpost from "./outpost.js";
+import vault from "./vault.js";
+import foundry from "./foundry.js";
+import spaceport from "./spaceport.js";
+import frost from "./frost.js";
+import ail from "./ail.js";
 
 export const TABLES = {
   city,
   canyon,
   empire,
+  factory,
+  snow,
+  island,
+  moon,
+  aildune,
+  ailsea,
+  ailwood,
+  ailsky,
+  airbase,
+  orbit,
+  outpost,
+  vault,
+  foundry,
+  spaceport,
+  frost,
+  ail,
 };
