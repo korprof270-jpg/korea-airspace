@@ -196,7 +196,30 @@ function check(w, s) {
 export function resolveSites(w, mapId, reach = null) {
   const want = siteCount(w.size), out = [], ok = (r) => r && (!reach || reach(r.path[0]));
   for (const s of SITES[mapId] || []) { const r = check(w, s); if (ok(r)) out.push(r); }
-  if (out.length < 2) for (const r of autoSites(w, want, out)) { if (out.length >= want) break; if (ok(r)) out.push(r); }
+  // 모자라면: 틈새 자동 고르기 → 기준을 낮춰 다시 → 구조물 아래를 무작위로 훑기 → (그래도 없으면) 열린 하늘 아무 곳
+  const fill = (L) => { for (const r of L) { if (out.length >= want) break; if (ok(r)) out.push(r); } };
+  if (out.length < 2) fill(autoSites(w, want, out));
+  if (out.length < 2) fill(autoSites(w, want, out, { min: 1.5, gap: 0.25 }));
+  if (out.length < 2) fill(sampleSites(w, want, out));
+  if (out.length < 2) fill(sampleSites(w, want, out, true));
+  return out;
+}
+
+// 무작위로 훑어 머리 위가 덮인 곳(hard=false 면 아무 열린 곳)을 고른다. 고정 씨앗이라 같은 맵이면 같은 결과
+export function sampleSites(w, n, have = [], open = false) {
+  const col = w.col, lim = w.size * 0.7, out = [], p = new V();
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 900 && out.length < n; i++) {
+    p.set((rnd() * 2 - 1) * lim, 0, (rnd() * 2 - 1) * lim);
+    p.y = w.h(p.x, p.z) + 5 + rnd() * 10;
+    if (p.y > w.ceiling - 12 || col.blocked(p, 2)) continue;
+    if (!open && hardness(w, p) < 4) continue;
+    if ([...have, ...out].some((s) => Math.hypot(s.pos.x - p.x, s.pos.z - p.z) < w.size * 0.3)) continue;
+    const path = open ? [p.clone().add(new V(0, 6, 0))] : findPath(w, p, null);
+    if (!path || (open && col.blocked(path[0], 2))) continue;
+    out.push({ name: open ? "공터" : "구조물 아래", kind: open ? "열린 곳" : "구조물 밑", pos: p.clone(), path });
+  }
   return out;
 }
 

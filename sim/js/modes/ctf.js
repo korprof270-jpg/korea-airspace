@@ -85,7 +85,7 @@ export class CtfMode extends CombatMode {
     }
     c.scatterPickups(10);
     // 깃발 모형: 장소에 꽂힌 큰 깃발(받침·빛기둥) + 운반 중 기체 위의 작은 깃발
-    const F = (this.flag = { state: "site", site: null, carrier: null, pos: new THREE.Vector3(), lastTeam: -1, t: 0, hold0: 0, wait: 0, model: buildFlag({ base: true, beam: true }), mini: buildFlag({ base: false, scale: 0.42 }) });
+    const F = (this.flag = { state: "site", site: null, carrier: null, pos: new THREE.Vector3(), lastTeam: -1, t: 0, hold0: 0, wait: 0, model: buildFlag({ base: true, beam: true }), mini: buildFlag({ base: false, beam: true, scale: 0.42 }) });
     w.scene.add(F.model.group); w.scene.add(F.mini.group); F.mini.group.visible = false;
     this._placeFlag(null, true);
   }
@@ -308,7 +308,7 @@ export class CtfMode extends CombatMode {
     // ④ 깃발이 장소에 있다: 담당은 깃발로, 지원은 담당 곁에서 엄호 (담당이 없으면 지원이 간다)
     const dFlag = a.pos.distanceTo(F.pos);
     let runner = C.role === "runner";
-    if (C.role === "support") { const r = t.bots.find((b) => b !== a && b.alive); if (!r) runner = true; else if (dFlag + 30 < r.pos.distanceTo(F.pos)) runner = true; }
+    if (C.role === "support") { const r = this._mate(a, t); if (!r) runner = true; else if (dFlag + 30 < r.pos.distanceTo(F.pos)) runner = true; }
     if (C.role === "wing") {
       // 윙맨: 내가 깃발 가까이 있으면 엄호, 멀리 있으면 직접 깃발로 (내가 격추돼 있으면 혼자서)
       const me = this.me, dMe = me.alive ? me.pos.distanceTo(F.pos) : 1e9;
@@ -321,11 +321,12 @@ export class CtfMode extends CombatMode {
     }
     // 지원: 담당 곁 / 깃발 근처 공중에서 엄호
     if (tg && td < engage) return null;
-    const r = t.bots.find((b) => b !== a && b.alive);
+    const r = this._mate(a, t);
     if (r && r.ctf && a.pos.distanceTo(r.pos) > 26) return this._go(a, "cover", r.pos, null, false, true);
     return this._go(a, "flagAir", F.site ? F.site.top : F.pos, null);
   }
 
+  _mate(a, t) { for (const b of t.bots) if (b !== a && b.alive) return b; return null; }
   _mid() { return _u.set(0, this.nav.altAt(0, 0), 0); }
   _behind(car, out) {
     _w.set(car.vel.x, 0, car.vel.z); if (_w.lengthSq() < 1) _w.set(0, 0, 1); _w.normalize();
@@ -351,9 +352,11 @@ export class CtfMode extends CombatMode {
     C.key = key; C.replanT = this.time + 3 + Math.random(); C.i = 0; C.tgt.copy(tgt); C.chkD = 1e9; C.chkT = 3;
     this.stats.replans++;
     P.n = 0;
-    if (site && out) {
-      // 장소 안 → 밖: 진입로를 거꾸로 (지금 깃발 자리에서 가까운 쪽부터), 위로 올라가 하늘길
-      for (let i = site.path.length - 1; i >= 0; i--) P[P.n++].copy(site.path[i]);
+    // 장소 안(진입로 근처)이면: 진입로를 거꾸로 (가장 가까운 점부터 바깥쪽으로), 위로 올라가 하늘길. 이미 밖이면 하늘길만
+    let near = -1, nd = site ? a.pos.distanceTo(site.pos) : 1e9;
+    if (site && out) for (let i = 0; i < site.path.length; i++) { const d = a.pos.distanceTo(site.path[i]); if (d < nd) { nd = d; near = i; } }
+    if (site && out && nd < 40) {
+      for (let i = near < 0 ? site.path.length - 1 : near; i >= 0; i--) P[P.n++].copy(site.path[i]);
       P[P.n++].copy(site.top);
       const tmp = this._tmp || (this._tmp = mkPath());
       nav.find(site.top, tgt, tmp);
@@ -480,16 +483,16 @@ export class CtfMode extends CombatMode {
     // 왼쪽 위: 8팀 현황 (깃발 보유 팀이 맨 위, 그다음 보유 시간)
     const rk = this._rk || (this._rk = this.teams.slice());
     rk.sort((a, b) => ((F.carrier && F.carrier.team === b.id) - (F.carrier && F.carrier.team === a.id)) || b.held - a.held || b.kills - a.kills);
-    const x = L.l, y = L.t, rh = (full ? 17 : 15) * u, pw = (full ? 196 : 170) * u, ph = 26 * u + rk.length * rh;
+    const x = L.l, y = L.t, rh = (full ? 17 : 15) * u, pw = (full ? 200 : 184) * u, ph = 26 * u + rk.length * rh;
     h.plate(x, y, pw, ph, { accent: "#ffd24a", skew: 0.04 });
     h.text("깃발뺏기 · 8팀", x + 12 * u, y + 12 * u, { size: 11, base: "middle", bold: true, color: "#ffd24a", shadow: false });
-    h.text("보유", x + pw - 40 * u, y + 12 * u, { size: 10, base: "middle", align: "right", color: "#8fa0b8", shadow: false });
+    h.text("보유", x + pw - 46 * u, y + 12 * u, { size: 10, base: "middle", align: "right", color: "#8fa0b8", shadow: false });
     h.text("격추", x + pw - 10 * u, y + 12 * u, { size: 10, base: "middle", align: "right", color: "#8fa0b8", shadow: false });
     for (let i = 0; i < rk.length; i++) {
       const t = rk[i], yy = y + 24 * u + i * rh + rh / 2, hold = F.carrier && F.carrier.team === t.id;
       h.g.fillStyle = t.css; h.g.fillRect(x + 10 * u, yy - 5 * u, 9 * u, 10 * u);
       h.text((hold ? "⚑ " : "") + t.name + (t.id === 0 ? " (우리)" : ""), x + 25 * u, yy, { size: 12, base: "middle", color: hold ? "#ffd24a" : t.id === 0 ? "#fff" : "#d6deea", bold: hold || t.id === 0, shadow: false });
-      h.text(mmss(t.held), x + pw - 40 * u, yy, { size: 11.5, base: "middle", align: "right", mono: true, color: hold ? "#ffd24a" : "#fff", shadow: false });
+      h.text(mmss(t.held), x + pw - 46 * u, yy, { size: 11.5, base: "middle", align: "right", mono: true, color: hold ? "#ffd24a" : "#fff", shadow: false });
       h.text(`${t.kills}`, x + pw - 10 * u, yy, { size: 11.5, base: "middle", align: "right", mono: true, color: "#b4c2d4", shadow: false });
     }
     // 가운데 위 상태 줄

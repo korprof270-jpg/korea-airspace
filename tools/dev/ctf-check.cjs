@@ -65,7 +65,8 @@ async function checks(b) {
       if (F.state !== "site") bad.push(`재등장 안 됨 (${F.state})`); else out.push(`respawn ok → ${F.site.name}${m.sites.length > 1 && F.site === site0 ? " (같은 곳!)" : ""}`);
       if (m.sites.length > 1 && F.site === site0) bad.push("같은 장소에 재등장");
       step(s, 3.5);   // 내 기체 재출격
-      // ③ 귀환 승리
+      // ③ 귀환 승리 (그사이 AI 가 깃발을 가져갔으면 장소에 다시 세우고 시험한다)
+      if (F.state !== "site") { if (F.carrier) m._drop(F.carrier, null); m._placeFlag(F.site); out.push("(AI 가 먼저 주움 → 다시 세움)"); }
       pl.body.pos.copy(F.pos); pl.body.vel.set(0, 0, 0); step(s, 0.1);
       if (F.carrier !== me) bad.push("두 번째 줍기 실패");
       pl.body.pos.copy(m.teams[0].air); pl.body.vel.set(0, 0, 0); step(s, 0.1);

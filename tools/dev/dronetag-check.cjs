@@ -162,6 +162,7 @@ async function shots(b) {
           s.player.respawn(st, Math.atan2(dx, dz) + Math.PI);
         }
         for (let k = 0; k < 20; k++) s.update(1 / 60);
+        g.hud.toasts.length = 0; g.hud.feedLines.length = 0;   // 앞 화면에서 남은 알림 지우기
         s.render();
       }, [v, n]);
       await page.screenshot({ path: path.join(dir, `tag-${v}-${tag}.png`) });

@@ -1,3 +1,4 @@
 node_modules/
 www/
 .claude/worktrees/
+tools/dev/shots/
