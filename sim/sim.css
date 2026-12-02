@@ -1154,3 +1154,8 @@ body.nocur, body.nocur * { cursor: none !important; }
 .tutfly.holo .tf-p { color: color-mix(in srgb, var(--hc) 70%, #9fb3c8); }
 .tutfly.holo button { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .holo, .holo::after { animation: none; } }
+/* 돌파 작전 선택: 작전 8개를 휴대폰에서도 4칸 격자로 */
+.seg.opgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 100%; }
+.seg.opgrid button { padding: 7px 4px; font-size: 12px; line-height: 1.25; white-space: normal; word-break: keep-all; }
+.seg.opgrid button b { display: block; font-size: 13px; }
+@media (max-width: 420px) { .seg.opgrid button { font-size: 11px; padding: 6px 2px; } }

@@ -47,3 +47,88 @@
 - **기본맵 + 단계별 변형 레이어**: 지형은 공유하고, 작전 단계마다 시간대·날씨·전황(적 점령 구조물, 파괴된 구역, 침수/결빙, 요새화, 화재)과 시작·돌파 구역이 바뀐다.
 - **작전 1~8, 점점 적진 깊숙이**: 1~2 외곽 침투(낮·맑음) → 3~4 전선 돌파(저녁·교전 흔적) → 5~6 적 점령지(밤·요새화·악천후) → 7 요새 공성 → 8 최종 보스전(그 맵 테마의 가장 극적인 모습). 난이도·출발 보급·훈장도 8단계에 맞춘다.
 - 깜빡임·번쩍임 금지(번개·화재·경보등 모두 느리고 부드럽게). 슬로모션·화면 균열·적 무전·음성 금지.
+
+# 단계별 변형 작성법 (V1.78~)
+돌파 작전 작전 1~8 은 같은 기본맵 위에 **단계별 변형 레이어**를 얹는다. 지형·구조물은 그대로, 단계마다 시간대·날씨·전황 구조물·출발 구역이 바뀐다.
+변형은 돌파 작전(`cfg.mode === "strike"`)에서만 지어지고, (맵, 작전 번호)만으로 정해진다(무작위 씨앗 없음 → 협동 손님도 같은 변형).
+
+## 파일
+- `sim/js/maps/stagevar.js` — 변형 시스템: `stageDef(map, cfg)`(Session 이 World 를 만들 때 거침), `strikeFrame`(출발·요새·결전장 자리 — strike.js 가 그대로 씀), 비워 둘 곳 계산, 배치기, 자동 변형 `autoStage()`.
+- `sim/js/maps/stagevar-kit.js` — 시간대 프리셋 `TOD`, 날씨 `Weather`, 연기 기둥·탐조등·부드러운 번개, 전황 빌더 `H`, 색 묶음 `DEF_K`.
+- `sim/js/maps/stagevar/<맵 id>.js` — 맵 하나의 8단계 표(파일 하나 = 맵 하나). `sim/js/maps/stagevar/index.js` 에 import 한 줄 + `TABLES` 칸 하나를 더한다. 여러 작업자가 동시에 맵을 써도 겹치는 곳은 이 두 줄뿐.
+- 표가 없는 맵은 `autoStage()` 가 자동으로 8단계를 만든다(시간대·테마 날씨·출발 구역·자동 전황 강도). 표를 쓰면 그 맵만 자동 대신 표를 쓴다.
+- 지금 손으로 쓴 표: city(네온 시티) · canyon(붉은 협곡) · empire(기계제국 수도).
+
+## 단계 흐름 (사용자 결정)
+1~2 외곽 침투(낮·맑음, 맵 가장자리 구역에서 출발) → 3~4 전선 돌파(저녁·교전 흔적) → 5~6 적 점령지(밤·요새화·악천후) → 7 요새 공성 → 8 최종 결전(그 맵 테마의 가장 극적인 모습). 출발 구역은 단계가 오를수록 맵 안쪽(적진 쪽)으로.
+요새는 늘 기본 출발 기지(`combat.blue`) 반대편 모서리 맵 밖(비워 둔 곳)에 선다. 표의 `fort`(도)로 ±40° 안에서만 돌린다.
+
+## 표 형식
+```js
+// sim/js/maps/stagevar/<맵>.js
+export default {
+  K: { wall: 0x4c505a, enemy: 0x9a1c26, ... },   // 이 맵의 색 묶음 (빠진 칸은 DEF_K)
+  ops: {
+    1: {
+      name: "조용한 밤의 기습",                   // 화면 알림 + 첫 무전
+      brief: "남쪽 운동장에서 출발한다. ...",       // 사령부 무전 한두 문장 (적 무전·음성은 넣지 않는다)
+      tod: "base",                                // base·day·overcast·dawn·dusk·night·storm·siege·inferno·mist
+      env: { fog: { near: 200, far: 1100 } },     // 기본 env 위에 덮어쓰기 (sky·fog 는 한 겹 합침, null 은 지우기)
+      weather: { kind: "rain", density: 1, dir: 60 },   // 없으면 null
+      start: "종합운동장",                         // 출발 구역 이름(strikezones.js) 또는 [x, z]
+      fort: 0,                                    // 요새 방향 돌리기(도, -40~40)
+      K: { ... },                                 // 이 단계만의 색 덮어쓰기
+      overlay: [ { k: "barricade", where: "rim", zone: ["하늘역"], n: 3 }, ... ],   // 또는 (w, K, cx) => { ... }
+      auto: 0,                                    // 자동 전황 구조물 강도 0~5를 더 깐다 (7·8단계는 4·5 권장)
+      water: { dy: 1.2 },                         // 맵 수면(w.water) 올리기/내리기, |dy| ≤ 1.5
+      keep: [[x, z, r]],                          // 이 단계에서 따로 비워 둘 곳
+    },
+    // ... 8 까지
+  },
+};
+```
+- `tod` 는 기본 env 에서 계산한다(밤이 기본인 맵의 dusk·dawn·overcast 는 먼저 낮으로 바꾼 뒤). 우주 맵(moon·orbit)은 하늘을 건드리지 않고 빛 색만 바꾼다.
+- 날씨 `kind`: rain · storm(비 + 드문 부드러운 번개) · snow · blizzard · ash · embers · sand · sandstorm · dust · spores · mist · debris. `density` 0~2(그래픽 단계로 다시 줄어듦), `dir` 바람 방향(도), `wind` 세기, `color`, `alpha`, `lightningK`(번개 세기 기본 0.45 — 반구광만 1.6초에 걸쳐 살짝).
+
+## 배치 항목 (overlay 배열)
+`{ k: 빌더, ...자리, ...빌더 매개변수 }`
+- 자리: `at: [x, z]` 또는 `at: [[x,z], ...]`(비워 둘 곳에 걸리면 건너뛰고 검사 스크립트가 "건너뜀"으로 알려 줌, `force: true` 로 무시) ·
+  `where: "rim"`(구역 둘레, `zone` 이름 또는 목록 — 없으면 모든 구역) · `"lane"`(비행로 옆, `off` 거리) · `"scatter"`(맵 전체, `rad`) · `"front"`(출발→요새 축, `t0`·`t1`·`side`) · `"fort"`(요새 둘레 140~230m, `min`·`max`) · `"near"`(`near: [x,z]`, `rad`, `min`) · `n` 개수 · `r0` 차지 반경 덮어쓰기.
+- 성벽: `{ k: "wall", zone: ["하늘역", ...], h, gap }` 은 구역 둘레 호(네 칸마다 문, 막히는 칸은 자동으로 비움), `zone: "fortside", n` 은 요새에 가까운 구역 n 곳. `{ k: "wall", a: [x,z], b: [x,z], h }` 는 직선(비워 둘 곳에 걸치는 칸은 자동으로 비움).
+- 함수 꼴: `overlay: (w, K, cx) => { build(cx, { k: "flak", at: [10, 20] }); H.rubble(w, x, z, { r: 8 }, K, cx); }` — `build`·`H` 는 stagevar.js / stagevar-kit.js 에서 import. 직접 `H` 를 부르면 비워 둘 곳 검사를 안 하므로 `cx.free(x, z, r)` 로 먼저 확인한다.
+
+## 빌더 H (stagevar-kit.js)
+| 빌더 | 무엇 | 매개변수 |
+|---|---|---|
+| barricade | 콘크리트 방벽 + 모래주머니 | len, ang |
+| barbed | 철조망 | len, ang |
+| hedgehogs | 대전차 장애물 줄 | len, ang |
+| flak | 방공 진지(모래주머니 고리·쌍열 대공포·붉은 등) | r, ang |
+| tower | 감시탑(+ 탐조등, `light: false` 로 끔) | h, lampCol, beamCol |
+| bunker | 토치카 | ang |
+| wall | 성벽(총안·부벽·적 빛띠) | a, b, h, t, glow |
+| banner | 적 깃발 + 빛나는 문장 | h, ang |
+| emblem | 바닥(또는 `up: true` 세움) 큰 적 문장 | s, y, ang |
+| depot | 보급 상자 더미 | n, ang |
+| rubble | 무너진 콘크리트 더미 | r, n, big, cols |
+| crater | 폭탄 구덩이 | r |
+| wreck | 전차 잔해(+ 작은 불·연기, `fire: false`) | ang |
+| slab | 무너진 다리·고가 조각 | len, wid, th, tilt, y, ang |
+| fire | 불(빛나는 원뿔·바닥 불빛·느린 연기, 움직이지 않음) | s, h, smoke |
+| smoke | 연기 기둥만 | h, r, dark, y |
+| searchlight | 지상 탐조등 | lampCol, beamCol, len |
+| flood | 물웅덩이·침수 판(반투명, 충돌 없음) | sx, sz, y, c |
+| ice | 얼음판·얼음 조각 | r |
+색은 `K`(wall·wallTop·conc·metal·sand·olive·enemy·enemyGlow·emblem·accent·burnt·wreck·fire·fire2·rubble[]·ice·water·beam·wood).
+
+## 규칙
+- **비워 둘 곳**(배치기가 자동으로 피함): 구역 중심 반경 max(r, 32) · 장치 점·화물 집기/내리기 14~16m · 비행로 양옆 13m · 출발 기지 48m · 기본 스폰·blue 30m · 요새 130m · 결전장 58m · 물 위(수면 아래 땅) · `def.land` 밖 · 기존 구조물 속 · 경사 심한 곳.
+- 단단한 구조물만 충돌체(태그 `"sv"`). 장식(철선·깃발천·불꽃·물)은 충돌 없음.
+- 깜빡임·번쩍임·빠른 맥동 금지: 불은 정지된 빛, 연기는 느리게, 탐조등은 12~20초 주기, 번개는 18~40초에 한 번 1.6초 동안 반구광만. 화면 섬광·슬로모션·화면 균열·적 무전·음성 금지.
+- 성능: 배치 API(`w.box` 등, 월드가 재질별로 합침)만, 개별 Mesh 는 탐조등 빛줄기(최대 10)뿐. 날씨·연기는 셰이더만으로 도는 입자(프레임마다 버퍼 갱신·할당 없음). 삼각형 증가 기본맵 대비 +20% 이내.
+- 안개: 악천후라도 near ≥ 140, far ≥ 650 (150m 밖 적 실루엣이 보이게).
+- 이야기: 단계마다 그 맵 테마로 이어지는 이야기(1 조용한 외곽 → 8 가장 극적인 모습). brief 는 사령부 무전으로 나온다.
+
+## 확인
+- `node tools/dev/stagevar-check.cjs [맵 ...] [--ops 1,5,8] [--shots] [--out 폴더]` — 작전마다 페이지 오류, 변형 충돌체가 구역 중심·장치 점·비행로·출발·스폰·요새·결전장을 막는지, 삼각형 증가, 건너뛴 배치. `--shots` 는 구조물이 가장 많이 모인 곳을 내려다본 스크린샷 `sv_<맵>_op<n>.png`.
+- `node tools/dev/strike-play.cjs <맵>` (장치 임무·작전 경로), `node tools/dev/integ.cjs`, `node tools/check-scenes.mjs`.

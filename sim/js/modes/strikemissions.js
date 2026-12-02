@@ -62,7 +62,7 @@ export function installMissions(P) {
     _setupDev(k) {
       if (k === "hold") return this._setupDef(k);
       const c = this.combat, C = this.target, lvl = this.lvl, d = this.st.dev || {}, pts = this._devPts(), M = MT_DEV[k];
-      const mx = (this.mx = { k, pts, t: 0, tmax: (d.tmax || TMAX[k]) + this.op.n * 10, fb: false, n: pts.length, i: 0, broke: 0, drops: 0, dl: 0, dlMine: 0, done: false, rfT: 9 });
+      const mx = (this.mx = { k, pts, t: 0, tmax: (d.tmax || TMAX[k]) + Math.round((this.op.k || this.op.n) * 10), fb: false, n: pts.length, i: 0, broke: 0, drops: 0, dl: 0, dlMine: 0, done: false, rfT: 9 });
       this.rfN = 0; this.cp = 0;
       if (k === "destroy" || k === "chain") {
         const hp = Math.round((k === "chain" ? 150 : 230) * lvl);
@@ -251,7 +251,7 @@ export function installMissions(P) {
       const np = this.co && this.co.ids ? Math.max(1, Math.min(4, this.co.ids.length)) : 1;   // 인원: 출격 명단으로 (모두 같은 수 → 증원 무리도 같게)
       const mx = (this.mx = {
         k, def: true, pts: k === "hold" ? this._devPts() : [], t: 0, tmax: 1e9, n: 1, fb: false, done: false,
-        T: DEF.t0 + DEF.tOp * this.op.n, hold: 0, score: 0, need: Math.round((DEF.s0 + DEF.sOp * this.op.n) * (1 + 0.5 * (np - 1))), np,
+        T: Math.round(DEF.t0 + DEF.tOp * (this.op.k || this.op.n)), hold: 0, score: 0, need: Math.round((DEF.s0 + DEF.sOp * (this.op.k || this.op.n)) * (1 + 0.5 * (np - 1))), np,
         SL: Math.max(50, zr * 1.5), awayT: 0, paused: false, near: true, win: "", half: false, last: false, rfT: 4,
       });
       this.rfN = 0; this.cp = 0;
@@ -322,7 +322,7 @@ export function installMissions(P) {
       for (const a of this.list) if (!a.alive && !a.dsc) { a.dsc = true; if (!a.boomed) mx.score += this._defW(a); }
       this.cp = 100 * mx.hold / mx.T;
       this._defMarks();
-      if ((mx.rfT -= dt) <= 0) { mx.rfT = Math.max(6, 11 - this.op.n); this._reinforce(); }
+      if ((mx.rfT -= dt) <= 0) { mx.rfT = Math.max(6, 11 - (this.op.k || this.op.n)); this._reinforce(); }
       if (mx.score >= mx.need) { mx.win = "score"; this._devDone(); }
       else if (mx.hold >= mx.T) { mx.win = "time"; this._devDone(); }
     },

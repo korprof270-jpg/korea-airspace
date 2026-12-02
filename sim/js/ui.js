@@ -11,7 +11,7 @@ import { VARIANTS } from "./modes/survival.js";
 const TF_MAPS = new Set(["city", "orbit", "empire", "outpost", "foundry", "spaceport", "ailsea", "ailwood", "ailsky"]);
 const SV_TYPES = {
   tf: { name: "팀 파이트", icon: "⚔️", variant: "tdm", size: "작은 맵", fit: (mp) => mp.size < 240 || TF_MAPS.has(mp.id), desc: "좁은 전장에서 아군 편대와 적 편대가 정면으로 맞붙는 5분 팀전. 격추·피해로 쌓은 팀 점수가 높은 쪽이 승리" },
-  strike: { name: "돌파 작전", icon: "✈️", variant: "strike", size: "보통 크기 이상 맵", fit: (mp) => mp.size >= 230 && mp.size < 460, desc: "맵마다 작전 1~5를 차례로. 스테이지마다 사령부 무전으로 침투·교전·거점 방어 중 다음 임무가 무작위로 내려져 다른 구역으로, 마지막은 본진 결전·요새 공성전. 작전 3부터 승리하면 훈장으로 파츠·스킬 한계 돌파" },
+  strike: { name: "돌파 작전", icon: "✈️", variant: "strike", size: "보통 크기 이상 맵", fit: (mp) => mp.size >= 230 && mp.size < 460, desc: "맵마다 작전 1~8을 차례로(작전마다 시간대·날씨·전황이 다른 같은 맵). 스테이지마다 사령부 무전으로 침투·교전·거점 방어 중 다음 임무가 무작위로 내려져 다른 구역으로, 마지막은 본진 결전·요새 공성전. 작전 3부터 승리하면 훈장으로 파츠·스킬 한계 돌파" },
   // 공방전은 메뉴에서 뺐다 (사용자 요청)
   // 기지전(AOS)은 메뉴에서 뺐다 (사용자 요청). 업그레이드 창 등 코드는 레이드가 함께 쓴다
 };
@@ -31,15 +31,19 @@ import { PvpUI } from "./pvpui.js";
 import { connect, getNick } from "./net.js";
 import { isFighter } from "./fighters.js";
 import { installHangar, dropCard } from "./hangarui.js";   // 정비소 화면 (s_hangar 를 덮어쓴다)
-// 돌파 작전 1~5: [이름, 난이도, 스테이지, 훈장, 설명] (modes/strike.js 의 OPS 와 같게)
+// 돌파 작전 1~8: [이름, 난이도, 스테이지, 훈장, 설명] (modes/strike.js 의 OPS 와 같게). 작전마다 같은 맵의 단계별 변형(시간대·날씨·전황)이 붙는다
 const STRIKE_OPS = [
-  ["선발 정찰", "쉬움", 3, 0, "적 선발대를 뚫고 본진 성문 앞에서 '쌍포 거인'과 결전."],
-  ["보급선 차단", "보통", 4, 0, "보급 시설을 끊고 초거대 로봇 '골리앗'을 쓰러뜨린다."],
-  ["지휘부 강습", "어려움", 4, 1, "지휘 체계를 무너뜨리고 기함 '폭군'과 호위 순양함을 격침."],
-  ["요새 공성전", "매우 어려움", 5, 2, "마지막 스테이지는 적 본진 요새 공성전: 방공 포대 → 실드 발생기 → 요새 핵심."],
-  ["최종 병기 저지", "지옥", 5, 3, "요새를 함락한 뒤 깨어나는 최종 병기 '오메가'를 저지한다."],
+  ["선발 정찰", "쉬움", 3, 0, "외곽 침투 · 낮. 적 경계선을 뚫고 본진 성문 앞에서 '쌍포 거인'과 결전."],
+  ["외곽 교란", "쉬움+", 3, 0, "외곽 침투 · 흐린 날. 보급선을 흔들고 초거대 로봇 '골리앗'을 쓰러뜨린다."],
+  ["전선 돌파", "보통", 4, 1, "전선 돌파 · 저녁. 교전 흔적이 남은 전선을 뚫고 항모 '벌집'을 격침."],
+  ["지휘부 강습", "어려움", 4, 1, "전선 돌파 · 해 질 녘. 지휘 체계를 무너뜨리고 기함 '폭군'과 호위 순양함을 격침."],
+  ["점령지 침투", "어려움+", 4, 2, "적 점령지 · 밤. 요새화된 구역을 뚫고 공중 요새 '심판'과 호위 순양함을 떨어뜨린다."],
+  ["방어선 붕괴", "매우 어려움", 5, 2, "적 점령지 · 악천후. 마지막 방어선을 무너뜨리고 '골리앗 Mk.II'를 쓰러뜨린다."],
+  ["요새 공성전", "매우 어려움+", 5, 3, "요새 공성. 마지막 스테이지는 적 본진 요새 공성전: 방공 포대 → 실드 발생기 → 요새 핵심."],
+  ["최종 병기 저지", "지옥", 5, 4, "최종 결전. 요새를 함락한 뒤 깨어나는 최종 병기 '오메가'를 저지한다."],
 ];
-const STRIKE_DIFF = ["easy", "normal", "normal", "hard", "hard"];
+const STRIKE_DIFF = ["easy", "easy", "normal", "normal", "normal", "hard", "hard", "hard"];
+const STRIKE_N = STRIKE_OPS.length;
 
 const MODE_META = {
   training: { name: "비행훈련", en: "TRAINING", icon: "🎓", c: "#ffd24a", desc: "ACRO 수동 비행을 이륙부터 곡예까지 단계별 과제로 배웁니다.",
@@ -422,7 +426,7 @@ export class UI {
     const C = this._coop;
     this._coopStarted = g.t; clearInterval(this._coopIv);
     const s = this.sel;
-    const op = Math.max(1, Math.min(5, g.op | 0 || 1)), carry = this._carry && this._carry.op === op && this._carry.map === s.map ? this._carry : null; this._carry = null;
+    const op = Math.max(1, Math.min(STRIKE_N, g.op | 0 || 1)), carry = this._carry && this._carry.op === op && this._carry.map === s.map ? this._carry : null; this._carry = null;
     this.game.startSession({ mode: "strike", map: s.map, difficulty: STRIKE_DIFF[op - 1], op, carry,
       coop: { ids: g.ids.slice(0, 4), host: hostId, seed: g.sd, name: this._coopName },
       net: { room: C.r, me: C.me, mid: `strike-${g.t}`, host: hostId === C.me, client: null, elapsed: 0 } });
@@ -840,9 +844,9 @@ export class UI {
         opts += `<div class="opt"><label>제한 시간</label>${this.seg("fleetTime", [[180, "3분"], [300, "5분"], [420, "7분"]], s.fleetTime || 300)}<div class="hint">적 함대 전력(남은 드론 + 증원)을 0으로 만들면 즉시 승리. 시간이 끝나면 함대 전력이 높은 쪽이 이깁니다.</div></div>` + this._diff();
       } else if (s.variant === "strike") {
         opts += `<div class="opt"><label>인원</label>${this.seg("party", [["solo", "혼자 (AI 윙맨 3기)"], ["coop", "협동 (최대 4인)"]], s.party || "solo")}<div class="hint">협동: 같은 맵 협동 방에 모인 사람과 한 스테이지를 같이 시작합니다. 온라인 협동은 claude.ai 링크에서 됩니다.</div></div>`;
-        const done = Math.max(0, Math.min(5, records[`strikeOp:${s.map}`] | 0)), op = Math.min(Math.max(1, s.op | 0 || done + 1), done + 1, 5); s.op = op;
-        opts += `<div class="opt"><label>작전 (차례로 열림)</label><div class="seg">${STRIKE_OPS.map((o, i) => { const n = i + 1, lock = n > done + 1; return `<button data-a="sel" data-k="op" data-v="${n}" class="${op === n ? "on" : ""}" ${lock ? "disabled" : ""}>${lock ? "🔒 " : n <= done ? "✔ " : ""}작전 ${n} · ${o[0]}</button>`; }).join("")}</div><div class="hint">작전 ${op} · ${STRIKE_OPS[op - 1][0]} — 난이도 ${STRIKE_OPS[op - 1][1]} · 스테이지 ${STRIKE_OPS[op - 1][2]}개${STRIKE_OPS[op - 1][3] ? ` · 승리하면 훈장 🎖${STRIKE_OPS[op - 1][3]} (처음 이기면 +1)` : ""} · 보유 훈장 🎖${GP.medals()}<br>${STRIKE_OPS[op - 1][4]}</div></div>`;
-        opts += `<p class="hint2">맵마다 작전 1~5가 있고, 앞 작전을 이기면 다음 작전이 열립니다. 작전 브리핑으로 시작해 한 맵 안의 여러 구역을 옮겨 가며 적 본진 요새까지 갑니다. 스테이지를 끝낼 때마다 5초 정비 뒤 사령부가 무전으로 다음 임무를 무작위로 내립니다. 다음 구역은 지금 구역과 유도등 비행로로 이어진 이웃 중에서 고르고, 화면 화살표가 비행로를 따라 빛 기둥까지 안내합니다. 같은 곳은 다시 쓰지 않습니다.<br>침투 🥷: 붉은 레이더 기둥 안에서는 14m 아래로 낮게 날아 데이터 노드 파괴(들키면 증원) · 교전 ⚔: 적 2파 + 중간 보스 + 스테이지 보스 · 거점 방어 🛡: 몰려오는 적 반격을 막아 정해진 시간(62~90초) 버티거나, 적을 처치해 점수를 채우면 확보(점수로 먼저 채우면 보너스 · 방어 구역을 오래 비우면 시간이 멈춤).<br>구역마다 있는 고유 장치(댐 수문·크레인·송신탑·변압기·열차 등)에는 전용 임무가 붙습니다 — 파괴 💥: 장치의 빛나는 약점을 모두 부수기 · 연쇄 폭파 ⛓: 번호 붙은 표적을 1번부터 순서대로, 제한 시간 안에 연달아(끊기면 증원) · 장치 사수 ⚙: 장치가 가동되는 동안 버티거나 처치 점수 채우기(거점 방어와 같은 규칙) · 화물 운반 📦: 갈고리에 걸린 화물에 닿아 매달고 초록 원까지(크게 맞으면 떨어뜨림). 파괴·연쇄·운반은 오래 걸리면 사령부 지원으로 끝납니다(보너스 없음). 작전 4·5 마지막은 요새 공성전(방공 포대 → 실드 발생기 → 요새 핵심).<br>작전 3부터 이기면 훈장 🎖을 받아 격납고에서 최대 단계(파츠 Lv.10 · 스킬 Lv.5)에 이른 파츠·스킬을 한계 돌파(+3까지)할 수 있습니다. 돌파 작전 안에서는 격납고 능력치 없이 시작해 ⓟ로 8가지(레이저·미사일·장갑·실드 발생기·자가 수리·부스터 증폭·스킬·냉각)를 업그레이드합니다. 다음 작전으로 이어서 하면 남은 ⓟ와 업그레이드를 그대로 가져가고, 이어받은 업그레이드 없이 작전 2~5를 시작하면 대신 출발 ⓟ(700·1500·2500·3600)를 받습니다 · 목숨 7개(500ⓟ로 하나 더, 목숨이 다하면 200ⓟ로 부활 · 협동은 200ⓟ로 팀원 구조).</p>`;
+        const done = Math.max(0, Math.min(STRIKE_N, records[`strikeOp:${s.map}`] | 0)), op = Math.min(Math.max(1, s.op | 0 || done + 1), done + 1, STRIKE_N); s.op = op;   // 옛 기록(작전 5까지)도 그대로
+        opts += `<div class="opt"><label>작전 (차례로 열림)</label><div class="seg opgrid">${STRIKE_OPS.map((o, i) => { const n = i + 1, lock = n > done + 1; return `<button data-a="sel" data-k="op" data-v="${n}" class="${op === n ? "on" : ""}" ${lock ? "disabled" : ""}><b>${lock ? "🔒" : n <= done ? "✔" : ""}${n}</b> ${o[0]}</button>`; }).join("")}</div><div class="hint">작전 ${op} · ${STRIKE_OPS[op - 1][0]} — 난이도 ${STRIKE_OPS[op - 1][1]} · 스테이지 ${STRIKE_OPS[op - 1][2]}개${STRIKE_OPS[op - 1][3] ? ` · 승리하면 훈장 🎖${STRIKE_OPS[op - 1][3]} (처음 이기면 +1)` : ""} · 보유 훈장 🎖${GP.medals()}<br>${STRIKE_OPS[op - 1][4]}</div></div>`;
+        opts += `<p class="hint2">맵마다 작전 1~8이 있고, 앞 작전을 이기면 다음 작전이 열립니다. 작전마다 같은 맵이 다른 모습입니다 — 1~2 외곽 침투(낮·맑음) → 3~4 전선 돌파(저녁·교전 흔적) → 5~6 적 점령지(밤·요새화·악천후) → 7 요새 공성 → 8 최종 결전. 출발 구역도 단계마다 점점 적진 깊숙이 바뀝니다. 작전 브리핑으로 시작해 한 맵 안의 여러 구역을 옮겨 가며 적 본진 요새까지 갑니다. 스테이지를 끝낼 때마다 5초 정비 뒤 사령부가 무전으로 다음 임무를 무작위로 내립니다. 다음 구역은 지금 구역과 유도등 비행로로 이어진 이웃 중에서 고르고, 화면 화살표가 비행로를 따라 빛 기둥까지 안내합니다. 같은 곳은 다시 쓰지 않습니다.<br>침투 🥷: 붉은 레이더 기둥 안에서는 14m 아래로 낮게 날아 데이터 노드 파괴(들키면 증원) · 교전 ⚔: 적 2파 + 중간 보스 + 스테이지 보스 · 거점 방어 🛡: 몰려오는 적 반격을 막아 정해진 시간(62~90초) 버티거나, 적을 처치해 점수를 채우면 확보(점수로 먼저 채우면 보너스 · 방어 구역을 오래 비우면 시간이 멈춤).<br>구역마다 있는 고유 장치(댐 수문·크레인·송신탑·변압기·열차 등)에는 전용 임무가 붙습니다 — 파괴 💥: 장치의 빛나는 약점을 모두 부수기 · 연쇄 폭파 ⛓: 번호 붙은 표적을 1번부터 순서대로, 제한 시간 안에 연달아(끊기면 증원) · 장치 사수 ⚙: 장치가 가동되는 동안 버티거나 처치 점수 채우기(거점 방어와 같은 규칙) · 화물 운반 📦: 갈고리에 걸린 화물에 닿아 매달고 초록 원까지(크게 맞으면 떨어뜨림). 파괴·연쇄·운반은 오래 걸리면 사령부 지원으로 끝납니다(보너스 없음). 작전 7·8 마지막은 요새 공성전(방공 포대 → 실드 발생기 → 요새 핵심, 작전 8은 그 뒤 최종 병기).<br>작전 3부터 이기면 훈장 🎖(작전 3~4 1개 · 5~6 2개 · 7 3개 · 8 4개, 처음 이기면 +1)을 받아 격납고에서 최대 단계(파츠 Lv.10 · 스킬 Lv.5)에 이른 파츠·스킬을 한계 돌파(+3까지)할 수 있습니다. 돌파 작전 안에서는 격납고 능력치 없이 시작해 ⓟ로 8가지(레이저·미사일·장갑·실드 발생기·자가 수리·부스터 증폭·스킬·냉각)를 업그레이드합니다. 다음 작전으로 이어서 하면 남은 ⓟ와 업그레이드를 그대로 가져가고, 이어받은 업그레이드 없이 작전 2~8을 시작하면 대신 출발 ⓟ(450·900·1400·2000·2600·3300·4200)를 받습니다 · 목숨 7개(작전 5부터 6개 · 500ⓟ로 하나 더, 목숨이 다하면 200ⓟ로 부활 · 협동은 200ⓟ로 팀원 구조).</p>`;
       } else if (s.variant === "tdm") {
         opts += `<p class="hint2">아군 편대와 함께 적 편대와 맞붙는 5분 팀전. 끝날 때 팀 점수(격추·피해)가 높은 쪽이 승리 · 적 실력은 조종 실력에 맞춰 자동 조절됩니다.</p>`;
       } else {
@@ -1652,7 +1656,7 @@ export class UI {
   }
   // 돌파 작전 승리 → 같은 맵의 다음 작전으로 바로 (협동은 협동 방으로)
   a_nextop(v) {
-    const n = Math.max(1, Math.min(5, v | 0)), last = this.game.lastCfg || {}, carry = this._lastStrike && this._lastStrike.carry && this._lastStrike.carry.op === n ? this._lastStrike.carry : null;
+    const n = Math.max(1, Math.min(STRIKE_N, v | 0)), last = this.game.lastCfg || {}, carry = this._lastStrike && this._lastStrike.carry && this._lastStrike.carry.op === n ? this._lastStrike.carry : null;
     this._carry = carry;   // 협동은 협동 방에서 출격할 때 넘긴다
     Object.assign(this.sel, { mode: "survival", svType: "strike", variant: "strike", op: n, map: last.map || this.sel.map }); this._persist();
     if (last.coop) { this.sel.party = "coop"; this.game.quit(); return this.show("coop"); }

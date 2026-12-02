@@ -136,7 +136,7 @@ const OUT = process.env.SHOT_DIR || ".";
       const g = window.__game, { Session } = await import("/js/session.js"), res = [];
       for (let run = 0; run < 6; run++) {
         if (g.session) { g.session.dispose(); g.session = null; }
-        const s = (g.session = new Session(g, { mode: "strike", map: id, op: 5, difficulty: "normal" })); g.state = "play";
+        const s = (g.session = new Session(g, { mode: "strike", map: id, op: 8, difficulty: "normal" })); g.state = "play";
         const m = s.mode, step = (n = 1) => { for (let i = 0; i < n; i++) s.update(1 / 30); };
         for (let i = 0; i < 400 && m.state !== "run"; i++) step();
         m.seed = 1000 + run * 7919;
@@ -154,7 +154,7 @@ const OUT = process.env.SHOT_DIR || ".";
       }
       return res;
     }, id);
-    console.log("  작전 경로(작전 5, 씨앗 6개):\n" + chain.join("\n"));
+    console.log("  작전 경로(작전 8, 씨앗 6개):\n" + chain.join("\n"));
     if (chain.some((x) => x.includes("이웃 아님"))) fails++;
   }
   console.log(`\n실패 ${fails}건 · ` + (errs.length ? `페이지 오류 ${errs.length}: ${errs.slice(0, 4).join(" | ")}` : "페이지 오류 없음"));
