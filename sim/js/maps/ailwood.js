@@ -3,8 +3,11 @@
 //  · 둘레: 거대 버섯 고리(안 96 m·바깥 120 m, 갓 높이 62~96 m) — 갓 사이를 잇는 빛 덩굴다리, 그루터기로 뻗은 덩굴 살
 //  · 북동: 벼랑 고원과 포자 폭포(선반 버섯 두 단)   · 서: 속 빈 쓰러진 통나무 굴   · 북: 쓰러진 거대 버섯
 //  · 북서: 제국 진지   · 남동: 등불꽃 들판·아군 본부   · 남: 출발 빈터   · 바깥 숲: 갓 밑 새끼 둥지 넷(보급 캠프)
+//  · 확장(반경 235 → 320, ailwood-outer.js): 북동 고원 포자 샘 호수 · 북서 제국 벌채지 · 남서 빛 동굴 분지 · 남동 노래 나무 마을, 주 비행로 유도등 다섯
+//  · 빛은 모두 멈춰 있거나 아주 느리게 숨 쉰다(깜빡이 없음 — V1.74)
 import * as THREE from "../../vendor/three.module.min.js";
-import { Blinkers } from "./ail-kit.js";
+import { bead } from "./ail-kit.js";
+import { outer, onLane, ZONE } from "./ailwood-outer.js";
 import { height, colorFn, MT, KNOT, trunkR, LANE, TRAIL, SPAWN, DEPOTS, STRIKE, SUPPLY, COMBAT, BOSS, LOG, DEG } from "./ailwood-terrain.js";
 import { motherTree, shrooms, vines, GY0 } from "./ailwood-base.js";
 import { zones } from "./ailwood-zones.js";
@@ -49,20 +52,28 @@ for (let k = 0; k < 14; k++) { const a = k * (360 / 14) + 10, R = 165 + 12 * Mat
 const SKIFF = [];
 for (let k = 11; k >= 0; k--) { const a = 90 + 30 * k, x = MT[0] + Math.cos(a * DEG) * 108, z = MT[1] + Math.sin(a * DEG) * 108; SKIFF.push([x, height(x, z) + (k % 2 ? 22 : 30), z, 12]); }
 
+// 표지등: 예전 깜빡이(2초마다 번갈아 켜짐) 대신 늘 켜진 빛 방울 — 같은 add() 로 받아 합쳐 그린다
+class SteadyLights {
+  constructor(w) { this.w = w; this.p = []; }
+  add(x, y, z, color, r = 0.32) { this.p.push([x, y, z, r, color]); }
+  finish() { for (const [x, y, z, r, c] of this.p) bead(this.w, x, y, z, r * 0.8, c); }
+}
+
 function build(w) {
-  const K = { blink: new Blinkers(w) };
-  w.terrain(height, colorFn, { flat: "grass", flatTint: "0.9, 1.08, 1.12", rockTint: "0.8, 0.82, 1.05", rockLo: 0.34, rockHi: 0.6 });
+  const K = { blink: new SteadyLights(w) };
+  w.terrain(height, colorFn, { seg: Math.round(((w.size + 260) / 560) * (w.quality === "low" ? 200 : 300)), flat: "grass", flatTint: "0.9, 1.08, 1.12", rockTint: "0.8, 0.82, 1.05", rockLo: 0.34, rockHi: 0.6 });
   skyAndFar(w);
   const sample = (pts, loop) => new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(q[0], q[1], q[2])), loop, "centripetal").getPoints(pts.length * 10);
   const LINES = TRACKS.map((t) => sample(t.gates.map((g) => g.p), true)).concat([sample(RAY, true), sample(SKIFF, true)]);
   const KEEP = [...DEPOTS.map((p) => [p[0], p[1], 10]), ...STRIKE.turrets.map((p) => [p[0], p[1], 7]), [STRIKE.core[0], STRIKE.core[1], 20], [SUPPLY.depot[0], SUPPLY.depot[1], 10],
     ...SUPPLY.camps.map((p) => [p[0], p[1], 10]), ...SUPPLY.turrets.map((p) => [p[0], p[1], 7]), [COMBAT.blue[0], COMBAT.blue[1], 36], [COMBAT.red[0], COMBAT.red[1], 36],
-    [SPAWN[0], SPAWN[1], 24], [BOSS[0] * 0.6, BOSS[2] * 0.6, 45], [MT[0], MT[1], 60]];
+    [SPAWN[0], SPAWN[1], 24], [BOSS[0] * 0.6, BOSS[2] * 0.6, 45], [MT[0], MT[1], 60], ...Object.values(ZONE).map((p) => [p[0], p[1], 34])];
   const trail = TRAIL.filter((_, i) => i % 2 === 0);
   const t0 = performance.now();
   const ctx = { KEEP, LINES, trail, taken: [] };
   ctx.free = (x, z, m = 0, low = false) => {
     for (const [qx, qz] of trail) if (Math.hypot(x - qx, z - qz) < 6 + m) return false;
+    if (!low && onLane(x, z, 12 + m)) return false;   // 주 비행로(폭 22 m) 위는 비운다
     for (const [fx, fz, fr] of KEEP) if (Math.hypot(x - fx, z - fz) < fr + m) return false;
     if (!low) for (const [fx, fz, fr] of ctx.taken) if (Math.hypot(x - fx, z - fz) < fr + m) return false;
     const gy = height(x, z);
@@ -75,6 +86,7 @@ function build(w) {
   vines(w, K);
   zones(w, K, ctx);
   detail(w, K, ctx);
+  outer(w, K, ctx);   // 바깥 구역 넷과 주 비행로 (w.rand 를 마지막에 써서 안쪽 배치가 달라지지 않는다)
   K.blink.finish();
   w.detailMs = Math.round(performance.now() - t0);
 }
@@ -83,7 +95,7 @@ export default {
   id: "ailwood",
   name: "포자 숲",
   desc: "어미별 동쪽, 해 질 녘의 거대 버섯 숲. 빛나는 갓 밑을 날아 쓰러진 어미나무의 뿌리 공동으로 들어가면, 노래 조각을 품은 심장 옹이가 맥박 친다",
-  size: 235,
+  size: 320,
   ceiling: 190,
   seed: 811,
   env: {
@@ -91,7 +103,7 @@ export default {
     sky: { top: 0x120a36, horizon: 0x3a8a8a, bottom: 0x1a2a3a }, horizonGlow: 0x8a3a6a, cloudLit: 0xffa8d0, cloudDark: 0x4a3a88,
     sunDir: [0.62, 0.16, 0.55], sunColor: 0xffb8d8, sun: 2.4, sunDisc: 7,
     hemi: 0.7, hemiSky: 0x9a8aff, hemiGround: 0x1f6a5a, toon: { sun: 0.5, fill: 0.36 },
-    fog: { color: 0x2c4a62, near: 170, far: 980 }, exposure: 1.05, glow: 2.2, bloom: { strength: 0.5, radius: 0.55, threshold: 0.86 }, look: { scatter: 0.2 },
+    fog: { color: 0x2c4a62, near: 260, far: 1150 }, exposure: 1.05, glow: 2.2, bloom: { strength: 0.5, radius: 0.55, threshold: 0.86 }, look: { scatter: 0.2 },
   },
   spawn: { pos: [SPAWN[0], 0, SPAWN[1]], yaw: 0 },
   thumb: { pos: [70, 38, 150], look: [0, 48, -10] },

@@ -82,8 +82,9 @@ export class Veins {
       vertexShader: "attribute float ph; attribute vec3 color; varying float vP; varying vec3 vC; void main(){ vP = ph; vC = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
       fragmentShader: `varying float vP; varying vec3 vC; uniform float t, k;
         void main(){
-          float p = fract(vP - t * 0.22), q = fract(vP * 0.37 - t * 0.09 + 0.5);
-          float b = 0.5 + 1.5 * smoothstep(0.86, 0.98, p) * (1.0 - smoothstep(0.98, 1.0, p)) + 0.45 * smoothstep(0.6, 0.86, p) + 0.5 * smoothstep(0.9, 1.0, q);
+          // 느리고 부드러운 물결(한 점에서 주기 ~8 s, 밝기 폭 작게) — 날카로운 마디·빠른 맥동은 눈이 피로해 뺐다
+          float p = fract(vP - t * 0.12), q = fract(vP * 0.37 - t * 0.05 + 0.5);
+          float b = 0.85 + 0.35 * sin(p * 6.2832) * 0.5 + 0.12 * sin(q * 6.2832);
           gl_FragColor = vec4(vC * k * b, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

@@ -4,11 +4,12 @@
 //  · 가운데를 가로지르는 유리 협곡: 서쪽 경계 밖에서 들어와 동쪽(x ≈ 172)에서 비탈로 끝난다. 깊이 35 m
 //  · 평평한 다짐 모래 판: 공명 숲 바닥(북), 빈 합창 둥지(북서), 프리즘 밭(북서 끝), 오아시스(남동), 출발 판(남), 두 본부, 보급 자리
 //  · 다진 모래 길: 남쪽 고리(탐사 트럭) + 협곡 동쪽 끝을 돌아 북동으로 가는 가지(호송)
+//  · 확장(반경 240 → 320): 협곡 서쪽의 유리 폭포 분지(바닥 -22 m), 북쪽 벼락 유리 고원(윗면 26 m), 동쪽 소금 거울 호수(1.6 m), 남쪽 고래 뼈 마당 — aildune-outer.js
 import { vnoise, fbm, sm, hash } from "./ail-terrain.js";
 
 export { vnoise, fbm, sm, hash };
 
-export const SIZE = 240;
+export const SIZE = 320;
 export const RIM = 9, FLOOR = -26;                 // 협곡 턱·바닥 높이
 export const FOREST = { x: 0, z: -110, R: 76, y: 6 };   // 공명 숲(가운데: 노래 굳은 기둥)
 export const NEST = { x: -140, z: -48, R: 54, y: 7 };   // 빈 합창 가시 둥지
@@ -18,6 +19,11 @@ export const SPAWN = { x: 0, z: 192, R: 26, y: 5 };
 export const BLUE = [-165, 172], RED = [165, -168];
 export const RAYST = { x: -104, z: 126 };          // 반쯤 묻힌 가오리 순례상
 export const SINGERS = { x: 88, z: 110 };          // 마주 선 노래꾼 순례상
+// ── 확장 구역(바깥 고리) ──
+export const FALLS = { x: -270, z: 52, R: 30, y: -22 };   // 유리 폭포 분지: 협곡이 서쪽 끝에서 둥글게 패인 그릇(바닥 반경 30, 벽 위 반경 50)
+export const MESA = { x: -40, z: -280, R: 46, y: 26 };    // 벼락 유리 고원: 사구 위로 솟은 탁자 바위 윗면
+export const SALT = { x: 282, z: -14, R: 46, y: 1.6 };    // 소금 거울 호수: 마른 소금 판, 가운데 유리 거울 판
+export const LEVI = { x: -62, z: 276, R: 32, y: 6 };      // 고래 뼈 마당: 묻힌 에일 고래(리바이어던) 뼈대 서쪽의 다진 마당
 
 // ── 임무 지점(평평하게 다진다) ──
 export const DEPOTS = [[-40, 124], [50, 116], [-74, -28], [98, -42]];
@@ -34,6 +40,10 @@ const PANS = [
   [BLUE[0], BLUE[1], 38, 16, 6, 1], [RED[0], RED[1], 38, 16, 6, 1],
   [RAYST.x, RAYST.z, 26, 26, 8, 0.6], [SINGERS.x, SINGERS.z, 20, 22, 8, 0.65],
   [0, 90, 20, 26, 8, 0.5],                           // 거신이 서는 자리
+  [MESA.x, MESA.z, MESA.R, 13, MESA.y, 1],           // 확장: 벼락 유리 고원(가파른 벽)
+  [SALT.x, SALT.z, SALT.R, 26, SALT.y, 1],           // 확장: 소금 거울 호수
+  [LEVI.x, LEVI.z, LEVI.R, 22, LEVI.y, 1],           // 확장: 고래 뼈 마당
+  [52, 300, 24, 26, 4.5, 0.85],                       // 확장: 고래 갈비 속 바닥
   ...DEPOTS.map(([x, z]) => [x, z, 14, 14, null, 1]),
   ...SUPPLY.camps.map(([x, z]) => [x, z, 12, 12, null, 1]),
   ...SUPPLY.turrets.map(([x, z]) => [x, z, 7, 10, null, 1]),
@@ -114,7 +124,7 @@ export const CONVOY = [...ROAD.slice(0, 7 * 6 + 1), ...SPUR.slice(1)];
 // 마루가 날카롭고 바람받이가 완만한 사구 단면 (f: 0~1 위상)
 const dune = (f) => (f < 0.7 ? Math.pow(Math.sin((f / 0.7) * 1.5708), 1.5) : Math.pow(Math.cos(((f - 0.7) / 0.3) * 1.5708), 1.25));
 function dunes(x, z) {
-  const r = Math.hypot(x, z), far = sm(250, 520, r);
+  const r = Math.hypot(x, z), far = sm(330, 600, r);   // 확장: 큰 사구 바다는 비행 한계(반경 318) 밖에서 시작
   const p = (x * 0.74 + z * 0.67) / 88 + 0.5 * Math.sin((x * 0.67 - z * 0.74) * 0.0145 + 0.7) + 0.18 * Math.sin(x * 0.031 + 2.1);
   const q = (z * 0.9 - x * 0.44) / 41 + 0.6 * Math.sin(x * 0.018 + 1.3);
   let h = 16.5 * dune(p - Math.floor(p)) * (0.66 + 0.34 * Math.sin((x * 0.67 - z * 0.74) * 0.023 + 1.9)) + 1.5 * Math.sin(q * 6.2832) + 3.4 * vnoise(x * 0.027 + 9, z * 0.027 + 4);
@@ -177,11 +187,21 @@ export function height(x, z) {
       }
     }
   }
+  // 유리 폭포 분지: 협곡이 둥근 그릇으로 넓어진다. 벽은 세 단의 굳은 폭포 턱
+  { const d = Math.hypot(x - FALLS.x, z - FALLS.z); if (d < FALLS.R + 24) h = Math.min(h, fallsBowl(x, z, d)); }
   return h;
+}
+// 분지 그릇 높이(바닥 FALLS.y, 반경 FALLS.R 밖에서 턱 셋을 올라 RIM 위로)
+export function fallsBowl(x, z, d) {
+  const u = (d - FALLS.R) / 24;
+  const fl = FALLS.y + (vnoise(x * 0.12, z * 0.12) - 0.5) * 1.0;
+  if (u <= 0) return fl;
+  const step = u * 3, k = Math.floor(step), f = step - k, riseK = Math.min(1, f / 0.55);
+  return fl + ((k + sm(0, 1, riseK)) / 3) * (RIM + 6 - FALLS.y) + (u >= 1 ? 40 : 0);
 }
 
 // 지상 유닛이 설 수 있는 땅인가(협곡 안·샘은 뺀다)
-export const land = (x, z) => { if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.R + 4) return false; const c = canyonAt(x, z); return !(c.k > 0.05 && c.d < 30); };
+export const land = (x, z) => { if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.R + 4) return false; if (Math.hypot(x - FALLS.x, z - FALLS.z) < FALLS.R + 24) return false; const c = canyonAt(x, z); return !(c.k > 0.05 && c.d < 30); };
 
 // ── 색: 호박빛 모래에 청록 유리 모래 얼룩, 마루는 밝은 금빛, 골은 장밋빛 그늘. 판은 다져진 연한 모래, 협곡 벽은 청록 → 남보라 유리 ──
 const mix = (a, b, t) => {
@@ -203,6 +223,11 @@ export function colorFn(x, y, z, slope) {
     const P = PANS[i], d = Math.hypot(x - P[0], z - P[1]);
     if (d < P[2] + 8) { const ring = Math.sin(d * 0.42) > 0.72 ? 0.16 : 0; c = mix(c, i === 1 ? 0x6a4a6e : i === 0 ? 0x9adfd0 : 0xe6c79a, (1 - sm(P[2] - 4, P[2] + 8, d)) * (0.62 + ring)); }
   }
+  // 확장: 고원 벽의 사암 층·유리 갓, 소금 판의 흰 소금과 갈라진 무늬, 분지 바닥의 빛 유리
+  { const d = Math.hypot(x - MESA.x, z - MESA.z); if (d < MESA.R + 16) { if (y > 9 && y < MESA.y - 1) c = mix(c, [0xb07a5a, 0x9a6458, 0xc89068, 0x8a5a60][Math.floor(y / 3.2) % 4], 0.85); else if (y >= MESA.y - 1) c = mix(c, d > MESA.R - 6 ? 0x9a8af0 : n2 > 0.6 ? 0x7fd8c8 : 0xcaa078, 0.7); } }
+  { const d = Math.hypot(x - SALT.x, z - SALT.z); if (d < SALT.R + 18) { const k = 1 - sm(SALT.R - 6, SALT.R + 18, d), cr = Math.abs(Math.sin(x * 0.21 + Math.sin(z * 0.13) * 2)) < 0.07 || Math.abs(Math.sin(z * 0.19 + Math.sin(x * 0.11) * 2)) < 0.07; c = mix(c, cr ? 0xc8b8c8 : d < 20 ? 0xe8fbff : 0xf4ecee, k); } }
+  { const d = Math.hypot(x - FALLS.x, z - FALLS.z); if (d < FALLS.R + 26 && y < RIM) c = mix(c, y < FALLS.y + 1.5 ? (n2 > 0.5 ? 0x9ff0e4 : 0x5fcfd0) : [0x86ecdc, 0x3fc2c4, 0x2a7fb8][Math.floor((y - FALLS.y) / 10.4) % 3], 0.85); }
+  { const d = Math.hypot(x - LEVI.x, z - LEVI.z); if (d < LEVI.R + 8) c = mix(c, 0xe6c79a, (1 - sm(LEVI.R - 4, LEVI.R + 8, d)) * (0.6 + (Math.sin(d * 0.42) > 0.72 ? 0.16 : 0))); }
   const rd = roadAt(x, z);
   if (rd[0] < 6.5) c = mix(c, 0xa97a5e, 0.7 * (1 - sm(3.5, 6.5, rd[0])));
   { const d = Math.hypot(x - LAKE.x, z - LAKE.z); if (d < LAKE.R + 9) c = mix(c, 0x2fa8a0, 1 - sm(LAKE.R - 2, LAKE.R + 9, d)); }

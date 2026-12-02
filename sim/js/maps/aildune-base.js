@@ -76,10 +76,11 @@ export function monolith(w, K, V) {
   w.col.addSphere(V3(x, cy, z), 4.2);
   const cA = new THREE.Color(1.1, 2.2, 2.0), cB = new THREE.Color(2.6, 1.9, 1.2);
   w.updaters.push((dt, t) => {
-    const beat = Math.pow(0.5 + 0.5 * Math.sin(t * 1.7), 3), slow = 0.5 + 0.5 * Math.sin(t * 0.23);
-    core.scale.set(3.6 + beat * 0.7, 6.4 + beat * 1.1, 3.6 + beat * 0.7); core.rotation.y = t * 0.4;
-    coreM.color.copy(cA).lerp(cB, slow).multiplyScalar(0.75 + beat * 0.6);
-    halo.scale.setScalar(8 + beat * 5); haloM.opacity = 0.14 + beat * 0.22;
+    // 느린 숨(주기 ~6 s, 작은 진폭) — 빠른 맥동은 눈이 피로해 뺐다
+    const beat = 0.5 + 0.5 * Math.sin(t * 1.05), slow = 0.5 + 0.5 * Math.sin(t * 0.23);
+    core.scale.set(3.6 + beat * 0.3, 6.4 + beat * 0.5, 3.6 + beat * 0.3); core.rotation.y = t * 0.4;
+    coreM.color.copy(cA).lerp(cB, slow).multiplyScalar(0.9 + beat * 0.15);
+    halo.scale.setScalar(9 + beat * 1.5); haloM.opacity = 0.2 + beat * 0.05;
     orbit.rotation.y = -t * 0.12; orbit.position.y = cy + Math.sin(t * 0.5) * 1.2;
   });
   w.pool(x, y0 + 4.3, z, 16, TEAL, 0.5); w.pool(x, y0 + 0.2, z, 44, TEAL, 0.22);

@@ -10,6 +10,7 @@ import { sea, seaGlow, throat, choirHall, ARCH } from "./ailsea-base.js";
 import { leviathan, reefForest, pearlFarm, nest, geysers, landing, islet, boneShoal, causewayDecor, islandRims } from "./ailsea-zones.js";
 import { jellies, rays, pontoons, flora, falls, schools } from "./ailsea-detail.js";
 import { sky, GIANT } from "./ailsea-sky.js";
+import { outer, reserve } from "./ailsea-outer.js";
 
 export { height };
 
@@ -103,6 +104,7 @@ function build(w) {
     return true;
   };
   const t0 = performance.now(), ctx = { free, freeAir, taken, air, road, LINES, KEEP };
+  reserve(ctx);   // 바깥 구역 비행로·마당을 먼저 비워 둔다
   const rip = [[CHOIR.x, CHOIR.z, 6, 0], [ISL.landing.x, ISL.landing.z, 9, 1], [ISL.pearl.x, ISL.pearl.z, 11, 2], [ISL.coral.x, ISL.coral.z, 10, 3], [ISL.nest.x, ISL.nest.z, 13, 4], [ISL.geyser.x, ISL.geyser.z, 8, 5],
     [ISL.bone.x, ISL.bone.z, 12, 0.5], [ISL.islet.x, ISL.islet.z, 7, 1.5], [APSE.x, APSE.z, 9, 2.5], [GEYSERS[0], GEYSERS[1], 5, 3.5], [KELP[0], KELP[1], 10, 4.5], [LEVI.skull[0], LEVI.skull[1], 8, 5.5]];
   seaGlow(w, rip, GIANT.dir);
@@ -115,6 +117,7 @@ function build(w) {
   Z("rim", () => islandRims(w, K, ctx));
   Z("falls", () => { falls(w, K, ctx); pontoons(w, K, ctx, BOAT); });
   Z("flora", () => flora(w, K, ctx));
+  Z("outer", () => outer(w, K, ctx));
   jellies(w, ctx); rays(w); schools(w);
   K.blink.finish();
   w.detailMs = Math.round(performance.now() - t0);
@@ -124,7 +127,7 @@ export default {
   id: "ailsea",
   name: "빛 바다",
   desc: "에일 행성 어미별의 남쪽 바다. 온 바다가 빛나는 얕은 물에 산호 섬과 가라앉은 합창 도시가 잠겨 있고, 한가운데 합창당 환초의 소용돌이 '목구멍'이 바닷물을 삼킨다",
-  size: 232,
+  size: 310,
   ceiling: 190,
   seed: 471,
   land,

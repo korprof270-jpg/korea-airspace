@@ -104,6 +104,84 @@ export function causeDist(x, z) {
   return best;
 }
 
+// ── 바깥 바다(확장, 맵 반경 232 → 310): 일곱 섬 고리 너머 얕은 바다 끝의 새 구역 넷 ──
+//  · 북 파도문 암초벽: 바깥 바다의 큰 너울을 막는 산호 암초벽(마루 22 m)과 벽 가운데를 뚫은 물길 문, 문 안쪽의 낮은 산호 평대
+//  · 동남동 가라앉은 돔 시가: 합창당이 가라앉기 전 에일이 살던 큰 껍질 돔 거리. 진주 광장 둘레에 키 큰 돔들이 받침 위에 선다
+//  · 서 켈프 탑 숲: 깊은 골 사이 바위 둔덕마다 40~60 m 켈프 탑이 서고, 에일은 그 실로 노래 줄을 꼰다. 가운데는 모래톱
+//  · 남서 연잎 마을: 얕은 석호에 뜬 거대한 연잎과 줄기 위로 오른 연잎 계단, 큰 연꽃 탑
+export const OZ = { wall: [30, -262], dome: [222, 139], kelp: [-262, 37], lily: [-124, 232] };
+const _ow = (o) => Object.assign(o, { p: (o.x * 0.07 + o.z * 0.03) % 6, w: o.w ?? 0.05 });
+// 바깥 섬(평대·광장·모래톱): edge/shore 로 다룬다
+export const OISL = {
+  wall: _ow({ x: 30, z: -256, R: 44, top: 2.4, rho: 0.6, id: "o-wall" }),
+  dome: _ow({ x: 222, z: 139, R: 34, top: 1.6, rho: 0.6, id: "o-dome", w: 0.03 }),
+  kelp: _ow({ x: -262, z: 37, R: 28, top: 1.6, rho: 0.6, id: "o-kelp" }),
+  lily: _ow({ x: -124, z: 232, R: 16, top: 1.4, rho: 0.4, id: "o-lily" }),
+};
+// 암초벽: 맵 중심에서 반경 WALL.r, 각도 WALL.a ± WALL.span(도) 의 활. 가운데에 폭 WALL.gw 물길 문
+export const WALL = { r: 306, a: Math.atan2(-262, 30) / DEG, span: 32, top: 22, half: 15, gw: 12 };
+// 돔 받침 [중심에서 각도(도, 전역), 거리, 돔 반경] — 바깥쪽(32°)은 큰 돔, 안쪽(비행로가 들어오는 쪽)은 비운다
+export const ODOMES = [[-48, 52, 15], [-8, 54, 19], [34, 58, 22], [74, 54, 16], [112, 52, 13], [8, 82, 12], [58, 86, 11], [-30, 80, 10]];
+// 켈프 둔덕 [각도, 거리, 반경, 윗면]
+export const KNOLLS = [[70, 52, 10, 5], [112, 58, 12, 9], [152, 56, 11, 6.5], [192, 60, 13, 10], [232, 54, 10, 6], [-92, 52, 9, 4.5], [4, 60, 9, 5], [-150, 40, 9, 3.2]];   // 마지막은 켈프 물레 자리
+// 연잎 마을 작은 섬 [각도, 거리, 반경, 윗면]
+export const LISL = [[150, 48, 11, 2.2], [200, 54, 9, 1.8], [60, 54, 8, 1.6], [250, 50, 7, 1.6]];
+export const OP = (k, deg, d) => [OZ[k][0] + Math.cos(deg * DEG) * d, OZ[k][1] + Math.sin(deg * DEG) * d];
+const MOUNDS = [
+  ...ODOMES.map(([a, d, R]) => { const [x, z] = OP("dome", a, d); return _ow({ x, z, R: R + 4, top: 0.8 + R * 0.08, w: 0.03 }); }),
+  ...KNOLLS.map(([a, d, R, t]) => { const [x, z] = OP("kelp", a, d); return _ow({ x, z, R, top: t, w: 0.12 }); }),
+  ...LISL.map(([a, d, R, t]) => { const [x, z] = OP("lily", a, d); return _ow({ x, z, R, top: t, w: 0.08 }); }),
+];
+// 바깥 둑길(마루 폭 18 m): 고리 섬에서 바깥 섬으로
+export const OCAUSE = [];
+export const OCAUSE_W = 9;
+OCAUSE.push(causeway(ISL.geyser, OISL.wall, 0), causeway(ISL.bone, OISL.dome, 0), causeway(ISL.coral, OISL.kelp, 0), causeway(ISL.pearl, OISL.lily, 0));
+// 바닥을 고르게 하는 얕은 판 [x, z, 반경, 깊이]: 돔 시가와 연잎 석호는 얕고, 켈프 숲 둘레는 깊다
+const OFLAT = [[...OZ.dome, 92, -1.3], [...OZ.lily, 78, -0.9]];
+const ODEEP = [[...OZ.kelp, 96, -9]];
+export function outerH(x, z, h) {
+  for (const [cx, cz, R, d] of OFLAT) { const e = Math.hypot(x - cx, z - cz); if (e < R && h < 0) h = h + (d - h) * sm(R, R * 0.6, e); }
+  for (const [cx, cz, R, d] of ODEEP) { const e = Math.hypot(x - cx, z - cz); if (e < R) h = Math.min(h, h + (d - h) * sm(R, R * 0.55, e)); }
+  for (const I of [...Object.values(OISL), ...MOUNDS]) {
+    const e = edge(I, x, z);
+    if (e > 40) continue;
+    let v = shore(e, I.top);
+    if (e < 0 && I.top > 3) v += (vnoise(x * 0.13, z * 0.13) - 0.5) * 1.2 * sm(0, 6, -e);
+    if (v > h) h = v;
+  }
+  // 암초벽
+  const r = Math.hypot(x, z);
+  if (r > WALL.r - 60) {
+    let da = Math.atan2(z, x) / DEG - WALL.a; da = ((da + 540) % 360) - 180;
+    if (Math.abs(da) < WALL.span + 6) {
+      const n = vnoise(x * 0.06 + 3, z * 0.06), n2 = vnoise(x * 0.17, z * 0.17);
+      const taper = sm(WALL.span + 6, WALL.span - 10, Math.abs(da)) * (0.55 + 0.45 * sm(WALL.span, 4, Math.abs(da)));
+      const half = WALL.half * (0.85 + n * 0.4), dr = Math.abs(r - WALL.r - (n - 0.5) * 8);
+      let v = -6 + (WALL.top * (0.8 + n2 * 0.35) + 6) * taper * Math.pow(Math.max(0, 1 - Math.pow(dr / half, 2)), 0.7);
+      // 물길 문: 벽 가운데를 반경 방향으로 뚫은 골
+      const u = Math.abs(r * Math.sin(da * DEG));
+      v = Math.min(v, -2.2 + sm(WALL.gw, WALL.gw + 8, u) * 40);
+      if (v > h) h = v;
+    }
+  }
+  for (const C of OCAUSE) {
+    if (x < C.box[0] || x > C.box[1] || z < C.box[2] || z > C.box[3]) continue;
+    const [d, crest] = cwDist(C, x, z);
+    if (d > 26) continue;
+    const half = OCAUSE_W + (vnoise(x * 0.11, z * 0.11) - 0.5) * 1.6;
+    const v = d < half ? crest - sm(half - 3, half, d) * 0.5 : crest - 0.5 - (d - half) * 0.6;
+    if (v > h) h = v;
+  }
+  return h;
+}
+export function oCauseDist(x, z) { let best = 1e9; for (const C of OCAUSE) { if (x < C.box[0] || x > C.box[1] || z < C.box[2] || z > C.box[3]) continue; const d = cwDist(C, x, z)[0]; if (d < best) best = d; } return best; }
+// 바깥 구역 어디쯤인가(색칠용)
+export function outerOf(x, z) {
+  if (Math.hypot(x, z) > WALL.r - 40) { let da = Math.atan2(z, x) / DEG - WALL.a; da = ((da + 540) % 360) - 180; if (Math.abs(da) < WALL.span + 8) return "wall"; }
+  for (const k in OZ) if (Math.hypot(x - OZ[k][0], z - OZ[k][1]) < 100) return k;
+  return null;
+}
+
 // ── 섬 윤곽과 물가 단면 ──
 // 가장자리에서 바깥으로 잰 거리(안쪽이면 음수)
 function edge(I, x, z) {
@@ -153,6 +231,7 @@ export function height(x, z) {
     const v = d < half ? crest - sm(half - 3, half, d) * 0.5 : crest - 0.5 - (d - half) * 0.6;
     if (v > h) h = v;
   }
+  if (r > 150) h = outerH(x, z, h);
   return h;
 }
 // 발 딛을 땅인가(바다 위가 아니다): 지상 유닛의 무작위 지점 고르기에 쓴다
@@ -176,6 +255,14 @@ export function colorFn(x, y, z, slope) {
     // 합창당: 진주 포석(동심 띠와 방사 줄눈)
     const a = Math.atan2(z - CHOIR.z, x - CHOIR.x), band = Math.floor(dc / 6.5) % 2, seg = Math.floor((a / (Math.PI * 2)) * 36 + band * 0.5) % 2;
     c = dc < CHOIR.Rp ? mix(0x8fa0d8, 0x6a78c0, band) : mix(seg ? 0x8a8fd0 : 0x7a80c4, 0x9aa6e0, n2 * 0.6);
+  } else if (outerOf(x, z) && !islandOf(x, z, -3)) {
+    // 바깥 바다: 암초벽은 분홍 산호와 먹빛 바위, 돔 시가 광장은 진주 포석, 켈프 숲 둔덕은 짙은 청록 바위, 연잎 마을은 이끼 섬
+    const k = outerOf(x, z);
+    if (oCauseDist(x, z) < OCAUSE_W + 1.5) c = mix(0x5a4a86, 0x7a6aa0, n2);
+    else if (k === "wall") c = y > 9 ? mix(0x3a3470, 0x6a5aa8, n2) : mix(n > 0.55 ? 0xc0609e : 0x7a4aa8, 0xe08ab8, n2 * 0.5);
+    else if (k === "dome") { const dc2 = Math.hypot(x - OZ.dome[0], z - OZ.dome[1]), band2 = Math.floor(dc2 / 5) % 2; c = dc2 < OISL.dome.R ? mix(0x9aa6e0, 0x7a86c8, band2) : mix(0x6a78c0, 0x8a96d0, n2); }
+    else if (k === "kelp") c = y > 2.5 ? mix(0x1e4a5a, 0x2a6a6a, n2) : mix(0xb9aede, 0x8fd0c8, n2);
+    else c = mix(0x2a7a6a, 0x3a9a7a, n2);
   } else {
     const I = islandOf(x, z, -3);
     if (I && I.id === "nest") c = mix(c, n2 > 0.55 ? 0x3a1830 : 0x1c1626, 0.78);

@@ -3,6 +3,7 @@
 //  · 남: 연합 전진 캠프 고원(출발·아군 본부)        · 남서: 빈 합창 가시 둥지 — 추락한 순양함 위에 자란 적 진지
 //  · 남동: 노래 등대 고원(금빛 빛줄기가 도는 탑)     · 북: 번개 첨탑 숲(그을린 땅, 낙뢰)
 //  · 북동: 무너진 에일 전초(적 본부)                · 고원 사이: 구름 바다로 떨어지는 틈, 바위 등성이 위 뼈 다리 일곱, 틈에 걸린 난파선들
+//  · 확장(반경 235 → 315): 바깥 고리 고원 넷 — 번개 수확 탑열(북서)·호위함 무덤(서)·하늘고래 무덤(동)·구름 바다 인양 항구(남남동) — ailsky-outer.js
 import * as THREE from "../../vendor/three.module.min.js";
 import { Blinkers, lane, FS_Y0 } from "./ailsky-kit.js";
 import { height, colorFn, land, BRIDGES, ROAD } from "./ailsky-terrain.js";
@@ -10,6 +11,7 @@ import { flagship, SP, CY, HEART, shipZone } from "./ailsky-base.js";
 import { zones } from "./ailsky-zones.js";
 import { detail } from "./ailsky-detail.js";
 import { sky, storm } from "./ailsky-sky.js";
+import { outer, KEEP_OUT } from "./ailsky-outer.js";
 
 export { height };
 
@@ -69,12 +71,12 @@ const SKIFF = [[0, 26, 110], [60, 18, 70], [30, 4, 20], [-10, -4, 14], [-60, 16,
 
 function build(w) {
   const K = { blink: new Blinkers(w), flags: [], rods: [] };
-  w.terrain(height, colorFn, { flat: "grass", flatTint: "0.9, 0.9, 1.3", rockTint: "0.78, 0.74, 1.05", rockLo: 0.3, rockHi: 0.56 });
+  w.terrain(height, colorFn, { seg: Math.round(((w.size + 260) / 560) * (w.quality === "low" ? 200 : 300)), flat: "grass", flatTint: "0.9, 0.9, 1.3", rockTint: "0.78, 0.74, 1.05", rockLo: 0.3, rockHi: 0.56 });
   sky(w, K);
 
   // ── 비워 둘 곳: 임무 지점·기지·트랙·길 ──
   const KEEP = [...DEPOTS.map((p) => [p[0], p[1], 12]), ...STRIKE.turrets.map((p) => [p[0], p[1], 6]), [STRIKE.core[0], STRIKE.core[1], 18], [SUPPLY.depot[0], SUPPLY.depot[1], 10], ...SUPPLY.camps.map((p) => [p[0], p[1], 10]), ...SUPPLY.turrets.map((p) => [p[0], p[1], 6]),
-    [COMBAT.blue[0], COMBAT.blue[1], 36], [COMBAT.red[0], COMBAT.red[1], 36], [0, 130, 14]];
+    [COMBAT.blue[0], COMBAT.blue[1], 36], [COMBAT.red[0], COMBAT.red[1], 36], [0, 130, 14], ...KEEP_OUT];
   const sample = (pts, loop, k = 10) => new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(q[0], q[1], q[2])), loop, "centripetal").getPoints(pts.length * k);
   const LINES = TRACKS.map((t) => sample(t.gates.map((g) => g.p), t.loop !== false)).concat([sample(RAY, true), sample(SKIFF, true)]);
   const DENSE = TRACKS.map((t) => sample(t.gates.map((g) => g.p), t.loop !== false, 60)).concat([sample(RAY, true, 40), sample(SKIFF, true, 40)]);
@@ -96,6 +98,7 @@ function build(w) {
   flagship(w, K, ctx);
   zones(w, K, ctx);
   detail(w, K, ctx);
+  outer(w, K, ctx);   // 바깥 고리 고원 넷과 주 비행로 (낙뢰가 수확 탑열 피뢰침에도 떨어지게 storm 보다 먼저)
   storm(w, K);
   K.blink.finish();
   w.detailMs = Math.round(performance.now() - t0);
@@ -105,7 +108,7 @@ export default {
   id: "ailsky",
   name: "폭풍 무덤",
   desc: "에일 행성 어미별의 북쪽, 여제의 함대가 추락한 폭풍의 땅. 먹보라 구름 위로 솟은 고원 사이에 기함 '별삼킴'의 등뼈가 걸려 있고, 금빛 번개가 난파선과 빈 합창의 가시 둥지를 비춘다",
-  size: 235,
+  size: 315,
   ceiling: 180,
   seed: 919,
   land,
@@ -114,7 +117,7 @@ export default {
     sky: { top: 0x0c0626, horizon: 0x4a2a7a, bottom: 0x160c36 }, horizonGlow: 0x8a4a3a, cloudLit: 0xe0a070, cloudDark: 0x2a1a50,
     sunDir: [-0.5, 0.42, 0.62], sunColor: 0xffd8a8, sun: 2.4, sunDisc: 3,
     hemi: 0.7, hemiSky: 0x9080e0, hemiGround: 0x2a2050, toon: { sun: 0.56, fill: 0.32 },
-    fog: { color: 0x2c2058, near: 200, far: 1200 }, exposure: 1.08, glow: 2.2, bloom: { strength: 0.5, radius: 0.6, threshold: 0.86 }, look: { scatter: 0.12 },
+    fog: { color: 0x2c2058, near: 260, far: 1300 }, exposure: 1.08, glow: 2.2, bloom: { strength: 0.5, radius: 0.6, threshold: 0.86 }, look: { scatter: 0.12 },
   },
   spawn: { pos: [0, 0, 132], yaw: 0 },
   thumb: { pos: [96, 52, 46], look: [0, 62, -72] },
