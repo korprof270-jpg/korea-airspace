@@ -58,8 +58,34 @@ export const CANYON = line([[-212, -300], [-178, -205], [-150, -140], [-172, -80
 // 고갯길: 서쪽 빙붕 → 철교 → 기지 → 백설 시 큰길 → 북동 고개
 export const ROAD_CP = [[-340, 30], [-250, 26], [-200, 36], [-160, 40], [-128, 37], [-70, 31], [0, 31], [95, 31], [118, 38], [190, 38], [205, 24], [205, -20], [214, -58], [246, -96], [300, -112], [380, -135], [540, -160]];
 export const ROAD = line(ROAD_CP, 70);
-// 봉우리 [x, z, 반경, 높이]
-const PEAKS = [[10, -360, 190, 120], [-260, -330, 190, 96], [270, -330, 170, 84], [-400, -60, 180, 80], [-380, 220, 190, 70], [400, 90, 170, 76], [330, 300, 180, 66], [-60, 400, 200, 74], [470, -260, 190, 90]];
+// 봉우리 [x, z, 반경, 높이] — 확장(반경 250 → 340) 때 모두 바깥으로 90 m 밀었다
+const PEAKS = [[10, -360, 190, 120], [-260, -330, 190, 96], [270, -330, 170, 84], [-400, -60, 180, 80], [-380, 220, 190, 70], [400, 90, 170, 76], [330, 300, 180, 66], [-60, 400, 200, 74], [470, -260, 190, 90]]
+  .map(([x, z, r, h]) => { const k = (Math.hypot(x, z) + 90) / Math.hypot(x, z); return [x * k, z * k, r, h]; });
+
+// ── 바깥 고리(확장, 반경 250 → 340): 새 구역 넷의 지형 기준 ──
+export const AUR = { x0: -172, x1: -58, z0: -352, z1: -240, y: 22 };   // 북서: 빙붕 북쪽 끝의 곶(오로라 관측소 고원, 빙붕과 같은 높이)
+export const GLA = [268, -266];                                          // 북동: 빙하 혀 끝(폭격기 추락지). 북동쪽(산 쪽)으로 오르는 얼음 비탈
+export const PLANT = { x: 268, z: 258, r: 58, y: 3 };                   // 남동: 디젤 발전소를 앉힌 다진 단
+// 남서: 호수 서쪽에서 빙붕을 가르고 바다로 나가는 피오르(얼어붙은 물길). 만(灣)에 쇄빙선이 갇혔다
+export const FJORD = line([[-112, 192], [-160, 210], [-208, 234], [-258, 258], [-306, 290], [-366, 338], [-460, 420], [-560, 500]], 90);
+export const BAY = [-262, 260];
+// 피오르 반폭: 해협은 좁고(18), 만은 넓게(58), 바다 쪽은 다시 30 남짓
+export const fjordHW = (x, z) => 18 + 40 * Math.exp(-((Math.hypot(x - BAY[0], z - BAY[1]) / 62) ** 2)) + 12 * sm(-330, -420, x);
+// 피오르가 깎인 정도 0..1
+export function fjordK(x, z) {
+  const g = FJORD.at(x, z); if (!g) return 0;
+  const n = fbm(x * 0.05 + 2, z * 0.05 + 9, 2) - 0.5;
+  return 1 - sm(-2, 12, g[0] - fjordHW(x, z) + n * 6);
+}
+// 빙하: 축(북동쪽) 방향 거리 u, 옆 거리 v → [덮인 정도, 얼음 면 높이]
+export function glacierAt(x, z) {
+  const dx = x - GLA[0], dz = z - GLA[1], u = (dx - dz) * Math.SQRT1_2, v = (dx + dz) * Math.SQRT1_2;
+  if (u < -110 || Math.abs(v) > 100) return [0, 0];
+  const hw = 62 + u * 0.12, k = sm(-100, -45, u) * (1 - sm(hw - 16, hw + 14, Math.abs(v)));
+  // 혀 끝은 평평한 얼음판(전투 공간), 산 쪽으로 갈수록 가팔라지고 가로 균열 턱이 생긴다
+  const up = Math.max(0, u - 26), y = 8 + up * 0.26 + up * up * 0.0011 + 1.6 * Math.max(0, Math.sin(up * 0.12)) * sm(10, 40, up);
+  return [k, y + (Math.abs(v) / hw) ** 2 * 5];
+}
 // 포탄 구덩이 [x, z, 반경]
 export const CRATERS = [[127, 121, 9], [100, -62, 7], [142, -52, 8], [72, 62, 7], [36, 108, 6], [238, 152, 8], [86, 170, 7], [-58, -128, 6], [-96, 96, 7], [150, 178, 7], [118, -150, 8], [-226, -40, 8], [-232, 112, 7], [246, -40, 7]];
 
@@ -86,18 +112,22 @@ export function height(x, z) {
   let sk = shelfK(x, z);
   if (rk > 0 && x > -150 && x < -50) sk = lerp(sk, sm(-74, -132, x), rk);
   let h = SHELF * sk;
-  // 둘레 산: 바깥으로 갈수록 솟는다. 북동 고갯길은 골짜기로 남긴다
-  const rr = R * (1 + (n - 0.5) * 0.22);
-  let m = Math.pow(sm(258, 520, rr), 1.2) * (64 + 70 * n);
-  const pm = sm(228, 300, R);
+  // 둘레 산: 바깥으로 갈수록 솟는다(비행 경계가 네모라 네모에 가까운 거리로 잰다). 북동 고갯길은 골짜기로 남긴다
+  const D = Math.max(Math.abs(x), Math.abs(z), R * 0.82), rr = D * (1 + (n - 0.5) * 0.22);
+  let m = Math.pow(sm(348, 610, rr), 1.2) * (64 + 70 * n);
+  const pm = sm(318, 390, D);
   if (pm > 0) for (const [px, pz, pr, ph] of PEAKS) { const d = Math.hypot(x - px, z - pz); if (d < pr) m += ph * Math.pow(1 - d / pr, 1.5) * pm; }
   const rg = 1 - Math.abs(fbm(x * 0.012 + 3, z * 0.012 + 8, 2) * 2 - 1);
-  m += rg * rg * 20 * sm(258, 380, rr);
-  if (rd && x > 190) m = m * sm(12, 64, rd[0]) + 7 * sm(250, 460, x) * (1 - sm(12, 64, rd[0]));
+  m += rg * rg * 20 * sm(348, 470, rr);
+  if (rd && x > 190) m = m * sm(12, 64, rd[0]) + 7 * sm(340, 550, x) * (1 - sm(12, 64, rd[0]));
   h += m;
   // 눈 언덕과 바람 결 (평지·길 위에서는 잔잔하게)
   const wild = 1 - Math.max(flatK(x, z), rk * 0.85);
   h += (fbm(x * 0.03 + 11, z * 0.03 + 4, 3) - 0.5) * (0.5 + 2.6 * wild) + (fbm(x * 0.009, z * 0.009 + 20, 2) - 0.5) * 7 * wild * (1 - sk * 0.5);
+  // 바깥 고리: 오로라 관측소 곶(빙붕 높이로 돋운다), 발전소 단, 빙하 혀
+  { const k = inRect(x, z, AUR.x0, AUR.x1, AUR.z0, AUR.z1, 30); if (k > 0) h = lerp(h, AUR.y + (fbm(x * 0.04, z * 0.04 + 3, 2) - 0.5) * 1.2, k); }
+  { const d = Math.hypot(x - PLANT.x, z - PLANT.z); if (d < PLANT.r + 26) h = lerp(h, PLANT.y, sm(PLANT.r + 26, PLANT.r, d)); }
+  { const [k, gy] = glacierAt(x, z); if (k > 0) h = lerp(h, gy, k); }
   // 신호탑 언덕, 포대 고지
   { const d = Math.hypot(x - SIG[0], z - SIG[1]); if (d < 54) h = lerp(h, SIG_Y, sm(54, 21, d)); }
   { const d = Math.hypot(x - ART[0], z - ART[1]); if (d < 82) h = lerp(h, ART_Y, sm(82, 42, d)); }
@@ -109,6 +139,9 @@ export function height(x, z) {
   // 얼음 협곡
   const c = canyonAt(x, z);
   if (c[0] > 0) { const fl = FLOOR + (fbm(x * 0.11, z * 0.11, 2) - 0.5) * 0.7; if (h > fl) h = lerp(h, fl, c[0]); }
+  // 피오르: 빙붕을 끊고 내려가는 얼음 벼랑, 바닥은 평평한 바다 얼음
+  const fk = fjordK(x, z);
+  if (fk > 0) h = lerp(h, -0.2, fk);
   // 호수는 완전히 평평한 얼음판
   const le = lakeE(x, z);
   if (le < 1.2) h = lerp(h, 0, 1 - sm(0.94, 1.2, le));
@@ -128,6 +161,10 @@ export function colorFn(x, y, z, slope) {
     col = mix(col, 0xe8f6ff, sm(0.9, 0.97, cr) * 0.9 + sm(0.93, 0.99, cr2) * 0.5);
     return mix(col, SNOW, sm(0.86, 1, le) * 0.8 + sm(0.6, 0.78, fbm(x * 0.03, z * 0.03 + 30, 2)) * 0.45);   // 가장자리와 바람에 쌓인 눈 얼룩
   }
+  // 피오르 바다 얼음: 짙은 푸른 얼음판에 눌려 솟은 얼음 줄
+  if (y < 0.6 && fjordK(x, z) > 0.6) { const pr = 1 - Math.abs(fbm(x * 0.06 + 4, z * 0.06 + 2, 2) * 2 - 1); return mix(mix(0x4f93c8, 0x7ab8e0, n), 0xe2f2fc, sm(0.88, 0.97, pr) * 0.8); }
+  // 빙하: 푸른 얼음에 흰 균열 줄
+  { const [gk] = glacierAt(x, z); if (gk > 0.7 && slope < 0.5) { const cv = Math.sin((x - z) * 0.11 + n * 3); return mix(mix(0xb8dcf2, 0x8fc6ea, n), cv > 0.9 ? 0x4f8fc4 : 0xeef7fd, Math.abs(cv) > 0.9 ? 0.6 : sm(0.3, 0.8, n) * 0.4); } }
   const c = canyonAt(x, z), icy = x < -78 && y < SHELF + 5;
   if (c[0] > 0.96 && slope < 0.2) return mix(ICE, 0xd2ecf8, n);                                    // 협곡 바닥의 얼어붙은 물길
   if (icy && slope > 0.26) {

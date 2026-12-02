@@ -17,7 +17,7 @@ function turret(w, x, y, z, dir, n = 2, s = 1) {
   w.box(x, y + 2.2, z - dir * 3.55 * s, 4.6 * s, 0.35, 0.15, RED, { mat: "glow", col: false });
   for (let k = 0; k < n; k++) { const ox = (k - (n - 1) / 2) * 1.9 * s; w.pipe(x + ox, y + 2.3 * s, z - dir * 3 * s, x + ox, y + 3.6 * s, z - dir * 13 * s, 0.36 * s, GUN, { col: false }); w.pipe(x + ox, y + 2.3 * s, z - dir * 3 * s, x + ox, y + 2.75 * s, z - dir * 6.4 * s, 0.6 * s, IRON, { col: false }); }
 }
-function warship(w, K, S, idx) {
+export function warship(w, K, S, idx) {
   const { x, z0, z1, bw } = S, L = z1 - z0, big = bw > 19, hb = bw / 2, D = 7, pierSide = idx === 0 ? -1 : idx === 1 ? 1 : -1;
   const out = (k) => [[x, z0 - (k - 1) * 12], [x + hb * 0.62 * k, z0 + 11], [x + hb * k, z0 + 28], [x + hb * k, z1 - 9], [x + hb * 0.8 * k, z1 + (k - 1) * 8], [x - hb * 0.8 * k, z1 + (k - 1) * 8], [x - hb * k, z1 - 9], [x - hb * k, z0 + 28], [x - hb * 0.62 * k, z0 + 11]];
   slab(w, out(1), WY - 2.5, 5, HULL, "paint");

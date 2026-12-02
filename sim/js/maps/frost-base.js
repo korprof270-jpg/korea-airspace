@@ -77,8 +77,9 @@ function pulse(w, x, y, z) {
   const bm = new THREE.Mesh(bg, beamM); bm.position.set(x, y, z); bm.renderOrder = 6; bm.frustumCulled = false; w.scene.add(bm);
   w.disposables.push(rg, bg, beamM);
   w.updaters.push((dt, t) => {
-    rings.forEach((m, i) => { const u = (t * 0.22 + i / 3) % 1; m.scale.setScalar(2 + u * 46); m.material.opacity = 0.85 * (1 - u) * (1 - u); });
-    beamM.opacity = 0.11 + 0.07 * Math.sin(t * 2.2) + (Math.sin(t * 0.7) > 0.96 ? 0.12 : 0);
+    rings.forEach((m, i) => { const u = (t * 0.12 + i / 3) % 1;   // 천천히 퍼지는 고리(눈이 피로하지 않게)
+      m.scale.setScalar(2 + u * 46); m.material.opacity = 0.85 * (1 - u) * (1 - u); });
+    beamM.opacity = 0.12 + 0.05 * Math.sin(t * 0.6);              // 튀는 번쩍임 없이 느리게 숨 쉰다
   });
 }
 

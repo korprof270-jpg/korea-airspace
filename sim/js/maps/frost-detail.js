@@ -4,7 +4,7 @@ import {
   M, beam, V3, frame, Rig, G, icicle, icicles, drift, shardIce, iceArch, plume, DEG, hash,
   SNOW, SNOW_SH, ICE, ICE_D, ICE_K, CONC, CONC2, STEEL, DARK, INK, HULL, HULL2, OLIVE, WCAMO, ORG, RED, AMB, WARM, CYA, FIRE, RUST, BRIDGE, GUNS,
 } from "./frost-kit.js";
-import { CANYON, ROAD, SHELF, FLOOR, ART, WRECK, LAKE, lakeE, shelfK, canyonAt, flatK } from "./frost-terrain.js";
+import { CANYON, ROAD, SHELF, FLOOR, ART, WRECK, LAKE, lakeE, shelfK, canyonAt, flatK, fjordK, glacierAt } from "./frost-terrain.js";
 
 // 협곡 선 위에서 z 가 주어진 값에 가장 가까운 진행 비율
 export function canyonT(z) { let bt = 0, bd = 1e9; for (let i = 0; i <= 400; i++) { const p = CANYON.point(i / 400), d = Math.abs(p[1] - z); if (d < bd) { bd = d; bt = i / 400; } } return bt; }
@@ -149,7 +149,7 @@ export function artillery(w, K, S, ctx) {
   {
     const fm = new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
     const fl = new THREE.Mesh(G.ico(), fm); fl.frustumCulled = false; fl.renderOrder = 6; w.scene.add(fl); w.disposables.push(fm);
-    w.updaters.push((dt, t) => { const k = Math.floor(t / 4.5), u = t / 4.5 - k, p = flashes[(k * 3) % flashes.length]; fl.position.copy(p); fl.scale.setScalar(2 + u * 60); fm.opacity = u < 0.05 ? 1 : Math.max(0, 0.5 - u * 2.4); });
+    w.updaters.push((dt, t) => { const k = Math.floor(t / 4.5), u = t / 4.5 - k, p = flashes[(k * 3) % flashes.length]; fl.position.copy(p); fl.scale.setScalar(2 + u * 40); fm.opacity = 0.42 * Math.sin(Math.min(1, u * 4) * Math.PI) ** 2; });   // 번쩍이지 않고 부드럽게 부풀었다 꺼진다
   }
   // 고지 북쪽: 지휘 천막, 레이더 트레일러, 방벽, 깃대. 가운데는 콘크리트 판
   w.cyl(ax, y0 - 0.6, az, 9, 0.75, CONC2, { mat: "std:concrete", tile: 4, col: false, ao: false });
@@ -219,7 +219,7 @@ export function scatter(w, K, T, ctx) {
   let n = 0;
   for (let i = 0; i < 3200 && n < 460; i++) {
     const a = r() * Math.PI * 2, d = 120 + Math.pow(r(), 0.8) * 330, x = Math.cos(a) * d, z = Math.sin(a) * d;
-    if (flatK(x, z) > 0.2 || lakeE(x, z) < 1.12 || canyonAt(x, z)[0] > 0 || ROAD.at(x, z) && ROAD.at(x, z)[0] < 10 || !ctx.free(x, z, 3)) continue;
+    if (flatK(x, z) > 0.2 || lakeE(x, z) < 1.12 || canyonAt(x, z)[0] > 0 || fjordK(x, z) > 0 || glacierAt(x, z)[0] > 0.2 || ROAD.at(x, z) && ROAD.at(x, z)[0] < 10 || !ctx.free(x, z, 3)) continue;
     const y = w.h(x, z), sl = slope(x, z), k = r();
     if (sl > 0.5) continue;
     if (Math.hypot(x, z) > 232 && y < 90 && sl < 0.42 && k < 0.8) {
