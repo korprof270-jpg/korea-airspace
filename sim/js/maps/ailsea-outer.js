@@ -28,7 +28,7 @@ export const LANES = {
   coralKelp: [[-212, -24], [-236, 4], [-250, 20]],
   pearlKelp: [[-182, 96], [-218, 68], [-242, 50]],
   landLily: [[-26, 182], [-66, 198], [-102, 220]],
-  pearlLily: [[-160, 152], [-158, 188], [-132, 214]],
+  pearlLily: [[-158, 148], [-156, 188], [-136, 216]],
 };
 const LANE_COL = 0x8ff5e6;
 export function onLane(x, z, m = 14) {
