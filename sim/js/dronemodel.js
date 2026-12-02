@@ -455,6 +455,7 @@ export function buildDrone(look, scale = 1, opts = {}) {
     for (const f of partTicks) f(dt, time);
   };
   root.userData.tail = tail;
+  for (const p of props) p.hub.userData.noGlow = true;   // 도는 프로펠러에는 적 윤곽선을 두르지 않는다 (enemyglow.js)
   if (!opts.parts) root.userData.anim = props.map((p) => p.hub);   // 따로 움직이는 노드 (mergemodel.js 가 나머지 부품을 합친다)
   root.userData.dispose = () => {
     root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });

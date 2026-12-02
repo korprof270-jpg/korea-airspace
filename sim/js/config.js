@@ -69,6 +69,7 @@ export const HUD_ITEMS = [
   ["radar", "레이더", "전투 모드의 주변 적·아군·아이템"],
   ["gateArrow", "게이트 방향 안내", "다음 게이트 쪽을 가리키는 화살표"],
   ["guideLine", "코스 안내선", "다음 게이트까지 흐르는 화살표와 표지 빛기둥"],
+  ["enemyGlow", "적 윤곽선 빛", "적 기체·병기 둘레의 붉은 테두리 (배경과 구분)"],
 ];
 // 한 번에 바꾸는 HUD 프리셋
 export const HUD_PRESETS = {
@@ -80,7 +81,7 @@ export const HUD_PRESETS = {
 export function applyHudPreset(id) {
   const p = HUD_PRESETS[id];
   if (!p) return;
-  for (const [k] of HUD_ITEMS) settings.hud[k] = p.on ? p.on.includes(k) : true;
+  for (const [k] of HUD_ITEMS) if (k !== "enemyGlow") settings.hud[k] = p.on ? p.on.includes(k) : true;   // 적 윤곽선은 계기가 아니라 프리셋과 무관
   settings.hud.density = "full";
   save();
 }
@@ -120,7 +121,7 @@ export const DEFAULTS = {
   // HUD 표시 항목 (설정에서 켜고 끔). density: full | minimal | off, opacity 0.3~1, scale 0.8~1.3
   hud: {
     sticks: true, speed: true, altitude: true, distance: true, mode: true, horizon: true, compass: true, radar: true, gateArrow: true,
-    throttle: true, guideLine: true, density: "full", opacity: 1, scale: 1,
+    throttle: true, guideLine: true, enemyGlow: true, density: "full", opacity: 1, scale: 1,
   },
   // 화면 효과: 흔들림 세기(0~1.5), 색 번쩍임 세기(0~1), 진동(게임패드·모바일)
   // reduceMotion: 슬로모션·히트스톱·보스 등장 카메라 회전을 끄고 흔들림을 크게 줄인다 (기기의 '동작 줄이기' 설정이 기본값)

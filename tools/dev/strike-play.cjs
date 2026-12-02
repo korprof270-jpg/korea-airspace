@@ -1,6 +1,7 @@
 // 돌파 작전 장치 임무 시험: 맵마다 장치 구역을 하나씩 골라 임무를 강제로 열고, 순간 이동·표적 격파로 끝까지 진행해 본다
 //  방어 임무(장치 사수 hold · 거점 방어 seize): 시간으로 확보(점수 목표를 막아 둠) · 구역을 비우면 시간이 멈추는지 · 점수로 먼저 확보(+보너스)
 //  + 작전 하나를 끝까지 돌려 다음 구역이 늘 이웃(비행로로 이어진 곳)에서만 골리는지 본다
+//  + 스테이지 시작: 이동 없이 5초 카운트다운 뒤 자동으로 출발점(구역 앞)에 나와 시작하는지, 업그레이드 창(혼자)이 열려 있는 동안 카운트다운이 멈추는지
 //  사용: node tools/dev/strike-play.cjs [맵 ...] [--shots]   (--shots: 임무마다 스크린샷을 scratch 폴더에)
 const { chromium } = require("playwright");
 const args = process.argv.slice(2), SHOTS = args.includes("--shots"), maps = args.filter((a) => !a.startsWith("--"));
@@ -31,14 +32,21 @@ const OUT = process.env.SHOT_DIR || ".";
         if (zi < 0) return { skip: `${zn}: 이 맵 돌파 작전에서 빠진 구역` };
         const z = m.zones[zi], k = z.dev.k;
         // 1번 스테이지를 끝낸 것으로 하고 2번 스테이지로 이 구역을 강제로 연다
-        m.phase = "rest"; m.restT = 0.01;
+        m.phase = "rest";
         m.optsFor = 1; m.opts = [{ type: k, pos: m._gs(z.x, z.z, 25, 8).clone(), name: z.name, zi, goal: zoneGoal(z, k), dev: z.dev }]; m.pickIdx[1] = 0;
         m.cur = m.home.clone(); m.si = 0; m.st = Object.assign({}, m.st, { zi: undefined }); m._go(1);
         log.push(`이동 경로 꺾은 점 ${m.wps.length}개`);
         const tp = (p, up = 0) => { const B = s.player.body; B.pos.set(p.x, p.y + up, p.z); B.vel.set(0, 0, 0); };
         const snap = async (tag) => { if (!shots) return; s.render(); await new Promise((r) => setTimeout(r, 50)); window.__shotTag = tag; };
-        tp(m.target, 6); step(3);
-        if (m.phase !== "fight" || !m.mx) return { err: `구역에 들어가도 임무가 시작되지 않음 (phase ${m.phase})` };
+        // 5초 카운트다운 → 자동 시작 (이동 없음). 출발점은 구역 앞, 구역을 바라본다
+        const t0 = m.restT; let nCd = 0;
+        while (m.phase === "rest" && nCd++ < 400) step();
+        step(2);   // 시작 직후 임무 첫 틱(연쇄 순서 잠금 등)
+        const dStart = Math.hypot(me.pos.x - m.target.x, me.pos.z - m.target.z);
+        log.push(`카운트다운 ${t0.toFixed(1)}초 → ${(nCd / 30).toFixed(1)}초 뒤 자동 시작 · 출발점에서 구역 중심까지 ${Math.round(dStart)}m`);
+        if (m.phase !== "fight" || !m.mx) return { err: `카운트다운 뒤 임무가 시작되지 않음 (phase ${m.phase})`, log };
+        if (Math.abs(nCd / 30 - 5) > 0.15) return { err: `카운트다운이 5초가 아님 (${(nCd / 30).toFixed(2)}초)`, log };
+        if (dStart > 160) return { err: `출발점이 구역에서 너무 멂 (${Math.round(dStart)}m)`, log };
         const mx = m.mx, sub = () => m._devHud().sub;
         log.push(`시작: ${sub()}`);
         let shot = null;
@@ -131,6 +139,32 @@ const OUT = process.env.SHOT_DIR || ".";
     }, id);
     console.log("  폴백: " + fb.join(" · "));
     if (fb.some((x) => x.includes("안 끝남"))) fails++;
+    // 2b) 스테이지 시작 흐름: 첫 스테이지는 출발 기지에서 5초 뒤 · 확보 → 업그레이드 창(혼자: 시간 멈춤 → 카운트다운도 멈춤) → 닫고 5초 → 다음 구역 앞에서 시작
+    const flow = await page.evaluate(async (id) => {
+      const g = window.__game, { Session } = await import("/js/session.js");
+      if (g.session) { g.session.dispose(); g.session = null; }
+      const s = (g.session = new Session(g, { mode: "strike", map: id, op: 3, difficulty: "normal" })); g.state = "play";
+      const m = s.mode, me = m.me, step = (n = 1) => { for (let i = 0; i < n; i++) s.update(1 / 30); }, log = [];
+      for (let i = 0; i < 400 && m.state !== "run"; i++) step();
+      const dHome = Math.hypot(me.pos.x - m.home.x, me.pos.z - m.home.z), wing = () => m.combat.actors.filter((a) => a.kind === "bot" && a.team === 0 && a.ai && a.ai.leader === me);
+      let n = 0; while (m.phase === "rest" && n++ < 400) { me.hp = me.maxHp; step(); }
+      const dZ = Math.hypot(me.pos.x - m.target.x, me.pos.z - m.target.z), wd = wing().map((a) => Math.round(a.pos.distanceTo(me.pos)));
+      log.push(`첫 스테이지: 출발 기지에서 ${Math.round(dHome)}m 떨어져 대기 → ${(n / 30).toFixed(1)}초 뒤 자동 시작 (${m.phase}) · 구역 중심까지 ${Math.round(dZ)}m · 윙맨 거리 ${wd.join("/")}m`);
+      let ok = m.phase === "fight" && Math.abs(n / 30 - 5) < 0.15 && dZ < 160 && wd.length === 3 && wd.every((d) => d < 30);
+      for (const a of m.list) if (a.alive) { a.remoteKill = true; m.combat.kill(a, null); }
+      m._cleared();
+      const si = m.si, open = !!(m.shop && m.shop.open), r0 = m.restT;
+      step(90);
+      log.push(`확보 → 다음 스테이지 ${si + 1} 준비 (${m.st.name}) · 업그레이드 창 ${open ? "열림" : "닫힘"} · 3초 지나도 카운트다운 ${r0.toFixed(1)} → ${m.restT.toFixed(1)}초`);
+      ok = ok && open && m.phase === "rest" && Math.abs(m.restT - r0) < 1e-6;
+      m.shop.close(); n = 0; while (m.phase === "rest" && n++ < 400) { me.hp = me.maxHp; step(); }
+      const dZ2 = Math.hypot(me.pos.x - m.target.x, me.pos.z - m.target.z);
+      log.push(`창을 닫고 ${(n / 30).toFixed(1)}초 뒤 스테이지 ${m.si + 1} 시작 (${m.phase}) · 구역 중심까지 ${Math.round(dZ2)}m`);
+      ok = ok && m.phase === "fight" && m.si === si && Math.abs(n / 30 - 5) < 0.15 && dZ2 < 160;
+      return { ok, log };
+    }, id);
+    console.log(`  ${flow.ok ? "✓" : "✗"} 시작 흐름:\n    ` + flow.log.join("\n    "));
+    if (!flow.ok) fails++;
     // 3) 작전 전체: 다음 구역이 이웃에서만
     const chain = await page.evaluate(async (id) => {
       const g = window.__game, { Session } = await import("/js/session.js"), res = [];
@@ -175,7 +209,7 @@ async function defRun(page, id, zn, k, how, shot) {
     m.phase = "rest"; m.optsFor = 1; m.opts = [{ type: k, pos: m._gs(z.x, z.z, 25, 8).clone(), name: z.name, zi, goal: zoneGoal(z, k), dev: k === "hold" ? z.dev : null }]; m.pickIdx[1] = 0;
     m.cur = m.home.clone(); m.si = 0; m.st = Object.assign({}, m.st, { zi: undefined }); m._go(1);
     const B = s.player.body, C = m.target, tp = (p, up = 0) => { B.pos.set(p.x, p.y + up, p.z); B.vel.set(0, 0, 0); };
-    tp(C, 8); step(3);
+    m.restT = 0.01; step(2); tp(C, 8); step(1);   // 카운트다운을 건너뛰어 바로 시작
     const mx = m.mx;
     if (m.phase !== "fight" || !mx || !mx.def) return { ok: false, err: `방어 임무가 시작되지 않음 (phase ${m.phase})`, log };
     const pts0 = me.aos.pts;

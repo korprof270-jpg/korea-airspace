@@ -9,6 +9,7 @@ import * as GP from "./garage.js";
 import { SkillSys } from "./skills.js";
 import { makeItemModel } from "./itemmodels.js";
 import { rollRank, rankStats, baseLevel, clampRank } from "./ranks.js";
+import { EnemyGlow } from "./enemyglow.js";
 
 export const ITEMS = {
   repair: { name: "수리 키트", color: 0x35ff7a, instant: true, icon: "✚" },
@@ -21,8 +22,9 @@ export const ITEMS = {
 export const ITEM_SLOTS = 2;   // 보관 아이템은 두 개까지. 가득 차면 더 집을 수 없다
 const ITEM_POOL = ["repair", "repair", "repair", "missiles", "missiles", "missiles", "shield", "shield", "boost", "overcharge", "emp"];
 const CALLSIGNS = ["독수리", "송골매", "까치", "올빼미", "참매", "황조롱이", "두루미", "갈매기", "부엉이", "제비", "물수리", "직박구리", "말똥가리", "솔부엉이"];
-export const TEAM_COLOR = [0x2f8cff, 0xff2d3d, 0xb44cff, 0xff8a1f];
-export const TEAM_CSS = ["#5aa9ff", "#ff5a66", "#c77dff", "#ff9a3a"];
+// 팀 색: 0 청 · 1 홍 · 2 자 · 3 주 (기존 2·4팀 모드) + 4 녹 · 5 황 · 6 청록 · 7 분홍 (깃발뺏기 8팀). 앞 네 색은 그대로 둔다
+export const TEAM_COLOR = [0x2f8cff, 0xff2d3d, 0xb44cff, 0xff8a1f, 0x3ddc5a, 0xffd21f, 0x19d6c8, 0xff5fb4];
+export const TEAM_CSS = ["#5aa9ff", "#ff5a66", "#c77dff", "#ff9a3a", "#5ee87a", "#ffdc4a", "#3ee6da", "#ff86c6"];
 
 // AI 드론 종류
 export const KINDS = {
@@ -105,6 +107,7 @@ export class Combat {
     this.feel = session.feel;      // 화면 효과 관리자: 공격·명중·피해 사건을 알린다
     this.h = handlers;
     this.ffa = !!handlers.ffa;
+    this.glow = new EnemyGlow(this);   // 적 윤곽선 빛 (붉은 테두리)
     this.L = handlers.baseStats ? GP.baseLoadout() : GP.loadout();   // 격납고 파츠·효과 (PvP: 파츠 능력치 미적용, 외형 효과만)
     this.skillK = handlers.skillK ?? 1;         // 스킬이 주는 피해 배율 (PvP 0.6)
     this._sk = 0;                                // > 0: 지금 스킬이 피해를 주는 중 (스킬 탄·미사일은 skl 표시로 이어 받는다)
@@ -236,6 +239,7 @@ export class Combat {
     const i = this.actors.indexOf(a);
     if (i >= 0) this.actors.splice(i, 1);
     a.alive = false; a.respawns = false;
+    this.glow.drop(a);
     if (a.model && a.kind !== "player") {
       this.w.scene.remove(a.model);
       if (a.model.userData.dispose) a.model.userData.dispose();
@@ -943,6 +947,7 @@ export class Combat {
     }
 
     if (this._gone && this._gone.length) { for (const a of this._gone) this.removeActor(a); this._gone.length = 0; }
+    this.glow.update(dt);
     this._snipeDraw();
     if ((this._coordT -= dt) <= 0) { this._coordT = 0.7; this._coord(); }
     if (this.radio && (this.radio.t += dt) > 3.4) this.radio = null;
@@ -1491,6 +1496,7 @@ export class Combat {
     const sc = this.w.scene;
     if (this.skill) this.skill.dispose();
     if (this._snipeM) { for (const m of this._snipeM) sc.remove(m); this._snipeGeo.dispose(); for (const m of this._snipeMat) m.dispose(); }
+    this.glow.dispose();
     this.units.dispose();
     for (const a of this.actors) if (a.model && a.kind !== "player") { sc.remove(a.model); if (a.model.userData.dispose) a.model.userData.dispose(); }
     for (const m of this.missiles) { sc.remove(m.mesh); m.mesh.userData.glow.material.dispose(); }

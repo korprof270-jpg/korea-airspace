@@ -269,7 +269,7 @@ const EIA_BUILD = {
       put(b, "accG", cyl(0.13, 0.13, 0.03, 6), [sx * 0.45, -0.05, 1.81], XR);
       plume(b, "pl" + (sx > 0 ? 1 : 0), sx * 0.45, -0.05, 1.82, 0.13, 0.9);
     }
-    const gat = node(b, "gat", 0, -0.62, -1.35);
+    const gat = node(b, "gat", 0, -0.62, -1.35); gat.userData.noGlow = true;
     put(b, "plate", cyl(0.25, 0.25, 0.4, 8), [0, -0.62, -1.25], XR);
     for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; put(gat, "dark", cyl(0.04, 0.04, 1.0, 5), [Math.cos(a) * 0.12, Math.sin(a) * 0.12, -0.5], XR); }
     put(gat, "plate", cyl(0.19, 0.19, 0.06, 8), [0, 0, -0.75], XR);
@@ -281,7 +281,7 @@ const EIA_BUILD = {
       put(b, "accG", tor(0.47, 0.022, 3, 14), [x, y + 0.06, z], [PI / 2, 0, 0]);
       rod(b, "dark", box(1, 1, 1), [sx * 0.95, 0.05, z * 0.85], [x, y, z], 0.12, 0.2);
       put(b, "dark", cyl(0.09, 0.11, 0.2, 6), [x, y, z]);
-      const rt = node(b, "rot" + i, x, y + 0.08, z);
+      const rt = node(b, "rot" + i, x, y + 0.08, z); rt.userData.noGlow = true;   // 회전날개: 적 윤곽선 제외
       for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU; put(rt, "dark", box(0.46, 0.02, 0.1), [Math.cos(a) * 0.24, 0, -Math.sin(a) * 0.24], [0.2, a, 0]); }
     });
   },
