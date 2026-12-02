@@ -43,7 +43,8 @@ export const RAIL = { x: [-36, -24], z0: -312, z1: -250, portal: -306 };   // �
 export const RIDGE_Z = -292;                                              // 북쪽 산줄기가 솟기 시작하는 선
 export const HEAD = { x0: -252, z0: 40, z1: 160, top: 20 };               // 남서 해안 절벽 곶(서쪽은 맵 밖까지, 북쪽은 완만한 오르막)
 export const DOCK = { x0: 232, x1: 300, z0: 20, z1: 190, bx0: 250, bx1: 286, bz0: 70 };   // 동쪽 수리 독 섬과 독 수조(남쪽으로 트임)
-export const LINKS = [[198, 238, 125, 139], [210, 238, 32, 44]];          // 섬으로 가는 둑길 [x0, x1, z0, z1]: 보루 → 섬, 1번 플랫폼 → 섬
+export const LINKS = [[198, 238, 125, 139], [210, 238, 36, 50]];          // 섬으로 가는 둑길 [x0, x1, z0, z1]: 보루 → 섬, 1번 플랫폼 → 섬
+export const KNOLLS = [[-300, -250, 26, 10], [-302, -170, 18, 7], [150, -290, 34, 9], [214, -274, 22, 6]];   // 담장 밖 바위 언덕 [x, z, 반경, 높이]
 export const BARGE = { x: -224, z: 250, w: 30, l: 62 };                  // 남서 바다 부스터 회수 바지선
 
 export const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -103,6 +104,10 @@ export function height(x, z) {
       h += (Math.max(hN, hW) + 7 * sm(10, 90, Math.max(eN, eW)) * (1 + n2)) * sm(12, 60, d);
     }
   }
+  // 담장 밖 들판의 바위 언덕(북서 모서리, 북동 들판)
+  if (d > 12 && (z < -244 || x < -244)) for (const [kx, kz, R, H] of KNOLLS) { const r = Math.hypot(x - kx, z - kz); if (r < R) h += H * sm(R, R * 0.25, r) * (1 + 0.15 * Math.sin(x * 0.2 + z * 0.13)); }
+  // 담장 밖 들판의 바위 언덕(북서 모서리, 북동 들판)
+  if (d > 12 && (z < -244 || x < -244)) for (const [kx, kz, R, H] of KNOLLS) { const r = Math.hypot(x - kx, z - kz); if (r < R) h += H * sm(R, R * 0.25, r) * (1 + 0.15 * Math.sin(x * 0.2 + z * 0.13)); }
   // 남서 해안 절벽 곶: 바다 쪽(동·남)은 깎아지른 절벽, 북쪽 뭍에서는 완만히 오른다. 꼭대기는 평평한 포대 터
   if (x < HEAD.x0 + 8 && z > HEAD.z0 - 4 && z < HEAD.z1 + 8) {
     const k = sm(HEAD.x0 + 8, HEAD.x0, x) * sm(HEAD.z1 + 8, HEAD.z1, z) * sm(HEAD.z0, HEAD.z0 + 30, z);

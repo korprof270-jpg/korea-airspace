@@ -218,7 +218,7 @@ export function offshore(w, K) {
   const at = (an, d) => [x + Math.cos(an * DEG) * d, z + Math.sin(an * DEG) * d];
   { const [bx, bz] = at(-20, 22); w.box(bx, 0, bz, 9, 13, 9, BLK2, { mat: "std:panel", tile: 5, ry: 62 }); w.box(bx, 13, bz, 11, 3, 11, BLK, { ry: 62, mat: "std:panel", tile: 4 }); w.box(bx, 13.8, bz, 11.2, 1.3, 11.2, WARM, { ry: 62, mat: "glow", col: false }); w.box(bx, 16, bz, 11.6, 0.6, 11.6, IRON, { ry: 62, col: false }); w.pipe(bx, 16.6, bz, bx, 28, bz, 0.2, GUN, { col: false }); K.blink.add(bx, 28.6, bz, RED, 0.5, 0); }
   { const [bx, bz] = at(140, 22); for (const o of [-3.4, 3.4]) { w.cyl(bx + o, 0, bz + o, 3, 7, WHT, { mat: "paint" }); w.cyl(bx + o, 5, bz + o, 3.05, 0.6, DRED, { col: false }); } }
-  { const [bx, bz] = at(58, 22); coastGun(w, K, bx, bz, 40, 0.8); }
+  { const [bx, bz] = at(100, 22); coastGun(w, K, bx, bz, 40, 0.8); }   // V1.73: 수리 독 둑길 쪽을 비움
   { const [bx, bz] = at(-150, 23); w.container(bx, 0, bz, 30, DRED); w.container(bx, 2.6, bz, 30, 0x30343c); w.container(bx + 1.6, 0, bz + 2.8, 30, RUST); }
   // 2번 플랫폼: 레이돔 탑
   const [x2, z2, R2] = PLATS[1];

@@ -72,7 +72,7 @@ function build(w) {
   const KEEP = [...DEPOTS.map((p) => [p[0], p[1], 12]), ...STRIKE.turrets.map((p) => [p[0], p[1], 8]), [STRIKE.core[0], STRIKE.core[1], 19], [SUPPLY.depot[0], SUPPLY.depot[1], 12], ...SUPPLY.camps.map((p) => [p[0], p[1], 13]), ...SUPPLY.turrets.map((p) => [p[0], p[1], 8]),
     [COMBAT.blue[0], COMBAT.blue[1], 36], [COMBAT.red[0], COMBAT.red[1], 36], [SPAWN[0], SPAWN[2], 14], [BOSS[0] * 0.6, BOSS[2] * 0.6, 20], [EX, EZ, RING_R + 14],
     ...PADS.map((p) => [p.x, p.z, PAD_R + 6]), ...PADS.map((p) => [p.x + Math.cos(p.ta * DEG) * TOWER_OFF, p.z + Math.sin(p.ta * DEG) * TOWER_OFF, 12]),
-    ...TANKS.map(([x, z]) => [x, z, TANK_R + 5]), ...RADARS.map(([x, z]) => [x, z, 16]), [58, -196, 13], [16, -210, 16], [LCC[0], LCC[1], 22], ...HQ.map(([x, z, s]) => [x, z, s]), [112, -44, 10]];
+    ...TANKS.map(([x, z]) => [x, z, TANK_R + 5]), ...RADARS.map(([x, z]) => [x, z, 16]), [58, -196, 13], [44, -224, 16], [LCC[0], LCC[1], 22], ...HQ.map(([x, z, s]) => [x, z, s]), [112, -44, 10]];
   const BOXES = [
     ...HANGARS.map(([x, z]) => [x - HG.w / 2 - 3, x + HG.w / 2 + 3, z - HG.d / 2 - 12, z + HG.d / 2 + 12]),
     [60, 164, -122, -106], [-128, -20, 62, 76], [76, 102, 24, 36], [VAB.x - VAB.w / 2 - 14, VAB.x + VAB.w / 2 + 14, VAB.z - VAB.d / 2 - 16, VAB.z + VAB.d / 2 + 16],
@@ -121,7 +121,7 @@ function build(w) {
 export default {
   id: "spaceport",
   name: "제국 궤도 발사기지",
-  desc: "남쪽 바다에 면한 기계제국의 궤도 발사기지이자 함대 항만. 구름 속으로 사라지는 궤도 엘리베이터, 증기를 뿜는 세 발사대, 전함이 정박한 부두와 해안포 방파제. 늦은 오후의 금빛 바다 위로 함대가 떠 있다",
+  desc: "남쪽 바다에 면한 기계제국의 궤도 발사기지이자 함대 항만. 구름 속으로 사라지는 궤도 엘리베이터, 증기를 뿜는 세 발사대, 전함이 정박한 부두와 해안포 방파제. 늦은 오후의 금빛 바다 위로 함대가 떠 있다. 담장 밖에는 산 굴에서 나온 화물역과 절벽 곶 포대, 바다에는 부스터 회수 바지선과 수리 독 섬",
   size: 310,   // V1.73: 230 → 310. 비행 한계는 308
   ceiling: 220,
   seed: 733,

@@ -21,11 +21,11 @@ export const ZONE = { listen: [-74, -290], reef: [294, -70], grave: [86, 290], h
 
 // 주 비행로 중심선 [x, z]
 export const LANES = {
-  north: [[0, -84], [0, -166], [-34, -196], [-36, -224], [-66, -276], [-74, -288]],
+  north: [[0, -84], [0, -160], [-30, -178], [-42, -200], [-38, -224], [-66, -276], [-74, -288]],   // 노래 바위 돌 고리는 서쪽으로 비켜 간다
   east: [[84, 0], [168, 0], [198, -24], [222, -30], [280, -62], [292, -68]],
   south: [[0, 84], [0, 168], [22, 196], [30, 228], [73, 284], [86, 292]],
   lagoon: [[110, 190], [134, 226], [103, 281], [90, 292]],
-  west: [[-84, 0], [-168, 0], [-188, 30], [-210, 40], [-280, 69], [-292, 78]],
+  west: [[-84, 0], [-168, 0], [-186, 34], [-212, 46], [-280, 69], [-292, 78]],   // 숨구멍 화구는 북쪽으로 비켜 간다
   spore: [[-176, 140], [-216, 122], [-281, 92], [-292, 82]],
 };
 const LANE_COL = 0x8ff5e6;
@@ -71,7 +71,7 @@ const eggG = () => _egg || (_egg = (() => {
   return g;
 })());
 
-// ── 바깥 고리 뿌리 등성이 장식: 틈 위 구간 양 끝의 넓은 뼈 문(폭 30 m, 높이 24 m), 마루의 빛 혈관 두 줄, 옆구리로 늘어진 뿌리 ──
+// ── 바깥 고리 뿌리 등성이 장식: 틈 위 구간 양 끝의 넓은 뼈 문(폭 26 m, 높이 25 m), 마루의 빛 혈관 두 줄, 옆구리로 늘어진 뿌리 ──
 function bridges(w, K) {
   for (const B of OBRIDGES) {
     const px = -B.uz, pz = B.ux, at = (s) => [B.a[0] + B.ux * s, B.a[1] + B.uz * s];
@@ -88,8 +88,9 @@ function bridges(w, K) {
       }
     }
     for (const s of [s0 + 2, s1 - 2]) {
-      const [x, z] = at(s), hw = 15, ax = x - px * hw, az = z - pz * hw, bx = x + px * hw, bz = z + pz * hw;
-      ribArch(w, null, ax, gy(ax, az) - 0.6, az, bx, gy(bx, bz) - 0.6, bz, 24, { t: 1.1, n: 14, name: "바깥 뿌리 등성이 뼈 문", pts: 200 });
+      // 발은 등성이 마루 가장자리(비탈로 미끄러지지 않게 마루 높이에 맞춘다)
+      const [x, z] = at(s), hw = 13, ax = x - px * hw, az = z - pz * hw, bx = x + px * hw, bz = z + pz * hw, cy = gy(x, z) - 1.4;
+      ribArch(w, null, ax, Math.max(gy(ax, az), cy) - 0.4, az, bx, Math.max(gy(bx, bz), cy) - 0.4, bz, 25, { t: 1.1, n: 14, name: "바깥 뿌리 등성이 뼈 문", pts: 200 });
     }
     // 늘어진 뿌리 (충돌 없음)
     let k = 0;
@@ -224,7 +225,7 @@ function grave(w, K) {
   yard(w, "grave", BONE2, VIO2);
   // 등뼈: 섬 끝(뒤쪽)을 따라 누운 마디들
   const sp = [];
-  for (let u = -40; u <= 40; u += 7) { const [x, z] = P(u, 38 + Math.sin(u * 0.05) * 3); sp.push([x, gy(x, z) + 2, z]); }
+  for (let u = -40; u <= 40; u += 7) { const [x, z] = P(u, 40 + Math.sin(u * 0.05) * 3); sp.push([x, gy(x, z) + 2, z]); }
   for (let i = 0; i < sp.length; i++) {
     w.mesh(lumpG(), M(sp[i][0], sp[i][1], sp[i][2], 3.4, 2.8, 3.4, 0, i * 37, 0), i % 2 ? BONE : BONE2, "flat");
     w.col.addSphere(V3(...sp[i]), 2.8);
@@ -233,7 +234,7 @@ function grave(w, K) {
   }
   // 갈비뼈: 등뼈에서 마당 쪽으로 솟아 굽은 아치(뼈 사이로 날아 지날 수 있다)
   for (let u = -36; u <= 38; u += 12) {
-    const [ax, az] = P(u, 38), [bx, bz] = P(u + 2, 26);
+    const [ax, az] = P(u, 41), [bx, bz] = P(u + 2, 30);
     ribArch(w, null, ax, gy(ax, az) + 1, az, bx, gy(bx, bz) - 0.4, bz, 30 - Math.abs(u) * 0.2, { t: 1.4, n: 14, color: BONE, color2: BONE2, light: VIO2, name: "거인 갈비뼈 사이", pts: 260 });
   }
   // 임무 장치 — 기억의 두개골: 마당 서쪽, 하이브 쪽을 바라보는 거인의 두개골. 눈구멍 안에 은은한 빛
