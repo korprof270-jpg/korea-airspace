@@ -67,7 +67,7 @@ export class CoinField {
   constructor(scene, max = 280, o = {}) {
     this.scene = scene; this.max = max;
     this.geo = coinGeometry();
-    this.mat = toonMat({ vertexColors: true, emissive: 0x4a3000, spec: 0.9, shine: 70, metal: true, rim: 0.5, rimColor: 0xfff2b0 });
+    this.mat = toonMat({ vertexColors: true, emissive: 0x8a5a00, spec: 0.9, shine: 70, metal: true, rim: 0.5, rimColor: 0xfff2b0 });
     this.mesh = new THREE.InstancedMesh(this.geo, this.mat, max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;     // 인스턴스가 맵 전체에 흩어져 있다
@@ -78,7 +78,12 @@ export class CoinField {
     this.val = new Int16Array(max); this.big = new Uint8Array(max); this.act = new Uint8Array(max);
     this.life = new Float32Array(max); this.ph = new Float32Array(max); this.tag = new Int16Array(max);
     this.n = 0;                           // 살아 있는 코인 수
-    this.scale = o.scale || 1;            // 보통 코인 크기 배율
+    this.scale = o.scale || 2.3;          // 보통 코인 크기 배율 (지름 약 4.6m — 멀리서도 보이게)
+    // 코인마다 은은한 금빛 빛무리 (점 하나씩, 한 번에 그린다 · 밝기 고정)
+    this.haloPos = new Float32Array(max * 3).fill(-1e5);
+    const hg = new THREE.BufferGeometry(); hg.setAttribute("position", new THREE.BufferAttribute(this.haloPos, 3));
+    this.halo = new THREE.Points(hg, new THREE.PointsMaterial({ map: glowTex(), color: 0xffcf4a, size: 5.5 * this.scale / 2.3, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
+    this.halo.frustumCulled = false; this.halo.renderOrder = 5; scene.add(this.halo);
     // 큰 코인 빛무리 (몇 개만)
     this.glows = [];
     for (let i = 0; i < 4; i++) { const sp = glowSprite(0xffd66a, 9); sp.visible = false; scene.add(sp); this.glows.push({ sp, slot: -1 }); }
@@ -98,6 +103,7 @@ export class CoinField {
     if (!this.act[i]) return;
     this.act[i] = 0; this.n--;
     this.mesh.setMatrixAt(i, ZERO);
+    if (this.haloPos) { this.haloPos[i * 3 + 1] = -1e5; this.halo.geometry.attributes.position.needsUpdate = true; }
     if (this.big[i]) for (const g of this.glows) if (g.slot === i) { g.slot = -1; g.sp.visible = false; }
     this.mesh.instanceMatrix.needsUpdate = true;
   }
@@ -135,12 +141,14 @@ export class CoinField {
       _p.set(this.x[i], this.y[i] + Math.sin(t * 1.3 + this.ph[i]) * 0.25, this.z[i]);
       _s.setScalar(k * fade);
       this.mesh.setMatrixAt(i, _m.compose(_p, _q, _s));
+      this.haloPos[i * 3] = _p.x; this.haloPos[i * 3 + 1] = _p.y; this.haloPos[i * 3 + 2] = _p.z;
     }
-    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceMatrix.needsUpdate = true; this.halo.geometry.attributes.position.needsUpdate = true;
     for (const g of this.glows) if (g.slot >= 0) { g.sp.position.set(this.x[g.slot], this.y[g.slot], this.z[g.slot]); g.sp.scale.setScalar(9 + Math.sin(t * 1.4) * 0.6); }   // 4.5초 주기로 아주 조금만 숨 쉰다
   }
   dispose() {
     this.scene.remove(this.mesh); this.mesh.dispose(); this.geo.dispose(); this.mat.dispose();
+    if (this.halo) { this.scene.remove(this.halo); this.halo.geometry.dispose(); this.halo.material.dispose(); }
     for (const g of this.glows) { this.scene.remove(g.sp); g.sp.material.dispose(); }
   }
 }
@@ -241,10 +249,10 @@ export function laneList(L) {
 //  반환: [{ x, y, z, kind }] — 모두 충돌체 밖이고(반경 1.4m 여유) 하늘이나 열린 곳으로 이어지는 자리
 export function layoutCoins(world, o) {
   const col = world.col, rand = o.rand || Math.random, R = o.R, cx = o.cx || 0, cz = o.cz || 0, sp = o.spacing || 3.4;
-  const lim = world.size - 14, top = world.ceiling - 6;
+  const B = world.def && world.def.bounds, lim = world.size - 14, top = B && B[2] ? B[2] - 4 : world.ceiling - 6, lx = B ? B[0] - 6 : lim, lz = B ? B[1] - 6 : lim;   // 실내 맵은 벽 안쪽까지만
   const out = [], W = o.weights || { open: 1 };
   const free = (x, y, z, r = 1.4) => { _v.set(x, y, z); return !col.blocked(_v, r); };
-  const inside = (x, z) => Math.abs(x) < lim && Math.abs(z) < lim && Math.hypot(x - cx, z - cz) <= R + 6 && !(o.avoid || []).some((a) => Math.hypot(x - a.x, z - a.z) < a.r);
+  const inside = (x, z) => Math.abs(x) < lx && Math.abs(z) < lz && Math.hypot(x - cx, z - cz) <= R + 6 && !(o.avoid || []).some((a) => Math.hypot(x - a.x, z - a.z) < a.r);
   const spaced = (x, y, z) => { for (const c of out) { const dx = c.x - x, dy = c.y - y, dz = c.z - z; if (dx * dx + dy * dy + dz * dz < sp * sp) return false; } return true; };
   // 위로 열려 있나 (하늘까지 막힘 없음)
   const sky = (x, y, z) => { _v.set(x, y, z); return col.raycast(_v, UP, Math.min(70, Math.max(2, top - y)), 1.0, 0.3) < 0; };
@@ -257,7 +265,7 @@ export function layoutCoins(world, o) {
         for (const dd of dist) {
           const qx = px + Math.cos(a) * dd, qz = pz + Math.sin(a) * dd;
           _w.set(px, py, pz); _d.set(qx, py, qz);
-          if (Math.abs(qx) > lim + 10 || Math.abs(qz) > lim + 10 || !free(qx, py, qz, 1.2) || !col.visible(_w, _d, 1.0)) continue;
+          if (Math.abs(qx) > lx + 4 || Math.abs(qz) > lz + 4 || !free(qx, py, qz, 1.2) || !col.visible(_w, _d, 1.0)) continue;
           if (sky(qx, py, qz)) return true;
           if (depth > 0 && hop(qx, py, qz, [10], depth - 1)) return true;
         }
@@ -358,8 +366,8 @@ export function layoutCoins(world, o) {
 export function openSpot(world, x, z, h = 6, rand = Math.random, maxR = 30) {
   for (let i = 0; i < 40; i++) {
     const a = rand() * Math.PI * 2, r = i === 0 ? 0 : rand() * maxR, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
-    const lim = world.size - 15;
-    if (Math.abs(px) > lim || Math.abs(pz) > lim) continue;
+    const lim = world.size - 15, B = world.def && world.def.bounds;
+    if (Math.abs(px) > (B ? B[0] - 8 : lim) || Math.abs(pz) > (B ? B[1] - 8 : lim)) continue;
     const py = Math.max(world.h(px, pz), -0.5) + h;
     _v.set(px, py, pz);
     if (!world.col.blocked(_v, 3)) return new THREE.Vector3(px, py, pz);

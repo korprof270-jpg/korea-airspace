@@ -90,7 +90,7 @@ export class TagPacMode extends Mode {
     if (this.fright > 0 && (this.fright -= dt) <= 0) { this.fright = 0; this.chain = 0; for (const c of this.chasers) if (c.state === "fright") c.state = "hunt"; }
     if (!pl.crashed) {
       // 코인
-      const n = this.coins.collect(me.x, me.y, me.z, 2.3, () => true);
+      const n = this.coins.collect(me.x, me.y, me.z, 3.4, () => true);
       if (n) {
         this.got += n; this.score += n * 10;
         if (this._coinSnd <= 0) { s.game.sound.play("cool", 0.5); this._coinSnd = 0.06; }
@@ -288,6 +288,11 @@ export class TagPacMode extends Mode {
     }
     // 남은 코인이 적으면 모두 표시 · 역습 코어
     if (this.coins.n <= 10) for (let i = 0; i < this.coins.max; i++) if (this.coins.act[i]) { this.coins.pos(i, _v); if (_v.distanceTo(me) > 25) h.marker(_v, cam, "#ffd24a", "", _v.distanceTo(me)); }
+    else { // 가장 가까운 코인 3개는 늘 표시 (어디로 갈지 알 수 있게)
+      const near = [];
+      for (let i = 0; i < this.coins.max; i++) if (this.coins.act[i]) { const d = Math.hypot(this.coins.x[i] - me.x, this.coins.y[i] - me.y, this.coins.z[i] - me.z); if (near.length < 3 || d < near[near.length - 1][0]) { near.push([d, i]); near.sort((x, y) => x[0] - y[0]); if (near.length > 3) near.pop(); } }
+      for (const [d, i] of near) if (d > 12) { this.coins.pos(i, _v); h.marker(_v, cam, "#ffd24a", "코인", d); }
+    }
     for (const c of this.cores) if (c.on && c.pos.distanceTo(me) < 120) h.marker(c.pos, cam, "#6ff6ff", "역습 코어", c.pos.distanceTo(me));
     this._radar(h);
   }
