@@ -8,7 +8,7 @@ import "./modes/ctf.js";   // registerMode("ctf")
 export const CTF_META = {
   name: "깃발뺏기", en: "CAPTURE THE FLAG", icon: "⚑", c: "#ffc928", img: "2-combat",
   desc: "8팀 16기가 깃발 하나를 두고 다툽니다. 어렵게 들어가는 곳에 숨은 깃발을 찾아 우리 진영으로!",
-  long: "나와 AI 윙맨이 한 팀, 나머지 7팀은 AI 2인조. 터널 속·다리 밑·격납고 안 같은 어려운 장소 중 한 곳에 깃발이 생깁니다. 깃발을 우리 진영으로 가져가면 승리, 시간이 끝나면 마지막으로 깃발을 가진 팀이 승리합니다.",
+  long: "나와 AI 윙맨이 한 팀, 나머지 7팀은 AI 2인조. 터널 속·다리 밑·격납고 안 같은 어려운 장소 중 한 곳에 깃발이 생깁니다. 깃발을 우리 진영으로 가져가면 승리, 시간이 끝나는 순간 깃발을 들고 있는 팀이 승리합니다(그때 아무도 없으면 승리 팀 없음).",
   tags: ["8팀 × 2기", "깃발 장소 2~4곳", "5분"],
 };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -30,7 +30,7 @@ const H = {
     const fast = records[`ctf:fast:${s.map}`];
     let opts = `<div class="opt"><label>인원</label><div class="seg"><button class="on" disabled>혼자 · AI 윙맨 1기</button></div><div class="hint">협동(친구와 한 팀)은 아직 지원하지 않습니다. 내 팀은 나 + AI 윙맨, 나머지 7팀은 모두 AI 2인조입니다.</div></div>`;
     opts += `<div class="opt"><label>난이도</label>${this.seg("ctfDiff", [["normal", "보통"], ["hard", "어려움"]], s.ctfDiff)}<div class="hint">어려움: AI 가 더 정확히 쏘고, 깃발 운반 기체의 갈 길을 앞질러 막으며, 운반 팀 진영 앞에서 매복합니다.</div></div>`;
-    opts += `<p class="hint2">⚑ 규칙 (경기 시간 5분 고정) — 깃발은 맵의 어려운 장소(터널 속·다리 밑·격납고 안·좁은 첨탑·협곡 틈) 중 한 곳에 생깁니다. 깃발에 닿으면 집어 들고, 우리 진영(파란 빛기둥)에 닿으면 즉시 승리. 시간이 끝나면 마지막으로 깃발을 가진 팀이 이깁니다. 깃발 운반 기체는 속도가 조금 느려지고 모두에게 위치가 보이며, 격추되면 깃발은 다른 장소에 다시 나타납니다. 격추된 기체는 몇 초 뒤 자기 진영에서 다시 출격합니다.${fast ? `<br>이 맵 최단 귀환 ${fmtTime(fast)}` : ""}</p>`;
+    opts += `<p class="hint2">⚑ 규칙 (경기 시간 5분 고정) — 깃발은 맵의 어려운 장소(터널 속·다리 밑·격납고 안·좁은 첨탑·협곡 틈) 중 한 곳에 생깁니다. 깃발에 닿으면 집어 들고, 우리 진영(파란 빛기둥)에 닿으면 즉시 승리. 시간이 끝나는 순간 깃발을 들고 있는 팀이 이깁니다. 그 직전에 격추돼 깃발을 놓치면 승리를 잃습니다. 깃발 운반 기체는 속도가 조금 느려지고 모두에게 위치가 보이며, 격추되면 깃발은 다른 장소에 다시 나타납니다. 격추된 기체는 몇 초 뒤 자기 진영에서 다시 출격합니다.${fast ? `<br>이 맵 최단 귀환 ${fmtTime(fast)}` : ""}</p>`;
     opts += `<div class="opt"><label>비행 모드</label>${this.seg("flightMode", FLIGHT_MODES.map((k) => [k, FLIGHT_MODE_INFO[k].label]), settings.flightMode, "set")}</div>`;
     opts += `<div class="opt"><label>시점</label>${this.seg("camera", Object.entries(CAMERA_NAMES), settings.camera, "set")}</div>`;
     opts += `<div class="opt"><label>기체</label><button class="ghost" data-a="go" data-v="hangar">🛠 ${esc(DRONE_CLASSES[settings.drone.cls].name)} — 정비소에서 바꾸기</button></div>`;

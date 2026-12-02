@@ -1,7 +1,7 @@
 // 깃발뺏기 (Capture the Flag): 8팀 × 2기 = 16기. 내 팀은 나 + AI 윙맨, 나머지 7팀은 AI 2인조
 //  · 맵마다 어렵게 들어가는 장소 2~4곳(ctfsites.js) 중 한 곳에 깃발 1개가 무작위로 생긴다
 //  · 깃발을 들고 우리 진영(맵 가장자리 8곳 중 한 곳)에 닿으면 즉시 승리
-//  · 시간(5분 고정)이 끝나면 마지막으로 깃발을 가졌던 팀이 승리 (아무도 못 잡았으면 보유 시간·격추로 순위만)
+//  · 시간(5분 고정)이 끝나는 순간 깃발을 들고 있는 팀이 승리 (그때 아무도 안 들고 있으면 승리 팀 없이 보유 시간·격추로 순위만)
 //  · 깃발 운반 기체가 격추되면 깃발은 떨어지지 않고 무작위 장소에 다시 생긴다
 //  · 운반 기체는 속도가 조금 느려지고(85%) 모두에게 위치가 드러난다. 격추되면 몇 초 뒤 자기 진영에서 재출격
 //  AI: 상황마다 할 일을 고른다(효용) — 깃발 장소로 · 운반 기체 요격 · 우리 운반 기체 호위 · 진영 길목 지키기 · 가까운 적과 교전
@@ -433,7 +433,7 @@ export class CtfMode extends CombatMode {
     this._planLeft = 2;
     if (this.endT > 0 && (this.endT -= dt) <= 0) return this._end();
     if (this.endT < 0 && this.time >= this.duration) {
-      const lt = F.carrier ? F.carrier.team : F.lastTeam;
+      const lt = F.state === "carried" && F.carrier && F.carrier.alive ? F.carrier.team : -1;   // 시간 종료 순간 깃발을 지금 들고 있는 팀만 승리 (예전에 들었던 팀은 아님)
       this.winTeam = lt; this.winHow = "time";
       this._ev(`timeout winner ${lt >= 0 ? this.teams[lt].name : "없음"}`);
       this._end();
@@ -453,7 +453,7 @@ export class CtfMode extends CombatMode {
     const rec = submitRecord(`ctf:rank:${map}`, mine, true);
     if (win) { records[`ctf:wins:${map}`] = (records[`ctf:wins:${map}`] | 0) + 1; save(); }
     if (win && this.winHow === "capture") submitRecord(`ctf:fast:${map}`, Math.round(this.time * 10) / 10, true);
-    const how = this.winHow === "capture" ? `${this.teams[this.winTeam].name} 깃발 귀환` : this.winTeam >= 0 ? `시간 종료 · 마지막 보유 ${this.teams[this.winTeam].name}` : "시간 종료 · 깃발 보유 팀 없음";
+    const how = this.winHow === "capture" ? `${this.teams[this.winTeam].name} 깃발 귀환` : this.winTeam >= 0 ? `시간 종료 · 깃발 보유 ${this.teams[this.winTeam].name}` : "시간 종료 · 깃발 보유 팀 없음";
     this.finish({
       title: win ? "승리!" : `${mine}위`, sub: `깃발뺏기 · ${this.s.map.name} · ${how}`, win, record: rec, stars: win ? 3 : mine <= 3 ? 2 : mine <= 5 ? 1 : 0,
       board: { cols: ["보유", "획득", "격추"], rows: rk.map((t) => ({ name: t.name + (t.id === 0 ? " (우리)" : ""), me: t.id === 0, vals: [mmss(t.held), t.grabs, t.kills] })) },
