@@ -218,6 +218,11 @@ export function makeChaserModel(color) {
     g.add(arm, pod, disc); rotors.push(disc);
   }
   for (const s of [-1, 1]) { const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.5, 0.55), body); fin.position.set(0.35 * s, 0.55, 0.75); fin.rotation.z = 0.35 * s; g.add(fin); }
+  // 잘 보이게: 몸통 테두리(뒷면만 그린 조금 큰 껍질, 밝기 고정) + 같은 색 빛무리
+  const lineM = new THREE.MeshBasicMaterial({ color: base.clone().lerp(new THREE.Color(0xffffff), 0.25), side: THREE.BackSide, fog: false });
+  const line = new THREE.Mesh(hull.geometry, lineM); line.scale.set(1.15 * 1.16, 0.8 * 1.22, 1.15 * 1.16); g.add(line);
+  const halo = glowSprite(color, 9); halo.material.opacity = 0.6; halo.material.fog = false; g.add(halo);
+  g.scale.setScalar(2);   // 예전보다 2배 크게
   let fk = -1;
   return {
     group: g,
@@ -225,9 +230,9 @@ export function makeChaserModel(color) {
     setFright(k) {
       if (Math.abs(k - fk) < 0.01) return;
       fk = k;
-      body.color.copy(base).lerp(blue, k); eyeM.color.copy(eyeBase).lerp(white, k);
+      body.color.copy(base).lerp(blue, k); eyeM.color.copy(eyeBase).lerp(white, k); lineM.color.copy(base).lerp(new THREE.Color(0xffffff), 0.25).lerp(blue, k); halo.material.color.copy(base).lerp(blue, k);
     },
-    dispose() { g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); body.dispose(); dark.dispose(); eyeM.dispose(); rotorM.dispose(); },
+    dispose() { g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); body.dispose(); dark.dispose(); eyeM.dispose(); rotorM.dispose(); lineM.dispose(); halo.material.dispose(); },
   };
 }
 

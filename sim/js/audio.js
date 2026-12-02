@@ -489,6 +489,8 @@ export class Sound {
         T("sine", 300, 1200, 0.18, 0.08); N(0.18, 0.04, 1500, 6000, 0, "bandpass", 2, 0.01); break;
       case "uiclose":
         T("sine", 1000, 260, 0.16, 0.07); break;
+      case "coin":      // 코인: 맑게 올라가는 두 음 + 반짝임
+        T("square", 988, 988, 0.07, 0.09); T("square", 1319, 1319, 0.16, 0.09, 0.06); T("sine", 2637, 2637, 0.14, 0.05, 0.08); break;
       case "pickup": [520, 780, 1040].forEach((f, i) => T("sine", f, f * 1.02, 0.1, 0.14, i * 0.06)); break;
       case "item": T("sawtooth", 300, 1200, 0.3, 0.1); break;
       case "trick": T("triangle", 700, 1400, 0.16, 0.12); break;
