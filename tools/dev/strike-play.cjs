@@ -1,0 +1,128 @@
+// 돌파 작전 장치 임무 시험: 맵마다 장치 구역을 하나씩 골라 임무를 강제로 열고, 순간 이동·표적 격파로 끝까지 진행해 본다
+//  + 작전 하나를 끝까지 돌려 다음 구역이 늘 이웃(비행로로 이어진 곳)에서만 골리는지 본다
+//  사용: node tools/dev/strike-play.cjs [맵 ...] [--shots]   (--shots: 임무마다 스크린샷을 scratch 폴더에)
+const { chromium } = require("playwright");
+const args = process.argv.slice(2), SHOTS = args.includes("--shots"), maps = args.filter((a) => !a.startsWith("--"));
+const OUT = process.env.SHOT_DIR || ".";
+(async () => {
+  const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  const page = await b.newPage({ viewport: { width: 960, height: 540 } });
+  const errs = []; page.on("pageerror", (e) => errs.push(e.message + " " + (e.stack || "").split("\n")[1]));
+  await page.goto("http://localhost:8765/index.html");
+  await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
+  await page.evaluate(() => { window.__game.frame = () => {}; window.__game.ui.hide(); });
+  let fails = 0;
+  for (const id of maps.length ? maps : ["city", "canyon", "ailsea"]) {
+    // 1) 장치 임무 강제 진행
+    const kinds = await page.evaluate(async (id) => {
+      const { ZONES } = await import("/js/modes/strikezones.js");
+      return (ZONES[id] || []).filter((z) => z.dev).map((z) => z.name);
+    }, id);
+    for (const zn of kinds) {
+      const r = await page.evaluate(async ([id, zn, shots]) => {
+        const g = window.__game, { Session } = await import("/js/session.js"), { zoneGoal } = await import("/js/modes/strikezones.js");
+        if (g.session) { g.session.dispose(); g.session = null; }
+        const s = (g.session = new Session(g, { mode: "strike", map: id, op: 3, difficulty: "normal" })); g.state = "play";
+        const m = s.mode, me = m.me, log = [];
+        const step = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) s.update(dt); };
+        for (let i = 0; i < 400 && m.state !== "run"; i++) step();
+        const zi = m.zones.findIndex((z) => z.name === zn);
+        if (zi < 0) return { skip: `${zn}: 이 맵 돌파 작전에서 빠진 구역` };
+        const z = m.zones[zi], k = z.dev.k;
+        // 1번 스테이지를 끝낸 것으로 하고 2번 스테이지로 이 구역을 강제로 연다
+        m.phase = "rest"; m.restT = 0.01;
+        m.optsFor = 1; m.opts = [{ type: k, pos: m._gs(z.x, z.z, 25, 8).clone(), name: z.name, zi, goal: zoneGoal(z, k), dev: z.dev }]; m.pickIdx[1] = 0;
+        m.cur = m.home.clone(); m.si = 0; m.st = Object.assign({}, m.st, { zi: undefined }); m._go(1);
+        log.push(`이동 경로 꺾은 점 ${m.wps.length}개`);
+        const tp = (p, up = 0) => { const B = s.player.body; B.pos.set(p.x, p.y + up, p.z); B.vel.set(0, 0, 0); };
+        const snap = async (tag) => { if (!shots) return; s.render(); await new Promise((r) => setTimeout(r, 50)); window.__shotTag = tag; };
+        tp(m.target, 6); step(3);
+        if (m.phase !== "fight" || !m.mx) return { err: `구역에 들어가도 임무가 시작되지 않음 (phase ${m.phase})` };
+        const mx = m.mx, sub = () => m._devHud().sub;
+        log.push(`시작: ${sub()}`);
+        let shot = null;
+        const keep = () => { me.hp = me.maxHp; for (const a of m.list) if (a.alive && !a.wp && !a.isPlayer) { a.remoteKill = true; m.combat.kill(a, null); } };   // 시험 중 격추 방지·잡몹 정리
+        if (k === "destroy" || k === "chain") {
+          const parts = mx.parts.slice();
+          if (k === "chain") {
+            const hp = parts[1].hp; m.combat.damage(parts[1], 9999, me, parts[1].pos); log.push(`순서 밖 2번을 쏨 → ${parts[1].alive && parts[1].hp === hp ? "막힘(정상)" : "맞음(오류)"}`);
+            if (!parts[1].alive) return { err: "연쇄: 순서 밖 표적이 맞았다", log };
+          }
+          tp(parts[0].pos, 8); keep(); step(2);
+          if (shots) { m.s.camera.position.set(parts[0].pos.x + 20, parts[0].pos.y + 10, parts[0].pos.z + 20); s.render(); shot = "cap"; }
+          for (const a of parts) { tp(a.pos, 8); keep(); step(2); m.combat.damage(a, 1e6, me, a.pos); step(2); log.push(`${a.name} 격파 → ${sub()}`); }
+        } else if (k === "hold") {
+          const pts = m._devPts();
+          for (let i = 0; i < pts.length; i++) {
+            let n = 0; const c0 = m.cp;
+            while (Math.floor(m.cp / 100) === i && m.phase === "fight" && n++ < 3000) { tp(pts[i]); keep(); step(); if (n === 60 && i === 0 && shots) { s.render(); shot = "cap"; } }
+            log.push(`제어점 ${i + 1}: ${(n / 30).toFixed(1)}초 머묾 → ${m.phase === "fight" ? sub() : "완료"}`);
+          }
+        } else if (k === "carry") {
+          for (let j = 0; j < mx.n && m.phase === "fight"; j++) {
+            tp(mx.cargo.pos); keep(); step(3); log.push(`화물 ${j + 1}: 집기 → ${mx.cargo.st}`);
+            if (mx.cargo.st !== "held") return { err: "화물을 집지 못함", log };
+            // 가는 길에 크게 맞으면 떨어뜨리는지
+            if (j === 0) { const mid = mx.pick.clone().lerp(mx.drop, 0.5); mid.y = Math.max(mid.y, m.s.world.h(mid.x, mid.z) + 15); tp(mid); keep(); step(10); log.push(`비행로 중간 → ${mx.cargo.st} (체력 ${Math.round(me.hp)}/${Math.round(me.maxHp)}, ${me.alive ? "살아 있음" : "격추"})`); if (shots) { s.render(); shot = "cap"; } me.hp -= me.maxHp * 0.5; step(2); log.push(`큰 피해 → ${mx.cargo.st}`); me.hp = me.maxHp; tp(mx.cargo.pos); step(3); log.push(`다시 집기 → ${mx.cargo.st}`); }
+            for (let n = 0; n < 40; n++) { tp(mx.pick.clone().lerp(mx.drop, n / 40).setY(Math.max(mx.drop.y + 4, m.s.world.h(mx.pick.x + (mx.drop.x - mx.pick.x) * n / 40, mx.pick.z + (mx.drop.z - mx.pick.z) * n / 40) + 8))); keep(); step(1); }
+            tp(mx.drop, 3); step(20); log.push(`내려놓기 → ${m.phase === "fight" ? sub() : "완료"}`);
+          }
+        }
+        step(3);
+        const ok = m.phase === "rest";
+        log.push(ok ? `확보 → 정비 (ⓟ ${Math.floor(me.aos.pts)})` : `끝나지 않음: phase ${m.phase} · ${sub()}`);
+        return { ok, log, k, shot };
+      }, [id, zn, SHOTS]);
+      if (r.skip) { console.log(`- ${id} ${r.skip}`); continue; }
+      if (r.err || !r.ok) fails++;
+      console.log(`${r.ok ? "✓" : "✗"} ${id} · ${zn} [${r.k}] ${r.err || ""}\n    ` + (r.log || []).join("\n    "));
+      if (SHOTS && r.shot) await page.screenshot({ path: `${OUT}/strike_${id}_${r.k}.png` });
+    }
+    // 2) 제한 시간 지원(폴백): 첫 장치 구역에서 시간을 넘겨 본다
+    const fb = await page.evaluate(async (id) => {
+      const g = window.__game, { Session } = await import("/js/session.js"), { zoneGoal } = await import("/js/modes/strikezones.js");
+      if (g.session) { g.session.dispose(); g.session = null; }
+      const s = (g.session = new Session(g, { mode: "strike", map: id, op: 1, difficulty: "normal" })); g.state = "play";
+      const m = s.mode, step = (n = 1) => { for (let i = 0; i < n; i++) s.update(1 / 30); };
+      for (let i = 0; i < 400 && m.state !== "run"; i++) step();
+      const out = [];
+      for (const z of m.zones.filter((z) => z.dev)) {
+        const zi = m.zones.indexOf(z), k = z.dev.k;
+        m.phase = "rest"; m.optsFor = 1; m.opts = [{ type: k, pos: m._gs(z.x, z.z, 25, 8).clone(), name: z.name, zi, goal: zoneGoal(z, k), dev: z.dev }]; m.pickIdx[1] = 0; m.si = 0; m._go(1);
+        m._enter(); step(2); m.mx.t = m.mx.tmax + 1;
+        let n = 0; while (m.phase === "fight" && n++ < 1800) { m.me.hp = m.me.maxHp; step(); }
+        out.push(`${z.name}[${k}] ${m.phase === "rest" ? "지원으로 끝남" : "안 끝남"}(${(n / 30).toFixed(1)}초)`);
+      }
+      return out;
+    }, id);
+    console.log("  폴백: " + fb.join(" · "));
+    if (fb.some((x) => x.includes("안 끝남"))) fails++;
+    // 3) 작전 전체: 다음 구역이 이웃에서만
+    const chain = await page.evaluate(async (id) => {
+      const g = window.__game, { Session } = await import("/js/session.js"), res = [];
+      for (let run = 0; run < 6; run++) {
+        if (g.session) { g.session.dispose(); g.session = null; }
+        const s = (g.session = new Session(g, { mode: "strike", map: id, op: 5, difficulty: "normal" })); g.state = "play";
+        const m = s.mode, step = (n = 1) => { for (let i = 0; i < n; i++) s.update(1 / 30); };
+        for (let i = 0; i < 400 && m.state !== "run"; i++) step();
+        m.seed = 1000 + run * 7919;
+        m.usedZ.clear(); m.si = -1; m.st = null; m.cur = m.home.clone(); m._go(0);
+        const names = [], bad = [];
+        let prev = -1;
+        for (let si = 0; si < m.N - 1; si++) {
+          const zi = m.st.zi; names.push(`${m.zones[zi].name}(${m.st.type})`);
+          if (prev >= 0 && !m.route.links[prev].has(zi)) { const left = [...m.route.links[prev]].filter((j) => !m.usedZ.has(j) || j === zi); bad.push(`${m.zones[prev].name}→${m.zones[zi].name}${left.length > 1 ? " (이웃 아님!)" : " (이웃 소진 → 가까운 곳)"}`); }
+          prev = zi;
+          m._enter(); m._cleared(); m.restT = 0; m.me.hp = m.me.maxHp; step(2);
+          if (m.si !== si + 1) { bad.push(`스테이지가 넘어가지 않음 si=${m.si}`); break; }
+        }
+        res.push(`  ${names.join(" → ")} → 요새${bad.length ? "   ※ " + bad.join(", ") : ""}`);
+      }
+      return res;
+    }, id);
+    console.log("  작전 경로(작전 5, 씨앗 6개):\n" + chain.join("\n"));
+    if (chain.some((x) => x.includes("이웃 아님"))) fails++;
+  }
+  console.log(`\n실패 ${fails}건 · ` + (errs.length ? `페이지 오류 ${errs.length}: ${errs.slice(0, 4).join(" | ")}` : "페이지 오류 없음"));
+  await b.close();
+})();
