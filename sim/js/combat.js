@@ -256,6 +256,8 @@ export class Combat {
   }
 
   // 고정 포탑: 사거리 안의 적을 조준 사격
+  // 부스터 증폭: boostAmp 가 켜진 모드(돌파 작전)에서는 부스터 아이템이 속도 대신 피해를 키운다 (boostAmp = 배율, 예 1.5)
+  _amp(a) { return this.boostAmp && a && a.boostT > 0 ? this.boostAmp : 1; }
   // 구조물 안·지붕 밑이 아닌 가장 가까운 열린 자리 (포탑·발생기가 건물 아래 묻혀 공격할 수 없는 일을 막는다)
   openSpot(x, z) {
     const w = this.w, p = new THREE.Vector3(), lim = (w.size || 1e9) - 6;
@@ -424,7 +426,7 @@ export class Combat {
       if (fx.color) { this.fx.ring(a.pos, fx.color, 9, 0.45); if (fx.burst) this.fx.burst(a.pos, fx.color, 24, 12, 0.6, 0.4, 0); }
     }
     if (type === "shield") { a.shield = SHIELD_HP * (L ? 1 + L.shieldK : 1); a.shieldT = 10 * dk; if (a.isPlayer) this.feel.emit("shieldUp"); }
-    else if (type === "boost") a.boostT = 6 * (L ? dk + L.boostDur : 1);
+    else if (type === "boost") { a.boostT = 6 * (L ? dk + L.boostDur : 1); if (a.isPlayer && this.boostAmp) this.s.hud.toast(`» 부스터 · 피해 ×${this.boostAmp.toFixed(1)} (${Math.round(a.boostT)}초)`, "#ffe14a", 1.4, 20); }
     else if (type === "overcharge") a.overT = 10 * (L ? dk + L.overDur : 1);
     else if (type === "emp") {
       this.fx.flash(a.pos, 0x9fc0ff, 30, 0.5);
@@ -449,7 +451,7 @@ export class Combat {
   fireMissile(a, origin, dir, target, dmg = 55, quiet = false) {
     const mesh = new THREE.Mesh(this.missileGeo, this.missileMat);
     // 불빛: 내가 쏜 것은 주황, 나를 노리는 것은 빨강
-    if (a.isPlayer) dmg *= 1 + this.L.mDmg;
+    if (a.isPlayer) dmg *= (1 + this.L.mDmg) * this._amp(a);
     const mcol = target && target.isPlayer ? 0xff2a2a : a.isPlayer ? this.L.fx.missile : this.hostile(a, this.player) ? 0xff5a3a : 0x5ab4ff;
     const glow = new THREE.Mesh(this.mGlowGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(mcol).multiplyScalar(2.4), transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     glow.position.z = -0.9; mesh.add(glow); mesh.userData.glow = glow; mesh.userData.col = mcol;
@@ -510,7 +512,7 @@ export class Combat {
       _x.set(1, 0, 0).applyQuaternion(pl.body.quat);
       _b.copy(pl.aimPos).addScaledVector(_x, p.side * 0.12).addScaledVector(_d, 0.5);
       const L = this.L, crit = L.crit && Math.random() < L.crit;
-      const ldmg = (over ? 18 : 9) * Math.max(0.2, 1 + L.laserDmg);
+      const ldmg = (over ? 18 : 9) * Math.max(0.2, 1 + L.laserDmg) * this._amp(p);   // 부스터 증폭(돌파 작전)
       this.fireLaser(p, _b, _d, ldmg * (crit ? 2 + L.critK : 1), over ? 0xff4ad6 : crit ? 0xffffff : L.fx.laser);
       const sh = this.shots[this.shots.length - 1]; sh.wk = L.fx.beam.wk; sh.sk = L.fx.beam.spark * (crit ? 1.6 : 1);
       // 확산형 레이저: 좌우로 벌어지는 보조탄 (피해는 주탄의 일부, 열은 더 쌓이지 않는다)
@@ -872,7 +874,7 @@ export class Combat {
     if (p) {
       p.heat = Math.max(0, p.heat - dt * 0.42 * Math.max(0.3, 1 + this.L.cool));
       if (p.overheated && p.heat < 0.45) { p.overheated = false; this.feel.emit("cool"); }
-      pl.body.boost = (p.boostT > 0 ? 1.6 * (1 + this.L.boost) : 1) * (1 + this.L.thrust) * (this.skill ? this.skill.boostMul : 1);
+      pl.body.boost = (p.boostT > 0 && !this.boostAmp ? 1.6 * (1 + this.L.boost) : 1) * (1 + this.L.thrust) * (this.skill ? this.skill.boostMul : 1);
       // 부스트 효과 (격납고)
       const bf = this.L.fx.boost;
       if (p.alive && p.boostT > 0 && (bf.color || bf.rainbow) && (this._bt = (this._bt || 0) - dt) <= 0) {

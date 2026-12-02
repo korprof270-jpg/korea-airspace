@@ -5,7 +5,7 @@
 //    거점 방어: 몰려오는 적을 막으며 정해진 시간 버티기, 또는 처치 점수 달성 (strikemissions.js 방어 임무) · 마지막: 작전 1~3 본진 앞 결전(최종 보스), 작전 4~5 요새 공성전(포대 → 실드 발생기 → 핵심)
 //  · 안내: 목표 위치에 큰 빛 기둥 + 위에서 내리꽂는 화살표 + 화면 화살표(방향·거리)
 //  · 작전 3 이상 승리 → 훈장(🎖): 격납고에서 최대 단계 파츠·스킬 한계 돌파
-//  · ⓟ로 8가지 업그레이드(레이저·미사일·장갑·실드 발생기·자가 수리·기동·스킬·냉각), 다음 작전으로 이어 가면 ⓟ·업그레이드 유지 · 목숨 7개(500ⓟ로 하나 더) · 1~4인 협동(방장 기준 진행) · 혼자면 AI 윙맨 3기
+//  · ⓟ로 8가지 업그레이드(레이저·미사일·장갑·실드 발생기·자가 수리·부스터 증폭·스킬·냉각), 다음 작전으로 이어 가면 ⓟ·업그레이드 유지 · 목숨 7개(500ⓟ로 하나 더) · 1~4인 협동(방장 기준 진행) · 혼자면 AI 윙맨 3기
 import * as THREE from "../../vendor/three.module.min.js";
 import { CombatMode } from "./combatmode.js";
 import { drawCombatHud } from "../combathud.js";
@@ -37,7 +37,7 @@ const SUP = {
   armor: { name: "장갑", icon: "⬢", color: "#5ad1ff", txt: (l) => `체력 +${l * 15}%` },
   shield: { name: "실드 발생기", icon: "◈", color: "#8aa8ff", txt: (l) => `${22 - l * 2}초마다 실드 ${l * 25}` },
   regen: { name: "자가 수리", icon: "✚", color: "#8cff4a", txt: (l) => `체력 회복 ${(l * 1.5).toFixed(1)}/초` },
-  move: { name: "기동", icon: "»", color: "#c4ff6a", txt: (l) => `추력 +${l * 6}%` },
+  move: { name: "부스터 증폭", icon: "»", color: "#ffe14a", txt: (l) => `부스터 피해 ×${(1.5 + l * 0.1).toFixed(1)} · 지속 +${l}초` },   // 속도 업그레이드는 오히려 어려워서 부스터 피해 증폭으로 바꿨다 (키는 그대로 move)
   skill: { name: "스킬", icon: "✺", color: "#ffd24a", txt: (l) => `충전 +${l * 15}%` },
   cool: { name: "냉각", icon: "❄", color: "#9fe8ff", txt: (l) => `과열 -${l * 8}% · 냉각 +${l * 12}%` },
 };
@@ -308,7 +308,7 @@ export class StrikeMode extends CombatMode {
   _applyStats(init) {
     const me = this.me, u = me.aos.up, L = this.combat.L, L0 = this.L0;
     L.laserDmg = L0.laserDmg + 0.12 * u.fire; L.mDmg = L0.mDmg + 0.15 * u.missile; L.mCap = (L0.mCap || 0) + u.missile; L.mStart = (L0.mStart || 0) + Math.floor(u.missile / 2);
-    L.thrust = (L0.thrust || 0) + 0.06 * u.move; L.gauge = (L0.gauge || 0) + 0.15 * u.skill;
+    L.thrust = L0.thrust || 0; this.combat.boostAmp = 1.5 + 0.1 * u.move; L.boostDur = (L0.boostDur || 0) + u.move / 6;   // 부스터: 속도 대신 피해 증폭 (6초 기준 단계마다 +1초) L.gauge = (L0.gauge || 0) + 0.15 * u.skill;
     L.regen = (L0.regen || 0) + 1.5 * u.regen; L.spawnShield = (L0.spawnShield || 0) + 25 * u.shield;
     L.heat = (L0.heat || 0) - 0.08 * u.cool; L.cool = (L0.cool || 0) + 0.12 * u.cool;
     const mh = PLAYER_HP * (1 + (L0.hp || 0)) * (1 + 0.15 * u.armor), d = mh - me.maxHp;
