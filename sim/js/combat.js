@@ -7,6 +7,7 @@ import { Units, buildJet } from "./enemies.js";
 import { factionModel } from "./factions.js";
 import * as GP from "./garage.js";
 import { SkillSys } from "./skills.js";
+import { makeItemModel } from "./itemmodels.js";
 import { rollRank, rankStats, baseLevel, clampRank } from "./ranks.js";
 
 export const ITEMS = {
@@ -340,12 +341,14 @@ export class Combat {
     type = type || ITEM_POOL[(Math.random() * ITEM_POOL.length) | 0];
     const g = new THREE.Group();
     const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(ITEMS[type].color).multiplyScalar(2.2) });
-    const gem = new THREE.Mesh(this.pickGeo, mat), ring = new THREE.Mesh(this.ringGeo, mat);
+    const gem = makeItemModel(type, ITEMS[type].color);   // 둥근 보석 대신 진짜 아이템 모양
+    gem.scale.setScalar(1.15);
+    const ring = new THREE.Mesh(this.ringGeo, mat); ring.rotation.x = Math.PI / 2; ring.position.y = -1.6; ring.scale.setScalar(0.9);   // 바닥에 깔린 얇은 고리 하나만 (회전하는 원 둘은 뺐다)
     const beam = new THREE.Mesh(this.beamGeo, new THREE.MeshBasicMaterial({ color: ITEMS[type].color, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
     beam.position.y = 22;
-    const ring2 = new THREE.Mesh(this.ringGeo, mat); ring2.rotation.x = Math.PI / 2;
-    const halo = new THREE.Mesh(this.haloGeo, beam.material);
-    g.add(gem, ring, ring2, halo, beam);
+    const ring2 = ring;
+    const halo = new THREE.Mesh(this.haloGeo, beam.material); halo.visible = false;   // 둥근 빛 구는 아이템 모양을 가려서 끈다
+    g.add(gem, ring, halo, beam);
     g.position.copy(pos);
     this.w.scene.add(g);
     const p = { pos: pos.clone(), type, g, gem, ring, ring2, halo, mat, beamMat: beam.material, active: true, t: 0, fixed: false };
@@ -358,6 +361,9 @@ export class Combat {
   _retype(p) {
     p.type = ITEM_POOL[(Math.random() * ITEM_POOL.length) | 0];
     p.mat.color.setHex(ITEMS[p.type].color).multiplyScalar(2.2); p.beamMat.color.setHex(ITEMS[p.type].color);
+    // 모양도 새 종류로 바꾼다
+    const nm = makeItemModel(p.type, ITEMS[p.type].color); nm.scale.copy(p.gem.scale); nm.position.copy(p.gem.position); nm.rotation.copy(p.gem.rotation);
+    p.g.remove(p.gem); p.g.add(nm); p.gem = nm;
   }
 
   // 막히지 않은 임의 지점 (지면 위 lo~hi m)
@@ -1091,9 +1097,9 @@ export class Combat {
         this._retype(p); p.pos.copy(this.randomPoint(4, 16, 0.62)); p.g.position.copy(p.pos); p.life = 25 + Math.random() * 25;
         this.fx.ring(p.pos, ITEMS[p.type].color, 3, 0.5);
       }
-      p.gem.rotation.y += dt * 2; p.ring.rotation.x += dt * 1.3; p.ring.rotation.y += dt * 0.7; p.ring2.rotation.z += dt * 1.1;
-      const pul = 1 + Math.sin(this.s.time * 4 + p.pos.x) * 0.14;
-      p.gem.scale.setScalar(pul); p.halo.scale.setScalar(0.9 + (pul - 1) * 1.6); p.gem.position.y = Math.sin(this.s.time * 2 + p.pos.z) * 0.35;
+      // 천천히 돌며 둥실 떠 있다 (빠른 맥동·깜빡임 없음)
+      p.gem.rotation.y += dt * 1.1; p.gem.rotation.z = Math.sin(this.s.time * 0.9 + p.pos.x) * 0.12;
+      p.gem.position.y = Math.sin(this.s.time * 1.6 + p.pos.z) * 0.3;
       for (const a of this.actors) {
         if (!a.alive || a.static || (a.kind !== "player" && a.kind !== "bot")) continue;
         if (a.botKind === "boss" || a.botKind === "kamikaze") continue;
