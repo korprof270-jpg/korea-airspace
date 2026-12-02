@@ -555,7 +555,7 @@ export class StrikeMode extends CombatMode {
     for (let i = 0; i < 2; i++) { const q = C.clone().add(new V3(rnd(-40, 40), rnd(18, 28), rnd(-40, 40))); const e = c.spawnBot({ kind: isBoss ? "ace" : "grunt", team: 1, pos: q, temp: true, hpScale: lvl }); if (e) { e.ai.home = C; out.push(e); } }
     if (out[0]) {
       if (isBoss) this.bossIntro(out[0], out[0].name, final ? `돌파 작전 ${this.op.n} · 최종 보스` : `${this.st.name} · 스테이지 보스`, false);
-      else { out[0].bossBar = { name: out[0].name, mid: true }; this.s.hud.toast(`⚠ 중간 보스 · ${B.name}`, "#ff8a3a", 2, 26); this.s.game.sound.play("warn"); }
+      else { out[0].bossBar = { name: out[0].name, mid: true }; this.s.hud.toast(`⚠ 중간 보스 · ${out[0].name}`, "#ff8a3a", 2, 26); this.s.game.sound.play("warn"); }
     }
     return out;
   }
