@@ -104,7 +104,8 @@ export class Blinkers {
       const m = new THREE.Mesh(merged(p), new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(2.2, 2.2, 2.2) }));
       m.frustumCulled = false; this.w.scene.add(m); return m;
     });
-    this.w.updaters.push((dt, t) => { const k = (t * 0.25) % 1; if (ms[0]) ms[0].visible = k < 0.5; if (ms[1]) ms[1].visible = k >= 0.5; });   // V1.69: 짧은 점멸 → 2초마다 번갈아(눈이 덜 피로하게)
+    // V1.74: 켜고 끄기 대신 8초 주기로 천천히 밝아졌다 어두워진다 (두 묶음은 반대 위상) — 깜빡임에 눈이 피로하지 않게
+    this.w.updaters.push((dt, t) => { const a = 0.5 + 0.5 * Math.sin(t * 0.785); ms.forEach((m, i) => { if (m) m.material.color.setScalar(0.9 + 1.3 * (i ? 1 - a : a)); }); });
   }
 }
 
