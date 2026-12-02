@@ -17,7 +17,7 @@ import { CoinField, makeCore, makeChaserModel, layoutCoins, mapLanes, seeded, op
 const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _des = new THREE.Vector3();
 const _hit = { depth: 0, normal: new THREE.Vector3(), collider: null };
 const TYPE_K = { hound: 1, hawk: 1.05, sentry: 0.92, drifter: 0.88 };
-const HUNT_T = 20, SCATTER_T = 5, CH_R = 1.3, TOUCH = 2.7;
+const HUNT_T = 20, SCATTER_T = 5, CH_R = 1.3, TOUCH = 3.9;   // 모델을 키운 만큼 닿는 거리도 조금
 
 export class TagPacMode extends Mode {
   constructor(session, cfg) {
@@ -90,11 +90,14 @@ export class TagPacMode extends Mode {
     if (this.fright > 0 && (this.fright -= dt) <= 0) { this.fright = 0; this.chain = 0; for (const c of this.chasers) if (c.state === "fright") c.state = "hunt"; }
     if (!pl.crashed) {
       // 코인
-      const n = this.coins.collect(me.x, me.y, me.z, 3.4, () => true);
+      const n = this.coins.collect(me.x, me.y, me.z, 3.4, (i) => {
+        // 먹은 자리에서 금빛 조각이 튀고 고리가 퍼진다
+        this.coins.pos(i, _v); s.fx.burst(_v, 0xffd66a, 16, 9, 0.5, 0.35, 2); s.fx.ring(_v, 0xffe48a, 4.5, 0.35); return true;
+      });
       if (n) {
         this.got += n; this.score += n * 10;
-        if (this._coinSnd <= 0) { s.game.sound.play("cool", 0.5); this._coinSnd = 0.06; }
-        s.fx.burst(me, 0xffd66a, 6, 4, 0.35, 0.16, 0);
+        if (this._coinSnd <= 0) { s.game.sound.play("coin", 0.8); this._coinSnd = 0.05; }
+        this._pop = 0.35;   // 점수판 살짝 커졌다 돌아온다
         if (!this.raged && this.L.rage && this.coins.n <= this.total * 0.2) { this.raged = true; s.hud.toast("추격 드론이 사나워졌습니다!", "#ff8a5a", 1.8, 22); }
         if (this.coins.n === 0) return this._end(true);
         if (this.coins.n === 10) s.hud.toast("남은 코인 10개 — 위치가 표시됩니다", "#ffd24a", 1.6, 20);
@@ -110,6 +113,7 @@ export class TagPacMode extends Mode {
       }
     }
     if (this._coinSnd > 0) this._coinSnd -= dt;
+    if (this._pop > 0) this._pop -= dt;
     this._chasers(dt);
     if (this.state === "run" && this.time >= this.L.limit) this._end(false, "time");
   }
@@ -269,7 +273,8 @@ export class TagPacMode extends Mode {
     const pw = 196 * u, ph = (full ? 74 : 40) * u, x = L.l, y = L.t;
     h.plate(x, y, pw, ph, { accent: "#ffd24a", skew: full ? 0.1 : 0.2 });
     h.text("코인", x + 20 * u, y + 20 * u, { size: 12, base: "middle", color: "#b4c2d4", shadow: false });
-    h.text(`${this.total - this.coins.n} / ${this.total}`, x + pw - 14 * u, y + 20 * u, { size: 22, align: "right", base: "middle", mono: true, color: "#ffe08a", shadow: false });
+    const pk = this._pop > 0 ? this._pop / 0.35 : 0;   // 먹은 순간 숫자가 잠깐 커지고 하얗게 (0.35초)
+    h.text(`${this.total - this.coins.n} / ${this.total}`, x + pw - 14 * u, y + 20 * u, { size: 22 + 6 * pk, align: "right", base: "middle", mono: true, color: pk > 0.3 ? "#ffffff" : "#ffe08a", shadow: false });
     if (full) {
       h.text(`점수 ${this.score}`, x + 14 * u, y + 44 * u, { size: 13, base: "middle", color: "#fff", shadow: false });
       h.text("목숨 " + "◆".repeat(Math.max(0, this.lives)) + "◇".repeat(Math.max(0, this.L.lives - this.lives)), x + pw - 14 * u, y + 44 * u, { size: 13, align: "right", base: "middle", color: "#ff8a9a", shadow: false });
@@ -284,7 +289,8 @@ export class TagPacMode extends Mode {
     for (const c of this.chasers) {
       if (c.state === "dead" || c.state === "wait") continue;
       const d = c.pos.distanceTo(me);
-      if (d < 70) h.marker(c.pos, cam, c.state === "fright" ? "#7fa8ff" : CHASER[c.type].css, CHASER[c.type].name, d);
+      if (d < 160) h.marker(_v.copy(c.pos).setY(c.pos.y + 5.5), cam,   // 표시는 기체 위로 띄워 기체를 가리지 않게
+         c.state === "fright" ? "#7fa8ff" : CHASER[c.type].css, CHASER[c.type].name, d);
     }
     // 남은 코인이 적으면 모두 표시 · 역습 코어
     if (this.coins.n <= 10) for (let i = 0; i < this.coins.max; i++) if (this.coins.act[i]) { this.coins.pos(i, _v); if (_v.distanceTo(me) > 25) h.marker(_v, cam, "#ffd24a", "", _v.distanceTo(me)); }

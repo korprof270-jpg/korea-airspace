@@ -212,7 +212,7 @@ export class TagTeamMode extends CombatMode {
     // 먹기 · 입금
     for (const a of this.combat.actors) {
       if (!a.alive || (a.kind !== "bot" && a.kind !== "player") || a.tagCarry === undefined) continue;
-      const r = a.isPlayer ? 2.4 : 3.0;
+      const r = a.isPlayer ? 3.4 : 3.4;   // 코인이 커진 만큼
       C.collect(a.pos.x, a.pos.y, a.pos.z, r, (i) => {
         const v = C.val[i], big = C.big[i], dropped = C.tag[i] === 1;
         a.tagCarry += v;
@@ -220,8 +220,8 @@ export class TagTeamMode extends CombatMode {
         if (!dropped && C.tag[i] !== 2 && !big) this.respawnQ.push(RESPAWN_COIN[0] + Math.random() * (RESPAWN_COIN[1] - RESPAWN_COIN[0]));
         if (a.isPlayer) {
           this.myGot += v;
-          s.game.sound.play(big ? "pickup" : "cool", big ? 1 : 0.5);
-          s.fx.burst(a.pos, 0xffd66a, big ? 18 : 6, big ? 7 : 4, 0.4, 0.18, 0);
+          s.game.sound.play(big ? "upmax" : "coin", big ? 1 : 0.8);
+          C.pos(i, this._cv || (this._cv = new THREE.Vector3())); s.fx.burst(this._cv, 0xffd66a, big ? 40 : 16, big ? 14 : 9, 0.55, big ? 0.6 : 0.35, 2); s.fx.ring(this._cv, 0xffe48a, big ? 10 : 4.5, big ? 0.6 : 0.35);
           if (big) h.toast("큰 코인 획득! +10 — 기지로 돌아가 입금하세요", "#ffd24a", 2, 24);
         }
         return true;
