@@ -79,6 +79,11 @@ async function checks(b) {
       if (m2.flag.carrier !== b3) bad.push("AI 줍기 실패");
       m2.time = m2.duration - 0.02; step(s, 0.1);
       if (m2.winTeam !== 3 || m2.winHow !== "time") bad.push(`시간 종료 승리 실패 (${m2.winTeam}, ${m2.winHow})`); else out.push(`timeout win ok: ${m2.result.title} · ${m2.result.sub}`);
+      // ④-2 들고 있다가 시간 종료 직전에 격추돼 깃발을 놓친 팀은 이기지 못한다
+      s = open("hard"); const mL = s.mode; step(s, 4);
+      const bL = mL.teams[4].bots[0]; bL.pos.copy(mL.flag.pos); step(s, 0.05);
+      if (mL.flag.carrier !== bL) bad.push("AI 줍기 실패(②)"); else { mL.combat.kill(bL, null); step(s, 0.1); mL.time = mL.duration - 0.02; step(s, 0.1);
+        if (mL.winTeam === 4) bad.push("놓친 팀이 시간 종료 승리함"); else out.push(`lost-before-timeout ok: winTeam ${mL.winTeam}`); }
       // ⑤ AI 만으로 진행 (내 기체는 진영에 떠 있다)
       s = open(); const m3 = s.mode; step(s, 4);
       s.player.frozen = true;
