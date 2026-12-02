@@ -59,6 +59,9 @@ class SteadyLights {
   finish() { for (const [x, y, z, r, c] of this.p) bead(this.w, x, y, z, r * 0.8, c); }
 }
 
+// 작전 구역(strikezones.js) 중심 — 숲 바닥 소품이 앉지 않게 비운다
+const ZC = [[0, 112], [-108, 62], [108, -108], [-158, 28], [-78, -180], [-165, -165], [-123, 114], [120, 120]];
+
 function build(w) {
   const K = { blink: new SteadyLights(w) };
   w.terrain(height, colorFn, { seg: Math.round(((w.size + 260) / 560) * (w.quality === "low" ? 200 : 300)), flat: "grass", flatTint: "0.9, 1.08, 1.12", rockTint: "0.8, 0.82, 1.05", rockLo: 0.34, rockHi: 0.6 });
@@ -67,13 +70,13 @@ function build(w) {
   const LINES = TRACKS.map((t) => sample(t.gates.map((g) => g.p), true)).concat([sample(RAY, true), sample(SKIFF, true)]);
   const KEEP = [...DEPOTS.map((p) => [p[0], p[1], 10]), ...STRIKE.turrets.map((p) => [p[0], p[1], 7]), [STRIKE.core[0], STRIKE.core[1], 20], [SUPPLY.depot[0], SUPPLY.depot[1], 10],
     ...SUPPLY.camps.map((p) => [p[0], p[1], 10]), ...SUPPLY.turrets.map((p) => [p[0], p[1], 7]), [COMBAT.blue[0], COMBAT.blue[1], 36], [COMBAT.red[0], COMBAT.red[1], 36],
-    [SPAWN[0], SPAWN[1], 24], [BOSS[0] * 0.6, BOSS[2] * 0.6, 45], [MT[0], MT[1], 60], ...Object.values(ZONE).map((p) => [p[0], p[1], 34])];
+    [SPAWN[0], SPAWN[1], 24], [BOSS[0] * 0.6, BOSS[2] * 0.6, 45], [MT[0], MT[1], 60], ...Object.values(ZONE).map((p) => [p[0], p[1], 34]), ...ZC.map((p) => [p[0], p[1], 10])];
   const trail = TRAIL.filter((_, i) => i % 2 === 0);
   const t0 = performance.now();
   const ctx = { KEEP, LINES, trail, taken: [] };
   ctx.free = (x, z, m = 0, low = false) => {
     for (const [qx, qz] of trail) if (Math.hypot(x - qx, z - qz) < 6 + m) return false;
-    if (!low && onLane(x, z, 12 + m)) return false;   // 주 비행로(폭 22 m) 위는 비운다
+    if (onLane(x, z, (low ? 11 : 12) + m)) return false;   // 주 비행로(폭 22 m) 위는 비운다
     for (const [fx, fz, fr] of KEEP) if (Math.hypot(x - fx, z - fz) < fr + m) return false;
     if (!low) for (const [fx, fz, fr] of ctx.taken) if (Math.hypot(x - fx, z - fz) < fr + m) return false;
     const gy = height(x, z);

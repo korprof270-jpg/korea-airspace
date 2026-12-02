@@ -181,7 +181,7 @@ export function farland(w) {
   }
   // 고대 함선 뼈대: 남서 원경에 비스듬히 묻힌 거대한 갈비
   {
-    const x0 = -380, z0 = 300, yaw = 0.7, L = 220;
+    const x0 = -S - 140, z0 = S + 60, yaw = 0.7, L = 220;   // 맵 반경을 따라 바깥으로(비행 구역 밖)
     for (let k = 0; k < 11; k++) {
       const u = k / 10 - 0.5, cx = x0 + Math.cos(yaw) * u * L, cz = z0 - Math.sin(yaw) * u * L, H = 70 * Math.sin((k / 10) * Math.PI * 0.9 + 0.15) + 14, gy = h(cx, cz) - 6;
       const sx = Math.sin(yaw) * 28, sz = Math.cos(yaw) * 28;

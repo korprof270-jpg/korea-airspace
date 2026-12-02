@@ -200,11 +200,11 @@ function heart(w, K) {
   const light = new THREE.PointLight(GOLD, 0, 90, 1.6); light.position.set(hx, hy, hz); w.scene.add(light);
   w.disposables.push(core.geometry, skin.geometry, halo.geometry, ...mats);
   w.updaters.push((dt, t) => {
-    const ph = t % 1.6, beat = Math.exp(-Math.pow((ph - 0.12) * 14, 2)) + 0.7 * Math.exp(-Math.pow((ph - 0.42) * 14, 2));
-    const s = 1 + beat * 0.16;
-    skin.scale.setScalar(s); core.scale.setScalar(1 + beat * 0.24); halo.scale.setScalar(1 + beat * 0.45);
-    halo.material.opacity = 0.08 + beat * 0.2; core.material.color.setHex(GOLD).multiplyScalar(1.6 + beat * 1.6);
-    grp.rotation.y = t * 0.08; light.intensity = 2 + beat * 6;
+    // V1.7x: 빠른 박동 → 6초에 한 번 느리게 숨 쉬듯 (눈이 아프지 않게 밝기 변화도 작게)
+    const beat = 0.5 - 0.5 * Math.cos((t / 6) * Math.PI * 2);
+    skin.scale.setScalar(1 + beat * 0.05); core.scale.setScalar(1 + beat * 0.08); halo.scale.setScalar(1 + beat * 0.15);
+    halo.material.opacity = 0.1 + beat * 0.06; core.material.color.setHex(GOLD).multiplyScalar(1.9 + beat * 0.5);
+    grp.rotation.y = t * 0.08; light.intensity = 3 + beat * 1.5;
   });
   if (K) for (let k = 0; k < 6; k++) { const a = k * 1.05; K.blink.add(...F.P(Math.cos(a) * R, Math.sin(a) * R, -R * 0.62), GOLD, 0.5, k & 1); }
 }

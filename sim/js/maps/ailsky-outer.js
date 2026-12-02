@@ -18,16 +18,16 @@ import { lane as guideLane } from "./lanes.js";
 const gy = (x, z) => height(x, z);
 
 // 구역 중심(작전 구역 목록 strikezones.js 와 같은 좌표) — 가운데 지름 60 m 는 열린 마당
-export const ZONE = { storm: [-205, -273], frigate: [-280, 38], whale: [281, -47], harbor: [121, 282] };
+export const ZONE = { storm: [-205, -273], frigate: [-274, 37], whale: [274, -48], harbor: [118, 275] };
 
 // 주 비행로 중심선 [x, z]
 export const LANES = {
   storm: [[-40, -200], [-72, -214], [-182, -266], [-204, -272]],      // 번개 첨탑 숲 → 북서 등성이 → 수확 탑열
-  frigate: [[-132, -6], [-188, 4], [-262, 32], [-279, 37]],           // 서쪽 고원(꼬리 남쪽 마당) → 서 등성이 → 호위함 무덤
-  frigateS: [[-196, 112], [-266, 64], [-279, 42]],                    // 가시 둥지 → 남서 등성이 → 호위함 무덤
-  whale: [[124, -44], [164, -42], [262, -46], [280, -47]],            // 머리뼈 마당 → 동 등성이 → 하늘고래 무덤
-  harbor: [[18, 178], [36, 204], [104, 270], [120, 281]],             // 연합 캠프 → 남 등성이 → 인양 항구
-  harborE: [[166, 128], [158, 156], [136, 262], [123, 279]],          // 노래 등대 → 남동 등성이 → 인양 항구
+  frigate: [[-132, -6], [-188, 4], [-254, 30], [-273, 36]],           // 서쪽 고원(꼬리 남쪽 마당) → 서 등성이 → 호위함 무덤
+  frigateS: [[-166, 104], [-184, 86], [-258, 56], [-272, 41]],                    // 가시 둥지 → 남서 등성이 → 호위함 무덤
+  whale: [[124, -44], [164, -42], [252, -48], [273, -48]],            // 머리뼈 마당 → 동 등성이 → 하늘고래 무덤
+  harbor: [[18, 178], [36, 204], [98, 262], [117, 274]],             // 연합 캠프 → 남 등성이 → 인양 항구
+  harborE: [[166, 128], [158, 156], [132, 254], [120, 272]],          // 노래 등대 → 남동 등성이 → 인양 항구
 };
 const LANE_COL = 0xffd88a;
 // 비행로 위인가(가운데 선에서 m 안쪽) — 엄폐물·소품을 비울 때 쓴다
@@ -64,7 +64,7 @@ function yard(w, k, c1, c2) {
   w.pool(x, y + 0.1, z, 10, c2, 0.2);
 }
 
-// ── 바깥 뼈 등성이 장식: 틈 위 구간 양 끝의 넓은 뼈 문(폭 28 m, 높이 24 m), 마루의 빛 혈관 두 줄, 옆구리로 늘어진 촉수 ──
+// ── 바깥 뼈 등성이 장식: 틈 위 구간 양 끝의 넓은 뼈 문(폭 36 m, 높이 30 m), 마루의 빛 혈관 두 줄, 옆구리로 늘어진 촉수 ──
 function bridges(w, K) {
   for (const B of OBRIDGES) {
     const px = -B.uz, pz = B.ux, at = (s) => [B.a[0] + B.ux * s, B.a[1] + B.uz * s], [s0, s1] = B.span;
@@ -77,8 +77,8 @@ function bridges(w, K) {
       }
     }
     for (const s of [s0 + 1, s1 - 1]) {
-      const [x, z] = at(s), hw = 14, ax = x - px * hw, az = z - pz * hw, bx = x + px * hw, bz = z + pz * hw, cy = gy(x, z) - 1.2;
-      ribArch(w, null, ax, Math.max(gy(ax, az), cy) - 0.4, az, bx, Math.max(gy(bx, bz), cy) - 0.4, bz, 24, { t: 1.1, n: 14, light: GOLD, name: "바깥 뼈 등성이 문", pts: 200 });
+      const [x, z] = at(s), hw = 18, ax = x - px * hw, az = z - pz * hw, bx = x + px * hw, bz = z + pz * hw, cy = gy(x, z) - 1.2;
+      ribArch(w, null, ax, Math.max(gy(ax, az), cy) - 0.4, az, bx, Math.max(gy(bx, bz), cy) - 0.4, bz, 30, { t: 1.2, n: 16, light: GOLD, name: "바깥 뼈 등성이 문", pts: 200 });
     }
     let k = 0;
     for (let s = s0 + 5; s < s1 - 4; s += 10, k++) for (const sd of [-1, 1]) {
@@ -123,7 +123,7 @@ function storm(w, K) {
   }
   // 임무 장치 — 축전 고치: 마당 안쪽 가장자리의 뼈 세발 받침 위, 늑골 고리로 엮은 고치 속 금빛 결정 심(지름 9 m). 가운데 피뢰침과 굵은 노래 줄로 이어진다
   {
-    const [x, z] = P(0, -34), y = gy(x, z), H = 11, F = frame3(x, y + H + 5, z, 0, 0, 0);
+    const [x, z] = P(-30, -26), y = gy(x, z), H = 11, F = frame3(x, y + H + 5, z, 0, 0, 0);
     for (let k = 0; k < 3; k++) { const a = k * 2.094 + 0.4; tube(w, x + Math.cos(a) * 6, y - 0.3, z + Math.sin(a) * 6, x, y + H, z, 0.7, BONE2, { col: true, mat: "flat" }); lump(w, x + Math.cos(a) * 6, y + 0.3, z + Math.sin(a) * 6, 1.6, 0.9, 1.6, BONE3, { mat: "flat" }); }
     for (let k = 0; k < 6; k++) { const yaw = k * 30; const G = frame3(x, y + H + 5, z, yaw, 0, 0); hoop(w, G, 0, 5, 5.6, 0.32, k % 2 ? BONE : BONE2, { n: 14, mat: "flat" }); }
     ring(w, x, y + H + 5, z, 5.1, 0.3, GOLD, { pitch: 90, col: false, mat: "glow", seg: 24 });
@@ -134,33 +134,30 @@ function storm(w, K) {
     void F;
   }
   // 그을린 자국과 녹아내린 결정(엄폐물)
-  for (const [u, v] of [[-30, -14], [28, -18], [-26, 16], [30, 12], [-12, -30], [14, -30]]) {
+  for (const [u, v] of [[-36, 2], [28, -18], [-26, 16], [30, 12], [-12, -30], [14, -30]]) {
     const [x, z] = P(u, v); if (!okCover("storm", x, z)) continue;
     rock(w, x, gy(x, z) + 1.2, z, 3 + r() * 1.6, 2.4 + r(), 3 + r() * 1.6, r() < 0.5 ? SLATE : SLATE2, { col: true });
     crystals(w, x + 2, z + 1, 1 + r() * 0.6, r, { y: gy(x + 2, z + 1), colors: [CRYS, CRYS2, 0x9c86ff] });
   }
 }
 
-// ── 서 호위함 무덤: 바위 기둥에 꿰인 호위함 셋 ──
+// ── 서 호위함 무덤: 구름 바다에서 솟은 바위 기둥(높이 ~120 m)에 꿰인 호위함 셋 ──
 function frigate(w, K) {
   const P = frame("frigate"), r = w.rand, [cx, cz] = ZONE.frigate;
   yard(w, "frigate", VIO2, PINK);
-  // 기둥과 꿰인 선체: [u, v, 기둥 높이, 기둥 반경, 선체 길이, 선체 방향(도), 앞 들림, 옆 기울기, 꿰인 자리(선체 비율)]
-  const L3 = [[-36, 18, 52, 6.5, 46, 30, -24, 28, 0.42], [34, 22, 40, 5.5, 40, 150, 18, -34, 0.6], [4, 40, 64, 7.5, 54, 95, -10, 18, 0.5]];
-  for (const [u, v, H, R, L, yaw, pitch, roll, f] of L3) {
-    const [x, z] = P(u, v), y0 = gy(x, z) - 2;
-    needle(w, null, x, z, y0, y0 + H, R, { lean: 0.02, veins: 2, crystal: 0.78, color: SLATE, color2: SLATE2 });
-    const F = frame3(x, y0 + H * 0.78, z, yaw, pitch, roll), sh = (f - 0.5) * L;
-    const G = frame3(...F.P(-sh, 0, 0), yaw, pitch, roll);
+  // 기둥과 꿰인 선체: [x, z, 기둥 꼭대기 y, 기둥 반경, 선체 길이, 앞 들림, 옆 기울기, 꿰인 자리(선체 비율)] — 기둥은 고원 둘레의 틈과 가장자리에 선다(마당·비행로 밖)
+  const L3 = [[-262, -22, 52, 7, 50, -22, 30, 0.42], [-268, 100, 44, 6.5, 44, 16, -32, 0.6], [-302, -14, 62, 7.5, 54, -10, 18, 0.5]];
+  for (const [x, z, top, R, L, pitch, roll, f] of L3) {
+    const y0 = -72, yaw = Math.atan2(-(cx - x), -(z - cz)) / DEG;   // 선체는 마당을 둘러 접선 방향
+    needle(w, null, x, z, y0, top, R, { lean: 0.015, veins: 2, crystal: 0.86, veinTo: 0.5, colFrom: -20, color: SLATE, color2: SLATE2 });
+    const hy = top - 14, sh = (f - 0.5) * L, F = frame3(x, hy, z, yaw, pitch, roll), G = frame3(...F.P(-sh, 0, 0), yaw, pitch, roll);
     hulk(w, null, G, { L, R: L * 0.16, t0: 0.04, t1: 0.97, skin: 0.6, col: true, seam: 0.16, pods: 3, fins: 2, colors: [HULL, HULL2, HULL3] });
     // 꿰인 자리의 찢긴 껍질 꽃잎
-    const c = [x, y0 + H * 0.78, z];
-    for (let k = 0; k < 5; k++) { const a = k * 1.26; w.mesh(spikeG(), M(c[0] + Math.cos(a) * R * 0.6, c[1] - 1, c[2] + Math.sin(a) * R * 0.6, 1.2, 6 + k, 0.4, 40, -a / DEG + 90, 0), HULL3, "flat"); }
-    w.pool(x, gy(x, z) + 0.1, z, R * 2.6, DIMP, 0.22);
+    for (let k = 0; k < 5; k++) { const a = k * 1.26; w.mesh(spikeG(), M(x + Math.cos(a) * R * 0.55, hy - 1, z + Math.sin(a) * R * 0.55, 1.2, 6 + k, 0.4, 40, -a / DEG + 90, 0), HULL3, "flat"); }
   }
   // 임무 장치 — 호위함 노래 핵: 추락 때 빠져나와 마당 가장자리에 박힌 늑골 캡슐. 속에서 보랏빛 결정이 고요히 빛난다
   {
-    const [x, z] = P(-24, -22), y = gy(x, z), F = frame3(x, y + 4.2, z, 40, 18, 0);
+    const [x, z] = P(30, 14), y = gy(x, z), F = frame3(x, y + 4.2, z, 40, 18, 0);
     for (let i = 0; i <= 6; i++) { const u = -6 + i * 2; hoop(w, F, u, 3.6 * Math.sin((i + 0.6) / 7.2 * Math.PI) + 0.6, 3.4 * Math.sin((i + 0.6) / 7.2 * Math.PI) + 0.6, 0.3, i % 2 ? BONE : BONE2, { n: 12, mat: "flat" }); }
     chain(w, [F.P(-7, 0, 3.6), F.P(0, 0, 4.2), F.P(7, 0, 3.4)], 0.5, 0.4, BONE3);
     const c = F.P(0, 0, 0); lump(w, c[0], c[1], c[2], 2.2, 2.6, 2.2, VIO2, { mat: "glow" });
@@ -170,7 +167,7 @@ function frigate(w, K) {
     w.pool(x, y + 0.1, z, 10, VIO2, 0.28);
   }
   // 흩어진 선체 조각·뼈(엄폐물)
-  for (const [u, v] of [[-30, -6], [30, -8], [24, -26], [-8, -32], [10, -34], [-34, 4]]) {
+  for (const [u, v] of [[-32, 4], [32, -14], [-28, 18], [-12, 30], [12, 30], [-34, -10]]) {
     const [x, z] = P(u, v); if (!okCover("frigate", x, z)) continue;
     const y = gy(x, z), F = frame3(x, y + 1, z, r() * 360, (r() - 0.5) * 30, 70 + r() * 30);
     hoop(w, F, 0, 3.2, 2.6, 0.45, BONE2, { n: 8, a0: 0, a1: Math.PI, mat: "flat", col: true });
@@ -182,31 +179,26 @@ function frigate(w, K) {
 function whale(w, K) {
   const P = frame("whale"), r = w.rand, [cx, cz] = ZONE.whale;
   yard(w, "whale", CHOR, TEAL);
-  // 등뼈: 바깥 둘레를 따라 u -48 → 48 로 휘어 눕는다(꼬리는 땅에 묻히고 가슴께가 솟는다)
-  const N = 16, sp = [];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N, u = -50 + t * 100, v = 34 + 7 * Math.sin(t * Math.PI) - 4 * t, [x, z] = P(u, v);
-    sp.push([x, gy(x, z) + 2 + 14 * Math.pow(Math.sin(Math.min(1, t * 1.3) * Math.PI), 0.8) * (t < 0.85 ? 1 : 0.6), z]);
-  }
+  // 등뼈: 마당 북쪽을 반지름 42 m 로 감싸며 눕는다(꼬리는 안쪽 비행로 쪽에 묻히고, 머리는 바깥 북동쪽). φ 는 마당 중심에서 본 각
+  const N = 16, sp = [], AR = 42, phi = (t) => (140 - t * 100) * DEG, at = (t, rr) => P(-rr * Math.sin(phi(t)), rr * Math.cos(phi(t)));
+  for (let i = 0; i <= N; i++) { const t = i / N, [x, z] = at(t, AR); sp.push([x, gy(x, z) + 2 + 14 * Math.pow(Math.sin(Math.min(1, t * 1.25) * Math.PI), 0.8) * (t < 0.8 ? 1 : 0.5), z]); }
   for (let i = 0; i < N; i++) {
     const a = sp[i], b = sp[i + 1], d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d), ax = d.map((q) => q / L);
     vertebra(w, a, ax, 2.2 + Math.sin((i / N) * Math.PI) * 1.4, { spike: 4 + Math.sin((i / N) * Math.PI) * 4, wing: 4, color: BONE, crack: i % 3 === 1 });
     tube(w, ...a, ...b, 1.1, BONE3, { col: true, seg: 7 });
   }
-  // 갈비뼈: 등뼈에서 양옆으로 휘어 땅에 꽂힌다. 안쪽(마당 쪽) 갈비는 짧게 부러져 마당을 막지 않는다
-  for (let i = 3; i <= 12; i++) {
-    const s = sp[i], t = i / N, ribL = 24 * Math.sin(t * Math.PI) + 6;
+  // 갈비뼈: 바깥쪽은 길게 휘어 땅(또는 벼랑 밖 허공)으로, 안쪽(마당 쪽)은 짧게 부러져 마당을 막지 않는다
+  for (let i = 2; i <= 12; i++) {
+    const s = sp[i], t = i / N, ribL = 6 + 14 * Math.sin(t * Math.PI);
     for (const sd of [-1, 1]) {
-      const inner = sd < 0, len = inner ? ribL * 0.45 : ribL;
-      const [ox, oz] = P(-50 + t * 100, 34 + sd * len), ey = gy(ox, oz) - 1;
-      const mid = [(s[0] + ox) / 2, s[1] + 3 - (inner ? 4 : 0), (s[2] + oz) / 2];
-      chain(w, [s, mid, [ox, inner ? s[1] - 6 : ey, oz]], 1.0, 0.6, i % 2 ? BONE : BONE2, { col: true, seg: 6 });
-      if (!inner && i % 2 === 0) lump(w, ox, ey + 0.5, oz, 2, 1, 2, BONE3, { mat: "flat" });
+      const inner = sd < 0, len = inner ? Math.min(7, ribL * 0.4) : ribL, [ox, oz] = at(t, AR + sd * len);
+      const ey = inner ? s[1] - 5 : Math.max(gy(ox, oz) - 0.5, s[1] - 18), mid = [(s[0] + ox) / 2, s[1] + 3 - (inner ? 3 : 0), (s[2] + oz) / 2];
+      chain(w, [s, mid, [ox, ey, oz]], 1.0, 0.6, i % 2 ? BONE : BONE2, { col: true, seg: 6 });
     }
   }
-  // 머리뼈 + 임무 장치 '노래 돌': u 50 쪽 끝. 벌어진 턱 속에서 청록 결정이 빛난다
+  // 머리뼈 + 임무 장치 '노래 돌': 등뼈 끝(바깥 북동). 벌어진 턱 속에서 청록 결정이 빛난다
   {
-    const h = sp[N], [hx, hz] = P(60, 30), hy = gy(hx, hz), F = frame3(hx, hy + 6, hz, Math.atan2(-(hz - h[2]), hx - h[0]) / DEG, -8, 0);
+    const h = sp[N], [hx, hz] = at(1.12, AR - 2), hy = gy(hx, hz), F = frame3(hx, hy + 6, hz, Math.atan2(-(hz - h[2]), hx - h[0]) / DEG, -8, 0);
     for (let i = 0; i <= 5; i++) { const u = -8 + i * 3.4, rr = 7 - i * 0.9; hoop(w, F, u, rr, rr * 0.8, 0.6, i % 2 ? BONE : BONE2, { n: 12, a0: -0.4, a1: Math.PI + 0.4, mat: "flat", col: true }); }
     chain(w, [F.P(-9, -6, -3), F.P(4, -5.5, -5.5), F.P(14, -2, -5)], 1.1, 0.7, BONE2, { col: true });
     chain(w, [F.P(-9, 6, -3), F.P(4, 5.5, -5.5), F.P(14, 2, -5)], 1.1, 0.7, BONE2, { col: true });
@@ -218,9 +210,9 @@ function whale(w, K) {
     w.col.addSphere(V3(...c), 4.2);
     w.pool(c[0], hy + 0.1, c[2], 12, TEAL, 0.3);
   }
-  // 둘째 고래: 마당 안쪽 가장자리에 반쯤 묻힌 어린 고래의 등뼈 마디(엄폐물)
+  // 둘째 고래: 마당 남쪽 가장자리에 반쯤 묻힌 어린 고래의 등뼈 마디(엄폐물)
   for (let i = 0; i < 6; i++) {
-    const [x, z] = P(-30 + i * 6, -30 + Math.sin(i) * 2), y = gy(x, z); if (!okCover("whale", x, z)) continue;
+    const [x, z] = P(30 + Math.sin(i) * 2, -14 + i * 6), y = gy(x, z); if (!okCover("whale", x, z)) continue;
     vertebra(w, [x, y + 0.6, z], [Math.cos(0.3), 0, Math.sin(0.3)], 1.6, { spike: 3, wing: 2.6, color: BONE2 });
     w.col.addSphere(V3(x, y + 0.6, z), 1.8);
   }
@@ -233,17 +225,17 @@ function harbor(w, K) {
   yard(w, "harbor", TEAL, CHOR);
   // 부러진 운반함: 앞 토막은 고원 끝에 누웠고, 뒤 토막은 틈 쪽으로 기울어 구름 바다 위로 걸렸다
   {
-    const [x, z] = P(-34, 38), F = frame3(x, gy(x, z) + 9, z, -frameYaw("harbor") + 100, 4, 12);
+    const [x, z] = P(44, 12), F = frame3(x, gy(x, z) + 8, z, -frameYaw("harbor") + 10, 4, 12);
     hulk(w, null, F, { L: 70, R: 12, t0: 0.42, t1: 1, skin: 0.55, col: true, seam: 0.18, pods: 3, fins: 1 });
-    const [x2, z2] = P(36, 46), G = frame3(x2, gy(x2, z2) + 2, z2, -frameYaw("harbor") + 60, -16, -20);
+    const [x2, z2] = P(78, -4), G = frame3(x2, -16, z2, -frameYaw("harbor") - 160, -20, -20);
     hulk(w, null, G, { L: 60, R: 11, t0: 0, t1: 0.5, skin: 0.5, col: true, seam: 0.18, pods: 2, fins: 1, engine: AMBER });
   }
   // 임무 장치 — 인양 기중기: 고원 끝의 두 다리 뼈 문(높이 34 m)에서 구름 바다 위로 팔을 뻗고, 줄 끝에 인양한 짐 고치가 매달렸다
   {
-    const [ax, az] = P(-8, 30), [bx, bz] = P(10, 30), ya = gy(ax, az), yb = gy(bx, bz), H = 34;
+    const [ax, az] = P(-32, 12), [bx, bz] = P(-32, 30), ya = gy(ax, az), yb = gy(bx, bz), H = 34;
     for (const [x, z, y] of [[ax, az, ya], [bx, bz, yb]]) { tube(w, x, y - 0.5, z, x, y + H, z, 1.3, BONE2, { col: true, mat: "flat" }); lump(w, x, y + 0.5, z, 3, 1.4, 3, BONE3, { mat: "flat" }); }
     tube(w, ax, ya + H, az, bx, yb + H, bz, 1.2, BONE, { col: true, mat: "flat" });
-    const [ex, ez] = P(1, 62), [tx, tz] = P(1, 22), top = Math.max(ya, yb) + H, m = [(ax + bx) / 2, top, (az + bz) / 2];
+    const [ex, ez] = P(-66, 24), [tx, tz] = P(-18, 20), top = Math.max(ya, yb) + H, m = [(ax + bx) / 2, top, (az + bz) / 2];
     tube(w, ...m, ex, top + 6, ez, 1.0, BONE, { col: true, mat: "flat" });
     tube(w, ...m, tx, top + 3, tz, 0.9, BONE2, { col: true, mat: "flat" });
     lump(w, tx, top + 2, tz, 3, 3, 3, BONE4, { mat: "flat", col: true });
@@ -257,9 +249,9 @@ function harbor(w, K) {
     for (let i = 0; i < 8; i++) { const t = (i + 0.5) / 8, x = m[0] + (ex - m[0]) * t, y = top + 6 * t, z = m[2] + (ez - m[2]) * t; bead(w, x, y - 1.3, z, 0.4, TEAL); }
   }
   // 인양꾼 껍질 오두막과 뼈 잔교(바깥 끝)
-  for (const [u, v, R] of [[-36, 8, 5], [38, 10, 4.2], [30, -26, 3.6]]) { const [x, z] = P(u, v); if (!okCover("harbor", x, z)) continue; shellDome(w, null, x, z, gy(x, z), R, { color: 0xb7a2dc, doors: 1 }); }
-  for (const u of [-22, 22]) {
-    const [ax, az] = P(u, 26), [bx, bz] = P(u * 1.15, 56), ya = gy(ax, az) + 0.6;
+  for (const [u, v, R] of [[16, 30, 5], [-6, 34, 4.2], [30, -24, 3.6]]) { const [x, z] = P(u, v); if (!okCover("harbor", x, z)) continue; shellDome(w, null, x, z, gy(x, z), R, { color: 0xb7a2dc, doors: 1 }); }
+  for (const u of [-14, 6]) {
+    const [ax, az] = P(u, 30), [bx, bz] = P(u * 1.15, 58), ya = gy(ax, az) + 0.6;
     tube(w, ax, ya, az, bx, ya - 1, bz, 0.9, BONE2, { mat: "flat" });
     for (let k = 1; k <= 3; k++) { const t = k / 3.3, x = ax + (bx - ax) * t, z = az + (bz - az) * t; tube(w, x, ya - 0.5, z, x, ya - 30, z, 0.6, BONE3, { seg: 5 }); bead(w, x, ya + 0.6, z, 0.45, CHOR); }
   }

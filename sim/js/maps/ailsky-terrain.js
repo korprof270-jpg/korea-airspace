@@ -29,9 +29,9 @@ export const PLT = {
 //  · 동 하늘고래 무덤: 낮게 가라앉은 고원(-6 m)   · 남남동 구름 바다 인양 항구: 바깥 끝이 구름 바다 쪽으로 기운 부두 고원
 export const OPLT = {
   storm: { x: -214, z: -284, R: 50, top: 22, k: 4, ph: 0.9, out: -130, rim: 12 },
-  frigate: { x: -294, z: 40, R: 48, top: 8, k: 5, ph: 2.6, out: 175, rim: 9 },
-  whale: { x: 294, z: -48, R: 50, top: -6, k: 6, ph: 1.4, out: -5, rim: 6 },
-  harbor: { x: 128, z: 294, R: 48, top: 0, k: 5, ph: 3.7, out: 70, rim: -6 },
+  frigate: { x: -282, z: 38, R: 46, top: 8, k: 5, ph: 2.6, out: 175, rim: 9 },
+  whale: { x: 282, z: -50, R: 50, top: -6, k: 6, ph: 1.4, out: -5, rim: 6 },
+  harbor: { x: 122, z: 284, R: 46, top: 0, k: 5, ph: 3.7, out: 70, rim: -6 },
 };
 const LIST = Object.entries(PLT).map(([id, v], i) => { v.id = id; v.i = i; return v; });
 const OLIST = Object.entries(OPLT).map(([id, v], i) => { v.id = id; v.i = 7 + i; v.outer = true; return v; });
@@ -95,11 +95,11 @@ export const BRIDGES = SPANS.map(([from, to, a, b]) => {
 export const OBRIDGE_W = 26;
 const OSPANS = [
   ["north", "storm", [-72, -214], [-182, -266]],
-  ["west", "frigate", [-188, 4], [-262, 32]],
-  ["sw", "frigate", [-196, 112], [-266, 64]],
-  ["east", "whale", [164, -42], [262, -46]],
-  ["south", "harbor", [36, 204], [104, 270]],
-  ["se", "harbor", [158, 156], [136, 262]],
+  ["west", "frigate", [-188, 4], [-254, 30]],
+  ["sw", "frigate", [-184, 86], [-258, 56]],
+  ["east", "whale", [164, -42], [252, -48]],
+  ["south", "harbor", [36, 204], [98, 262]],
+  ["se", "harbor", [158, 156], [132, 254]],
 ];
 export const OBRIDGES = OSPANS.map(([from, to, a, b]) => {
   const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz), ux = dx / len, uz = dz / len, A = PLT[from], B = OPLT[to];

@@ -31,7 +31,7 @@ class SteadyLights extends Blinkers {
 function build(w) {
   w.col.setTerrain(height);
   const K = { blink: new SteadyLights(w) }, V = new Veins(w);
-  w.terrain(height, colorFn, { seg: Math.round(((w.size + 260) / 500) * (w.quality === "low" ? 200 : 300)), flat: "dirt", flatTint: "1.05, 0.98, 1.08", rockTint: "0.8, 0.9, 1.1", rockLo: 0.4, rockHi: 0.7 });
+  w.terrain(height, colorFn, { seg: Math.round(((w.size + 260) / 560) * (w.quality === "low" ? 200 : 300)), flat: "dirt", flatTint: "1.05, 0.98, 1.08", rockTint: "0.8, 0.9, 1.1", rockLo: 0.4, rockHi: 0.7 });
   sky(w);
 
   // ── 비워 둘 곳: 임무 지점·기지·트랙·길 ──
@@ -62,7 +62,7 @@ function build(w) {
     for (const [ax, ay, az, s] of air) if (Math.hypot(x - ax, y - ay, z - az) < m + s) return false;
     return true;
   };
-  const t0 = performance.now(), ctx = { free, freeTaken, clear3, freeAir, taken, air, road, KEEP };
+  const t0 = performance.now(), ctx = { free, freeTaken, clear3, freeAir, taken, air, road, KEEP, onLane };
   forest(w, K, V, ctx);
   canyon(w, K, V, ctx);
   zones(w, K, V, ctx);
