@@ -137,7 +137,7 @@ export class UI {
     const d = { mode: "race", map: MAP_LIST[0].id, track: null, laps: 3, rivals: 3, subject: null, fs: "timed", variant: "dm", bots: 5, time: 180, mission: MISSIONS[0].id, team: 0 };
     this.sel = Object.assign(d, settings.last || {});
     if (this.sel.mode === "tracking" || (this.sel.mode === "freestyle" && this.sel.fs !== "free")) this.sel.mode = "race";   // 숨긴 모드가 저장돼 있으면 레이싱으로
-    if (!MAPS[this.sel.map]) this.sel.map = MAP_LIST[0].id;
+    if (!MAPS[this.sel.map] || !MAP_LIST.includes(MAPS[this.sel.map])) this.sel.map = MAP_LIST[0].id;   // 숨긴 맵이 저장돼 있으면 첫 맵으로
 
     this.root.addEventListener("click", (e) => {
       const el = e.target.closest("[data-a]");

@@ -29,3 +29,6 @@ applyRoutes(MAP_LIST);   // 비행 피사체의 경로를 구조물 사이를 �
 import { applyInfil } from "./infil-routes.js";
 applyInfil(MAP_LIST);   // 구조물 틈새를 꿰는 침투·탈출 코스를 각 맵 tracks 끝에 붙인다
 export const MAPS = Object.fromEntries(MAP_LIST.map((m) => [m.id, m]));
+// 드론 리그 스타디움은 맵 고르기 목록에서 뺀다 (사용자 요청). 숨긴 기지전(AOS) 코드가 쓰므로 MAPS 에는 남긴다
+const HIDDEN = new Set(["stadium"]);
+for (let i = MAP_LIST.length - 1; i >= 0; i--) if (HIDDEN.has(MAP_LIST[i].id)) MAP_LIST.splice(i, 1);
