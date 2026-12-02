@@ -287,15 +287,16 @@ const H = {
       if (it.on) btn.push(`<span class="hg-st eq">✔ 장착 중</span>`);
       else if (own) btn.push(`<button class="primary small" data-a="gpart" data-v="${id}">장착</button>`);
       else btn.push(`<button class="primary small buy" data-a="gpart" data-v="${id}" ${pts >= V.price ? "" : "disabled"}>구매 · ${P(V.price)}</button>${lack(V.price)}`);
-      const next = lv < 5 ? { ...V.per } : null;
+      const PM = GP.PART_MAX, next = lv < PM ? Object.fromEntries(Object.entries(V.per).map(([a, b]) => [a, b * (GP.perMul(lv + 1) - GP.perMul(lv))])) : null;   // Lv.6~10 은 단계마다 per 의 60%
       if (next && lv + 1 === 3) for (const [a, b] of Object.entries(V.b3)) next[a] = (next[a] || 0) + b;
       if (next && lv + 1 === 5) for (const [a, b] of Object.entries(V.b5)) next[a] = (next[a] || 0) + b;
+      if (next && lv + 1 === PM) for (const [a, b] of Object.entries(V.b10)) next[a] = (next[a] || 0) + b;
       const cost = GP.upCost(slot, v, lv);
-      const lvRow = `<div class="hg-lv"><span class="pips">${Array.from({ length: 5 }, (_, i) => `<i class="${i < lv ? "on" : ""}"></i>`).join("")}${ox ? `<b class="ox">+${ox}</b>` : ""}</span><small>Lv.${lv}${ox ? ` · 돌파 +${ox}` : ""} · 단계마다 ${esc(GP.effText(V.per))}</small></div>
-        <div class="hg-ms"><i class="${lv >= 3 ? "on" : ""}">${lv >= 3 ? "✔" : "🔒"} 3단계 · ${esc(GP.effText(V.b3))}</i><i class="${lv >= 5 ? "on" : ""}">${lv >= 5 ? "✔" : "🔒"} 5단계 · ${esc(GP.effText(V.b5))}</i></div>`;
+      const lvRow = `<div class="hg-lv"><span class="pips p10">${Array.from({ length: PM }, (_, i) => `<i class="${i < lv ? "on" : ""} ${i >= 5 ? "hi" : ""}"></i>`).join("")}${ox ? `<b class="ox">+${ox}</b>` : ""}</span><small>Lv.${lv}/${PM}${ox ? ` · 돌파 +${ox}` : ""} · 단계마다 ${esc(GP.effText(V.per))}${lv >= 5 ? " (6단계부터 60%)" : ""}</small></div>
+        <div class="hg-ms"><i class="${lv >= 3 ? "on" : ""}">${lv >= 3 ? "✔" : "🔒"} 3단계 · ${esc(GP.effText(V.b3))}</i><i class="${lv >= 5 ? "on" : ""}">${lv >= 5 ? "✔" : "🔒"} 5단계 · ${esc(GP.effText(V.b5))}</i><i class="${lv >= PM ? "on" : ""}">${lv >= PM ? "✔" : "🔒"} ${PM}단계 · ${esc(GP.effText(V.b10))}</i></div>`;
       let up = "";
       if (!own) up = `<p class="hg-nt">구매하면 업그레이드할 수 있습니다</p>`;
-      else if (lv < 5) up = `<div class="hg-up"><button class="primary small up" data-a="gup" data-v="${id}" ${pts < cost ? "disabled" : ""}>업그레이드 Lv.${lv + 1} · ${P(cost)}</button><small>다음: ${esc(GP.effText(next))}</small></div>`;
+      else if (lv < PM) up = `<div class="hg-up"><button class="primary small up" data-a="gup" data-v="${id}" ${pts < cost ? "disabled" : ""}>업그레이드 Lv.${lv + 1} · ${P(cost)}</button><small>다음: ${esc(GP.effText(next))}</small></div>`;
       else if (ox < GP.OX_MAX) up = `<div class="hg-up"><button class="primary small up ox" data-a="gox" data-v="${id}" ${GP.medals() < GP.OX_COST[ox] ? "disabled" : ""}>🎖 한계 돌파 +${ox + 1} · 훈장 ${GP.OX_COST[ox]}</button><small>돌파마다 ${esc(GP.effText(Object.fromEntries(Object.entries(V.per).map(([a, b]) => [a, b * GP.OX_K]))))}</small></div>`;
       else up = `<p class="hg-nt mx">★ 최대 단계 · 한계 돌파 +${GP.OX_MAX}</p>`;
       const base = V.base ? `<div class="hg-trait"><b>특성</b>${chips(V.base)}</div>` : "";
@@ -497,9 +498,9 @@ const H = {
     const [slot, k] = v.split("."), V = GP.PARTS[slot] && GP.PARTS[slot].variants[k];
     if (!V) return;
     const lv = GP.partLv(slot, k), cost = GP.upCost(slot, k, lv);
-    if (!GP.upgrade(slot, k)) return (this._gnote(lv >= 5 ? "이미 최대 단계입니다" : `포인트가 부족합니다 (${cost.toLocaleString()}P 필요)`, true), this.redraw());
+    if (!GP.upgrade(slot, k)) return (this._gnote(lv >= GP.PART_MAX ? "이미 최대 단계입니다" : `포인트가 부족합니다 (${cost.toLocaleString()}P 필요)`, true), this.redraw());
     const nl = lv + 1;
-    this._gnote(`${V.name} Lv.${nl}${nl === 3 ? ` · 추가 효과: ${GP.effText(V.b3)}` : nl === 5 ? ` · 추가 효과: ${GP.effText(V.b5)}` : ""}`);
+    this._gnote(`${V.name} Lv.${nl}${nl === 3 ? ` · 추가 효과: ${GP.effText(V.b3)}` : nl === 5 ? ` · 추가 효과: ${GP.effText(V.b5)}` : nl === GP.PART_MAX ? ` · 최대 단계 추가 효과: ${GP.effText(V.b10)}` : ""}`);
     this._ptKey = "?"; this.redraw();   // 단계가 오르면 기체 모습도 바뀐다
   },
 };
@@ -542,8 +543,8 @@ export function installHangar(UI) {
   UI.prototype._hgFx = function (t) {
     const scr = this.root.querySelector(".screen.hg"); if (!scr) return;
     const dh = scr.querySelector(".hg-dh"), gc = ((dh && getComputedStyle(dh).getPropertyValue("--gc")) || "#5ff0ff").trim() || "#5ff0ff";
-    const buy = /구매/.test(t), lv = (t.match(/Lv\.(\d)/) || [])[1], hi = /#b86bff|#ffaa2b/i.test(gc);
-    const ox = /한계 돌파/.test(t), big = (buy && hi) || lv === "5" || ox;
+    const buy = /구매/.test(t), lv0 = (t.match(/Lv\.(\d+)/) || [])[1], hi = /#b86bff|#ffaa2b/i.test(gc);
+    const ox = /한계 돌파/.test(t), lv = lv0 && (lv0 === String(this._hc === "skill" ? GP.SKILL_MAX : GP.PART_MAX) ? "5" : "1"), big = (buy && hi) || lv === "5" || ox;   // lv "5" = 최대 단계 (파츠 Lv.10 · 스킬 Lv.5)
     const snd = this.game.sound;
     if (ox) { snd.play("upgrade"); setTimeout(() => snd.play("upmax"), 180); }
     else if (lv) snd.play(lv === "5" ? "upmax" : "upgrade");

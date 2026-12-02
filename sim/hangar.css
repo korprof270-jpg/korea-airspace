@@ -136,6 +136,12 @@
 .hg-lv .pips i { width: 14px; height: 6px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); transform: skewX(-20deg); }
 .hg-lv .pips i.on { background: linear-gradient(90deg, #3dd68c, #5ff0ff); box-shadow: 0 0 6px rgba(95, 240, 255, 0.6); }
 .hg-lv .pips .ox { color: #ffb02e; font-size: 12px; margin-left: 3px; }
+.hg-lv { flex-wrap: wrap; row-gap: 3px; }
+.hg-lv .pips.p10 { gap: 2px; }
+.hg-lv .pips.p10 i { width: 9px; }
+.hg-lv .pips.p10 i.hi { margin-left: 0; }
+.hg-lv .pips.p10 i:nth-child(6) { margin-left: 4px; }
+.hg-lv .pips.p10 i.hi.on { background: linear-gradient(90deg, #ffd24a, #ffb02e); box-shadow: 0 0 6px rgba(255, 190, 60, 0.6); }
 .hg-ms { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; }
 .hg-ms i { font-style: normal; color: #7d8fae; }
 .hg-ms i.on { color: #9fe3b8; }
@@ -274,6 +280,7 @@
 .hg.lo .hg-g h4 { margin: 2px 6px; font-size: 9.5px; }
 .hg.lo .hg-c { padding: 4px 6px; gap: 6px; font-size: 12.5px; }
 .hg.lo .hg-c .ic { width: 22px; height: 22px; font-size: 12px; }
+.hg.lo .hg-c small.lv { font-size: 9.5px; }
 .hg.lo .hg-stage::after { inset: 8px; }
 .hg.lo .hg-tag { left: 14px; top: 12px; padding: 4px 10px 5px; }
 .hg.lo .hg-tag b { font-size: 15px; }

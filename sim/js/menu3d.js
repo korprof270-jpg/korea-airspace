@@ -841,7 +841,7 @@ export class Thumbs {
     const sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.position.set(2, 3, 2.5); sc.add(sun);
     const rim = new THREE.DirectionalLight(0x21d4fd, 1.4); rim.position.set(-2, 0.5, -2); sc.add(rim);
     const look = { frame: "x", canopy: "racer", props: 3, skin: "solid", frameColor: "#4a5262", accentColor: "#ff6a2a", propColor: "#7fdcff", ledColor: "#3dff7c", ledMode: "solid" };
-    const parts = partLook({ slot, v, lv: Math.max(0, Math.min(5, +lv || 0)) });
+    const parts = partLook({ slot, v, lv: Math.max(0, Math.min(10, +lv || 0)) });
     const d = buildDrone(look, 1, { parts });
     d.userData.tick(0.016, 0, 0); sc.add(d); d.updateMatrixWorld(true);
     const a = partAnchor(d, slot) || new THREE.Vector3();

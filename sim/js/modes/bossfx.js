@@ -6,7 +6,8 @@ import * as THREE from "../../vendor/three.module.min.js";
 
 const V3 = THREE.Vector3, _v = new V3(), _e = new V3(), _q = new THREE.Quaternion(), UPV = new V3(0, 1, 0);
 const NC = 28, NL = 26, NB = 12, NO = 10, NP = 56;
-const mat = () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+// 땅 위 경고(원·선)는 보통 혼합 — 눈밭 같은 밝은 바닥에서도 보이게. 광선·충전 구는 가산 혼합(빛)
+const mat = (add = true) => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
 
 export class BossFx {
   // 월드마다 하나 (여러 보스가 함께 쓴다)
@@ -21,11 +22,11 @@ export class BossFx {
     this.geos = [disc, wall, box, tube, ball];
     this.circles = []; this.lines = []; this.beams = []; this.orbs = []; this.projs = [];
     for (let i = 0; i < NC; i++) {
-      const g = new THREE.Group(), m1 = mat(), m2 = mat(), d = new THREE.Mesh(disc, m1), wl = new THREE.Mesh(wall, m2);
+      const g = new THREE.Group(), m1 = mat(false), m2 = mat(false), d = new THREE.Mesh(disc, m1), wl = new THREE.Mesh(wall, m2);
       d.renderOrder = 3; wl.renderOrder = 3; g.add(d, wl); g.visible = false; this.sc.add(g);
       this.circles.push({ g, mats: [m1, m2], wall: wl, on: false });
     }
-    for (let i = 0; i < NL; i++) { const m = mat(), me = new THREE.Mesh(box, m); me.visible = false; me.renderOrder = 3; this.sc.add(me); this.lines.push({ g: me, mats: [m], on: false }); }
+    for (let i = 0; i < NL; i++) { const m = mat(false), me = new THREE.Mesh(box, m); me.visible = false; me.renderOrder = 3; this.sc.add(me); this.lines.push({ g: me, mats: [m], on: false }); }
     for (let i = 0; i < NB; i++) { const m = mat(), me = new THREE.Mesh(tube, m); me.visible = false; me.renderOrder = 3; this.sc.add(me); this.beams.push({ g: me, mats: [m], on: false, dir: new V3(), from: new V3(), len: 0, w: 1 }); }
     for (let i = 0; i < NO; i++) { const m = mat(), me = new THREE.Mesh(ball, m); me.visible = false; me.renderOrder = 3; this.sc.add(me); this.orbs.push({ g: me, mats: [m], on: false, follow: null, off: new V3() }); }
     // 투사체: 모양별 지오메트리 공유, 재질은 칸마다(색)

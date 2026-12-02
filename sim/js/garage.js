@@ -36,11 +36,17 @@ function migrate(s) {
     const p = s.parts[slot], Pt = PARTS[slot];
     if (!Pt || !obj(p)) { delete s.parts[slot]; continue; }
     const v = Pt.variants[p.v] ? p.v : "std", lv = {};
-    if (obj(p.lv)) { for (const [k, n] of Object.entries(p.lv)) if (Pt.variants[k]) lv[k] = Math.max(0, Math.min(5, Math.floor(+n) || 0)); }
+    if (obj(p.lv)) { for (const [k, n] of Object.entries(p.lv)) if (Pt.variants[k]) lv[k] = Math.max(0, Math.min(GR.PART_MAX, Math.floor(+n) || 0)); }
     else { const n = Math.max(0, Math.min(5, Math.floor(+p.lv) || 0)); if (n) { lv.std = n; if (v !== "std") lv[v] = n; } }
     s.parts[slot] = { v, lv };
   }
   for (const id of Object.keys(s.sk)) { const n = Math.floor(+s.sk[id]) || 1; s.sk[id] = Math.max(1, Math.min(SKILL_MAX, n)); }
+  // 파츠 최대 단계 5 → 10: 단계는 그대로(Lv.5 는 Lv.5). 한계 돌파는 이제 Lv.10 부터라, Lv.10 이 아닌 부품에 쓴 훈장은 돌려준다
+  for (const key of Object.keys(s.ox)) {
+    const [slot, v] = key.split("."), n = Math.max(0, Math.min(3, Math.floor(+s.ox[key]) || 0)), pl = s.parts[slot] && s.parts[slot].lv && s.parts[slot].lv[v];
+    if (!PARTS[slot] || !PARTS[slot].variants[v] || !n) { delete s.ox[key]; continue; }
+    if (!(pl >= GR.PART_MAX)) { s.md += [1, 2, 3].slice(0, n).reduce((a, b) => a + b, 0); delete s.ox[key]; }
+  }
   // 스킬 트리: 옛 저장(레벨만 있던 때)은 이미 산 단계를 그대로 두고 (그만큼 SP 를 쓴 것으로 친다) 분기는 모두 A 로
   if (!(s.sp >= 0)) s.sp = 0; s.sp = Math.floor(s.sp);
   if (!(s.spb >= 0)) s.spb = 0; s.spb = Math.floor(s.spb);
@@ -353,9 +359,13 @@ export function themeEquip(id) {
   return true;
 }
 
-// ── 파츠: 슬롯 8개. 슬롯마다 성격이 다른 부품 4~5종 중 하나를 장착하고, 부품마다 0~5단계 업그레이드. 3·5단계에서 추가 효과 ──
-// base: 장착만 해도 붙는 특성(장단점) · per: 단계마다 · b3/b5: 3·5단계 추가 효과. 모두 0 기준 가산치
+// ── 파츠: 슬롯 8개. 슬롯마다 성격이 다른 부품 4~5종 중 하나를 장착하고, 부품마다 0~10단계 업그레이드. 3·5·10단계에서 추가 효과 ──
+// base: 장착만 해도 붙는 특성(장단점) · per: 단계마다 (Lv.6~10 은 단계마다 per 의 60% — Lv.10 합이 예전 Lv.5 의 1.6배)
+// b3/b5/b10: 3·5·10단계 추가 효과 (b10 을 따로 적지 않으면 b5 의 60% — partB10). 모두 0 기준 가산치
 export const UP_COST = GR.UP_BASE;   // 일반 등급 기준 (실제 비용은 upCost: 등급 배율이 붙는다)
+export const PART_MAX = GR.PART_MAX;
+export const PER_HI = 0.6;   // Lv.6~10 단계마다 per 배율
+export const perMul = (lv) => Math.min(lv, 5) + Math.max(0, lv - 5) * PER_HI;
 // 수치 표기: pct 는 %, good -1 은 낮을수록 좋은 값
 export const STATS = {
   hp: { name: "내구도", pct: 1 }, guard: { name: "받는 피해", pct: 1, good: -1 }, crash: { name: "충돌 피해", pct: 1, good: -1 }, regen: { name: "체력 재생", unit: "/초" },
@@ -421,9 +431,12 @@ export const PARTS = {
 };
 export const SLOTS = Object.keys(PARTS);
 for (const [slot, Pt] of Object.entries(PARTS)) for (const [v, V] of Object.entries(Pt.variants)) V.price = V.price > 0 ? GR.PART_PRICE[Math.max(1, GR.partGrade(slot, v))] : 0;
-// 업그레이드 비용: Lv.lv → lv+1 (등급이 높을수록 비싸다). 5단계면 Infinity
+// 10단계 추가 효과: 부품에 b10 이 없으면 b5 의 60% (발 · 실드 같은 정수 단위는 반올림, 최소 1)
+const INT_STAT = { mStart: 1, mCap: 1, spread: 1, gaugeStart: 1, spawnShield: 1 };
+for (const Pt of Object.values(PARTS)) for (const V of Object.values(Pt.variants)) if (!V.b10) V.b10 = Object.fromEntries(Object.entries(V.b5 || {}).map(([k, x]) => [k, INT_STAT[k] ? Math.sign(x) * Math.max(1, Math.round(Math.abs(x) * 0.6)) : Math.round(x * 0.6 * 1000) / 1000]));
+// 업그레이드 비용: Lv.lv → lv+1 (등급이 높을수록 비싸다). 10단계면 Infinity
 export const upCost = (slot, v, lv = partLv(slot, v)) => GR.upCostOf(GR.partGrade(slot, v), lv);
-const clampLv = (n) => Math.max(0, Math.min(5, Math.floor(+n) || 0));
+const clampLv = (n) => Math.max(0, Math.min(PART_MAX, Math.floor(+n) || 0));
 // 장착 부품과 그 단계. 저장값이 이상하면 기본 부품으로
 export function partOf(slot) {
   const p = S().parts[slot], Pt = PARTS[slot];
@@ -449,16 +462,17 @@ export function upgrade(slot, v) {
   v = v || partOf(slot).v;
   if (!variantOwns(slot, v)) return false;
   const lv = partLv(slot, v);
-  if (lv >= 5 || !spend(upCost(slot, v, lv))) return false;
+  if (lv >= PART_MAX || !spend(upCost(slot, v, lv))) return false;
   slotRec(slot).lv[v] = lv + 1; changed(); return true;
 }
 // 부품 하나가 주는 효과 합 (단계 lv)
 export function partEffect(slot, v, lv) {
   const V = PARTS[slot].variants[v] || PARTS[slot].variants.std, e = {};
   const add = (o, k = 1) => { for (const [key, val] of Object.entries(o || {})) e[key] = (e[key] || 0) + val * k; };
-  add(V.base); add(V.per, lv);
+  add(V.base); add(V.per, perMul(lv));
   if (lv >= 3) add(V.b3);
   if (lv >= 5) add(V.b5);
+  if (lv >= 10) add(V.b10);
   return e;
 }
 // 기체 외형용: 슬롯별 장착 부품 { slot: { v, lv } }. over = { slot, v } 를 주면 그 슬롯만 바꿔 본다(미리보기)
@@ -474,7 +488,7 @@ export function loadout(over, lookOver) {
   const L = { thrust: 0, boost: 0, heat: 0, cool: 0, itemDur: 0, boostDur: 0, overDur: 0, spawnShield: 0, regen: 0, hp: 0, guard: 0, crash: 0, shieldK: 0, laserDmg: 0, rate: 0, spread: 0, spreadK: 0, crit: 0, critK: 0, lock: 0, range: 0, mCap: 0, mDmg: 0, mStart: 0, repair: 0, emp: 0, gauge: 0, gaugeStart: 0 };
   const look = partLook(over);
   for (const slot of SLOTS) for (const [k, v] of Object.entries(partEffect(slot, look[slot].v, look[slot].lv))) L[k] = (L[k] || 0) + v;
-  for (const slot of SLOTS) { const v = look[slot].v, n = look[slot].lv >= 5 ? oxLv(slot, v) : 0; if (n) for (const [k, x] of Object.entries(PARTS[slot].variants[v].per || {})) L[k] = (L[k] || 0) + x * n * OX_K; }   // 한계 돌파
+  for (const slot of SLOTS) { const v = look[slot].v, n = look[slot].lv >= PART_MAX ? oxLv(slot, v) : 0; if (n) for (const [k, x] of Object.entries(PARTS[slot].variants[v].per || {})) L[k] = (L[k] || 0) + x * n * OX_K; }   // 한계 돌파
   for (const slot of SLOTS) for (const [k, x] of Object.entries(gradeBonus(`part.${slot}`, look[slot].v))) L[k] = (L[k] || 0) + x;   // 부품 등급 보너스
   const lk = (kind) => (lookOver && lookOver[LOOK_KEY[kind]] !== undefined ? lookOver[LOOK_KEY[kind]] : settings.drone[LOOK_KEY[kind]]);
   const fr = lk("frame");
@@ -556,7 +570,7 @@ export function skillRespec(id, lv, c) {
 // 지금까지 이 스킬에 쓴 SP
 export const skillSpSpent = (id) => { let n = 0; for (let l = 2; l <= skillLv(id); l++) n += SKILL_TIER_SP[l]; return n; };
 
-// ── 한계 돌파: 돌파 작전 3단계 이상을 이기면 받는 훈장(🎖)으로, 최대 단계(Lv.5)에 이른 파츠·스킬을 +1~+3 더 올린다 ──
+// ── 한계 돌파: 돌파 작전 3단계 이상을 이기면 받는 훈장(🎖)으로, 최대 단계(파츠 Lv.10 · 스킬 Lv.5)에 이른 파츠·스킬을 +1~+3 더 올린다 ──
 //  파츠: 한 번마다 그 부품의 '단계마다' 효과를 1.2배만큼 더 · 스킬: Lv.6~8 (수치가 Lv.5 다음으로 계속 오른다)
 export const OX_MAX = 3, OX_COST = [1, 2, 3], OX_K = 1.2;
 export const medals = () => S().md || 0;
@@ -564,7 +578,7 @@ export function addMedals(n, why) { if (!(n > 0)) return; const s = S(); s.md = 
 function spendMedals(n) { const s = S(); if (!((s.md || 0) >= n)) return false; s.md -= n; changed(); return true; }
 export const oxLv = (slot, v) => Math.max(0, Math.min(OX_MAX, Math.floor(+(S().ox || {})[`${slot}.${v}`]) || 0));
 export function oxUp(slot, v) {
-  if (!PARTS[slot] || !variantOwns(slot, v) || partLv(slot, v) < 5) return false;
+  if (!PARTS[slot] || !variantOwns(slot, v) || partLv(slot, v) < PART_MAX) return false;
   const n = oxLv(slot, v); if (n >= OX_MAX || !spendMedals(OX_COST[n])) return false;
   S().ox[`${slot}.${v}`] = n + 1; changed(); return true;
 }

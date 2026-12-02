@@ -185,6 +185,7 @@ export function buildBossModel(arch, skin, deco, s = 1) {
   const anim = []; M.root.traverse((o) => { if (!o.isMesh) anim.push(o); });
   M.root.userData.anim = anim;
   mergeStatic(M.root);
+  delete M.root.userData.anim;   // 복제(분신)할 때 userData 를 JSON 으로 복사하므로 순환 참조를 남기지 않는다
   return M;
 }
 let _hz = null; function toonHz() { return _hz || (_hz = toonMat({ color: 0xe8b81c, spec: 0.3 })); }

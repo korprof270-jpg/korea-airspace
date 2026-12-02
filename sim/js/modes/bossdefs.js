@@ -21,7 +21,7 @@ export const THEMES = {
   canyon: { fac: "earth", adj: "협곡", calls: ["채굴기", "붉은 송곳"], skin: { body: 0xa0522d, dark: 0x3a2418, trim: 0xc8a070, glow: 0xff7030 }, deco: "drill", sig: ["fissure", "lob"], pref: ["m_hound", "b_forge"],
     fl: { fissure: { name: "암반 균열 — 선 밖으로!", puff: 0xb06040, col: 0xff7a3a }, lob: { name: "낙석 투척 — 경고 원 밖으로!", proj: "shard", col: 0xc06a3a, size: 1.5 }, charge: { name: "드릴 돌진!" } } },
   snow: { fac: "earth", adj: "빙결", calls: ["눈사태", "백야"], skin: { body: 0xe6eef6, dark: 0x4a5a72, trim: 0xa8d8f0, glow: 0x7fe0ff }, deco: "ice", sig: ["fissure", "lob"], pref: ["b_colossus", "m_stalker"],
-    fl: { fissure: { name: "눈사태 — 균열 선 밖으로!", col: 0xbfe8ff, puff: 0xffffff, big: true }, lob: { name: "고드름 투하 — 경고 원 밖으로!", proj: "shard", col: 0xaef0ff, size: 1.4 }, rain: { name: "우박 포격 — 경고 원 밖으로!", col: 0x9fe8ff }, wave: { name: "냉기 파동 — 높이 떠라!", col: 0x9fe8ff, puff: 0xffffff } } },
+    fl: { fissure: { name: "눈사태 — 균열 선 밖으로!", col: 0x3a9cff, puff: 0xffffff, big: true }, lob: { name: "고드름 투하 — 경고 원 밖으로!", proj: "shard", col: 0xaef0ff, size: 1.4 }, rain: { name: "우박 포격 — 경고 원 밖으로!", col: 0x3a9cff }, wave: { name: "냉기 파동 — 높이 떠라!", col: 0x3a9cff, puff: 0xffffff } } },
   island: { fac: "earth", adj: "용암", calls: ["분화", "흑요석"], skin: { body: 0x3a302c, dark: 0x1a1412, trim: 0x5a4a40, glow: 0xff5a1a }, deco: "lava", sig: ["lob", "fissure", "cloud"], pref: ["b_forge", "m_stalker"],
     fl: { lob: { name: "화산탄 — 경고 원 밖으로!", proj: "spore", col: 0xff5a1a, size: 1.5 }, fissure: { name: "용암 균열 — 선 밖으로!", col: 0xff4a10, puff: 0xff8a3a, linger: 2.5 }, cloud: { name: "화산재 구름 — 구름 밖으로!", col: 0x8a6a5a, puff: 0x5a4a40 }, rain: { name: "분화 포격 — 경고 원 밖으로!", col: 0xff5a1a } } },
   moon: { fac: "earth", adj: "월면", calls: ["고요", "정적"], skin: { body: 0xc8ccd4, dark: 0x3a3e48, trim: 0x8a92a0, glow: 0x9ad0ff }, deco: "moon", motion: { float: true }, sig: ["gravity", "wave"], pref: ["b_halo", "m_bastion"],
@@ -89,6 +89,7 @@ export function chooseDef(mode, a, type) {
   if (u && u.type === "mech" && a.isMidBoss && big > 2) return null; // 쌍포 거인(결전의 중간 보스)은 그대로
   const key = `${a.isStageBoss ? "stage" : "mid"}:${type}`, L = POOL[key];
   if (!L) return null;
+  if (mode._bossForce !== undefined) return L.includes(mode._bossForce) ? mode._bossForce : null;   // 개발 검사용: 정의 고정
   const sd = mode.seed || 0, r = hash(sd, mode.si, mode.wave, a.name);
   if (r > 0.85) return null;                                          // 가끔은 원래 보스도 나온다
   const th = themeFor(mode.s.map.id), w = L.map((k) => ((th.pref || []).includes(k) ? 3 : 1)), tot = w.reduce((x, y) => x + y, 0);
@@ -176,7 +177,7 @@ export class ThemedBoss {
     if (this.type === "ground") this._ground(dt, tgt);
     else if (this.type === "ship") this._ship(dt, tgt);
     else this._air(dt, tgt);
-    this._weakTick();
+    this._weakTick(dt);
     if (!m.cut && !this.b.act && tgt) this._gun(dt, tgt);
   }
 
@@ -201,14 +202,14 @@ export class ThemedBoss {
     const H = u.home || this.home;
     let gx = H.x, gz = H.z, gy;
     if (this.goto) { gx = this.goto.x; gz = this.goto.z; }
-    const k = Math.min(1, dt * (this.goto ? 2.2 : 0.6));
+    const k = this.goto && this.snap ? 1 : Math.min(1, dt * (this.goto ? 2.2 : 0.6));   // snap: 급강하 중에는 패턴이 정한 자리 그대로
     g.position.x += (gx - g.position.x) * k; g.position.z += (gz - g.position.z) * k;
     const ground = this.w.h(g.position.x, g.position.z);
     let alt = this.alt;
     if (this.sea) alt = 8 + (this.alt - 8) * (0.5 + 0.5 * Math.sin(this.t * 0.42));     // 떠오름·잠김 (주기 15초)
     if (this.goto) alt = this.goto.y - ground;
     gy = ground + alt + Math.sin(this.t * (this.float ? 0.6 : 1.1)) * (this.float ? 2.6 : 0.9);
-    g.position.y += (gy - g.position.y) * Math.min(1, dt * 2);
+    g.position.y += (gy - g.position.y) * (this.goto && this.snap ? 1 : Math.min(1, dt * 2));
     if (tgt) { const want = Math.atan2(-(tgt.pos.x - g.position.x), -(tgt.pos.z - g.position.z)); this.yaw = turn(this.yaw, want, dt * 0.6); }
     g.rotation.set(Math.sin(this.t * 0.5) * 0.04, this.yaw, Math.sin(this.t * 0.37) * 0.05);
     if (this.sea && Math.random() < dt * 2 && alt < 12) this.c.fx.puff(_v.set(g.position.x, ground + 0.5, g.position.z), 0xd0ffff, 2.2 * this.S, 1.2, 4);   // 물보라
@@ -281,11 +282,11 @@ export class ThemedBoss {
     wp.act = act; this.weak.push(wp);
     if (!this.toldWeak) { this.toldWeak = true; this.m.s.hud.toast("약점 노출 — 빛나는 코어를 노려라 (피해 2배 이상)", "#ffe066", 2.4, 22); }
   }
-  _weakTick() {
+  _weakTick(dt) {
     const c = this.c, a = this.a;
     for (const wp of this.weak) {
       const act = wp.act; if (!act.alive) continue;
-      if (wp.grow < 1) { wp.grow = Math.min(1, wp.grow + 0.016 * 1.4); wp.obj.scale.setScalar(0.05 + 0.95 * wp.grow); }
+      if (wp.grow < 1) { wp.grow = Math.min(1, wp.grow + dt * 1.25); wp.obj.scale.setScalar(0.05 + 0.95 * wp.grow); }
       wp.obj.getWorldPosition(act.pos);
       const lost = WEAK_HP - act.hp;
       if (lost > 0) {
