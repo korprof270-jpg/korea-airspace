@@ -21,6 +21,7 @@ export class BossFx {
     const ball = new THREE.SphereGeometry(1, 16, 12);
     this.geos = [disc, wall, box, tube, ball];
     this.circles = []; this.lines = []; this.beams = []; this.orbs = []; this.projs = [];
+    this.tl = [this.circles, this.lines, this.beams, this.orbs];   // 매 프레임 배열을 새로 만들지 않게
     for (let i = 0; i < NC; i++) {
       const g = new THREE.Group(), m1 = mat(false), m2 = mat(false), d = new THREE.Mesh(disc, m1), wl = new THREE.Mesh(wall, m2);
       d.renderOrder = 3; wl.renderOrder = 3; g.add(d, wl); g.visible = false; this.sc.add(g);
@@ -92,7 +93,7 @@ export class BossFx {
   release(s) { if (s && s.on && s.end < 0) s.end = s.t; }
   // 이 주인의 표시를 모두 끈다 (보스가 죽었을 때)
   releaseAll(owner) {
-    for (const L of [this.circles, this.lines, this.beams, this.orbs]) for (const s of L) if (s.on && s.owner === owner) this.release(s);
+    for (const L of this.tl) for (const s of L) if (s.on && s.owner === owner) this.release(s);
     for (const p of this.projs) if (p.on && p.owner === owner) this._kill(p);
   }
 
@@ -112,7 +113,7 @@ export class BossFx {
   update(dt, time, actors) {
     if (time === this.stamp) return;
     this.stamp = time;
-    for (const L of [this.circles, this.lines, this.beams, this.orbs]) for (const s of L) {
+    for (const L of this.tl) for (const s of L) {
       if (!s.on) continue;
       s.t += dt;
       let k;

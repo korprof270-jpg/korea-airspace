@@ -1,16 +1,16 @@
 // 돌파 작전 · 맵별 작전 구역: 각 맵의 실제 장소(랜드마크)마다 적이 그곳을 무엇에 쓰는지(use)와 맞는 임무(t)를 정한다
-//  name 장소 이름 · x,z 중심(m) · r 반경 · what 어떤 곳인지 · use 적이 그곳을 쓰는 용도 · t 그 장소에 맞는 임무(infil 침투 · fight 교전 · seize 탈취)
+//  name 장소 이름 · x,z 중심(m) · r 반경 · what 어떤 곳인지 · use 적이 그곳을 쓰는 용도 · t 그 장소에 맞는 임무(infil 침투 · fight 교전 · seize 거점 방어)
 //  분기점마다 아직 안 간 장소 중 무작위 셋을 고르고, 임무 종류도 그 장소의 t 중에서 무작위로 정한다 (strike.js _zoneOptions)
 //  dev 구역 고유 장치(아래 DEVS 에서 붙인다): 그 장치 전용 임무 — strikemissions.js
-//   k 임무 종류: destroy 파괴(약점 pts 를 모두) · chain 연쇄 폭파(pts 를 순서대로, gap 초 안에) · hold 장치 가동(제어점 pts 에 차례로 머물기) · carry 화물 운반(pick → drop)
+//   k 임무 종류: destroy 파괴(약점 pts 를 모두) · chain 연쇄 폭파(pts 를 순서대로, gap 초 안에) · hold 장치 사수(pts 장치가 가동되는 동안 버티기 — 방어 임무) · carry 화물 운반(pick → drop)
 //   n 장치 부위 이름(HUD·무전) · pts [[x,y,z], ...] (y 는 절대 높이, 넷째 값 1 이면 땅에서 잰 높이) · pick/drop 같은 꼴 · fx 성공 무전 · g 임무 설명(없으면 기본 문장)
 const GOAL = {
   infil: (z) => `${z.use}. 레이더망 아래로 낮게 숨어들어 데이터 노드를 부숴라`,
   fight: (z) => `${z.use}. 지키는 적 주력을 정면으로 쓸어버려라`,
-  seize: (z) => `${z.use}. 점령 원을 지켜 이곳을 되찾아라`,
+  seize: (z) => `${z.use}. 거점을 되찾고 몰려오는 적 반격을 막아라. 버티거나 적을 쓸어 점수를 채워라`,
   destroy: (z, d) => `${z.use}. ${d.n} ${d.pts.length}곳을 모두 부숴라. 지키는 적이 몰려온다`,
   chain: (z, d) => `${z.use}. ${d.n} ${d.pts.length}개를 1번부터 차례로, 끊기지 않게 연달아 터뜨려라`,
-  hold: (z, d) => `${z.use}. ${d.n}의 빛 구슬 안에 머물러 장치를 가동하라. 가동하는 동안 적이 몰려온다`,
+  hold: (z, d) => `${z.use}. ${d.n} 가동이 끝날 때까지 몰려오는 적을 막아라. 버티거나 적을 쓸어 점수를 채워라`,
   carry: (z, d) => `${z.use}. ${d.n}에 걸린 화물을 매달고 초록 원까지 날라라`,
 };
 export const zoneGoal = (z, type) => (z.g && z.g[type]) || (z.dev && z.dev.k === type ? z.dev.g || GOAL[type](z, z.dev) : GOAL[type] ? GOAL[type](z) : z.use);

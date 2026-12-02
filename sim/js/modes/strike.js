@@ -1,8 +1,8 @@
 // 돌파 작전: 맵마다 작전 1~5 (차례로 열림). 한 작전은 한 맵 안에서 스테이지 3~5개를 이어 가며 적 본진 요새까지 간다 (서바이벌)
-//  · 스토리: 맵마다 작전 브리핑 + 스테이지 이야기. 스테이지가 끝나면 사령부가 무전으로 다음 임무를 무작위로 내린다 — 침투 · 교전 · 탈취
-//    내려진 임무는 지형에 맞는 다른 구역에서 (침투: 건물·지형이 빽빽한 곳 / 교전: 트인 곳 / 탈취: 적 시설). 같은 곳을 다시 쓰지 않는다
+//  · 스토리: 맵마다 작전 브리핑 + 스테이지 이야기. 스테이지가 끝나면 사령부가 무전으로 다음 임무를 무작위로 내린다 — 침투 · 교전 · 거점 방어
+//    내려진 임무는 지형에 맞는 다른 구역에서 (침투: 건물·지형이 빽빽한 곳 / 교전: 트인 곳 / 거점 방어: 적 시설). 같은 곳을 다시 쓰지 않는다
 //  · 침투: 레이더 탐지권(붉은 기둥)을 낮게 피해 데이터 노드 파괴. 들키면 증원 · 교전: 적 2파 + 중간 보스 + 스테이지 보스
-//    탈취: 점령 원 안에 머물러 게이지 100% · 마지막: 작전 1~3 본진 앞 결전(최종 보스), 작전 4~5 요새 공성전(포대 → 실드 발생기 → 핵심)
+//    거점 방어: 몰려오는 적을 막으며 정해진 시간 버티기, 또는 처치 점수 달성 (strikemissions.js 방어 임무) · 마지막: 작전 1~3 본진 앞 결전(최종 보스), 작전 4~5 요새 공성전(포대 → 실드 발생기 → 핵심)
 //  · 안내: 목표 위치에 큰 빛 기둥 + 위에서 내리꽂는 화살표 + 화면 화살표(방향·거리)
 //  · 작전 3 이상 승리 → 훈장(🎖): 격납고에서 최대 단계 파츠·스킬 한계 돌파
 //  · ⓟ로 8가지 업그레이드(레이저·미사일·장갑·실드 발생기·자가 수리·기동·스킬·냉각), 다음 작전으로 이어 가면 ⓟ·업그레이드 유지 · 목숨 7개(500ⓟ로 하나 더) · 1~4인 협동(방장 기준 진행) · 혼자면 AI 윙맨 3기
@@ -54,10 +54,10 @@ export const opCleared = (mapId) => Math.max(0, Math.min(5, records[`strikeOp:${
 const MT = {
   infil: { name: "침투", icon: "🥷", css: "#b48cff", col: 0xb48cff, desc: "레이더 탐지권을 낮게 피해 데이터 노드 파괴", sites: ["radar", "relay", "bunker"] },
   fight: { name: "교전", icon: "⚔", css: "#ff7a3a", col: 0xff7a3a, desc: "적 주력 2파 · 중간 보스 · 스테이지 보스", sites: ["flak", "armory", "power", "fuel"] },
-  seize: { name: "탈취", icon: "🚩", css: "#ffd24a", col: 0xffd24a, desc: "점령 원 안에 머물러 시설 빼앗기 · 적 증원", sites: ["fuel", "mine", "dock", "power", "armory"] },
+  seize: { name: "거점 방어", icon: "🛡", css: "#ffd24a", col: 0xffd24a, desc: "몰려오는 적 반격을 막아라 · 버티거나 처치 점수 달성", sites: ["fuel", "mine", "dock", "power", "armory"] },
   final: { name: "결전", icon: "☠", css: "#ff3d4d", col: 0xff3d4d },
   siege: { name: "공성", icon: "🏰", css: "#ff3d4d", col: 0xff3d4d },
-  ...MT_DEV,   // 장치 전용 임무: 파괴 · 연쇄 폭파 · 장치 가동 · 화물 운반 (strikemissions.js)
+  ...MT_DEV,   // 장치 전용 임무: 파괴 · 연쇄 폭파 · 장치 사수 · 화물 운반 (strikemissions.js)
 };
 const DEV = new Set(DEV_KINDS);
 const CHOICES = ["infil", "fight", "seize"], RADIO_WHO = "작전 사령부";
@@ -208,7 +208,7 @@ export class StrikeMode extends CombatMode {
     }
     this.cands = out;
   }
-  // 다음 스테이지 후보 셋 (침투·교전·탈취). 지나온 곳과 130m 넘게 떨어지고, 진행할수록 본진 쪽으로
+  // 다음 스테이지 후보 셋 (침투·교전·거점 방어). 지나온 곳과 130m 넘게 떨어지고, 진행할수록 본진 쪽으로
   _options(si) {
     if (this.zones) return this._zoneOptions(si);
     const from = this.cur, want = this.D0 * (1 - (si + 0.6) / this.N) + 60, taken = [], out = [];
@@ -515,7 +515,7 @@ export class StrikeMode extends CombatMode {
     this.phase = "fight"; this.wave = 0; this.list = [];
     if (this.sub && !this.sub.done) { for (const it of this.sub.items) if (it.a && it.a.alive) this.combat.removeActor(it.a); this.sub.done = true; }
     const T = this.st.type;
-    const line = { destroy: `파괴 개시 — ${(this.st.dev && this.st.dev.n) || "약점"}(빛나는 표적)을 모두 부숴라`, chain: `연쇄 폭파 — ${(this.st.dev && this.st.dev.n) || "표적"}을 1번부터 차례로! 다음 표적까지 시간 제한`, hold: `장치 가동 — ${(this.st.dev && this.st.dev.n) || "제어점"}의 빛 구슬 안에 머물러라`, carry: `화물 운반 — ${(this.st.dev && this.st.dev.n) || "화물"}에 닿아 매달고 초록 원으로`, infil: "침투 개시 — 붉은 기둥(레이더 탐지권) 안에서는 낮게! 데이터 노드를 모두 파괴", seize: "탈취 개시 — 노란 원 안에 머물러 점령 게이지를 채워라", fight: `${this.st.name} — 교전 개시`, final: "⚠ 적 본진 성문 앞 — 최종 결전", siege: "⚠ 공성전 개시 — 외곽 방공 포대부터 부숴라" }[T];
+    const line = { destroy: `파괴 개시 — ${(this.st.dev && this.st.dev.n) || "약점"}(빛나는 표적)을 모두 부숴라`, chain: `연쇄 폭파 — ${(this.st.dev && this.st.dev.n) || "표적"}을 1번부터 차례로! 다음 표적까지 시간 제한`, hold: `장치 사수 — ${(this.st.dev && this.st.dev.n) || "장치"} 가동 동안 버티거나, 적을 처치해 점수를 채워라`, carry: `화물 운반 — ${(this.st.dev && this.st.dev.n) || "화물"}에 닿아 매달고 초록 원으로`, infil: "침투 개시 — 붉은 기둥(레이더 탐지권) 안에서는 낮게! 데이터 노드를 모두 파괴", seize: "거점 방어 — 몰려오는 적을 막아라! 버티거나, 처치 점수를 채워라", fight: `${this.st.name} — 교전 개시`, final: "⚠ 적 본진 성문 앞 — 최종 결전", siege: "⚠ 공성전 개시 — 외곽 방공 포대부터 부숴라" }[T];
     this.s.hud.toast(line, MT[T].css, 3, 26);
     this.s.game.sound.play("warn");
     this._spawnWave(this.st.waves[0]);
@@ -597,13 +597,14 @@ export class StrikeMode extends CombatMode {
     this.wave++;
     if (this.wave > 1 && Array.isArray(spec)) this.s.hud.toast(`적 ${this.wave}파`, "#ff8a3a", 1.2, 22);
   }
-  // 증원 (탈취·침투 경보·공성 단계): 방장이 순번을 올리면 모두 같은 순번의 무리를 붙인다
+  // 증원 (방어 임무·침투 경보·공성 단계): 방장이 순번을 올리면 모두 같은 순번의 무리를 붙인다
   _reinforce() {
     const k = this.rfN++, T = this.st.type, cnt = (n) => Math.max(1, Math.round(n * this.op.cnt));
     this._rng(500 + k);
     const far = (T === "carry" && this.mx && this.mx.cargo ? this.mx.cargo.pos.clone().setY(this.target.y) : this.target.clone()).addScaledVector(this.axis, 60);
-    if (T === "seize" && k === 2) { this._push(this._spawnBoss(MIDS[clamp(this.op.n - 1 + this.si, 0, MIDS.length - 1)], false, false)); return; }
-    const spec = T === "carry" ? ["ace", 1, "drone", cnt(2)] : T === "hold" ? this.rp([["drone", cnt(3)], ["tank", cnt(1), "drone", cnt(2)], ["robot", cnt(1), "drone", cnt(2)]]) : T === "infil" ? ["ace", this.op.n >= 3 ? 2 : 1, "drone", cnt(2)] : T === "siege" ? (k % 2 ? ["ace", cnt(2), "drone", cnt(2)] : ["robot", cnt(1), "tank", cnt(1), "drone", cnt(3)]) : this.rp([["drone", cnt(3)], ["tank", cnt(1), "drone", cnt(2)], ["robot", cnt(1), "drone", cnt(2)], ["jet", 1, "drone", cnt(2)]]);
+    if (this.mx && this.mx.def && k === 3 && (T === "seize" || this.op.n >= 3)) { this._push(this._spawnBoss(MIDS[clamp(this.op.n - 1 + this.si, 0, MIDS.length - 1)], false, false)); return; }
+    if (this.mx && this.mx.def) return this._defWave();   // 방어 임무: 구역 둘레 사방에서 (strikemissions.js)
+    const spec = T === "carry" ? ["ace", 1, "drone", cnt(2)] : T === "infil" ? ["ace", this.op.n >= 3 ? 2 : 1, "drone", cnt(2)] : T === "siege" ? (k % 2 ? ["ace", cnt(2), "drone", cnt(2)] : ["robot", cnt(1), "tank", cnt(1), "drone", cnt(3)]) : this.rp([["drone", cnt(3)], ["tank", cnt(1), "drone", cnt(2)], ["robot", cnt(1), "drone", cnt(2)], ["jet", 1, "drone", cnt(2)]]);
     this._push(this._group(spec, far, 40, 90));
     this.s.hud.toast(T === "infil" ? "⚠ 경보! 적 증원 출격" : "적 증원 접근", "#ff8a3a", 1.4, 22);
   }
@@ -650,29 +651,8 @@ export class StrikeMode extends CombatMode {
   }
   _alarm() { this.alN++; this.stealth = 0; this.s.game.sound.play("warn"); this._reinforce(); }
 
-  // ── 탈취: 점령 원 ──
-  _setupSeize() {
-    const w = this.s.world, C = this.target;
-    this.ZR = 30; this.cp = 0; this.rfN = 0; this.rfT = 7;
-    const ring = new THREE.Mesh(new THREE.RingGeometry(this.ZR - 1.5, this.ZR, 56), new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.set(C.x, C.y + 1, C.z);
-    const vol = new THREE.Mesh(new THREE.CylinderGeometry(this.ZR, this.ZR, 45, 40, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); vol.position.set(C.x, C.y + 22.5, C.z);
-    w.scene.add(ring, vol); this.gfx.push(ring, vol); this.zoneM = vol;
-    this._push(this._group(["tank", 1, "robot", 1, "drone", Math.round(3 * this.op.cnt)], C, 10, 50));
-  }
-  _inZone(p) { return Math.hypot(p.x - this.target.x, p.z - this.target.z) < this.ZR && p.y - this.s.world.h(p.x, p.z) < 45; }
-  _seizeTick(dt) {
-    const me = this.me, mine = me.alive && this._inZone(me.pos);
-    if (this.co && this.ng.online) this.ng.setField("in", mine ? this.si : -1);
-    if (this.zoneM) this.zoneM.material.opacity = mine ? 0.16 + 0.05 * Math.sin(this.s.time * 6) : 0.09;
-    if (!this.auth) return;
-    let n = mine ? 1 : 0;
-    if (this.co && this.ng.online) for (const p of this.ng.players()) if (!p.me && this.ng.field(p.id, "in") === this.si) n++;
-    const foes = this.list.some((a) => a.alive && a.unit && this._inZone(a.pos));
-    const rate = n ? (100 / (24 + this.op.n * 4)) * (1 + 0.35 * (n - 1)) * (foes ? 0.5 : 1) : 0;
-    this.cp = Math.min(100, this.cp + rate * dt);
-    if ((this.rfT -= dt) <= 0) { this.rfT = Math.max(6, 12 - this.op.n); this._reinforce(); }
-    if (this.cp >= 100) this._cleared();
-  }
+  // ── 거점 방어: 방어 임무 (strikemissions.js _setupDef — 장치 사수와 같은 규칙) ──
+  _setupSeize() { this._setupDef("seize"); }
 
   // ── 공성전: 방공 포대 → 실드 발생기 → 요새 핵심 ──
   _setupSiege() {
@@ -728,7 +708,7 @@ export class StrikeMode extends CombatMode {
     if (this.phase !== "fight") return;
     const me = this.me, T = this.st.type;
     this.cleared++; me.score += 500;
-    const [db, dtag] = DEV.has(T) ? this._devBonus() : [0, ""];
+    const [db, dtag] = this.mx ? this._devBonus() : [0, ""];
     const bonus = (T === "infil" && this.stealth ? 120 : 0) + db;
     this._give(PTS.clear + (T === "fight" ? 0 : 30) + bonus, `${this.st.name} 확보${T === "infil" && this.stealth ? " · 들키지 않음 보너스" : ""}${dtag}`);
     if (this.mx) this.mx.done = true;
@@ -815,7 +795,6 @@ export class StrikeMode extends CombatMode {
       this.left = left;
       if (this.mx) this._devTick(dt);
       else if (st.type === "infil") this._infilTick(dt);
-      else if (st.type === "seize") this._seizeTick(dt);
       else {
         if (st.type === "siege" && this.wave === 1) this._siegeTick(dt);
         if (!left && !this.cut && this.auth) {
@@ -869,7 +848,6 @@ export class StrikeMode extends CombatMode {
     if (this.phase === "fight") {
       while (pg.w > this.wave && this.wave < this.st.waves.length && guard++ < 10) this._spawnWave(this.st.waves[this.wave]);
       while ((+pg.rf || 0) > this.rfN && guard++ < 20) this._reinforce();
-      if (this.st.type === "seize") this.cp = clamp(+pg.cp || 0, 0, 100);
       if (this.mx && pg.mx) this._mxApply(pg.mx);
       if (this.st.type === "infil" && (+pg.al || 0) > this.alN) { this.alN = +pg.al; this.stealth = 0; }
     }
@@ -902,7 +880,6 @@ export class StrikeMode extends CombatMode {
       if (this.mx && !this.mx.done) { const r = this._devObjective(o); if (r) return r; }
       let best = null;
       if (st.type === "infil") best = near((a) => a.node);
-      else if (st.type === "seize") { o.pos = this.target; o.label = `점령 구역 ${Math.floor(this.cp)}%`; o.color = "#ffd24a"; return o; }
       else if (st.type === "siege" && this.wave === 1) best = near((a) => (this.sgPh === 1 ? a.bat : this.sgPh === 2 ? a.gen : a.core));
       best = best || near(() => true);
       if (best) { o.pos = best.pos; o.label = best.name; o.color = "#ff6a5a"; return o; }
@@ -925,7 +902,6 @@ export class StrikeMode extends CombatMode {
     if (this.phase === "fight") {
       if (this.mx) sub = this._devHud().sub;
       else if (st.type === "infil") { const n = this.list.filter((a) => a.node && a.alive).length; sub = `데이터 노드 ${n}개 남음 · ${this.stealth ? "들키지 않음" : `경보 ${this.alN}회`}`; }
-      else if (st.type === "seize") sub = `점령 ${Math.floor(this.cp)}%`;
       else if (st.type === "siege" && this.wave === 1) sub = ["", "① 외곽 방공 포대", "② 실드 발생기", "③ 요새 핵심"][this.sgPh] + ` · 남은 적 ${this.left ?? 0}`;
       else { const cw = st.waves[Math.max(0, this.wave - 1)], tag = cw && !Array.isArray(cw) ? (cw.boss ? " · 보스" : cw.mid ? " · 중간 보스" : "") : ""; sub = `남은 적 ${this.left ?? 0} · ${Math.min(this.wave, st.waves.length)}/${st.waves.length}파${tag}`; }
     } else if (this.phase === "travel") sub = `목표까지 ${dist}m${this.sub && !this.sub.done ? ` · 서브미션 ${this.sub.name} ${this.sub.got}/${this.sub.need}` : ""}`;
@@ -964,12 +940,13 @@ export class StrikeMode extends CombatMode {
     if (this.phase === "fight" && this.mx && !this.mx.done) {   // 장치 임무 진행 막대
       const D = this._devHud(), bw = 260 * u, bx = cx - bw / 2, by = L.t + 84 * u + (this.si > 0 ? 14 * u : 0);
       h.g.fillStyle = "rgba(0,0,0,0.5)"; h.g.fillRect(bx, by, bw, 9 * u); h.g.fillStyle = D.warn ? "#ff5a3a" : M.css; h.g.fillRect(bx, by, bw * clamp(D.bar, 0, 1), 9 * u);
-      if (D.hint) h.text(D.hint, cx, by + 24 * u, { size: 12, align: "center", bold: true, color: M.css });
-    }
-    if (this.phase === "fight" && st.type === "seize") {
-      const bw = 260 * u, bx = cx - bw / 2, by = L.t + 84 * u + (this.si > 0 ? 14 * u : 0);
-      h.g.fillStyle = "rgba(0,0,0,0.5)"; h.g.fillRect(bx, by, bw, 9 * u); h.g.fillStyle = "#ffd24a"; h.g.fillRect(bx, by, bw * this.cp / 100, 9 * u);
-      if (me.alive && !this._inZone(me.pos)) h.text("점령 원 밖 — 노란 원 안으로(높이 45m 아래)", cx, by + 24 * u, { size: 12, align: "center", bold: true, color: "#ffd24a" });
+      let hy = by + 24 * u;
+      if (D.bar2 !== undefined) {   // 방어 임무: 시간 막대 + 처치 점수 막대 (먼저 차는 쪽으로 확보)
+        h.text(D.t2, cx, by + 20 * u, { size: 11.5, align: "center", base: "middle", bold: true, color: "#e8f4ff" });
+        h.g.fillStyle = "rgba(0,0,0,0.5)"; h.g.fillRect(bx, by + 29 * u, bw, 7 * u); h.g.fillStyle = D.col2; h.g.fillRect(bx, by + 29 * u, bw * clamp(D.bar2, 0, 1), 7 * u);
+        hy = by + 52 * u;
+      }
+      if (D.hint) h.text(D.hint, cx, hy, { size: 12, align: "center", bold: true, color: D.warn ? "#ff8a5a" : M.css });
     }
     for (const b of this.brains) if (b.warnT > 0 && b.warn) { h.banner(`⚠ ${b.a.name} · ${b.warn}`, h.H * 0.24, "#ff5a3a", 18); break; }
     if (this.out) { h.text(`관전 중${this.specT ? ` · ${this.specT.name}` : ""} · [발사] 다른 팀원`, cx, h.H * 0.8, { size: 15, align: "center", bold: true, color: "#9fd8ff" }); h.text(me.aos.pts >= REVIVE_COST ? `내 ${REVIVE_COST}ⓟ로 부활하거나, 팀원이 살려 주면 다시 출격합니다` : `팀원이 ${REVIVE_COST}ⓟ로 살려 주면 다시 출격합니다 (내 ⓟ ${Math.floor(me.aos.pts)}/${REVIVE_COST})`, cx, h.H * 0.8 + 20 * u, { size: 12, align: "center", color: "#8cff4a" }); }

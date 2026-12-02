@@ -292,7 +292,7 @@ export class ThemedBoss {
       if (lost > 0) {
         act.hp = WEAK_HP;
         const amt = lost * WEAK_K, me = this.m.me;
-        c.damage(a, amt, a.hp <= amt && me && me.alive ? me : null, act.pos);   // 마지막 한 방만 내 격파로 (점수 처리)
+        weakHit(c, a, amt, me, act.pos);
         c.fx.spark(act.pos, 0xffe066, 8);
       }
     }
@@ -312,6 +312,12 @@ export class ThemedBoss {
   cloneModel() { const r = this.M.root.clone(); r.scale.setScalar(1); return r; }
 }
 let DARK = null;
+// 약점 피해: 보스 장갑(정면 장갑·초거대 로봇 장갑)을 무시하고 들어간다. 마지막 한 방만 내 격파로 (점수 처리)
+function weakHit(c, a, amt, me, p) {
+  const ar = a.armor; a.armor = 1;
+  c.damage(a, amt, a.hp <= amt && me && me.alive ? me : null, p);
+  a.armor = ar;
+}
 const wrap = (x) => { while (x > Math.PI) x -= Math.PI * 2; while (x < -Math.PI) x += Math.PI * 2; return x; };
 const turn = (cur, want, max) => { const d = wrap(want - cur); return cur + Math.max(-max, Math.min(max, d)); };
 const clampN = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -355,7 +361,7 @@ export class FinalDress {
     this.mesh.material.color.setRGB(1, 0.87, 0.35).multiplyScalar(1.5 + 0.35 * Math.sin(t * 2.4));
     this.mesh.getWorldPosition(w.pos);
     const lost = WEAK_HP - w.hp;
-    if (lost > 0) { w.hp = WEAK_HP; const amt = lost * WEAK_K, me = this.b.m.me; c.damage(a, amt, a.hp <= amt && me && me.alive ? me : null, w.pos); c.fx.spark(w.pos, 0xffe066, 8); }
+    if (lost > 0) { w.hp = WEAK_HP; weakHit(c, a, lost * WEAK_K, this.b.m.me, w.pos); c.fx.spark(w.pos, 0xffe066, 8); }
   }
   cleanup() { if (this.weak && this.weak.alive) this.c.removeActor(this.weak); this.weak = null; }
 }

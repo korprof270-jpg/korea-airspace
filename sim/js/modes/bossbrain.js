@@ -40,6 +40,7 @@ export class BossBrain {
     this.stage = !!o.stage; this.extras = o.extras || [];
     this.center = o.center.clone();
     this.fx = BossFx.get(this.w);
+    if (!mode._bossLines) { mode._bossLines = true; clearLines(); }   // 새 판: 앞 판에서 남은 자막을 지운다
     this.map = mode.s.map ? mode.s.map.id : "";
     this.th = themeFor(this.map);
     // 테마 보스로 갈아입기 (일반·중간 보스) · 최종 보스는 테마 장갑만
@@ -121,7 +122,7 @@ export class BossBrain {
   _gy(p) { return this.w.h(p.x, p.z); }
   _muz() { return this.T ? this.T.M.muzzle : this.a.pos; }
   _mid() { return !this.stage; }
-  _team(fn) { for (const o of this.c.actors) if (o.alive && o.team === 0 && !o.static && o.targetable !== false) fn(o); }
+  _ok(o) { return o.alive && o.team === 0 && !o.static && o.targetable !== false; }   // 패턴이 맞힐 수 있는 우리 편 (매 프레임 클로저를 만들지 않게 for 문에서 쓴다)
 
   update(dt) {
     const a = this.a, c = this.c;
@@ -318,7 +319,7 @@ export class BossBrain {
       for (let i = 0; i < n; i++) {
         dirAt(i, ang, _w); fx.setBeam(beams[i], a.pos, _w, LEN, live ? 1.3 : 0.35);
         if (!live) continue;
-        self._team((o) => { if (segDist(o.pos, a.pos, _w, LEN) < 1.5 + (o.radius || 1)) self._tick(o, 13, 0.35); });
+        for (const o of self.c.actors) { if (!self._ok(o)) continue; if (segDist(o.pos, a.pos, _w, LEN) < 1.5 + (o.radius || 1)) self._tick(o, 13, 0.35); }
       }
       return this.t < 5.2;
     }, end() { for (const b of beams) fx.release(b); } };
@@ -332,11 +333,11 @@ export class BossBrain {
       ring.g.position.set(a.pos.x, self._gy(a.pos) + 0.3, a.pos.z);
       if (this.t < 1.2) return true;
       if (this.t < 4.7) {
-        self._team((o) => {
-          _v.copy(a.pos).sub(o.pos); const d = _v.length(); if (d > R || d < 0.1) return;
+        for (const o of self.c.actors) { if (!self._ok(o)) continue;
+          _v.copy(a.pos).sub(o.pos); const d = _v.length(); if (d > R || d < 0.1) continue;
           o.vel.addScaledVector(_v.multiplyScalar(1 / d), (6 + 16 * (1 - d / R)) * dt);
           if (d < 9 + (a.radius || 3)) self._tick(o, 10, 0.4);
-        });
+        }
         if (Math.random() < dt * 8) { const an = Math.random() * 6.283; self.c.fx.puff(_v.set(a.pos.x + Math.cos(an) * R * 0.7, a.pos.y - 4 + Math.random() * 8, a.pos.z + Math.sin(an) * R * 0.7), fl.col, 0.6, 1.2, 0.2); }
         return true;
       }
@@ -411,10 +412,10 @@ export class BossBrain {
       const tt = this.t, live = tt > 1.4, e = Math.min(1, Math.max(0, (tt - 1.4) / 3.2)), h = h0 + (h1 - h0) * e * e * (3 - 2 * e);
       build(h);
       for (let i = 0; i < segs.length; i++) if (i < S.length) fx.setLine(segs[i], S[i][0], S[i][1], live ? 0.9 : 0.6, H);
-      if (live) self._team((o) => {
-        if (o.pos.y - C.y > H) return;
+      if (live) for (const o of self.c.actors) { if (!self._ok(o)) continue;
+        if (o.pos.y - C.y > H) continue;
         for (const [p, q] of S) if (segDist2D(o.pos, p, q) < 1.4 + (o.radius || 1)) { self._tick(o, 14, 0.35); break; }
-      });
+      }
       return tt < 5.2;
     }, end() { for (const s of segs) fx.release(s); void A; void B; } };
   }
@@ -436,7 +437,7 @@ export class BossBrain {
       cur.lerpVectors(s0, s1, e); cur.y = self._gy(cur) + 9 + Math.sin(e * Math.PI) * -2;
       T.goto = cur; T.gotoSp = 400; T.snap = true;
       if ((this.bomb -= dt) <= 0) { this.bomb = 0.17; _p.copy(a.pos); _p.y = self._gy(_p) + 0.5; c.fx.explosion(_p, 0.8); if (fl.puff) c.fx.puff(_p, fl.puff, 2.6, 1.3, 3); self._hurt(_p, 7, 20, 18); }
-      self._team((o) => { if (!hit.has(o) && o.pos.distanceTo(a.pos) < (a.radius || 3) + 3) { hit.add(o); c.damage(o, 26, a, o.pos); } });
+      for (const o of self.c.actors) { if (!self._ok(o)) continue; if (!hit.has(o) && o.pos.distanceTo(a.pos) < (a.radius || 3) + 3) { hit.add(o); c.damage(o, 26, a, o.pos); } }
       return e < 1;
     }, end() { fx.release(ln); } };
   }
@@ -446,7 +447,7 @@ export class BossBrain {
     this.fx.orb(this, this.T ? this.T.M.body : a.pos, _v.set(0, this.T ? -(this.T.M.H * 0.4) : -2, 0), 2.6, fl.col, 1.0, 0.8);
     this.act = { k: "carrier", t: 0, n: 0, step() {
       if (this.t < 1.0) return true;
-      const alive = self.extras.filter((e) => e.alive).length;
+      let alive = 0; for (const e of self.extras) if (e.alive) alive++;
       if (this.n >= n || alive >= 8) return false;
       if (this.t < 1.0 + this.n * 0.35) return true;
       this.n++;
@@ -477,13 +478,13 @@ export class BossBrain {
       const front = Math.min(L, (tt - 1.5) * 75), lingerOn = fl.linger && tt < 1.5 + 1.2 + fl.linger;
       for (const ln of lines) {
         if (front < L && Math.random() < 0.7) { _p.copy(o0).addScaledVector(ln.d, front); _p.y = self._gy(_p) + 0.5; c.fx.puff(_p, fl.puff || 0x9a8a78, fl.big ? 3.4 : 2.4, 1.1, 2); if (Math.random() < 0.4) c.fx.burst(_p, fl.col, 6, 6, 0.5, 0.4, 8); }
-        self._team((o) => {
-          const gy = self._gy(o.pos); if (o.pos.y - gy > low) return;
-          _v.copy(o.pos).sub(o0); const along = _v.x * ln.d.x + _v.z * ln.d.z; if (along < 0 || along > front) return;
-          const side = Math.abs(_v.x * ln.d.z - _v.z * ln.d.x); if (side > W / 2 + (o.radius || 1)) return;
+        for (const o of self.c.actors) { if (!self._ok(o)) continue;
+          const gy = self._gy(o.pos); if (o.pos.y - gy > low) continue;
+          _v.copy(o.pos).sub(o0); const along = _v.x * ln.d.x + _v.z * ln.d.z; if (along < 0 || along > front) continue;
+          const side = Math.abs(_v.x * ln.d.z - _v.z * ln.d.x); if (side > W / 2 + (o.radius || 1)) continue;
           if (!ln.hit.has(o)) { ln.hit.add(o); self.c.damage(o, 28, a, o.pos); }
           else if (lingerOn) self._tick(o, 7, 0.5);
-        });
+        }
       }
       return tt < 1.5 + (fl.linger ? 1.2 + fl.linger : 1.4);
     } };
@@ -527,12 +528,12 @@ export class BossBrain {
         if (r > MAX) { fx.release(R.s); continue; }
         fx.resizeCircle(R.s, r, H);
         if (Math.random() < 0.5) { const an = Math.random() * 6.283; _p.set(o0.x + Math.sin(an) * r, 0, o0.z + Math.cos(an) * r); _p.y = self._gy(_p) + 0.5; self.c.fx.puff(_p, fl.puff || 0xc8b8a0, 2.2, 0.9, 1.5); }
-        self._team((o) => {
-          if (R.hit.has(o)) return;
-          const d = Math.hypot(o.pos.x - o0.x, o.pos.z - o0.z); if (Math.abs(d - r) > 2.5 + (o.radius || 1)) return;
-          if (o.pos.y - self._gy(o.pos) > H) return;
+        for (const o of self.c.actors) { if (!self._ok(o)) continue;
+          if (R.hit.has(o)) continue;
+          const d = Math.hypot(o.pos.x - o0.x, o.pos.z - o0.z); if (Math.abs(d - r) > 2.5 + (o.radius || 1)) continue;
+          if (o.pos.y - self._gy(o.pos) > H) continue;
           R.hit.add(o); self.c.damage(o, 24, a, o.pos);
-        });
+        }
       }
       return tt < 1.1 + (nW - 1) * 1.3 + MAX / 24 + 0.1;
     }, end() { for (const R of rings) if (R) fx.release(R.s); } };
@@ -566,7 +567,7 @@ export class BossBrain {
         s.done = true;
         fx.beam(self, _v.copy(s.p).setY(s.p.y + 130), _w.set(0, -1, 0), 130, R * 0.55, fl.col, 0.18, 0.5, 0.75);
         c.fx.ring(s.p, fl.col, R * 1.6, 0.6); c.fx.burst(s.p, fl.col, 18, 9, 0.6, 0.5, 4);
-        self._team((o) => { if (Math.hypot(o.pos.x - s.p.x, o.pos.z - s.p.z) < R + (o.radius || 1) && o.pos.y < s.p.y + 130) self.c.damage(o, 30, self.a, o.pos); });
+        for (const o of self.c.actors) { if (!self._ok(o)) continue; if (Math.hypot(o.pos.x - s.p.x, o.pos.z - s.p.z) < R + (o.radius || 1) && o.pos.y < s.p.y + 130) self.c.damage(o, 30, self.a, o.pos); }
         c.snd.playAt ? c.snd.playAt("explode", s.p, self.m.s.camera, 0.4) : 0;
       }
       return spots.some((s) => !s.done) || this.t < spots[spots.length - 1].at + 0.6;
@@ -589,7 +590,7 @@ export class BossBrain {
       _v.copy(cl.goal).sub(cl.p); const d = _v.length(); if (d > 1) cl.p.addScaledVector(_v, Math.min(1, 4 * dt / d));
       if (Math.random() < dt * 3) this.c.fx.smoke(cl.p, 2.5, 2, 0.2, 5);
       if (cl.t < 1.2 || cl.t > cl.life - 0.6) continue;
-      this._team((o) => { if (o.pos.distanceTo(cl.p) < 8.5 + (o.radius || 1)) this._tick(o, 6, 0.45); });
+      for (const o of this.c.actors) { if (!this._ok(o)) continue; if (o.pos.distanceTo(cl.p) < 8.5 + (o.radius || 1)) this._tick(o, 6, 0.45); }
     }
   }
 
