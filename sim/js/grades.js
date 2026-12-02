@@ -67,10 +67,11 @@ const r50 = (n) => Math.round(n / 50) * 50;
 export const lookPrice = (kind, g) => r50(LOOK_PRICE[g] * (KIND_K[kind.startsWith("fx.") ? "fx" : kind] || 1));
 // 파츠 구매가 (기본 부품은 무료)
 export const PART_PRICE = [0, 2200, 3800, 6200, 9800];
-// 파츠 업그레이드: Lv.n → n+1 기본값 × 등급 배율 (예전 200·400·700·1100·1600 보다 단계마다 훨씬 가파르다)
-export const UP_BASE = [300, 750, 1500, 2800, 4800];
+// 파츠 업그레이드: Lv.0~10. Lv.n → n+1 기본값 × 등급 배율. Lv.5 까지는 예전(300·750·1500·2800·4800)의 약 60%, Lv.6~10 은 완만하게 오른다
+export const PART_MAX = 10;
+export const UP_BASE = [200, 450, 900, 1650, 2900, 3600, 4300, 5100, 6000, 7000];
 export const UP_GRADE_K = [1, 1.15, 1.3, 1.5, 1.75];
-export const upCostOf = (g, lv) => (lv >= 5 ? Infinity : r50(UP_BASE[lv] * UP_GRADE_K[g]));
+export const upCostOf = (g, lv) => (lv >= PART_MAX ? Infinity : r50(UP_BASE[lv] * UP_GRADE_K[g]));
 
 // ── 능력치 보너스 ──
 // 외형: 종류별 능력치 묶음 [키, 전설일 때 값]. 등급 배율 GK 를 곱한다

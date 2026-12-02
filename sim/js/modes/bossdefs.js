@@ -1,0 +1,367 @@
+// 테마 보스 정의: 맵 테마 표 + 보스 정의 10종 + 차체 갈아입히기(reskin) + 형태 변화·약점·움직임 (돌파 작전)
+//  · 돌파 작전(strike.js)은 원래 BOSS 표의 유닛·드론을 "차체"로 소환한다. 보스 두뇌가 그 차체를 받아
+//    맵 테마에 맞는 보스로 갈아입힌다 — 같은 액터를 그대로 쓰므로 체력바·점수·격파 처리는 그대로
+//  · 진영: earth(지구 맵 — 점령한 에이아 기계) · machine(기계제국 맵) · ail(에일 행성 맵)
+//  · 체력 66% → 2단계(장갑판이 떨어지고 부품이 펼쳐지며 약점이 열린다) · 33% → 3단계(더 펼쳐지고 빛이 세진다)
+//  · 약점: 빛나는 구. 맞히면 보스에게 2.2배 피해 (조준·락온 가능)
+import * as THREE from "../../vendor/three.module.min.js";
+import { buildBossModel, glowTick } from "./bossmodels.js";
+
+const V3 = THREE.Vector3, _v = new V3(), _w = new V3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+const WEAK_K = 2.2, WEAK_HP = 1e6;
+
+// ── 맵 테마 표 ──
+// fac 진영 · adj 이름 앞말 · calls 스테이지 보스 호출명 · skin 색 · deco 장식 · motion { float 저중력(느리고 크게 떠다님), sea 떠오름·잠김 }
+// sig 테마 대표 패턴(2·3단계에 더해진다) · fl 패턴 맛(이름·색·투사체 모양·먼지 색·잔류) · pref 잘 어울리는 보스
+export const THEMES = {
+  city: { fac: "earth", adj: "네온", calls: ["형광", "야경"], skin: { body: 0x2a2f45, dark: 0x14161f, trim: 0x3a4260, glow: 0xff3ad0 }, deco: "neon", sig: ["cage", "column"], pref: ["b_halo", "m_wisp"],
+    fl: { cage: { name: "네온 격자 — 틈으로 빠져나가라!", col: 0xff3ad0 }, column: { name: "광고탑 낙뢰 — 빛 원 밖으로!", col: 0x3af0ff }, fan: { col: 0xff3ad0 }, sweep: { col: 0x3af0ff } } },
+  factory: { fac: "earth", adj: "항만", calls: ["기중기", "부두"], skin: { body: 0xd0782a, dark: 0x2e2a28, trim: 0x8a8f96, glow: 0xffb040 }, deco: "crane", sig: ["lob", "wave"], pref: ["b_forge", "m_hound"],
+    fl: { lob: { name: "컨테이너 투하 — 경고 원 밖으로!", proj: "box", col: 0xff8a3a, size: 1.7 }, wave: { name: "해일 충격파 — 높이 떠라!", col: 0x6ad0ff, puff: 0xcfefff }, rain: { name: "함포 사격 — 경고 원 밖으로!" } } },
+  canyon: { fac: "earth", adj: "협곡", calls: ["채굴기", "붉은 송곳"], skin: { body: 0xa0522d, dark: 0x3a2418, trim: 0xc8a070, glow: 0xff7030 }, deco: "drill", sig: ["fissure", "lob"], pref: ["m_hound", "b_forge"],
+    fl: { fissure: { name: "암반 균열 — 선 밖으로!", puff: 0xb06040, col: 0xff7a3a }, lob: { name: "낙석 투척 — 경고 원 밖으로!", proj: "shard", col: 0xc06a3a, size: 1.5 }, charge: { name: "드릴 돌진!" } } },
+  snow: { fac: "earth", adj: "빙결", calls: ["눈사태", "백야"], skin: { body: 0xe6eef6, dark: 0x4a5a72, trim: 0xa8d8f0, glow: 0x7fe0ff }, deco: "ice", sig: ["fissure", "lob"], pref: ["b_colossus", "m_stalker"],
+    fl: { fissure: { name: "눈사태 — 균열 선 밖으로!", col: 0x3a9cff, puff: 0xffffff, big: true }, lob: { name: "고드름 투하 — 경고 원 밖으로!", proj: "shard", col: 0xaef0ff, size: 1.4 }, rain: { name: "우박 포격 — 경고 원 밖으로!", col: 0x3a9cff }, wave: { name: "냉기 파동 — 높이 떠라!", col: 0x3a9cff, puff: 0xffffff } } },
+  island: { fac: "earth", adj: "용암", calls: ["분화", "흑요석"], skin: { body: 0x3a302c, dark: 0x1a1412, trim: 0x5a4a40, glow: 0xff5a1a }, deco: "lava", sig: ["lob", "fissure", "cloud"], pref: ["b_forge", "m_stalker"],
+    fl: { lob: { name: "화산탄 — 경고 원 밖으로!", proj: "spore", col: 0xff5a1a, size: 1.5 }, fissure: { name: "용암 균열 — 선 밖으로!", col: 0xff4a10, puff: 0xff8a3a, linger: 2.5 }, cloud: { name: "화산재 구름 — 구름 밖으로!", col: 0x8a6a5a, puff: 0x5a4a40 }, rain: { name: "분화 포격 — 경고 원 밖으로!", col: 0xff5a1a } } },
+  moon: { fac: "earth", adj: "월면", calls: ["고요", "정적"], skin: { body: 0xc8ccd4, dark: 0x3a3e48, trim: 0x8a92a0, glow: 0x9ad0ff }, deco: "moon", motion: { float: true }, sig: ["gravity", "wave"], pref: ["b_halo", "m_bastion"],
+    fl: { gravity: { name: "저중력장 — 바깥으로 밀어 나가라!", col: 0x9ad0ff }, wave: { name: "월진 충격파 — 높이 떠라!", col: 0xd0e0ff, puff: 0xc8ccd4 }, slam: { name: "저중력 착지 — 높이 떠라!" } } },
+  airbase: { fac: "earth", adj: "활주로", calls: ["관제", "폭격"], skin: { body: 0x6a7a6a, dark: 0x2a302a, trim: 0x9aa49a, glow: 0xffc040 }, deco: "military", sig: ["dive", "carrier"], pref: ["b_manta", "m_skiff"],
+    fl: { dive: { name: "폭격 비행 — 경고 선 밖으로!", col: 0xffb040 }, carrier: { name: "출격 편대 발진" }, barrage: { name: "대지 미사일 일제 사격" } } },
+  frost: { fac: "earth", adj: "교란", calls: ["백색소음", "북극성"], skin: { body: 0xdfe8ee, dark: 0x3a4a58, trim: 0x60c0c8, glow: 0x5af0e0 }, deco: "antenna", sig: ["fan", "cage"], pref: ["b_halo", "m_bastion"],
+    fl: { fan: { name: "교란 전파 — 광선 사이로!", col: 0x5af0e0 }, cage: { name: "전파 격자 — 틈으로!", col: 0x5af0e0 }, lob: { name: "얼음 포탄 — 경고 원 밖으로!", proj: "shard", col: 0xaef0ff } } },
+  palace: { fac: "earth", adj: "단풍", calls: ["홍예", "단청"], skin: { body: 0x8a2a20, dark: 0x2a1410, trim: 0xd8a040, glow: 0xffa040 }, deco: "gold", sig: ["cloud", "fan"], pref: ["b_colossus", "m_wisp"],
+    fl: { cloud: { name: "단풍 회오리 — 회오리 밖으로!", col: 0xff7a30, puff: 0xff9a40 }, fan: { name: "부채 광선 — 광선 사이로!", col: 0xffa040 } } },
+  empire: { fac: "machine", adj: "근위", calls: ["왕관", "집정관"], skin: { body: 0x2a2a34, dark: 0x121218, trim: 0xc8a040, glow: 0xff3040 }, deco: "gold", sig: ["clones", "cage"], pref: ["b_halo", "m_wisp"],
+    fl: { clones: { name: "근위 분신 — 진짜를 찾아라!", col: 0xffd060 }, cage: { name: "질서의 격자 — 틈으로!", col: 0xff3040 } } },
+  outpost: { fac: "machine", adj: "전초", calls: ["녹슨 창", "모래폭풍"], skin: { body: 0x7a4a32, dark: 0x2a1a14, trim: 0xa06a40, glow: 0xff6030 }, deco: "rust", sig: ["lob", "fissure", "charge"], pref: ["m_hound", "b_colossus"],
+    fl: { lob: { name: "낙석 포격 — 경고 원 밖으로!", proj: "shard", col: 0xc06a3a, size: 1.5 }, fissure: { name: "협곡 균열 — 선 밖으로!", puff: 0xa05a30 } } },
+  vault: { fac: "machine", adj: "봉인", calls: ["금고지기", "코어"], skin: { body: 0x1e2a3a, dark: 0x0e141c, trim: 0x4a6a8a, glow: 0x3ad0ff }, deco: "data", sig: ["cage", "blink", "mines"], pref: ["b_halo", "m_wisp"],
+    fl: { cage: { name: "봉인 격자 — 틈으로!", col: 0x3ad0ff }, mines: { name: "데이터 기뢰 살포", col: 0x3ad0ff, kind: "box" }, blink: { name: "위상 도약 — 나타날 자리를 피하라!", col: 0x3ad0ff } } },
+  foundry: { fac: "machine", adj: "용광로", calls: ["주조", "쇳물"], skin: { body: 0x4a4440, dark: 0x1e1a18, trim: 0x8a7a6a, glow: 0xff7a20 }, deco: "furnace", sig: ["fissure", "lob", "cloud"], pref: ["b_forge", "m_hound"],
+    fl: { fissure: { name: "쇳물 붓기 — 선 밖으로!", col: 0xff7a20, puff: 0xffa040, linger: 2.5 }, lob: { name: "쇳물 덩어리 투척 — 경고 원 밖으로!", proj: "orb", col: 0xff8a30, size: 1.4 }, cloud: { name: "증기 분출 — 구름 밖으로!", col: 0xd0d0d0, puff: 0xe0e0e0 } } },
+  spaceport: { fac: "machine", adj: "발사대", calls: ["카운트다운", "궤도"], skin: { body: 0xd0d4da, dark: 0x2a2e36, trim: 0xe05a30, glow: 0xffa040 }, deco: "rocket", sig: ["column", "dive"], pref: ["b_manta", "m_skiff"],
+    fl: { column: { name: "궤도 포격 — 빛 원 밖으로!", col: 0xffa040 }, dive: { name: "추진 돌입 — 경고 선 밖으로!" }, barrage: { name: "소형 로켓 일제 발사" } } },
+  orbit: { fac: "machine", adj: "궤도", calls: ["아크라이트", "무중력"], skin: { body: 0xb8c0cc, dark: 0x262c36, trim: 0x6a7a90, glow: 0x7ab0ff }, deco: "ring", motion: { float: true }, sig: ["blink", "gravity", "column"], pref: ["b_halo", "m_bastion"],
+    fl: { gravity: { name: "인력 고리 — 바깥으로!", col: 0x7ab0ff }, column: { name: "궤도 광선 — 빛 원 밖으로!", col: 0x9ad0ff }, blink: { name: "무중력 도약 — 나타날 자리를 피하라!", col: 0x7ab0ff } } },
+  ail: { fac: "ail", adj: "합창", calls: ["첫 소절", "어미별"], skin: { body: 0x3a1e5a, dark: 0x1a0d2e, trim: 0x7a4ab0, glow: 0xd080ff, rim: 0xe0b0ff, org: true }, deco: "choir", sig: ["wave", "clones"], pref: ["b_hive", "m_wisp"],
+    fl: { wave: { name: "공명파 — 높이 떠라!", col: 0xd080ff, puff: 0xe0b0ff }, clones: { name: "메아리 분신 — 진짜를 찾아라!", col: 0xe0b0ff }, mines: { name: "음표 기뢰", col: 0xd080ff, kind: "spore" } } },
+  aildune: { fac: "ail", adj: "유리", calls: ["모래가오리", "신기루"], skin: { body: 0xc89a5a, dark: 0x4a3018, trim: 0xffd890, glow: 0xffb040, rim: 0xffe0a0, org: true }, deco: "glass", sig: ["blink", "lob", "dive"], pref: ["b_manta", "m_stalker"],
+    fl: { lob: { name: "유리 파편 투척 — 경고 원 밖으로!", proj: "shard", col: 0xffd890 }, blink: { name: "모래 잠행 — 솟아오를 자리를 피하라!", col: 0xffb040, puff: 0xd8b070 }, dive: { name: "모래 돌입 — 경고 선 밖으로!", puff: 0xd8b070 }, fissure: { name: "유리 균열 — 선 밖으로!", puff: 0xffe0a0 } } },
+  ailsea: { fac: "ail", adj: "심해", calls: ["해일", "물빛"], skin: { body: 0x1e5a6a, dark: 0x0d2a34, trim: 0x3ab0b0, glow: 0x5affe0, rim: 0xa0fff0, org: true }, deco: "sea", motion: { sea: true }, sig: ["wave", "dive"], pref: ["b_hive", "m_bastion"],
+    fl: { wave: { name: "해일 — 높이 떠라!", col: 0x5affe0, puff: 0xd0ffff }, dive: { name: "물보라 돌입 — 경고 선 밖으로!", puff: 0xd0ffff }, mines: { name: "빛 해파리 기뢰", col: 0x5affe0, kind: "spore" } } },
+  ailwood: { fac: "ail", adj: "포자", calls: ["균사", "이끼 노래"], skin: { body: 0x2e4a26, dark: 0x142010, trim: 0x6a8a3a, glow: 0x9aff5a, rim: 0xc0ff90, org: true }, deco: "spore", sig: ["cloud", "mines"], pref: ["b_colossus", "m_stalker"],
+    fl: { cloud: { name: "포자 구름 — 구름 밖으로!", col: 0x9aff5a, puff: 0xb0e070 }, mines: { name: "포자 주머니", col: 0x9aff5a, kind: "spore" }, fissure: { name: "뿌리 솟음 — 선 밖으로!", puff: 0x6a8a3a, col: 0x9aff5a } } },
+  ailsky: { fac: "ail", adj: "폭풍", calls: ["천둥 노래", "무덤지기"], skin: { body: 0x2a3050, dark: 0x12162a, trim: 0x5a6aa0, glow: 0x8ab8ff, rim: 0xb0d0ff, org: true }, deco: "storm", sig: ["column", "fan"], pref: ["b_manta", "m_skiff"],
+    fl: { column: { name: "번개 기둥 — 빛 원 밖으로!", col: 0xa8c8ff }, fan: { name: "전격 날개 — 광선 사이로!", col: 0x8ab8ff }, wave: { name: "천둥 공명 — 높이 떠라!", col: 0x8ab8ff } } },
+};
+const DEFAULT_THEME = { fac: "machine", adj: "강철", calls: ["강철", "망치"], skin: { body: 0x5a606a, dark: 0x1e2228, trim: 0x8a929e, glow: 0xff4a3a }, deco: "military", sig: ["mines"], fl: {} };
+export function themeFor(mapId) { return THEMES[mapId] || DEFAULT_THEME; }
+export function factionOf(mapId) { return themeFor(mapId).fac; }
+
+// ── 보스 정의: arch 모델 원형 · type 차체 이동(ground 지상 · ship 떠 있는 함선 · air 비행) · s 크기 · noun 이름 · p1~p3 단계별 패턴 ──
+export const DEFS = {
+  m_stalker: { arch: "strider", type: "ground", mid: true, s: 0.72, noun: "보행 포대", p1: ["fissure", "barrage"], p2: ["fissure", "mines", "slam"], p3: ["fissure", "mines", "slam", "cage"] },
+  m_hound: { arch: "crawler", type: "ground", mid: true, s: 0.68, noun: "돌격 궤도차", p1: ["charge", "lob"], p2: ["charge", "lob", "wave"], p3: ["charge", "cage", "lob", "wave"] },
+  m_bastion: { arch: "warden", type: "ship", mid: true, s: 0.7, noun: "부유 포대", p1: ["fan", "rain"], p2: ["fan", "gravity", "rain"], p3: ["fan", "gravity", "column"] },
+  m_skiff: { arch: "raptor", type: "air", mid: true, s: 0.72, noun: "강습익", p1: ["dive", "barrage"], p2: ["dive", "carrier", "fan"], p3: ["dive", "fan", "mines"] },
+  m_wisp: { arch: "raptor", type: "air", mid: true, s: 0.6, noun: "환영익", p1: ["blink", "mines"], p2: ["clones", "mines", "dive"], p3: ["clones", "blink", "cloud", "dive"] },
+  b_colossus: { arch: "strider", type: "ground", s: 1.3, noun: "거신 보행기", p1: ["slam", "fissure", "barrage"], p2: ["fissure", "cage", "mines", "slam"], p3: ["fissure", "cage", "wave", "mines", "blink"] },
+  b_forge: { arch: "crawler", type: "ground", s: 1.25, noun: "공성 기지", p1: ["lob", "sweep", "rain"], p2: ["fan", "lob", "fissure", "carrier"], p3: ["fan", "fissure", "column", "cloud", "lob"] },
+  b_halo: { arch: "warden", type: "ship", s: 1.2, noun: "요새 원반", p1: ["fan", "barrage", "rain"], p2: ["fan", "gravity", "cage", "carrier"], p3: ["fan", "gravity", "cage", "blink", "column"] },
+  b_manta: { arch: "raptor", type: "air", s: 1.3, noun: "폭격 거익", p1: ["dive", "barrage", "fan"], p2: ["dive", "clones", "mines", "fan"], p3: ["dive", "clones", "cloud", "column", "fan"] },
+  b_hive: { arch: "warden", type: "ship", s: 1.05, noun: "모함 둥지", p1: ["carrier", "mines", "rain"], p2: ["carrier", "gravity", "mines", "lob"], p3: ["carrier", "gravity", "cloud", "fan", "column"] },
+};
+// 차체 종류 → 고를 수 있는 정의
+const POOL = { "mid:ground": ["m_stalker", "m_hound"], "mid:air": ["m_skiff", "m_wisp"], "mid:ship": ["m_bastion"], "stage:ground": ["b_colossus", "b_forge"], "stage:air": ["b_manta"], "stage:ship": ["b_halo", "b_hive"] };
+// 패턴마다 쓸 수 있는 차체 (테마 보스 전용 표시 T: 갈아입힌 보스만)
+export const COMPAT = { charge: ["ground"], dive: ["airT", "shipT"], blink: ["groundT", "airT", "shipT"], clones: ["groundT", "airT", "shipT"] };
+export function compatible(k, type, themed) { const L = COMPAT[k]; return !L || L.includes(type) || (themed && L.includes(type + "T")); }
+
+const hash = (...xs) => { let h = 2166136261; for (const x of xs) { const s = String(x); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } } return ((h >>> 0) % 100000) / 100000; };
+
+// 이 차체를 테마 보스로 바꿀지 · 무엇으로 바꿀지 (씨앗으로 정해 협동에서 모두 같게)
+export function chooseDef(mode, a, type) {
+  if (a.stBoss) return null;                                         // 최종 보스는 원래 모습 (패턴·대사·장갑만 테마)
+  const u = a.unit, big = u ? u.group.scale.x : 1;
+  if (/ \d+$/.test(a.name)) return null;                              // 여러 마리 나오는 보스(방패·포격 대장, 붉은 에이스)는 그대로
+  if (a.botKind && a.botKind !== "gunship") return null;
+  if (u && u.type === "mech" && a.isMidBoss && big > 2) return null; // 쌍포 거인(결전의 중간 보스)은 그대로
+  const key = `${a.isStageBoss ? "stage" : "mid"}:${type}`, L = POOL[key];
+  if (!L) return null;
+  if (mode._bossForce !== undefined) return L.includes(mode._bossForce) ? mode._bossForce : null;   // 개발 검사용: 정의 고정
+  const sd = mode.seed || 0, r = hash(sd, mode.si, mode.wave, a.name);
+  if (r > 0.85) return null;                                          // 가끔은 원래 보스도 나온다
+  const th = themeFor(mode.s.map.id), w = L.map((k) => ((th.pref || []).includes(k) ? 3 : 1)), tot = w.reduce((x, y) => x + y, 0);
+  let x = hash(sd, mode.si, a.name, "d") * tot;
+  for (let i = 0; i < L.length; i++) { if ((x -= w[i]) < 0) return L[i]; }
+  return L[0];
+}
+
+// ── 테마 보스 조종기: 모델·움직임·형태 변화·약점·기본 사격 ──
+export class ThemedBoss {
+  constructor(brain, defKey) {
+    const m = brain.m, c = brain.c, a = brain.a;
+    this.b = brain; this.m = m; this.c = c; this.w = brain.w; this.a = a;
+    this.key = defKey; this.def = DEFS[defKey]; this.th = themeFor(m.s.map.id);
+    this.type = this.def.type; this.t = Math.random() * 10; this.ph = 1;
+    const mo = this.th.motion || {};
+    this.float = !!mo.float; this.sea = !!mo.sea;
+    const S = this.def.s;
+    this.M = buildBossModel(this.def.arch, this.th.skin, this.th.deco, S);
+    this.S = S;
+    // 이름: "빙결 거신 보행기 '눈사태'" (스테이지 보스는 호출명)
+    const call = this.th.calls[Math.floor(hash(m.seed || 0, m.si, defKey) * this.th.calls.length)];
+    this.name = `${this.th.adj} ${this.def.noun}${a.isStageBoss ? ` '${call}'` : ""}`;
+    a.name = this.name;
+    this._strip();
+    this.unf = this.M.unfold.map((f) => ({ f, k: 0, on: false }));
+    this.weak = []; this.lift = 0; this.liftT = 0; this.sink = 0; this.sinkT = 0; this.goto = null; this.gotoSp = 30; this.gait = 0;
+    this.fireT = 2.5; this.burst = 0; this.armor0 = a.armor = 0.75;   // 1단계: 장갑판이 피해를 줄인다
+    this.last = this._gpos().clone(); this.yaw = 0; this.bank = 0; this.orbitA = Math.random() * 6.28;
+  }
+  _gpos() { return this.a.unit ? this.a.unit.group.position : this.a.pos; }
+
+  // 차체 숨기기 + 차체 충돌 상자 끄기 + 부위 지우기 → 새 모델을 얹는다
+  _strip() {
+    const a = this.a, c = this.c, w = this.w, M = this.M;
+    const dummy = new THREE.Object3D(); dummy.visible = false;
+    if (a.unit) {
+      const u = a.unit, g = u.group, parts = new Set(u.parts);
+      for (const r of w.riders || []) {
+        let o = Array.isArray(r.src) ? null : r.src, inside = false;
+        while (o) { if (o === g) { inside = true; break; } o = o.parent; }
+        if (inside || (r.c.owner && (r.c.owner === a || parts.has(r.c.owner)))) { r.src = dummy; r.c.off = true; }
+      }
+      for (const p of u.parts) c.removeActor(p);
+      u.parts = [];
+      for (const ch of g.children) ch.visible = false;
+      g.scale.setScalar(1);
+      g.add(M.root);
+      this.home = g.position.clone();
+      this.alt = this.type === "ship" ? Math.max(22, g.position.y - this.w.h(g.position.x, g.position.z)) : 0;
+      u.update = (dt) => this.update(dt);
+      u.onDeath = () => this._death();
+      u.dying = (dt) => { if (u.deadT < 12 && Math.random() < dt * 4) c.fx.smoke(_v.copy(g.position).setY(g.position.y + M.H * 0.5), 1.4 * this.S, 2.2, 0.1, 1.2 * this.S); };
+      // 충돌 상자: 새 몸체에 (탄이 맞으면 보스 피해)
+      const hit = new THREE.Group(); M.body.add(hit);
+      const cols = w.rider(hit, M.boxes.map((b) => [b[0], b[1] - (M.body.position.y || 0), b[2], b[3], b[4], b[5]]), "enemy");
+      for (const col of cols) col.owner = a;
+    } else {
+      // 비행 차체(드론): AI 를 끄고 두뇌가 직접 날린다
+      a.kind = "bossfly"; a.static = false;
+      for (const ch of a.model.children) ch.visible = false;
+      M.root.scale.setScalar(1 / (a.model.scale.x || 1));
+      a.model.add(M.root);
+      this.home = a.pos.clone();
+      this.alt = 26;
+    }
+    a.radius = M.R * 0.9; a.cutR = M.R * 2.6; a.bodyR = M.R;
+  }
+
+  update(dt) {
+    const a = this.a, M = this.M, m = this.m;
+    if (!a.alive) return;
+    this.t += dt;
+    const tgt = this.b._target();
+    glowTick(M, this.ph, this.t);
+    for (const s of M.spin) s.obj.rotation.y += s.sp * (this.ph === 3 ? 1.8 : this.ph === 2 ? 1.35 : 1) * dt;
+    // 형태 변화: 펼쳐질 부품을 부드럽게 (1.6초, 부드러운 가감속)
+    for (const x of this.unf) if (x.on && x.k < 1) {
+      x.k = Math.min(1, x.k + dt / 1.6); const e = x.k * x.k * (3 - 2 * x.k), f = x.f;
+      if (f.key === "scale") f.obj.scale.setScalar(f.from + (f.to - f.from) * e);
+      else f.obj[f.key][f.axis] = f.from + (f.to - f.from) * e;
+    }
+    this.lift += (this.liftT - this.lift) * Math.min(1, dt * 4);
+    this.sink += (this.sinkT - this.sink) * Math.min(1, dt * 3);
+    if (this.type === "ground") this._ground(dt, tgt);
+    else if (this.type === "ship") this._ship(dt, tgt);
+    else this._air(dt, tgt);
+    this._weakTick(dt);
+    if (!m.cut && !this.b.act && tgt) this._gun(dt, tgt);
+  }
+
+  // 지상: 두뇌가 위치를 옮긴다. 여기서는 다리·몸통·포탑만 (저중력 맵은 느리고 크게 출렁인다)
+  _ground(dt, tgt) {
+    const a = this.a, u = a.unit, g = u.group, M = this.M, S = this.S;
+    const d = Math.hypot(g.position.x - this.last.x, g.position.z - this.last.z);
+    this.last.copy(g.position);
+    this.gait += d * (this.float ? 0.22 : 0.45) / S;
+    const fl = this.float ? 2.2 : 1;
+    for (const L of M.legs) { const s = Math.sin(this.gait + L.ph); L.hip.rotation.x = s * 0.32; L.hip.rotation.z = Math.max(0, -s) * 0.05; }
+    const by = (M.body.userData.y0 ??= M.body.position.y);
+    M.body.position.y = by + Math.abs(Math.sin(this.gait)) * 0.25 * S + Math.sin(this.t * (this.float ? 0.9 : 1.6)) * 0.18 * S * fl + this.lift * 2.2 * S;
+    M.root.position.y = -this.sink * M.H * 1.1;
+    if (this.float) M.root.position.y += Math.max(0, Math.sin(this.t * 0.7)) * 1.2 * S;   // 저중력: 가끔 둥실 떠올랐다 내려앉는다
+    if (M.turret && tgt) this._aimTurret(M.turret, tgt, dt, 1.6);
+    a.pos.copy(g.position); a.pos.y += M.cy + this.lift * 2.2 * S - this.sink * M.H;
+  }
+  // 함선형: 두뇌가 옮기는 u.home 을 따라 떠 있다. 빛 바다는 천천히 잠겼다 떠오른다
+  _ship(dt, tgt) {
+    const a = this.a, u = a.unit, g = u.group, M = this.M;
+    const H = u.home || this.home;
+    let gx = H.x, gz = H.z, gy;
+    if (this.goto) { gx = this.goto.x; gz = this.goto.z; }
+    const k = this.goto && this.snap ? 1 : Math.min(1, dt * (this.goto ? 2.2 : 0.6));   // snap: 급강하 중에는 패턴이 정한 자리 그대로
+    g.position.x += (gx - g.position.x) * k; g.position.z += (gz - g.position.z) * k;
+    const ground = this.w.h(g.position.x, g.position.z);
+    let alt = this.alt;
+    if (this.sea) alt = 8 + (this.alt - 8) * (0.5 + 0.5 * Math.sin(this.t * 0.42));     // 떠오름·잠김 (주기 15초)
+    if (this.goto) alt = this.goto.y - ground;
+    gy = ground + alt + Math.sin(this.t * (this.float ? 0.6 : 1.1)) * (this.float ? 2.6 : 0.9);
+    g.position.y += (gy - g.position.y) * (this.goto && this.snap ? 1 : Math.min(1, dt * 2));
+    if (tgt) { const want = Math.atan2(-(tgt.pos.x - g.position.x), -(tgt.pos.z - g.position.z)); this.yaw = turn(this.yaw, want, dt * 0.6); }
+    g.rotation.set(Math.sin(this.t * 0.5) * 0.04, this.yaw, Math.sin(this.t * 0.37) * 0.05);
+    if (this.sea && Math.random() < dt * 2 && alt < 12) this.c.fx.puff(_v.set(g.position.x, ground + 0.5, g.position.z), 0xd0ffff, 2.2 * this.S, 1.2, 4);   // 물보라
+    M.root.scale.setScalar(Math.max(0.02, 1 - this.sink));
+    a.pos.copy(g.position);
+  }
+  // 비행형: 집 둘레를 활처럼 휘어 돌며(기총 사격 궤도) 날개를 천천히 젓는다
+  _air(dt, tgt) {
+    const a = this.a, M = this.M, H = (a.ai && a.ai.home) || this.home;
+    this.orbitA += dt * (this.ph === 3 ? 0.42 : 0.3);
+    const R = 30 + Math.sin(this.t * 0.31) * 12;
+    let gx = H.x + Math.cos(this.orbitA) * R, gz = H.z + Math.sin(this.orbitA) * R;
+    let gy = this.w.h(gx, gz) + this.alt + Math.sin(this.t * (this.float ? 0.6 : 1.0)) * (this.float ? 4 : 2);
+    let sp = 14;
+    if (this.goto) { gx = this.goto.x; gy = this.goto.y; gz = this.goto.z; sp = this.gotoSp; }
+    _v.set(gx - a.pos.x, gy - a.pos.y, gz - a.pos.z);
+    const L = _v.length(), step = Math.min(L, sp * dt);
+    _w.copy(a.pos);
+    if (L > 0.01) a.pos.addScaledVector(_v, step / L);
+    const floor = this.w.h(a.pos.x, a.pos.z) + 5; if (a.pos.y < floor) a.pos.y = floor;
+    a.vel.copy(a.pos).sub(_w).multiplyScalar(1 / Math.max(1e-3, dt));
+    const face = this.goto || !tgt ? Math.atan2(-a.vel.x, -a.vel.z) : Math.atan2(-(tgt.pos.x - a.pos.x), -(tgt.pos.z - a.pos.z));
+    const dy = wrap(face - this.yaw); this.yaw += dy * Math.min(1, dt * 2); this.bank += (clampN(-dy * 1.4, -0.6, 0.6) - this.bank) * Math.min(1, dt * 2);
+    _e.set(clampN(a.vel.y * -0.02, -0.4, 0.4), this.yaw, this.bank, "YXZ"); a.model.quaternion.setFromEuler(_e);
+    a.model.position.copy(a.pos);
+    const fl = Math.sin(this.t * 2.2) * 0.16;   // 날갯짓 (느리게)
+    for (const w of M.wings) w.obj.rotation.z = w.x * fl;
+    M.root.scale.setScalar(Math.max(0.02, (1 - this.sink)) / (a.model.scale.x || 1));
+  }
+  _aimTurret(tur, tgt, dt, rate) {
+    tur.parent.updateWorldMatrix(true, false);
+    _v.copy(tgt.pos); tur.parent.worldToLocal(_v);
+    const want = Math.atan2(-(_v.x - tur.position.x), -(_v.z - tur.position.z));
+    tur.rotation.y = turn(tur.rotation.y, clampN(want, -1.2, 1.2), dt * rate);
+  }
+  // 기본 사격: 패턴 사이사이 3연사 (총구가 잠깐 밝아진 뒤)
+  _gun(dt, tgt) {
+    if ((this.fireT -= dt) > 0) return;
+    const c = this.c, a = this.a, d = tgt.pos.distanceTo(a.pos);
+    if (d > 170) { this.fireT = 0.6; return; }
+    this.M.muzzle.updateWorldMatrix(true, false); _v.setFromMatrixPosition(this.M.muzzle.matrixWorld);
+    if (!this.w.col.visible(_v, tgt.pos, 2, a.unit || null)) { this.fireT = 0.5; return; }
+    c._lead(_v, tgt, 80, _w).sub(_v).normalize();
+    _w.x += (Math.random() - 0.5) * 0.04; _w.y += (Math.random() - 0.5) * 0.04; _w.z += (Math.random() - 0.5) * 0.04;
+    const col = (this.th.fl.sweep && this.th.fl.sweep.col) || this.th.skin.glow;
+    c.fireLaser(a, _v, _w.normalize(), this.def.mid ? 9 : 12, col, 80);
+    c.fx.muzzle(_v, _w, col, 2.4 * this.S);
+    c.snd.play("elaser", c.volAt(_v) * 0.8, c.panAt(_v), 0.7);
+    this.burst++;
+    this.fireT = this.burst % 3 ? 0.2 : (this.ph === 3 ? 1.6 : 2.4);
+  }
+
+  // 형태 변화 (두뇌가 단계가 바뀔 때 부른다)
+  phase(ph) {
+    if (ph <= this.ph) return;
+    const a = this.a, c = this.c;
+    this.ph = ph;
+    if (ph >= 2 && this.M.plates.length) {   // 장갑판이 떨어져 나간다 (밖으로 튕겨)
+      for (const p of this.M.plates) { p.getWorldPosition(_v); _w.copy(_v).sub(a.pos).setY(0).normalize().multiplyScalar(7).setY(9); c.units.chunk(p, _w, 2.5); c.fx.smoke(_v, 1.2 * this.S, 1.8, 0.14, 1); }
+      this.M.plates.length = 0;
+      a.armor = 1;
+    }
+    for (const x of this.unf) if (x.f.ph <= ph) x.on = true;
+    for (const wp of this.M.weak) if (wp.ph <= ph && !wp.open) this._openWeak(wp);
+  }
+  _openWeak(wp) {
+    const c = this.c, a = this.a;
+    wp.open = true; wp.obj.visible = true; wp.obj.scale.setScalar(0.05); wp.grow = 0;
+    const act = c.addProp(new THREE.Object3D(), { name: `${a.name} 약점`, team: 1, radius: wp.r * this.S * 1.6 + 0.6, hp: WEAK_HP, maxHp: WEAK_HP, static: true, weakOf: a });
+    wp.act = act; this.weak.push(wp);
+    if (!this.toldWeak) { this.toldWeak = true; this.m.s.hud.toast("약점 노출 — 빛나는 코어를 노려라 (피해 2배 이상)", "#ffe066", 2.4, 22); }
+  }
+  _weakTick(dt) {
+    const c = this.c, a = this.a;
+    for (const wp of this.weak) {
+      const act = wp.act; if (!act.alive) continue;
+      if (wp.grow < 1) { wp.grow = Math.min(1, wp.grow + dt * 1.25); wp.obj.scale.setScalar(0.05 + 0.95 * wp.grow); }
+      wp.obj.getWorldPosition(act.pos);
+      const lost = WEAK_HP - act.hp;
+      if (lost > 0) {
+        act.hp = WEAK_HP;
+        const amt = lost * WEAK_K, me = this.m.me;
+        weakHit(c, a, amt, me, act.pos);
+        c.fx.spark(act.pos, 0xffe066, 8);
+      }
+    }
+  }
+  _death() {
+    const c = this.c, M = this.M;
+    for (const wp of this.weak) if (wp.act.alive) c.removeActor(wp.act);
+    if (M.turret) { M.turret.getWorldPosition(_v); c.units.chunk(M.turret, _w.set((Math.random() - 0.5) * 8, 14, (Math.random() - 0.5) * 8), 2.6); }
+    const burnt = DARK || (DARK = new THREE.MeshLambertMaterial({ color: 0x1c1c1c }));
+    M.root.traverse((o) => { if (o.isMesh && o.material && o.material.color && o.material !== burnt) o.material = burnt; });
+  }
+  cleanup() {
+    for (const wp of this.weak) if (wp.act && wp.act.alive) this.c.removeActor(wp.act);
+    this.weak = [];
+  }
+  // 분신: 모델 복제 (지오메트리·재질 공유)
+  cloneModel() { const r = this.M.root.clone(); r.scale.setScalar(1); return r; }
+}
+let DARK = null;
+// 약점 피해: 보스 장갑(정면 장갑·초거대 로봇 장갑)을 무시하고 들어간다. 마지막 한 방만 내 격파로 (점수 처리)
+function weakHit(c, a, amt, me, p) {
+  const ar = a.armor; a.armor = 1;
+  c.damage(a, amt, a.hp <= amt && me && me.alive ? me : null, p);
+  a.armor = ar;
+}
+const wrap = (x) => { while (x > Math.PI) x -= Math.PI * 2; while (x < -Math.PI) x += Math.PI * 2; return x; };
+const turn = (cur, want, max) => { const d = wrap(want - cur); return cur + Math.max(-max, Math.min(max, d)); };
+const clampN = (x, a, b) => (x < a ? a : x > b ? b : x);
+
+// ── 최종 보스(원래 모습 유지): 테마 장갑판을 붙여 두고 2단계에 떨군다 + 핵심 약점 ──
+export class FinalDress {
+  constructor(brain) {
+    const a = brain.a, u = a.unit; this.b = brain; this.c = brain.c; this.a = a; this.weak = null; this.ph = 1;
+    if (!u) return;
+    const th = themeFor(brain.m.s.map.id), g = u.group;
+    g.updateWorldMatrix(true, true);
+    const bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new V3()), ctr = bb.getCenter(new V3());
+    if (!isFinite(sz.x) || sz.x <= 0) return;
+    const mat = new THREE.MeshLambertMaterial({ color: new THREE.Color(th.skin.body).lerp(new THREE.Color(th.skin.dark), 0.3) });
+    const gl = new THREE.MeshBasicMaterial({ color: new THREE.Color(th.skin.glow).multiplyScalar(1.5) });
+    this.mats = [mat, gl]; this.plates = [];
+    const pg = new THREE.BoxGeometry(1, 1, 1); this.geo = pg;
+    const inv = 1 / (g.scale.x || 1);
+    const add = (x, y, z, w, h, d) => { const me = new THREE.Mesh(pg, mat); _v.set(x, y, z); g.worldToLocal(_v); me.position.copy(_v); me.scale.set(w * inv, h * inv, d * inv); const t = new THREE.Mesh(pg, gl); t.scale.set(1.02, 0.08, 1.02); t.position.y = 0.45; me.add(t); g.add(me); this.plates.push(me); };
+    const R = Math.max(sz.x, sz.z) * 0.5;
+    for (let i = 0; i < 4; i++) { const ang = (i / 4) * Math.PI * 2 + 0.78; add(ctr.x + Math.cos(ang) * R * 0.55, ctr.y + sz.y * 0.12, ctr.z + Math.sin(ang) * R * 0.55, R * 0.5, sz.y * 0.12, R * 0.35); }
+    this.core = { x: ctr.x, y: bb.max.y - sz.y * 0.08, z: ctr.z, r: Math.max(1.5, R * 0.16) };
+    a.armor = 0.8;
+  }
+  phase(ph) {
+    if (ph <= this.ph || !this.plates) return;
+    this.ph = ph;
+    const c = this.c, a = this.a;
+    if (ph >= 2 && this.plates.length) { for (const p of this.plates) { _w.set((Math.random() - 0.5) * 10, 12, (Math.random() - 0.5) * 10); c.units.chunk(p, _w, 2); } this.plates = []; a.armor = 1; }
+    if (ph >= 2 && !this.weak && this.core) {
+      const g = a.unit.group, me = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
+      _v.set(this.core.x, this.core.y, this.core.z); g.worldToLocal(_v); me.position.copy(_v); me.scale.setScalar(this.core.r / (g.scale.x || 1)); g.add(me);
+      this.mesh = me; this.mats.push(me.material); this.geo2 = me.geometry;
+      this.weak = c.addProp(new THREE.Object3D(), { name: `${a.name} 핵심`, team: 1, radius: this.core.r * 1.4, hp: WEAK_HP, maxHp: WEAK_HP, static: true, weakOf: a });
+      this.m = this.b.m; this.m.s.hud.toast("핵심 노출 — 빛나는 코어를 노려라 (피해 2배 이상)", "#ffe066", 2.4, 22);
+    }
+  }
+  update(t) {
+    const w = this.weak; if (!w || !w.alive) return;
+    const a = this.a, c = this.c;
+    this.mesh.material.color.setRGB(1, 0.87, 0.35).multiplyScalar(1.5 + 0.35 * Math.sin(t * 2.4));
+    this.mesh.getWorldPosition(w.pos);
+    const lost = WEAK_HP - w.hp;
+    if (lost > 0) { w.hp = WEAK_HP; weakHit(c, a, lost * WEAK_K, this.b.m.me, w.pos); c.fx.spark(w.pos, 0xffe066, 8); }
+  }
+  cleanup() { if (this.weak && this.weak.alive) this.c.removeActor(this.weak); this.weak = null; }
+}

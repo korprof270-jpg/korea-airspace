@@ -46,7 +46,7 @@ export class Hud {
     this._spd = 0; this._alt = 0; this._vs = 0;
     this._trail = [new Float32Array(TRAIL * 2), new Float32Array(TRAIL * 2)];
     this._trailT = 0;
-    this._s = {}; this._s2 = {}; this._s3 = {};
+    this._s = {}; this._s2 = {}; this._s3 = {}; this._e = {};
     this.resize();
   }
 
@@ -305,18 +305,25 @@ export class Hud {
       if (label) this.text(label, s.x, s.y - r - 7 * u, { size: 13, align: "center", color });
       if (showDist) this.text(`${dist.toFixed(0)}m`, s.x, s.y + r + 16 * u, { size: 13, align: "center", color, mono: true });
     } else {
-      const a = this._dirAngle(s);
-      const mx = 54 * u, top = L.t + 104 * u, bot = this.H - L.b + 96 * u;
-      const cx = this.W / 2, cy = (top + this.H - bot) / 2;
-      const hw = this.W / 2 - mx - Math.max(this.safe.l, this.safe.r), hh = (this.H - bot - top) / 2;
-      const k = Math.min(hw / Math.abs(Math.cos(a) || 1e-6), hh / Math.abs(Math.sin(a) || 1e-6));
-      const x = cx + Math.cos(a) * k, y = cy + Math.sin(a) * k;
+      const a = this._dirAngle(s), e = this.edgePt(a, this._e);
+      const x = e.x, y = e.y, top = e.top, bot = e.bot;
       this.chevron(x, y, a, 13 * u, color);
       const tx = clamp(x - Math.cos(a) * 30 * u, 70 * u, this.W - 70 * u), ty = clamp(y - Math.sin(a) * 26 * u + 4 * u, top, this.H - bot);
       const txt = label && showDist ? `${label} ${dist.toFixed(0)}m` : label || (showDist ? `${dist.toFixed(0)}m` : "");
       if (txt) this.text(txt, tx, ty, { size: 12, align: "center", color });
     }
     return s;
+  }
+
+  // 화면 가장자리 표지 자리: 방향각 a 로 뻗은 선이 안쪽 사각 테두리(위 계기판·아래 조종 영역 제외)와 만나는 점
+  edgePt(a, out) {
+    const u = this.u, L = this.L;
+    const top = L.t + 104 * u, bot = this.H - L.b + 96 * u;
+    const cx = this.W / 2, cy = (top + this.H - bot) / 2;
+    const hw = this.W / 2 - 54 * u - Math.max(this.safe.l, this.safe.r), hh = (this.H - bot - top) / 2;
+    const k = Math.min(hw / Math.abs(Math.cos(a) || 1e-6), hh / Math.abs(Math.sin(a) || 1e-6));
+    out.x = cx + Math.cos(a) * k; out.y = cy + Math.sin(a) * k; out.top = top; out.bot = bot;
+    return out;
   }
 
   // 대상 주위 사각 브래킷

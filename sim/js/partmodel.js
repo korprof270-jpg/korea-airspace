@@ -3,7 +3,7 @@
 //   laser [x,y,z] 기수 아래 · pods [x,y,z] 좌우 대칭 무장 자리 · belly [x,y,z] 배 · sensor [x,y,z] 등/옆 돛대 밑동
 //   shield [x,y,z] 좌우 대칭 발생기 자리 · cooler [x,y,z] 좌우 대칭 뒤쪽 윗면 · plates [[x,y,z,ry,len],...] 장갑판 · nose [x,y,z] 기수 윗면
 //   motors [[x,y,z],...] 모터 중심 · mr 모터 반지름
-// 단계 표시: 3단계에서 포인트색 덧부품, 5단계에서 LED 발광 부품이 더 붙는다. 반환: 매 프레임 부를 함수 목록
+// 단계 표시: 3단계에서 포인트색 덧부품, 5단계(이상, 최대 10단계)에서 LED 발광 부품이 더 붙는다. 반환: 매 프레임 부를 함수 목록
 import * as THREE from "../vendor/three.module.min.js";
 
 export function addParts(add, M, A, parts) {
