@@ -35,53 +35,114 @@ export const SKILLS = {
 export const SKILL_DEF = "lockon";
 export const skillCss = (id) => "#" + (SKILLS[id] || SKILLS[SKILL_DEF]).color.toString(16).padStart(6, "0");
 
-// ── 스킬 강화: Lv.1~5. Lv.1 = 기본 수치. Lv.3 · Lv.5 는 연출과 효과가 한 단계씩 달라지는 분기점 ──
+// ── 스킬 트리: Lv.1~5. Lv.1 = 기본 수치. Lv.2 · Lv.3 · Lv.5 는 두 갈래 중 하나를 고르는 분기, Lv.4 는 수치만 오르는 단계 ──
+//  단계는 스킬 포인트(SP)로 산다 (SP 는 격납고 포인트로 산다 — garage.js). 고른 분기는 격납고에서 포인트를 내고 바꿀 수 있다
 export const SKILL_MAX = 5;
+export const SKILL_FORK_LV = [2, 3, 5];                 // 분기 단계
+export const SKILL_TIER_SP = { 2: 1, 3: 2, 4: 3, 5: 4 };   // 단계마다 드는 SP (한 스킬 끝까지 10 SP)
 // 표: [Lv1, Lv2, Lv3, Lv4, Lv5]. rows: 격납고에 보여 줄 수치 [키, 이름, 단위]
 const T = {
-  lockon: { cost: [60, 60, 58, 56, 52], dur: [4.5, 5, 5.5, 6, 6.5], dmg: [10, 11, 12, 13, 15], targets: [8, 8, 10, 10, 12], range: [170, 175, 185, 190, 200],
-    rows: [["dur", "지속", "초"], ["dmg", "한 발 피해", ""], ["targets", "동시 조준", "기"], ["cost", "게이지", "%"]],
-    m3: "조준 고리 2겹 · 동시 조준 10기", m5: "끝날 때 조준 중인 적 모두에게 마무리 유도탄" },
-  overdrive: { cost: [50, 50, 48, 46, 42], dur: [5, 5.5, 6, 6.5, 7], ram: [55, 65, 75, 88, 105], take: [0.5, 0.5, 0.42, 0.42, 0.33], reach: [6, 6, 7.5, 7.5, 9],
-    rows: [["dur", "지속", "초"], ["ram", "충돌 피해", ""], ["take", "받는 피해", "×"], ["cost", "게이지", "%"]],
-    m3: "음속 고리 2겹 · 충돌 범위 확대", m5: "끝나는 순간 충격파 폭발" },
+  lockon: { cost: [60, 60, 58, 56, 52], dur: [4.5, 5, 5.5, 6, 6.5], dmg: [10, 11, 12, 13, 15], targets: [8, 8, 10, 10, 12], range: [170, 175, 185, 190, 200], rof: [18, 18, 18, 19, 20],
+    rows: [["dur", "지속", "초"], ["dmg", "한 발 피해", ""], ["rof", "연사", "발/초"], ["targets", "동시 조준", "기"], ["cost", "게이지", "%"]] },
+  overdrive: { cost: [50, 50, 48, 46, 42], dur: [5, 5.5, 6, 6.5, 7], ram: [55, 65, 75, 88, 105], take: [0.5, 0.5, 0.42, 0.42, 0.33], reach: [6, 6, 7.5, 7.5, 9], boost: [1.6, 1.6, 1.65, 1.65, 1.7],
+    rows: [["dur", "지속", "초"], ["boost", "추력", "×"], ["ram", "충돌 피해", ""], ["take", "받는 피해", "×"], ["cost", "게이지", "%"]] },
   swarm: { cost: [70, 70, 68, 66, 62], n: [16, 18, 20, 22, 24], dmg: [42, 45, 48, 52, 56], targets: [8, 8, 10, 10, 12],
-    rows: [["n", "미사일", "발"], ["dmg", "한 발 피해", ""], ["targets", "표적 분배", "기"], ["cost", "게이지", "%"]],
-    m3: "2발씩 동시 발사 · 폭발 고리 추가", m5: "마지막에 대형 탄두 2발" },
+    rows: [["n", "미사일", "발"], ["dmg", "한 발 피해", ""], ["targets", "표적 분배", "기"], ["cost", "게이지", "%"]] },
   emp: { cost: [80, 80, 77, 74, 70], radius: [85, 92, 100, 108, 120], stun: [5, 5.5, 6, 6.5, 7.5], dmg: [40, 50, 60, 72, 85],
-    rows: [["radius", "반경", "m"], ["stun", "마비", "초"], ["dmg", "피해", ""], ["cost", "게이지", "%"]],
-    m3: "2차 파동이 한 번 더 훑는다", m5: "3중 파동 · 마비된 적끼리 연쇄 번개" },
+    rows: [["radius", "반경", "m"], ["stun", "마비", "초"], ["dmg", "피해", ""], ["cost", "게이지", "%"]] },
   aegis: { cost: [60, 60, 58, 56, 52], dur: [8, 9, 10, 11, 12], shield: [260, 300, 340, 390, 450], refl: [1.6, 1.7, 1.85, 2, 2.3], reach: [5.5, 5.5, 7, 7, 8.5],
-    rows: [["dur", "지속", "초"], ["shield", "방벽 내구", ""], ["refl", "반사 피해", "×"], ["cost", "게이지", "%"]],
-    m3: "이중 방벽 · 반사 범위 확대", m5: "끝나는 순간 방벽이 터지며 주변 폭발" },
-  orbital: { cost: [100, 100, 96, 92, 86], radius: [24, 26, 28, 30, 34], dmg: [380, 430, 480, 540, 620], burn: [0.9, 1.1, 1.4, 1.7, 2.2],
-    rows: [["radius", "반경", "m"], ["dmg", "피해", ""], ["burn", "잔불 지속", "초"], ["cost", "게이지", "%"]],
-    m3: "빔이 굵어지고 잔불이 오래 남는다", m5: "주변에 보조 빔 3발이 잇따라 꽂힌다" },
+    rows: [["dur", "지속", "초"], ["shield", "방벽 내구", ""], ["refl", "반사 피해", "×"], ["reach", "반사 범위", "m"], ["cost", "게이지", "%"]] },
+  orbital: { cost: [100, 100, 96, 92, 86], radius: [24, 26, 28, 30, 34], dmg: [380, 430, 480, 540, 620], burn: [0.9, 1.1, 1.4, 1.7, 2.2], delay: [1.4, 1.4, 1.4, 1.3, 1.3], tick: [30, 30, 32, 34, 36],
+    rows: [["radius", "반경", "m"], ["dmg", "피해", ""], ["delay", "조준 시간", "초"], ["burn", "잔불 지속", "초"], ["cost", "게이지", "%"]] },
 };
-// 스킬 수치 (레벨 반영). lv 는 1~5 로 고정
-export function skillStat(id, lv = 1) {
-  const t = T[id] || T[SKILL_DEF], L = Math.max(1, Math.min(SKILL_MAX + 3, Math.floor(+lv) || 1)), i = Math.min(SKILL_MAX, L) - 1, o = { lv: L };
+// 분기: BR[스킬][단계] = [A, B]. k = 스킬 안에서 겹치지 않는 효과 이름 (skills.js 가 op[k] 로 읽는다)
+//  mul = 수치 배율, add = 수치 더하기, set = 수치 고정. tag = 노드에 쓰는 짧은 요약, desc = 설명
+const BR = {
+  lockon: {
+    2: [{ k: "wide", name: "광역 조준", tag: "표적 +50% · 연사 +25%", desc: "조준 시야가 넓어지고 동시 조준 +50%, 사거리 +15%, 연사 +25%. 여러 적을 고르게 긁는다.", mul: { targets: 1.5, range: 1.15, rof: 1.25 } },
+        { k: "focus", name: "단일 집중", tag: "한 표적 · 피해 ×1.8", desc: "조준선에 가장 가까운 적 하나만 끝까지 노린다. 한 발 피해 ×1.8, 굵고 하얀 광선.", set: { targets: 1 }, mul: { dmg: 1.8 } }],
+    3: [{ k: "overclock", name: "과열 연사", tag: "연사가 점점 2배로", desc: "발동하는 동안 연사 속도가 계속 올라 끝에는 2배. 광선이 하얗게 달아오른다." },
+        { k: "chain", name: "사냥 연장", tag: "격추마다 +1초", desc: "조준 사격 중 격추할 때마다 지속 +1초(최대 +4초)와 게이지 6% 환급." }],
+    5: [{ k: "finisher", name: "마무리 유도탄", tag: "끝에 전 표적 유도탄", desc: "끝나는 순간 조준 중이던 적 모두에게 유도탄을 한 발씩 쏜다." },
+        { k: "nova", name: "폭렬 표식", tag: "격추 시 주변 폭발", desc: "조준 사격으로 격추한 적이 폭발해 반경 14m 의 다른 적에게 피해 110." }],
+  },
+  overdrive: {
+    2: [{ k: "ram", name: "돌격 충각", tag: "충돌 ×1.6 · 범위 +30%", desc: "충돌 피해 ×1.6, 충돌 범위 +30%, 들이받은 적을 멀리 날린다. 추력은 조금 낮다. 붉은 꼬리.", mul: { ram: 1.6, reach: 1.3, boost: 0.9 } },
+        { k: "sprint", name: "초음속 질주", tag: "추력 ×1.3 · +1.5초", desc: "추력 ×1.3, 지속 +1.5초. 충돌 피해는 ×0.6. 하얀 꼬리.", mul: { boost: 1.3, ram: 0.6 }, add: { dur: 1.5 } }],
+    3: [{ k: "bulwark", name: "철벽 기동", tag: "받는 피해 더 ×0.6 · 마비 무시", desc: "받는 피해가 한 번 더 ×0.6, 발동 중에는 EMP·마비에 걸리지 않는다. 금빛 막.", mul: { take: 0.6 } },
+        { k: "ghost", name: "잔상 폭뢰", tag: "지나간 자리 폭발", desc: "0.3초마다 빛 잔상을 남기고, 잔상은 0.6초 뒤 반경 9m 로 터진다 (충돌 피해의 45%)." }],
+    5: [{ k: "nova", name: "종료 충격파", tag: "끝날 때 큰 폭발", desc: "끝나는 순간 반경 22m 충격파 (충돌 피해 ×1.6)." },
+        { k: "leech", name: "흡수 충돌", tag: "충돌마다 회복", desc: "충돌할 때마다 체력 8% 회복, 게이지 4% 환급." }],
+  },
+  swarm: {
+    2: [{ k: "spread", name: "산개 사격", tag: "미사일 ×1.3 · 표적 ×1.5", desc: "미사일 ×1.3, 표적 분배 ×1.5, 한 발 피해 ×0.8. 넓게 퍼지는 작은 탄.", mul: { n: 1.3, targets: 1.5, dmg: 0.8 } },
+        { k: "focus", name: "집중 포화", tag: "한 표적 · 피해 ×1.7", desc: "조준선에 가장 가까운 적 하나에 모두 쏟는다. 미사일 ×0.6, 한 발 피해 ×1.7, 큰 붉은 탄.", mul: { n: 0.6, dmg: 1.7 }, set: { targets: 1 } }],
+    3: [{ k: "volley", name: "일제 발사", tag: "3발씩 빠르게", desc: "3발씩 동시에, 더 빠른 간격으로 쏟아 낸다 (짧고 굵은 일제 사격)." },
+        { k: "cluster", name: "집속 탄두", tag: "명중 시 작은 폭발", desc: "미사일이 터지는 자리마다 반경 9m 집속 폭발 (한 발 피해의 40%)." }],
+    5: [{ k: "warhead", name: "대형 탄두", tag: "마지막 대형 2발", desc: "다 쏜 뒤 한 발 피해 ×3 의 대형 탄두 2발." },
+        { k: "reload", name: "재장전", tag: "1.2초 뒤 절반 더", desc: "다 쏘고 1.2초 뒤 표적을 다시 잡아 절반 수만큼 한 번 더 쏜다." }],
+  },
+  emp: {
+    2: [{ k: "wide", name: "광역 방출", tag: "반경 ×1.35 · 마비 ×0.75", desc: "반경 ×1.35, 마비 시간 ×0.75. 넓게 퍼지는 큰 파동.", mul: { radius: 1.35, stun: 0.75 } },
+        { k: "lock", name: "장기 마비", tag: "마비 ×1.5 · 반경 ×0.75", desc: "마비 시간 ×1.5, 반경 ×0.75. 마비된 적 위로 굵은 번개가 오래 튄다.", mul: { stun: 1.5, radius: 0.75 } }],
+    3: [{ k: "echo", name: "2차 파동", tag: "파동 한 번 더", desc: "0.45초 뒤 2차 파동이 한 번 더 훑어 마비된 적에게 추가 피해." },
+        { k: "drain", name: "에너지 흡수", tag: "맞힌 적마다 실드", desc: "충격파에 맞은 적 하나마다 실드 +45 (최대 +270)." }],
+    5: [{ k: "storm", name: "연쇄 폭풍", tag: "파동 +1 · 연쇄 번개", desc: "파동이 한 번 더 늘고, 마지막 파동에 마비된 적끼리 연쇄 번개가 친다." },
+        { k: "implode", name: "붕괴장", tag: "끌어당긴 뒤 폭발", desc: "충격파가 적을 가운데로 끌어당기고 0.9초 뒤 붕괴 폭발 (피해 ×1.6, 반경 40%)." }],
+  },
+  aegis: {
+    2: [{ k: "fortress", name: "요새 방벽", tag: "내구 ×1.5 · 반사 ×0.8", desc: "방벽 내구 ×1.5, 반사 범위 ×0.85, 반사 피해 ×0.8. 두껍고 단단한 방벽.", mul: { shield: 1.5, reach: 0.85, refl: 0.8 } },
+        { k: "mirror", name: "거울 방벽", tag: "반사 ×1.5 · 범위 ×1.3", desc: "반사 피해 ×1.5, 반사 범위 ×1.3, 방벽 내구 ×0.7. 크고 얇은 거울.", mul: { refl: 1.5, reach: 1.3, shield: 0.7 } }],
+    3: [{ k: "intercept", name: "미사일 요격", tag: "다가오는 미사일 격추", desc: "방벽 둘레 6m 안으로 들어온 적 미사일을 레이저로 떨어뜨린다." },
+        { k: "thorns", name: "가시 방벽", tag: "가까운 적 지속 피해", desc: "방벽 둘레 6m 안의 적에게 0.5초마다 번개 피해 28." }],
+    5: [{ k: "burst", name: "방벽 폭발", tag: "끝날 때 폭발", desc: "끝나는 순간 방벽이 터지며 반경 20m 폭발 (남은 실드가 많을수록 세다)." },
+        { k: "regen", name: "재생 방벽", tag: "실드 재생 · 지속 ×1.25", desc: "방벽이 초마다 내구의 10% 를 되찾고, 지속 ×1.25.", mul: { dur: 1.25 } }],
+  },
+  orbital: {
+    2: [{ k: "wide", name: "광역 포격", tag: "반경 ×1.35 · 피해 ×0.8", desc: "반경 ×1.35, 피해 ×0.8. 굵은 빔이 넓게 태운다.", mul: { radius: 1.35, dmg: 0.8 } },
+        { k: "pin", name: "정밀 포격", tag: "피해 ×1.7 · 빠른 조준", desc: "반경 ×0.6, 피해 ×1.7, 조준 시간 0.8초. 가늘고 하얀 빔.", mul: { radius: 0.6, dmg: 1.7 }, set: { delay: 0.8 } }],
+    3: [{ k: "fire", name: "화염 지대", tag: "잔불 ×2 · 화력 ×1.5", desc: "잔불 지속 ×2, 잔불 피해 ×1.5. 바닥이 오래 탄다.", mul: { burn: 2, tick: 1.5 } },
+        { k: "track", name: "추적 조준", tag: "표적을 따라간다", desc: "조준한 적을 빔이 꽂힐 때까지 따라간다 (표시가 적에게 붙는다)." }],
+    5: [{ k: "sub", name: "보조 빔", tag: "둘레에 빔 3발", desc: "본 빔 뒤 둘레에 보조 빔 3발이 잇따라 꽂힌다." },
+        { k: "sweep", name: "궤도 쓸기", tag: "빔이 적을 쫓는다", desc: "꽂힌 빔이 2.2초 동안 가까운 적을 쫓아 지나간 자리를 태운다." }],
+  },
+};
+export const skillFork = (id, lv) => ((BR[id] || BR[SKILL_DEF])[lv] || null);   // [A, B] 또는 null (분기 단계가 아님)
+// br: 분기 선택 [Lv2, Lv3, Lv5] (0 = A, 1 = B). 아직 사지 않은 단계는 무시한다
+//  br[i] = -1 이면 그 분기는 빼고 계산 (격납고에서 '분기 없이 다음 단계' 수치를 보여 줄 때)
+const pick = (id, lv, br) => { const L = Math.min(SKILL_MAX, lv), out = []; SKILL_FORK_LV.forEach((t, i) => { const f = skillFork(id, t); if (f && t <= L && !(br && br[i] === -1)) out.push(f[br && br[i] === 1 ? 1 : 0]); }); return out; };
+export const skillOpts = (id, lv = 1, br) => Object.fromEntries(pick(id, lv, br).map((o) => [o.k, true]));
+// 스킬 수치 (레벨·분기 반영). lv 는 1~8 (6~8 = 한계 돌파)
+export function skillStat(id, lv = 1, br) {
+  const t = T[id] || T[SKILL_DEF], L = Math.max(1, Math.min(SKILL_MAX + 3, Math.floor(+lv) || 1)), i = Math.min(SKILL_MAX, L) - 1, o = { lv: L }, isInt = {};
   for (const [k, v] of Object.entries(t)) if (Array.isArray(v) && typeof v[0] === "number") {
-    o[k] = v[i];
+    o[k] = v[i]; isInt[k] = v.every(Number.isInteger);
     if (L > SKILL_MAX) {   // 한계 돌파 Lv.6~8: Lv.4→5 의 변화 방향으로 한 단계마다 최대 ±10%
       const a = v[SKILL_MAX - 1], b = v[SKILL_MAX - 2] || a, r = b ? Math.max(-0.1, Math.min(0.1, (a - b) / Math.abs(b))) : 0, x = a * (1 + r * (L - SKILL_MAX));
-      o[k] = Number.isInteger(a) ? Math.round(x) : Math.round(x * 100) / 100;
+      o[k] = isInt[k] ? Math.round(x) : Math.round(x * 100) / 100;
     }
   }
+  for (const op of pick(id, L, br)) {   // 고른 분기
+    for (const [k, x] of Object.entries(op.mul || {})) if (o[k] !== undefined) o[k] *= x;
+    for (const [k, x] of Object.entries(op.add || {})) o[k] = (o[k] || 0) + x;
+    for (const [k, x] of Object.entries(op.set || {})) o[k] = x;
+  }
+  for (const k of Object.keys(o)) if (k !== "lv") o[k] = isInt[k] ? Math.max(1, Math.round(o[k])) : Math.round(o[k] * 100) / 100;
   return o;
 }
 export const skillRows = (id) => (T[id] || T[SKILL_DEF]).rows;
-export const skillMilestone = (id) => ({ m3: (T[id] || T[SKILL_DEF]).m3, m5: (T[id] || T[SKILL_DEF]).m5 });
-// 설명글 (레벨 수치 반영)
-export function skillDesc(id, lv = 1) {
-  const s = skillStat(id, lv);
+// 옛 화면용 요약: Lv.3 · Lv.5 분기 이름
+export const skillMilestone = (id) => { const f = (lv) => skillFork(id, lv).map((o) => o.name).join(" / "); return { m3: `분기 ${f(3)}`, m5: `분기 ${f(5)}` }; };
+// 설명글 (레벨·분기 수치 반영)
+export function skillDesc(id, lv = 1, br) {
+  const s = skillStat(id, lv, br), op = skillOpts(id, lv, br);
   switch (id) {
-    case "lockon": return `${s.dur}초 동안 시야 안의 적을 최대 ${s.targets}기까지 자동 조준해 열 없이 고속 연사합니다.`;
-    case "overdrive": return `${s.dur}초 동안 추력·최고 속도 2.5배, 받는 피해 ×${s.take}. 스쳐 지나간 적에게 충돌 피해 ${s.ram}.`;
-    case "swarm": return `유도 미사일 ${s.n}발을 앞쪽의 적 여럿에게 나눠 연속 발사합니다. 락온이 필요 없습니다.`;
+    case "lockon": return op.focus ? `${s.dur}초 동안 조준선에 가장 가까운 적 하나를 끝까지 자동 조준해 굵은 광선을 연사합니다.` : `${s.dur}초 동안 시야 안의 적을 최대 ${s.targets}기까지 자동 조준해 열 없이 고속 연사합니다.`;
+    case "overdrive": return `${s.dur}초 동안 추력 ×${s.boost}·최고 속도 상승, 받는 피해 ×${s.take}. 스쳐 지나간 적에게 충돌 피해 ${s.ram}.`;
+    case "swarm": return op.focus ? `유도 미사일 ${s.n}발을 조준선에 가장 가까운 적 하나에 모두 쏟아붓습니다. 락온이 필요 없습니다.` : `유도 미사일 ${s.n}발을 앞쪽의 적 여럿에게 나눠 연속 발사합니다. 락온이 필요 없습니다.`;
     case "emp": return `충전 후 반경 ${s.radius}m에 전자기 충격파. 적을 ${s.stun}초간 마비시키고 피해를 주며, 날아오는 미사일을 없앱니다.`;
     case "aegis": return `${s.dur}초 동안 강한 방벽을 두르고, 다가오는 적 레이저를 쏜 적에게 되돌려 보냅니다.`;
-    case "orbital": return `조준한 지점을 표시하고 1.4초 뒤 위성 레이저를 내리꽂아 반경 ${s.radius}m를 초토화합니다.`;
+    case "orbital": return `조준한 지점을 표시하고 ${s.delay}초 뒤 위성 레이저를 내리꽂아 반경 ${s.radius}m를 초토화합니다.`;
   }
   return (SKILLS[id] || {}).desc || "";
 }

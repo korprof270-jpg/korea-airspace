@@ -205,7 +205,7 @@ export class UI {
     menu.setMode(this.screen === "main" || this.screen === "setup" ? this.sel.mode : null);
     if (this._ptKey && this.screen !== "hangar") this._ptClear();   // 격납고를 나가면 미리보기를 버리고 장착한 모습으로
     menu.low = this.screen === "hangar" && this._gtab === "parts";
-    if (menu.previewSkill) menu.previewSkill(this.screen === "hangar" && this._gtab === "skill" ? this._skPv || GP.skillEquipped() : null);
+    if (menu.previewSkill) { const sk = this.screen === "hangar" && this._gtab === "skill" ? this._skPv || GP.skillEquipped() : null; menu.previewSkill(sk, sk && this._skPvLook ? this._skPvLook(sk) : null); }   // 스킬 트리: 고른 노드(분기)를 미리보기에 반영
     const st = this.root.querySelector("[data-stage]");
     if (!st || !st.offsetWidth) { menu.focus = null; return; }
     let x = 0, y = 0, e = st;
@@ -1112,9 +1112,9 @@ export class UI {
         }).join("") + this._gdetPart(slot);
     } else if (tab === "skill") {
       const eq = GP.skillEquipped(), pv = this._skPv || eq, ck = (c) => "#" + c.toString(16).padStart(6, "0");
-      body = `<p class="hint2">전투 중 적을 맞히거나 격추하면 <b>스킬 게이지</b>가 찹니다. 게이지가 스킬마다 정해진 양 이상이면 <b>스킬 키(키보드 X · 패드 스틱 누름 · 터치 스킬 버튼)</b>로 발동합니다. 스킬은 하나만 장착할 수 있고, 포인트로 <b>Lv.5</b>까지 강화하면 수치와 연출이 함께 커집니다(Lv.3·Lv.5 에서 새 효과). Lv.5 스킬은 <b>훈장 🎖</b>(돌파 작전 3 이상 승리)으로 <b>한계 돌파 Lv.8</b>까지 · 보유 훈장 🎖${GP.medals()}. 카드를 누르면 왼쪽에서 효과를 미리 볼 수 있습니다.</p>
+      body = `<p class="hint2">전투 중 적을 맞히거나 격추하면 <b>스킬 게이지</b>가 찹니다. 게이지가 스킬마다 정해진 양 이상이면 <b>스킬 키(키보드 X · 패드 스틱 누름 · 터치 스킬 버튼)</b>로 발동합니다. 스킬은 하나만 장착할 수 있고, 포인트로 산 <b>스킬 포인트(SP)</b>로 <b>스킬 트리</b>를 Lv.5 까지 올립니다. Lv.2·Lv.3·Lv.5 에서는 두 갈래 중 하나를 골라 스킬이 다르게 움직이고, 고른 갈래는 포인트를 내고 바꿀 수 있습니다. Lv.5 스킬은 <b>훈장 🎖</b>(돌파 작전 3 이상 승리)으로 <b>한계 돌파 Lv.8</b>까지 · 보유 훈장 🎖${GP.medals()}. 카드를 누르면 왼쪽에서 효과를 미리 볼 수 있습니다.</p>
         <div class="skills">${Object.entries(GP.SKILLS).map(([id, k]) => {
-          const own = GP.skillOwns(id), on = eq === id, c = ck(k.color), lv = GP.skillLv(id), st = GP.skillStat(id, GP.skillLvEff(id)), nx = lv < GP.SKILL_MAX ? GP.skillStat(id, lv + 1) : null, ms = GP.skillMilestone(id), cost = GP.SKILL_UP_COST[lv - 1];
+          const own = GP.skillOwns(id), on = eq === id, c = ck(k.color), lv = GP.skillLv(id), st = GP.skillStat(id, GP.skillLvEff(id)), nx = lv < GP.SKILL_MAX ? GP.skillStat(id, lv + 1) : null, ms = GP.skillMilestone(id), cost = (GP.SKILL_TIER_SP || {})[lv + 1] || 0;
           const rows = GP.skillRows(id).map(([key, nm, un]) => `<span class="${nx && nx[key] !== st[key] ? "ch" : ""}"><small>${nm}</small><b>${st[key]}${un}</b>${nx && nx[key] !== st[key] ? `<em>→ ${nx[key]}${un}</em>` : ""}</span>`).join("");
           return `<div class="skc ${on ? "on" : ""} ${pv === id ? "pv" : ""}" style="--k:${c}">
             <div class="skr">
@@ -1426,17 +1426,6 @@ export class UI {
     this._gnote(`${k.name} 한계 돌파 Lv.${6 + n}`); this.game.sound.play("lap"); this._skPv = v;
     this.redraw(); this._syncStage();
   }
-  a_gskup(v) {
-    const k = GP.SKILLS[v];
-    if (!k) return;
-    const lv = GP.skillLv(v), cost = GP.SKILL_UP_COST[lv - 1];
-    if (!GP.skillUp(v)) return (this._gnote(lv >= GP.SKILL_MAX ? "이미 최대 레벨입니다" : `포인트가 부족합니다 (${(cost || 0).toLocaleString()}P 필요)`, true), this.redraw());
-    const ms = GP.skillMilestone(v);
-    this._gnote(`${k.name} Lv.${lv + 1}${lv + 1 === 3 ? ` · ${ms.m3}` : lv + 1 === 5 ? ` · ${ms.m5}` : ""}`);
-    this.game.sound.play("lap"); this._skPv = v;
-    this.redraw(); this._syncStage();
-  }
-
   // ── 설정 ──
   s_settings() {
     const t = this.tab;

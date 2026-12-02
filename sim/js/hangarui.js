@@ -94,7 +94,7 @@ const H = {
         <div class="hg-tip">${cat === "skill" ? "스킬 연출 미리보기 · 드래그로 돌리기" : "드래그로 돌리기 · 휠·두 손가락으로 확대"}</div>
         ${cat === "skill" ? "" : this._hgRate()}
       </section>
-      <aside class="hg-side">
+      <aside class="hg-side ${cat === "skill" ? "sk" : ""}">
         ${msg}
         <div class="hg-lh"><h3>${esc(body.title)}</h3>${body.sub ? `<small>${body.sub}</small>` : ""}</div>
         <div class="hg-list" data-scroll>${body.list}</div>
@@ -367,22 +367,64 @@ const H = {
     }
   },
 
-  // ── 스킬 ──
+  // ── 스킬: 위 스킬 고르기 띠 + SP 막대 + 스킬 트리(아래 Lv.2 → 위 Lv.5, 분기는 두 노드 나란히). 노드를 누르면 상세에서 사기·바꾸기 ──
   _hgSkill() {
-    const eq = GP.skillEquipped(), pv = this._skPv || eq, ck = (c) => "#" + c.toString(16).padStart(6, "0"), pts = GP.points();
-    const list = `<div class="hg-sk">${Object.entries(GP.SKILLS).map(([id, k]) => {
-      const own = GP.skillOwns(id), on = eq === id, lv = GP.skillLvEff(id);
-      return `<button class="hg-ski ${pv === id ? "sel" : ""} ${on ? "on" : ""} ${own ? "" : "lock"}" style="--k:${ck(k.color)}" data-a="gskpv" data-v="${id}"><span class="ic">${k.icon}</span><span class="tx"><b>${k.name}</b><small>${k.tag}</small></span><span class="st">${on ? "✔ 장착" : own ? `Lv.${lv}` : `◆ ${k.price.toLocaleString()}`}</span></button>`;
+    const eq = GP.skillEquipped(), pv = this._skPv || eq, ck = (c) => "#" + c.toString(16).padStart(6, "0"), pts = GP.points(), sp = GP.spPoints(), spP = GP.spPrice();
+    const id = pv, k = GP.SKILLS[id], own = GP.skillOwns(id), on = eq === id, lv = GP.skillLv(id), ox = GP.skillOx(id), br = GP.skillBr(id);
+    const tabs = `<div class="hg-skt">${Object.entries(GP.SKILLS).map(([sid, sk]) => {
+      const o = GP.skillOwns(sid);
+      return `<button class="${pv === sid ? "sel" : ""} ${eq === sid ? "on" : ""} ${o ? "" : "lock"}" style="--k:${ck(sk.color)}" data-a="gskpv" data-v="${sid}" title="${esc(sk.name)}"><span class="ic">${sk.icon}</span><small>${eq === sid ? "장착" : o ? `Lv.${GP.skillLvEff(sid)}` : "🔒"}</small></button>`;
     }).join("")}</div>`;
-    const id = pv, k = GP.SKILLS[id], own = GP.skillOwns(id), on = eq === id, lv = GP.skillLv(id), st = GP.skillStat(id, GP.skillLvEff(id)), nx = lv < GP.SKILL_MAX ? GP.skillStat(id, lv + 1) : null, ms = GP.skillMilestone(id), cost = GP.SKILL_UP_COST[lv - 1], ox = GP.skillOx(id);
-    const rows = GP.skillRows(id).map(([key, nm, un]) => `<tr><th>${nm}</th><td>${st[key]}${un}</td><td class="${nx && nx[key] !== st[key] ? "up" : ""}">${nx && nx[key] !== st[key] ? `${nx[key]}${un}` : "–"}</td></tr>`).join("");
+    const spbar = `<div class="hg-spbar"><span class="spv" title="스킬 포인트"><i>◇</i> SP <b>${sp}</b></span><small>단계마다 SP · 살 때마다 값이 오른다</small><button class="primary small" data-a="gsp" ${pts < spP ? "disabled" : ""}>SP +1 · ${P(spP)}</button></div>`;
+    // 노드
+    const sel = this._skNode && this._skNode.id === id ? this._skNode : null;
+    const node = (t, c, o) => {
+      const fork = c >= 0, got = lv >= t, chosen = got && (!fork || GP.skillChoice(id, t) === c), alt = got && fork && !chosen, nx = own && t === lv + 1, need = GP.SKILL_TIER_SP[t];
+      const st = chosen ? "own" : alt ? "alt" : nx ? "nx" : "lock", isSel = sel && sel.lv === t && sel.c === c;
+      const badge = chosen ? `<em class="ok">✔ 습득</em>` : alt ? `<em class="re">⇄ ${P(GP.RESPEC_COST[t])}</em>` : `<em class="${sp >= need && nx ? "sp" : "sp no"}">◇ ${need} SP</em>`;
+      return `<button class="hg-nd ${st} ${isSel ? "sel" : ""} ${fork ? (c ? "b" : "a") : ""}" data-a="gsknode" data-v="${t}.${c}"><b>${fork ? `<i class="ab">${c ? "B" : "A"}</i>` : ""}${esc(o.name)}</b><small>${esc(o.tag)}</small>${badge}</button>`;
+    };
+    const rows = [];
+    rows.push(`<div class="hg-tr root on"><span class="tl"><b>Lv.1</b></span><div class="nds"><div class="hg-nd own one"><b>${k.icon} ${esc(k.name)}</b><small>${esc(k.tag)} · 기본</small><em class="ok">${own ? "✔ 보유" : `◆ ${P(k.price)}`}</em></div></div></div>`);
+    for (let t = 2; t <= GP.SKILL_MAX; t++) {
+      const f = GP.skillFork(id, t), got = lv >= t;
+      const nds = f ? `${node(t, 0, f[0])}<i class="or">또는</i>${node(t, 1, f[1])}` : node(t, -1, { name: "수치 강화", tag: GP.skillRows(id).map(([key, nm]) => { const a = GP.skillStat(id, 3, br)[key], b = GP.skillStat(id, 4, br)[key]; return a !== b ? nm : null; }).filter(Boolean).slice(0, 3).join(" · ") + " 상승" });
+      rows.push(`<div class="hg-tr ${got ? "on" : ""} ${own && t === lv + 1 ? "nx" : ""} ${f ? "fork" : ""}"><span class="tl"><b>Lv.${t}</b><small>${f ? "분기" : "단계"}</small></span><div class="nds">${nds.replace('class="hg-nd ', 'class="hg-nd ' + (f ? "" : "one "))}</div></div>`);
+    }
+    rows.push(`<div class="hg-tr ox ${ox ? "on" : ""}"><span class="tl"><b>+${ox}</b><small>돌파</small></span><div class="nds"><div class="hg-nd one ${ox ? "own" : "lock"}"><b>🎖 한계 돌파 Lv.${5 + ox}/${5 + GP.OX_MAX}</b><small>Lv.5 뒤 훈장으로 수치를 더 올린다</small></div></div></div>`);
+    const tree = `<div class="hg-tree ${own ? "" : "nown"}" style="--k:${ck(k.color)}">${rows.join("")}</div>${own ? "" : `<p class="hg-nt">스킬을 구매하면 트리를 올릴 수 있습니다</p>`}`;
+    // 상세: 고른 노드 · 수치 비교 · 버튼
+    const cur = GP.skillStat(id, GP.skillLvEff(id), br);
+    let cmpLv = lv < GP.SKILL_MAX ? lv + 1 : null, cmpBr = br.slice(), ndBox = "", ndAct = "";
+    const nfi = GP.SKILL_FORK_LV.indexOf(lv + 1); if (!sel && nfi >= 0) cmpBr[nfi] = -1;   // 노드를 안 골랐으면 다음 분기 효과는 빼고 보여 준다
+    if (sel) {
+      const f = GP.skillFork(id, sel.lv), o = f ? f[sel.c] : null, fi = GP.SKILL_FORK_LV.indexOf(sel.lv), got = lv >= sel.lv, chosen = got && (!f || GP.skillChoice(id, sel.lv) === sel.c);
+      if (fi >= 0) cmpBr[fi] = sel.c;
+      cmpLv = got ? GP.skillLvEff(id) : sel.lv;
+      const need = GP.SKILL_TIER_SP[sel.lv], rc = GP.RESPEC_COST[sel.lv];
+      if (!own) ndAct = `<span class="hg-nt">스킬을 먼저 구매하세요</span>`;
+      else if (chosen) ndAct = `<span class="hg-st eq">✔ 습득한 노드</span>`;
+      else if (got) ndAct = `<button class="primary small re" data-a="gskre" data-v="${sel.lv}.${sel.c}" ${pts < rc ? "disabled" : ""}>⇄ 이 갈래로 바꾸기 · ${P(rc)}</button>${pts < rc ? `<span class="why">${(rc - pts).toLocaleString()}P 부족</span>` : ""}`;
+      else if (sel.lv === lv + 1) ndAct = `<button class="primary small up" data-a="gskup" data-v="${id}" data-c="${Math.max(0, sel.c)}" ${sp < need ? "disabled" : ""}>습득 Lv.${sel.lv}${o ? ` · ${esc(o.name)}` : ""} · ◇${need} SP</button>${sp < need ? `<span class="why">SP ${need - sp} 부족</span>` : ""}`;
+      else ndAct = `<span class="hg-nt">🔒 Lv.${lv + 1} 부터 차례로 올립니다</span>`;
+      ndBox = `<div class="hg-ndx"><small>Lv.${sel.lv} ${f ? `분기 ${sel.c ? "B" : "A"}` : "단계"}</small><b>${esc(o ? o.name : "수치 강화")}</b><p>${esc(o ? o.desc : "이 단계는 고르는 것 없이 수치만 오른다.")}</p></div>`;
+    }
+    const nx = cmpLv ? GP.skillStat(id, cmpLv, cmpBr) : null;
+    const rowsT = GP.skillRows(id).map(([key, nm, un]) => { const a = cur[key], b = nx ? nx[key] : a, d = b !== a, good = key === "cost" || key === "take" || key === "delay" ? b < a : b > a; return `<tr><th>${nm}</th><td>${a}${un}</td><td class="${d ? (good ? "up" : "dn") : ""}">${d ? `${b}${un}` : "–"}</td></tr>`; }).join("");
     let act = on ? `<span class="hg-st eq">✔ 장착 중</span>` : own ? `<button class="primary small" data-a="gskill" data-v="${id}">장착</button>` : `<button class="primary small buy" data-a="gskill" data-v="${id}" ${pts < k.price ? "disabled" : ""}>구매 · ${P(k.price)}</button>`;
-    if (own) act += nx ? `<button class="primary small up" data-a="gskup" data-v="${id}" ${pts < cost ? "disabled" : ""}>강화 Lv.${lv + 1} · ${P(cost)}</button>` : ox < GP.OX_MAX ? `<button class="primary small up ox" data-a="gskox" data-v="${id}" ${GP.medals() < GP.OX_COST[ox] ? "disabled" : ""}>🎖 한계 돌파 Lv.${6 + ox} · 훈장 ${GP.OX_COST[ox]}</button>` : `<span class="hg-nt mx">★ 한계 돌파 Lv.${5 + GP.OX_MAX}</span>`;
-    const det = `<div class="hg-dh" style="--gc:${ck(k.color)}"><div class="hg-dn"><b>${k.icon} ${k.name}</b><i class="tag">Lv.${GP.skillLvEff(id)}</i></div><p class="hg-ds">${esc(GP.skillDesc(id, lv))} · 게이지 ${st.cost}%${st.dur ? ` · ${st.dur}초` : ""}</p></div>
-      <div class="hg-dm"><table class="hg-cmp"><thead><tr><th></th><th>지금</th><th>다음 Lv</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="hg-ms"><i class="${lv >= 3 ? "on" : ""}">${lv >= 3 ? "✔" : "🔒"} Lv.3 · ${esc(ms.m3)}</i><i class="${lv >= 5 ? "on" : ""}">${lv >= 5 ? "✔" : "🔒"} Lv.5 · ${esc(ms.m5)}</i></div></div>
+    if (own && lv >= GP.SKILL_MAX) act += ox < GP.OX_MAX ? `<button class="primary small up ox" data-a="gskox" data-v="${id}" ${GP.medals() < GP.OX_COST[ox] ? "disabled" : ""}>🎖 한계 돌파 Lv.${6 + ox} · 훈장 ${GP.OX_COST[ox]}</button>` : `<span class="hg-nt mx">★ 한계 돌파 Lv.${5 + GP.OX_MAX}</span>`;
+    const picks = GP.SKILL_FORK_LV.filter((t) => lv >= t).map((t) => GP.skillFork(id, t)[GP.skillChoice(id, t)].name);
+    const det = `<div class="hg-dh" style="--gc:${ck(k.color)}"><div class="hg-dn"><b>${k.icon} ${k.name}</b><i class="tag">Lv.${GP.skillLvEff(id)}</i>${picks.map((n) => `<i class="tag br">${esc(n)}</i>`).join("")}</div><p class="hg-ds">${esc(GP.skillDesc(id, GP.skillLvEff(id), br))} · 게이지 ${cur.cost}%${cur.dur ? ` · ${cur.dur}초` : ""}</p></div>
+      <div class="hg-dm">${ndBox}${ndAct ? `<div class="hg-da in">${ndAct}</div>` : ""}<table class="hg-cmp"><thead><tr><th></th><th>지금</th><th>${sel ? "이 노드" : nfi >= 0 ? "다음 Lv (분기 전)" : "다음 Lv"}</th></tr></thead><tbody>${rowsT}</tbody></table></div>
       <div class="hg-da">${act}</div>`;
-    return { title: "스킬", sub: "하나만 장착 · 전투 중 게이지로 발동", list, det };
+    return { title: "스킬 트리", sub: `SP ${sp} · 하나만 장착`, list: `<div class="hg-skh">${tabs}${spbar}</div>${tree}`, det };
+  },
+  // 미리보기에 쓸 레벨·분기: 고른 노드가 있으면 그 갈래로
+  _skPvLook(id) {
+    const lv = GP.skillLvEff(id), br = GP.skillBr(id), n = this._skNode && this._skNode.id === id ? this._skNode : null;
+    if (!n) return { lv, br };
+    const i = GP.SKILL_FORK_LV.indexOf(n.lv), b = br.slice(); if (i >= 0) b[i] = n.c;
+    return { lv: Math.max(lv, n.lv), br: b };
   },
   // ── 퀘스트 · 업적 · 최근 보상 ──
   _hgQuest() {
@@ -397,7 +439,7 @@ const H = {
 
   // ── 동작 ──
   a_hgcat(v) {
-    this._hc = v; this._hsel = null; this._skPv = null; this._hgHov = null;
+    this._hc = v; this._hsel = null; this._skPv = null; this._skNode = null; this._skScroll = null; this._hgHov = null;
     this._lpv = null; this._ppv = null;
     this._hgCat(); this.redraw();
     const l = this.root.querySelector(".hg-list"); if (l) l.scrollTop = 0;
@@ -420,6 +462,36 @@ const H = {
     GP.fxEquip(slot, v); this.redraw();
   },
   a_gq() { this._hc = "quest"; this.show("hangar"); },
+  // 스킬 트리: 노드 고르기 · 단계 사기 · 분기 바꾸기 · SP 사기
+  a_gsknode(v) {
+    const id = this._skPv || GP.skillEquipped(), [t, c] = String(v).split(".").map(Number);
+    this._skNode = { id, lv: t, c };
+    this.game.sound.play("click"); this.redraw(); this._syncStage();
+  },
+  a_gskup(v, el) {
+    const k = GP.SKILLS[v];
+    if (!k) return;
+    const lv = GP.skillLv(v), nl = lv + 1, need = GP.SKILL_TIER_SP[nl], c = el && el.dataset.c === "1" ? 1 : 0, f = GP.skillFork(v, nl);
+    if (!GP.skillUp(v, c)) return (this._gnote(lv >= GP.SKILL_MAX ? "이미 최대 단계입니다" : !GP.skillOwns(v) ? "스킬을 먼저 구매하세요" : `스킬 포인트가 부족합니다 (SP ${need} 필요 · SP 는 포인트로 삽니다)`, true), this.redraw());
+    this._gnote(`${k.name} Lv.${nl}${f ? ` · ${f[c].name}` : " · 수치 강화"} · -${need} SP`);
+    this._skPv = v; this._skNode = null;
+    this.redraw(); this._syncStage();
+  },
+  a_gskre(v) {
+    const id = this._skPv || GP.skillEquipped(), k = GP.SKILLS[id], [t, c] = String(v).split(".").map(Number), f = GP.skillFork(id, t);
+    if (!k || !f) return;
+    const cost = GP.RESPEC_COST[t];
+    if (!GP.skillRespec(id, t, c)) return (this._gnote(`포인트가 부족합니다 (${cost.toLocaleString()}P 필요)`, true), this.redraw());
+    this._gnote(`${k.name} 분기 재설정 · ${f[c].name} · -${cost.toLocaleString()}P`);
+    this._skNode = { id, lv: t, c };
+    this.redraw(); this._syncStage();
+  },
+  a_gsp() {
+    const price = GP.spPrice();
+    if (!GP.spBuy()) return (this._gnote(`포인트가 부족합니다 (${price.toLocaleString()}P 필요)`, true), this.redraw());
+    this._gnote(`스킬 포인트 +1 구매 · -${price.toLocaleString()}P (보유 SP ${GP.spPoints()})`);
+    this.redraw();
+  },
   // 업그레이드 (등급별 비용)
   a_gup(v) {
     const [slot, k] = v.split("."), V = GP.PARTS[slot] && GP.PARTS[slot].variants[k];
@@ -443,6 +515,13 @@ export function installHangar(UI) {
       // 다시 그리면 분류 목록 스크롤이 처음으로 돌아가므로, 고른 분류가 보이게 맞춘다
       const nav = scr.querySelector(".hg-nav"), on = nav && nav.querySelector(".hg-c.on");
       if (on) { if (c === "nar") nav.scrollLeft = on.offsetLeft - nav.clientWidth / 2 + on.offsetWidth / 2; else if (on.offsetTop + on.offsetHeight > nav.clientHeight) nav.scrollTop = on.offsetTop - nav.clientHeight / 2; }
+      // 스킬 트리: 스킬을 처음 열면 다음에 살 단계(없으면 맨 위)가 보이게 목록을 내린다
+      const tree = this._hc === "skill" && scr.querySelector(".hg-tree"), list = tree && scr.querySelector(".hg-list"), key = this._skPv || GP.skillEquipped();
+      if (tree && list && this._skScroll !== key) {
+        this._skScroll = key;
+        const tg = tree.querySelector(".hg-tr.nx"), lr = list.getBoundingClientRect();
+        if (tg) { const r = tg.getBoundingClientRect(); if (r.bottom > lr.bottom) list.scrollTop += r.bottom - lr.bottom + 8; }
+      }
     }
     // 들어올 때 한 번: 패널이 펼쳐지고 기체가 스캔되며 나타난다
     if (scr && !this._hgIn) {

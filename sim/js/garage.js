@@ -1,10 +1,11 @@
 // 격납고 경제: 포인트 · 퀘스트(일일/주간) · 업적 · 상점(외형·테마·효과) · 파츠(슬롯별 부품 교체 + 부품별 단계 업그레이드) · 스킬 강화
 // 저장: records.gp = { pts, earned, owned:{}, eq:{}, parts:{slot:{v, lv:{부품:단계}}}, own:{slot:[부품]}, sk:{스킬:레벨}, stat:{}, ach:{}, daily:{key,list}, weekly:{key,list},
-//                       md, ox:{}, skox:{}, drops:[{t, kind, v, g, pts?}] (임무 보상 기록, 최근 30개) }
+//                       md, ox:{}, skox:{}, drops:[{t, kind, v, g, pts?}] (임무 보상 기록, 최근 30개),
+//                       sp: 스킬 포인트 잔액, spb: 지금까지 산 SP 개수(값이 오른다), skf:{스킬:[Lv2, Lv3, Lv5 분기 0|1]} }
 // 등급(일반~전설)·가격·등급 보너스·임무 보상 확률은 grades.js
 import { records, save, settings } from "./config.js";
 import * as GR from "./grades.js";
-import { SKILLS, SKILL_DEF, SKILL_MAX, skillStat, skillRows, skillMilestone, skillDesc } from "./skilldefs.js";
+import { SKILLS, SKILL_DEF, SKILL_MAX, SKILL_FORK_LV, SKILL_TIER_SP, skillStat, skillRows, skillMilestone, skillDesc, skillFork, skillOpts } from "./skilldefs.js";
 
 // ── 저장 상태 ──
 let checked = null;   // 마지막으로 점검한 저장 객체 (옛 형식은 한 번만 고친다)
@@ -15,14 +16,14 @@ function S() {
     const d = settings.drone, o = records.gp.owned;
     o[`frame:${d.frame}`] = o[`canopy:${d.canopy}`] = o[`skin:${d.skin}`] = o[`led:${d.ledMode}`] = o[`trail:${d.trail}`] = 1;
   }
-  if (checked !== records.gp) { checked = records.gp; try { migrate(checked); } catch (_) { checked.parts = {}; checked.own = {}; checked.sk = {}; } }
+  if (checked !== records.gp) { checked = records.gp; try { migrate(checked); } catch (_) { checked.parts = {}; checked.own = {}; checked.sk = {}; checked.skf = {}; } }
   return records.gp;
 }
 // 옛 저장 → 지금 형식. 옛 파츠는 슬롯마다 단계가 하나({v, lv:숫자}) 였다: 그 단계를 같은 슬롯의 기본 부품(과 쓰던 부품)에 넘긴다.
 // 옛 "아이템 모듈" 슬롯은 "실드 발생기" 로 이어진다. 어떤 값이 와도 던지지 않는다
 function migrate(s) {
   const obj = (v) => v && typeof v === "object" && !Array.isArray(v);
-  for (const k of ["owned", "eq", "parts", "own", "sk", "stat", "ach", "ox", "skox"]) if (!obj(s[k])) s[k] = {};
+  for (const k of ["owned", "eq", "parts", "own", "sk", "stat", "ach", "ox", "skox", "skf"]) if (!obj(s[k])) s[k] = {};
   if (!Array.isArray(s.drops)) s.drops = [];
   s.drops = s.drops.filter((d) => obj(d) && typeof d.kind === "string").slice(-30);
   if (!(s.md >= 0)) s.md = 0;
@@ -40,6 +41,14 @@ function migrate(s) {
     s.parts[slot] = { v, lv };
   }
   for (const id of Object.keys(s.sk)) { const n = Math.floor(+s.sk[id]) || 1; s.sk[id] = Math.max(1, Math.min(SKILL_MAX, n)); }
+  // 스킬 트리: 옛 저장(레벨만 있던 때)은 이미 산 단계를 그대로 두고 (그만큼 SP 를 쓴 것으로 친다) 분기는 모두 A 로
+  if (!(s.sp >= 0)) s.sp = 0; s.sp = Math.floor(s.sp);
+  if (!(s.spb >= 0)) s.spb = 0; s.spb = Math.floor(s.spb);
+  for (const id of Object.keys(s.skf)) if (!SKILLS[id]) delete s.skf[id];
+  for (const id of Object.keys(SKILLS)) {
+    const f = s.skf[id], ok = Array.isArray(f) ? f : [];
+    if (f !== undefined || (s.sk[id] || 1) >= 2) s.skf[id] = SKILL_FORK_LV.map((_, i) => (ok[i] === 1 ? 1 : 0));
+  }
 }
 export const points = () => S().pts;
 let listeners = [];
@@ -495,9 +504,19 @@ export function ratings(L = loadout()) {
   };
 }
 
-// ── 스킬: 상점에서 사서 격납고에서 하나 장착. 스킬마다 Lv.1~5 강화 ──
-export { SKILLS, SKILL_MAX, skillStat, skillRows, skillMilestone, skillDesc };
-export const SKILL_UP_COST = [300, 500, 800, 1200];   // Lv.n → n+1
+// ── 스킬: 상점에서 사서 격납고에서 하나 장착. 스킬마다 Lv.1~5 스킬 트리 (Lv.2·3·5 는 두 갈래 분기, Lv.4 는 수치 단계) ──
+//  단계는 스킬 포인트(SP)로 산다. SP 는 포인트로 사고, 살 때마다 값이 조금씩 오른다 (오래 쓰는 포인트 소비처)
+export { SKILLS, SKILL_MAX, SKILL_FORK_LV, SKILL_TIER_SP, skillRows, skillMilestone, skillFork };
+export const SP_BASE = 100, SP_STEP = 25, SP_SQ = 0.6;                       // n 번째 SP 값 = 100 + 25n + 0.6n² (10P 단위)
+export const spPrice = (n = S().spb) => Math.round((SP_BASE + SP_STEP * n + SP_SQ * n * n) / 10) * 10;
+export const spPoints = () => S().sp || 0;
+export const spBought = () => S().spb || 0;
+export function spBuy() {
+  const s = S(), price = spPrice(s.spb || 0);
+  if (!spend(price)) return false;
+  s.sp = (s.sp || 0) + 1; s.spb = (s.spb || 0) + 1; changed(); return true;
+}
+export const RESPEC_COST = { 2: 150, 3: 300, 5: 600 };   // 고른 분기 바꾸기 (포인트)
 export const skillOwns = (id) => !!SKILLS[id] && (SKILLS[id].price === 0 || !!S().owned[`skill:${id}`]);
 export function skillBuy(id) {
   if (!SKILLS[id]) return false;
@@ -509,12 +528,33 @@ export const skillEquipped = () => (skillOwns(S().eq.skill) ? S().eq.skill : SKI
 export function skillEquip(id) { if (!skillOwns(id)) return false; S().eq.skill = id; changed(); return true; }
 export const skillLvEff = (id) => skillLv(id) + (skillLv(id) >= SKILL_MAX ? skillOx(id) : 0);   // 한계 돌파 포함 (전투에 쓰는 레벨)
 export const skillLv = (id) => Math.max(1, Math.min(SKILL_MAX, Math.floor(+(S().sk || {})[id]) || 1));
-export function skillUp(id) {
+// 분기 선택 [Lv2, Lv3, Lv5] (0 = A, 1 = B). 아직 사지 않은 단계도 0 으로 채워 돌려준다
+export const skillBr = (id) => { const f = (S().skf || {})[id]; return SKILL_FORK_LV.map((_, i) => (Array.isArray(f) && f[i] === 1 ? 1 : 0)); };
+// 단계 lv 에서 고른 갈래 (0/1), 아직 안 샀거나 분기 단계가 아니면 -1
+export const skillChoice = (id, lv) => { const i = SKILL_FORK_LV.indexOf(lv); return i < 0 || skillLv(id) < lv ? -1 : skillBr(id)[i]; };
+export const skillStatOf = (id, lv = skillLvEff(id), br = skillBr(id)) => skillStat(id, lv, br);
+export const skillOptsOf = (id, lv = skillLvEff(id), br = skillBr(id)) => skillOpts(id, lv, br);
+export const skillDescOf = (id, lv = skillLvEff(id), br = skillBr(id)) => skillDesc(id, lv, br);
+export { skillStat, skillDesc, skillOpts };
+// 다음 단계 사기: 분기 단계면 c(0/1)로 갈래를 고른다. SP 가 모자라면 false
+export function skillUp(id, c = 0) {
   if (!skillOwns(id)) return false;
-  const lv = skillLv(id);
-  if (lv >= SKILL_MAX || !spend(SKILL_UP_COST[lv - 1])) return false;
-  const s = S(); (s.sk = s.sk && typeof s.sk === "object" ? s.sk : {})[id] = lv + 1; changed(); return true;
+  const lv = skillLv(id), nl = lv + 1, need = SKILL_TIER_SP[nl], s = S();
+  if (lv >= SKILL_MAX || !((s.sp || 0) >= need)) return false;
+  const i = SKILL_FORK_LV.indexOf(nl);
+  if (i >= 0) { const f = skillBr(id); f[i] = c === 1 ? 1 : 0; s.skf[id] = f; }
+  else if (!s.skf[id]) s.skf[id] = skillBr(id);
+  s.sp -= need; (s.sk = s.sk && typeof s.sk === "object" ? s.sk : {})[id] = nl; changed(); return true;
 }
+// 고른 분기 바꾸기 (재설정): 이미 산 분기 단계만, 포인트 RESPEC_COST
+export function skillRespec(id, lv, c) {
+  const i = SKILL_FORK_LV.indexOf(lv), cur = skillChoice(id, lv);
+  if (i < 0 || cur < 0 || (c !== 0 && c !== 1) || cur === c) return false;
+  if (!spend(RESPEC_COST[lv])) return false;
+  const s = S(), f = skillBr(id); f[i] = c; s.skf[id] = f; changed(); return true;
+}
+// 지금까지 이 스킬에 쓴 SP
+export const skillSpSpent = (id) => { let n = 0; for (let l = 2; l <= skillLv(id); l++) n += SKILL_TIER_SP[l]; return n; };
 
 // ── 한계 돌파: 돌파 작전 3단계 이상을 이기면 받는 훈장(🎖)으로, 최대 단계(Lv.5)에 이른 파츠·스킬을 +1~+3 더 올린다 ──
 //  파츠: 한 번마다 그 부품의 '단계마다' 효과를 1.2배만큼 더 · 스킬: Lv.6~8 (수치가 Lv.5 다음으로 계속 오른다)

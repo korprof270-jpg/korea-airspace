@@ -170,6 +170,80 @@
 .hg-ski.on .st { color: #5ff0ff; }
 .hg-ski.sel { border-color: var(--k); background: color-mix(in srgb, var(--k) 10%, transparent); box-shadow: 0 0 14px color-mix(in srgb, var(--k) 30%, transparent); }
 
+/* 스킬 트리: 위 스킬 띠 · SP 막대 · 트리(아래 Lv.1 → 위 Lv.5 · 돌파). 분기는 두 노드가 나란히, 사이에 "또는" */
+.hg-skt { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; }
+.hg-skt button { --k: #5ff0ff; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 2px 4px; border: 1px solid color-mix(in srgb, var(--k) 30%, transparent); background: rgba(4, 18, 34, 0.55);
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px)); }
+.hg-skt .ic { font-size: 17px; line-height: 1.1; color: var(--k); text-shadow: 0 0 8px var(--k); }
+.hg-skt small { font-size: 10px; font-weight: 800; color: #9fb3d1; white-space: nowrap; }
+.hg-skt button.on small { color: #5ff0ff; }
+.hg-skt button.lock { opacity: 0.6; }
+.hg-skt button.sel { border-color: var(--k); background: color-mix(in srgb, var(--k) 20%, rgba(4, 18, 34, 0.6)); box-shadow: inset 0 0 14px color-mix(in srgb, var(--k) 40%, transparent); opacity: 1; }
+.hg-spbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; padding: 6px 8px; border: 1px solid rgba(160, 120, 255, 0.45); background: linear-gradient(90deg, rgba(120, 80, 255, 0.18), rgba(4, 18, 34, 0.4));
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px)); }
+.hg-spbar .spv { font-weight: 900; font-size: 14px; color: #d8c8ff; white-space: nowrap; text-shadow: 0 0 8px rgba(170, 130, 255, 0.7); }
+.hg-spbar .spv i { font-style: normal; color: #b89cff; }
+.hg-spbar .spv b { font-size: 17px; color: #fff; }
+.hg-spbar small { flex: 1; min-width: 80px; font-size: 10.5px; color: #9fa8d1; }
+.hg-spbar .primary.small { padding: 6px 12px; font-size: 13px; background: linear-gradient(135deg, #7a4dff, #4a2fc0); }
+.hg-tree { --k: #5ff0ff; position: relative; display: flex; flex-direction: column-reverse; gap: 10px; padding: 2px 0 4px; }
+.hg-tree::before { content: ""; position: absolute; left: 21px; top: 12px; bottom: 12px; width: 2px; background: linear-gradient(0deg, var(--k), color-mix(in srgb, var(--k) 15%, transparent)); opacity: 0.55; box-shadow: 0 0 6px var(--k); }
+.hg-tree.nown { filter: saturate(0.5); opacity: 0.75; }
+.hg-tr { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: stretch; gap: 6px; }
+.hg-tr .tl { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; }
+.hg-tr .tl b { display: grid; place-items: center; min-width: 36px; height: 22px; padding: 0 3px; font-size: 11px; font-weight: 900; color: #9fb3d1; background: #06101e; border: 1.5px solid rgba(160, 190, 230, 0.35);
+  clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 5px 100%, 0 50%); }
+.hg-tr .tl small { font-size: 9.5px; color: #6f86aa; font-weight: 700; margin-top: 1px; background: #06101e; padding: 0 2px; }
+.hg-tr.on .tl b { color: #06101e; background: var(--k); border-color: var(--k); box-shadow: 0 0 10px var(--k); }
+.hg-tr.nx .tl b { color: #fff; border-color: var(--k); animation: hgPulse 1.4s ease-in-out infinite; }
+.hg-tr.ox .tl b { color: #ffc27a; border-color: rgba(255, 176, 46, 0.5); }
+.hg-tr.ox.on .tl b { color: #1a0e02; background: #ffb02e; border-color: #ffb02e; box-shadow: 0 0 10px #ffb02e; }
+.hg-tr .nds { display: flex; align-items: stretch; gap: 4px; min-width: 0; }
+.hg-tr .or { flex: none; align-self: center; font-style: normal; font-size: 9.5px; font-weight: 800; color: #6f86aa; writing-mode: vertical-rl; letter-spacing: 0.1em; }
+.hg-nd { --nc: rgba(160, 190, 230, 0.3); position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 8px 6px; text-align: left; color: #c8d6ea;
+  border: 1.5px solid var(--nc); background: linear-gradient(160deg, rgba(10, 34, 58, 0.6), rgba(4, 14, 28, 0.7));
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px)); transition: border-color 0.12s, box-shadow 0.12s, background 0.12s; }
+.hg-nd b { display: flex; align-items: center; gap: 4px; font-size: 12.5px; line-height: 1.2; color: #e4eefc; }
+.hg-nd b .ab { flex: none; font-style: normal; font-size: 9.5px; font-weight: 900; width: 15px; height: 15px; display: grid; place-items: center; border-radius: 3px; background: rgba(255, 255, 255, 0.1); color: #b9c8de; }
+.hg-nd small { font-size: 10.5px; color: #8fa6c8; line-height: 1.25; }
+.hg-nd em { font-style: normal; font-size: 10.5px; font-weight: 800; margin-top: 2px; }
+.hg-nd em.ok { color: #5dff9c; } .hg-nd em.sp { color: #d8c8ff; } .hg-nd em.sp.no { color: #8a86a8; } .hg-nd em.re { color: #ffd24a; }
+.hg-nd:hover { border-color: color-mix(in srgb, var(--k) 70%, transparent); }
+.hg-nd.own { --nc: var(--k); background: linear-gradient(160deg, color-mix(in srgb, var(--k) 26%, rgba(8, 30, 52, 0.6)), rgba(4, 16, 30, 0.7)); box-shadow: inset 0 0 16px color-mix(in srgb, var(--k) 35%, transparent); }
+.hg-nd.own b { color: #fff; text-shadow: 0 0 8px var(--k); }
+.hg-nd.own b .ab { background: var(--k); color: #06101e; }
+.hg-nd.alt { opacity: 0.62; border-style: dashed; }
+.hg-nd.alt:hover { opacity: 0.9; }
+.hg-nd.nx { --nc: color-mix(in srgb, var(--k) 60%, transparent); animation: hgNdGlow 1.6s ease-in-out infinite; }
+.hg-nd.lock { opacity: 0.5; }
+.hg-nd.lock b::after { content: "🔒"; font-size: 9px; margin-left: 2px; opacity: 0.7; }
+.hg-nd.sel { --nc: #fff; box-shadow: inset 0 0 0 1px #fff, inset 0 0 20px color-mix(in srgb, var(--k) 45%, transparent); opacity: 1; }
+.hg-nd.one { flex: 1 1 100%; }
+.hg-ndx { padding: 7px 9px; border-left: 3px solid var(--gc, #5ff0ff); background: linear-gradient(90deg, rgba(95, 240, 255, 0.1), transparent); }
+.hg-ndx small { font-size: 10.5px; color: #8fa6c8; font-weight: 700; }
+.hg-ndx b { display: block; font-size: 14px; color: #fff; }
+.hg-ndx p { margin: 2px 0 0; font-size: 12px; color: #b9c8de; line-height: 1.4; }
+.hg-da.in { padding: 0; }
+.hg-da .primary.small.re { background: linear-gradient(135deg, #c79a1e, #8a5a12); }
+.hg-dn .tag.br { color: #06101e; background: color-mix(in srgb, var(--gc) 75%, #fff); font-weight: 800; }
+@keyframes hgPulse { 0%, 100% { box-shadow: 0 0 2px var(--k); } 50% { box-shadow: 0 0 12px var(--k); } }
+@keyframes hgNdGlow { 0%, 100% { box-shadow: inset 0 0 4px color-mix(in srgb, var(--k) 20%, transparent); } 50% { box-shadow: inset 0 0 16px color-mix(in srgb, var(--k) 45%, transparent); } }
+.hg.lo .hg-skt { gap: 3px; margin-bottom: 5px; } .hg.lo .hg-skt button { padding: 3px 1px; } .hg.lo .hg-skt .ic { font-size: 14px; }
+.hg.lo .hg-spbar { padding: 4px 6px; margin-bottom: 5px; gap: 6px; } .hg.lo .hg-spbar small { display: none; } .hg.lo .hg-spbar .primary.small { padding: 4px 10px; font-size: 12px; }
+.hg.lo .hg-tree { gap: 6px; } .hg.lo .hg-tr { grid-template-columns: 38px minmax(0, 1fr); gap: 4px; } .hg.lo .hg-tree::before { left: 18px; }
+.hg.lo .hg-tr .tl b { min-width: 32px; height: 19px; font-size: 10px; } .hg.lo .hg-tr .tl small { display: none; }
+.hg.lo .hg-nd { padding: 4px 6px; } .hg.lo .hg-nd b { font-size: 11.5px; } .hg.lo .hg-nd small { font-size: 9.5px; } .hg.lo .hg-nd em { font-size: 9.5px; margin-top: 0; }
+.hg.lo .hg-ndx { padding: 4px 7px; } .hg.lo .hg-ndx b { font-size: 12.5px; } .hg.lo .hg-ndx p { font-size: 11px; }
+.hg.nar .hg-skt { gap: 4px; }
+.hg-skh { position: sticky; top: -2px; z-index: 3; margin: -2px -4px 6px; padding: 4px 4px 0; background: linear-gradient(180deg, rgba(4, 20, 38, 0.97) 85%, rgba(4, 20, 38, 0)); }
+.hg.lo .hg-skt small { display: none; }
+.hg.lo .hg-side.sk .hg-lh { display: none; }
+.hg.lo .hg-side.sk .hg-list { padding-top: 6px; }
+.hg.lo .hg-side.sk .hg-det { height: 44%; }
+.hg.lo .hg-side.sk .hg-ds { display: none; }
+.hg.nar .hg-side.sk .hg-det { height: 44%; }
+@media (prefers-reduced-motion: reduce) { .hg-tr.nx .tl b, .hg-nd.nx { animation: none; } }
+
 /* 임무 보상 카드 (결과 화면 · 퀘스트) */
 .hgdrop { --gc: #a3adbd; display: flex; align-items: center; gap: 12px; margin: 10px 0 0; padding: 10px 14px; border-radius: 12px; text-align: left;
   border: 1.5px solid var(--gc); background: linear-gradient(110deg, color-mix(in srgb, var(--gc) 22%, #0c1224), #0c1224 70%); box-shadow: 0 0 18px color-mix(in srgb, var(--gc) 30%, transparent); }

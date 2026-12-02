@@ -6,8 +6,8 @@ import { makeCar } from "./entities.js";
 import { toonMat, toonify } from "./toon.js";
 import { World } from "./world.js";
 import { MAPS } from "./maps/index.js";
-import { SKILLS } from "./skilldefs.js";
-import { partLook, skillLv } from "./garage.js";
+import { SKILLS, skillOpts } from "./skilldefs.js";
+import { partLook, skillLv, skillBr } from "./garage.js";
 
 const V3 = THREE.Vector3;
 const UP = new V3(0, 1, 0);
@@ -323,8 +323,10 @@ function vTraining() {
 
 // ── 격납고 스킬 미리보기: 내 기체 + 적 셋, 3.4초마다 스킬 연출을 되풀이 ──
 const addM = (c, op = 0.8, side = THREE.FrontSide) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.6), transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side });
-function vSkill(id, lv = 1) {
-  const D = SKILLS[id] || SKILLS.lockon, col = D.color, g = new THREE.Group(), P = 3.4;
+function vSkill(id, lv = 1, br = null) {
+  const D = SKILLS[id] || SKILLS.lockon, g = new THREE.Group(), P = 3.4;
+  const op = skillOpts(id, lv, br);   // 스킬 트리 분기: 고른 갈래에 따라 색·모양·표적 수가 조금씩 다르다
+  const col = (id === "overdrive" && op.ram) ? 0xff4a2a : (id === "overdrive" && op.sprint) ? 0xbfe8ff : (id === "lockon" && op.focus) || (id === "orbital" && op.pin) ? 0xe8f6ff : (id === "aegis" && op.fortress) ? 0xffd25a : (id === "emp" && op.implode) ? 0xc8a0ff : D.color;
   const vk = 1 + (lv - 1) * 0.12, acc = lv >= 5 ? 0xfff0b0 : 0xffffff;   // 강화 레벨: 발동 고리가 늘고 커진다 (Lv.3 · Lv.5)
   const me = playerDrone(1.35); g.add(me);
   const home = new V3(0, 0.36, 0);
@@ -341,11 +343,11 @@ function vSkill(id, lv = 1) {
   let cyc = -1, last = 0;
   const foePos = (f) => f.m.position;
   // 스킬별 준비
-  if (id === "lockon") S.br = foes.map(() => mk(torus, col, 0.9));
+  if (id === "lockon") S.br = foes.map(() => mk(op.wide ? new THREE.TorusGeometry(1, 0.03, 4, 6) : torus, col, 0.9));
   if (id === "overdrive") { S.trail = new Trail(g, col, 22, 0.02); S.ang = 0; }
   if (id === "swarm") { const cg = new THREE.ConeGeometry(0.012, 0.05, 6); cg.rotateX(Math.PI / 2); S.ms = Array.from({ length: 12 }, () => ({ m: (() => { const m = new THREE.Mesh(cg, glow(0xffffff, 1.5)); m.visible = false; g.add(m); return m; })(), t: 1, a: new V3(), c: new V3(), b: new V3(), f: null })); S.dots = new Trail(g, col, 40, 0.012); S.k = 0; }
   if (id === "emp") { S.charge = mk(sph, col, 0.4, THREE.BackSide); S.shell = mk(sph, col, 0.5, THREE.DoubleSide); S.ring = mk(torus, 0xffffff, 0.9); }
-  if (id === "aegis") { const ig = new THREE.IcosahedronGeometry(0.24, 1); S.dome = new THREE.Mesh(ig, addM(col, 0.12, THREE.DoubleSide)); S.wire = new THREE.LineSegments(new THREE.WireframeGeometry(ig), new THREE.LineBasicMaterial({ color: new THREE.Color(col).multiplyScalar(1.6), transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false })); S.dome.add(S.wire); S.dome.visible = false; g.add(S.dome); S.q = []; S.hit = 0; }
+  if (id === "aegis") { const ig = new THREE.IcosahedronGeometry(op.mirror ? 0.31 : 0.24, op.mirror ? 3 : 1); S.dome = new THREE.Mesh(ig, addM(col, 0.12, THREE.DoubleSide)); S.wire = new THREE.LineSegments(new THREE.WireframeGeometry(ig), new THREE.LineBasicMaterial({ color: new THREE.Color(col).multiplyScalar(1.6), transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false })); S.dome.add(S.wire); S.dome.visible = false; g.add(S.dome); S.q = []; S.hit = 0; }
   if (id === "orbital") { S.mark = mk(torus, col, 0.9); S.mark2 = mk(torus, 0xffffff, 0.6); S.guide = mk(cylG, col, 0.4, THREE.DoubleSide); S.beam = mk(cylG, col, 0.6, THREE.DoubleSide); S.core = mk(cylG, 0xffffff, 0.9, THREE.DoubleSide); }
   const _p = new V3(), _q = new V3();
   return {
@@ -375,10 +377,10 @@ function vSkill(id, lv = 1) {
       // ── 스킬별 ──
       if (id === "lockon") {
         const on = u > 0.3 && u < 2.7;
-        S.br.forEach((b, i) => { b.visible = on; b.position.copy(foes[i].m.position); b.quaternion.copy(me.quaternion); b.rotateZ(t * 4); b.scale.setScalar(0.09 + (u < 0.45 ? (0.45 - u) * 0.6 : 0)); });
+        S.br.forEach((b, i) => { b.visible = on && (!op.focus || i === 0); b.position.copy(foes[i].m.position); b.quaternion.copy(me.quaternion); b.rotateZ(t * 4); b.scale.setScalar(0.09 + (u < 0.45 ? (0.45 - u) * 0.6 : 0)); });
         if (on) {
           if ((S.ft = (S.ft || 0) - dt) <= 0) {
-            S.ft = 0.07; S.k = ((S.k || 0) + 1) % 3; const f = foes[S.k];
+            S.ft = op.overclock ? Math.max(0.03, 0.07 - u * 0.015) : 0.07; S.k = ((S.k || 0) + 1) % 3; const f = foes[op.focus ? 0 : S.k];
             orient(me, _a.copy(f.m.position).sub(me.position), UP, 0.05);
             _p.set(S.k % 2 ? 0.04 : -0.04, 0, -0.1).applyQuaternion(me.quaternion).add(me.position);
             bolts.fire(_p, f.m.position, col); f.shake = 0.6;
@@ -393,6 +395,7 @@ function vSkill(id, lv = 1) {
           me.position.copy(_p); orient(me, _q, UP, 0.5);
           for (const f of foes) if (f.m.position.distanceTo(me.position) < 0.2 && f.shake <= 0) { f.shake = 1; flash(f.m.position, col, 0.09); }
           if (u < 0.3) flash(me.position, 0xffffff, 0.12);
+          if (op.ghost && (S.gt = (S.gt || 0) - dt) <= 0) { S.gt = 0.25; flash(me.position, col, 0.07); }   // 잔상 폭뢰
         }
         S.trail.tick(dt, me.position);
       } else if (id === "swarm") {
@@ -400,7 +403,7 @@ function vSkill(id, lv = 1) {
           S.ft = 0.075;
           const m = S.ms.find((x) => x.t >= 1);
           if (m) {
-            const k = S.k++, f = foes[k % 3], side = k % 2 ? 1 : -1;
+            const k = S.k++, f = foes[op.focus ? 0 : k % 3], side = k % 2 ? 1 : -1;
             m.f = f; m.t = 0; m.a.copy(me.position); m.c.copy(f.m.position);
             _x.set(1, 0, 0).applyQuaternion(me.quaternion);
             m.b.copy(me.position).addScaledVector(_x, side * (0.25 + (k % 4) * 0.05)).add(_q.set(0, 0.35 + (k % 3) * 0.08, 0));
@@ -416,7 +419,7 @@ function vSkill(id, lv = 1) {
           _q.copy(_p).sub(m.m.position);
           m.m.position.copy(_p); if (_q.lengthSq() > 1e-8) m.m.lookAt(_p.clone().add(_q));
           S.dots.tick(dt / 3, _p);
-          if (m.t >= 1) { flash(m.c, 0xffa040, 0.08); m.f.shake = 1; m.m.visible = false; }
+          if (m.t >= 1) { flash(m.c, 0xffa040, op.cluster ? 0.14 : 0.08); m.f.shake = 1; m.m.visible = false; }
         }
       } else if (id === "emp") {
         S.charge.visible = u > 0.15 && u < 0.7;
@@ -424,9 +427,10 @@ function vSkill(id, lv = 1) {
         S.charge.position.copy(me.position); S.charge.scale.setScalar(0.7 * (1 - ck) + 0.05); S.charge.material.opacity = 0.1 + 0.45 * ck;
         const bk = clamp01((u - 0.7) / 0.7), be = 1 - Math.pow(1 - bk, 3);
         S.shell.visible = S.ring.visible = u > 0.7 && u < 1.4;
-        S.shell.position.copy(me.position); S.shell.scale.setScalar(0.05 + be * 0.95); S.shell.material.opacity = 0.5 * (1 - bk);
+        const er = op.wide ? 1.3 : op.lock ? 0.75 : 1;
+        S.shell.position.copy(me.position); S.shell.scale.setScalar((0.05 + be * 0.95) * er); S.shell.material.opacity = 0.5 * (1 - bk);
         S.ring.position.copy(me.position); S.ring.rotation.x = Math.PI / 2; S.ring.scale.setScalar(0.05 + be * 1.05); S.ring.material.opacity = 0.9 * (1 - bk);
-        if (u > 0.7 && last <= 0.7) { flash(me.position, 0xffffff, 0.25); for (const f of foes) { f.stun = 2; f.shake = 1; } }
+        if (u > 0.7 && last <= 0.7) { flash(me.position, 0xffffff, 0.25); for (const f of foes) { f.stun = op.lock ? 2.6 : 2; f.shake = 1; } }
         if (u > 0.15 && u < 0.7 && Math.random() < dt * 25) flash(_p.copy(me.position).add(_q.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.5)), col, 0.02);
       } else if (id === "aegis") {
         const on = u > 0.2 && u < 3.1;
@@ -452,7 +456,8 @@ function vSkill(id, lv = 1) {
         S.guide.position.set(at.x, 1.6, at.z); S.guide.scale.set(0.005, 3.2, 0.005); S.guide.material.opacity = 0.3 + 0.4 * clamp01((u - 0.2) / 1.4);
         const bk = clamp01((u - 1.6) / 0.8), bs = bk < 0.1 ? bk / 0.1 : 1 - Math.max(0, (bk - 0.5) / 0.5);
         S.beam.visible = S.core.visible = u > 1.6 && u < 2.4;
-        S.beam.position.set(at.x, 1.6, at.z); S.beam.scale.set(0.1 * bs + 0.001, 3.2, 0.1 * bs + 0.001);
+        const ow = op.wide ? 1.35 : op.pin ? 0.55 : 1;
+        S.beam.position.set(at.x, 1.6, at.z); S.beam.scale.set(0.1 * bs * ow + 0.001, 3.2, 0.1 * bs * ow + 0.001);
         S.core.position.set(at.x, 1.6, at.z); S.core.scale.set(0.035 * bs + 0.001, 3.2, 0.035 * bs + 0.001);
         if (u > 1.6 && last <= 1.6) { flash(at.clone().setY(f.m.position.y), 0xffffff, 0.3); f.fall = 0.01; for (const o of foes) o.shake = 1; }
         if (u > 1.6 && u < 2.3 && Math.random() < dt * 20) flash(_q.set(at.x + (Math.random() - 0.5) * 0.3, 0.03, at.z + (Math.random() - 0.5) * 0.3), 0xffa060, 0.05);
@@ -637,17 +642,17 @@ export class MenuScene {
   }
 
   // 격납고 스킬 미리보기 (null 이면 끈다)
-  previewSkill(id) {
+  previewSkill(id, look = null) {
     id = id && SKILLS[id] ? id : null;
-    const lv = id ? skillLv(id) : 0;
-    if (id === this.skillId && lv === this.skillLvl) return;
-    this.skillLvl = lv;
+    const lv = id ? (look && look.lv) || skillLv(id) : 0, br = id ? (look && look.br) || skillBr(id) : null, key = `${lv}|${br}`;
+    if (id === this.skillId && key === this.skillLvl) return;
+    this.skillLvl = key;
     if (this.skillVig) { this.scene.remove(this.skillVig.group); disposeTree(this.skillVig.group); this.skillVig = null; }
     const was = this.skillId;
     this.skillId = id;
     this.pivot.visible = !id && !this.mode;
     if (!id) return;
-    this.skillVig = vSkill(id, lv);
+    this.skillVig = vSkill(id, lv, br);
     toonify(this.skillVig.group);
     this.skillVig.group.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.castShadow = true; });
     this.scene.add(this.skillVig.group);
