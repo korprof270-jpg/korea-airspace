@@ -63,7 +63,7 @@ const OUT = process.env.SHOT_DIR || ".";
             tp(mx.cargo.pos); keep(); step(3); log.push(`화물 ${j + 1}: 집기 → ${mx.cargo.st}`);
             if (mx.cargo.st !== "held") return { err: "화물을 집지 못함", log };
             // 가는 길에 크게 맞으면 떨어뜨리는지
-            if (j === 0) { const mid = mx.pick.clone().lerp(mx.drop, 0.5); mid.y = Math.max(mid.y, m.s.world.h(mid.x, mid.z) + 15); tp(mid); keep(); step(10); log.push(`비행로 중간 → ${mx.cargo.st} (체력 ${Math.round(me.hp)}/${Math.round(me.maxHp)}, ${me.alive ? "살아 있음" : "격추"})`); if (shots) { s.render(); shot = "cap"; } me.hp -= me.maxHp * 0.5; step(2); log.push(`큰 피해 → ${mx.cargo.st}`); me.hp = me.maxHp; tp(mx.cargo.pos); step(3); log.push(`다시 집기 → ${mx.cargo.st}`); }
+            if (j === 0) { const mid = mx.pick.clone().lerp(mx.drop, 0.5); mid.y = Math.max(mid.y, m.s.world.h(mid.x, mid.z) + 15); tp(mid); keep(); step(10); log.push(`비행로 중간 → ${mx.cargo.st} (체력 ${Math.round(me.hp)}/${Math.round(me.maxHp)}, ${me.alive ? "살아 있음" : "격추"})`); if (shots) { s.render(); shot = "cap"; } me.hp -= me.maxHp * 0.5; step(2); log.push(`큰 피해 → ${mx.cargo.st}`); me.hp = me.maxHp; step(40); tp(mx.cargo.pos); step(3); log.push(`다시 집기 → ${mx.cargo.st}`); }
             for (let n = 0; n < 40; n++) { tp(mx.pick.clone().lerp(mx.drop, n / 40).setY(Math.max(mx.drop.y + 4, m.s.world.h(mx.pick.x + (mx.drop.x - mx.pick.x) * n / 40, mx.pick.z + (mx.drop.z - mx.pick.z) * n / 40) + 8))); keep(); step(1); }
             tp(mx.drop, 3); step(20); log.push(`내려놓기 → ${m.phase === "fight" ? sub() : "완료"}`);
           }
@@ -76,7 +76,25 @@ const OUT = process.env.SHOT_DIR || ".";
       if (r.skip) { console.log(`- ${id} ${r.skip}`); continue; }
       if (r.err || !r.ok) fails++;
       console.log(`${r.ok ? "✓" : "✗"} ${id} · ${zn} [${r.k}] ${r.err || ""}\n    ` + (r.log || []).join("\n    "));
-      if (SHOTS && r.shot) await page.screenshot({ path: `${OUT}/strike_${id}_${r.k}.png` });
+      if (SHOTS) {   // 임무 시작 직후 장면: 첫 표적(제어점·화물)을 25m 앞에서 바라본다
+        await page.evaluate(async ([id, zn]) => {
+          const THREE = await import("/vendor/three.module.min.js");
+          const g = window.__game, { Session } = await import("/js/session.js"), { zoneGoal } = await import("/js/modes/strikezones.js");
+          if (g.session) { g.session.dispose(); g.session = null; }
+          const s = (g.session = new Session(g, { mode: "strike", map: id, op: 3, difficulty: "normal" })); g.state = "play";
+          const m = s.mode, step = (n = 1) => { for (let i = 0; i < n; i++) s.update(1 / 30); };
+          for (let i = 0; i < 400 && m.state !== "run"; i++) step();
+          const zi = m.zones.findIndex((z) => z.name === zn), z = m.zones[zi], k = z.dev.k;
+          m.phase = "rest"; m.optsFor = 1; m.opts = [{ type: k, pos: m._gs(z.x, z.z, 25, 8).clone(), name: z.name, zi, goal: zoneGoal(z, k), dev: z.dev }]; m.pickIdx[1] = 0; m.si = 0; m._go(1);
+          m._enter(); step(2);
+          const mx = m.mx, T = (mx.parts ? mx.parts[0].pos : mx.cargo ? mx.cargo.pos : m._devPts()[0]).clone();
+          const B = s.player.body, dir = new THREE.Vector3(T.x - m.target.x, 0, T.z - m.target.z); if (dir.lengthSq() < 1) dir.set(1, 0, 0); dir.normalize();
+          const P = T.clone().addScaledVector(dir, -26); P.y = Math.max(T.y + 6, s.world.h(P.x, P.z) + 4);
+          for (let i = 0; i < 20; i++) { B.pos.copy(P); B.vel.set(0, 0, 0); B.quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(B.pos, T, new THREE.Vector3(0, 1, 0))); m.me.hp = m.me.maxHp; step(); }
+          s.render();
+        }, [id, zn]);
+        await page.screenshot({ path: `${OUT}/strike_${id}_${r.k}_${kinds.indexOf(zn)}.png` });
+      }
     }
     // 2) 제한 시간 지원(폴백): 첫 장치 구역에서 시간을 넘겨 본다
     const fb = await page.evaluate(async (id) => {
@@ -88,6 +106,7 @@ const OUT = process.env.SHOT_DIR || ".";
       const out = [];
       for (const z of m.zones.filter((z) => z.dev)) {
         const zi = m.zones.indexOf(z), k = z.dev.k;
+        if (m.shop) m.shop.close();   // 확보 뒤 열린 업그레이드 창은 시간을 멈춘다
         m.phase = "rest"; m.optsFor = 1; m.opts = [{ type: k, pos: m._gs(z.x, z.z, 25, 8).clone(), name: z.name, zi, goal: zoneGoal(z, k), dev: z.dev }]; m.pickIdx[1] = 0; m.si = 0; m._go(1);
         m._enter(); step(2); m.mx.t = m.mx.tmax + 1;
         let n = 0; while (m.phase === "fight" && n++ < 1800) { m.me.hp = m.me.maxHp; step(); }

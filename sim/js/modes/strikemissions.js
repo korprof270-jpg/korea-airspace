@@ -26,7 +26,7 @@ export function installMissions(P) {
   Object.assign(P, {
     // 장치 점: [x,y,z] 는 절대 높이, [x,y,z,1] 은 땅에서 잰 높이
     _devP(q) { const w = this.s.world; return new V3(q[0], q[3] ? w.h(q[0], q[2]) + q[1] : q[1], q[2]); },
-    _devPts() { const d = this.st.dev; return d && d.pts ? d.pts.map((q) => this._devP(q)) : []; },
+    _devPts() { if (this.mx && this.mx.pts) return this.mx.pts; const d = this.st.dev; return d && d.pts ? d.pts.map((q) => this._devP(q)) : []; },
     _cnt(n) { return Math.max(1, Math.round(n * this.op.cnt)); },
 
     // 약점·연쇄 표적: 빛나는 결정 + 둘레 고리. 맞힐 수 있는 적(팀 1) 소품
@@ -54,7 +54,7 @@ export function installMissions(P) {
 
     _setupDev(k) {
       const c = this.combat, C = this.target, lvl = this.lvl, d = this.st.dev || {}, pts = this._devPts(), M = MT_DEV[k];
-      const mx = (this.mx = { k, t: 0, tmax: (d.tmax || TMAX[k]) + this.op.n * 10, fb: false, n: pts.length, i: 0, broke: 0, drops: 0, dl: 0, dlMine: 0, done: false, rfT: 9 });
+      const mx = (this.mx = { k, pts, t: 0, tmax: (d.tmax || TMAX[k]) + this.op.n * 10, fb: false, n: pts.length, i: 0, broke: 0, drops: 0, dl: 0, dlMine: 0, done: false, rfT: 9 });
       this.rfN = 0; this.cp = 0;
       if (k === "destroy" || k === "chain") {
         const hp = Math.round((k === "chain" ? 150 : 230) * lvl);
@@ -80,7 +80,7 @@ export function installMissions(P) {
         g.position.copy(pick); w.scene.add(g); this.gfx.push(g);
         const lg = new THREE.BufferGeometry().setFromPoints([new V3(), new V3()]), line = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: 0xcfe8ff }));
         line.frustumCulled = false; line.visible = false; w.scene.add(line); this.gfx.push(line);
-        mx.cargo = { g, line, st: "hook", pos: pick.clone(), hp0: 0, dmg: 0 };
+        mx.cargo = { g, line, st: "hook", pos: pick.clone(), hp0: 0, dmg: 0, cd: 0 };
         mx.hookM = this._orb(pick, M.col, PICK_R);
         mx.dropM = this._orb(drop, 0x5aff7a, DROP_R);
         this._pillar(drop, 0x5aff7a, false);
@@ -149,7 +149,8 @@ export function installMissions(P) {
         mx.dropM.userData.ring.rotation.z -= dt * 0.8;
         if (cg.st !== "held") {
           cg.g.rotation.y += dt * 0.5;
-          if (me.alive && !this.out && me.pos.distanceTo(cg.pos) < PICK_R && mx.dl < mx.n) {
+          if (cg.cd > 0) cg.cd -= dt;
+          else if (me.alive && !this.out && me.pos.distanceTo(cg.pos) < PICK_R && mx.dl < mx.n) {
             cg.st = "held"; cg.dmg = 0; cg.hp0 = me.hp; cg.line.visible = true;
             this.s.hud.toast("화물 연결 — 초록 원으로 날라라 (크게 맞으면 떨어뜨린다)", MT_DEV.carry.css, 2, 22); this.s.game.sound.play("pickup");
           }
@@ -158,9 +159,10 @@ export function installMissions(P) {
           cg.hp0 = me.hp;
           if (!me.alive || this.out || cg.dmg > me.maxHp * 0.4) {
             cg.st = "ground"; mx.drops++; cg.line.visible = false;
-            const gy = w.h(cg.pos.x, cg.pos.z); cg.pos.y = Math.max(gy + 1.4, Math.min(cg.pos.y, gy + 1.4));
-            if (w.col.blocked(cg.pos, 1.5)) cg.pos.copy(me.alive ? me.pos : mx.pick);   // 구조물 속이면 집기 쉬운 자리로
-            cg.g.position.copy(cg.pos);
+            // 조금 아래로 떨어져 그 자리에 뜬다(구조물 속이면 매달려 있던 자리 그대로). 바로 다시 매달리지 않게 잠깐 쉰다
+            const fall = cg.pos.clone(); fall.y = Math.max(w.h(fall.x, fall.z) + 1.4, fall.y - 6);
+            if (!w.col.blocked(fall, 1.5)) cg.pos.copy(fall);
+            cg.g.position.copy(cg.pos); cg.cd = 1.2;
             this.s.hud.toast("화물을 떨어뜨렸다! 다시 집어라", "#ff8a3a", 1.8, 22); this.s.game.sound.play("warn");
           } else {
             cg.pos.lerp(_tmp.copy(me.pos).add(_down), Math.min(1, dt * 8));

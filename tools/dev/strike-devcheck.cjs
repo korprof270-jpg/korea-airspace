@@ -20,7 +20,7 @@ const ALL = ["city", "canyon", "factory", "snow", "island", "moon", "empire", "a
       const s = (g.session = new Session(g, { mode: "strike", map: id, op: 1, difficulty: "normal" })); g.state = "play";
       const m = s.mode, w = s.world, lim = w.size - 2, out = [];
       const chk = (zn, tag, q) => {
-        const p = m._devP(q), gh = w.h(p.x, p.z), r = Math.hypot(p.x, p.z);
+        const p = m._devP(q), gh = w.h(p.x, p.z), r = Math.max(Math.abs(p.x), Math.abs(p.z));   // 비행 한계: 축마다 ±(size-2)
         const prob = [];
         if (w.col.blocked(p, 2.2)) prob.push("구조물 속");
         if (p.y - gh < 1.5) prob.push(`땅에 묻힘(${(p.y - gh).toFixed(1)})`);
