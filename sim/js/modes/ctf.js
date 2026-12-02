@@ -1,7 +1,7 @@
 // 깃발뺏기 (Capture the Flag): 8팀 × 2기 = 16기. 내 팀은 나 + AI 윙맨, 나머지 7팀은 AI 2인조
 //  · 맵마다 어렵게 들어가는 장소 2~4곳(ctfsites.js) 중 한 곳에 깃발 1개가 무작위로 생긴다
 //  · 깃발을 들고 우리 진영(맵 가장자리 8곳 중 한 곳)에 닿으면 즉시 승리
-//  · 시간(기본 5분)이 끝나면 마지막으로 깃발을 가졌던 팀이 승리 (아무도 못 잡았으면 보유 시간·격추로 순위만)
+//  · 시간(5분 고정)이 끝나면 마지막으로 깃발을 가졌던 팀이 승리 (아무도 못 잡았으면 보유 시간·격추로 순위만)
 //  · 깃발 운반 기체가 격추되면 깃발은 떨어지지 않고 무작위 장소에 다시 생긴다
 //  · 운반 기체는 속도가 조금 느려지고(85%) 모두에게 위치가 드러난다. 격추되면 몇 초 뒤 자기 진영에서 재출격
 //  AI: 상황마다 할 일을 고른다(효용) — 깃발 장소로 · 운반 기체 요격 · 우리 운반 기체 호위 · 진영 길목 지키기 · 가까운 적과 교전
@@ -25,6 +25,7 @@ export const CTF = {
   pickR: 4.4,        // 깃발 줍는 거리(m, 기체 반경 더해서)
   baseR: 11,         // 진영 판정 반경(m)
   slow: 0.85,        // 운반 기체 속도 배율
+  time: 300,        // 경기 시간(초) — 5분 고정
   respawnFlag: 2.5,  // 운반 기체 격추 뒤 깃발이 다른 장소에 다시 나타나기까지(초)
 };
 const NAV_N = 40;    // 경로 점 최대 수
@@ -38,7 +39,7 @@ const mkPath = () => { const a = []; for (let i = 0; i < NAV_N; i++) a.push(new 
 export class CtfMode extends CombatMode {
   constructor(session, cfg) {
     super(session, cfg);
-    this.duration = cfg.time || 300;
+    this.duration = CTF.time;   // 경기 시간은 5분 고정 (사용자 결정)
     this.hard = cfg.difficulty === "hard";
     this.title = "깃발뺏기";
     this.recKey = `ctf:${session.map.id}`;

@@ -140,11 +140,16 @@ async function shots(b) {
     await page.screenshot({ path: path.join(dir, `menu-setup-${vp.tag}.png`) });
     // 경기 시작
     await page.evaluate((map) => { const g = window.__game; g.ui.sel.map = map; g.ui._persist && g.ui._persist(); g.startSession({ mode: "ctf", map, difficulty: "normal", time: 300 }); }, map);
-    await page.waitForFunction(() => { const s = window.__game.session; return s && s.mode.state === "run" && s.mode.time > 2; }, null, { timeout: 240000, polling: 500 });
+    // 소프트웨어 렌더링은 느리므로 카운트다운·초반 몇 초는 직접 갱신해 넘긴다
+    await page.waitForFunction(() => !!(window.__game.session && window.__game.session.mode.flag), null, { timeout: 240000, polling: 500 });
+    await page.evaluate(() => { const s = window.__game.session; for (let i = 0; i < 60 * 9; i++) s.update(1 / 60); });
+    await page.waitForTimeout(1500);
     await page.screenshot({ path: path.join(dir, `match-${vp.tag}.png`) });
     // 깃발 장소: 진입로 첫 점에서 깃발을 바라본다 (3인칭)
     await page.evaluate(() => {
-      const s = window.__game.session, m = s.mode, st = m.flag.site, A = st.path[st.path.length - 1];
+      const s = window.__game.session, m = s.mode;
+      if (m.flag.state !== "site") { if (m.flag.carrier) m._drop(m.flag.carrier, null); m._placeFlag(m.flag.site); }
+      const st = m.flag.site, A = st.path[st.path.length - 1];
       s.player.camMode = "chase";
       s.player.body.pos.copy(A).lerp(st.pos, 0.25); s.player.body.vel.set(0, 0, 0);
       s.player.body.heading = Math.atan2(-(st.pos.x - A.x), -(st.pos.z - A.z));
@@ -153,9 +158,7 @@ async function shots(b) {
     await page.waitForTimeout(1500);
     await page.screenshot({ path: path.join(dir, `site-${vp.tag}.png`) });
     // 운반: 깃발을 줍고 3인칭으로
-    await page.evaluate(() => { const s = window.__game.session, m = s.mode; s.player.frozen = false; s.player.body.pos.copy(m.flag.pos); });
-    await page.waitForTimeout(600);
-    await page.evaluate(() => { const s = window.__game.session; s.player.body.pos.y += 6; });
+    await page.evaluate(() => { const s = window.__game.session, m = s.mode; s.player.frozen = false; if (m.flag.state !== "site") { if (m.flag.carrier) m._drop(m.flag.carrier, null); m._placeFlag(m.flag.site); } s.player.body.pos.copy(m.flag.pos); s.update(1 / 60); s.player.body.pos.y += 5; s.player.body.vel.set(0, 0, 0); for (let i = 0; i < 20; i++) s.update(1 / 60); });
     await page.waitForTimeout(1500);
     await page.screenshot({ path: path.join(dir, `carry-${vp.tag}.png`) });
     console.log(`shots ${vp.tag}: ${errs.slice(0, 4).join(" | ") || "no page errors"}`);
