@@ -1,6 +1,6 @@
 // 네온 시티 외곽(city_r1) — 구역과 랜드마크: 물류센터·컨테이너 야적장·물류 관제탑·주유소와 모텔 거리·변전소와 송전탑·운하 펌프장·휴게소(출발 기지)
 //  · 좌표는 city-r1.js 의 작전 구역(ZONE)·비행로(LANES) 와 맞춰 두었다. 구역 원 안은 비우고 구조물은 가장자리에
-//  · 작전 장치(strikezones.js DEVS)가 붙는 구조물: 물류센터 하역 갠트리 · 미사일 컨테이너 넷 · 관제탑 레이더·중계함·위성 접시 · 탱크로리 셋 · 변전 제어동·주변압기 · 송전탑 애자 · 요금소(roads) · 분기점 갠트리(roads) · 탈선 화차(roads)
+//  · 작전 장치(strikezones.js DEVS)가 붙는 구조물: 물류센터 하역 갠트리 · 미사일 컨테이너 넷 · 관제탑 레이더·중계함·위성 접시 · 탱크로리 셋 · 변전 제어동·주변압기 · 송전탑 애자 · 요금소(roads) · 분기점 갠트리(roads) · 화물 인입선 본선(roads, 장갑 열차)
 import * as THREE from "../../../vendor/three.module.min.js";
 import { TRS, G, ring, bar, truss, gable, hip, tree, people } from "../city-kit.js";
 import { CX0, CX1, CW_Y, RAIL_Z } from "./city-r1-roads.js";

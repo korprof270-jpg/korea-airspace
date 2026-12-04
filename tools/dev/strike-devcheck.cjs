@@ -1,7 +1,7 @@
 // 돌파 작전 장치 좌표 검사: 맵마다 돌파 작전을 열어 strikezones.js 의 dev 점이 구조물 속이 아닌지, 땅 위인지, 비행 한계 안인지 본다
 //  + 구역 이웃(비행로 그래프)을 찍는다.  사용: node tools/dev/strike-devcheck.cjs [맵 ...]
 const { chromium } = require("playwright");
-const ALL = ["city", "canyon", "factory", "snow", "island", "moon", "empire", "airbase", "orbit", "outpost", "vault", "foundry", "spaceport", "frost", "ail", "aildune", "ailsea", "ailwood", "ailsky"];
+const ALL = ["city", "city_r1", "city_r2", "city_r3", "canyon", "factory", "snow", "island", "moon", "empire", "airbase", "orbit", "outpost", "vault", "foundry", "spaceport", "frost", "ail", "aildune", "ailsea", "ailwood", "ailsky"];
 (async () => {
   const maps = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
   const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
@@ -32,9 +32,26 @@ const ALL = ["city", "canyon", "factory", "snow", "island", "moon", "empire", "a
       for (const z of ZONES[id] || []) {
         if (!z.dev) continue;
         const d = z.dev;
+        if (d.k === "carry" || d.pick || d.drop) { out.push(`✗ ${z.name}: 옛 화물 운반(carry) 자료가 남아 있음`); nb++; }
         d.pts.forEach((q, i) => (nb += chk(z.name, `${d.k}#${i + 1}`, q)));
-        if (d.pick) nb += chk(z.name, "pick", d.pick);
-        if (d.drop) nb += chk(z.name, "drop", d.drop);
+        // 실내 장치 임무(strikeindoor.js): 제어반·코어·탈출로·선로 표본
+        const floor = (x, z) => { const sp = m._space && m._space(x, z); return sp && sp.floor !== undefined ? sp.floor : w.h(x, z); };
+        const along = (P, step, f) => { for (let i = 0; i + 1 < P.length; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / step)); for (let k = i ? 1 : 0; k <= n; k++) f(ax + (bx - ax) * k / n, az + (bz - az) * k / n, i); } };
+        if (d.k === "breach") {
+          d.doors.forEach((o, i) => { nb += chk(z.name, `문${i + 1} 제어반(${o.how})`, o.panel); if (w.col.blocked({ x: o.room[0], y: floor(o.room[0], o.room[1]) + 6, z: o.room[1] }, 2)) { out.push(`✗ ${z.name} 문${i + 1} 방 자리가 구조물 속`); nb++; } });
+          const c = d.core, cy = (c[3] ? w.h(c[0], c[2]) : c[1]);
+          if (w.col.blocked({ x: c[0], y: Math.max(cy, floor(c[0], c[2])) + 4, z: c[2] }, 2)) { out.push(`✗ ${z.name} 코어 자리가 구조물 속`); nb++; } else out.push(`✓ ${z.name} 코어 (${c[0]},${c[2]}) · 문 ${d.doors.length}개`);
+        }
+        if (d.k === "collapse") {
+          let hit = [], n = 0;
+          along(d.route, 4, (x, zz) => { n++; const p = { x, y: floor(x, zz) + (d.ry || 7), z: zz }; if (w.col.blocked(p, 2)) hit.push(`(${x.toFixed(0)},${zz.toFixed(0)})`); });
+          out.push(`${hit.length ? "✗" : "✓"} ${z.name} 탈출로 표본 ${n}개${hit.length ? " 막힘 " + hit.slice(0, 6).join(" ") : ""}`); nb += hit.length ? 1 : 0;
+        }
+        if (d.k === "train") {
+          let hit = [], n = 0;
+          along(d.track, 3, (x, zz) => { n++; const y = d.ty !== undefined ? d.ty : floor(x, zz); for (const h of [1.6, 4.4]) if (w.col.blocked({ x, y: y + h, z: zz }, 1.5)) { hit.push(`(${x.toFixed(0)},${zz.toFixed(0)},+${h})`); break; } });
+          out.push(`${hit.length ? "✗" : "✓"} ${z.name} 선로 표본 ${n}개(차체 높이 1.6·4.4, 반경 1.5)${hit.length ? " 막힘 " + hit.slice(0, 6).join(" ") : ""}`); nb += hit.length ? 1 : 0;
+        }
         if (m.zones && !m.zones.includes(z)) out.push(`  (참고) ${z.name}: 이 맵 돌파 작전에서 빠진 구역(본진·출발 근처)`);
       }
       const links = m.route ? m.zones.map((z, i) => `${z.name}${m.route.onLane[i] ? "" : "*"} → ${[...m.route.links[i]].map((j) => m.zones[j].name).join(", ")}`) : ["(구역 목록 없음)"];

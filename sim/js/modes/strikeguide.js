@@ -305,7 +305,8 @@ export class StrikeGuide {
     for (let i = i0; i <= i1; i++) { const d = P[i].distanceToSquared(me.pos); if (d < bd) { bd = d; best = i; } }
     if (Math.sqrt(bd) > STRAY * 0.6) for (let i = 0; i < P.length; i++) { const d = P[i].distanceToSquared(me.pos); if (d < bd) { bd = d; best = i; } }
     this._iMe = best; this.sMe = S[best];
-    if (Math.sqrt(bd) > STRAY && this.recT <= 0) { this._plan(me.pos); this.recT = 1; this._iMe = 0; this.sMe = 0; }
+    // 길에서 벗어나면 다시 잡는다 (크게 벗어나면 — 다시 출격 등 — 곧바로)
+    if (Math.sqrt(bd) > STRAY && (this.recT <= 0 || Math.sqrt(bd) > STRAY * 2)) { this._plan(me.pos); this.recT = 1; this._iMe = 0; this.sMe = 0; }
     const Lt = this.S[this.S.length - 1];
     this.left = Math.max(0, Lt - this.sMe - (g.zone ? Math.max(0, (m.enterR || 50) - 6) : 0));
     for (const e of this.ev) if (e.up) this.left = Math.max(this.left, e.s1 - this.sMe);   // 수직구를 다 오르기 전에는 구역에 든 것이 아니다
@@ -395,7 +396,7 @@ export class StrikeGuide {
     if (!this.on) return;
     // 다음 꺾임 안내판 (화면 아래쪽 가운데, 이동 안내판 위)
     const nx = this.next(); if (!nx) return;
-    const dy = this.gy - me.pos.y, floor = Math.abs(dy) > 8 ? (dy > 0 ? `▲ 위층 +${Math.round(dy)}m` : `▼ 아래층 ${Math.round(dy)}m`) : "";
+    const dy = this.gy - (m.s.world.h(me.pos.x, me.pos.z) + 2.5), floor = Math.abs(dy) > 6 ?   // 층 차이: 내 발밑 바닥과 목표 바닥 (나는 높이는 빼고) (dy > 0 ? `▲ 위층 +${Math.round(dy)}m` : `▼ 아래층 ${Math.round(dy)}m`) : "";
     const soon = !nx.end && nx.d < 25;
     const t1 = nx.end ? `${nx.text} · 길 따라 ${Math.round(nx.d)}m` : nx.climb ? `${nx.text} · 남은 높이 ${Math.round(nx.d)}m` : `${nx.text} · ${Math.round(nx.d)}m`;
     const t2 = `${g.zone ? (m.st && m.st.name) || "구역" : "목표"}까지 길 따라 ${Math.round(this.left)}m${floor ? "  ·  " + floor : ""}`;
