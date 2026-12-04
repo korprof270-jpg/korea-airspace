@@ -1,7 +1,7 @@
 // 네온 시티 지하(city_r2) 방별 장식: 벽 조명·터널 갈비뼈·선로, 그리고 방마다의 랜드마크와 임무 장치 구조물
 //  좌표는 city-r2.js 의 layout() 방 배치를 따른다. 비행로(LANES) 양옆 11m 안에는 충돌체를 두지 않는다(바닥 가까운 낮은 것·8m 넘게 높은 것 제외)
 import * as THREE from "../../../vendor/three.module.min.js";
-import { DEG, MAG, CYA, YEL, GRN, ORG, VIO, RED, WARM, ring, bar, Geo, glowMat } from "../city-kit.js";
+import { DEG, MAG, CYA, YEL, GRN, ORG, VIO, RED, WARM, ring, bar, Geo, G, TRS } from "../city-kit.js";
 
 const glow = (w, x, y, z, sx, sy, sz, c, o) => w.box(x, y, z, sx, sy, sz, c, { mat: "glow", col: false, ...o });
 const dim = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex();
@@ -224,8 +224,8 @@ function vent(w, K) {
     // 꼭대기 하늘빛(지상 환기탑 창살)과 내려오는 빛줄기
     glow(w, x, 77.2, z, 15.6, 0.3, 15.6, DAY);
     for (let k = -3; k <= 3; k++) { w.box(x + k * 2.2, 76.6, z, 0.3, 0.5, 15.8, 0x2a2e34, { col: false }); }
-    w.shaft(x, 77, z, 1, 8.5, 77, DAY, 0.04);
-    w.pool(x, 0.05, z, 11, DAY, 0.5);
+    w.shaft(x, 77, z, 1, 8.5, 77, DAY, 0.07);
+    w.pool(x, 0.05, z, 12, DAY, 0.6);
     w.box(x, 0.01, z, 15, 0.03, 15, 0xdadada, { col: false, ao: false, mat: "std:hazard", tile: 2 });
     // 수직구 속 팬(천천히 돈다, 충돌은 가운데 축만)
     w.cyl(x, 50, z, 1.2, 2.4, 0x3a3e46, { mat: "metal" });
@@ -260,7 +260,7 @@ function vent(w, K) {
 
 // ── 빗물 저류조: 기둥의 대성당(사각 기둥 줄), 물에 잠긴 바닥, 서쪽 벽 회랑과 배수 펌프 둘(사수 장치), 높은 유입구의 물줄기 ──
 function cistern(w, K, LANES, WY) {
-  const F = -2.6, C = 38, open = [[-38, 44, 22], [6, -20, 22]];   // 구역 가운데·결전장(출발 쪽에 따라 저류조 북동쪽)은 비운다
+  const F = -2.6, C = 38, open = [[-38, 44, 22], [6, -20, 22], [-12, -62, 18]];   // 구역 가운데·결전장(작전 6: 저류조 북동쪽 · 작전 7: 북쪽)은 비운다
   for (let i = 0; i < 7; i++) for (let j = 0; j < 9; j++) {
     const x = -68 + i * 16, z = -60 + j * 17;
     if (open.some(([ox, oz, r]) => Math.hypot(x - ox, z - oz) < r)) continue;
@@ -316,7 +316,7 @@ function dig(w, K) {
   for (let i = 0; i < 8; i++) { const a = r() * 6.28; w.blob(42 + Math.cos(a) * 18, 0.4, -42 + Math.sin(a) * 18, 1.8 + r() * 1.6, 1 + r(), 1.8 + r() * 1.4, 0x6a6058, { mat: "std:rock" }); }
   // TBM 커터 머리(동쪽 벽에 박힌 지름 40m 원판)
   const tx = 202.6, tz = -128, ty = 22;
-  w.box(tx + 0.8, ty - 21, tz, 1.2, 42, 42, 0x15171a, { col: false });
+  w.mesh(G.cyl(28), TRS(tx + 0.9, ty, tz, 0, 21, 1.2, 21, 0, 90), 0x14120f, "std");   // 둥근 굴착 구멍
   ring(w, tx, ty, tz, 19.5, 1.4, 0x8a7a3a, { axis: "x", mat: "metal", col: false, seg: 56, sides: 8 });
   ring(w, tx - 0.4, ty, tz, 12, 0.8, 0x8a7a3a, { axis: "x", mat: "metal", col: false, seg: 44, sides: 6 });
   for (let i = 0; i < 8; i++) {
@@ -327,6 +327,15 @@ function dig(w, K) {
   w.cyl(tx - 1.2, ty - 3, tz, 3.2, 6, 0x4a4e56, { col: false });
   glow(w, tx - 1.4, ty - 0.5, tz, 0.2, 1, 1, dim(RED, 0.9));
   w.pool(tx - 14, 0.05, tz, 26, 0xff9a50, 0.22);
+  // 적 굴착 장비(점보 드릴 둘): 벽가에 세워 둔다
+  for (const [x, z, ry] of [[186, -176, 200], [62, -186, 160]]) {
+    const c = Math.cos(ry * DEG), sn = Math.sin(ry * DEG);
+    w.box(x, 0, z, 9, 2.6, 4, 0x8a6a2a, { mat: "paint", ry });
+    w.box(x - c * 3, 2.6, z + sn * 3, 3, 2.4, 3.4, 0x30343c, { ry });
+    glow(w, x - c * 3 - sn * 1.72, 4, z + sn * 3 - c * 1.72, 2, 0.8, 0.05, dim(WARM, 0.5), { ry });
+    for (const e of [-1, 1]) w.pipe(x + c * 3 + sn * e, 3, z - sn * 3 + c * e, x + c * 11 + sn * e * 1.5, 7.5, z - sn * 11 + c * e * 1.5, 0.35, 0x8a6a2a, { mat: "paint", col: false });
+    glow(w, x, 2.7, z, 1, 0.3, 1, dim(RED, 0.8));
+  }
   // 북쪽 벽 운반대와 버력 더미
   w.box(120, 3.2, -199, 140, 0.8, 3, 0x3a3e46, { mat: "metal" });
   glow(w, 120, 4.05, -197.4, 140, 0.08, 0.1, dim(YEL, 0.6));
@@ -382,8 +391,8 @@ function mall(w, K, cv, T) {
       const t = ((k + 0.5) / cnt) * r.len, x = along ? r.x0 + t : r.x0 + r.nx * 0.5, z = along ? r.z0 + r.nz * 0.5 : r.z0 + t, wd = 8.6;
       glow(w, x, 0.4, z, along ? wd : 0.06, 3.4, along ? 0.06 : wd, dim([WARM, 0xbfe6ff, 0xffc8e8][n % 3], 0.5));
       w.box(x + r.nx * 0.1, 3.8, z + r.nz * 0.1, along ? wd + 1 : 0.4, 0.5, along ? 0.4 : wd + 1, 0x14161c, { col: false });
-      if (n % 3 === 1) K.add(TALL[n % 8], x + r.nx * 0.3 + (along ? wd / 2 + 0.4 : 0), 5.6, z + r.nz * 0.3 + (along ? 0 : wd / 2 + 0.4), 1.6, { ry });
-      K.add(WIDE[n % 2], x + r.nx * 0.32, 5.1, z + r.nz * 0.32, 4.4, { ry });
+      if (n % 2 === 1) K.add(TALL[n % 8], x + r.nx * 0.3 + (along ? wd / 2 + 0.6 : 0), 6.2, z + r.nz * 0.3 + (along ? 0 : wd / 2 + 0.6), 2.2, { ry });
+      K.add(WIDE[n % 2], x + r.nx * 0.32, 5.4, z + r.nz * 0.32, 6, { ry });
       w.pool(x + r.nx * 4, 0.05, z + r.nz * 4, 6, [MAG, CYA, YEL][n % 3], 0.22);
       n++;
     }
@@ -397,7 +406,7 @@ function mall(w, K, cv, T) {
   w.pool(fx, 0.06, fz, 14, CYA, 0.3);
   glow(w, fx, 47.6, fz, 15.6, 0.3, 15.6, DAY);
   for (let k = -3; k <= 3; k++) w.box(fx + k * 2.2, 47, fz, 0.3, 0.5, 15.8, 0x2a2e34, { col: false });
-  w.shaft(fx, 47.5, fz, 1, 7.5, 47.5, DAY, 0.035);
+  w.shaft(fx, 47.5, fz, 1, 7.5, 47.5, DAY, 0.06);
   bar(w, fx, 47, fz, fx, 15.5, fz, 0.07, 0x30343c);       // 구호 물자를 매단 밧줄 (운반 장치 갈고리는 높이 13)
   // 천장 등 판(12m 격자)과 매달린 색 등
   for (let x = 126; x <= 200; x += 12) for (let z = 120; z <= 200; z += 12) {
@@ -466,5 +475,4 @@ export function decorate(w, cv, K, { TH, LANES, WATER_Y }) {
   mall(w, K, cv, TH);
   depot(w, K);
   ghost(w, K);
-  void glowMat; void MAG;
 }

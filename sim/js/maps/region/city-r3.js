@@ -8,7 +8,7 @@ import * as THREE from "../../../vendor/three.module.min.js";
 import { MAG, CYA, YEL, GRN, ORG, VIO, RED, Signs } from "../city-kit.js";
 import { lane } from "../lanes.js";
 import { pal, seedHelpers, smokeColumns, searchlights, Weather } from "../stagevar-kit.js";
-import { groundH, zr, WATER_Y, LANES, Space, BLUE, RED_C, wallDist, ruin, war, streetLamp, glow, dim, pick, WARM, BRICK, PLAST, SOOT } from "./city-r3-kit.js";
+import { groundH, zr, WATER_Y, LANES, Space, BLUE, RED_C, Z, wallDist, ruin, war, streetLamp, glow, dim, pick, WARM, BRICK, PLAST, SOOT } from "./city-r3-kit.js";
 import { base, terminal, market, stadium, riverbanks, railBridge, stoneBridge, roadStubs, hanokVillage, cathedral, mill, fortWall, townHall, backdrop, BREACH_T } from "./city-r3-places.js";
 
 // 네온 간판 도안 (한글 글꼴이 없으면 영문)
@@ -36,10 +36,11 @@ function groundColor(x, y, z) {
 function fill(w, K, space) {
   const r = w.rand;
   let n = 0;
-  for (let gx = -282; gx <= 282; gx += 29) for (let gz = -282; gz <= 282; gz += 29) {
-    const x = gx + (r() - 0.5) * 10, z = gz + (r() - 0.5) * 10, ry = (r() < 0.5 ? 0 : 90) + (r() - 0.5) * 16;
-    let wd = 12 + r() * 14, dp = 10 + r() * 11, rad = Math.hypot(wd, dp) / 2;
-    if (!space.free(x, z, rad)) { wd *= 0.6; dp *= 0.65; rad = Math.hypot(wd, dp) / 2; if (!space.free(x, z, rad)) continue; }
+  for (let gx = -284; gx <= 284; gx += 23) for (let gz = -284; gz <= 284; gz += 23) {
+    const x = gx + (r() - 0.5) * 8, z = gz + (r() - 0.5) * 8, ry = (r() < 0.5 ? 0 : 90) + (r() - 0.5) * 16;
+    let wd = 12 + r() * 13, dp = 10 + r() * 10, rad = Math.hypot(wd, dp) / 2, k = 0;
+    while (!space.free(x, z, rad, { gap: 2 }) && k < 2) { wd *= 0.66; dp *= 0.68; rad = Math.hypot(wd, dp) / 2; k++; }
+    if (!space.free(x, z, rad, { gap: 2 })) continue;
     const tall = r() < 0.12, h = tall ? 32 + r() * 24 : 6 + r() * r() * 26;
     ruin(w, x, z, wd, dp, h, ry, { K, sign: r() < 0.3 ? pick(w, WIDE) : null, tallSign: r() < 0.2 ? pick(w, TALL) : null, lit: wallDist(x, z) < 90 ? 0.3 : 0.1 });
     space.take(x, z, rad); n++;
@@ -93,9 +94,8 @@ function build(w) {
   backdrop(w);
   // 전황 소품: 폭탄 구덩이(바닥 자국) · 바리케이드 · 불탄 차 · 불 · 잔해
   const r = w.rand, R = 280;
-  const flatOK = (x, z, rr) => Math.abs(z - zr(x)) > 24 + rr && wallDist(x, z) > 12 + rr && !space.occ.some(([ox, oz, or]) => Math.hypot(x - ox, z - oz) < or + rr);
+  const flatOK = (x, z, rr) => Math.abs(z - zr(x)) > 24 + rr && wallDist(x, z) > 12 + rr && !Object.values(Z).some(([zx, zz]) => Math.hypot(x - zx, z - zz) < 30 + rr) && !space.occ.some(([ox, oz, or]) => Math.hypot(x - ox, z - oz) < or + rr);
   for (let i = 0, k = 0; i < 60 && k < 22; i++) { const x = (r() - 0.5) * 2 * R, z = (r() - 0.5) * 2 * R, rr = 4 + r() * 4; if (!flatOK(x, z, rr)) continue; war(w, "crater", x, z, { r: rr }, K); k++; }
-  for (const [x, z, rr] of [[-60, -228, 6], [-40, -205, 4], [-200, 180, 5], [-150, -88, 4], [90, -50, 5], [170, 160, 6], [-45, 165, 4]]) war(w, "crater", x, z, { r: rr }, K);
   const put = (k, n, rr, o, tries = 80) => { for (let i = 0, c = 0; i < tries && c < n; i++) { const x = (r() - 0.5) * 2 * R, z = (r() - 0.5) * 2 * R; if (!space.free(x, z, rr, { gap: 1, zone: 0 })) continue; war(w, k, x, z, typeof o === "function" ? o() : o, K, cx); space.take(x, z, rr); c++; } };
   put("barricade", 12, 7.5, () => ({ len: 10 + r() * 8, ang: r() * 180 }));
   put("wreck", 12, 5, () => ({ ang: r() * 360, fire: r() < 0.25 }));
@@ -110,6 +110,11 @@ function build(w) {
       if (Math.abs(z - zr(x)) < 23 || space.occ.some(([ox, oz, or]) => Math.hypot(x - ox, z - oz) < or)) continue;
       streetLamp(w, x, z, Math.atan2(-uz * s, -ux * s) * 57.3 + 90, r() < 0.65);
     }
+  }
+  // 대로 가운데 흐린 차선
+  for (const l of LANES) if (!l.river) for (let i = 0; i < l.pts.length - 1; i++) {
+    const [ax, az] = l.pts[i], [bx, bz] = l.pts[i + 1], L = Math.hypot(bx - ax, bz - az), ry = Math.atan2(bx - ax, bz - az) * 57.2958;
+    for (let d = 8; d < L - 4; d += 9) { const x = ax + ((bx - ax) * d) / L, z = az + ((bz - az) * d) / L; if (Math.abs(z - zr(x)) < 21) continue; w.box(x, w.h(x, z) + 0.02, z, 0.25, 0.04, 3, 0x7a7048, { ry, col: false, ao: false }); }
   }
   // 주 비행로 유도등
   for (const l of LANES) lane(w, l.pts, { color: l.color, minY: WATER_Y + 0.25 });
@@ -134,7 +139,7 @@ const DEF = {
   env: {
     night: true, stars: false, sky: { top: 0x05060e, horizon: 0x3a1c2a, bottom: 0x0a0910 }, sunDir: [-0.42, 0.66, 0.46], sunColor: 0x9aaee8, sun: 0.95,
     hemi: 1.15, hemiSky: 0x5e68b0, hemiGround: 0x3a2c34, fog: { color: 0x1c1626, near: 250, far: 950 }, glow: 1.8, windowGlow: 0.9, horizonGlow: 0x5a1c18,
-    cloud: 0.6, cloudLit: 0x7a4a5a, cloudDark: 0x1c1420,
+    cloud: 0.45, cloudLit: 0x5a3c4c, cloudDark: 0x161220,
   },
   spawn: { pos: [BLUE[0], 0.4, BLUE[1]], yaw: -45 },
   build,

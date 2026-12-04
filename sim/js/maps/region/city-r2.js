@@ -16,19 +16,19 @@ export const WATER_Y = -1.5;
 // 테마 번호 (격자 칸마다 바닥·벽 마감·천장 재질)
 export const TH = { tunnel: 0, metro: 1, sewer: 2, cistern: 3, depot: 4, mall: 5, power: 6, dig: 7, shelter: 8, old: 9, vent: 10, bed: 11, chan: 12 };
 const THEMES = [
-  { floor: [0x3e4148, "std:concrete", 6], wall: [0x5a5f68, "std:concrete", 6], ceil: [0x34373e, "shell:concrete", 8], skirt: 0x2a2d33 },   // 터널
-  { floor: [0x8a8e96, "std:panel", 3], wall: [0xc4c8cc, "std:panel", 3], ceil: [0x3a3e46, "shell:panel", 6], skirt: 0x30343c },          // 역
-  { floor: [0x4a4a42, "std:wetasphalt", 6], wall: [0x6e5848, "std:brick", 4], ceil: [0x4a3e34, "shell:brick", 4], skirt: 0x2e2a26 },     // 하수 관거
-  { floor: [0x50555a, "std:concrete", 8], wall: [0x6a6e74, "std:concrete", 8], ceil: [0x4a4e54, "shell:concrete", 10] },                  // 저류조
-  { floor: [0x4c4d52, "std:concrete", 6], wall: [0x6a7078, "std:corrug", 4], ceil: [0x33363c, "shell:panel", 8], skirt: 0x8a7a2a },      // 차량기지
-  { floor: [0x9a9ca4, "std:panel", 4], wall: [0x2a2c36, "std:panel", 4], ceil: [0x22242c, "shell:panel", 6] },                            // 지하상가
-  { floor: [0x5c626a, "std:panel", 4], wall: [0x4e5a66, "std:concrete", 6], ceil: [0x30353c, "shell:concrete", 8], skirt: 0x8a7a2a },    // 변전소
-  { floor: [0x5a5046, "std:dirt", 8], wall: [0x5e564e, "std:rock", 10], ceil: [0x463f38, "shell:rock", 12] },                             // 굴착 공동
-  { floor: [0x5c6470, "std:panel", 4], wall: [0x6a8070, "std:concrete", 6], ceil: [0x3a4048, "shell:concrete", 8], skirt: 0x2f5a3e },    // 대피 기지
-  { floor: [0x6a645a, "std:panel", 2], wall: [0xb8ae94, "std:brick", 2], ceil: [0x3a3630, "shell:concrete", 6], skirt: 0x4a3a2a },       // 유령역
-  { floor: [0x4c5056, "std:concrete", 6], wall: [0x5c6168, "std:concrete", 8], ceil: [0x3c4046, "shell:concrete", 8] },                   // 환기 수직구
-  { floor: [0x3a3632, "std:dirt", 3], wall: [0xc4c8cc, "std:panel", 3], ceil: [0x3a3e46, "shell:panel", 6] },                             // 역 선로 바닥(자갈)
-  { floor: [0x2a2e2a, "std:wetasphalt", 6], wall: [0x6e5848, "std:brick", 4], ceil: [0x4a3e34, "shell:brick", 4], skirt: 0x2e2a26 },     // 하수 물길 바닥
+  { floor: [0x3e4148, "std:concrete", 6], wall: [0x5a5f68, "std:concrete", 6], ceil: [0x4e525d, "shell:concrete", 8], skirt: 0x2a2d33 },   // 터널
+  { floor: [0x8a8e96, "std:panel", 3], wall: [0xc4c8cc, "std:panel", 3], ceil: [0x575d69, "shell:panel", 6], skirt: 0x30343c },          // 역
+  { floor: [0x4a4a42, "std:wetasphalt", 6], wall: [0x6e5848, "std:brick", 4], ceil: [0x6f5d4e, "shell:brick", 4], skirt: 0x2e2a26 },     // 하수 관거
+  { floor: [0x50555a, "std:concrete", 8], wall: [0x6a6e74, "std:concrete", 8], ceil: [0x6f757e, "shell:concrete", 10] },                  // 저류조
+  { floor: [0x4c4d52, "std:concrete", 6], wall: [0x6a7078, "std:corrug", 4], ceil: [0x4c515a, "shell:panel", 8], skirt: 0x8a7a2a },      // 차량기지
+  { floor: [0x9a9ca4, "std:panel", 4], wall: [0x2a2c36, "std:panel", 4], ceil: [0x333642, "shell:panel", 6] },                            // 지하상가
+  { floor: [0x5c626a, "std:panel", 4], wall: [0x4e5a66, "std:concrete", 6], ceil: [0x484f5a, "shell:concrete", 8], skirt: 0x8a7a2a },    // 변전소
+  { floor: [0x5a5046, "std:dirt", 8], wall: [0x6e665c, "std:concrete", 7], ceil: [0x695e54, "shell:concrete", 9], skirt: 0x3a342e },                             // 굴착 공동
+  { floor: [0x5c6470, "std:panel", 4], wall: [0x6a8070, "std:concrete", 6], ceil: [0x57606c, "shell:concrete", 8], skirt: 0x2f5a3e },    // 대피 기지
+  { floor: [0x6a645a, "std:panel", 2], wall: [0xb8ae94, "std:brick", 2], ceil: [0x575148, "shell:concrete", 6], skirt: 0x4a3a2a },       // 유령역
+  { floor: [0x4c5056, "std:concrete", 6], wall: [0x5c6168, "std:concrete", 8], ceil: [0x5a6069, "shell:concrete", 8] },                   // 환기 수직구
+  { floor: [0x3a3632, "std:dirt", 3], wall: [0xc4c8cc, "std:panel", 3], ceil: [0x575d69, "shell:panel", 6] },                             // 역 선로 바닥(자갈)
+  { floor: [0x2a2e2a, "std:wetasphalt", 6], wall: [0x6e5848, "std:brick", 4], ceil: [0x6f5d4e, "shell:brick", 4], skirt: 0x2e2a26 },     // 하수 물길 바닥
 ];
 
 // 방 배치 (x0, x1, z0, z1, 천장, 바닥, 테마). 북 = -z

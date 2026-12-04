@@ -722,11 +722,11 @@ function skillBanner(c, h) {
   h.fade(1);
 }
 
-// 레이더 반경(강화 표시): 맵 크기에 맞춘다 — 반폭의 절반쯤, 160~280m (10m 단위)
+// 레이더 반경(강화 표시): 맵 크기에 맞춘다 — 반폭의 절반쯤, 160~220m (10m 단위)
 let _rrS = -1, _rrV = 160;
 function radarAuto(s) {
   const B = s.world.def && s.world.def.bounds, half = B ? Math.max(B[0], B[1]) : s.world.size || 320;
-  if (half !== _rrS) { _rrS = half; _rrV = clamp(Math.round(half * 0.5 / 10) * 10, 160, 280); }
+  if (half !== _rrS) { _rrS = half; _rrV = clamp(Math.round(half * 0.5 / 10) * 10, 160, 220); }
   return _rrV;
 }
 let _rdx = 0, _rdy = 0;

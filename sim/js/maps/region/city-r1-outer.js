@@ -131,7 +131,7 @@ export function beyond(w, K) {
 export function skyline(w, K) {
   const r = w.rand;
   for (let i = 0; i < 74; i++) {
-    const a = (-108 + (i / 74) * 118 + (r() - 0.5) * 2) * DEG, d = 600 + r() * 260, x = Math.cos(a) * d, z = Math.sin(a) * d;
+    const a = (-108 + (i / 74) * 118 + (r() - 0.5) * 2) * DEG, d = 640 + r() * 260, x = Math.cos(a) * d, z = Math.sin(a) * d;
     const core = 1 - Math.min(1, Math.abs(a / DEG + 50) / 60), s = 26 + r() * 26, h = 40 + core * 120 + r() * r() * 110;
     lit(w, x, 0, z, s, h, s * (0.7 + r() * 0.5), pick(w, COOL), { col: false, ry: r() * 40 });
     if (r() < 0.55) glow(w, x, h + 0.2, z, s * 0.9, 0.9, 0.9, pick(w, NEON), { ry: r() * 90 });
