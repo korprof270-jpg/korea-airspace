@@ -521,7 +521,7 @@ function shipHull(g, Lh, Wd, Ht, big, hullM, dark, trim, eng, u) {
 
 function makeShip(U, o, big, vk) {
   const V = VS[vk || (big ? "cruiser" : "frigate")] || {};
-  const w = U.w, g = new THREE.Group(), hullM = lam(vk === "flagship" ? 0x2a2f3c : vk === "carrier" ? 0x40485a : big ? 0x3a4458 : 0x4a5568), dark = lam(0x1f2430), trim = glow(o.tc, 1.8), eng = glow(vk === "destroyer" ? 0xffb040 : 0x5ad8ff, 2.6);
+  const w = U.w, g = new THREE.Group(), hullM = lam(vk === "flagship" ? 0x3a4152 : vk === "carrier" ? 0x4a5366 : big ? 0x455066 : 0x556178), dark = lam(0x262c39), trim = glow(o.tc, 1.8), eng = glow(vk === "destroyer" ? 0xffb040 : 0x5ad8ff, 2.6);
   const kL = V.L || 1, Lh = (big ? 46 : 28) * kL, Wd = (big ? 9 : 6.5) * Math.sqrt(kL), Ht = (big ? 5 : 4) * Math.sqrt(kL);
   const home = o.home || o.pos || new V3(0, 0, 0), alt = Math.max(w.h(home.x, home.z) + (big ? 46 : 36), (o.pos ? o.pos.y : 0));
   const u = { group: g, parts: [], home: new V3(home.x, Math.min(alt, w.ceiling - 12), home.z), ang: Math.random() * 6.28, R: Math.min(w.size * 0.45, big ? 85 : 65), range: 130, yaw: 0 };

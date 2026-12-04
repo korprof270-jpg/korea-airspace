@@ -318,11 +318,11 @@ function spider(M, s) {
   M.muzzle = grp(head, 0, -0.4 * s, -2.0 * s);
   for (let i = 0; i < 4; i++) for (const x of [-1, 1]) {   // 다리 여덟: 위로 꺾였다가 바닥으로 — 관절 구슬 + 가늘어지는 마디 + 끝 갈고리
     const z = (-1.8 + i * 1.15) * s, hip = grp(body, x * 1.5 * s, 0.1 * s, z);
-    Sp(hip, 0.5, m.steel, 0, 0, 0, 8);
+    Sp(hip, 0.4, m.dark, 0, 0, 0, 8);
     const up = st(grp(hip, 0, 0, 0)); up.rotation.z = x * -0.9; up.rotation.y = x * (i - 1.5) * -0.28;
     T(up, 0.62, 0.62, 0.42, 0.42, 2.9, m.body, 0, 1.35, 0); B(up, 0.7, 1.2, 0.5, m.dark, 0, 1.0, 0);
     Pi(up, [x * 0.3, 0.3, 0], [x * 0.24, 2.5, 0], 0.09, m.steel, m.lite);
-    Sp(up, 0.42, m.steel, 0, 2.7, 0, 8);
+    Sp(up, 0.33, m.dark, 0, 2.7, 0, 8);
     const lo = st(grp(up, 0, 2.7 * s, 0)); lo.rotation.z = x * -1.7;
     T(lo, 0.46, 0.46, 0.14, 0.14, 4.9, m.trim, 0, 2.5, 0); B(lo, 0.5, 1.6, 0.34, m.dark, 0, 1.0, 0);
     B(lo, 0.36, 0.3, 0.36, gl, 0, 4.2, 0);

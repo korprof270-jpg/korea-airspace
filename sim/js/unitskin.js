@@ -332,7 +332,7 @@ export function trackRun(k, m, p, x, w, len, h, cz, n, sx) {
 //  머리 중심은 y=2.7, 포구는 머리에서 앞(-Z)으로 2.5m. 팀 색 발광선은 켜진 채 그대로(깜박임 없음). 그리기 4회(받침·머리 × 외피·발광)
 export function buildTurretModel(color, mergeStatic) {
   const g = new THREE.Group(), K = modelKit(1), { B, C, T, L, R } = K;
-  const body = paint(0x55606f), dark = paint(0x262b34), steel = paint(0x8a93a3), rub = paint(0x16181d), hz = paint(0xd9a21c), gl = glowMat(color, 2.2);
+  const body = paint(0x8893a6), dark = paint(0x4f5868), steel = paint(0x8a93a3), rub = paint(0x16181d), hz = paint(0xd9a21c), gl = glowMat(color, 2.2);
   L(g, [[1.95, 0], [1.95, 0.28], [1.6, 0.5], [1.3, 0.55]], dark, 0, 0, 0, 0, 0, 0, 8, true, true);
   L(g, [[1.3, 0.5], [1.02, 1.5], [1.2, 1.76], [1.36, 1.86], [1.36, 2.08], [1.0, 2.2], [0.01, 2.2]], body, 0, 0, 0, 0, 0, 0, 8, true, true);
   for (let i = 0; i < 4; i++) {
