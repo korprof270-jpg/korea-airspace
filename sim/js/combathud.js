@@ -341,7 +341,6 @@ function threatArc(h, ang, k, lw, col) {
   g.lineCap = "round"; g.lineWidth = (lw + 4) * u; g.strokeStyle = INK; g.stroke();
   g.lineWidth = lw * u; g.strokeStyle = col; g.stroke();
 }
-function threatAng(s) { return s.front ? Math.atan2(-s.vy, s.vx) : Math.atan2(s.vz * 0.8 - s.vy * 0.3, s.vx); }   // 뒤쪽은 화면 아래로 (피격 호와 같은 규칙)
 function threatArcs(c, h) {
   const p = c.player, cam = c.s.camera;
   if (!p.alive) return;
@@ -350,7 +349,7 @@ function threatArcs(c, h) {
     h.project(m.pos, cam, _s);
     if (_s.on) continue;                                               // 화면 안이면 미사일 표지가 대신한다
     const d = m.pos.distanceTo(p.pos), k = clamp(1 - (d - 25) / 200, 0.4, 1) * clamp((5.5 - m.life) / 0.25, 0, 1);
-    if (k > 0.01) threatArc(h, threatAng(_s), k, 6, "#ff2a2a");
+    if (k > 0.01) threatArc(h, h._dirAngle(_s), k, 6, "#ff2a2a");
   }
   const up = 1 - Math.exp(-_dt / 0.15), dn = 1 - Math.exp(-_dt / 1.4);   // 연사 사이 쉬는 틈에도 거의 꺼지지 않게 천천히 빠진다
   for (const a of c.actors) {
@@ -362,7 +361,7 @@ function threatArcs(c, h) {
     if (!a.alive) continue;
     h.project(a.pos, cam, _s);
     if (_s.on) continue;
-    threatArc(h, threatAng(_s), a._hudThr * 0.75, 3.5, "#ff4a4a");
+    threatArc(h, h._dirAngle(_s), a._hudThr * 0.75, 3.5, "#ff4a4a");
   }
   h.fade(1);
 }
