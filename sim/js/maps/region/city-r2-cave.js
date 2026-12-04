@@ -3,6 +3,7 @@
 //  · build() 가 격자를 모아(같은 값끼리 큰 직사각형으로) 바닥·천장 판·암반(벽)·벽 마감판을 짓는다
 //  · 충돌: 바닥은 지형 높이 함수, 암반·천장 판은 덮는 칸에만 넣는 정확한 상자 (큰 상자가 충돌 격자를 넓게 차지하지 않게)
 //  · 벽 마감판 목록(runs)을 남겨 방마다 조명·띠를 붙일 수 있게 한다
+//  · 지상 광장(surf: [x0, x1, z0, z1]): 그 안의 암반·천장 판 충돌체는 윗면이 TOP 에서 끝난다(광장 바닥 = TOP). 천장이 TOP 인 칸은 하늘로 뚫린 수직구(판 없음)
 import * as THREE from "../../../vendor/three.module.min.js";
 
 export const CS = 2;           // 격자 칸 크기(m)
@@ -26,7 +27,10 @@ export class Cave {
     this.th = new Uint8Array(N * N);
     this.rooms = [];
     this.runs = [];
+    this.surf = null;
   }
+  // 지상 광장 사각형 안인가 (x, z)
+  inSurf(x, z) { const S = this.surf; return !!S && x >= S[0] && x < S[1] && z >= S[2] && z < S[3]; }
   idx(x, z) { const i = Math.floor((x + HALF) / CS), j = Math.floor((z + HALF) / CS); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; }
   // 방: x0..x1, z0..z1 (짝수 m), 천장 높이, 바닥 높이, 테마 번호. name 은 방마다 장식을 붙일 때 찾는 이름
   room(name, x0, x1, z0, z1, ceil, floor = 0, th = 0, o = {}) {
@@ -63,6 +67,8 @@ export class Cave {
   // themes[번호] = { floor: [색, 재질, 타일], wall: [...], ceil: [...] }
   build(w, themes) {
     const C = this.ceil, F = this.floor, T = this.th;
+    const sk = (k) => (this.surf && this.inSurf(-HALF + (k % N) * CS + 1, -HALF + Math.floor(k / N) * CS + 1) ? 0.5 : 0);   // 광장 안·밖 칸이 한 상자로 묶이지 않게
+    const topAt = (k) => (sk(k) ? TOP : TOP + 4);
     // 바닥: 지형 높이 함수 + 바닥 상자(충돌 없음)
     w.col.setTerrain((x, z) => this.floorAt(x, z));
     this._greedy((k) => (C[k] > 0 ? F[k] * 100 + T[k] * 0.01 + 1e6 : null), (x0, x1, z0, z1, v, k) => {
@@ -70,15 +76,15 @@ export class Cave {
       w.box((x0 + x1) / 2, BOT, (z0 + z1) / 2, x1 - x0, f - BOT, z1 - z0, c, { mat: m, tile: tl, col: false, ao: false });
     });
     // 천장 판: 천장 높이 ~ TOP (그림자를 드리우지 않는 껍데기)
-    this._greedy((k) => (C[k] > 0 ? C[k] * 100 + T[k] * 0.01 : null), (x0, x1, z0, z1, v, k) => {
+    this._greedy((k) => (C[k] > 0 && C[k] < TOP ? C[k] * 100 + T[k] * 0.01 + sk(k) * 0.001 : null), (x0, x1, z0, z1, v, k) => {
       const t = themes[T[k]], [c, m, tl] = t.ceil, cy = C[k];
       w.box((x0 + x1) / 2, cy, (z0 + z1) / 2, x1 - x0, TOP - cy, z1 - z0, c, { mat: m, tile: tl, col: false, ao: false });
-      solid(w, x0, x1, cy, TOP + 4, z0, z1);
+      solid(w, x0, x1, cy, topAt(k), z0, z1);
     });
     // 암반: 막힌 칸 전체 (보이는 면은 대부분 벽 마감판이 덮는다)
-    this._greedy((k) => (C[k] > 0 ? null : 1), (x0, x1, z0, z1) => {
+    this._greedy((k) => (C[k] > 0 ? null : 1 + sk(k)), (x0, x1, z0, z1, v, k) => {
       w.box((x0 + x1) / 2, BOT, (z0 + z1) / 2, x1 - x0, TOP - BOT, z1 - z0, 0x2a2d34, { mat: "shell:concrete", tile: 8, col: false, ao: false });
-      solid(w, x0, x1, BOT, TOP + 4, z0, z1);
+      solid(w, x0, x1, BOT, topAt(k), z0, z1);
     });
     // 격자 바깥(맵 가장자리 너머)도 암반으로 막는다
     for (const [x0, x1, z0, z1] of [[-HALF - 40, HALF + 40, -HALF - 40, -HALF], [-HALF - 40, HALF + 40, HALF, HALF + 40], [-HALF - 40, -HALF, -HALF, HALF], [HALF, HALF + 40, -HALF, HALF]]) solid(w, x0, x1, BOT, TOP + 4, z0, z1);

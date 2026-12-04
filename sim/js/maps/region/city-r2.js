@@ -7,10 +7,13 @@
 //  주 비행로(폭 24~28m 터널)는 LANES + lane() 유도등. 좁은 지름길: 하수 관거 물길 위·중2층 다리 밑·수직구 철망 구멍·환기 덕트
 //  천장은 큰 방 26~46m, 터널 16~20m. 바닥은 0 (선로 바닥 -1.1, 저류조 -2.6, 하수 물길 -3.6), 수면 -1.5
 //  돌파 작전: def.land 가 있으면 작전 반경을 넓히지 않는다 → 요새는 반경 size-70 의 북동 굴착 공동 안, 결전장은 저류조 북동쪽
+//  실내 맵(indoor): 돌파 작전은 함선·초거대 보스를 내지 않고 방 크기에 맞는 실내 보스를 쓴다 (strike.js · bossdefs.js)
+//  지상 출구 광장(city-r2-surface.js): 저류조 동쪽 비상 수직구로 오르면 나오는 밤의 광장. 작전 7(묶음 최종전)의 공성·최종 보스는 여기서 (def.surface)
 import { MAG, CYA, YEL, GRN, ORG, VIO, RED, WARM, Signs, icon, neonText } from "../city-kit.js";
 import { lane } from "../lanes.js";
-import { Cave } from "./city-r2-cave.js";
+import { Cave, TOP } from "./city-r2-cave.js";
 import { decorate } from "./city-r2-rooms.js";
+import { surface, SURF, INNER, SHAFT, SURF_FIN, SURF_GATE, SURF_SP } from "./city-r2-surface.js";
 
 export const WATER_Y = -1.5;
 // 테마 번호 (격자 칸마다 바닥·벽 마감·천장 재질)
@@ -64,6 +67,7 @@ function layout(cv) {
   R("shaftB", -14, 2, -200, -184, 78, 0, TH.vent);
   R("shaftC", -30, -14, -152, -136, 78, 0, TH.vent);
   R("mallSky", 154, 170, 152, 168, 48, 0, TH.mall);
+  R("shaftUp", SHAFT[0], SHAFT[1], SHAFT[2], SHAFT[3], TOP, -2.6, TH.vent);   // 지상 광장으로 뚫린 비상 수직구 (천장 = 암반 윗면 → 판 없이 하늘로)
   // 바닥만 다른 곳: 역 선로 넷 · 하수 통로(물 위 보도) · 관거·배수 터널 물길
   for (const [z0, z1] of [[-66, -58], [-46, -38], [0, 8], [20, 28]]) R("bed", -206, -96, z0, z1, 0, -1.1, TH.bed, { sub: true });
   for (const r of [[-206, -108, -206, -200], [-206, -168, -120, -114], [-156, -108, -120, -114], [-206, -200, -206, -114], [-114, -108, -206, -168], [-114, -108, -162, -114], [-160, -156, -206, -114], [-206, -108, -162, -158]])
@@ -96,7 +100,7 @@ const SIGNS = [
   S("xfer", ["환승역", "TRANSFER"], "train", 0xffffff, CYA), S("line2", ["2호선", "LINE 2"], "train", GRN, GRN), S("line5", ["5호선", "LINE 5"], "train", VIO, VIO),
   S("exit", ["비상구", "EXIT"], "arrow", GRN, GRN), S("shelter", ["대피소", "SHELTER"], "flag", 0xffffff, 0x2f8cff), S("sewer", ["하수 관거", "SEWER"], "warn", YEL, ORG),
   S("cistern", ["빗물 저류조", "RESERVOIR"], "warn", CYA, CYA), S("power", ["변전소", "SUBSTATION"], "bolt", YEL, YEL), S("mall", ["지하상가", "UNDERMALL"], "star", MAG, CYA),
-  S("depot", ["차량기지", "DEPOT"], "train", ORG, YEL), S("vent", ["환기구", "VENT"], "wheel", CYA, 0xffffff), S("danger", ["위험", "DANGER"], "warn", RED, RED),
+  S("depot", ["차량기지", "DEPOT"], "train", ORG, YEL), S("plaza", ["네온 광장", "NEON PLAZA"], "star", MAG, CYA), S("vent", ["환기구", "VENT"], "wheel", CYA, 0xffffff), S("danger", ["위험", "DANGER"], "warn", RED, RED),
   S("oldstn", ["천변", "RIVERSIDE"], "train", 0xffe9b0, 0xb08850), S("cafe", ["카페", "CAFE"], "cup", 0xffffff, CYA), S("mart", ["24시 마트", "24H MART"], "bolt", YEL, CYA),
   S("t0", ["분식", "SNACK"], "bowl", YEL, ORG, "tall"), S("t1", ["노래방", "KARAOKE"], "note", MAG, VIO, "tall"), S("t2", ["PC방", "PC"], "bolt", CYA, VIO, "tall"), S("t3", ["약국", "PHARMACY"], "cross", GRN, GRN, "tall"),
   S("t4", ["꽃집", "FLOWER"], "heart", 0xff8ad0, GRN, "tall"), S("t5", ["게임", "ARCADE"], "star", MAG, CYA, "tall"), S("t6", ["찻집", "TEA"], "cup", 0xffd9a0, RED, "tall"), S("t7", ["안경", "GLASSES"], "star", 0xffffff, CYA, "tall"),
@@ -124,10 +128,14 @@ const SIGNS = [
 function build(w) {
   const cv = new Cave();
   layout(cv);
+  cv.surf = SURF;
   cv.build(w, THEMES);
+  // 지형 높이: 열린 칸은 지하 바닥, 지상 광장 사각형 안의 암반 칸은 광장 바닥(TOP), 그 밖 암반은 0 (충돌체가 막는다)
+  w.col.setTerrain((x, z) => { const k = cv.idx(x, z); if (k < 0) return 0; if (cv.ceil[k] > 0) return cv.floor[k]; return cv.inSurf(x, z) ? TOP : 0; });
   w.water(WATER_Y, 0x14363f);
   const K = new Signs(w, SIGNS, 0.9);
   decorate(w, cv, K, { TH, LANES, WATER_Y });
+  surface(w, K);
   for (const L of LANES) lane(w, L.pts, { color: L.color, width: L.width, minY: WATER_Y + 0.25, up: 0.12 });
   K.finish(0);                 // 간판 밝기 고정(깜빡임 없음)
   DEF._cave = cv;
@@ -140,11 +148,27 @@ const DEF = {
   desc: "네온 시티 아래 지하철·하수도. 환승역과 침수된 하수 교차점, 기둥이 늘어선 빗물 저류조, 적이 뚫은 굴착 공동으로 이어지는 좁은 지하 연결망",
   size: 220,
   bounds: [206, 206, 44],   // 실내 벽·천장 안쪽: 코인·깃발처럼 자리를 고르는 코드가 바깥에 놓지 않게 (방 사이 암반은 충돌체로 막힘)
-  ceiling: 80,
+  ceiling: 170,             // 지상 광장 하늘 천장 (지하는 방마다 천장 판이 막는다. 광장 둘레 빌딩은 이보다 높다)
+  indoor: true,             // 실내 맵: 돌파 작전이 함선·초거대 유닛을 내지 않고, 보스·유닛 크기를 방에 맞춘다
+  // 지상 출구 광장: y 광장 바닥 · fin 요새 · gate 결전(요새 안뜰) · sp 다시 나오는 자리 · shaft 수직구(아래 바닥 y0) · siegeK 요새 크기 배율
+  surface: { y: TOP, rect: SURF, inner: INNER, fin: SURF_FIN, gate: SURF_GATE, sp: SURF_SP, shaft: { x: (SHAFT[0] + SHAFT[1]) / 2, z: (SHAFT[2] + SHAFT[3]) / 2, y0: -2.6, via: "빗물 저류조", door: [18, 80] }, siegeK: 0.6 },
   seed: 6207,
   region: { base: "city", ops: [6, 7] },
   // 열린 바닥(방·터널) 위인지 — 적 배치가 암반 속을 고르지 않게. 이 값이 있으면 돌파 작전도 반경을 넓히지 않는다(요새는 북동 굴착 공동 안)
-  land: (x, z) => !!(DEF._cave && DEF._cave.open(x, z)),
+  //  this._surf(돌파 작전이 지상 최종전 동안 켠다): 지상 광장 안 암반 칸(광장 바닥)만 — 지하 방 위 칸은 바닥 높이가 지하라 고르지 않는다
+  land(x, z) {
+    const cv = DEF._cave; if (!cv) return false;
+    if (this && this._surf) return x >= INNER[0] + 2 && x <= INNER[1] - 2 && z >= INNER[2] + 2 && z <= INNER[3] - 2 && !cv.open(x, z);
+    return cv.open(x, z);
+  },
+  // 그 자리의 실내 공간: 바닥·천장 높이와 좁은 쪽 폭 (보스·유닛 크기를 맞출 때). 지상 광장은 하늘 천장
+  space(x, z) {
+    const cv = DEF._cave; if (!cv) return null;
+    if (!cv.open(x, z)) return cv.inSurf(x, z) ? { floor: TOP, ceil: DEF.ceiling, w: 60, sky: true } : null;
+    const f = cv.floorAt(x, z), c = cv.ceilAt(x, z) >= TOP ? DEF.ceiling : cv.ceilAt(x, z);
+    const run = (dx, dz) => { let d = 0; while (d < 160 && cv.open(x + dx * (d + 2), z + dz * (d + 2))) d += 2; return d; };
+    return { floor: f, ceil: c, w: Math.min(run(1, 0) + run(-1, 0), run(0, 1) + run(0, -1)) + 2 };
+  },
   env: {
     night: true, noStars: true, noWind: true, noShadow: true, cloud: 0, sky: { top: 0x0c1016, horizon: 0x18202a, bottom: 0x080a0e }, sunDir: [0.3, 1, 0.22], sunColor: 0xffe8cc, sun: 1.15, sunDisc: 0,
     hemi: 1.3, hemiSky: 0xb8c8dc, hemiGround: 0x6a5c4a, fog: { color: 0x141a20, near: 120, far: 520 }, envIntensity: 0.7,

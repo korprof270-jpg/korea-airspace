@@ -1,4 +1,5 @@
 // 전투 시스템: 액터(플레이어·AI 드론·포탑·코어·호송 차량), 레이저·미사일, 아이템, 피해·격추, 전투 HUD
+import { FairFire } from "./fairfire.js";
 import * as THREE from "../vendor/three.module.min.js";
 import { buildDrone, botLook } from "./dronemodel.js";
 import { mergeStatic } from "./mergemodel.js";
@@ -139,6 +140,7 @@ export class Combat {
     this.extra = [];
     this.level = baseLevel(session.cfg, session.cfg.difficulty || settings.difficulty);   // 이 판 적들의 기준 계급
     this.units = new Units(this);     // 전차·대공 로봇·전투함·거대로봇
+    this.fair = new FairFire(this);   // 공정한 사선: 갇힌 적 옮기기 (fairfire.js)
     this.botN = 0;
     this.fx.col = this.w.col;      // 격추 잔해가 지형·건물에 튄다
     this.fx.onWreckHit = (p, size) => this.snd.play("explode", this.volAt(p) * (0.35 + size * 0.1), this.panAt(p), 1.3);
@@ -266,12 +268,13 @@ export class Combat {
   _amp(a) { return this.boostAmp && a && a.boostT > 0 ? this.boostAmp : 1; }
   // 구조물 안·지붕 밑이 아닌 가장 가까운 열린 자리 (포탑·발생기가 건물 아래 묻혀 공격할 수 없는 일을 막는다)
   openSpot(x, z) {
-    const w = this.w, p = new THREE.Vector3(), lim = (w.size || 1e9) - 6;
+    const w = this.w, p = new THREE.Vector3(), lim = (w.size || 1e9) - 6, indoor = !!(w.def && w.def.indoor), DYS = indoor ? [4, 7] : [4, 8, 14, 22, 34];
     const ok = (px, pz) => {
       if (Math.abs(px) > lim || Math.abs(pz) > lim) return false;
       if (w.def && w.def.land && !w.def.land(px, pz)) return false;
       const g = w.h(px, pz);
-      for (const dy of [4, 8, 14, 22, 34]) if (w.col.blocked(p.set(px, g + dy, pz), 3.2)) return false;   // 몸체와 머리 위(지붕)까지 열려 있어야 한다
+      for (const dy of DYS) if (w.col.blocked(p.set(px, g + dy, pz), 3.2)) return false;   // 몸체와 머리 위(지붕)까지 열려 있어야 한다 (실내 맵은 천장 아래 12m 까지만)
+      if (indoor && w.col.blocked(p.set(px, g + 12, pz), 1)) return false;
       return true;
     };
     if (ok(x, z)) return { x, z };
@@ -956,6 +959,7 @@ export class Combat {
     }
 
     if (this._gone && this._gone.length) { for (const a of this._gone) this.removeActor(a); this._gone.length = 0; }
+    this.fair.update(dt);   // 벽·천장 속에 박히거나 갇힌 적을 열린 자리로 (fairfire.js)
     this.glow.update(dt);
     this._snipeDraw();
     if ((this._coordT -= dt) <= 0) { this._coordT = 0.7; this._coord(); }

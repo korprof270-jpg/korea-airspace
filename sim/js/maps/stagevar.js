@@ -76,6 +76,7 @@ export function stageSpec(def, op) {
   if (!T || !T.ops || !T.ops[key]) {
     const auto = autoStage(def, sv.v);
     if (sv.region && sv.g.indoor) { auto.tod = "base"; auto.weather = sv.local > 1 ? { kind: "dust", density: 0.4 } : null; auto.auto = Math.min(auto.auto, 2); }   // 지하: 하늘·비 없음, 흙먼지만
+    if (sv.region && def.surface && sv.n === sv.g.to) auto.surface = true;   // 실내 맵 묶음 최종전: 지상 출구 광장에서 (def.surface)
     return { ...auto, authored: false, op: sv.region ? sv.n : sv.v, cop: sv.n, v: sv.v, K: pal(auto.K) };
   }
   const o = T.ops[key];
@@ -313,7 +314,9 @@ export function applyStage(w, def, spec) {
     frame.gate = groundSpot(w, def, frame.size, frame.fin[0] - (ax / al) * 125, frame.fin[1] - (az / al) * 125, 30, 10, R); }
   const cx = makeCtx(w, def, spec, frame), K = spec.K || pal();
   seedHelpers(hashStr(def.id + ":" + (spec.op || 1)));
-  w.stage = { op: spec.cop ?? spec.op, v: spec.v ?? spec.op, region: !!REGION_MAPS[def.id], name: spec.name || "", brief: spec.brief || "", authored: !!spec.authored, home: frame.home, fortAng: frame.fortAng, fin: frame.fin, gate: frame.gate, ko: cx.ko, skipped: cx.skipped, placed: cx.placed, weather: spec.weather ? spec.weather.kind : null };
+  // 실내 맵 묶음 최종전(spec.surface): 요새·결전장을 지상 출구 광장으로 (변형 구조물은 지하 요새 자리를 그대로 비워 둔다)
+  const sf = spec.surface && def.surface ? def.surface : null;
+  w.stage = { op: spec.cop ?? spec.op, v: spec.v ?? spec.op, region: !!REGION_MAPS[def.id], name: spec.name || "", brief: spec.brief || "", authored: !!spec.authored, home: frame.home, fortAng: frame.fortAng, fin: sf ? sf.fin.slice() : frame.fin, gate: sf ? sf.gate.slice() : frame.gate, surface: !!sf, ko: cx.ko, skipped: cx.skipped, placed: cx.placed, weather: spec.weather ? spec.weather.kind : null };
   if (spec.water && w.waterMesh && w.waterY !== undefined) { const dy = clamp(spec.water.dy || 0, -1.5, 1.5); w.waterMesh.position.y += dy; w.waterY += dy; }
   const list = [];
   if (typeof spec.overlay === "function") spec.overlay(w, K, cx);

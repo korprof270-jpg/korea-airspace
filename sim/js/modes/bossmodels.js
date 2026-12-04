@@ -1,5 +1,6 @@
-// 테마 보스 모델: 원형(archetype) 4종 + 맵 테마 장식 (돌파 작전 보스)
+// 테마 보스 모델: 원형(archetype) 4종 + 실내 원형 3종 + 맵 테마 장식 (돌파 작전 보스)
 //  strider 네 다리 보행 포대 · crawler 중장갑 궤도 기지(도구: 크레인·드릴·용광로·주포) · warden 떠 있는 요새 원반 · raptor 날개 비행체
+//  실내(좁은 지하·내부 맵): spider 여덟 다리 천장 거미 · borer 앞이 거대한 드릴인 굴착기 · hive 드론을 품은 소형 모함
 //  · 같은 재질 + 같이 움직이는 부품끼리 합친다 (mergeStatic). 떨어져 나갈 장갑판·약점은 따로 둔다 (userData.keep)
 //  · 돌려주는 M: { root, body, plates[], weak[{obj, ph}], unfold[{obj, key, from, to, ph}], legs[], wings[], spin[{obj, sp}], turret, muzzle, glowM, weakM, R, H, boxes }
 //  · 앞쪽은 -Z (게임 규칙과 같다)
@@ -61,6 +62,7 @@ const DECO = {
   storm(p, m, s, top) { for (const [x, z] of [[-1.4, 1.2], [1.4, 1.2], [0, -1.4]]) { cyl(p, 0.12 * s, 0.18 * s, 3.0 * s, m.trim, x * s, top + 1.5 * s, z * s); for (let k = 0; k < 3; k++) put(p, torG(0.35 * s, 0.07 * s), m.dark, x * s, top + (0.7 + k * 0.7) * s, z * s, Math.PI / 2); sph(p, 0.32 * s, m.glow, x * s, top + 3.1 * s, z * s); } },
   moon(p, m, s, top) { for (const x of [-1, 1]) { cyl(p, 0.08 * s, 0.08 * s, 1.4 * s, m.dark, x * 2.1 * s, top + 0.3 * s, 0, 0, 0, Math.PI / 2); box(p, 2.4 * s, 0.08 * s, 1.4 * s, m.glow, x * 3.6 * s, top + 0.3 * s, 0); } cyl(p, 1.0 * s, 0.2 * s, 0.35 * s, m.trim, 0, top + 0.8 * s, 1.3 * s, 0.5); },
   military(p, m, s, top) { for (const x of [-1, 1]) { box(p, 1.1 * s, 0.8 * s, 2.2 * s, m.dark, x * 1.5 * s, top + 0.4 * s, 0.6 * s); for (let i = 0; i < 3; i++) cyl(p, 0.16 * s, 0.16 * s, 0.1 * s, m.glow, x * 1.5 * s + (i - 1) * 0.32 * s, top + 0.45 * s, -0.52 * s, Math.PI / 2); } box(p, 2.6 * s, 0.1 * s, 0.3 * s, m.hz, 0, top + 0.02, 2.2 * s); },
+  metro(p, m, s, top) { for (const x of [-1, 1]) { box(p, 0.14 * s, 0.5 * s, 3.6 * s, m.hz, x * 1.7 * s, top - 0.1 * s, 0); box(p, 0.1 * s, 0.12 * s, 3.4 * s, m.glow, x * 1.78 * s, top + 0.25 * s, 0); } cyl(p, 0.35 * s, 0.35 * s, 0.4 * s, m.dark, 0, top + 0.2 * s, 1.4 * s); sph(p, 0.28 * s, m.glow, 0, top + 0.55 * s, 1.4 * s); },
   rust(p, m, s, top) { for (let i = 0; i < 5; i++) cone(p, 0.3 * s, 1.4 * s, m.trim, (i - 2) * 0.8 * s, top + 0.6 * s, 1.6 * s, 0.5); for (const x of [-1, 1]) box(p, 0.2 * s, 1.2 * s, 3.4 * s, m.dark, x * 2.2 * s, top - 0.6 * s, 0, 0, 0, x * 0.15); },
 };
 
@@ -165,7 +167,82 @@ function raptor(M, s) {
   M.boxes = [[0, 0, 0, 2 * s, 1.2 * s, 5 * s]];
 }
 
-const ARCH = { strider, crawler, warden, raptor };
+// ── 실내 원형 1: 여덟 다리 천장 거미 (낮고 넓다 — 천장에 거꾸로 붙어 다닌다) ──
+function spider(M, s) {
+  const m = M.m, root = M.root;
+  const body = (M.body = grp(root, 0, 2.6 * s, 0));
+  put(body, sphG(1, 14), m.body, 0, 0.2 * s, 1.6 * s).scale.set(2.4 * s, 1.3 * s, 2.8 * s);   // 배
+  box(body, 3.2 * s, 1.4 * s, 3.0 * s, m.dark, 0, 0, -1.2 * s);                                 // 가슴
+  const head = (M.turret = grp(body, 0, 0.3 * s, -2.9 * s));
+  box(head, 2.2 * s, 1.1 * s, 1.4 * s, m.trim, 0, 0, 0);
+  for (const [x, y] of [[-0.5, 0.25], [0.5, 0.25], [-0.25, -0.1], [0.25, -0.1]]) sph(head, 0.2 * s, M.glowM, x * s, y * s, -0.72 * s);   // 눈 넷
+  for (const x of [-1, 1]) cyl(head, 0.16 * s, 0.2 * s, 1.6 * s, m.dark, x * 0.75 * s, -0.4 * s, -1.2 * s, Math.PI / 2);   // 송곳니 포
+  M.muzzle = grp(head, 0, -0.4 * s, -2.0 * s);
+  for (let i = 0; i < 4; i++) for (const x of [-1, 1]) {   // 다리 여덟: 위로 꺾였다가 바닥으로
+    const z = (-1.8 + i * 1.15) * s, hip = grp(body, x * 1.5 * s, 0.1 * s, z);
+    box(hip, 0.7 * s, 0.7 * s, 0.7 * s, m.dark, 0, 0, 0);
+    const up = grp(hip, 0, 0, 0); up.rotation.z = x * -0.9; up.rotation.y = x * (i - 1.5) * -0.28;
+    box(up, 0.45 * s, 3.0 * s, 0.45 * s, m.body, 0, 1.3 * s, 0);
+    const lo = grp(up, 0, 2.7 * s, 0); lo.rotation.z = x * -1.7;
+    box(lo, 0.35 * s, 5.0 * s, 0.35 * s, m.trim, 0, 2.4 * s, 0); box(lo, 0.5 * s, 0.4 * s, 0.5 * s, M.glowM, 0, 4.85 * s, 0);
+    M.legs.push({ hip, ph: (i + (x > 0 ? 1 : 0)) % 2 ? 0 : Math.PI });
+  }
+  const sac = grp(body, 0, 1.0 * s, 2.2 * s);   // 배 위 알주머니 포대: 2단계에 솟는다
+  for (const x of [-0.6, 0.6]) cyl(sac, 0.3 * s, 0.35 * s, 1.4 * s, m.trim, x * s, 0.5 * s, 0, 0.3);
+  M.unfold.push({ obj: sac, key: "position", axis: "y", from: 1.0 * s, to: 1.9 * s, ph: 2 });
+  plate(M, body, 3.4 * s, 0.4 * s, 2.6 * s, 0, 0.8 * s, -1.2 * s); plate(M, body, 3.6 * s, 0.4 * s, 2.4 * s, 0, 1.45 * s, 1.4 * s);
+  weakPt(M, body, 0.85 * s, 0, 1.2 * s, 3.4 * s, 2);
+  weakPt(M, head, 0.55 * s, 0, 0.75 * s, -0.2 * s, 3);
+  M.top = 1.6 * s; M.R = 6.2 * s; M.H = 5.2 * s; M.cy = 2.6 * s;
+  M.boxes = [[0, 2.7 * s, 0.4 * s, 2.6 * s, 1.4 * s, 3.8 * s]];
+}
+
+// ── 실내 원형 2: 굴착 드릴 (앞이 거대한 회전 드릴, 궤도, 뒤에 엔진) ──
+function borer(M, s) {
+  const m = M.m, root = M.root;
+  const base = (M.body = grp(root, 0, 0, 0));
+  for (const x of [-1, 1]) { box(base, 1.6 * s, 2.0 * s, 11 * s, m.dark, x * 3.0 * s, 1.0 * s, 0.6 * s); for (let i = 0; i < 6; i++) cyl(base, 0.75 * s, 0.75 * s, 1.7 * s, m.trim, x * 3.0 * s, 0.9 * s, -4 * s + i * 1.85 * s, 0, 0, Math.PI / 2); }
+  box(base, 4.6 * s, 3.0 * s, 10 * s, m.body, 0, 3.2 * s, 0.8 * s);
+  box(base, 5.2 * s, 0.5 * s, 2.4 * s, m.hz, 0, 4.9 * s, -3.6 * s);
+  const dr = grp(base, 0, 2.8 * s, -4.6 * s); M.drill = [dr];   // 드릴 머리: 축이 앞(-Z)으로, rotation.z 로 돈다
+  cyl(dr, 2.6 * s, 2.9 * s, 1.0 * s, m.dark, 0, 0, 0, Math.PI / 2, 0, 0, 14);
+  cone(dr, 2.5 * s, 4.6 * s, m.trim, 0, 0, -2.8 * s, -Math.PI / 2);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; box(dr, 0.35 * s, 0.6 * s, 3.2 * s, m.dark, Math.cos(a) * 1.5 * s, Math.sin(a) * 1.5 * s, -2.2 * s, 0, 0, a); }
+  const tur = (M.turret = grp(base, 0, 4.7 * s, 2.0 * s));
+  box(tur, 2.4 * s, 1.2 * s, 2.4 * s, m.trim, 0, 0.6 * s, 0); box(tur, 2.0 * s, 0.25 * s, 0.1 * s, M.glowM, 0, 0.9 * s, -1.25 * s);
+  cyl(tur, 0.28 * s, 0.32 * s, 2.6 * s, m.dark, 0, 0.6 * s, -2.2 * s, Math.PI / 2);
+  M.muzzle = grp(tur, 0, 0.6 * s, -3.6 * s);
+  const ex = grp(base, 0, 3.6 * s, 6.2 * s);   // 엔진 배기구: 3단계에 열린다
+  for (const x of [-1, 1]) cyl(ex, 0.55 * s, 0.6 * s, 1.6 * s, m.dark, x * 1.3 * s, 0.6 * s, 0);
+  M.unfold.push({ obj: ex, key: "position", axis: "y", from: 3.6 * s, to: 4.6 * s, ph: 3 });
+  plate(M, base, 0.5 * s, 2.4 * s, 7 * s, -2.55 * s, 3.2 * s, 0.6 * s); plate(M, base, 0.5 * s, 2.4 * s, 7 * s, 2.55 * s, 3.2 * s, 0.6 * s); plate(M, base, 4.8 * s, 0.5 * s, 4 * s, 0, 4.8 * s, 2.2 * s);
+  weakPt(M, base, 1.0 * s, 0, 3.4 * s, 6.0 * s, 2);   // 뒤 엔진 코어: 뒤로 돌아가 노려라
+  weakPt(M, tur, 0.7 * s, 0, 1.6 * s, 0.6 * s, 3);
+  M.top = 1.6 * s; M.decoP = tur; M.R = 7.6 * s; M.H = 5.6 * s; M.cy = 2.8 * s;
+  M.boxes = [[0, 2.8 * s, 0.2 * s, 3.4 * s, 2.4 * s, 6.8 * s]];
+}
+
+// ── 실내 원형 3: 소형 드론 모함 (육각 선체, 아래 발진구, 둘레를 도는 드론 고리) ──
+function hive(M, s) {
+  const m = M.m, root = M.root;
+  const body = (M.body = grp(root, 0, 0, 0));
+  cyl(body, 4.2 * s, 4.6 * s, 2.2 * s, m.body, 0, 0, 0, 0, 0, 0, 6); cyl(body, 3.0 * s, 4.2 * s, 1.2 * s, m.trim, 0, 1.6 * s, 0, 0, 0, 0, 6);
+  sph(body, 1.6 * s, m.dark, 0, 2.2 * s, 0); cone(body, 3.6 * s, 2.4 * s, m.dark, 0, -2.2 * s, 0, Math.PI);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.52; box(body, 1.2 * s, 0.25 * s, 0.9 * s, M.glowM, Math.cos(a) * 2.6 * s, -1.25 * s, Math.sin(a) * 2.6 * s, 0, -a, 0); }   // 발진구
+  const eye = (M.turret = grp(body, 0, 0.1 * s, 0));
+  box(eye, 1.8 * s, 1.0 * s, 1.0 * s, m.dark, 0, 0, -4.3 * s); box(eye, 1.4 * s, 0.28 * s, 0.1 * s, M.glowM, 0, 0.1 * s, -4.85 * s);
+  M.muzzle = grp(eye, 0, 0, -5.2 * s);
+  const ring = grp(body, 0, 0.2 * s, 0);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, d = grp(ring, Math.cos(a) * 6.0 * s, 0, Math.sin(a) * 6.0 * s); box(d, 0.9 * s, 0.35 * s, 0.9 * s, m.trim, 0, 0, 0); sph(d, 0.22 * s, M.glowM, 0, 0.25 * s, 0); }
+  M.spin.push({ obj: ring, sp: 0.7 });
+  M.unfold.push({ obj: ring, key: "scale", from: 1, to: 1.25, ph: 2 });
+  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.3; plate(M, body, 3.0 * s, 0.5 * s, 2.0 * s, Math.cos(a) * 2.6 * s, 2.0 * s, Math.sin(a) * 2.6 * s, 0, -a, 0.3); }
+  weakPt(M, body, 1.0 * s, 0, -2.6 * s, 0, 2); weakPt(M, body, 0.9 * s, 0, 3.4 * s, 0, 3);
+  M.top = 2.6 * s; M.R = 6.6 * s; M.H = 5.2 * s; M.cy = 0;
+  M.boxes = [[0, 0, 0, 4.4 * s, 1.6 * s, 4.4 * s]];
+}
+
+const ARCH = { strider, crawler, warden, raptor, spider, borer, hive };
 
 // arch: 원형 이름, skin: { body, dark, trim, glow, rim?, org? }, deco: 장식 이름, s: 크기
 export function buildBossModel(arch, skin, deco, s = 1) {

@@ -21,7 +21,8 @@ const mats = () => MATS || (MATS = {
 const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 1, 1, 16), SPH = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), TOR = new THREE.TorusGeometry(1, 0.28, 6, 20);
 
 // w: world, p: 지면 중심, key: 시설 종류, rot: 회전(라디안). 반환: 정리 함수
-export function buildSite(w, p, key, rot = 0) {
+// k: 요새(citadel) 반지름 배율 — 실내 맵의 지상 출구 광장처럼 좁은 곳은 작게 (성벽 둘레·탑 자리만 줄고 높이는 그대로)
+export function buildSite(w, p, key, rot = 0, k = 1) {
   const M = mats(), g = new THREE.Group(), cols = [];
   g.position.copy(p); g.rotation.y = rot;
   const q = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), rot);
@@ -73,18 +74,18 @@ export function buildSite(w, p, key, rot = 0) {
     B(M.dark, 0, 0, 0, 14, 12, 14); B(M.wall, 0, 12, 0, 8, 8, 8); lamp(0, 21, 0);
   } else if (key === "citadel") {
     // 공성전 요새: 반지름 58m 성벽(문 3곳) · 탑 6기 · 가운데 핵심을 둘러싼 실드 기둥 4개
-    const R = CITADEL_R;
+    const R = CITADEL_R * k, SL = 29 * k;
     for (let i = 0; i < 12; i++) {
       if (i % 4 === 0) continue;   // 문
       const a = ((i + 0.5) / 12) * Math.PI * 2, x = Math.cos(a) * R, z = Math.sin(a) * R, qa = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), rot - a + Math.PI / 2);
-      const wl = add(BOX, M.wall, x, 2, z, 29, 20, 4, false);   // 비탈에서도 뜨지 않게 아래로 길게 wl.rotation.y = -a + Math.PI / 2;
-      const cr = add(BOX, M.dark, x, 12.6, z, 29, 1.2, 4.6, false); cr.rotation.y = -a + Math.PI / 2;
-      cols.push(w.col.addBox(new V3(x, 2, z).applyQuaternion(q).add(p), new V3(14.5, 10, 2), qa));
+      const wl = add(BOX, M.wall, x, 2, z, SL, 20, 4, false);   // 비탈에서도 뜨지 않게 아래로 길게 wl.rotation.y = -a + Math.PI / 2;
+      const cr = add(BOX, M.dark, x, 12.6, z, SL, 1.2, 4.6, false); cr.rotation.y = -a + Math.PI / 2;
+      cols.push(w.col.addBox(new V3(x, 2, z).applyQuaternion(q).add(p), new V3(SL / 2, 10, 2), qa));
     }
-    for (const [x, z] of CITADEL_TOWERS) { C(M.dark, x, -10, z, 5, 40); C(M.wall, x, 30, z, 6.2, 2.4, false); lamp(x, 33.5, z); }
-    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.785, x = Math.cos(a) * 15, z = Math.sin(a) * 15; C(M.steel, x, 0, z, 1.2, 18); add(SPH, M.glow, x, 18, z, 1.6, 1.6, 1.6, false); }
+    for (const [x0, z0] of CITADEL_TOWERS) { const x = x0 * k, z = z0 * k; C(M.dark, x, -10, z, 5, 40); C(M.wall, x, 30, z, 6.2, 2.4, false); lamp(x, 33.5, z); }
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.785, x = Math.cos(a) * 15 * Math.max(0.7, k), z = Math.sin(a) * 15 * Math.max(0.7, k); C(M.steel, x, 0, z, 1.2, 18); add(SPH, M.glow, x, 18, z, 1.6, 1.6, 1.6, false); }
     C(M.wall, 0, 0, 0, 9, 1.4, false);
-    for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.5, x = Math.cos(a) * (R + 22), z = Math.sin(a) * (R + 22); B(M.olive, x, 0, z, 9, 4, 7); }
+    for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.5, x = Math.cos(a) * (R + 22 * k), z = Math.sin(a) * (R + 22 * k); B(M.olive, x, 0, z, 9, 4, 7); }
   }
   g.userData.anim = [];
   mergeStatic(g);
