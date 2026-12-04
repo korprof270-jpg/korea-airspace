@@ -62,6 +62,7 @@ export class Player {
 
   respawn(pos = this.spawn.pos, yaw = this.spawn.yaw) {
     this.body.reset(pos, yaw);
+    this.respawnN = (this.respawnN || 0) + 1;   // 모드가 '마지막 빈 자리'를 새로 잡게
     this.crashed = false;
     this.battery = 1;
     this.broken = false;
@@ -209,7 +210,7 @@ export class Player {
       _f.set(-Math.sin(b.heading), 0, -Math.cos(b.heading));
       const back = 0.75 * this.cls.scale + 0.75, up = 0.3 + 0.16 * this.cls.scale;
       _v.copy(b.pos).addScaledVector(_f, -back).addScaledVector(Y, up);
-      const gy = w.h(_v.x, _v.z, _v.y) + 0.25;
+      const gy = w.h(_v.x, _v.z, b.pos.y) + 0.25;   // 층은 기체 높이로 고른다 (지하에 있는데 카메라만 지상 바닥 위로 뜨지 않게)
       if (_v.y < gy) _v.y = gy;
       if (!this.camInit) this.camPos.copy(_v);
       else this.camPos.lerp(_v, 1 - Math.exp(-dt * 18));

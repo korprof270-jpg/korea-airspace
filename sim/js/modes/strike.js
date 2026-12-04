@@ -362,7 +362,14 @@ export class StrikeMode extends CombatMode {
     const p = base.clone(); p.y = w.h(p.x, p.z) + (a.isPlayer ? 4 : 12);
     if (!a.isPlayer) { p.x += (Math.random() - 0.5) * 20; p.z += (Math.random() - 0.5) * 20; }
     if (this.st && this.st.surf && inZone) p.y = Math.max(p.y, this.surfDef.y + (a.isPlayer ? 4 : 12));   // 지상 결전: 재출격도 지상에서만
-    for (let i = 0; i < 12 && w.col.blocked(p, 1.8); i++) p.y += 3;
+    if (w.col.blocked(p, 1.8)) {   // 막힌 자리(건물·벽 속): 먼저 같은 높이에서 둘레로 빈 곳을 찾고, 없을 때만 위로
+      const q = p.clone(); let ok = false;
+      for (let r = 4; r <= 60 && !ok; r += 4) for (let k = 0; k < 12 && !ok; k++) {
+        const t = (k / 12) * Math.PI * 2; q.set(p.x + Math.cos(t) * r, p.y, p.z + Math.sin(t) * r);
+        if (!w.col.blocked(q, 2.2) && !w.col.blocked(_v.copy(q).setY(q.y + 6), 2.2)) ok = true;
+      }
+      if (ok) p.copy(q); else for (let i = 0; i < 24 && w.col.blocked(p, 1.8); i++) p.y += 3;
+    }
     const d = this.target ? _v.copy(this.target).sub(p).setY(0) : this.axis;
     return { pos: p, yaw: Math.atan2(-d.x, -d.z) };
   }

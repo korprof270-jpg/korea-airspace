@@ -29,6 +29,7 @@ export class Mode {
     if (p.y < gy) p.y = gy;
     this.s.player.setSpawn(p, yaw);
     this.s.player.respawn();
+    this._free = null; this._embT = 0;
   }
 
   respawnPoint() { return this.s.player.spawn; }
@@ -62,6 +63,18 @@ export class Mode {
     if (b.pos.y > top) { b.pos.y = top; if (v.y > 0) v.y = 0; }
     const gy = s.world.h(b.pos.x, b.pos.z, b.pos.y);   // y: 층이 둘인 맵(city_r2 지상·지하)에서 지금 층의 바닥
     if (b.pos.y < gy - 5) { b.pos.y = gy + 1; if (v.y < 0) v.y = 0; }   // 지형 속으로 빠졌을 때는 조용히 위로
+    // 충돌체 속에 박힘(벽·건물·암반 안에서 다시 나왔거나 밀려 들어감): 0.3초 넘게 중심이 막힌 곳에 있으면 마지막으로 비어 있던 자리로
+    //  (층이 둘인 맵에서 건물 속 부활 → 바닥 밑 암반으로 밀려나 '보이는 건물은 통과, 허공에서 부딪힘'이 되던 문제)
+    if (this._rsN !== pl.respawnN) { this._rsN = pl.respawnN; this._free = null; this._embT = 0; }
+    if (!pl.crashed && !b.disabled) {
+      const col = s.world.col;
+      if (col.blocked(b.pos, 0)) {
+        if ((this._embT = (this._embT || 0) + dt) > 0.3 && this._free) { b.pos.copy(this._free); v.set(0, 0, 0); this._embT = 0; }
+      } else {
+        this._embT = 0;
+        if (!col.blocked(b.pos, b.radius + 0.4)) (this._free || (this._free = b.pos.clone())).copy(b.pos);
+      }
+    }
   }
 
   onOutOfBounds() {
