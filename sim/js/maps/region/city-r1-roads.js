@@ -160,10 +160,10 @@ function gantry(w, K, ax, c, t, y, wd, sign) {
 }
 
 // ── 요금소(B 남쪽, z 182..198): 지붕 아래 10개 섬과 부스, 관제실 ──
-export const TOLL = { z: 190, x0: 52, x1: 148, roofY: 7.0 };
+export const TOLL = { z: 190, x0: 46, x1: 154, roofY: 7.0 };
 export function tollPlaza(w, K) {
   const { z: tz, x0, x1, roofY } = TOLL, cx = (x0 + x1) / 2, wd = x1 - x0;
-  P(w, cx, 0.02, 168, wd + 4, 0.08, 126, ASPH, { mat: "std:wetasphalt", tile: 9, ao: false });             // 넓어진 광장(z 105..231)
+  P(w, cx, 0.03, 168, wd + 4, 0.08, 126, ASPH, { mat: "std:wetasphalt", tile: 9, ao: false });             // 넓어진 광장(z 105..231)
   // 지붕: 슬래브 + 앞뒤 간판 띠
   w.box(cx, roofY, tz, wd + 4, 1.4, 17, 0xdfe3ea, { mat: "paint" });
   glow(w, cx, roofY - 0.05, tz, wd, 0.06, 15, dim(WHT, 0.18));
@@ -171,9 +171,9 @@ export function tollPlaza(w, K) {
   K.signs.add("toll", cx, roofY + 2.25, tz - 8.55, 13, { ry: 180, height: 1.5 });
   K.signs.add("toll", cx, roofY + 2.25, tz + 8.55, 13, { height: 1.5 });
   for (const [x, id] of [[cx - 30, "hipass"], [cx + 30, "hipass"]]) K.signs.add(id, x, roofY + 2.25, tz - 8.55, 4.4, { ry: 180, height: 1.5 });
-  // 섬·부스·기둥: x = 57..147 (10 m 간격), 섬 사이 차로 폭 8.4m · 높이 7m (지붕 아래 지름길)
-  for (let i = 0; i <= 9; i++) {
-    const x = x0 + 5 + i * 10;
+  // 섬·부스·기둥: x = 50..150 (10 m 간격), 섬 사이 차로 폭 8.4m · 높이 7m (지붕 아래 지름길). 차로 가운데 = 55..145
+  for (let i = 0; i <= 10; i++) {
+    const x = x0 + 4 + i * 10;
     conc(w, x, 0.02, tz, 1.6, 0.35, 15, 0x9a9da4);
     P(w, x, 0.37, tz - 7.6, 1.6, 0.3, 0.5, 0xdadada, { mat: "std:hazard", tile: 1 });
     w.box(x, 0.37, tz + 1.5, 1.5, 2.6, 2.4, 0xe8ecf2, { mat: "paint" });
@@ -181,10 +181,10 @@ export function tollPlaza(w, K) {
     w.box(x, 0.37, tz - 4.5, 0.5, roofY - 0.37, 0.5, 0x8a909c, { mat: "metal" });
     w.box(x, 0.37, tz + 5.5, 0.5, roofY - 0.37, 0.5, 0x8a909c, { mat: "metal" });
     glow(w, x, roofY - 0.9, tz - 7.9, 0.5, 0.5, 0.08, dim(i % 3 ? GRN : RED, 0.9));             // 차로 신호등(고정)
-    if (i < 9) { w.pool(x + 5, 0.12, tz, 6, WHT, 0.18); if (i !== 4) w.gap("요금소 차로", x + 5, 3.5, tz, 0, 7.5, 6.4, 260); }
+    if (i < 10) { w.pool(x + 5, 0.12, tz, 6, WHT, 0.18); if (i !== 4 && i !== 5) w.gap("요금소 차로", x + 5, 3.5, tz, 0, 7.5, 6.4, 260); }
   }
   // 차단봉(올라간 채로 고정)
-  for (let i = 0; i < 9; i++) { const x = x0 + 5 + i * 10 + 0.8; bar(w, x, 1.2, tz - 6, x + 0.6, 4.4, tz - 6, 0.06, i % 2 ? 0xd94a3a : 0xe8ecf2, "paint", 4); }
+  for (let i = 0; i < 10; i++) { const x = x0 + 4 + i * 10 + 0.8; bar(w, x, 1.2, tz - 6, x + 0.6, 4.4, tz - 6, 0.06, i % 2 ? 0xd94a3a : 0xe8ecf2, "paint", 4); }
   // 관제실(동쪽): 2층 + 옥상 관제 부스와 안테나
   const ox = 186, oz = 206;
   w.box(ox, 0.18, oz, 18, 8.4, 13, 0x66758a, { mat: "lit:facadelit", tile: 12, ao: false });
@@ -198,7 +198,7 @@ export function tollPlaza(w, K) {
   }
   // 대기 차량(요금소 남쪽 지붕 밖, 섬 사이)
   const r = w.rand;
-  for (let i = 0; i < 9; i++) { if (i === 4 || r() < 0.45) continue; const x = x0 + 10 + i * 10; truck(w, x, tz + 20 + r() * 6, 180, pick(w, BOXC), { len: 10 }); }
+  for (let i = 0; i < 10; i++) { if (i === 4 || i === 5 || r() < 0.45) continue; const x = x0 + 9 + i * 10; truck(w, x, tz + 20 + r() * 6, 180, pick(w, BOXC), { len: 10 }); }
 }
 
 // ── 화물 인입선(z 110, x -540..20)과 운하 철교, 측선의 화차 ──

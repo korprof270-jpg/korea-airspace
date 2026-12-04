@@ -69,27 +69,27 @@ export function market(w, K, cx) {
     for (let x = x0 + 2; x < x1; x += 4.4) stall(w, x, 145, 0, r() < 0.8);
     ruin(w, (x0 + x1) / 2, 132, x1 - x0, 10, 7 + r() * 4, 0, { brick: true, K, sign: pick(w, ["noodle", "pharm", "tea", "pawn"]), lit: 0.25 });
   }
-  // 남쪽 아케이드 골목(z 220..232): 양쪽 노점 줄 + 반원 지붕 뼈대(군데군데 무너짐)
-  for (const zz of [216.5, 235.5]) for (let x = -98; x < -12; x += 4.4) stall(w, x, zz, zz < 226 ? 180 : 0, r() < 0.85);
-  for (const zz of [210.5, 241.5]) w.box(-55, 0, zz, 90, 6.5, 6, pick(w, BRICK), { mat: "std:brick", tile: 4 });
+  // 남쪽 아케이드 골목(z 224..236): 양쪽 노점 줄 + 반원 지붕 뼈대(군데군데 무너짐)
+  for (const zz of [220.5, 239.5]) for (let x = -98; x < -12; x += 4.4) stall(w, x, zz, zz < 230 ? 180 : 0, r() < 0.85);
+  for (const zz of [214.5, 245.5]) w.box(-55, 0, zz, 90, 6.5, 6, pick(w, BRICK), { mat: "std:brick", tile: 4 });
   for (let x = -96, i = 0; x <= -14; x += 5.5, i++) {
-    if (i % 4 === 2) { bar(w, x, 0.3, 221, x + 1.5, 4.5, 231, 0.12, 0x3a3434); continue; }   // 떨어진 갈비대
-    ring(w, x, 6.5, 226, 6.3, 0.16, i % 2 ? 0x4a4040 : 0x5a4a44, { axis: "x", arc: Math.PI, seg: 14, sides: 4, cseg: 5, mat: "metal" });
+    if (i % 4 === 2) { bar(w, x, 0.3, 225, x + 1.5, 4.5, 235, 0.12, 0x3a3434); continue; }   // 떨어진 갈비대
+    ring(w, x, 6.5, 230, 6.3, 0.16, i % 2 ? 0x4a4040 : 0x5a4a44, { axis: "x", arc: Math.PI, seg: 14, sides: 4, cseg: 5, mat: "metal" });
   }
-  for (let x = -94; x < -16; x += 9) if (r() < 0.6) for (let k = 0; k < 4; k++) glow(w, x + k * 1.6, 9.4 - Math.sin(((k + 0.5) / 4) * Math.PI) * 0.6, 226, 0.36, 0.42, 0.36, [RED, YEL, ORG][k % 3]);   // 남은 등불(고정)
+  for (let x = -94; x < -16; x += 9) if (r() < 0.6) for (let k = 0; k < 4; k++) glow(w, x + k * 1.6, 9.4 - Math.sin(((k + 0.5) / 4) * Math.PI) * 0.6, 230, 0.36, 0.42, 0.36, [RED, YEL, ORG][k % 3]);   // 남은 등불(고정)
   // 골목 입구 문: 꺼지지 않은 야시장 간판
-  for (const s of [-1, 1]) w.box(-102, 0, 226 + s * 6.4, 0.6, 9, 0.6, 0x5a2420, { mat: "paint" });
-  w.box(-102, 7, 226, 0.7, 2.6, 13.4, 0x1a1418);
-  K.signs.add("market", -102.42, 8.3, 226, 7.4, { ry: -90 });
-  w.pool(-104, 0.2, 226, 8, RED, 0.3);
-  w.gap("야시장 골목", -55, 3.4, 226, 90, 8, 5.4, 500);
+  for (const s of [-1, 1]) w.box(-102, 0, 230 + s * 6.4, 0.6, 9, 0.6, 0x5a2420, { mat: "paint" });
+  w.box(-102, 7, 230, 0.7, 2.6, 13.4, 0x1a1418);
+  K.signs.add("market", -102.42, 8.3, 230, 7.4, { ry: -90 });
+  w.pool(-104, 0.2, 230, 8, RED, 0.3);
+  w.gap("야시장 골목", -55, 3.4, 230, 90, 8, 5.4, 500);
   // 가스통 더미(장치 점 아래). 점은 (x, 지상 5, z)
   for (const [x, z] of [[-90, 160], [-20, 160], [-20, 200], [-90, 200]]) {
     for (let k = 0; k < 5; k++) w.cyl(x + (k % 3) * 1.1 - 1.1, 0, z + ((k / 3) | 0) * 1.1 - 0.5, 0.48, 1.05, k % 2 ? 0x8a2a24 : 0x3a5a6a, { mat: "paint" });
     w.cyl(x, 1.05, z - 0.2, 0.48, 1.0, 0x8a2a24, { mat: "paint" });
     glow(w, x, 2.15, z - 0.2, 0.25, 0.25, 0.25, ENEMY);
   }
-  war(w, "fire", -84, 146, { s: 1.2, h: 70 }, K, cx); war(w, "fire", -30, 234, { s: 0.9, smoke: false }, K, cx);
+  war(w, "fire", -84, 146, { s: 1.2, h: 70 }, K, cx); war(w, "fire", -30, 238, { s: 0.9, smoke: false }, K, cx);
   for (const [x, z] of [[-110, 168], [-4, 168], [-8, 196], [-104, 196]]) streetLamp(w, x, z, 90, r() < 0.5);
 }
 
@@ -122,7 +122,6 @@ export function stadium(w, K, cx) {
       bar(w, X + c * (R1 + 0.5), 20, Zc + s * (R1 + 0.5), X + c * (R0 + 4), 22, Zc + s * (R0 + 4), 0.18, 0x55595e, "metal");
     }
   }
-  w.col.addBox(new THREE.Vector3(X, 21.7, Zc), new THREE.Vector3(0.1, 0.1, 0.1), null);   // (자리 표시용 아주 작은 충돌체 — 지붕 판은 충돌 없음)
   // 뚫린 틈 가장자리 잔해(틈 안쪽으로는 낮게)
   for (const [c0, h] of BREACHES) for (const sgn of [-1, 1]) {
     const a = (c0 + sgn * (h + 3)) * DEG;
@@ -168,7 +167,7 @@ export function riverbanks(w, K) {
       span(w, a[0], a[1], b[0], b[1], 0.9, 0.12, 0.2, x % 24 ? dim(CYA, 0.3) : dim(MAG, 0.3), { mat: "glow", col: false });
     }
   }
-  for (const [x, s, ry] of [[-250, 1, 4], [150, -1, -3], [235, 1, 8], [-20, -1, 0]]) {
+  for (const [x, s, ry] of [[-250, 1, 4], [150, -1, -3], [235, 1, 8], [110, 1, 0]]) {
     const z = zr(x) + s * 13.5;
     w.box(x, WATER_Y - 0.6, z, 12, 1.6, 4, CHAR, { ry, rz: 4 });
     P(w, x - 2, WATER_Y + 1, z, 4, 1.6, 3, 0x2a2a2c, { ry });
@@ -316,7 +315,7 @@ export function cathedral(w, K, cx) {
     for (let z = N0 - 4; z > N1; z -= 8) { w.box(NX + s * 12.4, 0, z, 2.4, 14, 2.4, 0x6a645c, ST); glow(w, NX + s * 11.25, 6, z - 4, 0.1, 8, 1.3, dim(z < -160 ? ENEMY : WARM, 0.35)); }
   }
   w.box(NX, 0, N1, 22.4, NH, 1.2, SC, ST);
-  gable(w, NX, NH, (N0 - 160) / 2 + 0, 23.5, 9, 160 + N0 > 0 ? 24 : -160 - N0 + 0, 0x3a3e44, { mat: "paint" });
+  gable(w, NX, NH, -148, 23.5, 9, 24, 0x3a3e44, { mat: "paint" });   // 남쪽 절반만 남은 지붕
   for (let z = -162, i = 0; z > N1 + 2; z -= 5, i++) if (i % 3 !== 1) ring(w, NX, NH - 0.2, z, 10.6, 0.35, 0x5a554e, { axis: "z", arc: Math.PI, seg: 12, sides: 4, cseg: 6, mat: "std" });
   war(w, "rubble", NX, -178, { r: 8, n: 12, big: 3.4 }, K);
   // 수랑(동서) + 장미창
@@ -400,7 +399,7 @@ export function fortWall(w, K, cx) {
     cx.beams.push({ x: x, y: 20, z: z, color: 0xffd8c8, yaw: s > 0 ? 160 : 250, len: 120 });
   }
   { const [x, z] = wp(0, 0); w.box(x, 10, z, 16.2, 6, WT, 0x6a665e, { ry: WA, mat: "std:rock", tile: 4 });
-    ring(w, x, 10, z, 8, 0.4, 0x5a564e, { axis: "x", arc: Math.PI, seg: 14, sides: 4, col: false, a0: 0 });
+    for (const l of [-4.05, 4.05]) { const [px, pz] = wp(0, l); glow(w, px, 9.6, pz, 15, 0.16, 0.1, dim(WARM, 0.5), { ry: WA }); }
     for (const s of [-1, 1]) { const [px, pz] = wp(s * 9, 6); P(w, px, 0, pz, 0.3, 9.6, 6, 0x3a2a20, { ry: WA + s * 30, mat: "std:wood", tile: 2 }); }   // 열린 문짝
     // 누각
     w.box(x, 16, z, 20, 5, 7, 0x4a2420, { ry: WA, mat: "paint" });
@@ -450,7 +449,7 @@ export function townHall(w, K, cx) {
   for (let k = 0; k < 3; k++) w.box(-82 + (k - 1) * 1.5, 0, -244.4, 1.3, 1.1, 1.3, k === 1 ? 0x5a5e40 : 0x4a4e3a, { ry: 10 });
   glow(w, -82, 1.2, -244.4, 0.25, 0.25, 0.25, YEL);
   for (const [x, z] of [[-96, -238], [-24, -238], [-24, -205], [-100, -215]]) streetLamp(w, x, z, 0, w.rand() < 0.6);
-  w.gap("시청 열주 사이", X, 4, Zc + 14.4, 0, 3, 8, 300);
+  w.gap("시청 열주 사이", X + 1.8, 5, Zc + 14.4, 0, 2, 8, 300);
 }
 
 // ── 먼 원경: 북동쪽 적 점령 도심(네온 시티의 스카이라인, 붉은 등) + 다른 방향의 폐허 실루엣. 모두 충돌 없음, 돌파 작전 반경(±520) 밖 ──

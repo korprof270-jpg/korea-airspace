@@ -2,9 +2,11 @@
 //  · 일반 맵 목록(MAP_LIST · 메뉴)에는 넣지 않는다. maps/index.js 가 MAPS 에만 더해 id 로 찾을 수 있게 한다
 //  · 맵을 더할 때는 import 한 줄 + REGION_MAPS 칸 하나만 (여러 작업자가 동시에 고치는 곳)
 import cityR1 from "./city-r1.js";
+import cityR2 from "./city-r2.js";
 
 export const REGION_MAPS = {
   [cityR1.id]: cityR1,
+  [cityR2.id]: cityR2,
 };
 // id 로 지역 맵 찾기 (없으면 null)
 export const regionMap = (id) => REGION_MAPS[id] || null;

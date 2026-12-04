@@ -110,7 +110,7 @@ function shelter(w, K) {
   for (let x = -200; x <= -136; x += 6) {
     if (x > -186 && x < -154) continue;   // 서부 본선 터널 입구
     const n = 1 + ((r() * 2) | 0);
-    for (let k = 0; k < n; k++) w.box(x, k * 1.6, 132.5, 2.2, 1.55, 2.2, [0x4a5a3a, 0x5a5a4a, 0x3a4a5a][(x + k) % 3 & 3] || 0x4a5a3a, { mat: "std:wood", tile: 2 });
+    for (let k = 0; k < n; k++) w.box(x, k * 1.6, 132.5, 2.2, 1.55, 2.2, [0x4a5a3a, 0x5a5a4a, 0x3a4a5a][Math.abs(x / 6 + k) % 3], { mat: "std:wood", tile: 2 });
   }
   for (let x = -198; x <= -138; x += 5) { w.box(x, 0, 201.5, 2, 0.7, 4.2, 0x5a6470, { col: false }); w.box(x, 0.7, 202.8, 1.9, 0.25, 1.2, 0xd0d4d8, { col: false }); }
   glow(w, -167, 21.6, 167, 30, 0.12, 0.6, dim(TUBE, 0.7)); glow(w, -167, 21.6, 167, 0.6, 0.12, 30, dim(TUBE, 0.7));
@@ -208,8 +208,6 @@ function vent(w, K) {
   for (const [x0, z0] of [[-48, -200], [-14, -200], [-30, -152]]) {
     const x = x0 + 8, z = z0 + 8, gy = 34, hx = x + 3.5, hz = z + 3.5;   // 철망 구멍(7m)은 수직구 남동쪽
     // 철망 충돌판(구멍을 뺀 네 조각)과 철망 살
-    const slab = (ax, bx, az, bz) => { if (bx - ax > 0.2 && bz - az > 0.2) w.box((ax + bx) / 2, gy - 0.4, (az + bz) / 2, bx - ax, 0.4, bz - az, 0x2c3036, { col: true, mat: "glow" }); };
-    void slab;
     const hole = [hx - 3.5, hx + 3.5, hz - 3.5, hz + 3.5];
     for (const [ax, bx, az, bz] of [[x0, x0 + 16, z0, hole[2]], [x0, x0 + 16, hole[3], z0 + 16], [x0, hole[0], hole[2], hole[3]], [hole[1], x0 + 16, hole[2], hole[3]]]) {
       if (bx - ax < 0.2 || bz - az < 0.2) continue;
