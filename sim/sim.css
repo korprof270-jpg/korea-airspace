@@ -1154,8 +1154,14 @@ body.nocur, body.nocur * { cursor: none !important; }
 .tutfly.holo .tf-p { color: color-mix(in srgb, var(--hc) 70%, #9fb3c8); }
 .tutfly.holo button { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .holo, .holo::after { animation: none; } }
-/* 돌파 작전 선택: 작전 8개를 휴대폰에서도 4칸 격자로 */
-.seg.opgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 100%; }
-.seg.opgrid button { padding: 7px 4px; font-size: 12px; line-height: 1.25; white-space: normal; word-break: keep-all; }
-.seg.opgrid button b { display: block; font-size: 13px; }
-@media (max-width: 420px) { .seg.opgrid button { font-size: 11px; padding: 6px 2px; } }
+/* 돌파 작전 선택: 작전 15개를 묶음별 줄로 (왼쪽 칸 = 묶음 이름 + 맵, 오른쪽 5칸 = 작전). 휴대폰에서도 한 화면에 */
+.seg.opgrid { display: grid; grid-template-columns: minmax(58px, 0.95fr) repeat(5, minmax(0, 1fr)); max-width: 100%; width: 100%; }
+.seg.opgrid button { padding: 5px 3px; font-size: 11.5px; line-height: 1.2; white-space: normal; word-break: keep-all; border-top: 1px solid #2a3654; }
+.seg.opgrid button b { display: block; font-size: 12.5px; }
+.seg.opgrid button.fin:not(.on) { background: #2a1626; color: #ffb4a8; }
+.seg.opgrid button.fin b { color: #ffd24a; }
+.seg.opgrid button.fin.on b { color: #fff; }
+.seg.opgrid .opg { grid-column: 1; display: flex; flex-direction: column; justify-content: center; padding: 4px 6px; font-size: 10.5px; line-height: 1.2; color: var(--muted); background: #0f1628; border-top: 1px solid #2a3654; word-break: keep-all; }
+.seg.opgrid .opg i { font-style: normal; font-weight: 800; color: #9fd8ff; font-size: 11px; }
+.seg.opgrid .opg.reg { color: #cfe8ff; }
+@media (max-width: 420px) { .seg.opgrid button { font-size: 10.5px; padding: 5px 1px; } .seg.opgrid .opg { font-size: 9.5px; padding: 3px 3px; } }

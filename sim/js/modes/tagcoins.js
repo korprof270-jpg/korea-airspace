@@ -78,7 +78,7 @@ export class CoinField {
     this.val = new Int16Array(max); this.big = new Uint8Array(max); this.act = new Uint8Array(max);
     this.life = new Float32Array(max); this.ph = new Float32Array(max); this.tag = new Int16Array(max);
     this.n = 0;                           // 살아 있는 코인 수
-    this.scale = o.scale || 2.3;          // 보통 코인 크기 배율 (지름 약 4.6m — 멀리서도 보이게)
+    this.scale = o.scale || 1.35;         // 보통 코인 크기 배율 (지름 약 2.7m — 맵을 가리지 않게. 줍는 거리는 모드에서 크게 둔다)
     // 코인마다 은은한 금빛 빛무리 (점 하나씩, 한 번에 그린다 · 밝기 고정)
     this.haloPos = new Float32Array(max * 3).fill(-1e5);
     const hg = new THREE.BufferGeometry(); hg.setAttribute("position", new THREE.BufferAttribute(this.haloPos, 3));

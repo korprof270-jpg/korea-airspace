@@ -32,7 +32,7 @@ const CASES = [
       const m = s.mode, c = m.combat, me = m.me;
       me.invulnerable = true;
       const C = m.home.clone().addScaledVector(m.axis, 90); C.y = s.world.h(C.x, C.z);
-      m.target = C.clone(); if (m.si < 0) m.si = 0; m.st = m.st || { name: "검사 구역" }; m.phase = "rest"; m.restT = 1e9;
+      m.target = C.clone(); if (m.si < 0) m.si = 0; m.st = m.st || { name: "검사 구역" }; m.phase = "rest"; m.restAge = -1e9;   // 구역 진입으로 시작하지 않게
       if (def) m._bossForce = def;
       const out = m._spawnBoss(key, stage, !def, C);
       m.cut = null; s.player.frozen = false; s.debugCam = null;

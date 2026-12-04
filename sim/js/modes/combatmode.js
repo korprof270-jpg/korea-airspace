@@ -72,8 +72,10 @@ export class CombatMode extends Mode {
 
   // 벽·지면 충돌은 추락 대신 피해
   onImpact(impact, hard) {
-    // 세게 부딪히면 그대로 파괴, 가벼운 충돌은 피해만
-    if (this.state === "run" && impact > 7.5) this.combat.damage(this.me, hard ? 9999 : (impact - 7.5) * 2.25 * Math.max(0.3, 1 + this.combat.L.crash), null, this.s.player.body.pos);
+    // 부딪혀도 바로 격추되지 않는다 (V1.84): 세게 부딪히면 최대 체력의 40%, 가벼운 충돌은 예전 피해의 40%
+    if (this.state !== "run" || impact <= 7.5) return;
+    const k = Math.max(0.3, 1 + this.combat.L.crash);
+    this.combat.damage(this.me, hard ? this.me.maxHp * 0.4 * k : (impact - 7.5) * 2.25 * 0.4 * k, null, this.s.player.body.pos);
   }
 
   // R: 제자리에서 기체를 바로 세움

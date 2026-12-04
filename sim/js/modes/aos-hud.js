@@ -211,7 +211,7 @@ function shopCss() {
   const st = document.createElement("style");
   st.textContent = `
 .aos-shop{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(20,60,90,.28),rgba(2,6,14,.62));backdrop-filter:blur(2px);pointer-events:auto;user-select:none;touch-action:manipulation;font:600 13px 'Noto Sans KR',sans-serif;color:#eafcff}
-.aos-shop .au-win{--hc:#5ff0ff;--ht:none;position:relative;width:min(1000px,96vw);height:min(640px,92vh);padding:14px 16px 12px;display:grid;grid-template-columns:1fr minmax(200px,320px) 1fr;grid-template-rows:auto minmax(0,1fr) auto auto;gap:10px 14px;box-sizing:border-box}
+.aos-shop .au-win{--hc:#5ff0ff;--ht:none;position:relative;width:min(1000px,96vw);height:min(640px,92vh);padding:14px 16px 12px;display:grid;grid-template-columns:1fr minmax(200px,320px) 1fr;grid-template-rows:auto minmax(0,1fr) auto auto auto;gap:10px 14px;box-sizing:border-box}
 .aos-shop .au-head{grid-column:1/-1;display:flex;align-items:center;gap:10px}
 .aos-shop .au-head b.t{color:var(--hc);letter-spacing:.12em;font-size:13px}
 .aos-shop .au-pts{margin-left:auto;font-size:20px;color:#ffd24a;text-shadow:0 0 10px #ffd24a88}
@@ -225,6 +225,11 @@ function shopCss() {
 .aos-shop .au-card .n{color:var(--c);font-weight:800}
 .aos-shop .au-card .pip{display:flex;gap:3px;margin:4px 0 3px}.aos-shop .au-card .pip i{flex:1;height:4px;border-radius:2px;background:#ffffff1f}.aos-shop .au-card .pip i.on{background:var(--c);box-shadow:0 0 6px var(--c)}
 .aos-shop .au-card .nx{font-size:11px;color:#cfe6f2;line-height:1.3}
+.aos-shop .au-card .pip i.g{margin-right:4px}.aos-shop .au-card .pip i.m{flex:1.5;height:6px;margin-top:-1px;border-radius:1px;background:#ffffff2e;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent)}.aos-shop .au-card .pip i.m.on{background:#fff2c0;box-shadow:0 0 7px var(--c),inset 0 0 0 1px var(--c)}
+.aos-shop .au-card .ms{display:flex;gap:6px;font-size:10px;line-height:1.25;margin-top:2px;color:#7f93a6;white-space:nowrap;overflow:hidden}.aos-shop .au-card .ms span.on{color:var(--c)}.aos-shop .au-card .ms span.nx2{color:#cfe6f2}
+.aos-shop .au-det{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;font-size:11px;line-height:1.3;min-height:0}.aos-shop .au-det:empty{display:none}
+.aos-shop .au-det>div{flex:1 1 200px;padding:4px 8px;border:1px solid color-mix(in srgb,var(--c) 30%,transparent);border-radius:5px;background:rgba(4,14,26,.45);color:#8fa3b6}.aos-shop .au-det>div.on{border-color:var(--c);color:#e8f8ff;background:color-mix(in srgb,var(--c) 14%,rgba(4,14,26,.5))}.aos-shop .au-det b{color:var(--c);margin-right:4px}
+.aos-shop .au-card.msflash{box-shadow:0 0 22px var(--c),inset 0 0 18px color-mix(in srgb,var(--c) 40%,transparent);transition:box-shadow 1.4s ease-out}
 .aos-shop .au-card .c{position:absolute;right:10px;top:8px;color:#ffd24a;font-weight:800}
 .aos-shop .au-card.off{opacity:.5}
 .aos-shop .au-card.flash::after{content:"";position:absolute;inset:-2px;border-radius:7px;border:2px solid var(--c);animation:auFlash .7s ease-out forwards;pointer-events:none}
@@ -236,8 +241,8 @@ function shopCss() {
 .aos-shop .au-extra{grid-column:1/-1;display:flex;gap:8px}.aos-shop .au-extra:empty{display:none}.aos-shop .au-extra>button{flex:1;margin:0!important;background:rgba(4,14,26,.5)!important;border-radius:6px!important}
 .aos-shop .au-foot{grid-column:1/-1;font-size:11px;color:#9fd8e8;display:flex;gap:10px;justify-content:space-between}
 .aos-shop .au-hold{color:#ffd24a}
-@media (max-height:520px){.aos-shop .au-win{height:96vh;padding:8px 10px 6px;gap:6px 10px}.aos-shop .au-card{padding:5px 8px 4px}.aos-shop .au-card .nx{font-size:10px}.aos-shop .au-card .pip{margin:2px 0}.aos-shop .au-col{gap:5px}.aos-shop .au-mid{min-height:0}.aos-shop .au-head .au-pts{font-size:17px}.aos-shop .au-extra>button{padding:4px 8px!important}}
-@media (max-width:720px){.aos-shop .au-win{grid-template-columns:1fr 1fr;grid-template-rows:auto 170px auto auto}.aos-shop .au-mid{grid-column:1/-1;grid-row:2;min-height:150px}.aos-shop .au-col{grid-row:3}}
+@media (max-height:520px){.aos-shop .au-win{height:96vh;padding:8px 10px 6px;gap:5px 10px}.aos-shop .au-card{padding:4px 8px 3px}.aos-shop .au-card .nx{font-size:10px;line-height:1.2}.aos-shop .au-card .pip{margin:2px 0}.aos-shop .au-card .c{top:4px}.aos-shop .au-card .ms{display:none}.aos-shop .au-col{gap:4px}.aos-shop .au-mid{min-height:0}.aos-shop .au-head .au-pts{font-size:17px}.aos-shop .au-extra>button{padding:4px 8px!important}.aos-shop .au-det{font-size:10px;flex-wrap:nowrap}.aos-shop .au-det>div{padding:2px 6px;flex:1 1 0;min-width:0}.aos-shop .au-foot{display:none}}
+@media (max-width:720px){.aos-shop .au-win{grid-template-columns:1fr 1fr;grid-template-rows:auto 130px minmax(0,1fr) auto auto auto;gap:6px 8px;padding:10px 8px 8px}.aos-shop .au-mid{grid-column:1/-1;grid-row:2;min-height:110px}.aos-shop .au-col{grid-row:3}.aos-shop .au-card .ms{display:none}.aos-shop .au-det>div{flex:1 1 100%;padding:2px 6px;font-size:10.5px}}
 `;
   document.head.appendChild(st);
 }
@@ -248,14 +253,14 @@ export class AosShop {
     const T = (this.T = m.upTable || { UP, KEYS: UP_KEYS, MAX: UP_MAX });   // 모드가 자기 업그레이드 표를 줄 수 있다 (돌파 작전·전면전)
     const UP_ = T.UP, KEYS_ = T.KEYS, half = Math.ceil(KEYS_.length / 2);
     shopCss();
-    const card = (k, i) => `<button class="au-card" data-up="${k}" data-i="${i}" style="--c:${UP_[k].color};--sx:${i < half ? "4px" : "-4px"}"><div class="n">${UP_[k].icon} ${UP_[k].name}</div><b class="c" data-cost></b><div class="pip" data-lv></div><div class="nx" data-nx></div></button>`;
+    const card = (k, i) => `<button class="au-card" data-up="${k}" data-i="${i}" style="--c:${UP_[k].color};--sx:${i < half ? "4px" : "-4px"}"><div class="n">${UP_[k].icon} ${UP_[k].name}</div><b class="c" data-cost></b><div class="pip" data-lv></div><div class="nx" data-nx></div>${T.MS && UP_[k].ms ? `<div class="ms" data-ms></div>` : ""}</button>`;
     const el = (this.el = document.createElement("div"));
     el.className = "aos-shop";
     el.innerHTML = `<div class="au-win holo"><div class="au-head"><b class="t">◢ 기체 정비 · 업그레이드</b><span class="au-hold" data-hold></span><b class="au-pts" data-pts></b><button class="au-x" data-close aria-label="닫기">✕</button></div>
       <div class="au-col">${KEYS_.slice(0, half).map((k, i) => card(k, i)).join("")}</div>
       <div class="au-mid"><div class="au-scan"></div><canvas data-holo></canvas></div>
       <div class="au-col">${KEYS_.slice(half).map((k, i) => card(k, i + half)).join("")}</div>
-      <div class="au-extra" data-extra></div><div class="au-foot"><span data-help></span><span data-desc></span></div></div>`;
+      <div class="au-det" data-det></div><div class="au-extra" data-extra></div><div class="au-foot"><span data-help></span><span data-desc></span></div></div>`;
     document.body.appendChild(el);
     this.extra = el.querySelector("[data-extra]");   // 모드가 덧붙이는 버튼 자리 (돌파 작전: 목숨·구조)
     el.addEventListener("pointerdown", (e) => { e.stopPropagation(); if (e.target === el) this.close(); });
@@ -295,10 +300,16 @@ export class AosShop {
   _buy() {
     const k = this.T.KEYS[this.sel], lv0 = this.m.me.aos.up[k];
     if (!this.m.wantBuy(k)) { this.m.s.game.sound.play("click"); this._draw(true); return; }
-    const lv = this.m.me.aos.up[k];
-    this.m.s.game.sound.play(lv >= this.T.MAX ? "upmax" : "upgrade");
-    this._cardFx(this._btn(this.sel), this.T.UP[k].color);
-    this._partFx(k, this.T.UP[k].color, lv >= this.T.MAX);
+    const lv = this.m.me.aos.up[k], ms = this.T.MS ? this.T.MS.includes(lv) : lv >= this.T.MAX;   // 특수 효과 단계(5·10·15)면 화음 + 큰 홀로그램 효과
+    this.m.s.game.sound.play(ms ? "upmax" : "upgrade");
+    const b = this._btn(this.sel);
+    this._cardFx(b, this.T.UP[k].color);
+    this._partFx(k, this.T.UP[k].color, ms);
+    if (ms && this.T.MS) {
+      this._msFx(k, this.T.UP[k].color);
+      if (b) { b.classList.add("msflash"); setTimeout(() => b.classList.remove("msflash"), 1400); }   // 카드 테두리 빛: 한 번 번지고 서서히 사라진다 (깜빡임 없음)
+    }
+    this._msHalo();
     void lv0; this._draw(true);
   }
   _btn(i) { return this.el.querySelector(`button[data-i="${i}"]`); }
@@ -327,6 +338,7 @@ export class AosShop {
       const base = new THREE.Mesh(new THREE.RingGeometry(rad * 0.9, rad * 1.0, 64), new THREE.MeshBasicMaterial({ color: 0x5ff0ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })); base.rotation.x = -Math.PI / 2; base.position.y = -rad * 0.55; sc.add(base);
       cam.position.set(0, rad * 1.1, rad * 2.6); cam.lookAt(0, 0, 0);
       this.three = { THREE, r, sc, cam, d, pivot, rad, base };
+      this._msHalo();
     }
     const H = this.three; let last = performance.now();
     const loop = (t) => {
@@ -336,6 +348,7 @@ export class AosShop {
       const w = cv.clientWidth | 0, h = cv.clientHeight | 0;
       if (w && h && (cv.width !== Math.round(w * H.r.getPixelRatio()) || cv.height !== Math.round(h * H.r.getPixelRatio()))) { H.r.setSize(w, h, false); H.cam.aspect = w / h; H.cam.updateProjectionMatrix(); }
       H.pivot.rotation.y += dt * 0.6; H.base.rotation.z -= dt * 0.4;
+      if (H.halo) for (const o of H.halo.children) o.rotation.z += dt * o.userData.spin;
       for (const f of this.fx) f.tick(dt);
       this.fx = this.fx.filter((f) => !f.done);
       H.r.render(H.sc, H.cam);
@@ -364,6 +377,39 @@ export class AosShop {
         if (k >= 1) { this.done = true; sc.remove(ring, P); ring.geometry.dispose(); ring.material.dispose(); g.dispose(); pm.dispose(); }
       } });
     }
+  }
+  // 특수 효과 단계에 이른 부위마다 그 색의 고리 (5단계 1겹 · 10단계 2겹 · 15단계 3겹, 천천히 돈다) — 기체 홀로그램이 업그레이드에 따라 바뀐다
+  _msHalo() {
+    const H = this.three, T = this.T; if (!H || !T.MS) return;
+    const { THREE, d, rad } = H, A = (d.userData && d.userData.anchors) || {}, inner = d.userData.inner || d, up = this.m.me.aos.up;
+    if (!H.halo) { H.halo = new THREE.Group(); inner.add(H.halo); }
+    for (const o of H.halo.children.slice()) { H.halo.remove(o); o.geometry.dispose(); o.material.dispose(); }
+    const sc = 1 / Math.max(1e-3, inner.getWorldScale(new THREE.Vector3()).x), seen = {};
+    for (const k of T.KEYS) {
+      const n = T.MS.filter((x) => (up[k] | 0) >= x).length; if (!n) continue;
+      const name = PART_OF[k] || "belly", p = name === "motors" ? (A.motors || [])[0] : A[name], at = p ? p : [0, 0, 0], off = (seen[name] = (seen[name] || 0) + 1) - 1;   // 같은 부위를 둘이 쓰면 고리를 조금 키운다
+      for (let i = 0; i < n; i++) {
+        const r = rad * (0.07 + off * 0.03 + i * 0.022) * sc;
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(r, rad * 0.005 * sc * (i === 2 ? 1.8 : 1), 6, 40), new THREE.MeshBasicMaterial({ color: T.UP[k].color, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+        ring.position.set(at[0], at[1], at[2]); ring.rotation.x = Math.PI / 2 + i * 0.5; ring.userData.spin = (i % 2 ? -1 : 1) * (0.6 + i * 0.3);
+        H.halo.add(ring);
+      }
+    }
+  }
+  // 특수 효과 해금: 기체 아래에서 위로 솟는 빛 기둥 + 세 겹으로 번지는 받침 고리 (한 번, 서서히 사라짐)
+  _msFx(key, col) {
+    const H = this.three; if (!H) return;
+    const { THREE, sc, rad } = H;
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.35, rad * 0.5, rad * 3, 24, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    beam.position.y = rad * 0.6; sc.add(beam);
+    const rings = [0, 1, 2].map(() => { const r = new THREE.Mesh(new THREE.RingGeometry(rad * 0.85, rad * 0.95, 64), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.position.y = -rad * 0.55; sc.add(r); return r; });
+    let t = 0;
+    this.fx.push({ done: false, tick(dt) {
+      t += dt; const k = t / 1.6;
+      beam.material.opacity = 0.4 * Math.max(0, 1 - k); beam.scale.set(1 + k * 0.6, 0.4 + Math.min(1, k * 3) * 0.6, 1 + k * 0.6);
+      rings.forEach((r, i) => { const q = clamp(k * 1.6 - i * 0.25, 0, 1); r.scale.setScalar(1 + q * 1.4); r.material.opacity = q > 0 ? 0.7 * (1 - q) : 0; });
+      if (k >= 1) { this.done = true; sc.remove(beam, ...rings); beam.geometry.dispose(); beam.material.dispose(); for (const r of rings) { r.geometry.dispose(); r.material.dispose(); } }
+    } });
   }
   update() {
     const m = this.m, inp = m.s.game.input, pad = inp.device === "gamepad";
@@ -396,13 +442,16 @@ export class AosShop {
     this._draw();
   }
   _draw(force) {
-    const me = this.m.me, D = me.aos, inp = this.m.s.game.input, key = `${Math.floor(D.pts)}|${this.T.KEYS.map((k) => D.up[k]).join("")}|${this.sel}|${inp.device}`;
+    const me = this.m.me, D = me.aos, inp = this.m.s.game.input, key = `${Math.floor(D.pts)}|${this.T.KEYS.map((k) => D.up[k]).join(",")}|${this.sel}|${inp.device}`;
     if (!force && key === this._key) return;
     this._key = key;
     this.el.querySelector("[data-pts]").textContent = `${Math.floor(D.pts)} ⓟ`;
     for (const b of this.el.querySelectorAll("button[data-up]")) {
       const MX = this.T.MAX, k = b.dataset.up, U = this.T.UP[k], lv = D.up[k], c = this.m.cost(me, k), can = D.pts >= c;
-      b.querySelector("[data-lv]").innerHTML = Array.from({ length: MX }, (_, i) => `<i class="${i < lv ? "on" : ""}"></i>`).join("");
+      const MS = this.T.MS || [];   // 특수 효과 단계 칸은 굵게, 5칸마다 틈
+      b.querySelector("[data-lv]").innerHTML = Array.from({ length: MX }, (_, i) => `<i class="${i < lv ? "on" : ""}${MS.includes(i + 1) ? " m" : ""}${MS.includes(i + 1) && i + 1 < MX ? " g" : ""}"></i>`).join("");
+      const me_ = b.querySelector("[data-ms]");
+      if (me_) { const nx = MS.find((x) => lv < x); me_.innerHTML = MS.map((x, j) => `<span class="${lv >= x ? "on" : x === nx ? "nx2" : ""}">${lv >= x ? "◆" : "◇"}${U.ms[j][0]}</span>`).join(""); }
       b.querySelector("[data-nx]").textContent = U.txt ? (lv >= MX ? `최대 · ${U.txt(lv)}` : `${lv ? U.txt(lv) : "없음"} → ${U.txt(lv + 1)}`) : lv >= MX ? `최대 +${U.per * lv}${U.unit}` : `+${U.per * lv}% → +${U.per * (lv + 1)}${U.unit}`;
       b.querySelector("[data-cost]").textContent = lv >= MX ? "MAX" : `${c}ⓟ`;
       b.classList.toggle("off", !(lv >= MX || can));
@@ -410,6 +459,10 @@ export class AosShop {
     }
     const U = this.T.UP[this.T.KEYS[this.sel]];
     this.el.querySelector("[data-desc]").textContent = U ? `${U.icon} ${U.name}${U.desc ? " — " + U.desc : ""}` : "";
+    // 고른 업그레이드의 특수 효과 세 가지 (해금된 것은 밝게)
+    const det = this.el.querySelector("[data-det]"), lvS = U ? D.up[this.T.KEYS[this.sel]] | 0 : 0;
+    det.style.setProperty("--c", U ? U.color : "#5ff0ff");
+    det.innerHTML = U && U.ms && this.T.MS ? this.T.MS.map((x, j) => `<div class="${lvS >= x ? "on" : ""}"><b>${lvS >= x ? "◆" : "◇"} Lv${x} ${U.ms[j][0]}</b>${U.ms[j][1]}</div>`).join("") : "";
     const touch = this.m.combat.touchUI(), g = (a) => (inp.glyph ? inp.glyph(a) : "");
     this.el.querySelector("[data-help]").textContent = touch ? "카드를 눌러 강화 · 바깥이나 ✕ 를 눌러 닫기"
       : inp.device === "gamepad" ? `십자키 고르기 · [${g("ok")}] 강화 · [${g("back")}] 닫기`

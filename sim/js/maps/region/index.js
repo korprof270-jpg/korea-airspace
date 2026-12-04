@@ -1,0 +1,14 @@
+// 돌파 작전 지역 맵 목록 (V1.85~): 작전 묶음(1~5 / 6~7 / 8~12)마다 기본맵과 같은 테마의 새 지역 맵
+//  · 일반 맵 목록(MAP_LIST · 메뉴)에는 넣지 않는다. maps/index.js 가 MAPS 에만 더해 id 로 찾을 수 있게 한다
+//  · 맵을 더할 때는 import 한 줄 + REGION_MAPS 칸 하나만 (여러 작업자가 동시에 고치는 곳)
+import cityR1 from "./city-r1.js";
+import cityR2 from "./city-r2.js";
+import cityR3 from "./city-r3.js";
+
+export const REGION_MAPS = {
+  [cityR1.id]: cityR1,
+  [cityR2.id]: cityR2,
+  [cityR3.id]: cityR3,
+};
+// id 로 지역 맵 찾기 (없으면 null)
+export const regionMap = (id) => REGION_MAPS[id] || null;
