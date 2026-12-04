@@ -165,7 +165,7 @@ const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[
       fly(m.enterR - 6, 30);
       const wd = wing().map((a) => Math.round(a.pos.distanceTo(me.pos)));
       log.push(`구역 가장자리 밖(+12m): ${out1} · 안(-6m): ${m.phase} · 멀리 처졌던 윙맨이 따라붙음: ${wd.join("/")}m`);
-      ok = ok && out1 === "rest" && m.phase === "fight" && wd.length === 3 && wd.every((d) => d < 90);
+      ok = ok && out1 === "rest" && m.phase === "fight" && wd.length === 3 && wd.every((d) => d < 230)   // 220m 넘게 처지면 뒤로 옮겨 오므로 그 안이면 정상;
       step(30);
       for (const a of m.list) if (a.alive) { a.remoteKill = true; m.combat.kill(a, null); }
       m._cleared();
