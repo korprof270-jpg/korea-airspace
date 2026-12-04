@@ -50,7 +50,10 @@ function mats(skin) {
     rub: P(org ? dark.clone().multiplyScalar(0.7) : C(0x14161b).lerp(dark, 0.3)),
     lite: P(body.clone().lerp(C(0xffffff), 0.22)),
     hz: P(org ? trim : 0xe8b81c),
-    plate: toonMat({ color: body.clone().lerp(dark, 0.35), spec: 0.55, shine: 60, flat: true, metal: !org, env: org ? 0.3 : 0.9, soft: 0.5, sheen: 0.22, ...(org ? {} : skinTex(0.13)), ...rim }),
+    soot: P(org ? dark.clone().multiplyScalar(0.4) : C(0x0e0d0c)),
+    // 장갑판: 정점 색(판 바탕·테두리·리벳·경고 띠를 구워 넣는다)
+    plate: toonMat({ color: 0xffffff, vertexColors: true, spec: 0.55, shine: 60, flat: true, metal: !org, env: org ? 0.3 : 0.9, soft: 0.5, sheen: 0.22, ...(org ? {} : skinTex(0.13)), ...rim }),
+    plateC: { main: body.clone().lerp(dark, 0.35), lite: body.clone().lerp(dark, 0.18).lerp(C(0xffffff), 0.06), rim: org ? trim.clone() : C(0x7d8794).lerp(trim, 0.25), hz: org ? trim.clone().lerp(C(0xffffff), 0.2) : C(0xe8b81c), blk: C(0x16171b), org },
   };
   MATS.set(key, M);
   return M;
@@ -83,11 +86,37 @@ const DECO = {
 // 약점: 빛나는 구 (처음엔 숨김, ph 단계에서 열린다) + 구를 물고 있는 받침 고리(구와 함께 나타난다)
 function weakPt(M, p, r, x, y, z, ph) {
   const me = put(p, sphG(r, 14), M.weakM, x, y, z); me.userData.keep = true; me.visible = false; M.weak.push({ obj: me, ph, r });
-  const ring = new THREE.Mesh(torG(r * 1.12, r * 0.13), M.m.skin); ring.rotation.x = HP; ring.userData.keep = true; me.add(ring);
+  // 받침(고리·집게) + 은은한 빛무리(가산, 고정 밝기) — 열린 약점이 멀리서도 읽힌다
+  const ring = new THREE.Mesh(cradleG(r, M.m.steel.vc, M.m.hz.vc), M.m.skin); ring.userData.keep = true; me.add(ring);
+  const halo = new THREE.Mesh(sphG(r * 1.38, 14), M.haloM); halo.userData.keep = true; halo.renderOrder = 4; me.add(halo); M.fxMesh.push(halo);
   return me;
 }
 // 장갑판: 2단계에서 떨어져 나간다
-function plate(M, p, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) { const me = box(p, w, h, d, M.m.plate, x, y, z, rx, ry, rz); me.userData.keep = true; M.plates.push(me); return me; }
+//  판 하나 = 덩어리 하나(그리기 1회): 바탕 + 도드라진 안쪽 판 + 긴 변 테두리 + 모서리 리벳 + 한쪽 끝 경고 띠 (얇은 축의 바깥쪽 면에)
+function plate(M, p, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) {
+  const me = new THREE.Mesh(plateG(M.m.plateC, w, h, d, x, y, z), M.m.plate); me.position.set(x, y, z); me.rotation.set(rx, ry, rz); me.castShadow = true;
+  p.add(me); me.userData.keep = true; M.plates.push(me); return me;
+}
+function plateG(PC, w, h, d, x, y, z) {
+  const dims = [w, h, d], ax = dims.indexOf(Math.min(w, h, d)), pos = [x, y, z], sg = ax === 1 ? (y < -0.01 ? -1 : 1) : pos[ax] < 0 ? -1 : 1;
+  const ua = ax === 0 ? 2 : 0, va = ax === 1 ? 2 : 1, T = dims[ax], U = dims[ua], V = dims[va];
+  const P = [[chamferBox(w, h, d), [0, 0, 0], [0, 0, 0], PC.main]];
+  const at = (u, v, n) => { const q = [0, 0, 0]; q[ua] = u; q[va] = v; q[ax] = n * sg; return q; };
+  const bx = (eu, ev, en) => { const q = [0, 0, 0]; q[ua] = eu; q[va] = ev; q[ax] = en; return chamferBox(q[0], q[1], q[2]); };
+  P.push([bx(U * 0.74, V * 0.7, T * 0.3), at(0, 0, T * 0.55), [0, 0, 0], PC.lite]);                                   // 도드라진 안쪽 판
+  if (!PC.org) {
+    const long = U >= V, L = long ? U : V, rr = Math.min(0.11, T * 0.18);
+    for (const e of [-1, 1]) P.push([long ? bx(U * 0.96, T * 0.32, T * 0.24) : bx(T * 0.32, V * 0.96, T * 0.24), long ? at(0, e * V * 0.43, T * 0.56) : at(e * U * 0.43, 0, T * 0.56), [0, 0, 0], PC.rim]);
+    const rv = [[-0.44, -0.4], [0.44, -0.4], [-0.44, 0.4], [0.44, 0.4], [0, -0.4], [0, 0.4]];
+    const rg = rivG(rr), rrot = ax === 0 ? [0, 0, -HP * sg] : ax === 2 ? [HP * sg, 0, 0] : [sg < 0 ? Math.PI : 0, 0, 0];
+    for (const [a, b] of rv) P.push([rg, at(long ? a * U : b * U * 1.05, long ? b * V * 1.05 : a * V, T * 0.72), rrot, PC.rim]);
+    // 경고 띠: 한쪽 끝에 노랑 바탕 + 검은 빗금
+    const bw = Math.min(L * 0.2, 1.1), e0 = L * 0.5 - bw * 0.5 - L * 0.05, sh = (long ? V : U) * 0.62;
+    P.push([long ? bx(bw, sh, T * 0.2) : bx(sh, bw, T * 0.2), long ? at(e0, 0, T * 0.62) : at(0, e0, T * 0.62), [0, 0, 0], PC.hz]);
+    const nn = 4; for (let i = 0; i < nn; i++) { const o = -bw * 0.36 + i * bw * 0.24; P.push([long ? bx(bw * 0.09, sh * 0.9, T * 0.22) : bx(sh * 0.9, bw * 0.09, T * 0.22), long ? at(e0 + o, 0, T * 0.66) : at(0, e0 + o, T * 0.66), ax === 1 ? [0, 0.6, 0] : ax === 0 ? [0.6, 0, 0] : [0, 0, 0.6], PC.blk]); }
+  }
+  return bake(P);
+}
 // ── 원형 1: 네 다리 보행 포대 ──
 function strider(M, s) {
   const m = M.m, root = M.root, k = kit(s), { B, C, T, P, L, Sp, R, Pi, V } = k, gl = M.glowM;
@@ -154,7 +183,7 @@ function strider(M, s) {
     B(up, 0.26, 2.5, 1.4, m.trim, x * 0.62, -1.5, 0); B(up, 0.3, 0.3, 1.46, m.steel, x * 0.62, -0.5, 0);
     Pi(up, [-x * 0.5, -0.4, 0], [-x * 0.45, -3.0, 0], 0.17, m.steel, m.lite);
     C(up, 0.62, 0.62, 1.3, m.steel, 0, -3.3, 0, HP, 0, 0, 12); C(up, 0.3, 0.3, 1.38, gl, 0, -3.3, 0, HP, 0, 0, 8);
-    const lo = st(grp(up, 0, -3.3 * s, 0)); lo.rotation.z = -x * 0.95;
+    const lo = grp(up, 0, -3.3 * s, 0); lo.rotation.z = -x * 0.95;   // 무릎: 걸을 때 굽혔다 편다 (lifeTick)
     T(lo, 0.55, 0.6, 0.9, 0.95, 3.6, m.trim, 0, -1.9, 0);
     B(lo, 0.22, 2.2, 1.1, m.body, -x * 0.5, -1.5, 0);
     Pi(lo, [x * 0.45, -0.5, 0], [x * 0.3, -3.2, 0], 0.12, m.steel, m.lite);
@@ -163,7 +192,7 @@ function strider(M, s) {
     T(ft, 1.9, 2.3, 1.2, 1.5, 0.55, m.dark, 0, 0, 0);
     for (const tz of [-0.75, 0, 0.75]) B(ft, 0.9, 0.34, 0.5, m.steel, x * 0.9, -0.12, tz);
     B(ft, 0.7, 0.3, 0.9, m.steel, -x * 0.85, -0.12, 0);
-    M.legs.push({ hip, ph: (x * z > 0 ? 0 : Math.PI) });
+    M.legs.push({ hip, ph: (x * z > 0 ? 0 : Math.PI), up, lo, x, lz0: lo.rotation.z });
   }
   plate(M, body, 7.4 * s, 0.6 * s, 3.4 * s, 0, 1.6 * s, -1.6 * s); plate(M, body, 0.6 * s, 2.4 * s, 6 * s, -3.8 * s, 0, 0.6 * s); plate(M, body, 0.6 * s, 2.4 * s, 6 * s, 3.8 * s, 0, 0.6 * s); plate(M, body, 5 * s, 0.5 * s, 2.6 * s, 0, 1.6 * s, 2.6 * s - 0 * s);
   weakPt(M, body, 1.15 * s, 0, 1.5 * s, 0.6 * s, 2);
@@ -326,7 +355,7 @@ function spider(M, s) {
     const lo = st(grp(up, 0, 2.7 * s, 0)); lo.rotation.z = x * -1.7;
     T(lo, 0.46, 0.46, 0.14, 0.14, 4.9, m.trim, 0, 2.5, 0); B(lo, 0.5, 1.6, 0.34, m.dark, 0, 1.0, 0);
     B(lo, 0.36, 0.3, 0.36, gl, 0, 4.2, 0);
-    M.legs.push({ hip, ph: (i + (x > 0 ? 1 : 0)) % 2 ? 0 : Math.PI });
+    M.legs.push({ hip, ph: (i + (x > 0 ? 1 : 0)) % 2 ? 0 : Math.PI, up, lo, x });
   }
   const sac = grp(body, 0, 1.0 * s, 2.2 * s);   // 배 위 알주머니 포대: 2단계에 솟는다
   for (const x of [-0.6, 0.6]) { C(sac, 0.3, 0.36, 1.4, m.trim, x, 0.5, 0, 0.3, 0, 0, 8); C(sac, 0.4, 0.4, 0.25, m.steel, x, 1.05, 0.17, 0.3, 0, 0, 8); C(sac, 0.2, 0.2, 0.06, gl, x, 1.2, 0.22, 0.3, 0, 0, 8); }
@@ -403,20 +432,555 @@ function hive(M, s) {
   M.boxes = [[0, 0, 0, 4.4 * s, 1.6 * s, 4.4 * s]];
 }
 
+// ════════ 2차 강화: 히어로 세부 · 생동감 · 피해 단계 ════════
+//  · 세부(리벳 줄·유압 호스·배기 굴뚝·센서 묶음·경고 도장)는 대부분 외피 정점 색 재질이라 움직이는 마디에 합쳐진다 → 그리기 호출이 늘지 않는다
+//  · 늘어나는 그리기: 도장(데칼 아틀라스 1장) · 열기(hotM: 드러난 내부·배기구 안) · 도는 부품(냉각 팬·레이더 접시·드릴 톱니) · 화염 묶음 · 무릎 · 피해 묶음(단계가 되어야 보인다)
+//  · 움직임은 모두 느리고 부드럽다: 회전·크기 변화만 쓰고, 밝기는 천천히 오르내린다 (깜박임·번쩍임 없음)
+const _m4 = new THREE.Matrix4(), _q4 = new THREE.Quaternion(), _e4 = new THREE.Euler(), _p4 = new THREE.Vector3(), _s4 = new THREE.Vector3(), _n3 = new THREE.Matrix3(), _cv = new THREE.Color();
+const _a4 = new THREE.Vector3(), _b4 = new THREE.Vector3(), UPY = new THREE.Vector3(0, 1, 0);
+// 부품 목록 → 정점 색을 구운 지오메트리 하나 (장갑판·약점 받침처럼 따로 떨어져야 하는 덩어리)
+//  parts: [geo, [x,y,z], [rx,ry,rz], color, [sx,sy,sz]?]
+function bake(parts) {
+  let nv = 0, ni = 0;
+  for (const [g] of parts) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), col = new Float32Array(nv * 3), idx = new Uint32Array(ni);
+  let vo = 0, io = 0;
+  for (const [g, p, r, c, sc] of parts) {
+    _m4.compose(_p4.set(p[0], p[1], p[2]), _q4.setFromEuler(_e4.set(r[0], r[1], r[2])), sc ? _s4.set(sc[0], sc[1], sc[2]) : _s4.set(1, 1, 1)); _n3.getNormalMatrix(_m4);
+    const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
+    for (let i = 0; i < P.count; i++) {
+      _a4.fromBufferAttribute(P, i).applyMatrix4(_m4); pos[(vo + i) * 3] = _a4.x; pos[(vo + i) * 3 + 1] = _a4.y; pos[(vo + i) * 3 + 2] = _a4.z;
+      _a4.fromBufferAttribute(N, i).applyMatrix3(_n3).normalize(); nor[(vo + i) * 3] = _a4.x; nor[(vo + i) * 3 + 1] = _a4.y; nor[(vo + i) * 3 + 2] = _a4.z;
+      if (U) { uv[(vo + i) * 2] = U.getX(i); uv[(vo + i) * 2 + 1] = U.getY(i); }
+      col[(vo + i) * 3] = c.r; col[(vo + i) * 3 + 1] = c.g; col[(vo + i) * 3 + 2] = c.b;
+    }
+    if (g.index) for (let i = 0; i < g.index.count; i++) idx[io++] = vo + g.index.getX(i);
+    else for (let i = 0; i < P.count; i++) idx[io++] = vo + i;
+    vo += P.count;
+  }
+  const mg = new THREE.BufferGeometry();
+  mg.setAttribute("position", new THREE.BufferAttribute(pos, 3)); mg.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+  mg.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); mg.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  mg.setIndex(new THREE.BufferAttribute(nv > 65535 ? idx : new Uint16Array(idx), 1)); mg.computeBoundingSphere();
+  return mg;
+}
+
+// ── 도장 아틀라스: 256×256 캔버스 4×4 칸 (경고 줄무늬·갈매기표·경고 삼각형·번호·과녁·화살표·바코드). 모든 보스가 재질 하나를 공유 ──
+let DECAL = null;
+const DCELL = { haz: 0, chev: 1, warn: 2, n07: 3, n13: 4, n42: 5, red: 6, ring: 7, vent: 8, hazR: 9, up: 10, bar: 11, n88: 12, n21: 13 };
+function decalMat() {
+  if (DECAL) return DECAL;
+  const cv = document.createElement("canvas"); cv.width = cv.height = 256;
+  const g = cv.getContext("2d"), C = 64;
+  const cell = (i, fn) => { const x = (i % 4) * C, y = Math.floor(i / 4) * C; g.save(); g.beginPath(); g.rect(x, y, C, C); g.clip(); g.translate(x, y); fn(); g.restore(); };
+  const stripes = (a, b) => { g.fillStyle = a; g.fillRect(0, 0, C, C); g.fillStyle = b; for (let k = -4; k < 8; k++) { g.beginPath(); g.moveTo(k * 16, 0); g.lineTo(k * 16 + 8, 0); g.lineTo(k * 16 + 8 + C, C); g.lineTo(k * 16 + C, C); g.fill(); } };
+  cell(DCELL.haz, () => stripes("#e8b81c", "#16171b"));
+  cell(DCELL.hazR, () => stripes("#e8e4dc", "#c8281e"));
+  cell(DCELL.chev, () => { g.fillStyle = "#1a1b20"; g.fillRect(0, 8, C, 48); g.fillStyle = "#e8b81c"; for (let k = 0; k < 3; k++) { const x = 6 + k * 19; g.beginPath(); g.moveTo(x, 14); g.lineTo(x + 10, 14); g.lineTo(x + 20, 32); g.lineTo(x + 10, 50); g.lineTo(x, 50); g.lineTo(x + 10, 32); g.fill(); } });
+  cell(DCELL.warn, () => { g.fillStyle = "#16171b"; g.beginPath(); g.moveTo(32, 3); g.lineTo(62, 58); g.lineTo(2, 58); g.closePath(); g.fill(); g.fillStyle = "#e8b81c"; g.beginPath(); g.moveTo(32, 11); g.lineTo(55, 53); g.lineTo(9, 53); g.closePath(); g.fill(); g.fillStyle = "#16171b"; g.fillRect(29, 24, 6, 17); g.fillRect(29, 44, 6, 5); });
+  const num = (i, t) => cell(i, () => { g.fillStyle = "#e6e8ec"; g.font = "bold 40px Arial, Helvetica, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(t, 32, 34); g.fillRect(6, 54, 52, 4); });
+  num(DCELL.n07, "07"); num(DCELL.n13, "13"); num(DCELL.n42, "42"); num(DCELL.n88, "88"); num(DCELL.n21, "21");
+  cell(DCELL.red, () => { g.fillStyle = "#c8281e"; g.fillRect(4, 18, 56, 28); g.fillStyle = "#e8e4dc"; g.fillRect(10, 29, 44, 6); g.fillRect(29, 22, 6, 20); });
+  cell(DCELL.ring, () => { g.strokeStyle = "#e6e8ec"; g.lineWidth = 5; g.beginPath(); g.arc(32, 32, 24, 0, 7); g.stroke(); g.beginPath(); g.arc(32, 32, 12, 0, 7); g.stroke(); g.fillStyle = "#e6e8ec"; g.fillRect(30, 2, 4, 60); g.fillRect(2, 30, 60, 4); });
+  cell(DCELL.vent, () => { g.fillStyle = "#101114"; g.fillRect(0, 0, C, C); g.fillStyle = "#3a3d44"; for (let k = 0; k < 7; k++) g.fillRect(4, 4 + k * 8.5, 56, 4); });
+  cell(DCELL.up, () => { g.fillStyle = "#e6e8ec"; g.beginPath(); g.moveTo(32, 4); g.lineTo(56, 30); g.lineTo(40, 30); g.lineTo(40, 60); g.lineTo(24, 60); g.lineTo(24, 30); g.lineTo(8, 30); g.closePath(); g.fill(); });
+  cell(DCELL.bar, () => { g.fillStyle = "#e6e8ec"; let x = 4; for (let k = 0; k < 18 && x < 60; k++) { const w = 1 + ((k * 7) % 4); g.fillRect(x, 10, w, 36); x += w + 1 + (k % 3); } g.fillRect(4, 50, 56, 4); });
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  DECAL = toonMat({ color: 0xffffff, map: tex, alphaTest: 0.5, spec: 0.3, shine: 40, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  DECAL.dispose = () => {};
+  return DECAL;
+}
+// 도장 판: 칸 번호 + 크기 → UV 를 그 칸으로 옮긴 사각형 (크기별 공유). 앞(+Z)을 본다
+function decalG(cell, w, h) {
+  return geo(`dc${cell}|${w.toFixed(3)}|${h.toFixed(3)}`, () => {
+    const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv, u0 = (cell % 4) / 4, v0 = 1 - (Math.floor(cell / 4) + 1) / 4, k = 0.25, e = 0.004;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + e + uv.getX(i) * (k - 2 * e), v0 + e + uv.getY(i) * (k - 2 * e));
+    return g;
+  });
+}
+const rivG = (r) => geo(`rv${r.toFixed(3)}`, () => new THREE.CylinderGeometry(r, r * 1.08, r * 0.8, 6));
+const ROT = { "+y": [0, 0], "-y": [Math.PI, 0], "+x": [0, -HP], "-x": [0, HP], "+z": [HP, 0], "-z": [-HP, 0] };
+// 회전체 접시 (레이더): 오목한 면이 +Z
+const dishG = (r) => geo(`ds${r.toFixed(3)}`, () => { const g = new THREE.LatheGeometry([[0.001, -0.06 * r], [r * 0.4, -0.03 * r], [r * 0.8, 0.08 * r], [r, 0.2 * r], [r * 1.04, 0.26 * r], [r * 0.98, 0.28 * r], [r * 0.74, 0.14 * r], [r * 0.36, 0.04 * r], [0.001, 0.02 * r]].map(([a, b]) => new THREE.Vector2(a, b)), 16); g.rotateX(HP); return g; });
+// 화염: 꼭짓점이 +Y (길이 1, 크기로 늘인다) — 가산 혼합 재질
+const flameG = (r) => geo(`fl${r.toFixed(3)}`, () => { const g = new THREE.ConeGeometry(r, 1, 10, 1, true); g.translate(0, -0.5, 0); g.rotateX(Math.PI); return g; });
+
+// 보스마다 쓰는 세부 도구 (숫자는 크기 1 기준, s 를 곱한다)
+function heroKit(M, s) {
+  const m = M.m, k = kit(s), dm = decalMat();
+  const H = {
+    k, m, s,
+    // 리벳 줄: a → b 사이 n 개. 머리가 nrm 쪽(+x -x +y -y +z -z)을 본다
+    riv(p, a, b, n, nrm = "+y", r = 0.075, mm = m.steel) {
+      if (M.org) return;
+      const [rx, rz] = ROT[nrm], g = rivG(r * s);
+      for (let i = 0; i < n; i++) { const t = n > 1 ? i / (n - 1) : 0.5; put(p, g, mm, (a[0] + (b[0] - a[0]) * t) * s, (a[1] + (b[1] - a[1]) * t) * s, (a[2] + (b[2] - a[2]) * t) * s, rx, 0, rz); }
+    },
+    // 둥근 리벳 고리 (원반·드릴 테): 가운데 c, 반지름 r, 축 ax("y"|"z")
+    rivRing(p, c, r, n, ax = "y", nrm = "+y", rr = 0.075) {
+      if (M.org) return;
+      const [rx, rz] = ROT[nrm], g = rivG(rr * s);
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, u = Math.cos(a) * r, v = Math.sin(a) * r; if (ax === "y") put(p, g, m.steel, (c[0] + u) * s, c[1] * s, (c[2] + v) * s, rx, 0, rz); else put(p, g, m.steel, (c[0] + u) * s, (c[1] + v) * s, c[2] * s, rx, 0, rz); }
+    },
+    // 유압 호스: 점들을 잇는 굵은 관 + 양 끝 이음쇠 (에일은 껍질 색 핏줄)
+    hose(p, pts, r = 0.12, mm) {
+      const cv = new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(q[0] * s, q[1] * s, q[2] * s)));
+      put(p, new THREE.TubeGeometry(cv, Math.max(8, pts.length * 5), r * s, 6), mm || (M.org ? m.trim : m.rub));
+      if (!M.org) for (const t of [0, 1]) { const q = cv.getPoint(t); put(p, cylG(r * 1.7 * s, r * 1.7 * s, r * 2.2 * s, 8), m.steel, q.x, q.y, q.z); }
+    },
+    // 배기 굴뚝: (x,y,z) 에서 위로 h. 테두리·열 변색 띠·안쪽 열기(hotM)·받침 + 연기 자리(exhaust)
+    stack(p, x, y, z, r, h, tilt = 0) {
+      const g = st(grp(p, x * s, y * s, z * s)); g.rotation.z = tilt;
+      k.L(g, [[r * 1.25, 0], [r * 1.25, 0.22], [r, 0.26], [r, h * 0.7], [r * 1.12, h * 0.72], [r * 1.12, h * 0.8], [r, h * 0.82], [r * 0.96, h], [r * 1.18, h + 0.02], [r * 1.18, h + 0.16], [r * 0.82, h + 0.16], [r * 0.82, h * 0.9]], m.steel, 0, 0, 0, 0, 0, 0, 10, true);
+      k.C(g, r * 1.02, r * 1.02, h * 0.12, m.dark, 0, h * 0.9, 0, 0, 0, 0, 10);                         // 그을린 끝
+      k.C(g, r * 0.8, r * 0.8, 0.05, M.hotM, 0, h + 0.08, 0, 0, 0, 0, 10);                              // 안쪽 열기
+      k.B(g, r * 2.6, 0.18, r * 2.6, m.dark, 0, 0.09, 0);
+      const an = new THREE.Object3D(); an.position.set(0, (h + 0.3) * s, 0); g.add(an); M.smk.push({ obj: an, kind: "ex", r: r * s });
+      return g;
+    },
+    // 냉각 팬: 테두리 + 격자 + 도는 날개 (dir: "y" 위를 본다 · "z"/"-z"/"x"/"-x")
+    fan(p, x, y, z, r, dir = "y", sp = 3) {
+      if (M.org) return null;
+      const base = st(grp(p, x * s, y * s, z * s));
+      if (dir === "z") base.rotation.x = HP; else if (dir === "-z") base.rotation.x = -HP; else if (dir === "x") base.rotation.z = -HP; else if (dir === "-x") base.rotation.z = HP;
+      k.L(base, [[r * 1.18, -0.12], [r * 1.18, 0.12], [r * 1.02, 0.14], [r * 1.02, -0.1]], m.steel, 0, 0, 0, 0, 0, 0, 14, true);
+      k.C(base, r * 1.02, r * 1.02, 0.04, m.rub, 0, -0.1, 0, 0, 0, 0, 14);
+      for (let i = 0; i < 4; i++) k.B(base, r * 2.0, 0.04, 0.05, m.dark, 0, 0.13, 0, 0, (i / 4) * Math.PI, 0);   // 보호 격자
+      const bl = grp(base, 0, 0, 0);
+      k.C(bl, r * 0.24, r * 0.24, 0.14, m.dark, 0, 0, 0, 0, 0, 0, 10);
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; k.B(bl, r * 0.82, 0.03, r * 0.28, m.steel, Math.cos(a) * r * 0.55, 0, Math.sin(a) * r * 0.55, 0.35, -a, 0); }
+      M.fans.push({ obj: bl, sp });
+      return bl;
+    },
+    // 레이더 접시: 받침 기둥 + 도는 머리(접시·급전 혼·끝 등)
+    dish(p, x, y, z, r, mast = 0.6, sp = 0.6) {
+      if (M.org) return null;
+      const base = st(grp(p, x * s, y * s, z * s));
+      k.C(base, 0.1, 0.14, mast, m.steel, 0, mast / 2, 0, 0, 0, 0, 8); k.C(base, 0.22, 0.26, 0.14, m.dark, 0, 0.07, 0, 0, 0, 0, 10);
+      const hd = grp(base, 0, mast * s, 0);
+      k.C(hd, 0.16, 0.16, 0.18, m.dark, 0, 0.09, 0, 0, 0, 0, 8);
+      const d = put(hd, dishG(r * s), m.steel, 0, (0.2 + r * 0.55) * s, -0.05 * s); d.rotation.x = 0.3;
+      k.B(hd, 0.12, r * 0.9, 0.12, m.dark, 0, 0.2 + r * 0.3, 0.02);
+      for (const sx of [-1, 1]) k.R(hd, [sx * r * 0.7, 0.2 + r * 0.55, 0.12 * r], [0, 0.2 + r * 0.72, r * 0.85], 0.022, m.dark, 4);
+      k.R(hd, [0, 0.2 + r * 0.05, 0.1 * r], [0, 0.2 + r * 0.72, r * 0.85], 0.022, m.dark, 4);
+      k.C(hd, 0.07, 0.05, 0.16, M.glowM, 0, 0.2 + r * 0.74, r * 0.88, HP, 0, 0, 6);
+      M.dish.push({ obj: hd, sp });
+      return hd;
+    },
+    // 센서 묶음: 상자 + 렌즈 셋(발광) + 짧은 안테나 둘. ry 로 돌린다 (앞 = -Z)
+    sensor(p, x, y, z, ry = 0, sz = 1) {
+      const g = st(grp(p, x * s, y * s, z * s)); g.rotation.y = ry; g.scale.setScalar(sz);
+      if (M.org) { for (let i = 0; i < 3; i++) k.Sp(g, 0.16 - i * 0.03, M.glowM, (i - 1) * 0.32, 0.05 * (i % 2), -0.1, 8); return g; }
+      k.B(g, 1.0, 0.5, 0.7, m.dark, 0, 0, 0); k.B(g, 1.06, 0.1, 0.76, m.steel, 0, 0.27, 0);
+      for (const [lx, ly, lr] of [[-0.28, 0.02, 0.15], [0.12, 0.06, 0.11], [0.34, -0.1, 0.07]]) { k.C(g, lr * 1.3, lr * 1.3, 0.14, m.steel, lx, ly, -0.38, HP, 0, 0, 8); k.C(g, lr, lr, 0.05, M.glowM, lx, ly, -0.46, HP, 0, 0, 8); }
+      k.R(g, [0.36, 0.3, 0.2], [0.42, 1.0, 0.24], 0.02, m.rub, 4); k.R(g, [-0.36, 0.3, 0.24], [-0.4, 0.75, 0.3], 0.02, m.rub, 4);
+      return g;
+    },
+    // 도장: 칸 이름, 크기 w×h, 위치, 면 방향(nrm) 또는 회전
+    decal(p, cell, w, h, x, y, z, nrm = "+z", spin = 0, ord) {
+      if (M.org) return null;
+      const me = new THREE.Mesh(decalG(DCELL[cell], w * s, h * s), dm); me.position.set(x * s, y * s, z * s);
+      if (Array.isArray(nrm)) me.rotation.set(nrm[0], nrm[1], nrm[2], ord || "XYZ");
+      else { const R = { "+z": [0, 0, 0], "-z": [0, Math.PI, 0], "+x": [0, HP, 0], "-x": [0, -HP, 0], "+y": [-HP, 0, 0], "-y": [HP, 0, 0] }[nrm]; me.rotation.set(R[0], R[1], 0); if (spin) me.rotateZ(spin); }
+      p.add(me); return me;
+    },
+    // 화염 묶음: 같은 높이(축 값)에 놓인 분사구들 → 묶음 하나가 축 방향으로만 천천히 늘었다 줄었다 한다
+    flames(p, axis, at, pts, r, len) {
+      const g = grp(p, (axis === "x" ? at : 0) * s, (axis === "y" ? at : 0) * s, (axis === "z" ? at : 0) * s);
+      const sgn = len < 0 ? -1 : 1, L = Math.abs(len);
+      for (const q of pts) {
+        for (const [kr, kl] of [[1, 1], [0.55, 1.35]]) {   // 바깥 불꽃 + 안쪽 심
+          const me = new THREE.Mesh(flameG(r * kr * s), kl > 1 ? M.flameM2 : M.flameM);
+          me.position.set((axis === "x" ? 0 : q[0]) * s, (axis === "y" ? 0 : axis === "x" ? q[0] : q[1]) * s, (axis === "z" ? 0 : q[1]) * s);
+          me.scale.set(1, L * kl * s, 1);
+          if (axis === "y") me.rotation.x = sgn > 0 ? 0 : Math.PI; else if (axis === "z") me.rotation.x = sgn > 0 ? HP : -HP; else me.rotation.z = sgn > 0 ? -HP : HP;
+          me.renderOrder = 4; g.add(me);
+        }
+      }
+      M.flames.push({ obj: g, axis, ph: M.flames.length * 1.7 });
+      M.fxMesh.push(g);
+      return g;
+    },
+    // 연기 자리 (피해): th 이 피해 정도(0~1)를 넘으면 연기가 피어오른다
+    smoke(p, x, y, z, th = 0.34, r = 0.6) { const an = new THREE.Object3D(); an.position.set(x * s, y * s, z * s); p.add(an); M.smk.push({ obj: an, kind: "dmg", th, r: r * s }); return an; },
+    // 피해 묶음: ph 단계가 되면 보인다 (그을음·열 균열·찢긴 판). 움직이는 마디라 단계 전에는 그리지 않는다
+    dmg(p, ph) { const g = grp(p, 0, 0, 0); g.visible = false; M.dmgShow.push({ obj: g, ph }); return g; },
+    // 열 균열: 지그재그 금(hotM) — nrm 면에 붙는다
+    crack(p, x, y, z, size, nrm = "+y", seed = 1) {
+      let sd = seed * 7919 + 13; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+      const g = st(grp(p, x * s, y * s, z * s));
+      const R0 = { "+y": [0, 0, 0], "-y": [Math.PI, 0, 0], "+x": [0, 0, -HP], "-x": [0, 0, HP], "+z": [HP, 0, 0], "-z": [-HP, 0, 0] }[nrm]; g.rotation.set(R0[0], R0[1], R0[2]);
+      let u = 0, v = 0, a = R() * 6.28;
+      for (let i = 0; i < 7; i++) {
+        const L = size * (0.2 + R() * 0.22); a += (R() - 0.5) * 1.5;
+        k.B(g, L, 0.06, 0.08 + R() * 0.05, M.hotM, u + Math.cos(a) * L / 2, 0.02, v + Math.sin(a) * L / 2, 0, -a, 0);
+        u += Math.cos(a) * L; v += Math.sin(a) * L; if (i === 3) { u = v = 0; a += Math.PI; }
+      }
+      return g;
+    },
+    // 그을음 얼룩: 얇은 검은 판 (nrm 면 위)
+    scorch(p, x, y, z, w, d, nrm = "+y") {
+      const R0 = { "+y": [0, 0, 0], "-y": [Math.PI, 0, 0], "+x": [0, 0, -HP], "-x": [0, 0, HP], "+z": [HP, 0, 0], "-z": [-HP, 0, 0] }[nrm];
+      k.B(p, w, 0.05, d, m.soot, x, y, z, R0[0], 0.4, R0[2]); k.B(p, w * 0.6, 0.06, d * 0.7, m.soot, x, y, z, R0[0], -0.5, R0[2]);
+    },
+    // 찢긴 구멍: 검은 바탕 + 안쪽 열기 + 뒤틀린 판 조각
+    breach(p, x, y, z, r, nrm = "+y", seed = 2) {
+      const R0 = { "+y": [0, 0, 0], "-y": [Math.PI, 0, 0], "+x": [0, 0, -HP], "-x": [0, 0, HP], "+z": [HP, 0, 0], "-z": [-HP, 0, 0] }[nrm];
+      const g = st(grp(p, x * s, y * s, z * s)); g.rotation.set(R0[0], R0[1], R0[2]);
+      k.C(g, r, r * 0.9, 0.08, m.soot, 0, 0.01, 0, 0, 0, 0, 9); k.C(g, r * 0.62, r * 0.5, 0.1, M.hotM, 0, 0.03, 0, 0, 0, 0, 8);
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 + seed; k.B(g, r * 0.5, 0.06, r * 0.28, m.body, Math.cos(a) * r * 0.9, 0.12, Math.sin(a) * r * 0.9, Math.sin(a) * 0.7, -a, Math.cos(a) * 0.7); }
+      return g;
+    },
+    // 드러날 내부: 장갑판 밑에 깔아 둔다 (판이 떨어지면 보인다) — 관 + 열기 코일
+    guts(p, x, y, z, w, d, nrm = "+y", n = 3) {
+      const R0 = { "+y": [0, 0, 0], "-y": [Math.PI, 0, 0], "+x": [0, 0, -HP], "-x": [0, 0, HP], "+z": [HP, 0, 0], "-z": [-HP, 0, 0] }[nrm];
+      const g = st(grp(p, x * s, y * s, z * s)); g.rotation.set(R0[0], R0[1], R0[2]);
+      k.B(g, w, 0.08, d, m.rub, 0, 0, 0);
+      for (let i = 0; i < n; i++) { const u = -w / 2 + (i + 0.5) * (w / n); k.C(g, 0.13, 0.13, d * 0.9, M.hotM, u, 0.12, 0, HP, 0, 0, 6); k.C(g, 0.08, 0.08, d * 0.92, m.steel, u + w / n * 0.35, 0.14, 0, HP, 0, 0, 6); }
+      for (let j = 0; j < 3; j++) k.B(g, w * 0.94, 0.1, 0.12, m.dark, 0, 0.2, -d / 2 + (j + 0.5) * (d / 3));
+      return g;
+    },
+    // 사다리(크기 가늠): 두 기둥 + 가로대 — (x,y,z) 에서 위로 h, nrm 면에 붙는다
+    ladder(p, x, y, z, h, nrm = "+z") {
+      if (M.org) return;
+      const ry = { "+z": 0, "-z": Math.PI, "+x": HP, "-x": -HP }[nrm], g = st(grp(p, x * s, y * s, z * s)); g.rotation.y = ry;
+      for (const sx of [-1, 1]) k.B(g, 0.06, h, 0.06, m.steel, sx * 0.24, h / 2, 0.1);
+      for (let i = 0; i < Math.floor(h / 0.32); i++) k.B(g, 0.48, 0.04, 0.04, m.steel, 0, 0.2 + i * 0.32, 0.1);
+    },
+    // 점검 해치 + 손잡이 (윗면)
+    hatch(p, x, y, z, r = 0.45) {
+      if (M.org) return;
+      k.C(p, r, r * 1.05, 0.12, m.steel, x, y + 0.06, z, 0, 0, 0, 10); k.C(p, r * 0.8, r * 0.8, 0.14, m.dark, x, y + 0.08, z, 0, 0, 0, 10);
+      k.R(p, [x - r * 0.4, y + 0.16, z], [x + r * 0.4, y + 0.16, z], 0.03, m.lite, 4);
+    },
+    // 생체 숨 주머니(에일): 천천히 부풀었다 줄어든다
+    sac(p, x, y, z, r, mm) { const g = grp(p, x * s, y * s, z * s); k.Sp(g, r, mm || M.glowM, 0, 0, 0, 10); M.breath.push({ obj: g, amp: 0.08, rate: 1.1 + M.breath.length * 0.23 }); return g; },
+  };
+  return H;
+}
+
+// 동적 피스톤 막대: 통(a, 부모 기준)에서 다른 마디의 점(b, 그 마디 기준)까지 매 프레임 늘었다 줄었다 한다
+function rod(M, parent, a, other, b, r) {
+  const me = new THREE.Mesh(cylG(r, r, 1, 8), M.m.steel.mat); me.userData.keep = true; me.castShadow = true;
+  me.geometry = rodG(r);   // 정점 색(강철) 구운 막대
+  parent.add(me); M.rods.push({ me, a: new THREE.Vector3(...a), other, b: new THREE.Vector3(...b) });
+  return me;
+}
+const gl0 = (M) => M.glowM;
+const rodG = (r) => geo(`rod${r.toFixed(3)}`, () => bake([[cylGeo(r, r, 1, 8), [0, 0, 0], [0, 0, 0], ROD_C]]));
+const ROD_C = new THREE.Color(0xc8ccd2);
+
+// ── 원형별 2차 세부 ──
+const HERO = {
+  strider(M, s, H) {
+    const { k, m } = H, body = M.body, head = M.turret, gl = M.glowM;
+    if (!M.org) {
+      for (const x of [-1, 1]) {
+        H.riv(body, [x * 3.42, 1.33, -3.3], [x * 3.42, 1.33, 3.3], 15, "+y");
+        H.riv(body, [x * 3.53, -0.95, -3.4], [x * 3.53, -0.95, 3.5], 13, x > 0 ? "+x" : "-x");
+        H.riv(body, [x * 3.53, 0.95, -2.9], [x * 3.53, 0.95, 3.4], 11, x > 0 ? "+x" : "-x", 0.06);
+        // 배기 굴뚝(뒤 모서리) + 받침 띠
+        H.stack(body, x * 2.65, -0.3, 4.72, 0.32, 2.7, x * -0.06);
+        k.B(body, 0.9, 0.24, 0.5, m.steel, x * 2.65, 1.0, 4.62); k.B(body, 0.9, 0.24, 0.5, m.steel, x * 2.65, 0.1, 4.62);
+        // 다리 호스: 몸 밑 → 엉덩 관절
+        for (const z of [-1, 1]) H.hose(body, [[x * 2.3, -1.25, z * 2.3], [x * 2.9, -1.75, z * 2.85], [x * 3.25, -1.15, z * 3.2]], 0.13);
+        // 옆 장갑 밑 내부(2단계에 드러난다)
+        H.guts(body, x * 3.52, 0.0, 0.6, 1.6, 5.4, x > 0 ? "+x" : "-x", 3);
+        // 머리 옆 번호 · 배기 경고
+        H.decal(head, x > 0 ? "n07" : "n13", 0.9, 0.9, x * 2.04, -0.35, -0.1, x > 0 ? "+x" : "-x");
+        H.decal(body, "warn", 0.7, 0.7, x * 1.55, 0.05, 4.53, "+z");
+        H.fan(body, x * 3.0, 1.36, 2.6, 0.42, "y", 4 + x);
+        H.smoke(body, x * 3.5, 0.6, 1.2, 0.34 + (x > 0 ? 0 : 0.3), 0.9);
+      }
+      H.guts(body, 0, 1.32, -1.6, 5.6, 3.0, "+y", 4);   // 앞 윗장갑 밑
+      H.decal(body, "haz", 3.2, 0.42, 0, -0.62, -4.62, [-0.45, Math.PI, 0]);
+      H.decal(body, "chev", 1.6, 0.8, 0, 1.335, 4.1, "+y");
+      H.decal(head, "haz", 2.4, 0.3, 0, -0.98, -1.46, "-z");
+      H.riv(head, [-1.4, 0.1, -1.63], [1.4, 0.1, -1.63], 9, "-z", 0.06);
+      H.dish(head, 1.05, 0.97, 0.55, 0.42, 0.55, 0.8);
+      H.sensor(head, 0, 1.18, -0.55, 0, 0.7);
+      H.hatch(head, -0.5, 0.98, 0.5, 0.36);
+      H.hose(head, [[-1.2, -0.9, 0.6], [-1.65, -0.7, 1.0], [-1.25, 0.1, 1.15]], 0.1);
+      H.hose(head, [[1.2, -0.9, 0.6], [1.65, -0.7, 1.0], [1.25, 0.1, 1.15]], 0.1);
+      // 머리 겹 장갑: 이마 덮개(앞으로 튀어나온 차양) + 볼 장갑 두 겹 + 정수리 능선
+      k.T(head, 3.5, 1.0, 3.1, 0.5, 0.3, m.trim, 0, 1.08, -1.25, 0.18, 0, 0);
+      k.B(head, 0.3, 0.16, 2.0, m.dark, 0, 1.1, 0.2);
+      for (const x of [-1, 1]) { k.T(head, 0.28, 1.6, 0.2, 1.0, 1.0, m.trim, x * 2.18, -0.3, -0.5, 0, 0, x * 0.1); k.B(head, 0.14, 0.7, 1.1, m.steel, x * 2.34, -0.25, -0.5); H.riv(head, [x * 2.33, -0.65, -1.1], [x * 2.33, -0.65, 0.1], 4, x > 0 ? "+x" : "-x", 0.05); }
+      // 몸통 옆 겹 장갑(옆판 아래 치마) + 앞 견인 갈고리 + 등 도관 셋
+      for (const x of [-1, 1]) {
+        for (let i = 0; i < 4; i++) { k.B(body, 0.3, 0.7, 1.55, i % 2 ? m.trim : m.body, x * 3.62, -1.58, -2.6 + i * 1.65, 0, 0, x * -0.12); k.B(body, 0.34, 0.12, 1.6, m.steel, x * 3.64, -1.24, -2.6 + i * 1.65, 0, 0, x * -0.12); }
+        k.B(body, 0.5, 0.4, 0.7, m.steel, x * 1.6, -1.3, -4.5); k.C(body, 0.18, 0.18, 0.8, m.dark, x * 1.6, -1.35, -4.8, 0, 0, HP, 8);
+      }
+      for (let i = -1; i <= 1; i++) { k.C(body, 0.12, 0.12, 2.0, m.rub, i * 0.45, 1.36, 0.6, HP, 0, 0, 6); }
+      k.B(body, 1.8, 0.14, 0.3, m.steel, 0, 1.4, -0.5); k.B(body, 1.8, 0.14, 0.3, m.steel, 0, 1.4, 1.7);
+    } else {
+      for (const x of [-1, 1]) { H.hose(body, [[x * 2.0, 0.9, -2.8], [x * 3.2, 0.4, -0.4], [x * 3.1, 0.7, 2.4]], 0.16); for (let i = 0; i < 3; i++) H.sac(body, x * (2.2 - i * 0.3), 1.0 + i * 0.1, -1.6 + i * 1.6, 0.35); H.smoke(body, x * 2.8, 0.6, 1.0, 0.34 + (x > 0 ? 0 : 0.3), 0.9); }
+    }
+    // 다리: 무릎 피스톤 (허벅지 통 → 정강이 막대) + 무릎 호스
+    for (const L of M.legs) {
+      const x = L.x;
+      // 엉덩 관절 덮개(겹판) + 발가락 발톱
+      if (!M.org) { k.T(L.hip, 1.6, 1.5, 1.1, 1.2, 0.5, m.trim, x * 0.1, 0.75, 0, 0, 0, 0); k.B(L.hip, 1.2, 0.12, 1.3, m.hz, x * 0.1, 1.02, 0); }
+      k.C(L.up, 0.22, 0.22, 1.4, m.steel, -x * 0.62, -2.2, 0.62, 0, 0, x * 0.1, 8); k.C(L.up, 0.28, 0.28, 0.24, m.dark, -x * 0.62, -1.5, 0.62, 0, 0, 0, 8);
+      rod(M, L.up, [-x * 0.66 * s, -2.75 * s, 0.62 * s], L.lo, [-x * 0.28 * s, -1.2 * s, 0.62 * s], 0.11 * s);
+      k.C(L.lo, 0.2, 0.2, 0.3, m.steel, -x * 0.28, -1.2, 0.62, 0, 0, 0, 8);
+      if (!M.org) H.riv(L.lo, [0, -0.9, -0.49], [0, -3.0, -0.31], 5, "-z", 0.06);
+    }
+    // 피해: 2단계(그을음·열 균열) · 3단계(찢긴 구멍·안테나 꺾임)
+    const d2 = H.dmg(body, 2), d3 = H.dmg(body, 3), h3 = H.dmg(head, 3);
+    H.scorch(d2, 1.2, 1.33, -1.8, 1.6, 1.2); H.scorch(d2, -1.6, 1.33, 1.4, 1.2, 1.0); H.crack(d2, -1.0, 1.36, -2.2, 1.8, "+y", 3); H.crack(d2, 1.6, 1.36, 1.8, 1.6, "+y", 5);
+    H.breach(d3, 3.56, 0.2, -1.2, 0.55, "+x", 1); H.breach(d3, -3.56, -0.2, 2.0, 0.6, "-x", 4); H.crack(d3, 0, -0.2, -4.4, 1.4, "-z", 7);
+    H.breach(h3, -1.66, 0.4, -0.6, 0.3, "-x", 2); H.scorch(h3, 0.4, 0.98, -0.2, 1.0, 0.8);
+    H.smoke(body, 0, 1.4, -0.6, 0.15, 1.1); H.smoke(body, 0.8, -1.0, 3.6, 0.6, 0.7);
+  },
+  crawler(M, s, H) {
+    const { k, m } = H, base = M.body, tur = M.turret;
+    if (!M.org) {
+      for (const x of [-1, 1]) {
+        H.riv(base, [x * 3.42, 4.22, -3.2], [x * 3.42, 4.22, 4.4], 16, "+y");
+        H.riv(base, [x * 3.53, 2.0, -4.8], [x * 3.53, 2.0, 4.8], 15, x > 0 ? "+x" : "-x", 0.07);
+        H.stack(base, x * 3.95, 2.7, 4.3, 0.34, 3.4, x * 0.04);
+        k.B(base, 0.3, 1.6, 0.3, m.steel, x * 3.6, 3.6, 4.3, 0, 0, x * 0.3);
+        H.hose(base, [[x * 2.7, 4.25, -2.4], [x * 3.4, 3.9, -1.4], [x * 3.62, 3.0, -0.6]], 0.13);
+        H.guts(base, x * 3.52, 2.9, 0, 1.7, 4.4, x > 0 ? "+x" : "-x", 3);
+        H.fan(base, x * 1.5, 4.25, 3.8, 0.78, "y", 3.2 + x * 0.6);
+        H.decal(tur, x > 0 ? "n42" : "n88", 1.0, 1.0, x * 2.985, 0.55, 0.6, x > 0 ? "+x" : "-x");
+        H.decal(base, "chev", 1.2, 0.6, x * 1.2, 3.35, 5.18, "+z");
+        H.riv(tur, [x * 2.2, 1.99, -1.4], [x * 1.95, 1.99, 2.1], 8, "+y", 0.065);
+        H.smoke(base, x * 3.4, 3.4, 1.6, 0.34 + (x > 0 ? 0.3 : 0), 1.0);
+      }
+      H.rivRing(tur, [0, 0.07, 0], 2.95, 18, "y", "+y");
+      H.hatch(tur, 0.9, 1.98, 0.9, 0.5); H.hatch(tur, -0.4, 1.98, -0.6, 0.42);
+      H.ladder(base, 2.0, 1.9, 5.22, 2.2, "+z"); H.ladder(base, -3.56, 2.0, -2.4, 2.0, "-x");
+      H.decal(tur, "warn", 0.8, 0.8, 0, 0.75, 3.565, "+z");
+      H.decal(base, "haz", 4.6, 0.5, 0, 3.75, -5.36, [-0.62, Math.PI, 0]);
+      H.dish(tur, -1.5, 1.98, 1.5, 0.55, 0.8, 0.7);
+      H.sensor(tur, 1.6, 2.15, -1.0, 0, 0.8);
+      H.guts(tur, 0, 1.92, 0.6, 4.2, 2.6, "+y", 4);
+    } else {
+      for (const x of [-1, 1]) { H.hose(base, [[x * 2.0, 4.2, -3.0], [x * 3.4, 3.2, 0], [x * 2.2, 4.2, 3.0]], 0.2); for (let i = 0; i < 3; i++) H.sac(base, x * 3.2, 3.6, -1.8 + i * 1.8, 0.4); H.smoke(base, x * 3.0, 3.6, 1.0, 0.34 + (x > 0 ? 0.3 : 0), 1); }
+    }
+    const d2 = H.dmg(base, 2), d3 = H.dmg(base, 3), t3 = H.dmg(tur, 3);
+    H.scorch(d2, 1.6, 4.22, -1.8, 1.8, 1.4); H.crack(d2, -1.8, 4.25, -2.4, 2.0, "+y", 3); H.crack(d2, 0, 3.4, -5.0, 1.6, "-z", 9);
+    H.breach(d3, 3.55, 3.4, -2.6, 0.6, "+x", 1); H.breach(d3, -3.55, 2.6, 2.4, 0.7, "-x", 3); H.scorch(d3, -1.0, 4.22, 1.2, 1.4, 1.2);
+    H.breach(t3, 1.4, 1.2, -1.8, 0.4, "-z", 5); H.crack(t3, -1.2, 1.99, -0.8, 1.6, "+y", 4);
+    H.smoke(tur, 0, 2.0, 0.6, 0.15, 1.2); H.smoke(base, 0, 4.3, 3.8, 0.55, 1.0);
+  },
+  warden(M, s, H) {
+    const { k, m } = H, body = M.body;
+    if (!M.org) {
+      H.rivRing(body, [0, 1.25, 0], 5.95, 40, "y", "+y", 0.08);
+      H.rivRing(body, [0, -1.33, 0], 5.6, 36, "y", "-y", 0.08);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.78, c = Math.cos(a), sn = Math.sin(a);
+        k.V(body, 1.2, 0.5, 3, m.dark, m.steel, c * 5.25, 1.75, sn * 5.25, HP - a + Math.PI / 2);    // 경사면 환기구
+        k.R(body, [c * 1.4, -4.6, sn * 1.4], [c * 4.3, -1.9, sn * 4.3], 0.11, m.rub, 6);              // 아래 도관
+        if (i % 2 === 0) H.decal(body, ["n07", "n21", "n42"][i / 2], 0.8, 0.8, c * 6.92, -0.1, sn * 6.92, [0, Math.atan2(c, sn), 0]);
+        else H.decal(body, "hazR", 1.3, 0.3, c * 6.88, 0.45, sn * 6.88, [-0.35, Math.atan2(c, sn), 0], "YXZ");
+      }
+      H.dish(body, 0, 2.85, 3.8, 0.7, 0.9, 0.5);
+      H.sensor(body, 2.6, 3.0, -2.6, 0.6, 0.9); H.sensor(body, -2.6, 3.0, -2.6, -0.6, 0.9);
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.78; H.guts(body, Math.cos(a) * 3.3, 2.72, Math.sin(a) * 3.3, 2.6, 1.8, "+y", 3).rotation.y = -a; }
+    } else {
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.5; H.sac(body, Math.cos(a) * 4.6, 1.6, Math.sin(a) * 4.6, 0.45); H.hose(body, [[Math.cos(a) * 1.2, -4.8, Math.sin(a) * 1.2], [Math.cos(a) * 3.6, -2.8, Math.sin(a) * 3.6], [Math.cos(a) * 5.8, -1.2, Math.sin(a) * 5.8]], 0.18); }
+    }
+    // 부양 추진 화염: 추진기 셋(아래로)
+    const tp = []; for (let i = 0; i < 12; i += 4) { const a = (i / 12) * Math.PI * 2 + 0.26; tp.push([Math.cos(a) * 4.4, Math.sin(a) * 4.4]); }
+    H.flames(body, "y", -2.95, tp, 0.5, -2.2);
+    const d2 = H.dmg(body, 2), d3 = H.dmg(body, 3);
+    H.scorch(d2, 4.4, 1.5, 1.4, 1.8, 1.2); H.crack(d2, -3.8, 1.7, 2.2, 2.0, "+y", 2); H.crack(d2, 2.0, 2.9, -2.6, 1.6, "+y", 6);
+    H.breach(d3, 6.75, 0.2, -1.4, 0.6, "+x", 1); H.breach(d3, -6.7, -0.3, 1.8, 0.65, "-x", 3); H.breach(d3, 1.0, -3.2, 3.0, 0.7, "-y", 2);
+    H.smoke(body, 4.5, 1.6, 1.6, 0.34, 1.1); H.smoke(body, -4.0, 1.6, -2.4, 0.5, 1.1); H.smoke(body, 0, 2.8, 4.2, 0.7, 1.0);
+  },
+  raptor(M, s, H) {
+    const { k, m } = H, body = M.body;
+    if (!M.org) {
+      for (const x of [-1, 1]) {
+        H.riv(body, [x * 1.5, 0.82, -3.6], [x * 1.5, 0.82, 3.0], 13, "+y", 0.06);
+        H.riv(body, [x * 1.63, -0.3, -3.8], [x * 1.63, -0.3, 3.6], 13, x > 0 ? "+x" : "-x", 0.06);
+        // 흡입구 압축기 면 (안쪽 날개 판)
+        k.C(body, 0.62, 0.62, 0.06, m.rub, x * 1.85, -0.1, -2.75, HP, 0, 0, 12);
+        for (let i = 0; i < 6; i++) k.B(body, 0.08, 1.1, 0.04, m.steel, x * 1.85, -0.1, -2.72, 0, 0, i * 0.52);
+        H.decal(body, x > 0 ? "n21" : "n07", 0.8, 0.8, x * (1.1 + 0.389) + 0.921 * x * 0.135, 0.7 + 0.921 - 0.389 * 0.135, 3.45, [0, x * HP, x * -0.4], "ZYX");
+        H.decal(body, "warn", 0.5, 0.5, x * 1.62, 0.25, -1.9, x > 0 ? "+x" : "-x");
+        H.hose(body, [[x * 1.4, -0.8, 1.6], [x * 1.7, -0.95, 2.6], [x * 1.0, -0.8, 3.5]], 0.09);
+        H.smoke(body, x * 2.2, 0.2, 0.8, 0.34 + (x > 0 ? 0.3 : 0), 0.8);
+      }
+      H.decal(body, "chev", 1.2, 0.6, 0, 0.815, 3.0, "+y");
+      H.decal(body, "hazR", 1.4, 0.24, 0, -0.81, -1.2, "-y");
+      H.sensor(body, 0, 0.6, -4.4, 0, 0.55);
+      H.guts(body, 0, 0.8, 1.0, 2.6, 3.0, "+y", 3);
+      H.guts(body, 0, -0.8, -0.8, 1.8, 1.8, "-y", 2);
+    } else {
+      for (const x of [-1, 1]) { H.hose(body, [[x * 0.6, 0.9, -4.0], [x * 1.6, 0.6, 0], [x * 0.9, 0.7, 3.8]], 0.12); H.sac(body, x * 1.4, 0.6, -1.0, 0.3); H.sac(body, x * 1.2, 0.5, 1.6, 0.26); H.smoke(body, x * 1.6, 0.3, 0.6, 0.34 + (x > 0 ? 0.3 : 0), 0.8); }
+    }
+    // 실루엣 겹: 앞 귀날개(카나드) · 배 밑 지느러미 · 동체 옆 능선 · 등 위 공기 흡입 혹
+    for (const x of [-1, 1]) {
+      k.W(body, [[0, -0.5], [x * 1.7, 0.2], [x * 1.8, 0.6], [0, 0.6]], 0.1, m.trim, x * 1.0, 0.35, -4.4, 0, 0, x * 0.1);
+      k.P(body, [[0, 0], [1.6, 0], [2.0, -1.1], [1.2, -1.1]], 0.14, m.dark, x * 0.75, -0.8, 2.4, 0, 0, x * 0.35, 0.04);
+      k.B(body, 0.14, 0.2, 6.6, m.steel, x * 1.62, 0.5, -0.4);
+    }
+    k.T(body, 1.1, 2.2, 0.7, 1.6, 0.4, m.dark, 0, 0.98, 3.0); k.B(body, 0.9, 0.08, 0.12, M.hotM, 0, 1.0, 4.08);
+    H.flames(body, "z", 5.45, [[-0.9, 0], [0.9, 0]], 0.42, 2.6);
+    const d2 = H.dmg(body, 2), d3 = H.dmg(body, 3);
+    H.scorch(d2, 0.6, 0.83, -0.6, 1.0, 1.4); H.crack(d2, -0.5, 0.84, 2.4, 1.4, "+y", 3);
+    H.breach(d3, 1.62, 0.1, 0.6, 0.45, "+x", 2); H.breach(d3, -1.62, -0.2, -1.2, 0.4, "-x", 5); H.crack(d3, 0, -0.82, 1.6, 1.4, "-y", 4);
+    H.smoke(body, 0, 0.9, 2.0, 0.15, 0.9);
+  },
+  spider(M, s, H) {
+    const { k, m } = H, body = M.body, head = M.turret;
+    if (!M.org) {
+      for (const x of [-1, 1]) {
+        H.riv(body, [x * 1.3, 0.72, -2.2], [x * 1.3, 0.72, -0.2], 6, "+y", 0.06);
+        H.hose(body, [[x * 1.2, 0.5, -0.4], [x * 1.9, 0.9, 0.5], [x * 2.1, 0.6, 1.6]], 0.11);
+        H.stack(body, x * 1.0, 0.9, 3.6, 0.2, 0.9, x * 0.3);
+        H.decal(body, "haz", 1.1, 0.3, x * 0.65, -0.8, -2.31, "-z");
+        H.smoke(body, x * 1.6, 0.6, 0.8, 0.34 + (x > 0 ? 0.3 : 0), 0.7);
+      }
+      H.decal(body, "warn", 0.6, 0.6, 0, 0.1, -1.95, [0.6, Math.PI, 0], "YXZ");
+      H.guts(body, 0, 0.72, -1.2, 2.4, 2.0, "+y", 3); H.guts(body, 0, 1.25, 1.4, 2.6, 1.8, "+y", 3);
+      H.sensor(head, 0, 0.62, 0.1, 0, 0.55);
+      for (const x of [-1, 1]) k.R(head, [x * 0.5, 0.5, -0.4], [x * 0.9, 1.4, -1.6], 0.025, m.rub, 4);   // 더듬이
+    } else { for (const x of [-1, 1]) { H.sac(body, x * 1.4, 0.9, 1.0, 0.32); H.sac(body, x * 1.0, 1.1, 2.4, 0.26); H.hose(body, [[x * 0.6, 0.6, -1.6], [x * 1.4, 1.0, 0.4], [x * 0.8, 1.2, 2.6]], 0.12); H.smoke(body, x * 1.4, 0.6, 1.0, 0.34 + (x > 0 ? 0.3 : 0), 0.7); } }
+    // 다리 마디 세부: 윗마디 겉 장갑(능선) · 관절 고리 · 아랫마디 경고 띠 · 끝 발톱 — 엉덩 마디에 합쳐진다
+    for (const L of M.legs) {
+      const x = L.x;
+      k.T(L.up, 0.5, 0.75, 0.36, 0.5, 2.2, m.trim, x * 0.28, 1.4, 0, 0, 0, x * 0.08); k.B(L.up, 0.1, 2.0, 0.2, m.steel, x * 0.42, 1.4, 0);
+      k.C(L.up, 0.42, 0.42, 0.62, m.steel, 0, 2.7, 0, HP, 0, 0, 10); k.C(L.up, 0.2, 0.2, 0.66, gl0(M), 0, 2.7, 0, HP, 0, 0, 8);
+      k.C(L.up, 0.36, 0.36, 0.5, m.steel, 0, 0.1, 0, HP, 0, 0, 10);
+      for (let j = 0; j < 3; j++) k.B(L.lo, 0.38 - j * 0.05, 0.14, 0.32 - j * 0.04, j % 2 ? m.rub : m.hz, 0, 2.9 + j * 0.16, 0);
+      k.T(L.lo, 0.16, 0.16, 0.02, 0.02, 0.8, m.steel, 0, 5.3, 0);
+      if (!M.org) H.riv(L.up, [x * 0.33, 0.6, -0.24], [x * 0.24, 2.3, -0.2], 5, "-z", 0.05);
+    }
+    const d2 = H.dmg(body, 2), d3 = H.dmg(body, 3);
+    H.scorch(d2, 0.6, 0.72, -1.4, 1.0, 0.9); H.crack(d2, -0.6, 0.74, -0.8, 1.2, "+y", 3);
+    H.breach(d3, 1.7, 0.5, 1.6, 0.45, "+x", 2); H.breach(d3, -1.5, 0.9, 2.4, 0.4, "-x", 6);
+    H.smoke(body, 0, 1.5, 1.6, 0.15, 0.8);
+  },
+  borer(M, s, H) {
+    const { k, m } = H, base = M.body, tur = M.turret;
+    if (!M.org) {
+      for (const x of [-1, 1]) {
+        H.riv(base, [x * 2.22, 4.72, -3.1], [x * 2.22, 4.72, 4.8], 14, "+y", 0.065);
+        H.stack(base, x * 1.75, 4.7, 4.65, 0.28, 2.3, x * 0.08);
+        H.hose(base, [[x * 1.9, 3.9, -3.3], [x * 2.6, 3.4, -3.7], [x * 2.35, 2.9, -4.2]], 0.14);
+        H.guts(base, x * 2.32, 3.2, 0.6, 1.8, 6.2, x > 0 ? "+x" : "-x", 3);
+        H.decal(tur, x > 0 ? "n13" : "n42", 0.75, 0.75, x * 1.13, 0.4, 0.2, [0, x * HP, 0]);
+        H.decal(base, "chev", 0.9, 0.5, x * 1.65, 2.4, 5.81, "+z");
+        H.smoke(base, x * 2.3, 3.8, 0.0, 0.34 + (x > 0 ? 0.3 : 0), 0.9);
+      }
+      H.rivRing(base, [0, 2.8, -4.37], 2.7, 18, "z", "-z", 0.08);
+      H.ladder(base, -1.0, 1.9, 5.82, 2.6, "+z"); H.hatch(base, 1.1, 4.72, -1.8, 0.42);
+      H.decal(base, "warn", 0.7, 0.7, 0, 3.9, 5.81, "+z");
+      H.dish(tur, 0.85, 1.2, 0.55, 0.38, 0.5, 1.0);
+      H.guts(base, 0, 4.72, 2.2, 4.0, 3.4, "+y", 4);
+      // 드릴 뿌리 톱니 고리: 머리와 반대로 돈다
+      const tg = grp(base, 0, 2.8 * s, -4.45 * s);
+      k.C(tg, 2.45, 2.45, 0.3, m.dark, 0, 0, 0, HP, 0, 0, 14);
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; k.B(tg, 0.36, 0.5, 0.42, m.steel, Math.cos(a) * 2.5, Math.sin(a) * 2.5, -0.05, 0, 0, a); }
+      M.spinZ.push({ obj: tg, sp: -1.4 });
+    } else { for (const x of [-1, 1]) { H.hose(base, [[x * 1.6, 4.7, -3.0], [x * 2.4, 3.6, 1.0], [x * 1.4, 4.7, 4.6]], 0.16); H.sac(base, x * 1.6, 4.9, 1.4, 0.36); H.sac(base, x * 1.4, 4.9, 3.6, 0.3); H.smoke(base, x * 2.0, 4.0, 0.4, 0.34 + (x > 0 ? 0.3 : 0), 0.9); } }
+    const d2 = H.dmg(base, 2), d3 = H.dmg(base, 3);
+    H.scorch(d2, 1.0, 4.72, -2.0, 1.4, 1.1); H.crack(d2, -0.8, 4.74, -1.4, 1.6, "+y", 3);
+    H.breach(d3, 2.33, 3.8, -2.6, 0.5, "+x", 1); H.breach(d3, -2.33, 2.9, 3.2, 0.55, "-x", 4); H.crack(d3, 0, 2.4, 5.82, 1.4, "+z", 8);
+    H.smoke(base, 0, 4.8, 2.4, 0.15, 1.0); H.smoke(base, 0, 3.4, 6.0, 0.6, 0.8);
+  },
+  hive(M, s, H) {
+    const { k, m } = H, body = M.body;
+    if (!M.org) {
+      H.rivRing(body, [0, 1.12, 0], 4.05, 30, "y", "+y", 0.07);
+      H.rivRing(body, [0, -0.86, 0], 4.62, 30, "y", "+y", 0.07);
+      for (let i = 0; i < 6; i += 3) { const a = (i / 6) * Math.PI * 2 + 0.52; H.decal(body, i ? "n88" : "n13", 0.7, 0.7, Math.cos(a) * 4.0, -0.25, Math.sin(a) * 4.0, [0, Math.atan2(Math.cos(a), Math.sin(a)), 0]); }
+      for (let i = 1; i < 6; i += 2) { const a = (i / 6) * Math.PI * 2 + 0.52; H.decal(body, "hazR", 1.2, 0.26, Math.cos(a) * 4.02, 0.55, Math.sin(a) * 4.02, [0, Math.atan2(Math.cos(a), Math.sin(a)), 0]); }
+      H.dish(body, 1.6, 2.2, 1.7, 0.55, 0.6, 0.7);
+      H.fan(body, Math.cos(1.35) * 2.25, 2.22, Math.sin(1.35) * 2.25, 0.5, "y", 4);
+      H.fan(body, Math.cos(5.54) * 2.25, 2.22, Math.sin(5.54) * 2.25, 0.5, "y", -4);
+      for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.3; H.guts(body, Math.cos(a) * 2.5, 1.8, Math.sin(a) * 2.5, 2.4, 1.6, "+y", 3).rotation.y = -a; }
+      H.sensor(body, 0, -0.1, -4.6, 0, 0.6);
+    } else { for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; H.sac(body, Math.cos(a) * 3.4, 1.6, Math.sin(a) * 3.4, 0.38); } }
+    const tp = []; for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 1.05; tp.push([Math.cos(a) * 3.0, Math.sin(a) * 3.0]); k.L(body, [[0.42, 0], [0.5, 0.35], [0.36, 0.6]], m.steel, Math.cos(a) * 3.0, -1.05, Math.sin(a) * 3.0, Math.PI, 0, 0, 10, true); }
+    H.flames(body, "y", -1.7, tp, 0.36, -1.5);
+    const d2 = H.dmg(body, 2), d3 = H.dmg(body, 3);
+    H.scorch(d2, 2.0, 1.15, 1.6, 1.4, 1.0); H.crack(d2, -2.4, 1.2, -0.6, 1.4, "+y", 3);
+    H.breach(d3, 3.95, 0.2, 1.2, 0.5, "+x", 1); H.breach(d3, -3.6, -0.4, -1.8, 0.5, "-x", 5);
+    H.smoke(body, 2.2, 1.3, 1.0, 0.34, 0.9); H.smoke(body, -2.4, 1.3, -0.8, 0.55, 0.9); H.smoke(body, 0, 2.6, 0, 0.75, 0.8);
+  },
+};
+
+// 약점 받침: 고리 + 집게 넷 + 아래 받침 (정점 색 하나로 구워 덩어리 하나)
+const _cradle = new Map();
+function cradleG(r, steel, hz) {
+  const key = `${r.toFixed(3)}|${steel.getHex()}|${hz.getHex()}`;
+  let g = _cradle.get(key); if (g) return g;
+  const P = [[torG(r * 1.12, r * 0.13), [0, 0, 0], [HP, 0, 0], steel], [torG(r * 1.3, r * 0.07), [0, -r * 0.18, 0], [HP, 0, 0], hz]];
+  for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.785, c = Math.cos(a), sn = Math.sin(a); P.push([chamferBox(r * 0.28, r * 0.7, r * 0.34), [c * r * 1.1, r * 0.05, sn * r * 1.1], [0, -a, sn * 0 + 0.35 * 0], steel]); P.push([chamferBox(r * 0.2, r * 0.14, r * 0.5), [c * r * 0.92, r * 0.42, sn * r * 0.92], [0, -a, 0], steel]); }
+  _cradle.set(key, (g = bake(P)));
+  return g;
+}
+
+// 다 지은 외피에 결 입히기: 아래로 향한 면은 어둡게(그늘), 위는 살짝 밝게 + 테마 날씨(눈 덮임·먼지·그을음·물때)
+const WX = { ice: "frost", glass: "dust", rust: "dust", drill: "dust", crane: "grime", lava: "soot", furnace: "soot", sea: "wet", spore: "wet", neon: "grime", metro: "grime", data: "grime", military: "dust" };
+const WXC = { frost: new THREE.Color(0xf4f8ff), dust: new THREE.Color(0xb89a70), soot: new THREE.Color(0x1a1512), wet: new THREE.Color(0x2a5a50), grime: new THREE.Color(0x2a2620) };
+function weather(M, deco) {
+  const wx = WX[deco] || (M.org ? null : "grime"), wc = wx && WXC[wx], H = M.H || 6;
+  M.root.updateMatrixWorld(true);
+  M.root.traverse((o) => {
+    if (!o.isMesh || o.userData.keep || o.material !== M.m.skin || !o.geometry.attributes.color || o.geometry.userData.wx) return;
+    const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color; g.userData.wx = true;
+    _n3.getNormalMatrix(o.matrixWorld);
+    for (let i = 0; i < P.count; i++) {
+      _a4.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); _b4.fromBufferAttribute(N, i).applyMatrix3(_n3).normalize();
+      _cv.setRGB(C.getX(i), C.getY(i), C.getZ(i));
+      const ny = _b4.y, yy = (_a4.y - (M.cy - H * 0.5)) / H;   // 0 아래 ~ 1 위
+      _cv.multiplyScalar(ny < -0.35 ? 0.68 : ny > 0.6 ? 1.05 : 1);
+      if (wc) {
+        let f = 0;
+        if (wx === "frost") f = ny > 0.55 ? 0.55 * (ny - 0.55) / 0.45 + 0.12 : 0;
+        else if (wx === "dust") f = Math.max(0, 0.42 - yy * 0.6) + (ny > 0.7 ? 0.1 : 0);
+        else if (wx === "soot") f = Math.max(0, 0.3 - yy * 0.4) + (ny > 0.7 ? 0.12 : 0);
+        else if (wx === "wet") f = Math.max(0, 0.38 - yy * 0.7);
+        else f = Math.max(0, 0.22 - yy * 0.35);
+        if (f > 0) _cv.lerp(wc, Math.min(0.6, f));
+      }
+      C.setXYZ(i, _cv.r, _cv.g, _cv.b);
+    }
+    C.needsUpdate = true;
+  });
+}
+
 const ARCH = { strider, crawler, warden, raptor, spider, borer, hive };
+
+// 최종 보스 옷(FinalDress, bossdefs.js)용: 테마 장갑판(세부를 구운 덩어리) · 약점 받침 · 빛무리 재질
+export function dressKit(skin) {
+  const m = mats(skin);
+  return {
+    plate: (w, h, d, x, y, z) => { const me = new THREE.Mesh(plateG(m.plateC, w, h, d, x, y, z), m.plate); me.position.set(x, y, z); me.castShadow = true; return me; },
+    cradle: (r) => { const me = new THREE.Mesh(cradleG(r, m.steel.vc, m.hz.vc), m.skin); return me; },
+    halo: (r, c = 0xffe066) => { const me = new THREE.Mesh(sphG(r * 1.38, 14), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); me.renderOrder = 4; return me; },
+  };
+}
 
 // arch: 원형 이름, skin: { body, dark, trim, glow, rim?, org? }, deco: 장식 이름, s: 크기
 export function buildBossModel(arch, skin, deco, s = 1) {
   const m0 = mats(skin);
   const glowC = new THREE.Color(skin.glow);
+  const org = !!skin.org, hotC = new THREE.Color(skin.hot || (org ? skin.rim || skin.glow : 0xff6a20));
+  const add = (c, op) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   const M = {
-    root: new THREE.Group(), plates: [], weak: [], unfold: [], legs: [], wings: [], spin: [], org: !!skin.org,
+    root: new THREE.Group(), plates: [], weak: [], unfold: [], legs: [], wings: [], spin: [], org,
     glowM: new THREE.MeshBasicMaterial({ color: glowC.clone().multiplyScalar(1.4) }), weakM: new THREE.MeshBasicMaterial({ color: new THREE.Color(skin.weak || 0xffe066).multiplyScalar(1.8) }),
+    // 2차: 열기(드러난 내부·배기구 안 — 피해가 쌓일수록 천천히 밝아진다) · 약점 빛무리 · 분사 화염(겉·심) · 큰 공격 충전 구
+    hotM: new THREE.MeshBasicMaterial({ color: hotC.clone().multiplyScalar(0.8) }), haloM: add(new THREE.Color(skin.weak || 0xffe066), 0.22),
+    flameM: add(org ? glowC.clone() : new THREE.Color(0xff8a3a).lerp(glowC, 0.35), 0.5), flameM2: add(new THREE.Color(0xfff0d0).lerp(glowC, 0.25), 0.7), chgM: add(glowC.clone().multiplyScalar(1.3), 0),
+    fans: [], dish: [], flames: [], smk: [], dmgShow: [], rods: [], breath: [], spinZ: [], fxMesh: [], hotBase: hotC,
   };
   M.glowBase = glowC;
   M.m = Object.assign({}, m0, { glow: M.glowM, ice: m0.trim });
   if (deco === "ice" || deco === "glass") M.m.ice = iceMat(skin.trim);
   (ARCH[arch] || strider)(M, s);
+  if (HERO[arch]) HERO[arch](M, s, heroKit(M, s));
+  // 큰 공격 충전 구: 포구에 붙어 예고 동안 서서히 커지고 밝아진다 (lifeTick)
+  { const cg = new THREE.Mesh(sphG(0.9 * s, 14), M.chgM); cg.visible = false; cg.userData.keep = true; cg.renderOrder = 4; M.muzzle.add(cg); M.chg = cg; M.fxMesh.push(cg); }
   const host = M.decoP || M.body;
   if (DECO[deco]) DECO[deco](host, M.m, s, M.top);
   // 움직이는 노드 = st() 표시가 없는 모든 그룹. 나머지(정적 부품)는 재질별로 합친다
@@ -424,15 +988,70 @@ export function buildBossModel(arch, skin, deco, s = 1) {
   M.root.userData.anim = anim;
   mergeStatic(M.root);
   delete M.root.userData.anim;   // 복제(분신)할 때 userData 를 JSON 으로 복사하므로 순환 참조를 남기지 않는다
+  weather(M, deco);
+  M.dmgPh = 1;
   return M;
 }
 const _ice = new Map();
 function iceMat(c) { let m = _ice.get(c); if (!m) _ice.set(c, (m = toonMat({ color: c, spec: 0.9, shine: 90, rim: 0.9, rimColor: 0xffffff, transparent: true, opacity: 0.85 }))); return m; }
 
 // 단계별 빛 세기 (빛나는 재질·약점 재질): 느린 맥동(주기 2.6초) — 깜박임 없음
-export function glowTick(M, ph, time) {
-  const k = (ph === 3 ? 1.9 : ph === 2 ? 1.5 : 1.15) + 0.18 * Math.sin(time * 2.4);
+//  hp: 남은 체력 비율(낮을수록 약점·열기가 서서히 세진다) · charge: 큰 공격 예고 0~1 (빛이 차오른다 — 깜박임 없음)
+export function glowTick(M, ph, time, hp = 1, charge = 0) {
+  const dm = 1 - Math.max(0, Math.min(1, hp));
+  const k = (ph === 3 ? 1.9 : ph === 2 ? 1.5 : 1.15) + 0.18 * Math.sin(time * 2.4) + 0.9 * charge;
   M.glowM.color.copy(M.glowBase).multiplyScalar(k);
-  const w = 1.5 + 0.35 * Math.sin(time * 2.4 + 1);
+  const w = 1.45 + 0.75 * dm + 0.3 * Math.sin(time * 2.4 + 1);
   M.weakM.color.setRGB(1, 0.87, 0.35).multiplyScalar(w);
+  if (M.haloM) M.haloM.opacity = 0.16 + 0.14 * dm + 0.05 * Math.sin(time * 2.4 + 1);
+  if (M.hotM) M.hotM.color.copy(M.hotBase).multiplyScalar(0.7 + 1.5 * dm + 0.12 * Math.sin(time * 1.3));
+}
+
+// ── 생동감·피해 단계 (보스 조종기가 매 프레임 부른다) ──
+//  o: { t, ph, hp(0~1), gait, charge(0~1), fx(연기·불꽃), moving }
+//  · 냉각 팬·레이더 접시·드릴 톱니가 돌고(단계가 오를수록 조금 빨라진다), 화염은 길이만 천천히 바뀐다
+//  · 무릎이 걸음에 맞춰 굽고 피스톤 막대가 따라 늘었다 줄었다 한다. 에일 생체 주머니는 숨 쉬듯 부푼다
+//  · 피해: 66%·33% 아래에서 그을음·균열·찢긴 구멍 묶음이 나타나고, 연기 기둥이 하나둘 늘며, 가끔 작은 불티가 튄다
+const _wp = new THREE.Vector3();
+export function lifeTick(M, dt, o) {
+  const t = o.t, ph = o.ph || 1, hp = o.hp ?? 1, dm = 1 - Math.max(0, Math.min(1, hp)), k = ph === 3 ? 1.5 : ph === 2 ? 1.25 : 1;
+  for (const f of M.fans) f.obj.rotation.y += f.sp * k * dt;
+  for (const d of M.dish) d.obj.rotation.y += d.sp * dt;
+  for (const z of M.spinZ) z.obj.rotation.z += z.sp * (o.drill || 1) * dt;
+  for (const b of M.breath) b.obj.scale.setScalar(1 + b.amp * Math.sin(t * b.rate));
+  for (const f of M.flames) {   // 길이만 천천히 (밝기는 그대로)
+    const q = 1 + 0.07 * Math.sin(t * 2.3 + f.ph) + 0.04 * Math.sin(t * 3.7 + f.ph * 2) + 0.12 * (o.charge || 0);
+    if (f.axis === "y") f.obj.scale.set(1, q, 1); else if (f.axis === "z") f.obj.scale.set(1, 1, q); else f.obj.scale.set(q, 1, 1);
+  }
+  // 무릎 굽힘 + 피스톤 막대
+  for (const L of M.legs) {
+    if (!L.lo || L.lz0 === undefined) continue;
+    const g = Math.sin((o.gait || 0) + L.ph + 0.7);
+    L.lo.rotation.z = L.lz0 - L.x * (0.16 * Math.max(0, g) + 0.03 * Math.sin(t * 1.1 + L.ph));
+  }
+  for (const r of M.rods) {
+    r.other.updateMatrix(); _wp.copy(r.b).applyMatrix4(r.other.matrix);   // 다른 마디의 점 → 같은 부모 기준
+    if (r.other.parent !== r.me.parent) { r.other.parent.updateMatrix(); _wp.applyMatrix4(r.other.parent.matrix); }
+    const L = _wp.distanceTo(r.a);
+    r.me.position.copy(r.a).add(_wp).multiplyScalar(0.5);
+    r.me.quaternion.setFromUnitVectors(UPY, _a4.subVectors(_wp, r.a).normalize());
+    r.me.scale.set(1, Math.max(0.01, L), 1);
+  }
+  // 충전 구: 예고 동안 서서히 커지고 밝아진다
+  const c = o.charge || 0;
+  if (M.chg) { M.chg.visible = c > 0.02; if (M.chg.visible) { M.chg.scale.setScalar(0.25 + 0.75 * c); M.chgM.opacity = 0.55 * c; } }
+  // 피해 묶음
+  if (ph !== M.dmgPh) { M.dmgPh = ph; for (const d of M.dmgShow) d.obj.visible = d.ph <= ph; }
+  // 연기·불티
+  const fx = o.fx; if (!fx) return;
+  for (const s of M.smk) {
+    let rate = 0, tone = 0.12, sz = s.r, life = 2.2;
+    if (s.kind === "ex") { rate = 2.4 + dm * 4; tone = M.org ? 0.5 : 0.24 + 0.2 * (1 - dm); sz = s.r * (1.4 + dm); life = 1.8; }
+    else if (dm > s.th) { const over = Math.min(1, (dm - s.th) / 0.3); rate = 5 + 9 * over; tone = 0.2 - 0.06 * over; sz = s.r * (1.5 + 1.2 * over); life = 3 + 1.2 * over; }
+    if (rate <= 0 || Math.random() > rate * dt) continue;
+    s.obj.getWorldPosition(_wp); if (s.kind !== "ex") _wp.y += sz * 0.4;   // 면 위에서 피어오른다 (몸 안에 묻히지 않게)
+    if (M.org && s.kind !== "ex") fx.puff(_wp, M.glowBase, sz * 0.6, 1.6, 0.6);
+    else fx.smoke(_wp, sz, life, tone, sz * 0.8);
+    if (s.kind === "dmg" && dm > s.th + 0.15 && Math.random() < 0.06) fx.burst(_wp, 0xffc070, 4, 4, 0.45, 0.12, 9);   // 작은 불티 몇 개
+  }
 }

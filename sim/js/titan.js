@@ -196,6 +196,13 @@ export function makeMech(U, o) {
   slats(waist, 3.2, 1.6, 4, 0, 6.3, 4.45, 0.22, COL.steel);
   for (const sx of [-1, 1]) { C(waist, 0.7, 0.95, 1.6, COL.steel, sx * 1.4, 3.0, 3.6, 0, 0, 0, 12); GC(waist, 0.55, 0.55, 0.12, 0x7fd8ff, sx * 1.4, 2.15, 3.6, 2.0, 0, 0, 0, 12); }
   haz(waist, 3.0, 0.4, 0, 4.1, 4.42);
+  // 등 레이더: 두 굴뚝 사이 기둥 위에서 천천히 돈다 (그리기 +2)
+  C(waist, 0.16, 0.22, 1.4, COL.steel, 0, 8.6, 3.9, 0, 0, 0, 8); C(waist, 0.36, 0.42, 0.24, COL.dark, 0, 8.0, 3.9, 0, 0, 0, 10);
+  const dishN = grp(waist, 0, 9.3, 3.9);
+  C(dishN, 0.24, 0.24, 0.3, COL.dark, 0, 0.1, 0, 0, 0, 0, 8);
+  B(dishN, 2.6, 0.9, 0.18, COL.metal, 0, 0.6, 0.05, -0.25); B(dishN, 2.7, 0.14, 0.24, COL.steel, 0, 1.05, 0.0, -0.25); B(dishN, 2.7, 0.14, 0.24, COL.steel, 0, 0.15, 0.12, -0.25);
+  for (const sx of [-1, 1]) B(dishN, 0.14, 0.9, 0.24, COL.steel, sx * 1.3, 0.6, 0.05, -0.25);
+  GB(dishN, 0.18, 0.18, 0.18, TC, 0, 1.2, 0, 2.2);
   crack(waist, 0.6, 3.4, -2.08, 2.4); crack(waist, -1.4, 6.2, 2.32, 2.2, Math.PI); crack(waist, 2.4, 5.4, -2.32, 1.6);
   // 흉갑 (부위): 반쪽씩 두 장. 회복 구간에 옆으로 벌어져 코어를 드러낸다
   const chest = [-1, 1].map((sx) => {
@@ -404,7 +411,7 @@ export function makeMech(U, o) {
         u.crouch = ease(k) * 1.8;
         for (const ar of arms) ar.want = 2.3;   // 두 팔을 머리 위로 치켜든다
         FX.set(a.disc, gp, SLAM_R * k, 0.06 + 0.12 * k);
-        FX.set(a.ring, gp, SLAM_R, 0.3 + 0.4 * Math.abs(Math.sin(a.t * (6 + 10 * k))));
+        FX.set(a.ring, gp, SLAM_R, 0.3 + 0.45 * ease(k));   // 경고 고리: 서서히 진해진다 (깜박임 없음)
         if (Math.random() < dt * 8) c.fx.spark(_a.copy(gp).add(_b.set((Math.random() - 0.5) * 8 * S, 0, (Math.random() - 0.5) * 8 * S)), 0xffb04a, 4);
         if (k >= 1) {
           a.ph = "act"; a.t = 0; a.T = 1.15;
@@ -446,11 +453,11 @@ export function makeMech(U, o) {
       _d.set(0, 0, -1).transformDirection(ar.fore.matrixWorld);
       if (a.ph === "tele") {
         u.wyWant = a.center - a.dir * a.span / 2;
-        coilMat.color.setRGB(1, 0.24, 0.4).multiplyScalar(1 + 3 * k * (0.7 + 0.3 * Math.sin(a.t * 40)));
+        coilMat.color.setRGB(1, 0.24, 0.4).multiplyScalar(1 + 3 * ease(k));   // 충전: 코일이 서서히 차오른다
         if (a.beam) {
-          // 조준선: 지금 방향(깜박임) + 휩쓸고 갈 끝 방향(희미)
+          // 조준선: 지금 방향(점점 진하게) + 휩쓸고 갈 끝 방향(희미)
           FXs.stretch(a.beam.lineA, mz, _d, 300, 0.3 * S * (1 + k));
-          a.beam.lineA.material.opacity = 0.4 + 0.5 * (Math.sin(a.t * (10 + 20 * k)) > 0 ? 1 : 0.2);
+          a.beam.lineA.material.opacity = 0.3 + 0.55 * k;
           const yawEnd = u.yaw + a.center + a.dir * a.span / 2;
           _e.set(-Math.sin(yawEnd) * Math.cos(a.pitch), Math.sin(a.pitch), -Math.cos(yawEnd) * Math.cos(a.pitch));
           FXs.stretch(a.beam.lineB, mz, _e, 300, 0.22 * S);
@@ -484,7 +491,7 @@ export function makeMech(U, o) {
           }
         }
         if (a.beam) {
-          const L = a.L || 320, fl = 1 + Math.sin(a.t * 60) * 0.12;
+          const L = a.L || 320, fl = 1 + Math.sin(a.t * 5) * 0.06;   // 광선 굵기: 느리게 일렁인다 (떨림 없음)
           FXs.stretch(a.beam.core, mz, _d, L, 0.55 * S * fl); FXs.stretch(a.beam.glow, mz, _d, L, 1.5 * S * fl);
           a.beam.core.material.color.set(0xffffff); a.beam.glow.material.color.set(friendly ? 0x3ab0ff : 0xff2a4a);
           a.beam.lineA.visible = false;
@@ -496,9 +503,9 @@ export function makeMech(U, o) {
       ar.fore.updateWorldMatrix(true, false);
       if (t) { wp.setFromMatrixPosition(ar.sh.matrixWorld); ar.want = clamp(Math.atan2(t.pos.y - wp.y, Math.hypot(t.pos.x - wp.x, t.pos.z - wp.z)), -1.0, 1.3) + 0.35; }
       if (a.ph === "tele") {
-        const blink = Math.sin(a.t * (8 + 26 * k)) > 0;
-        tubeMat.color.setRGB(1, 0.25, 0.2).multiplyScalar(blink ? 3.5 : 0.8);
-        if (t && a.beam) { mz.set(0, -0.6, -4.2).applyMatrix4(ar.fore.matrixWorld); _d.copy(t.pos).sub(mz); const L = _d.length(); _d.multiplyScalar(1 / L); FXs.stretch(a.beam.lineA, mz, _d, Math.max(1, L - 14), 0.28 * S); a.beam.lineA.material.opacity = blink ? 0.75 : 0.25; }
+        const blink = Math.sin(a.t * (8 + 26 * k)) > 0;   // 잠금 경고음 박자 (소리만 — 빛은 서서히 차오른다)
+        tubeMat.color.setRGB(1, 0.25, 0.2).multiplyScalar(0.8 + 2.7 * ease(k));
+        if (t && a.beam) { mz.set(0, -0.6, -4.2).applyMatrix4(ar.fore.matrixWorld); _d.copy(t.pos).sub(mz); const L = _d.length(); _d.multiplyScalar(1 / L); FXs.stretch(a.beam.lineA, mz, _d, Math.max(1, L - 14), 0.28 * S); a.beam.lineA.material.opacity = 0.25 + 0.5 * k; }
         if (t && t.isPlayer) { c.warn = Math.max(c.warn || 0, 0.5); if (blink && !a.bl) c.snd.play("lockbeep", 0.6); }
         a.bl = blink;
         if (k >= 1) { a.ph = "act"; a.t = 0; a.T = a.n * 0.09 + 0.2; if (a.beam) a.beam = FX.freeBeam(a.beam); }
@@ -622,13 +629,16 @@ export function makeMech(U, o) {
       if (!part.alive) continue;
       const f = part.hp / part.maxHp;
       for (const m of ms) m.visible = f < 0.55;
-      if (f < 0.3 && Math.random() < dt * 4) { const n = partNode.get(part); n.updateWorldMatrix(true, false); _a.setFromMatrixPosition(n.matrixWorld); c.fx.spark(_a, 0xffc060, 5); if (Math.random() < 0.5) c.fx.smoke(_a, 1.2 * S, 1.6, 0.1, 1); }
+      if (f < 0.3 && Math.random() < dt * 4) { const n = partNode.get(part); n.updateWorldMatrix(true, false); _a.setFromMatrixPosition(n.matrixWorld); if (Math.random() < 0.35) c.fx.spark(_a, 0xffc060, 4); c.fx.smoke(_a, 1.3 * S, 2.2, 0.16, 1); }   // 연기는 꾸준히, 불티는 가끔
     }
-    CRACK.color.setRGB(1, 0.48, 0.12).multiplyScalar(1.6 + 1.2 * Math.max(0, Math.sin(tm * 6)));
+    CRACK.color.setRGB(1, 0.48, 0.12).multiplyScalar(1.9 + 0.5 * Math.sin(tm * 2.2));   // 균열 열기: 느린 맥동
     arms.forEach((a, i) => { const pr = i ? P.armR : P.armL; if (!a.pdGone && pr.hp < pr.maxHp * 0.45) { a.pdGone = true; U.chunk(a.pd, new V3(a.sx * 6, 8, 2), 2); c.fx.spark(_a.setFromMatrixPosition(a.sh.matrixWorld), 0xffd27a, 14); } });
     legs.forEach((l, i) => { const pr = i ? P.legR : P.legL; if (!l.tpGone && pr.hp < pr.maxHp * 0.45) { l.tpGone = true; U.chunk(l.tp, new V3(l.sx * 3, 5, -6), 2); c.fx.spark(_a.setFromMatrixPosition(l.th.matrixWorld), 0xffd27a, 14); } });
     const rf = u.root.hp / u.root.maxHp;
-    solid.emissive.setRGB(0.5, 0.12, 0.03).multiplyScalar(rf < 0.4 ? (0.4 - rf) * (0.8 + 0.4 * Math.sin(tm * 5)) : 0);
+    solid.emissive.setRGB(0.5, 0.12, 0.03).multiplyScalar(rf < 0.4 ? (0.4 - rf) * (0.85 + 0.15 * Math.sin(tm * 2.4)) : 0);
+    // 본체 피해 연기 기둥: 50% 아래 등 반응로에서 하나, 25% 아래 어깨에서 하나 더 (꾸준히 피어오른다)
+    if (rf < 0.5 && Math.random() < dt * (3 + 6 * (0.5 - rf))) { waist.updateWorldMatrix(true, false); c.fx.smoke(_a.set(-1.2, 7.6, 3.4).applyMatrix4(waist.matrixWorld), (1.4 + (0.5 - rf) * 2) * S, 3.2, 0.14, 0.9 * S); }
+    if (rf < 0.25 && Math.random() < dt * 4) { waist.updateWorldMatrix(true, false); c.fx.smoke(_a.set(3.6, 8.8, 0.6).applyMatrix4(waist.matrixWorld), 1.6 * S, 3, 0.12, 0.8 * S); }
 
     // ── 표적 · 큰 공격 ──
     if (u.cool.big === undefined) u.cool.big = 3 + Math.random() * 2;   // 등장 직후 잠깐은 큰 공격을 하지 않는다
@@ -651,7 +661,7 @@ export function makeMech(U, o) {
     P.chest.targetable = P.chest.alive && u.open < 0.4;
     u.root.armor = winOn ? 1.75 : P.chest.alive ? 0.25 : 1;
     if (winOn && !u.winSaid && !friendly) { u.winSaid = true; say("코어 노출! 지금 공격하세요", "#35ff7a", 1.8, 24); c.snd.play("door", c.volAt(g.position), c.panAt(g.position), 0.6); }
-    const coreK = winOn ? 3.2 + Math.sin(tm * 14) * 1.2 : P.chest.alive ? 0.9 : 1.6 + Math.sin(tm * 8) * 0.6;
+    const coreK = winOn ? 3.2 + Math.sin(tm * 2.6) * 0.4 : P.chest.alive ? 0.9 : 1.6 + Math.sin(tm * 2.4) * 0.35;   // 느린 맥동 (깜박임 없음)
     coreMat.color.setRGB(1, 0.69, 0.18).multiplyScalar(coreK);
     if (winOn && Math.random() < dt * 10) { waist.updateWorldMatrix(true, false); for (const sx of [-1, 1]) c.fx.smoke(_a.set(sx * 1.6, 10.4, 3.6).applyMatrix4(waist.matrixWorld), 1.2 * S, 1.8, 0.78, 0.8 * S); }
 
@@ -700,13 +710,14 @@ export function makeMech(U, o) {
     u.wy = turn(u.wy, want, (u.wyFast ? 1.4 : big ? 0.75 : 1.1) * dt * (u.stag > 0.25 ? 0.3 : 1));
     u.wyFast = false; if (!u.atk) u.wyWant = undefined;
     waist.rotation.set(-sg + (n === 2 ? 0.1 : 0) + u.crouch * 0.08, u.wy, Math.sin(tm * 0.7) * 0.015);
+    if (P.head.alive) dishN.rotation.y += dt * 0.9;   // 등 레이더 (머리 센서를 잃으면 멈춘다)
     if (P.head.alive) {
       let hy = 0, hpch = 0;
       if (t) { head.updateWorldMatrix(true, false); wp.setFromMatrixPosition(head.matrixWorld); hy = clamp(wrap(rel - u.wy), -0.6, 0.6); hpch = clamp(Math.atan2(t.pos.y - wp.y, Math.hypot(t.pos.x - wp.x, t.pos.z - wp.z)), -0.35, 0.45); }
       else hy = Math.sin(tm * 0.6) * 0.5;   // 표적이 없으면 두리번거린다
       u.hy += (hy - u.hy) * Math.min(1, dt * 3); u.hp += (hpch - u.hp) * Math.min(1, dt * 3);
       head.rotation.set(u.hp, u.hy, 0);
-      const ek = u.atk && u.atk.ph === "tele" ? 2.6 + Math.sin(tm * 30) * 1.6 : 2.2 + Math.sin(tm * 3) * 0.3;
+      const ek = u.atk && u.atk.ph === "tele" ? 2.2 + 2.0 * ease(Math.min(1, u.atk.t / (u.atk.T || 1))) : 2.2 + Math.sin(tm * 2.4) * 0.25;   // 예고: 눈빛이 서서히 차오른다
       eyeMat.color.set(TC).multiplyScalar(ek);
     }
     // 팔을 목표 높이로 든다 (큰 공격 중이면 그 자세)
@@ -763,7 +774,7 @@ export function makeMech(U, o) {
   u.dying = (dt) => {   // 연쇄 폭발 → 무릎이 꺾이며 앞으로 쓰러진다
     if (u.deadT < 2.6) {
       waist.rotation.x = -0.25 + Math.sin(u.t * 30) * 0.03; pelvis.position.y += Math.sin(u.t * 45) * 0.05;
-      coreMat.color.setRGB(1, 0.7, 0.3).multiplyScalar(2 + Math.random() * 3);
+      coreMat.color.setRGB(1, 0.7, 0.3).multiplyScalar(2 + 3 * Math.min(1, u.deadT / 2.6));   // 과열: 서서히 밝아진다
       if (Math.random() < dt * 7) { _a.set((Math.random() - 0.5) * 7, 2 + Math.random() * 8, (Math.random() - 0.5) * 4).applyMatrix4(waist.matrixWorld); c.fx.explosion(_a, 1.3); c.snd.play("explode", c.volAt(_a) * 0.5, c.panAt(_a)); }
       return;
     }

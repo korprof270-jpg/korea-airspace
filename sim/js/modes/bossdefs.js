@@ -7,7 +7,7 @@
 //  · 실내 보스(indoor: 지하·내부 같은 좁은 실내 맵): 천장 거미 · 굴착 드릴 · 드론 모함 · 방어망 코어. 방(바닥·천장·폭)에 맞춰 크기를 줄이고
 //    테마 표의 indoor(없으면 테마 색으로 만든 기본 실내 테마)로 갈아입는다 — 다른 테마의 실내 맵에도 그대로 쓸 수 있다
 import * as THREE from "../../vendor/three.module.min.js";
-import { buildBossModel, glowTick } from "./bossmodels.js";
+import { buildBossModel, glowTick, lifeTick, dressKit } from "./bossmodels.js";
 import { seen } from "../fairfire.js";
 
 const V3 = THREE.Vector3, _v = new V3(), _w = new V3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -220,7 +220,12 @@ export class ThemedBoss {
     if (!a.alive) return;
     this.t += dt;
     const tgt = this.b._target();
-    glowTick(M, this.ph, this.t);
+    // 큰 공격 예고: 패턴이 진행 중이면 빛이 서서히 차오르고(약 1.2초), 끝나면 천천히 가라앉는다 (깜박임 없음)
+    const act = this.b.act, on = act && act.k !== "morph" ? 1 : 0;
+    this.chg = (this.chg || 0) + (on - (this.chg || 0)) * Math.min(1, dt * (on ? 1.4 : 2.5));
+    const hpF = a.hp / a.maxHp;
+    glowTick(M, this.ph, this.t, hpF, this.chg);
+    lifeTick(M, dt, { t: this.t, ph: this.ph, hp: hpF, gait: this.gait, charge: this.chg, fx: this.c.fx, drill: this.drillSp });
     for (const s of M.spin) s.obj.rotation.y += s.sp * (this.ph === 3 ? 1.8 : this.ph === 2 ? 1.35 : 1) * dt;
     // 형태 변화: 펼쳐질 부품을 부드럽게 (1.6초, 부드러운 가감속)
     for (const x of this.unf) if (x.on && x.k < 1) {
@@ -380,6 +385,7 @@ export class ThemedBoss {
     const c = this.c, M = this.M;
     for (const wp of this.weak) if (wp.act.alive) c.removeActor(wp.act);
     if (M.turret) { M.turret.getWorldPosition(_v); c.units.chunk(M.turret, _w.set((Math.random() - 0.5) * 8, 14, (Math.random() - 0.5) * 8), 2.6); }
+    for (const o of M.fxMesh || []) o.visible = false;   // 화염·빛무리·충전 구는 꺼진다
     const burnt = DARK || (DARK = new THREE.MeshLambertMaterial({ color: 0x1c1c1c }));
     M.root.traverse((o) => { if (o.isMesh && o.material && o.material.color && o.material !== burnt) o.material = burnt; });
   }
@@ -410,12 +416,13 @@ export class FinalDress {
     g.updateWorldMatrix(true, true);
     const bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new V3()), ctr = bb.getCenter(new V3());
     if (!isFinite(sz.x) || sz.x <= 0) return;
-    const mat = new THREE.MeshLambertMaterial({ color: new THREE.Color(th.skin.body).lerp(new THREE.Color(th.skin.dark), 0.3) });
+    // 테마 장갑판: 테두리·리벳·경고 띠를 구운 덩어리(보스 모델과 같은 재질) + 위 테두리 발광선
+    const K = (this.kit = dressKit(th.skin));
     const gl = new THREE.MeshBasicMaterial({ color: new THREE.Color(th.skin.glow).multiplyScalar(1.5) });
-    this.mats = [mat, gl]; this.plates = [];
+    this.mats = [gl]; this.plates = []; this.geos = [];
     const pg = new THREE.BoxGeometry(1, 1, 1); this.geo = pg;
     const inv = 1 / (g.scale.x || 1);
-    const add = (x, y, z, w, h, d) => { const me = new THREE.Mesh(pg, mat); _v.set(x, y, z); g.worldToLocal(_v); me.position.copy(_v); me.scale.set(w * inv, h * inv, d * inv); const t = new THREE.Mesh(pg, gl); t.scale.set(1.02, 0.08, 1.02); t.position.y = 0.45; me.add(t); g.add(me); this.plates.push(me); };
+    const add = (x, y, z, w, h, d) => { _v.set(x, y, z); g.worldToLocal(_v); const me = K.plate(w * inv, h * inv, d * inv, _v.x, _v.y, _v.z); this.geos.push(me.geometry); const t = new THREE.Mesh(pg, gl); t.scale.set(w * inv * 1.02, h * inv * 0.08, d * inv * 1.02); t.position.y = 0.45 * h * inv; me.add(t); g.add(me); this.plates.push(me); };
     const R = Math.max(sz.x, sz.z) * 0.5;
     for (let i = 0; i < 4; i++) { const ang = (i / 4) * Math.PI * 2 + 0.78; add(ctr.x + Math.cos(ang) * R * 0.55, ctr.y + sz.y * 0.12, ctr.z + Math.sin(ang) * R * 0.55, R * 0.5, sz.y * 0.12, R * 0.35); }
     this.core = { x: ctr.x, y: bb.max.y - sz.y * 0.08, z: ctr.z, r: Math.max(1.5, R * 0.16) };
@@ -429,6 +436,7 @@ export class FinalDress {
     if (ph >= 2 && !this.weak && this.core) {
       const g = a.unit.group, me = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
       _v.set(this.core.x, this.core.y, this.core.z); g.worldToLocal(_v); me.position.copy(_v); me.scale.setScalar(this.core.r / (g.scale.x || 1)); g.add(me);
+      if (this.kit) { const cr = this.kit.cradle(1), ha = this.kit.halo(1); me.add(cr, ha); this.mats.push(ha.material); }   // 받침 고리 + 은은한 빛무리
       this.mesh = me; this.mats.push(me.material); this.geo2 = me.geometry;
       this.weak = c.addProp(new THREE.Object3D(), { name: `${a.name} 핵심`, team: 1, radius: this.core.r * 1.4, hp: WEAK_HP, maxHp: WEAK_HP, static: true, weakOf: a });
       this.m = this.b.m; this.m.s.hud.toast("핵심 노출 — 빛나는 코어를 노려라 (피해 2배 이상)", "#ffe066", 2.4, 22);

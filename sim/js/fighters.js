@@ -10,15 +10,27 @@ export const FIGHTER_FRAMES = {
 };
 export const isFighter = (f) => !!FIGHTER_FRAMES[f];
 
+// UV 를 월드 단위(UVU m 당 1)로: 패널 결 텍스처가 부품 크기와 상관없이 같은 밀도로 깔린다 (dronemodel.js 의 UVU 와 같은 값)
+const UVU = 0.12;
+// 같은 모양은 한 번만 만든다 (적 여러 대가 같은 원형을 쓰고, 기체마다 mergeStatic 이 합친 사본을 만든다)
+const CACHE = new Map();
+const NG = (T, ...a) => cached(T + a.join("|"), () => new THREE[T](...a));
+const cached = (key, mk) => { let g = CACHE.get(key); if (!g) { g = mk(); g.userData.shared = true; CACHE.set(key, g); } return g; };
 // 동체: 반지름 프로필 [[r, z], ...] 을 Z 축으로 돌린 회전체. sy 로 위아래를 눌러 납작하게
-function fuselage(prof, seg = 14) {
-  const pts = prof.map(([r, z]) => new THREE.Vector2(Math.max(0.0005, r), z));
-  const geo = new THREE.LatheGeometry(pts, seg);
-  geo.rotateX(Math.PI / 2);          // 회전축 Y → Z
-  return geo;
+function fuselage(prof, seg = 18) {
+  return cached("fu" + JSON.stringify(prof) + seg, () => {
+    const pts = prof.map(([r, z]) => new THREE.Vector2(Math.max(0.0005, r), z));
+    const geo = new THREE.LatheGeometry(pts, seg);
+    // 둘레·길이를 실제 크기로
+    const rmax = Math.max(...prof.map((p) => p[0])), len = Math.abs(prof[prof.length - 1][1] - prof[0][1]), uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.PI * 2 * rmax / UVU, uv.getY(i) * len / UVU);
+    geo.rotateX(Math.PI / 2);          // 회전축 Y → Z
+    return geo;
+  });
 }
 // 날개 판: 위에서 본 외곽선 [[x, z], ...] 을 두께 t 로 (가운데 정렬). 모서리를 살짝 깎는다
-function plate(outline, t) {
+function plate(outline, t) { return cached("pl" + JSON.stringify(outline) + t, () => plate0(outline, t)); }
+function plate0(outline, t) {
   const s = new THREE.Shape();
   outline.forEach(([x, z], i) => (i ? s.lineTo(x, -z) : s.moveTo(x, -z)));
   s.closePath();
@@ -26,39 +38,102 @@ function plate(outline, t) {
   const geo = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.0002, t - 2 * b), bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 1, curveSegments: 4 });
   geo.translate(0, 0, -(t - 2 * b) / 2);
   geo.rotateX(-Math.PI / 2);         // 외곽선 평면(XY) → 수평(XZ), 두께는 Y
+  const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / UVU, uv.getY(i) / UVU);
   return geo;
 }
 const mirror = (o) => o.map(([x, z]) => [-x, z]);
 
 // 덕트(팬 둘레 통): 위·아래 테 + 짧은 원통 벽
 function duct(add, M, x, y, z, r, h = 0.016) {
-  const wall = add(new THREE.CylinderGeometry(r + 0.004, r + 0.004, h, 22, 1, true), M.frame, x, y, z);
+  const wall = add(NG("CylinderGeometry", r + 0.004, r + 0.004, h, 22, 1, true), M.frame, x, y, z);
   wall.material = M.frameIn;
-  const lip = add(new THREE.TorusGeometry(r + 0.004, 0.0035, 6, 26), M.accent, x, y + h / 2, z); lip.rotation.x = Math.PI / 2;
-  const lo = add(new THREE.TorusGeometry(r + 0.004, 0.0025, 6, 26), M.dark, x, y - h / 2, z); lo.rotation.x = Math.PI / 2;
+  const lip = add(NG("TorusGeometry", r + 0.004, 0.0035, 6, 26), M.accent, x, y + h / 2, z); lip.rotation.x = Math.PI / 2;
+  const lo = add(NG("TorusGeometry", r + 0.004, 0.0025, 6, 26), M.dark, x, y - h / 2, z); lo.rotation.x = Math.PI / 2;
   // 팬 고정 살 (십자)
-  for (let i = 0; i < 2; i++) { const st = add(new THREE.BoxGeometry(r * 2, 0.002, 0.003), M.dark, x, y - h * 0.3, z); st.rotation.y = i * Math.PI / 2 + Math.PI / 4; }
+  for (let i = 0; i < 2; i++) { const st = add(NG("BoxGeometry", r * 2, 0.002, 0.003), M.dark, x, y - h * 0.3, z); st.rotation.y = i * Math.PI / 2 + Math.PI / 4; }
 }
 // 엔진 노즐: 어두운 통 + 안쪽 빛
 function nozzle(add, M, x, y, z, r, len = 0.02) {
-  const n = add(new THREE.CylinderGeometry(r, r * 1.15, len, 14, 1, true), M.dark, x, y, z); n.rotation.x = Math.PI / 2;
+  const n = add(NG("CylinderGeometry", r, r * 1.15, len, 14, 1, true), M.dark, x, y, z); n.rotation.x = Math.PI / 2;
   n.material = M.darkIn;
-  const ring = add(new THREE.TorusGeometry(r * 1.12, r * 0.18, 6, 16), M.metal, x, y, z + len / 2); ring.rotation.x = 0;
-  const glow = add(new THREE.CircleGeometry(r * 0.92, 16), M.led, x, y, z + len * 0.35); glow.rotation.y = Math.PI;
+  const ring = add(NG("TorusGeometry", r * 1.12, r * 0.18, 6, 16), M.metal, x, y, z + len / 2); ring.rotation.x = 0;
+  const glow = add(NG("CircleGeometry", r * 0.92, 16), M.led, x, y, z + len * 0.35); glow.rotation.y = Math.PI;
   return glow;
 }
 // 조종석 유리 (반구를 길게 늘인 것)
 function canopy(add, M, z, len, w, y) {
-  const c = add(new THREE.SphereGeometry(1, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), M.glass, 0, y, z);
+  const c = add(NG("SphereGeometry", 1, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), M.glass, 0, y, z);
   c.scale.set(w, w * 0.85, len);
-  const frame = add(new THREE.TorusGeometry(1, 0.06, 4, 20, Math.PI), M.dark, 0, y, z + len * 0.2); frame.scale.set(w, w * 0.85, 1);
+  const frame = add(NG("TorusGeometry", 1, 0.06, 4, 20, Math.PI), M.dark, 0, y, z + len * 0.2); frame.scale.set(w, w * 0.85, 1);
   return c;
 }
 // 날개 끝·꼬리 항법등 (좌 빨강, 우 초록 대신 기체 LED 색 + 흰색)
-function navLight(add, M, x, y, z) { add(new THREE.SphereGeometry(0.0035, 6, 5), M.led, x, y, z); }
+function navLight(add, M, x, y, z) { add(NG("SphereGeometry", 0.0035, 6, 5), M.led, x, y, z); }
 
 // 반환: { motors: [[x,z],...], propR, motorY, bodyLen, nose: [x,y,z], tail: Mesh }
-export function buildFighter(frame, add, M) {
+// o.kit: 적 종류별 장비(ace·kamikaze·gunship·boss) · o.tier: 계급 단계 0..3 (높을수록 장비가 붙는다). 덧붙이는 부품은 기존 외곽(날개폭·길이) 안에 둔다 → 판정 크기 그대로
+export function buildFighter(frame, add, M, o = {}) {
+  const F = buildBase(frame, add, M);
+  decorate(F, frame, add, M, o.kit, o.tier | 0);
+  return F;
+}
+
+// 프레임별 장착 자리: 날개 끝 [x,y,z] · 등줄기 높이와 앞뒤 범위 · 동체 반지름(띠 두르기)
+const SPOT = {
+  raptor: { tip: [0.142, 0.004, 0.09], spineY: 0.03, z0: -0.06, z1: 0.1, sy: 0.62, band: [[-0.12, 0.0205], [-0.1, 0.0235]] },
+  viper: { tip: [0.135, -0.004, 0.06], spineY: 0.032, z0: -0.05, z1: 0.1, sy: 0.75, band: [[-0.15, 0.0136], [-0.13, 0.0165]] },
+  phantom: { tip: [0.165, 0.002, 0.045], spineY: 0.031, z0: -0.09, z1: 0.03, sy: 1, band: [] },
+  cross: { tip: [0.1, -0.03, 0.07], spineY: 0.035, z0: -0.07, z1: 0.06, sy: 1, band: [[-0.13, 0.0152], [-0.115, 0.0168]] },
+};
+// 작은 미사일 (몸통 금속 + 포인트색 탄두 + 꼬리 날개)
+function missile(add, M, x, y, z, k = 1) {
+  add(NG("CylinderGeometry", 0.0032 * k, 0.0032 * k, 0.04 * k, 8), M.metal, x, y, z).rotation.x = Math.PI / 2;
+  add(NG("ConeGeometry", 0.0032 * k, 0.011 * k, 8), M.accent, x, y, z - 0.0255 * k).rotation.x = -Math.PI / 2;
+  for (let i = 0; i < 2; i++) add(NG("BoxGeometry", 0.011 * k, 0.0008, 0.007 * k), M.dark, x, y, z + 0.016 * k).rotation.z = i * Math.PI / 2;
+  add(NG("BoxGeometry", 0.0022, 0.004, 0.022 * k), M.dark, x, y + 0.004 * k, z);   // 받침대(파일런)
+}
+function decorate(F, frame, add, M, kit, tier) {
+  const S = SPOT[frame] || SPOT.raptor, [nx, ny, nz] = F.nose;
+  // ── 종류별 장비 ──
+  if (kit === "kamikaze") {
+    // 자폭기: 경고색 띠를 두른 탄두 기수 + 앞으로 튀어나온 신관 탐침
+    for (const [z, r] of S.band) add(NG("TorusGeometry", r, 0.0026, 6, 18), M.accent, 0, ny, z).scale.y = S.sy;
+    add(NG("ConeGeometry", 0.0108, 0.028, 12), M.accent, nx, ny, nz + 0.012).rotation.x = -Math.PI / 2;
+    add(NG("CylinderGeometry", 0.0011, 0.0011, 0.02, 6), M.metal, nx, ny, nz - 0.008).rotation.x = Math.PI / 2;
+    add(NG("SphereGeometry", 0.0022, 8, 6), M.led, nx, ny, nz - 0.018);
+  } else if (kit === "gunship") {
+    // 건쉽: 턱 아래 쌍열 기관포 포드 + 등 위 센서 포탑 + 날개 장갑판
+    for (const s of [-1, 1]) {
+      add(NG("CylinderGeometry", 0.0068, 0.0068, 0.052, 10), M.dark, s * 0.032, -0.002, -0.05).rotation.x = Math.PI / 2;
+      for (const k of [-1, 1]) add(NG("CylinderGeometry", 0.0016, 0.0016, 0.034, 6), M.metal, s * 0.032 + k * 0.0026, -0.002, -0.093).rotation.x = Math.PI / 2;
+      add(NG("BoxGeometry", 0.05, 0.003, 0.03), M.accent, s * 0.1, 0.0155, 0.03).rotation.y = s * 0.5;
+    }
+    add(NG("SphereGeometry", 0.013, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.metal, 0, 0.026, 0.005);
+    add(NG("CylinderGeometry", 0.0022, 0.0022, 0.03, 6), M.dark, 0, 0.033, -0.015).rotation.x = Math.PI / 2;
+    add(NG("SphereGeometry", 0.0035, 8, 6), M.led, 0, 0.034, -0.004);
+  } else if (kit === "boss") {
+    // 지휘기: 등줄기 지느러미 셋 + 날개 앞전 발광 띠 + 큰 센서 눈 + 날개 아래 미사일
+    for (let i = 0; i < 3; i++) { const fin = add(plate([[0, 0], [0.026 - i * 0.005, 0.004], [0.022 - i * 0.005, 0.03], [0, 0.026]], 0.003), M.accent, 0, 0.027, -0.05 + i * 0.035); fin.rotation.z = Math.PI / 2; }
+    for (const s of [-1, 1]) { const e = add(NG("BoxGeometry", 0.0026, 0.004, 0.2), M.led, s * 0.088, 0.0155, -0.052); e.rotation.y = s * 0.76; }
+    add(NG("SphereGeometry", 0.0085, 14, 8), M.led, 0, 0.022, -0.105).scale.set(1.4, 0.6, 1);
+    for (const s of [-1, 1]) missile(add, M, s * 0.115, -0.006, 0.02, 1.2);
+  } else if (kit === "ace") {
+    // 에이스: 기수 포인트색 띠 + 날개 아래 미사일 + 배 아래 쌍 꼬리날개
+    for (const [z, r] of S.band) add(NG("TorusGeometry", r, 0.0022, 6, 18), M.accent, 0, ny, z).scale.y = S.sy;
+    for (const s of [-1, 1]) missile(add, M, s * 0.085, 0.0, 0.06);
+    for (const s of [-1, 1]) { const f = add(plate([[0, 0.09], [0, 0.14], [0.022, 0.15], [0.024, 0.12]], 0.003), M.frame, s * 0.012, 0.006, 0); f.rotation.z = s > 0 ? -Math.PI / 2 - 0.4 : -Math.PI / 2 + 0.4; }
+  }
+  // ── 계급 단계: 1 = 기수 탐침 · 2 = 날개 끝 미사일 · 3 = 지휘 안테나 + 등줄기 띠 ──
+  if (tier >= 1 && kit !== "kamikaze") add(NG("CylinderGeometry", 0.0008, 0.0012, 0.022, 5), M.metal, nx, ny, nz - 0.009).rotation.x = Math.PI / 2;
+  if (tier >= 2 && kit !== "boss") for (const s of [-1, 1]) missile(add, M, s * S.tip[0], S.tip[1], S.tip[2], 0.85);
+  if (tier >= 3) {
+    add(NG("BoxGeometry", 0.005, 0.0016, S.z1 - S.z0), M.accent, 0, S.spineY + 0.0008, (S.z0 + S.z1) / 2);
+    add(NG("CylinderGeometry", 0.0009, 0.0014, 0.028, 5), M.dark, 0, S.spineY + 0.014, S.z1 - 0.02).rotation.x = -0.25;
+    add(NG("SphereGeometry", 0.0024, 8, 6), M.led, 0, S.spineY + 0.027, S.z1 - 0.0165);
+  }
+}
+
+function buildBase(frame, add, M) {
   switch (frame) {
     // ── 랩터: 삼각 날개 + 덕트 팬 넷 + 쌍 꼬리날개 ──
     case "raptor": {
@@ -67,9 +142,9 @@ export function buildFighter(frame, add, M) {
       const wing = [[0.022, -0.09], [0.07, -0.05], [0.148, 0.06], [0.15, 0.105], [0.11, 0.11], [0.06, 0.13], [0.022, 0.13]];
       add(plate(wing, 0.006), M.frame, 0, 0.006, 0); add(plate(mirror(wing), 0.006), M.frame, 0, 0.006, 0);
       // 날개 앞전 색 띠
-      for (const s of [-1, 1]) { const e = add(new THREE.BoxGeometry(0.004, 0.007, 0.15), M.accent, s * 0.087, 0.007, 0.006); e.rotation.y = s * 0.7; }
+      for (const s of [-1, 1]) { const e = add(NG("BoxGeometry", 0.004, 0.007, 0.15), M.accent, s * 0.087, 0.007, 0.006); e.rotation.y = s * 0.7; }
       // 공기흡입구
-      for (const s of [-1, 1]) { add(new THREE.BoxGeometry(0.016, 0.016, 0.06), M.dark, s * 0.03, 0.006, -0.05); add(new THREE.BoxGeometry(0.017, 0.017, 0.004), M.accent, s * 0.03, 0.006, -0.081); }
+      for (const s of [-1, 1]) { add(NG("BoxGeometry", 0.016, 0.016, 0.06), M.dark, s * 0.03, 0.006, -0.05); add(NG("BoxGeometry", 0.017, 0.017, 0.004), M.accent, s * 0.03, 0.006, -0.081); }
       // 쌍 수직 꼬리날개 (바깥으로 기울어짐)
       for (const s of [-1, 1]) {
         const fin = add(plate([[0, 0.07], [0, 0.135], [0.045, 0.15], [0.05, 0.12]], 0.004), M.accent, s * 0.035, 0.02, 0);
@@ -90,12 +165,12 @@ export function buildFighter(frame, add, M) {
       const can = [[0.018, -0.115], [0.075, -0.085], [0.075, -0.07], [0.018, -0.075]];
       add(plate(can, 0.004), M.accent, 0, 0.014, 0); add(plate(mirror(can), 0.004), M.accent, 0, 0.014, 0);
       // 등 줄기 + 꼬리날개 하나
-      add(new THREE.BoxGeometry(0.012, 0.012, 0.16), M.frame, 0, 0.026, 0.03);
+      add(NG("BoxGeometry", 0.012, 0.012, 0.16), M.frame, 0, 0.026, 0.03);
       add(plate([[0, 0.07], [0, 0.155], [0.055, 0.17], [0.05, 0.13]], 0.004), M.accent, 0, 0.03, 0).rotation.z = Math.PI / 2;
       // 엔진 포드 (팬 덕트를 감싼 나셀)
       for (const s of [-1, 1]) {
         add(fuselage([[0, -0.05], [0.012, -0.035], [0.013, 0.03], [0.008, 0.05], [0, 0.052]], 10), M.dark, s * 0.135, 0.008, 0.095);
-        add(new THREE.BoxGeometry(0.004, 0.005, 0.07), M.accent, s * 0.135, 0.02, 0.095);
+        add(NG("BoxGeometry", 0.004, 0.005, 0.07), M.accent, s * 0.135, 0.02, 0.095);
       }
       canopy(add, M, -0.1, 0.045, 0.015, 0.024);
       const tail = nozzle(add, M, 0, 0.014, 0.165, 0.012);
@@ -107,24 +182,24 @@ export function buildFighter(frame, add, M) {
       const half = [[0, -0.15], [0.18, 0.04], [0.18, 0.07], [0.135, 0.09], [0.09, 0.06], [0.045, 0.09], [0, 0.065]];
       add(plate(half, 0.012), M.frame, 0, 0.008, 0); add(plate(mirror(half), 0.012), M.frame, 0, 0.008, 0);
       // 가운데 볼록한 등 (각진 덮개)
-      const hump = add(new THREE.OctahedronGeometry(1, 0), M.frame, 0, 0.016, -0.02); hump.scale.set(0.04, 0.016, 0.11);
-      add(new THREE.BoxGeometry(0.05, 0.008, 0.012), M.dark, 0, 0.022, -0.06);           // 등 흡입구
-      for (const s of [-1, 1]) { const e = add(new THREE.BoxGeometry(0.003, 0.013, 0.23), M.accent, s * 0.09, 0.009, -0.055); e.rotation.y = s * 0.76; }
+      const hump = add(NG("OctahedronGeometry", 1, 0), M.frame, 0, 0.016, -0.02); hump.scale.set(0.04, 0.016, 0.11);
+      add(NG("BoxGeometry", 0.05, 0.008, 0.012), M.dark, 0, 0.022, -0.06);           // 등 흡입구
+      for (const s of [-1, 1]) { const e = add(NG("BoxGeometry", 0.003, 0.013, 0.23), M.accent, s * 0.09, 0.009, -0.055); e.rotation.y = s * 0.76; }
       canopy(add, M, -0.085, 0.035, 0.016, 0.018);
       // 납작한 배기구 두 개
-      const tail = add(new THREE.BoxGeometry(0.05, 0.006, 0.004), M.led, 0, 0.012, 0.072);
+      const tail = add(NG("BoxGeometry", 0.05, 0.006, 0.004), M.led, 0, 0.012, 0.072);
       for (const s of [-1, 1]) navLight(add, M, s * 0.18, 0.009, 0.055);
       return { motors: [[-0.065, 0.0], [0.065, 0.0], [-0.12, 0.045], [0.12, 0.045]], propR: 0.03, motorY: 0.02, bodyLen: 0.26, nose: [0, 0.012, -0.15], tail, ducted: true, flat: true };
     }
     // ── 크로스윙: X 자 날개 넷 + 날개 끝 엔진 ──
     default: {
       add(fuselage([[0, -0.19], [0.01, -0.17], [0.018, -0.1], [0.022, 0.0], [0.024, 0.08], [0.022, 0.12], [0, 0.125]]), M.frame, 0, 0.012, 0);
-      add(new THREE.BoxGeometry(0.03, 0.02, 0.05), M.dark, 0, 0.02, 0.06);               // 등 뒤 기관부
+      add(NG("BoxGeometry", 0.03, 0.02, 0.05), M.dark, 0, 0.02, 0.06);               // 등 뒤 기관부
       const wing = [[0.015, 0.03], [0.12, 0.07], [0.12, 0.1], [0.015, 0.11]];
       for (const s of [-1, 1]) for (const v of [-1, 1]) {
         const p = add(plate(s > 0 ? wing : mirror(wing), 0.004), M.frame, 0, 0.012, 0);
         p.rotation.z = s * v * 0.32;
-        const st = add(new THREE.BoxGeometry(0.1, 0.003, 0.006), M.accent, s * 0.068, 0.012 + v * 0.02, 0.05); st.rotation.z = s * v * 0.32;
+        const st = add(NG("BoxGeometry", 0.1, 0.003, 0.006), M.accent, s * 0.068, 0.012 + v * 0.02, 0.05); st.rotation.z = s * v * 0.32;
       }
       for (const s of [-1, 1]) for (const v of [-1, 1]) add(fuselage([[0, -0.04], [0.009, -0.03], [0.01, 0.03], [0, 0.04]], 8), M.dark, s * 0.118, 0.012 + v * 0.04, 0.05);
       canopy(add, M, -0.075, 0.04, 0.015, 0.02);

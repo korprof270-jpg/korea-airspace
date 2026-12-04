@@ -130,23 +130,25 @@ export function armorMat(c, rep = 0.3, fresh = false) {
 }
 // 정점 색 외피: 흰 바탕 재질 하나를 모든 색 부품이 함께 쓴다 (색은 부품의 userData.vc → mergeStatic 이 정점에 굽는다)
 //  → 유닛 한 대의 움직이는 마디마다 "외피 한 덩어리 + 발광 한 덩어리"만 그린다
+//  lift: 늘 켜진 아주 약한 자체 밝기(emissive, 0~1 은 아니고 색 값). 해 질 녘·밤에 그림자 쪽이 새까맣게 묻히지 않게 (포탑). 깜박임 없음
 const _pm = new Map();
-export function paintMat(rep = 0.3) {
-  let m = _pm.get(rep);
+export function paintMat(rep = 0.3, lift = 0) {
+  const key = rep + "|" + lift;
+  let m = _pm.get(key);
   if (m) return m;
   const T0 = unitTex();
-  m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.6, vertexColors: true });
+  m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.6, vertexColors: true, emissive: lift || 0x000000 });
   if (T0.map) { m.map = repTex(T0.map, rep); m.normalMap = repTex(T0.normal, rep); m.normalScale = new THREE.Vector2(0.8, 0.8); }
   m.userData.toon = { spec: 0.65, shine: 56, metal: true, rim: 0.32, rimColor: 0xd0dcf0, env: 1.0, soft: 0.6, sheen: 0.26, envEdge: 0.11 };
-  m.dispose = () => {}; m.userData.shared = true; _pm.set(rep, m);
+  m.dispose = () => {}; m.userData.shared = true; _pm.set(key, m);
   return m;
 }
 // 칠: { mat, vc } — 모델 도구(box·cyl 등)가 재질 대신 받아 mesh.userData.vc 에 색을 적는다. 색별로 공유
 const _paint = new Map();
-export function paint(c, rep = 0.3) {
-  const col = new THREE.Color(c), key = col.getHex() + "|" + rep;
+export function paint(c, rep = 0.3, lift = 0) {
+  const col = new THREE.Color(c), key = col.getHex() + "|" + rep + "|" + lift;
   let p = _paint.get(key);
-  if (!p) _paint.set(key, (p = { mat: paintMat(rep), vc: col }));
+  if (!p) _paint.set(key, (p = { mat: paintMat(rep, lift), vc: col }));
   return p;
 }
 // 도구용: 재질 또는 칠을 받아 메시를 만든다
@@ -330,9 +332,13 @@ export function trackRun(k, m, p, x, w, len, h, cz, n, sx) {
 
 // ── 고정 포탑 모델 (combat.js spawnTurret): 받침(여덟 모 기단·기둥·버팀 장갑·발광 고리) + 도는 머리(쐐기 포탑·쌍포·센서) ──
 //  머리 중심은 y=2.7, 포구는 머리에서 앞(-Z)으로 2.5m. 팀 색 발광선은 켜진 채 그대로(깜박임 없음). 그리기 4회(받침·머리 × 외피·발광)
+//  해 질 녘·밤에도 읽히게(사용자 피드백 "포탑이 너무 어둡다"): 칠을 한 톤 밝게 + 외피에 아주 약한 자체 밝기(LIFT) +
+//  팀 색 고리를 굵게 · 기단 띠 · 포신 뿌리 띠 · 조준 센서 렌즈를 키운 발광 포인트 몇 개 (모두 늘 켜짐, 등불처럼 번지지 않게 작게)
+const TURRET_LIFT = 0x222a38;
 export function buildTurretModel(color, mergeStatic) {
   const g = new THREE.Group(), K = modelKit(1), { B, C, T, L, R } = K;
-  const body = paint(0x8893a6), dark = paint(0x4f5868), steel = paint(0x8a93a3), rub = paint(0x16181d), hz = paint(0xd9a21c), gl = glowMat(color, 2.2);
+  const P = (c) => paint(c, 0.3, TURRET_LIFT);
+  const body = P(0xa6b0c2), dark = P(0x6a7488), steel = P(0xa2abbb), rub = P(0x2a2e36), hz = P(0xe3ad2a), gl = glowMat(color, 2.2);
   L(g, [[1.95, 0], [1.95, 0.28], [1.6, 0.5], [1.3, 0.55]], dark, 0, 0, 0, 0, 0, 0, 8, true, true);
   L(g, [[1.3, 0.5], [1.02, 1.5], [1.2, 1.76], [1.36, 1.86], [1.36, 2.08], [1.0, 2.2], [0.01, 2.2]], body, 0, 0, 0, 0, 0, 0, 8, true, true);
   for (let i = 0; i < 4; i++) {
@@ -340,7 +346,8 @@ export function buildTurretModel(color, mergeStatic) {
     T(g, 0.42, 1.0, 0.26, 0.36, 1.3, steel, c * 1.22, 1.15, s * 1.22, 0, HP - a, 0, -0.3);    // 버팀 장갑
     B(g, 0.5, 0.2, 0.5, steel, c * 1.72, 0.36, s * 1.72, 0, -a, 0); C(g, 0.1, 0.1, 0.12, rub, c * 1.72, 0.5, s * 1.72, 0, 0, 0, 6);   // 고정 볼트
   }
-  C(g, 1.39, 1.39, 0.09, gl, 0, 1.97, 0, 0, 0, 0, 8);                                           // 팀 색 고리
+  C(g, 1.39, 1.39, 0.14, gl, 0, 1.97, 0, 0, 0, 0, 8);                                           // 팀 색 고리
+  C(g, 1.31, 1.31, 0.06, gl, 0, 0.58, 0, 0, 0, 0, 8);                                           // 기단 위 가는 띠 (밤에 받침 윤곽이 묻히지 않게)
   B(g, 0.8, 0.6, 0.5, dark, 0, 0.85, 1.32); B(g, 0.84, 0.1, 0.54, hz, 0, 1.0, 1.32); R(g, [0.2, 1.1, 1.3], [0.3, 2.0, 0.95], 0.06, rub, 5);   // 탄약함 · 전선
   C(g, 0.86, 0.9, 0.36, steel, 0, 2.3, 0, 0, 0, 0, 12);
   const head = grpAt(g, 0, 2.7, 0);
@@ -348,9 +355,12 @@ export function buildTurretModel(color, mergeStatic) {
   B(head, 1.56, 0.2, 2.0, dark, 0, -0.42, 0.02);
   B(head, 1.0, 0.15, 0.08, gl, 0, 0.0, -0.98); for (const x of [-1, 1]) B(head, 0.07, 0.14, 1.3, gl, x * 0.74, 0.12, 0.05, 0, 0, x * 0.2);
   C(head, 0.28, 0.28, 2.3, steel, 0, -0.05, -0.2, 0, 0, HP, 10);
-  for (const x of [-1, 1]) { B(head, 0.36, 0.62, 1.5, dark, x * 0.98, -0.02, -0.25); K.gun(head, 0.11, 2.0, rub, x * 0.4, -0.02, -0.52); B(head, 0.3, 0.3, 0.7, steel, x * 0.4, -0.02, -0.75); }
+  for (const x of [-1, 1]) {
+    B(head, 0.36, 0.62, 1.5, dark, x * 0.98, -0.02, -0.25); K.gun(head, 0.11, 2.0, rub, x * 0.4, -0.02, -0.52); B(head, 0.3, 0.3, 0.7, steel, x * 0.4, -0.02, -0.75);
+    C(head, 0.2, 0.2, 0.07, gl, x * 0.4, -0.02, -1.14, HP, 0, 0, 8);                              // 포신 뿌리 띠 (포미 덮개 바로 앞)
+  }
   C(head, 0.4, 0.4, 1.3, dark, 0, -0.02, 0.98, 0, 0, HP, 10); for (let i = 0; i < 3; i++) B(head, 0.9, 0.06, 0.1, steel, 0, 0.2 + i * 0.13, 0.86 + i * 0.07);
-  B(head, 0.5, 0.2, 0.5, dark, 0.25, 0.58, 0.25); C(head, 0.13, 0.13, 0.1, gl, 0.25, 0.6, -0.02, HP, 0, 0, 8);   // 조준 센서
+  B(head, 0.5, 0.2, 0.5, dark, 0.25, 0.58, 0.25); C(head, 0.17, 0.17, 0.1, gl, 0.25, 0.6, -0.02, HP, 0, 0, 8);   // 조준 센서
   R(head, [-0.4, 0.5, 0.5], [-0.5, 1.5, 0.75], 0.03, rub, 4); B(head, 0.1, 0.1, 0.1, gl, -0.5, 1.53, 0.75);
   g.userData.anim = [head];
   if (mergeStatic) mergeStatic(g);

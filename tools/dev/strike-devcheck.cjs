@@ -1,7 +1,7 @@
 // 돌파 작전 장치 좌표 검사: 맵마다 돌파 작전을 열어 strikezones.js 의 dev 점이 구조물 속이 아닌지, 땅 위인지, 비행 한계 안인지 본다
 //  + 구역 이웃(비행로 그래프)을 찍는다.  사용: node tools/dev/strike-devcheck.cjs [맵 ...]
 const { chromium } = require("playwright");
-const ALL = ["city", "city_r1", "city_r2", "city_r3", "canyon", "factory", "snow", "island", "moon", "empire", "airbase", "orbit", "outpost", "vault", "foundry", "spaceport", "frost", "ail", "aildune", "ailsea", "ailwood", "ailsky"];
+const ALL = ["city", "city_r1", "city_r2", "city_r3", "canyon_r1", "canyon_r2", "canyon_r3", "airbase_r1", "airbase_r2", "airbase_r3", "island_r1", "island_r2", "island_r3", "canyon", "factory", "snow", "island", "moon", "empire", "airbase", "orbit", "outpost", "vault", "foundry", "spaceport", "frost", "ail", "aildune", "ailsea", "ailwood", "ailsky"];
 (async () => {
   const maps = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
   const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });

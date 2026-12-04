@@ -13,6 +13,11 @@ const CASES = [
   ["mech", "unit", "mech"], ["titan", "unit", "titan"],
   ["boss-strider", "boss", ["strider", "snow", 1.3]], ["boss-crawler", "boss", ["crawler", "foundry", 1.25]], ["boss-warden", "boss", ["warden", "empire", 1.2]], ["boss-raptor", "boss", ["raptor", "spaceport", 1.3]],
   ["boss-spider", "boss", ["spider", "city:in", 1.4]], ["boss-borer", "boss", ["borer", "city:in", 1.3]], ["boss-hive", "boss", ["hive", "vault", 1.3]],
+  // 피해 단계 (체력 100·50·20%): 장갑판 탈락·피해 묶음·연기·열기
+  ["boss-strider-d100", "boss", ["strider", "snow", 1.3, 1, 1.0]], ["boss-strider-d50", "boss", ["strider", "snow", 1.3, 2, 0.5]], ["boss-strider-d20", "boss", ["strider", "snow", 1.3, 3, 0.2]],
+  ["boss-crawler-d100", "boss", ["crawler", "foundry", 1.25, 1, 1.0]], ["boss-crawler-d50", "boss", ["crawler", "foundry", 1.25, 2, 0.5]], ["boss-crawler-d20", "boss", ["crawler", "foundry", 1.25, 3, 0.2]],
+  ["boss-warden-d100", "boss", ["warden", "empire", 1.2, 1, 1.0]], ["boss-warden-d50", "boss", ["warden", "empire", 1.2, 2, 0.5]], ["boss-warden-d20", "boss", ["warden", "empire", 1.2, 3, 0.2]],
+  ["boss-hive-ail", "boss", ["hive", "ailsea", 1.3, 2]], ["boss-borer-p3", "boss", ["borer", "canyon", 1.3, 3, 0.25]], ["boss-spider-p3", "boss", ["spider", "vault", 1.4, 3, 0.25]],
   ["boss-strider-p3", "boss", ["strider", "island", 1.3, 3]], ["boss-crawler-p3", "boss", ["crawler", "factory", 1.25, 3]], ["boss-warden-ail", "boss", ["warden", "ailwood", 1.05, 2]], ["boss-raptor-ail", "boss", ["raptor", "ailsky", 1.3, 2]],
 ].filter((c) => !ONLY.length || ONLY.includes(c[0]));
 const PERF = !ONLY.length || ONLY.includes("perf");
@@ -59,7 +64,7 @@ const PERF = !ONLY.length || ONLY.includes("perf");
         R = Math.max(sz.x, sz.z) * 0.5; H = sz.y; pos = bx.getCenter(new THREE.Vector3()); pos.y = bx.min.y;
         E.yaw = obj.rotation.y;
       } else {
-        const [arch, th, sc, ph] = arg, bm = await import("/js/modes/bossmodels.js"), bd = await import("/js/modes/bossdefs.js");
+        const [arch, th, sc, ph, hpF] = arg, bm = await import("/js/modes/bossmodels.js"), bd = await import("/js/modes/bossdefs.js");
         const [tk, ind] = th.split(":"), T0 = bd.THEMES[tk], T = ind ? bd.indoorTheme(T0) : T0;
         const M = bm.buildBossModel(arch, T.skin, T.deco, sc); obj = M.root;
         const air = /warden|raptor|hive/.test(arch);
@@ -70,16 +75,19 @@ const PERF = !ONLY.length || ONLY.includes("perf");
           for (const f of M.unfold) if (f.ph <= ph) { if (f.key === "scale") f.obj.scale.setScalar(f.to); else f.obj[f.key][f.axis] = f.to; }
           for (const w of M.weak) if (w.ph <= ph) w.obj.visible = true;
         }
-        bm.glowTick(M, ph || 1, 1);
-        E.step(1);
+        bm.glowTick(M, ph || 1, 1, hpF ?? 1);
+        if (bm.lifeTick) {   // 생동감·피해: 1.5초 돌려 연기 기둥이 서게
+          for (let i = 0, n = hpF !== undefined && hpF < 1 ? 240 : 90; i < n; i++) { bm.lifeTick(M, 1 / 60, { t: i / 60, ph: ph || 1, hp: hpF ?? 1, gait: i * 0.05, fx: hpF !== undefined ? c.fx : null }); E.step(1); }
+        } else E.step(1);
         const bx = new THREE.Box3().setFromObject(obj), sz = bx.getSize(new THREE.Vector3());
         R = Math.max(sz.x, sz.z) * 0.5; H = sz.y; pos = bx.getCenter(new THREE.Vector3()); pos.y = bx.min.y;
       }
       E.t = { pos, R, H, yaw: E.yaw || 0 };
-      let meshes = 0, tris = 0; obj.traverse((o) => { if (o.isMesh && o.visible) { meshes++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
-      return { meshes, tris: Math.round(tris) };
+      const vis = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };   // 부모까지 보여야 그린다
+      let meshes = 0, tris = 0; obj.traverse((o) => { if (o.isMesh && vis(o)) { meshes++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+      return { meshes, tris: Math.round(tris), smoke: c.fx.smokeP.live };
     }, [kind, arg]);
-    console.log(`${name}: meshes(draw) ${r.meshes} tris ${r.tris}`);
+    console.log(`${name}: meshes(draw) ${r.meshes} tris ${r.tris} smoke ${r.smoke}`);
     await page.evaluate(() => { const E = window.__es, t = E.t; E.cam(t.pos, Math.max(t.R, t.H * 0.6), t.H, t.yaw + Math.PI + 0.7); });
     await shot(`enemy-${name}-${TAG}`);
     await page.evaluate(() => { const E = window.__es, t = E.t; E.cam(t.pos, Math.max(t.R, t.H * 0.6), t.H, t.yaw - 0.9, 0.42); });

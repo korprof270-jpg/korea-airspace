@@ -3,11 +3,13 @@
 //   laser [x,y,z] 기수 아래 · pods [x,y,z] 좌우 대칭 무장 자리 · belly [x,y,z] 배 · sensor [x,y,z] 등/옆 돛대 밑동
 //   shield [x,y,z] 좌우 대칭 발생기 자리 · cooler [x,y,z] 좌우 대칭 뒤쪽 윗면 · plates [[x,y,z,ry,len],...] 장갑판 · nose [x,y,z] 기수 윗면
 //   motors [[x,y,z],...] 모터 중심 · mr 모터 반지름
+// 반환 목록의 .anim = 도는 부품 노드(레이더 접시·실드 고리) — 나머지 부품은 기체가 같은 재질끼리 합친다
 // 단계 표시: 3단계에서 포인트색 덧부품, 5단계(이상, 최대 20단계)에서 LED 발광 부품이 더 붙는다. 반환: 매 프레임 부를 함수 목록
 import * as THREE from "../vendor/three.module.min.js";
 
 export function addParts(add, M, A, parts) {
   const ticks = [], G = new Map();
+  ticks.anim = [];   // 따로 도는 노드 (dronemodel.js 가 mergeStatic 에서 빼 둔다)
   if (!parts || !A) return ticks;
   // 같은 모양은 한 번만 만든다
   const geo = (key, mk) => { let g = G.get(key); if (!g) G.set(key, (g = mk())); return g; };
@@ -244,7 +246,7 @@ export function addParts(add, M, A, parts) {
       const dish = add(cyl(0.016, 0.0025, 14, 0.011), M.accent, x, y + 0.032, z); dish.rotation.z = 0.35;
       const hold = new THREE.Group(); hold.position.copy(dish.position); dish.parent.add(hold); hold.add(dish); dish.position.set(0, 0, 0);
       if (max(p)) { const rim = new THREE.Mesh(tor(0.016, 0.0011), M.led); rim.rotation.x = Math.PI / 2; rim.position.y = 0.0015; dish.add(rim); }
-      ticks.push((dt) => { hold.rotation.y += dt * 2.4; });
+      ticks.push((dt) => { hold.rotation.y += dt * 2.4; }); ticks.anim.push(hold);
       if (hi(p)) { add(cyl(0.0008, 0.03, 4), M.dark, x, y + 0.014, z + 0.012); add(sph(0.003), M.accent, x, y + 0.03, z + 0.012); }
     } else {
       add(cyl(0.0015, 0.018, 5), M.dark, x, y + 0.009, z);
@@ -271,7 +273,7 @@ export function addParts(add, M, A, parts) {
         const hold = new THREE.Group(); hold.position.copy(core.position); core.parent.add(hold);
         const ring = new THREE.Mesh(tor(0.0085, 0.0011, 16), hi(p) ? M.led : M.metal); ring.rotation.x = Math.PI / 2 - 0.5; hold.add(ring);
         if (max(p)) { const r2 = new THREE.Mesh(tor(0.0085, 0.0011, 16), M.led); r2.rotation.x = Math.PI / 2 + 0.5; hold.add(r2); }
-        ticks.push((dt) => { hold.rotation.y += dt * 3 * s; });
+        ticks.push((dt) => { hold.rotation.y += dt * 3 * s; }); ticks.anim.push(hold);
       } else if (p.v === "nano") {
         // 나노 수리기: 작은 통 + 뚜껑 빛
         zc(0.0052, 0.026, M.metal, x, y, z, 10);

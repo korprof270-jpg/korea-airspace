@@ -1,0 +1,212 @@
+// 중간 단계 그래픽(반실사풍) 공용 모듈: 월드 표면 재질의 세부 묘사·반사, 땅을 덮는 옅은 대기, 젖은 바닥 표시
+//  · 툰 재질(toon.js toonMat)의 extend 훅으로 덧붙인다 — 툰 API 는 그대로 (드론·적·보스 재질은 건드리지 않는다)
+//  · 표면 세부: 월드 좌표로 투영한 절차적 잡티(콘크리트 구멍·아스팔트 골재·판 얼룩)로 색을 흔들고, 같은 값의 기울기로 법선을 살짝 꺾는다(범프)
+//  · 반사: 작게 구운 하늘 큐브맵(밉맵)을 거칠기만큼 흐리게 읽어 프레넬로 더한다. 젖은 바닥은 장면 버퍼 알파에 반사 세기를 적어
+//    후처리(post.js)가 화면 공간 반사(네온·창 불빛이 바닥에 비침)를 얹는다
+//  · 대기: three.js 안개 조각을 고쳐, 선형 안개 위에 거리·높이에 따른 옅은 대기(낮을수록 짙다)를 더한다 — 모든 재질 공통
+//  · 깜박임 없음: 시간에 따라 변하는 값이 없다(정적인 잡티·반사만). 먼 곳은 범프를 줄여 반짝이는 잡티가 생기지 않게 한다
+import * as THREE from "../vendor/three.module.min.js";
+
+// ── 조절값 ──
+export const GFX = {
+  haze: 0.2,        // 모든 높이에 깔리는 옅은 대기 (먼 곳 기준 최대)
+  groundHaze: 0.3,  // 땅 가까이 더 짙어지는 대기
+  hazeH: 34,        // 땅 대기가 옅어지는 높이(m)
+};
+
+// ── 안개 조각 패치 (모든 재질) ──
+// vFogWY: 정점의 월드 높이 (뷰 행렬의 역변환 — 인스턴스·스키닝을 거친 mvPosition 기준이라 어떤 메시든 맞다)
+{
+  const C = THREE.ShaderChunk;
+  if (!C.fog_vertex.includes("vFogWY")) {
+    C.fog_pars_vertex = C.fog_pars_vertex.replace("varying float vFogDepth;", "varying float vFogDepth;\n varying float vFogWY;");
+    C.fog_vertex = C.fog_vertex.replace("vFogDepth = - mvPosition.z;", "vFogDepth = - mvPosition.z;\n vFogWY = ( ( mvPosition.xyz - viewMatrix[ 3 ].xyz ) * mat3( viewMatrix ) ).y;");
+    C.fog_pars_fragment = C.fog_pars_fragment.replace("varying float vFogDepth;", "varying float vFogDepth;\n varying float vFogWY;");
+    // 선형 안개: 가까운 곳은 그대로(시야 확보), 먼 곳일수록 옅은 대기가 먼저 끼고 땅 가까이는 조금 더 짙다
+    C.fog_fragment = C.fog_fragment
+      .replace("float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );",
+        `float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+  float gfxD = 1.0 - exp( - vFogDepth / max( fogFar, 1.0 ) * 1.7 );
+  fogFactor = max( fogFactor, gfxD * ( ${GFX.haze.toFixed(3)} + ${GFX.groundHaze.toFixed(3)} * exp( - max( vFogWY, 0.0 ) / ${GFX.hazeH.toFixed(1)} ) ) );`)
+      .replace("float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );",
+        `float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+  float gfxD = 1.0 - exp( - fogDensity * vFogDepth * 0.9 );
+  fogFactor = max( fogFactor, gfxD * ( ${GFX.haze.toFixed(3)} + ${GFX.groundHaze.toFixed(3)} * exp( - max( vFogWY, 0.0 ) / ${GFX.hazeH.toFixed(1)} ) ) );`);
+  }
+}
+
+// ── 공유 유니폼 (한 번에 월드 하나) ──
+export const U = {
+  env: { value: null },         // 반사용 하늘 큐브맵(밉맵)
+  envK: { value: 1 },           // 반사 세기(맵 envIntensity · 밤)
+  noise: { value: null },
+};
+
+// 타일링되는 잡티 텍스처 (256², RGBA 각 채널이 다른 크기의 값 노이즈). 밉맵으로 먼 곳은 자연히 평평해진다
+function hash(x, y, s) {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+function vfield(S, base, oct, seed) {
+  const out = new Float32Array(S * S);
+  let amp = 0.5, tot = 0;
+  for (let o = 0; o < oct; o++) {
+    const p = base << o;
+    for (let y = 0; y < S; y++) {
+      const fy = (y / S) * p, iy = Math.floor(fy), ty = fy - iy, wy = ty * ty * (3 - 2 * ty), y0 = iy % p, y1 = (iy + 1) % p;
+      for (let x = 0; x < S; x++) {
+        const fx = (x / S) * p, ix = Math.floor(fx), tx = fx - ix, wx = tx * tx * (3 - 2 * tx), x0 = ix % p, x1 = (ix + 1) % p;
+        const a = hash(x0, y0, seed + o), b = hash(x1, y0, seed + o), c = hash(x0, y1, seed + o), d = hash(x1, y1, seed + o);
+        out[y * S + x] += (a + (b - a) * wx + (c - a + (a - b - c + d) * wx) * wy) * amp;
+      }
+    }
+    tot += amp; amp *= 0.5;
+  }
+  for (let i = 0; i < out.length; i++) out[i] /= tot;
+  return out;
+}
+function noiseTex() {
+  if (U.noise.value) return U.noise.value;
+  const S = 256, r = vfield(S, 32, 3, 11), g = vfield(S, 8, 3, 23), b = vfield(S, 4, 3, 37), a = vfield(S, 3, 2, 51);
+  const d = new Uint8Array(S * S * 4);
+  for (let i = 0; i < S * S; i++) {
+    // r: 잔 골재(대비를 높여 점처럼), g: 중간 얼룩, b: 큰 얼룩, a: 웅덩이 모양
+    const fine = Math.min(1, Math.max(0, (r[i] - 0.5) * 2.2 + 0.5));
+    d[i * 4] = fine * 255; d[i * 4 + 1] = g[i] * 255; d[i * 4 + 2] = b[i] * 255; d[i * 4 + 3] = a[i] * 255;
+  }
+  const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true; t.anisotropy = 4;
+  t.needsUpdate = true;
+  return (U.noise.value = t);
+}
+
+// ── 표면 성질표 (텍스처 이름 → 성질) ──
+//  rough: 거칠기(0 매끈 ~ 1 무광) · refl: 반사 세기 · metal: 금속(반사에 바탕색) · bump: 잡티 범프 · tone: 잡티 색 흔들림
+//  scale: 잡티 크기(1/m) · wet: 젖은 바닥(웅덩이·화면 공간 반사) · glassMask: 외벽 텍스처의 유리(푸른 어두운 칸)만 반사
+//  sheen: 툰 재질의 넓은 광택 · soft: 툰 밴드를 매끈한 음영으로 섞는 정도 (반실사)
+export const SURF = {
+  _: { rough: 0.8, refl: 0.12, bump: 0.5, tone: 0.1, scale: 0.9, soft: 0.6, sheen: 0.08 },
+  asphalt: { rough: 0.75, refl: 0.16, bump: 0.8, tone: 0.14, scale: 1.4, soft: 0.65, sheen: 0.06 },
+  wetasphalt: { rough: 0.22, refl: 0.6, bump: 0.45, tone: 0.12, scale: 1.4, soft: 0.65, sheen: 0.35, wet: 1 },
+  concrete: { rough: 0.8, refl: 0.12, bump: 0.75, tone: 0.16, scale: 1.0, soft: 0.6, sheen: 0.08 },
+  corrug: { rough: 0.45, refl: 0.3, bump: 0.35, tone: 0.12, scale: 0.7, soft: 0.7, sheen: 0.3, metal: 0.6 },
+  facade: { rough: 0.3, refl: 0.5, bump: 0.25, tone: 0.08, scale: 0.6, soft: 0.6, sheen: 0.12, glassMask: 1 },
+  facadelit: { rough: 0.3, refl: 0.5, bump: 0.25, tone: 0.08, scale: 0.6, soft: 0.6, sheen: 0.12, glassMask: 1 },
+  rock: { rough: 0.9, refl: 0.06, bump: 1.0, tone: 0.18, scale: 0.55, soft: 0.55, sheen: 0.04 },
+  grass: { rough: 1.0, refl: 0.03, bump: 0.6, tone: 0.2, scale: 0.7, soft: 0.55, sheen: 0.0 },
+  dirt: { rough: 0.95, refl: 0.04, bump: 0.9, tone: 0.18, scale: 0.9, soft: 0.55, sheen: 0.02 },
+  panel: { rough: 0.38, refl: 0.32, bump: 0.3, tone: 0.1, scale: 0.8, soft: 0.72, sheen: 0.35, metal: 0.6 },
+  brick: { rough: 0.85, refl: 0.08, bump: 0.8, tone: 0.16, scale: 1.2, soft: 0.6, sheen: 0.04 },
+  wood: { rough: 0.7, refl: 0.1, bump: 0.5, tone: 0.14, scale: 1.0, soft: 0.6, sheen: 0.08 },
+  hazard: { rough: 0.45, refl: 0.22, bump: 0.35, tone: 0.1, scale: 0.9, soft: 0.6, sheen: 0.2 },
+  checker: { rough: 0.3, refl: 0.3, bump: 0.15, tone: 0.06, scale: 0.9, soft: 0.6, sheen: 0.25 },
+  // 재질 종류(world.js _material kind)별 기본값 — 텍스처가 없을 때
+  "k:metal": { rough: 0.32, refl: 0.42, bump: 0.25, tone: 0.08, scale: 0.8, soft: 0.75, sheen: 0.4, metal: 0.8 },
+  "k:paint": { rough: 0.42, refl: 0.24, bump: 0.2, tone: 0.07, scale: 0.8, soft: 0.65, sheen: 0.25 },
+  "k:leaf": { rough: 0.9, refl: 0.03, bump: 0.5, tone: 0.16, scale: 0.9, soft: 0.45, sheen: 0.0 },
+  "k:glass": { rough: 0.05, refl: 0.9, bump: 0.0, tone: 0.0, scale: 0.5, soft: 0.6, sheen: 0.0 },
+};
+export function surfOf(kind, tex) {
+  return Object.assign({}, SURF._, (tex && SURF[tex]) || SURF["k:" + kind] || null);
+}
+
+// 범프용 법선 꺾기 (three.js perturbNormalArb 와 같은 식, 이름만 따로)
+const PARS_F = /* glsl */ `
+uniform sampler2D tGfxNoise; uniform samplerCube tGfxEnv; uniform float uGfxEnvK;
+varying vec3 vGfxPos; varying vec3 vGfxNrm;
+vec3 gfxPerturb( vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDirection ) {
+  vec3 vSigmaX = normalize( dFdx( surf_pos.xyz ) ), vSigmaY = normalize( dFdy( surf_pos.xyz ) );
+  vec3 R1 = cross( vSigmaY, surf_norm ), R2 = cross( surf_norm, vSigmaX );
+  float fDet = dot( vSigmaX, R1 ) * faceDirection;
+  vec3 vGrad = sign( fDet ) * ( dHdxy.x * R1 + dHdxy.y * R2 );
+  return normalize( abs( fDet ) * surf_norm - vGrad );
+}
+vec3 gfxEnv( vec3 r, float lod ) {
+  #if __VERSION__ >= 300
+    return textureLod( tGfxEnv, r, lod ).rgb;
+  #else
+    return textureCube( tGfxEnv, r ).rgb;
+  #endif
+}`;
+
+const f3 = (v) => (+v).toFixed(3);
+
+// 툰 재질 셰이더에 표면 세부·반사를 덧붙인다. p = surfOf(...) 결과. opaque: 불투명(젖은 바닥 알파를 써도 됨)
+export function surfaceExtend(sh, p, opaque = true) {
+  noiseTex();
+  sh.uniforms.tGfxNoise = U.noise; sh.uniforms.tGfxEnv = U.env; sh.uniforms.uGfxEnvK = U.envK;
+  sh.vertexShader = sh.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 vGfxPos; varying vec3 vGfxNrm;")
+    .replace("#include <project_vertex>", `#include <project_vertex>
+      {
+        vec4 gw = vec4( transformed, 1.0 ); vec3 gn = objectNormal;
+        #ifdef USE_INSTANCING
+          gw = instanceMatrix * gw; gn = mat3( instanceMatrix ) * gn;
+        #endif
+        vGfxPos = ( modelMatrix * gw ).xyz; vGfxNrm = mat3( modelMatrix ) * gn;
+      }`);
+  const wet = p.wet ? 1 : 0;
+  sh.fragmentShader = sh.fragmentShader
+    .replace("#include <common>", "#include <common>\n" + PARS_F)
+    // 잡티: 법선이 가장 많이 향한 축의 평면으로 투영 (상자형 건물·바닥에 늘어짐 없음)
+    .replace("#include <color_fragment>", `#include <color_fragment>
+      vec3 gN = normalize( vGfxNrm ), gA = abs( gN );
+      vec2 gUV = gA.y > max( gA.x, gA.z ) ? vGfxPos.xz : ( gA.x > gA.z ? vGfxPos.zy : vGfxPos.xy );
+      vec4 gT = texture2D( tGfxNoise, gUV * ${f3(p.scale * 0.25)} );
+      vec4 gC = texture2D( tGfxNoise, gUV * ${f3(p.scale * 0.031)} + 0.37 );
+      float gDist = length( vViewPosition );
+      diffuseColor.rgb *= 1.0 + ( gT.g - 0.5 ) * ${f3(p.tone)} + ( gC.b - 0.5 ) * ${f3(p.tone * 1.6)} - ( gT.r - 0.5 ) * ${f3(p.tone * 0.5)};
+      float gWet = 0.0;
+      #if ${wet}
+        // 젖은 바닥: 위를 향한 면에 웅덩이(큰 얼룩) — 웅덩이는 더 어둡고 매끈하다
+        gWet = smoothstep( 0.5, 0.56, gC.a + ( gT.g - 0.5 ) * 0.12 ) * smoothstep( 0.6, 0.9, gN.y );
+        diffuseColor.rgb *= 1.0 - gWet * 0.42;
+      #endif
+      float gGlass = 0.0;
+      #if ${p.glassMask ? 1 : 0}
+        // 외벽 텍스처의 유리 칸(어둡고 푸른 칸)만 반사 — 창틀·벽은 무광
+        gGlass = smoothstep( 0.02, 0.1, diffuseColor.b - diffuseColor.r * 1.15 ) * ( 1.0 - smoothstep( 0.35, 0.6, max( diffuseColor.r, diffuseColor.g ) ) );
+      #endif`)
+    .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+      {
+        float gH = gT.r * 0.55 + gT.g * 0.35 + gC.g * 0.25;
+        float gFade = ( 1.0 - smoothstep( 25.0, 110.0, gDist ) ) * ${f3(p.bump * 0.9)} * ( 1.0 - gWet * 0.85 ) * ( 1.0 - gGlass );
+        if ( gFade > 0.001 ) normal = gfxPerturb( - vViewPosition, normal, vec2( dFdx( gH ), dFdy( gH ) ) * gFade, faceDirection );
+      }`)
+    // 반사: 거칠기만큼 흐린 하늘 큐브맵 × 프레넬. 접지 음영(정점 색 밝기)이 어두운 곳은 덜 비친다
+    .replace("#include <aomap_fragment>", `#include <aomap_fragment>
+      {
+        vec3 gV = normalize( vViewPosition );
+        float gNdV = clamp( dot( normal, gV ), 0.0, 1.0 );
+        float gR = mix( ${f3(p.rough)}, 0.06, max( gWet, gGlass ) );
+        float gK = ${f3(p.refl)} + gWet * 0.3 + gGlass * 0.45;
+        vec3 gRw = inverseTransformDirection( reflect( - gV, normal ), viewMatrix );
+        vec3 gE = gfxEnv( gRw, gR * 6.0 );
+        float gF0 = mix( 0.04, 0.35, ${f3(p.metal || 0)} );
+        float gF = gF0 + ( 1.0 - gF0 ) * pow( 1.0 - gNdV, 5.0 ) * ( 1.0 - gR * 0.75 );
+        vec3 gTint = mix( vec3( 1.0 ), diffuseColor.rgb / max( max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), 0.05 ), ${f3((p.metal || 0) * 0.7)} );
+        #ifdef USE_COLOR
+          float gOcc = clamp( dot( vColor.rgb, vec3( 0.333 ) ) * 2.2, 0.35, 1.0 );
+        #else
+          float gOcc = 1.0;
+        #endif
+        totalEmissiveRadiance += gE * gTint * gF * gK * gOcc * uGfxEnvK;
+      }`);
+  if (opaque && (p.wet || p.refl >= 0.3)) {
+    // 장면 버퍼 알파 = 1 - 화면 공간 반사 세기 (위를 향한 젖은·매끈한 면만, 안개에 묻힌 만큼 줄인다). 후처리가 읽는다
+    sh.fragmentShader = sh.fragmentShader.replace("#include <fog_fragment>", `#include <fog_fragment>
+      {
+        float gS = ( ${f3(p.wet ? 0.2 : p.refl * 0.35)} + gWet * 0.6 ) * smoothstep( 0.8, 0.95, gN.y );
+        #ifdef USE_FOG
+          gS *= 1.0 - fogFactor;
+        #endif
+        gl_FragColor.a = 1.0 - clamp( gS, 0.0, 0.95 );
+      }`);
+  }
+}
+
+// 월드가 만들어질 때: 반사용 하늘 큐브맵·세기를 연결한다
+export function bindWorld(envTex, k) { U.env.value = envTex || null; U.envK.value = k; noiseTex(); }

@@ -517,7 +517,26 @@ function shipHull(g, Lh, Wd, Ht, big, hullM, dark, trim, eng, u) {
     cyl(g, 1.05, 1.05, 0.3, trim, px, -Ht * 0.45, Lh * 0.2, 12).rotation.x = Math.PI / 2;
     cyl(g, 0.75, 0.75, 0.2, eng, px, -Ht * 0.45, Lh * 0.41 + 0.05, 12).rotation.x = Math.PI / 2;
   }
+  // ── 2차 세부: 갑판 가장자리 리벳 줄 · 고물 경고 띠 · 근접 방공 돔 · 안테나 배열 · 연통 (합쳐지므로 그리기 호출은 그대로) ──
+  const rivet = lam(0x9aa3b2), dome = lam(0xc8ccd4);
+  for (const sx of [-1, 1]) {
+    for (let k = 0; k < (big ? 22 : 14); k++) cyl(g, 0.09, 0.09, 0.08, rivet, sx * (W2 * 0.9), Ht * 0.66, -Lh * 0.24 + k * (Lh * 0.62) / (big ? 22 : 14), 6);
+    const px = sx * Wd * 0.34, py = Ht * 0.66, pz = Lh * 0.36;   // 근접 방공 돔 (선체에 바로 붙여 합친다)
+    cyl(g, 0.55, 0.65, 0.5, dark, px, py + 0.25, pz, 10); { const dm = skinMesh(sphGeo(0.55, 10, 7), dome); dm.position.set(px, py + 0.62, pz); g.add(dm); } box(g, 0.16, 0.16, 0.9, dark, px + 0.12, py + 0.62, pz - 0.5);
+    cyl(g, 0.32, 0.4, Ht * 0.9, dark, sx * Wd * 0.14, Ht * 1.5, sz + Lh * 0.1, 10); cyl(g, 0.36, 0.36, 0.14, steel, sx * Wd * 0.14, Ht * 1.95, sz + Lh * 0.1, 10);
+  }
+  for (let k = 0; k < 6; k++) box(g, Wd * 0.1, 0.06, 0.5, k % 2 ? dark : hazard, (k - 2.5) * Wd * 0.11, Ht * 0.66, Lh * 0.47);
+  for (let k = 0; k < 3; k++) box(g, 0.08, 1.2 + k * 0.3, 0.08, steel, Wd * 0.2, Ht * 2.4 + 0.6, sz + Lh * 0.08 - k * 0.6);
+  // 엔진 화염: 노즐 높이(z)가 같은 것끼리 묶어 길이만 천천히 바뀐다 (밝기 고정 — 깜박임 없음)
+  u.flames = [];
+  const fl = (z, pts) => { const fg = grp(g, 0, 0, z); for (const [x, y, r] of pts) for (const [kr, kl, mt] of [[1, 1, SHIP_FL[0]], [0.5, 1.4, SHIP_FL[1]]]) { const me = new THREE.Mesh(shipFlameGeo(), mt); me.position.set(x, y, 0); me.scale.set(r * kr, r * kr, r * 3.2 * kl); me.renderOrder = 4; fg.add(me); } u.flames.push(fg); };
+  fl(nz + 1.85, [[0, 0.2, Ht * 0.3], [-W2 * 0.5, -Ht * 0.2, Ht * 0.22], [W2 * 0.5, -Ht * 0.2, Ht * 0.22]]);
+  fl(Lh * 0.41 + 0.15, [[-(W2 + Wd * 0.38), -Ht * 0.45, 0.7], [W2 + Wd * 0.38, -Ht * 0.45, 0.7]]);
 }
+// 함선 엔진 화염 재질(가산, 모든 함선 공유) · 뒤(+Z)로 뻗는 원뿔 (길이 1)
+const SHIP_FL = [new THREE.MeshBasicMaterial({ color: 0x5ad8ff, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), new THREE.MeshBasicMaterial({ color: 0xe8fbff, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })];
+let _sfg = null;
+const shipFlameGeo = () => _sfg || (_sfg = (() => { const q = new THREE.ConeGeometry(1, 1, 10, 1, true); q.translate(0, -0.5, 0); q.rotateX(-Math.PI / 2); return q; })());
 
 function makeShip(U, o, big, vk) {
   const V = VS[vk || (big ? "cruiser" : "frigate")] || {};
@@ -571,7 +590,12 @@ function makeShip(U, o, big, vk) {
     u.alt += clamp(u.altWant - u.alt, -6 * dt, 9 * dt);   // 앞에 산·건물이 있으면 미리 떠오르고, 지나가면 천천히 내려온다
     g.position.set(px, u.alt + Math.sin(u.t * 0.4) * 2, pz);
     u.yaw = Math.atan2(Math.sin(u.ang), -Math.cos(u.ang)); g.rotation.set(0, u.yaw, Math.sin(u.t * 0.5) * 0.04 - 0.06);
-    if (u.radar) { u.radar.rotation.y += dt * 1.6; u.beacon.visible = Math.sin(u.t * 5) > 0.3; }
+    if (u.radar) u.radar.rotation.y += dt * 1.6;   // 경고등은 켜진 채 그대로 (깜박임 없음)
+    if (u.flames) for (let i = 0; i < u.flames.length; i++) u.flames[i].scale.z = 1 + 0.08 * Math.sin(u.t * 2.1 + i * 1.7) + 0.04 * Math.sin(u.t * 3.4 + i);
+    // 피해 연기: 60% 아래 함교 뒤에서 한 줄기, 30% 아래 고물에서 한 줄기 더 + 가끔 작은 불티
+    { const rf = u.root.hp / u.root.maxHp;
+      if (rf < 0.6 && Math.random() < dt * (3 + 8 * (0.6 - rf))) { _a.set(Wd * 0.15, Ht * 1.9, Lh * 0.16).applyMatrix4(g.matrixWorld); U.c.fx.smoke(_a, 2.0 + (0.6 - rf) * 3, 3.2, 0.15, 1.2); }
+      if (rf < 0.3 && Math.random() < dt * 5) { _a.set(-Wd * 0.3, Ht * 0.8, Lh * 0.36).applyMatrix4(g.matrixWorld); U.c.fx.smoke(_a, 2.2, 3, 0.12, 1.2); if (Math.random() < 0.08) U.c.fx.burst(_a, 0xffc070, 4, 4, 0.45, 0.14, 9); } }
     u.root.pos.copy(g.position);
     const alive = u.turrets.filter((t) => t.a.alive).length;
     u.root.armor = alive ? (V.armor || 0.6) : V.armor ? 0.8 : 1;   // 기함은 포탑이 다 부서져도 장갑이 남는다
