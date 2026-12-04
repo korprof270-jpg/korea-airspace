@@ -183,7 +183,7 @@ export class NetGame {
     const kind = Array.isArray(m) && typeof m[1] === "string" ? m[1] : "grunt";
     const name = Array.isArray(m) && typeof m[0] === "string" ? m[0].slice(0, 24) : "봇";
     const look = this.mode.botLook ? this.mode.botLook(kind, team) : null;
-    const model = buildDrone(look || { frame: "raptor", canopy: "racer", props: 3, skin: "solid", ledMode: "blink", frameColor: "#2a1114", accentColor: "#ff2d3d", propColor: "#ff7a7a", ledColor: "#ff2020" }, kind === "gunship" ? 5 : 2.6, { halo: TEAM_COLOR[team & 3] });
+    const model = buildDrone(look || { frame: "raptor", canopy: "racer", props: 3, skin: "solid", ledMode: "solid", frameColor: "#2a1114", accentColor: "#ff2d3d", propColor: "#ff7a7a", ledColor: "#ff2020" }, kind === "gunship" ? 5 : 2.6, { halo: TEAM_COLOR[team & 3] });
     return { model, radius: kind === "gunship" ? 1.7 : 0.9, name };
   }
 

@@ -332,6 +332,7 @@ export function applyStage(w, def, spec) {
   smokeColumns(w, cx.smoke);
   searchlights(w, cx.beams);
   if (spec.weather && spec.weather.kind) new Weather(w, spec.weather);
+  if (spec.weather && (spec.weather.kind === "rain" || spec.weather.kind === "storm") && w.setWet) w.setWet(Math.max(0.75, w.env.wet || 0));   // 비: 바닥마다 웅덩이·반사 (gfx.js)
   return cx;
 }
 // 표 작성용: 문맥 함수 안에서 항목 하나를 지을 때 (overlay 를 함수로 쓸 때)

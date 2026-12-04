@@ -2,6 +2,7 @@
 import * as THREE from "../vendor/three.module.min.js";
 import { texSet } from "./textures.js";
 import { toonMat } from "./toon.js";
+import { surfOf, surfaceExtend } from "./gfx.js";
 
 const NOISE = `
 float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -76,10 +77,11 @@ export function makeSky(e) {
 }
 
 // 하늘을 큐브맵으로 한 번 구워 배경으로 쓴다 (매 프레임 구름 계산을 하지 않는다)
-export function bakeSky(renderer, sky, size = 1024) {
+// mips: 밉맵을 만든다 (표면 반사용 작은 큐브맵 — 거칠기만큼 흐린 단계를 읽는다)
+export function bakeSky(renderer, sky, size = 1024, mips = false) {
   const sc = new THREE.Scene();
   sc.add(sky);
-  const cube = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: false });
+  const cube = new THREE.WebGLCubeRenderTarget(size, mips ? { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter } : { type: THREE.HalfFloatType, generateMipmaps: false });
   const cam = new THREE.CubeCamera(1, 4000, cube);
   cam.update(renderer, sc);
   sc.remove(sky);
@@ -89,8 +91,10 @@ export function bakeSky(renderer, sky, size = 1024) {
 // 만화풍 수면: 2단 색 + 수평선 쪽 하늘빛 띠, 움직이는 물결 선, 햇빛 반짝임, (지형이 있으면) 물가 거품 선
 export function makeWater(size, y, e, color = 0x1f5f7a) {
   const sky = e.sky || {};
+  // 색은 보통 반투명 섞기, 장면 버퍼 알파는 0 으로 적는다 → 후처리 화면 공간 반사가 수면에 물가·건물·불빛을 비춘다 (gfx.js · post.js)
   const mat = new THREE.ShaderMaterial({
     transparent: true, fog: true,
+    blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       time: { value: 0 }, deep: { value: new THREE.Color(color) }, top: { value: new THREE.Color(sky.top ?? 0x2f6fd0) }, hor: { value: new THREE.Color(sky.horizon ?? 0xbfe0f7) },
       sunDir: { value: new THREE.Vector3(...(e.sunDir || [0.45, 0.8, 0.35])).normalize() }, sunCol: { value: new THREE.Color(e.sunColor ?? 0xfff3d6) },
@@ -166,10 +170,12 @@ export function linkWaterShore(water, hf, waterY) {
 // 지형 재질: 경사에 따라 풀/흙 ↔ 암석을 또렷하게 나누고, 절벽은 옆면 투영으로 지층이 수평으로 이어지게 한다
 export function makeTerrainMaterial(o = {}) {
   const rock = texSet("rock"), flat = texSet(o.flat || "grass");
+  // 반실사 표면(gfx.js): 평지 텍스처의 성질에 바위 범프를 조금 더 — 매끈한 음영을 섞는다
+  const sp = Object.assign(surfOf("std", o.flat || "grass"), { bump: 0.85, scale: 0.6 });
   const lo = o.rockLo ?? 0.22, hi = o.rockHi ?? 0.42, mid = (lo + hi) / 2;
   const key = ["terrain", o.flat || "grass", o.flatTint || "", o.rockTint || "", lo, hi].join("|");
   return toonMat({
-    vertexColors: true, key,
+    vertexColors: true, key: key + "|surf", soft: sp.soft, sheen: sp.sheen, spec: sp.sheen > 0.05 ? 0.12 : 0, shine: 14,
     extend(sh) {
       sh.uniforms.tRock = { value: rock.map }; sh.uniforms.tFlat = { value: flat.map };
       sh.vertexShader = sh.vertexShader
@@ -189,6 +195,7 @@ export function makeTerrainMaterial(o = {}) {
           float tk = smoothstep(${(mid - 0.035).toFixed(3)}, ${(mid + 0.035).toFixed(3)}, 1.0 - wn.y + (rk.g - 0.75) * 0.14);
           diffuseColor.rgb *= mix(fl * vec3(${o.flatTint || "1.0, 1.0, 1.0"}), rk * vec3(${o.rockTint || "1.0, 1.0, 1.0"}), tk);
         `);
+      surfaceExtend(sh, sp, true);
     },
   });
 }

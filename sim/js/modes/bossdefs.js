@@ -7,7 +7,7 @@
 //  · 실내 보스(indoor: 지하·내부 같은 좁은 실내 맵): 천장 거미 · 굴착 드릴 · 드론 모함 · 방어망 코어. 방(바닥·천장·폭)에 맞춰 크기를 줄이고
 //    테마 표의 indoor(없으면 테마 색으로 만든 기본 실내 테마)로 갈아입는다 — 다른 테마의 실내 맵에도 그대로 쓸 수 있다
 import * as THREE from "../../vendor/three.module.min.js";
-import { buildBossModel, glowTick } from "./bossmodels.js";
+import { buildBossModel, glowTick, lifeTick, dressKit } from "./bossmodels.js";
 import { seen } from "../fairfire.js";
 
 const V3 = THREE.Vector3, _v = new V3(), _w = new V3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -25,14 +25,21 @@ export const THEMES = {
   factory: { fac: "earth", adj: "항만", calls: ["기중기", "부두"], skin: { body: 0xd0782a, dark: 0x2e2a28, trim: 0x8a8f96, glow: 0xffb040 }, deco: "crane", sig: ["lob", "wave"], pref: ["b_forge", "m_hound"],
     fl: { lob: { name: "컨테이너 투하 — 경고 원 밖으로!", proj: "box", col: 0xff8a3a, size: 1.7 }, wave: { name: "해일 충격파 — 높이 떠라!", col: 0x6ad0ff, puff: 0xcfefff }, rain: { name: "함포 사격 — 경고 원 밖으로!" } } },
   canyon: { fac: "earth", adj: "협곡", calls: ["채굴기", "붉은 송곳"], skin: { body: 0xa0522d, dark: 0x3a2418, trim: 0xc8a070, glow: 0xff7030 }, deco: "drill", sig: ["fissure", "lob"], pref: ["m_hound", "b_forge"],
+    // 실내(폐광 갱도·동굴): 녹슨 광산 철 + 광맥 주황
+    indoor: { adj: "폐광", calls: ["막장", "광맥", "갱목"], skin: { body: 0x5a4234, dark: 0x22180f, trim: 0xc8a050, glow: 0xff8a2a }, deco: "drill", pref: ["i_borer", "i_digger"],
+      fl: { bore: { name: "굴착 돌진 — 갱도 옆으로 비켜라!", col: 0xff8a2a, puff: 0x8a6a4a }, drop: { name: "낙반 — 빛 원 밖으로!", col: 0xffa040 }, web: { name: "갱목 철망 — 틈으로 빠져나가라!", col: 0xff8a2a }, column: { name: "광맥 폭발 — 빛 원 밖으로!", col: 0xff8a2a } } },
     fl: { fissure: { name: "암반 균열 — 선 밖으로!", puff: 0xb06040, col: 0xff7a3a }, lob: { name: "낙석 투척 — 경고 원 밖으로!", proj: "shard", col: 0xc06a3a, size: 1.5 }, charge: { name: "드릴 돌진!" } } },
   snow: { fac: "earth", adj: "빙결", calls: ["눈사태", "백야"], skin: { body: 0xe6eef6, dark: 0x4a5a72, trim: 0xa8d8f0, glow: 0x7fe0ff }, deco: "ice", sig: ["fissure", "lob"], pref: ["b_colossus", "m_stalker"],
     fl: { fissure: { name: "눈사태 — 균열 선 밖으로!", col: 0x3a9cff, puff: 0xffffff, big: true }, lob: { name: "고드름 투하 — 경고 원 밖으로!", proj: "shard", col: 0xaef0ff, size: 1.4 }, rain: { name: "우박 포격 — 경고 원 밖으로!", col: 0x3a9cff }, wave: { name: "냉기 파동 — 높이 떠라!", col: 0x3a9cff, puff: 0xffffff } } },
   island: { fac: "earth", adj: "용암", calls: ["분화", "흑요석"], skin: { body: 0x3a302c, dark: 0x1a1412, trim: 0x5a4a40, glow: 0xff5a1a }, deco: "lava", sig: ["lob", "fissure", "cloud"], pref: ["b_forge", "m_stalker"],
+    indoor: { adj: "해식동굴", calls: ["밀물", "분기공", "주상절리"], skin: { body: 0x3a3c40, dark: 0x16181a, trim: 0x4af0d0, glow: 0x3af0ff }, deco: "lava", pref: ["i_spider", "i_hive"],
+      fl: { drop: { name: "종유석 낙하 — 빛 원 밖으로!", col: 0x4af0d0 }, web: { name: "어망 그물 — 틈으로 빠져나가라!", col: 0x4af0d0 }, column: { name: "분기공 물기둥 — 빛 원 밖으로!", col: 0x9af0ff }, carrier: { name: "수중 드론 떼 발진" }, sweep: { col: 0x4af0d0 }, fan: { col: 0x4af0d0 } } },
     fl: { lob: { name: "화산탄 — 경고 원 밖으로!", proj: "spore", col: 0xff5a1a, size: 1.5 }, fissure: { name: "용암 균열 — 선 밖으로!", col: 0xff4a10, puff: 0xff8a3a, linger: 2.5 }, cloud: { name: "화산재 구름 — 구름 밖으로!", col: 0x8a6a5a, puff: 0x5a4a40 }, rain: { name: "분화 포격 — 경고 원 밖으로!", col: 0xff5a1a } } },
   moon: { fac: "earth", adj: "월면", calls: ["고요", "정적"], skin: { body: 0xc8ccd4, dark: 0x3a3e48, trim: 0x8a92a0, glow: 0x9ad0ff }, deco: "moon", motion: { float: true }, sig: ["gravity", "wave"], pref: ["b_halo", "m_bastion"],
     fl: { gravity: { name: "저중력장 — 바깥으로 밀어 나가라!", col: 0x9ad0ff }, wave: { name: "월진 충격파 — 높이 떠라!", col: 0xd0e0ff, puff: 0xc8ccd4 }, slam: { name: "저중력 착지 — 높이 떠라!" } } },
   airbase: { fac: "earth", adj: "활주로", calls: ["관제", "폭격"], skin: { body: 0x6a7a6a, dark: 0x2a302a, trim: 0x9aa49a, glow: 0xffc040 }, deco: "military", sig: ["dive", "carrier"], pref: ["b_manta", "m_skiff"],
+    indoor: { adj: "지하 격납고", calls: ["승강판", "방폭문", "격납"], skin: { body: 0x5a6468, dark: 0x1c2024, trim: 0xc8a02a, glow: 0xffb040 }, deco: "military", pref: ["i_hive", "i_grid"],
+      fl: { carrier: { name: "요격 드론 편대 발진" }, drop: { name: "천장 크레인 낙하 — 빛 원 밖으로!", col: 0xffb040 }, web: { name: "방폭 격자 — 틈으로 빠져나가라!", col: 0xffb040 }, column: { name: "연료 배관 폭발 — 빛 원 밖으로!", col: 0xff7a2a }, sweep: { col: 0xffb040 }, fan: { col: 0xffb040 } } },
     fl: { dive: { name: "폭격 비행 — 경고 선 밖으로!", col: 0xffb040 }, carrier: { name: "출격 편대 발진" }, barrage: { name: "대지 미사일 일제 사격" } } },
   frost: { fac: "earth", adj: "교란", calls: ["백색소음", "북극성"], skin: { body: 0xdfe8ee, dark: 0x3a4a58, trim: 0x60c0c8, glow: 0x5af0e0 }, deco: "antenna", sig: ["fan", "cage"], pref: ["b_halo", "m_bastion"],
     fl: { fan: { name: "교란 전파 — 광선 사이로!", col: 0x5af0e0 }, cage: { name: "전파 격자 — 틈으로!", col: 0x5af0e0 }, lob: { name: "얼음 포탄 — 경고 원 밖으로!", proj: "shard", col: 0xaef0ff } } },
@@ -220,7 +227,12 @@ export class ThemedBoss {
     if (!a.alive) return;
     this.t += dt;
     const tgt = this.b._target();
-    glowTick(M, this.ph, this.t);
+    // 큰 공격 예고: 패턴이 진행 중이면 빛이 서서히 차오르고(약 1.2초), 끝나면 천천히 가라앉는다 (깜박임 없음)
+    const act = this.b.act, on = act && act.k !== "morph" ? 1 : 0;
+    this.chg = (this.chg || 0) + (on - (this.chg || 0)) * Math.min(1, dt * (on ? 1.4 : 2.5));
+    const hpF = a.hp / a.maxHp;
+    glowTick(M, this.ph, this.t, hpF, this.chg);
+    lifeTick(M, dt, { t: this.t, ph: this.ph, hp: hpF, gait: this.gait, charge: this.chg, fx: this.c.fx, drill: this.drillSp });
     for (const s of M.spin) s.obj.rotation.y += s.sp * (this.ph === 3 ? 1.8 : this.ph === 2 ? 1.35 : 1) * dt;
     // 형태 변화: 펼쳐질 부품을 부드럽게 (1.6초, 부드러운 가감속)
     for (const x of this.unf) if (x.on && x.k < 1) {
@@ -380,6 +392,7 @@ export class ThemedBoss {
     const c = this.c, M = this.M;
     for (const wp of this.weak) if (wp.act.alive) c.removeActor(wp.act);
     if (M.turret) { M.turret.getWorldPosition(_v); c.units.chunk(M.turret, _w.set((Math.random() - 0.5) * 8, 14, (Math.random() - 0.5) * 8), 2.6); }
+    for (const o of M.fxMesh || []) o.visible = false;   // 화염·빛무리·충전 구는 꺼진다
     const burnt = DARK || (DARK = new THREE.MeshLambertMaterial({ color: 0x1c1c1c }));
     M.root.traverse((o) => { if (o.isMesh && o.material && o.material.color && o.material !== burnt) o.material = burnt; });
   }
@@ -410,12 +423,13 @@ export class FinalDress {
     g.updateWorldMatrix(true, true);
     const bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new V3()), ctr = bb.getCenter(new V3());
     if (!isFinite(sz.x) || sz.x <= 0) return;
-    const mat = new THREE.MeshLambertMaterial({ color: new THREE.Color(th.skin.body).lerp(new THREE.Color(th.skin.dark), 0.3) });
+    // 테마 장갑판: 테두리·리벳·경고 띠를 구운 덩어리(보스 모델과 같은 재질) + 위 테두리 발광선
+    const K = (this.kit = dressKit(th.skin));
     const gl = new THREE.MeshBasicMaterial({ color: new THREE.Color(th.skin.glow).multiplyScalar(1.5) });
-    this.mats = [mat, gl]; this.plates = [];
+    this.mats = [gl]; this.plates = []; this.geos = [];
     const pg = new THREE.BoxGeometry(1, 1, 1); this.geo = pg;
     const inv = 1 / (g.scale.x || 1);
-    const add = (x, y, z, w, h, d) => { const me = new THREE.Mesh(pg, mat); _v.set(x, y, z); g.worldToLocal(_v); me.position.copy(_v); me.scale.set(w * inv, h * inv, d * inv); const t = new THREE.Mesh(pg, gl); t.scale.set(1.02, 0.08, 1.02); t.position.y = 0.45; me.add(t); g.add(me); this.plates.push(me); };
+    const add = (x, y, z, w, h, d) => { _v.set(x, y, z); g.worldToLocal(_v); const me = K.plate(w * inv, h * inv, d * inv, _v.x, _v.y, _v.z); this.geos.push(me.geometry); const t = new THREE.Mesh(pg, gl); t.scale.set(w * inv * 1.02, h * inv * 0.08, d * inv * 1.02); t.position.y = 0.45 * h * inv; me.add(t); g.add(me); this.plates.push(me); };
     const R = Math.max(sz.x, sz.z) * 0.5;
     for (let i = 0; i < 4; i++) { const ang = (i / 4) * Math.PI * 2 + 0.78; add(ctr.x + Math.cos(ang) * R * 0.55, ctr.y + sz.y * 0.12, ctr.z + Math.sin(ang) * R * 0.55, R * 0.5, sz.y * 0.12, R * 0.35); }
     this.core = { x: ctr.x, y: bb.max.y - sz.y * 0.08, z: ctr.z, r: Math.max(1.5, R * 0.16) };
@@ -429,6 +443,7 @@ export class FinalDress {
     if (ph >= 2 && !this.weak && this.core) {
       const g = a.unit.group, me = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
       _v.set(this.core.x, this.core.y, this.core.z); g.worldToLocal(_v); me.position.copy(_v); me.scale.setScalar(this.core.r / (g.scale.x || 1)); g.add(me);
+      if (this.kit) { const cr = this.kit.cradle(1), ha = this.kit.halo(1); me.add(cr, ha); this.mats.push(ha.material); }   // 받침 고리 + 은은한 빛무리
       this.mesh = me; this.mats.push(me.material); this.geo2 = me.geometry;
       this.weak = c.addProp(new THREE.Object3D(), { name: `${a.name} 핵심`, team: 1, radius: this.core.r * 1.4, hp: WEAK_HP, maxHp: WEAK_HP, static: true, weakOf: a });
       this.m = this.b.m; this.m.s.hud.toast("핵심 노출 — 빛나는 코어를 노려라 (피해 2배 이상)", "#ffe066", 2.4, 22);

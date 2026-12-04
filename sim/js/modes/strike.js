@@ -285,6 +285,7 @@ export class StrikeMode extends CombatMode {
     let pool = curZi >= 0 && this.route ? [...this.route.links[curZi]].filter((i) => !this.usedZ.has(i)) : unused.slice().sort((a, b) => dC(a) - dC(b)).slice(0, 3);
     if (pool.length > 1) { const lim = dF(from) + 60, fw = pool.filter((i) => dF(Z[i]) < lim); if (fw.length) pool = fw; }
     if (!pool.length) pool = unused.slice().sort((a, b) => dC(a) - dC(b)).slice(0, 3);   // 이웃을 다 썼으면 가까운 곳
+    if (!pool.length) pool = Z.map((z, i) => i).filter((i) => i !== curZi).sort((a, b) => dC(a) - dC(b)).slice(0, 3);   // 모든 구역을 다 썼으면(검사 도구처럼 단계를 계속 넘길 때) 이미 간 곳이라도 가까운 곳
     pool.sort((a, b) => a - b);
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
     const pick = pool.slice(0, si === 0 ? 1 : 3), seen = new Set();

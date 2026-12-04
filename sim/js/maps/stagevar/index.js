@@ -22,6 +22,7 @@ import spaceport from "./spaceport.js";
 import frost from "./frost.js";
 import ail from "./ail.js";
 import city_r2 from "./city_r2.js";
+import { canyon_r2, airbase_r2, island_r2 } from "./region-r2.js";
 
 export const TABLES = {
   city,
@@ -44,4 +45,7 @@ export const TABLES = {
   frost,
   ail,
   city_r2,
+  canyon_r2,
+  airbase_r2,
+  island_r2,
 };

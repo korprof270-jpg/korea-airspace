@@ -5,6 +5,7 @@ import { rng } from "./config.js";
 import { texSet, patternSet, hasTex } from "./textures.js";
 import { makeSky, bakeSky, makeWater, linkWaterShore, makeTerrainMaterial, HeightField } from "./env.js";
 import { toonMat, toonify } from "./toon.js";
+import { surfOf, surfaceExtend, bindWorld, setWet } from "./gfx.js";
 
 const DEG = Math.PI / 180;
 const _m = new THREE.Matrix4();
@@ -91,7 +92,9 @@ export class World {
     this.env = def.env || {};
     this.night = !!this.env.night;
     // 블룸은 네온·발광체에만 은은하게. outline: 외곽선 잉크(밤 맵은 어두운 면 위에서 밝게 보이는 달빛 선)
-    this.bloom = Object.assign({ strength: this.night ? 0.55 : 0.24, radius: 0.55, threshold: this.night ? 0.86 : 1.0 }, this.env.bloom || {});
+    // 중간 단계 그래픽: 네온·발광체 둘레가 조금 더 넓고 부드럽게 번진다 (깜박임 없음 — 값은 고정)
+    this.bloom = Object.assign({ strength: this.night ? 0.68 : 0.3, radius: 0.68, threshold: this.night ? 0.8 : 0.95 }, this.env.bloom || {});
+    this.bloom.reflK = this.env.reflK ?? (this.night ? 1 : 0.6);   // 젖은 바닥 화면 공간 반사 세기 (낮에는 덜 젖어 보이게)
     this.bloom.outline = this.env.outline || (this.night ? { color: 0x1c2a66, mul: 0.4 } : null);
     this.exposure = this.env.exposure ?? 1;
     this._env(this.env);
@@ -102,6 +105,8 @@ export class World {
     const sc = this.scene, add = sc.add.bind(sc);
     sc.add = (...objs) => { this._toonDirty = true; return add(...objs); };
     def.build(this);
+    // 맵 전체 젖음(gfx.js): env.wet, 없으면 젖은 아스팔트를 깐 밤 맵(네온 도시)은 비 갠 뒤처럼 위를 향한 면마다 웅덩이·반사
+    this.setWet(Math.max(this.wet || 0, this.env.wet ?? (this.night && this._usesWet ? 0.55 : 0)));   // 빌드 중에 정한 값(비 오는 단계)이 있으면 그보다 낮추지 않는다
     this._finalize();
     this._lodInit();
   }
@@ -154,6 +159,9 @@ export class World {
     this.sunDir = sky.material.uniforms.sunDir.value.clone();
     const hor = sky.material.uniforms.hor.value.clone();
     if (this.renderer) this.skyBake = bakeSky(this.renderer, sky, this.quality === "high" ? 2048 : 1024);
+    // 표면 반사용 작은 하늘 큐브맵(밉맵: 거친 면은 흐린 단계를 읽는다) — gfx.js
+    if (this.renderer) this.envBake = bakeSky(this.renderer, sky, 128, true);
+    bindWorld(this.envBake ? this.envBake.cube.texture : null, (e.envIntensity ?? 1) * (e.night ? 1.25 : 0.85));
     sky.geometry.dispose(); sky.material.dispose();
     this.envI = e.envIntensity ?? 1;
     const fog = e.fog || {};
@@ -226,6 +234,9 @@ export class World {
     }
   }
 
+  // 맵 전체 젖음 0..1 (비 오는 작전 단계 등). 젖으면 후처리 화면 공간 반사를 켠다
+  setWet(v) { this.wet = v; setWet(v); if (v > 0) this.bloom.refl = true; }
+
   // 장면에 새로 들어온 물체(포탑·화물·차량 등)의 PBR/램버트 재질을 툰 재질로 교체
   _toonify() {
     this._toonDirty = false;
@@ -239,7 +250,16 @@ export class World {
   _material(key) {
     const [kind, tex] = key.split(":");
     const t = tex ? (hasTex(tex) ? texSet(tex) : patternSet(tex)) : null;
-    const std = (o) => toonMat(Object.assign({ vertexColors: true }, t ? { map: t.map } : null, o));
+    // 반실사 표면(gfx.js): 텍스처·재질 종류에 맞는 거칠기·반사·잡티 범프를 툰 재질에 덧붙인다 (매끈한 음영을 섞고 넓은 광택)
+    const sp = surfOf(kind, tex);
+    const std = (o) => {
+      const ext = o.extend, opaque = !o.transparent;
+      if (opaque && (sp.wet || sp.refl >= 0.3)) this.bloom.refl = true;
+      if (sp.wet) this._usesWet = true;   // 후처리의 화면 공간 반사를 켠다 (post.js)
+      const so = { soft: sp.soft, sheen: sp.sheen, spec: Math.max(o.spec || 0, sp.sheen > 0.05 ? 0.14 : 0), shine: o.shine || 10 + (1 - sp.rough) * 90,
+        key: "surf:" + key + ":" + (o.key || ""), extend(sh, r) { if (ext) ext.call(this, sh, r); surfaceExtend(sh, sp, opaque); } };
+      return toonMat(Object.assign({ vertexColors: true }, t ? { map: t.map } : null, o, so));
+    };
     switch (kind) {
       case "leaf": return std({});
       case "foliage": {   // 나뭇잎: 바람에 살랑인다 (실내·진공 맵은 env.noWind)
@@ -406,6 +426,7 @@ export class World {
       if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
     });
     if (this.skyBake) this.skyBake.cube.dispose();
+    if (this.envBake) this.envBake.cube.dispose();
   }
 
   // ── 기본 도형 (y 는 바닥 높이) ──
@@ -494,8 +515,10 @@ export class World {
   ground(color = 0x5c8a3c, tex = "grass", tile = 8, o = {}) {
     const S = this.size * 2 + 1400, seg = 90;
     const B = o.bounds || [-S / 2, S / 2, -S / 2, S / 2];   // [x0, x1, z0, z1]
-    const t = texSet(tex);
-    const mat = toonMat({ vertexColors: true, map: t.map });
+    const t = texSet(tex), sp = surfOf("std", tex);
+    if (sp.wet || sp.refl >= 0.3) this.bloom.refl = true;
+    if (sp.wet) this._usesWet = true;
+    const mat = toonMat({ vertexColors: true, map: t.map, soft: sp.soft, sheen: sp.sheen, spec: sp.sheen > 0.05 ? 0.14 : 0, shine: 10 + (1 - sp.rough) * 90, key: "ground:" + tex, extend(sh) { surfaceExtend(sh, sp, true); } });
     const g = new THREE.PlaneGeometry(B[1] - B[0], B[3] - B[2], seg, seg);
     g.rotateX(-Math.PI / 2);
     g.translate((B[0] + B[1]) / 2, 0, (B[2] + B[3]) / 2);
@@ -567,6 +590,7 @@ export class World {
     this.scene.add(this.waterMesh);
     this.disposables.push(this.waterMesh.geometry, this.waterMesh.material);
     this.waterY = y;
+    this.bloom.refl = true;   // 수면 화면 공간 반사 (post.js)
   }
 
   // ── 소품 ──

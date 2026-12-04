@@ -517,7 +517,26 @@ function shipHull(g, Lh, Wd, Ht, big, hullM, dark, trim, eng, u) {
     cyl(g, 1.05, 1.05, 0.3, trim, px, -Ht * 0.45, Lh * 0.2, 12).rotation.x = Math.PI / 2;
     cyl(g, 0.75, 0.75, 0.2, eng, px, -Ht * 0.45, Lh * 0.41 + 0.05, 12).rotation.x = Math.PI / 2;
   }
+  // ── 2차 세부: 갑판 가장자리 리벳 줄 · 고물 경고 띠 · 근접 방공 돔 · 안테나 배열 · 연통 (합쳐지므로 그리기 호출은 그대로) ──
+  const rivet = lam(0x9aa3b2), dome = lam(0xc8ccd4);
+  for (const sx of [-1, 1]) {
+    for (let k = 0; k < (big ? 22 : 14); k++) cyl(g, 0.09, 0.09, 0.08, rivet, sx * (W2 * 0.9), Ht * 0.66, -Lh * 0.24 + k * (Lh * 0.62) / (big ? 22 : 14), 6);
+    const px = sx * Wd * 0.34, py = Ht * 0.66, pz = Lh * 0.36;   // 근접 방공 돔 (선체에 바로 붙여 합친다)
+    cyl(g, 0.55, 0.65, 0.5, dark, px, py + 0.25, pz, 10); { const dm = skinMesh(sphGeo(0.55, 10, 7), dome); dm.position.set(px, py + 0.62, pz); g.add(dm); } box(g, 0.16, 0.16, 0.9, dark, px + 0.12, py + 0.62, pz - 0.5);
+    cyl(g, 0.32, 0.4, Ht * 0.9, dark, sx * Wd * 0.14, Ht * 1.5, sz + Lh * 0.1, 10); cyl(g, 0.36, 0.36, 0.14, steel, sx * Wd * 0.14, Ht * 1.95, sz + Lh * 0.1, 10);
+  }
+  for (let k = 0; k < 6; k++) box(g, Wd * 0.1, 0.06, 0.5, k % 2 ? dark : hazard, (k - 2.5) * Wd * 0.11, Ht * 0.66, Lh * 0.47);
+  for (let k = 0; k < 3; k++) box(g, 0.08, 1.2 + k * 0.3, 0.08, steel, Wd * 0.2, Ht * 2.4 + 0.6, sz + Lh * 0.08 - k * 0.6);
+  // 엔진 화염: 노즐 높이(z)가 같은 것끼리 묶어 길이만 천천히 바뀐다 (밝기 고정 — 깜박임 없음)
+  u.flames = [];
+  const fl = (z, pts) => { const fg = grp(g, 0, 0, z); for (const [x, y, r] of pts) for (const [kr, kl, mt] of [[1, 1, SHIP_FL[0]], [0.5, 1.4, SHIP_FL[1]]]) { const me = new THREE.Mesh(shipFlameGeo(), mt); me.position.set(x, y, 0); me.scale.set(r * kr, r * kr, r * 3.2 * kl); me.renderOrder = 4; fg.add(me); } u.flames.push(fg); };
+  fl(nz + 1.85, [[0, 0.2, Ht * 0.3], [-W2 * 0.5, -Ht * 0.2, Ht * 0.22], [W2 * 0.5, -Ht * 0.2, Ht * 0.22]]);
+  fl(Lh * 0.41 + 0.15, [[-(W2 + Wd * 0.38), -Ht * 0.45, 0.7], [W2 + Wd * 0.38, -Ht * 0.45, 0.7]]);
 }
+// 함선 엔진 화염 재질(가산, 모든 함선 공유) · 뒤(+Z)로 뻗는 원뿔 (길이 1)
+const SHIP_FL = [new THREE.MeshBasicMaterial({ color: 0x5ad8ff, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), new THREE.MeshBasicMaterial({ color: 0xe8fbff, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })];
+let _sfg = null;
+const shipFlameGeo = () => _sfg || (_sfg = (() => { const q = new THREE.ConeGeometry(1, 1, 10, 1, true); q.translate(0, -0.5, 0); q.rotateX(-Math.PI / 2); return q; })());
 
 function makeShip(U, o, big, vk) {
   const V = VS[vk || (big ? "cruiser" : "frigate")] || {};
@@ -571,7 +590,12 @@ function makeShip(U, o, big, vk) {
     u.alt += clamp(u.altWant - u.alt, -6 * dt, 9 * dt);   // 앞에 산·건물이 있으면 미리 떠오르고, 지나가면 천천히 내려온다
     g.position.set(px, u.alt + Math.sin(u.t * 0.4) * 2, pz);
     u.yaw = Math.atan2(Math.sin(u.ang), -Math.cos(u.ang)); g.rotation.set(0, u.yaw, Math.sin(u.t * 0.5) * 0.04 - 0.06);
-    if (u.radar) { u.radar.rotation.y += dt * 1.6; u.beacon.visible = Math.sin(u.t * 5) > 0.3; }
+    if (u.radar) u.radar.rotation.y += dt * 1.6;   // 경고등은 켜진 채 그대로 (깜박임 없음)
+    if (u.flames) for (let i = 0; i < u.flames.length; i++) u.flames[i].scale.z = 1 + 0.08 * Math.sin(u.t * 2.1 + i * 1.7) + 0.04 * Math.sin(u.t * 3.4 + i);
+    // 피해 연기: 60% 아래 함교 뒤에서 한 줄기, 30% 아래 고물에서 한 줄기 더 + 가끔 작은 불티
+    { const rf = u.root.hp / u.root.maxHp;
+      if (rf < 0.6 && Math.random() < dt * (3 + 8 * (0.6 - rf))) { _a.set(Wd * 0.15, Ht * 1.9, Lh * 0.16).applyMatrix4(g.matrixWorld); U.c.fx.smoke(_a, 2.0 + (0.6 - rf) * 3, 3.2, 0.15, 1.2); }
+      if (rf < 0.3 && Math.random() < dt * 5) { _a.set(-Wd * 0.3, Ht * 0.8, Lh * 0.36).applyMatrix4(g.matrixWorld); U.c.fx.smoke(_a, 2.2, 3, 0.12, 1.2); if (Math.random() < 0.08) U.c.fx.burst(_a, 0xffc070, 4, 4, 0.45, 0.14, 9); } }
     u.root.pos.copy(g.position);
     const alive = u.turrets.filter((t) => t.a.alive).length;
     u.root.armor = alive ? (V.armor || 0.6) : V.armor ? 0.8 : 1;   // 기함은 포탑이 다 부서져도 장갑이 남는다
@@ -636,23 +660,84 @@ const BASE = { titan: "mech", siege: "mech", lighttank: "tank", heavytank: "tank
 const FAR = { titan: 230, mech: 190, frigate: 170, cruiser: 190, destroyer: 160, carrier: 200, flagship: 230 };   // 등장 최소 거리(m)
 
 // ── 전투기 모델 (AI 드론 종류 "jet" 이 쓴다): 기수는 -Z ──
+// 매끈한 회전체 동체 + 기수 옆 칭(chine) + 물방울 캐노피 + 옆구리 흡입구 + 후퇴익 + 바깥으로 기운 쌍 수직꼬리 + 꽃잎 노즐.
+// 외피는 칠(정점 색) 한 덩어리, 발광(계급 색 띠·캐노피·노즐 불꽃)만 따로 → 그리기 호출 6회 안팎. 지오메트리 원형은 모든 전투기가 공유
+// 크기(날개폭 ±2.9m · 길이 −3.6~+3.6m, ×1.25)는 예전 모델과 같다 (명중 판정 radius 는 combat.js KINDS.jet)
+let _jet = null, _jetGlass = null;
+function jetGeo() {
+  if (_jet) return _jet;
+  const lathe = (prof, seg, sy) => { const g = new THREE.LatheGeometry(prof.map(([r, z]) => new THREE.Vector2(Math.max(0.001, r), z)), seg); g.rotateX(Math.PI / 2); g.scale(1, sy, 1); return g; };
+  // 위에서 본 외곽선 [[x, z], ...] 을 두께 t 의 판으로 (거울상은 점을 뒤집어 따로 만든다 — 음수 배율은 합칠 때 면이 뒤집힌다)
+  const plate = (o, t, mir) => {
+    const s = new THREE.Shape(), pts = mir ? o.map(([x, z]) => [-x, z]).reverse() : o;
+    pts.forEach(([x, z], i) => (i ? s.lineTo(x, -z) : s.moveTo(x, -z))); s.closePath();
+    const b = t * 0.3, g = new THREE.ExtrudeGeometry(s, { depth: t - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b * 0.8, bevelSegments: 1, curveSegments: 2 });
+    g.translate(0, 0, -(t - 2 * b) / 2); g.rotateX(-Math.PI / 2); return g;
+  };
+  const wing = [[0.42, -0.95], [2.72, 1.02], [2.72, 1.52], [0.42, 1.4]], tailH = [[0.42, 1.55], [1.55, 2.2], [1.55, 2.5], [0.42, 2.35]], chine = [[0.3, -3.05], [0.6, -1.2], [0.62, -0.5], [0.3, -0.5]];
+  // 수직꼬리: 옆에서 본 외곽선 (x = 높이) → 세워서 쓴다
+  const fin = [[0, 1.0], [1.12, 1.82], [1.12, 2.2], [0, 2.25]];
+  _jet = {
+    body: lathe([[0, -3.6], [0.1, -3.35], [0.2, -2.95], [0.32, -2.3], [0.42, -1.6], [0.5, -0.8], [0.52, 0.6], [0.5, 1.6], [0.44, 2.15], [0.38, 2.35]], 14, 0.82),
+    spine: lathe([[0, -1.3], [0.16, -0.9], [0.2, 0.2], [0.16, 1.6], [0, 2.1]], 8, 0.9),
+    nozzle: new THREE.CylinderGeometry(0.36, 0.31, 0.5, 14, 1, true),
+    ring: new THREE.TorusGeometry(0.37, 0.05, 5, 16),
+    petal: new THREE.BoxGeometry(0.1, 0.03, 0.42),
+    canopy: new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+    cframe: new THREE.TorusGeometry(1, 0.05, 4, 16, Math.PI),
+    wingR: plate(wing, 0.12), wingL: plate(wing, 0.12, true), tailR: plate(tailH, 0.08), tailL: plate(tailH, 0.08, true),
+    chineR: plate(chine, 0.05), chineL: plate(chine, 0.05, true), fin: plate(fin, 0.08),
+    intake: chamferBox(0.36, 0.46, 1.5), mouth: new THREE.BoxGeometry(0.28, 0.36, 0.05),
+    msl: new THREE.CylinderGeometry(0.07, 0.07, 1.25, 8), mslNose: new THREE.ConeGeometry(0.07, 0.24, 8), mslFin: new THREE.BoxGeometry(0.28, 0.02, 0.16),
+    rail: new THREE.BoxGeometry(0.1, 0.1, 1.15), probe: new THREE.CylinderGeometry(0.018, 0.03, 0.6, 5),
+    flame: new THREE.CylinderGeometry(0.3, 0.05, 1.4, 10, 1, true), core: new THREE.CircleGeometry(0.3, 14), vent: new THREE.BoxGeometry(0.06, 0.38, 0.6),
+  };
+  for (const k in _jet) _jet[k].userData.shared = true;
+  return _jet;
+}
 export function buildJet(color) {
-  const g = new THREE.Group(), body = plainArmorMat(0x596273), dark = plainArmorMat(0x20242c), tc = glow(color, 2), fire = glow(0xffa040, 2.6);
-  const f = cyl(g, 0.34, 0.5, 4.4, body, 0, 0, 0, 8); f.rotation.x = Math.PI / 2;
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.4, 8), body); nose.rotation.x = -Math.PI / 2; nose.position.z = -2.9; g.add(nose);
-  box(g, 0.5, 0.36, 1.1, glow(0x7ec8ff, 0.9), 0, 0.3, -1.2);
-  const wing = new THREE.Shape(); wing.moveTo(0, -0.6); wing.lineTo(2.6, 1.3); wing.lineTo(2.6, 1.9); wing.lineTo(0, 1.5); wing.closePath();
-  for (const sx of [-1, 1]) {
-    const wm = new THREE.Mesh(new THREE.ExtrudeGeometry(wing, { depth: 0.08, bevelEnabled: false }), body); wm.rotation.x = Math.PI / 2; wm.scale.x = sx; wm.position.set(sx * 0.3, 0.05, 0); wm.castShadow = true; g.add(wm);
-    box(g, 0.06, 0.9, 1.0, body, sx * 0.45, 0.55, 1.7).rotation.z = sx * -0.3;
-    box(g, 1.2, 0.06, 0.7, body, sx * 0.8, 0, 2.0);
-    box(g, 0.1, 0.1, 1.6, tc, sx * 2.85, 0.02, 1.55);
-    cyl(g, 0.1, 0.1, 1.2, dark, sx * 1.4, -0.14, 0.7, 6).rotation.x = Math.PI / 2;
+  const G = jetGeo(), g = new THREE.Group();
+  const body = paint(0x606a7b), belly = paint(0x8c95a4), dark = paint(0x23272e), trim = paint(0x3b4250), steel = paint(0xa9b1bd);
+  const tc = glow(color, 2), fire = glow(0xffa040, 2.6), hot = glow(0xffc070, 2.2);
+  if (!_jetGlass) {   // 캐노피 유리: 짙은 청색 + 강한 하늘 반사 (모든 전투기 공유)
+    _jetGlass = new THREE.MeshStandardMaterial({ color: 0x1a3050, roughness: 0.08, metalness: 0.5 });
+    _jetGlass.userData.toon = { spec: 1, shine: 150, rim: 0.8, rimColor: 0xbfe0ff, env: 1.5, envEdge: 0.07 };
+    _jetGlass.userData.shared = true; _jetGlass.dispose = () => {};
   }
-  const fl = cyl(g, 0.3, 0.05, 1.4, fire, 0, 0, 2.9, 8); fl.rotation.x = -Math.PI / 2;
+  const put = (geo, m, x = 0, y = 0, z = 0) => { const me = skinMesh(geo, m); me.position.set(x, y, z); me.castShadow = true; g.add(me); return me; };
+  put(G.body, body); put(G.spine, trim, 0, 0.3, 0.1);
+  put(G.chineR, body, 0, -0.02, 0); put(G.chineL, body, 0, -0.02, 0);
+  // 캐노피 + 틀
+  const cp = put(G.canopy, _jetGlass, 0, 0.3, -1.75); cp.scale.set(0.3, 0.34, 0.95);
+  const cf = put(G.cframe, dark, 0, 0.3, -1.55); cf.scale.set(0.3, 0.34, 1);
+  // 날개 · 수평꼬리 · 흡입구 · 수직꼬리 · 날개 끝 계급 띠와 미사일
+  put(G.wingR, body, 0, -0.02, 0); put(G.wingL, body, 0, -0.02, 0);
+  put(G.tailR, body, 0, -0.02, 0.05); put(G.tailL, body, 0, -0.02, 0.05);
+  for (const sx of [-1, 1]) {
+    put(G.intake, trim, sx * 0.56, -0.08, -0.35);
+    put(G.mouth, dark, sx * 0.56, -0.08, -1.1);
+    const f = put(G.fin, body, sx * 0.36, 0.28, 0); f.rotation.z = Math.PI / 2 + sx * 0.38;
+    put(G.vent, dark, sx * 0.34, 0.36, 0.25).rotation.z = sx * 0.4;
+    put(G.rail, tc, sx * 2.8, 0.0, 1.22);
+    const mx = sx * 2.8, my = -0.13, mz = 1.0;
+    put(G.msl, belly, mx, my, mz).rotation.x = Math.PI / 2;
+    put(G.mslNose, steel, mx, my, mz - 0.74).rotation.x = -Math.PI / 2;
+    for (const r of [0, Math.PI / 2]) put(G.mslFin, dark, mx, my, mz + 0.52).rotation.z = r;
+    put(G.msl, belly, sx * 1.35, -0.22, 0.45).rotation.x = Math.PI / 2;           // 날개 아래 미사일
+    put(G.mslNose, steel, sx * 1.35, -0.22, -0.29).rotation.x = -Math.PI / 2;
+  }
+  // 꽃잎 노즐 + 안쪽 불빛 + 기수 탐침
+  put(G.nozzle, dark, 0, 0, 2.55).rotation.x = Math.PI / 2;
+  put(G.ring, steel, 0, 0, 2.32);
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, p = put(G.petal, steel, Math.cos(a) * 0.33, Math.sin(a) * 0.33 * 0.92, 2.62); p.rotation.set(0, 0, a + Math.PI / 2); }
+  put(G.core, hot, 0, 0, 2.45).rotation.y = Math.PI;
+  put(G.probe, steel, 0, 0, -3.85).rotation.x = Math.PI / 2;
+  // 애프터버너 불꽃: 추력에 따라 길이만 부드럽게 변한다 (흔들림·깜빡임 없음)
+  const fl = new THREE.Mesh(G.flame, fire); fl.rotation.x = -Math.PI / 2; fl.position.z = 3.45; g.add(fl);
   g.scale.setScalar(1.25);
-  g.userData.tick = (dt, thr, t) => { fl.scale.set(1, 0.7 + thr * 0.9 + Math.sin(t * 60) * 0.1, 1); };
+  let k = 0.9;
+  g.userData.tick = (dt, thr = 0.5) => { k += (0.7 + thr * 0.9 - k) * Math.min(1, dt * 4); fl.scale.set(1, k, 1); };
   g.userData.anim = [fl];
-  g.userData.dispose = () => {};
+  g.userData.dispose = () => {};   // 지오메트리·재질은 공유 (합친 사본은 GC)
   return g;
 }

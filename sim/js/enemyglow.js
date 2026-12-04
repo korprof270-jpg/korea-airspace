@@ -25,12 +25,16 @@ void main() {
   vec4 mv = modelViewMatrix * vec4( position, 1.0 );
   vec3 n = normalize( normalMatrix * oN );
   float d = length( mv.xyz );
-  mv.xyz *= ( d + uPush ) / max( d, 1e-3 );          // 화면 위치는 그대로, 깊이만 뒤로 (안쪽 겹침 선 억제)
+  float px = uPx * uK * mix( 1.0, uFar, smoothstep( 25.0, 65.0, d ) );
+  // 깊이 밀기: 모델 크기 등급 값과 '선 폭이 그 거리에서 덮는 실제 너비의 2.5배' 중 큰 쪽.
+  //  멀리서는 선 폭(px)이 부품 하나만큼 넓어져, 고정 깊이로는 앞 부품(포신·다리)의 껍질이 뒤 부품 위로 번져 적 전체가 붉은 덩어리가 된다 → 거리에 맞춰 더 민다
+  float wpx = px * 2.0 * d / ( projectionMatrix[ 1 ][ 1 ] * uRes.y );
+  float push = max( uPush, 2.5 * wpx );
+  mv.xyz *= ( d + push ) / max( d, 1e-3 );           // 화면 위치는 그대로, 깊이만 뒤로 (안쪽 겹침 선 억제)
   vec4 c = projectionMatrix * mv;
   vec2 dir = ( projectionMatrix * vec4( n, 0.0 ) ).xy * uRes;
   float L = length( dir );
   dir = L > 1e-6 ? dir / L : vec2( 0.0 );
-  float px = uPx * uK * mix( 1.0, uFar, smoothstep( 25.0, 65.0, d ) );
   c.xy += dir * ( px * 2.0 ) / uRes * c.w;            // 픽셀 단위로 일정한 폭 (멀면 굵게)
   gl_Position = c;
 }`;

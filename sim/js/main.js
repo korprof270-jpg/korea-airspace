@@ -24,6 +24,7 @@ import { metrics, evaluate } from "./objectives.js";
 import { complete as completeLesson } from "./training.js";
 
 const TIERS = ["low", "med", "high"];
+const AUTO_MIN = 1;   // 자동 품질이 내려가는 바닥 단계(TIERS 번호): '보통' — 새 그래픽은 모든 기기 기본, 느리면 해상도만 낮춘다 ('낮음'은 직접 고를 때만)
 const MENU_BLOOM = { strength: 0.42, radius: 0.55, threshold: 0.92 };
 
 // 기기 화면 갱신 제한(ms) 기억: 품질을 낮춰도 빨라지지 않던 속도
@@ -70,7 +71,8 @@ class Game {
   // 자동: 기기에 맞춰 시작 단계를 고르고, 프레임 시간을 계속 재며 해상도(픽셀 비율) → 단계(그림자·후처리·파티클·시야 거리) 순으로 낮춘다
   _guessTier() {
     const coarse = matchMedia("(pointer: coarse)").matches, cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
-    if (coarse) return cores <= 4 || mem <= 3 ? "low" : "med";
+    // 새 그래픽(반실사 표면·반사·대기)을 모든 기기의 기본으로 (사용자 결정): 자동은 '보통' 아래로 시작하지 않는다 — '낮음'은 직접 고를 때만
+    if (coarse) return "med";
     return cores >= 8 && mem >= 8 ? "high" : "med";
   }
   get autoQ() { return settings.quality === "auto"; }
@@ -232,7 +234,7 @@ class Game {
       if (avg > tr.prev * 0.9) {
         // 해상도를 낮춰도 그대로면 → 해상도 대신 품질 단계(후처리·그림자)를 낮춰 한 번 더 본다
         const i = TIERS.indexOf(tr.tier);
-        if (tr.kind === "dpr" && i > 0) {
+        if (tr.kind === "dpr" && i > AUTO_MIN) {
           this.dprScale = tr.dpr;
           this._autoTier = TIERS[i - 1]; this.applyQuality();
           this._trial = { prev: tr.prev, dpr: tr.dpr, tier: tr.tier, kind: "tier" };
@@ -254,7 +256,7 @@ class Game {
       if (this.dprScale > 0.62) { this.dprScale = Math.max(0.6, this.dprScale * 0.85); this._pixelRatio(); a.skip = 600; return; }
       this._trial.kind = "tier";
       const i = TIERS.indexOf(this.q);
-      if (i > 0) {
+      if (i > AUTO_MIN) {
         this._autoTier = TIERS[i - 1]; this.dprScale = 0.85;
         this.applyQuality();
         if (this.state === "play") this.hud.toast(`성능에 맞춰 그래픽을 '${QUALITY_NAMES[this.q]}'(으)로 낮췄습니다`, "#ffd24a", 2.4, 16);
