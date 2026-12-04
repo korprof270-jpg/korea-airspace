@@ -274,7 +274,7 @@ function build(w) {
     w.box(186, RAIL_Y, RAIL_Z, 2.4, 1.6, 1.4, RED, { mat: "paint" });
     // 배수로 다리(국도·마을길)
     for (const [x, z, ry] of [[-6, 98, 0], [-114, 90, 0], [150, 86, 0]]) { w.box(x, 2.6, z, 12, 1, 18, CONC, { ry, mat: "std:concrete" }); for (const s of [-1, 1]) w.box(x + s * 6, 3.6, z, 0.4, 1, 18, GREY, { ry, col: false }); }
-    poles(w, LANES[0].pts, 13, 34, { skip: (x, z) => sp.zone(x, z, -6) || wet(x, z) });
+    poles(w, LANES[0].pts, 13, 34, { skip: (x, z) => sp.zone(x, z, -6) || wet(x, z) || Math.abs(z - RAIL_Z) < 8 });
     poles(w, LANES[5].pts, 9, 30, { skip: (x, z) => sp.zone(x, z, -6) });
     perimeter(w, sp);
     for (const k of [[-230, 215, 56], [-40, 140, 30], [-100, 54, 40], [-200, -40, 44], [-110, -140, 34], [10, -40, 64], [160, -60, 30], [40, 245, 48], [230, 40, 56], [272, 140, 12]]) sp.take(...k);
