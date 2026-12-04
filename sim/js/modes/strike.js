@@ -3,8 +3,8 @@
 //    내려진 임무는 지형에 맞는 다른 구역에서 (침투: 건물·지형이 빽빽한 곳 / 교전: 트인 곳 / 거점 방어: 적 시설). 같은 곳을 다시 쓰지 않는다
 //  · 침투: 레이더 탐지권(붉은 기둥)을 낮게 피해 데이터 노드 파괴. 들키면 증원 · 교전: 적 2파 + 중간 보스 + 스테이지 보스
 //    거점 방어: 몰려오는 적을 막으며 정해진 시간 버티기, 또는 처치 점수 달성 (strikemissions.js 방어 임무) · 마지막: 작전 1~6 본진 앞 결전(최종 보스), 작전 7~8 요새 공성전(포대 → 실드 발생기 → 핵심, 8은 그 뒤 최종 병기)
-//  · 스테이지 시작: 특정 위치로 날아갈 필요 없이, 확보(정비·업그레이드) 뒤 5초 카운트다운이 끝나면 다음 구역 앞 출발점으로 나와 윙맨이 함께 옮겨지고 곧바로 시작
-//    (첫 스테이지는 출발 기지(단계별 변형 w.stage.home)에서 5초 뒤, 기지 쪽에서 들어가는 비행로 위 출발점으로). 다음 구역은 빛 기둥으로 미리 보인다
+//  · 스테이지 시작: 순간 이동 없음. 확보(정비·업그레이드) 뒤 사령부 무전 + 빛 기둥 + 화면 화살표(비행로 따라)로 다음 구역을 알리고,
+//    직접 날아가 구역 반경(장소 반경 ×1.2, 높이 무관) 안에 들어서는 순간 시작 (첫 스테이지도 출발 기지(w.stage.home)에서 날아가 첫 구역에 들어서면). 협동은 아무나 먼저 들어가면 모두 시작
 //  · 작전 3 이상 승리 → 훈장(🎖, 작전 3~4 1개 · 5~6 2개 · 7 3개 · 8 4개, 첫 승리 +1): 격납고에서 최대 단계 파츠·스킬 한계 돌파
 //  · ⓟ로 8가지 업그레이드(레이저·미사일·장갑·실드 발생기·자가 수리·부스터 증폭·스킬·냉각), 다음 작전으로 이어 가면 ⓟ·업그레이드 유지 · 목숨 7개(작전 5부터 6개, 500ⓟ로 하나 더) · 1~4인 협동(방장 기준 진행) · 혼자면 AI 윙맨 3기
 import * as THREE from "../../vendor/three.module.min.js";
@@ -26,7 +26,7 @@ import * as GP from "../garage.js";
 const mul32 = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const KINDS = { tank: ["tank", "tank", "lighttank", "heavytank", "missiletank"], robot: ["aa", "sniperbot", "shieldbot", "mortarbot"], ship: ["frigate", "destroyer", "destroyer"] };
 const V3 = THREE.Vector3, _v = new V3();
-const LIVES = 7, REST = 5, LIFE_COST = 500, LIFE_MAX = 12, REVIVE_COST = 200;
+const LIVES = 7, LIFE_COST = 500, LIFE_MAX = 12, REVIVE_COST = 200;
 const UP_COST = [80, 140, 220, 320, 450];
 const PTS = { drone: 15, unit: 40, mid: 180, boss: 380, final: 900, clear: 180 };
 // 앞 작전을 이어서 하지 않고(승계 없이) 작전 2~8을 시작하면 받는 출발 ⓟ. 이어서 하면 앞 작전의 ⓟ·업그레이드를 그대로 받고 보급은 없다. 작전 1은 150
@@ -141,7 +141,7 @@ export class StrikeMode extends CombatMode {
     this.auth = !this.co || !this.ng.online || this.co.host === this.ng.myId;
     this.seed = this.co ? this.co.seed : Math.floor(Math.random() * 1e9);
     this.km = new Set(); this.myBossDmg = {}; this.out = false; this.wk = -1; this.syncT = 0; this.hudN = 0;
-    this.gfx = []; this.endT = -1; this.bossDead = false; this.restT = 0;
+    this.gfx = []; this.endT = -1; this.bossDead = false; this.restAge = 0;
     this.alN = 0; this.alMine = 0; this.rfN = 0; this.cp = 0; this.stealth = 0; this.shT = 0;
     this.carry = cfg.carry && cfg.carry.op === this.op.n && cfg.carry.map === session.map.id ? cfg.carry : null;   // 이어서 하는 작전: 앞 작전의 ⓟ·업그레이드
   }
@@ -398,12 +398,13 @@ export class StrikeMode extends CombatMode {
     this.target = this.st.pos.clone();
     this.used.push(this.target.clone());
     if (this.st.site && !this.zones) this.siteGone.push(buildSite(this.s.world, this.target.clone().addScaledVector(_v.set(this.target.x, 0, this.target.z).normalize(), 18), this.st.site, Math.atan2(this.target.x, this.target.z)));
-    this.phase = "rest"; this.restT = REST; this._beepN = 6;   // 5초 카운트다운 (혼자: 업그레이드 창이 열려 있으면 시간이 멈춰 함께 멈춘다)
+    this.phase = "rest"; this.restAge = 0;   // 이동 단계: 순간 이동 없이 날아가 구역(빛 기둥 둘레)에 들어서면 시작 (혼자: 업그레이드 창이 열려 있으면 시간이 멈춘다)
     const from = this.cur.clone(), to = this.target.clone(), M = MT[this.st.type];
     this._pillar(to, M.col, true);
     if (this.st.type === "final") this._arena();
     this._routeTo(from, to, prevZi);   // 비행로: 출발점을 구역으로 들어가는 길 위에 잡는다
-    this.sp = this._startPos();
+    this.sp = this._startPos();   // 이동 중 격추되면 다시 나오는 자리 (구역 앞)
+    this.enterR = this._enterR();
     this.sub = null;   // 옛 이동 중 서브미션(보급 캡슐·정찰기)은 이동 구간이 없어져 뺐다
     this._rngS(4700 + si); this._orders(si);
     if (si > 0) this.s.game.sound.play("lap");
@@ -426,19 +427,45 @@ export class StrikeMode extends CombatMode {
     for (let i = 0; i < 16 && w.col.blocked(p, 2.5); i++) p.y += 3;
     return { pos: p, yaw: Math.atan2(-(to.x - p.x), -(to.z - p.z)) };
   }
-  // 카운트다운 끝: 나와 윙맨을 출발점으로 옮기고 시작 (협동: 각자 자기 기체만 옮긴다)
+  // 구역 진입 반경 (수평 거리, 높이는 상관없음): 장소 반경의 1.2배(최소 45m) · 결전장 80m · 공성 130m
+  _enterR() {
+    const st = this.st;
+    if (st.type === "siege") return 130;
+    if (st.type === "final") return 80;
+    const z = this.zones && st.zi !== undefined ? this.zones[st.zi] : null;
+    return Math.max(45, ((z && z.r) || 30) * 1.2);
+  }
+  _dz(p) { return Math.hypot(p.x - this.target.x, p.z - this.target.z); }
+  // 누군가 구역에 들어섰나 (협동: 방장이 모든 팀원의 위치로 판정 — 아무나 먼저 들어가면 모두 시작)
+  _anyIn() {
+    const me = this.me, R = this.enterR || 50;
+    if (me.alive && !this.out && this._dz(me.pos) < R) return true;
+    if (this.co && this.ng.online) for (const p of this.ng.players()) if (!p.me && p.actor && p.actor.alive !== false && !this.ng.field(p.id, "out") && this._dz(p.actor.pos) < R) return true;
+    return false;
+  }
+  // 이동 안내: 비행로 꺾은 점을 차례로 (가까워지면 다음 점), 마지막은 구역
+  _guide() {
+    const W = this.wps, me = this.me;
+    if (!W || !W.length) return this.target;
+    while (this.wpi < W.length - 1 && Math.hypot(me.pos.x - W[this.wpi].x, me.pos.z - W[this.wpi].z) < 45) this.wpi++;
+    return W[this.wpi];
+  }
+  // 구역 진입 → 시작. 순간 이동은 없다. 윙맨이 화면 밖으로 멀리(220m+) 처져 있으면 내 뒤로 불러온다 (협동: 각자 자기 윙맨만)
   _launch() {
     if (this.phase !== "rest") return;
     if (this.shop) this.shop.close();
-    const sp = this.sp || this._startPos(), me = this.me, pl = this.s.player, w = this.s.world;
-    if (me.alive && !this.out) { pl.body.reset(sp.pos, sp.yaw); pl.camInit = false; }
-    const rt = new V3(Math.cos(sp.yaw), 0, -Math.sin(sp.yaw)), bk = new V3(Math.sin(sp.yaw), 0, Math.cos(sp.yaw));   // 오른쪽 · 뒤쪽
+    const me = this.me, w = this.s.world, cam = this.s.camera;
+    const yaw = Math.atan2(-(this.target.x - me.pos.x), -(this.target.z - me.pos.z));
+    const rt = new V3(Math.cos(yaw), 0, -Math.sin(yaw)), bk = new V3(Math.sin(yaw), 0, Math.cos(yaw));   // 오른쪽 · 뒤쪽
     let i = 0;
     for (const b of this.combat.actors) {
       if (b.kind !== "bot" || b.team !== me.team || b.remote || !b.ai || b.ai.leader !== me) continue;
-      const p = sp.pos.clone().addScaledVector(rt, (i % 2 ? 1 : -1) * (6 + 3 * (i >> 1))).addScaledVector(bk, 6 + 3 * (i >> 1)); i++;
+      const k = i++;
+      if (!b.alive || this.out || !me.alive || b.pos.distanceTo(me.pos) < 220) continue;
+      const p = me.pos.clone().addScaledVector(rt, (k % 2 ? 1 : -1) * (6 + 3 * (k >> 1))).addScaledVector(bk, 30 + 3 * (k >> 1));
+      if (cam && _v.copy(p).sub(cam.position).dot(new V3(0, 0, -1).applyQuaternion(cam.quaternion)) > 0) p.addScaledVector(bk, 30);   // 되도록 화면 뒤쪽에서
       p.y = Math.max(p.y, w.h(p.x, p.z) + 8);
-      for (let k = 0; k < 8 && w.col.blocked(p, 1.8); k++) p.y += 3;
+      for (let j = 0; j < 8 && w.col.blocked(p, 1.8); j++) p.y += 3;
       b.pos.copy(p); b.vel.set(0, 0, 0); if (b.model) b.model.position.copy(p);
       b.ai.goal = null; b.ai.roam = null;
     }
@@ -508,12 +535,12 @@ export class StrikeMode extends CombatMode {
   }
   _orders(si) {
     const st = this.st, M = MT[st.type];
-    if (st.last) return this._say([st.type === "siege" ? "구역 확보. 적 본진 요새가 보인다. 외곽 방공 포대부터 부숴라." : "구역 확보. 적 본진 성문 앞이다. 마지막 결전, 전 화력 집중."]);
+    if (st.last) return this._say([st.type === "siege" ? "구역 확보. 적 본진 요새로 이동하라. 들어서는 즉시 공성 개시, 외곽 방공 포대부터." : "구역 확보. 적 본진 성문 앞으로 이동하라. 마지막 결전, 전 화력 집중."]);
     const open = si === 0 ? "작전 개시." : this.rp(["구역 확보 확인.", "잘했다. 쉴 틈 없다.", "정찰 보고 들어왔다.", "확보 확인. 곧바로 이동."]);
     const goal = String(st.goal || M.desc).split(/\.\s*/).filter(Boolean).map((x) => x + ".");
     const SV = this.s.world.stage;   // 단계별 변형: 단계 이름 + 단계 브리핑 (없으면 맵 이야기)
     const intro = si === 0 ? [`작전 ${this.op.n}, ${this.op.name}${SV && SV.name ? ` — ${SV.name}` : ""}.`, (SV && SV.brief) || STORY[this.s.map.id] || ""] : [];   // 첫 브리핑도 따로 띄우지 않고 무전으로
-    this._say([...intro, `${open} ${M.name} 임무, 목표 ${st.name}. 5초 뒤 투입.`, ...goal], si === 0 ? 1.5 : 0.4);
+    this._say([...intro, `${open} ${M.name} 임무, 목표 ${st.name}. 빛 기둥 구역으로 이동, 진입 즉시 개시.`, ...goal], si === 0 ? 1.5 : 0.4);
   }
 
   // ── 교전 ──
@@ -725,10 +752,10 @@ export class StrikeMode extends CombatMode {
     for (const a of this.list) if (a.alive) { a.remoteKill = true; this.combat.kill(a, null); }
     this.extras.length = 0; for (const b of this.brains) b._cleanup(); this.brains = [];
     this._dispose(this.gfx); this.sent = null; this.zoneM = null;
-    this.phase = "rest"; this.restT = REST; this.cur = this.target.clone();
+    this.phase = "rest"; this.restAge = 0; this.cur = this.target.clone();
     if (this.shop && !this.out) this.shop.show();
     this.s.game.sound.play("lap");
-    if (this.auth) this._next();   // 방장이 다음 임무를 곧바로 정한다 (손님은 동기화로 따라온다) → 정비하는 5초가 곧 다음 스테이지 카운트다운
+    if (this.auth) this._next();   // 방장이 다음 임무를 곧바로 정한다 (손님은 동기화로 따라온다) → 정비 뒤 다음 구역으로 날아가 들어서면 시작
   }
   _next() {
     if (this.si + 1 >= this.N - 1) { this.cur = this.target.clone(); return this._go(this.N - 1); }
@@ -806,10 +833,8 @@ export class StrikeMode extends CombatMode {
         }
       }
     } else if (this.phase === "rest") {
-      this.restT -= dt;
-      const n = Math.ceil(this.restT);
-      if (n < this._beepN && n >= 1 && n <= 3) { this._beepN = n; this.s.game.sound.play("beep"); }
-      if (this.restT <= 0 && this.auth && this.st.pos) this._launch();   // 손님은 방장의 시작 신호(pg.ph)를 따른다
+      this.restAge += dt;
+      if (this.auth && this.st.pos && this.restAge > 1 && this._anyIn()) this._launch();   // 구역에 들어서면 시작 · 손님은 방장의 시작 신호(pg.ph)를 따른다
     }
   }
 
@@ -877,7 +902,7 @@ export class StrikeMode extends CombatMode {
   missionObjective(o) {
     const me = this.me, st = this.st;
     if (!st || !this.target) return null;
-    if (this.phase === "rest") { o.pos = this.target; o.label = `${Math.max(1, Math.ceil(this.restT))}초 뒤 · ${st.name}`; o.color = MT[st.type].css; return o; }
+    if (this.phase === "rest") { o.pos = this._guide(); o.label = `${st.name} · 구역까지 ${Math.max(0, Math.round(this._dz(me.pos) - (this.enterR || 50)))}m`; o.color = MT[st.type].css; return o; }
     if (this.phase === "fight") {
       for (const b of this.brains) { const g = b.objective(); if (g) { o.pos = g.pos; o.label = "실드 발생기"; o.color = "#5ab4ff"; return o; } }
       const near = (f) => { let best = null, bd = 1e9; for (const a of this.list) if (a.alive && f(a)) { const d = a.pos.distanceTo(me.pos); if (d < bd) { bd = d; best = a; } } return best; };
@@ -906,7 +931,7 @@ export class StrikeMode extends CombatMode {
       else if (st.type === "infil") { const n = this.list.filter((a) => a.node && a.alive).length; sub = `데이터 노드 ${n}개 남음 · ${this.stealth ? "들키지 않음" : `경보 ${this.alN}회`}`; }
       else if (st.type === "siege" && this.wave === 1) sub = ["", "① 외곽 방공 포대", "② 실드 발생기", "③ 요새 핵심"][this.sgPh] + ` · 남은 적 ${this.left ?? 0}`;
       else { const cw = st.waves[Math.max(0, this.wave - 1)], tag = cw && !Array.isArray(cw) ? (cw.boss ? " · 보스" : cw.mid ? " · 중간 보스" : "") : ""; sub = `남은 적 ${this.left ?? 0} · ${Math.min(this.wave, st.waves.length)}/${st.waves.length}파${tag}`; }
-    } else if (this.phase === "rest") sub = `${this.cleared ? "정비 · " : ""}${Math.max(1, Math.ceil(this.restT))}초 뒤 시작`;
+    } else if (this.phase === "rest") sub = `${this.cleared ? "정비 · " : ""}구역까지 ${Math.max(0, Math.round(this._dz(me.pos) - (this.enterR || 50)))}m · 들어가면 시작`;
     h.text(`${this.lives > this.op.lives ? `❤×${this.lives}` : "❤".repeat(Math.max(0, this.lives)) + "♡".repeat(Math.max(0, this.op.lives - this.lives))}  ${sub}  ·  ${Math.round(me.score)}점`, cx, y0 + 34 * u, { size: 11.5, align: "center", base: "middle", color: "#ffb4a8", shadow: false });
     let ly = y0 + 62 * u;
     const trail = this.picks.slice(0, this.si + 1).map((x) => MT[x].icon).join(" → ");
@@ -921,14 +946,13 @@ export class StrikeMode extends CombatMode {
       h.text(this.combat.touchUI() ? "눌러서 업그레이드 (8종)" : `업그레이드 [${h.keyName ? h.keyName("item", "E") : "E"}] · 8종`, x + 14 * u, y + 29 * u, { size: 10, base: "middle", color: "#9aa8bc", shadow: false });
       this.panelRect = { x, y, w, h: hh, f: this.hudN };
     }
-    // 시작 카운트다운: 큰 숫자 5…1 + 다음 임무 안내판 (깜빡임 없이 숫자만 바뀐다). 화면 화살표는 다음 구역의 빛 기둥 쪽
+    // 이동 단계: 다음 임무 안내판(화면 아래쪽, 시야를 가리지 않게) + 다음 구역 빛 기둥 쪽 화살표 (구역 가장자리까지 거리)
     if (this.phase === "rest" && this.state === "run") {
-      const n = Math.max(1, Math.ceil(this.restT)), first = !this.cleared;
-      if (!this.shop || !this.shop.open) h.text(String(n), h.W / 2, h.H * 0.4, { size: 92, align: "center", base: "middle", color: n === 1 ? "#ff8a2a" : "#ffd24a" });
-      h.plate(h.W / 2 - 190 * u, h.H * 0.4 + 56 * u, 380 * u, 40 * u, { skew: 0.08, fill: "rgba(8,14,28,0.78)", accent: M.css });
-      h.text(`${M.icon} ${M.name} ▸ ${st.name}`, h.W / 2, h.H * 0.4 + 70 * u, { size: 14, align: "center", bold: true, color: M.css });
-      h.text(first ? `${n}초 뒤 작전 구역으로 투입` : `스테이지 확보 · ${n}초 뒤 다음 구역으로 투입 — ⓟ로 업그레이드`, h.W / 2, h.H * 0.4 + 86 * u, { size: 12, align: "center", color: "#e8f4ff" });
-      if (me.alive && this.target) h.cue(this.target, s.camera, { color: M.css, label: st.last ? "적 본진" : `${M.name} 목표`, dist: Math.round(Math.hypot(me.pos.x - this.target.x, me.pos.z - this.target.z)) });
+      const first = !this.cleared, left = Math.max(0, Math.round(this._dz(me.pos) - (this.enterR || 50))), py = h.H * 0.72;
+      h.plate(h.W / 2 - 190 * u, py, 380 * u, 40 * u, { skew: 0.08, fill: "rgba(8,14,28,0.78)", accent: M.css });
+      h.text(`${M.icon} ${M.name} ▸ ${st.name} · ${left}m`, h.W / 2, py + 14 * u, { size: 14, align: "center", bold: true, color: M.css });
+      h.text(first ? "빛 기둥 구역으로 날아가 들어서면 작전 개시" : "스테이지 확보 · ⓟ로 업그레이드 — 다음 구역에 들어서면 시작", h.W / 2, py + 30 * u, { size: 12, align: "center", color: "#e8f4ff" });
+      if (me.alive && this.target) h.cue(this.target, s.camera, { color: M.css, label: st.last ? "적 본진" : `${M.name} 구역`, dist: left });
     }
     if (this.phase === "fight" && st.type === "infil" && this.det > 0.02) {
       const bw = 220 * u, bx = cx - bw / 2, by = h.H * 0.66;
