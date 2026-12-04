@@ -34,7 +34,7 @@ export const SUP = {
   missile: { name: "미사일", icon: "➶", color: "#ff9f43", txt: (l) => `피해 +${pct(SV.mDmg(l))}% · 탑재 +${SV.mCap(l)}`,
     ms: [["분열탄", "터지면 작은 탄두 2발이 둘레 60m 적을 쫓는다(35%)"], ["유도 강화", "선회력 +60% · 비행 +30% · 락온 25% 빨리 · 푸른 꼬리"], ["집중 포화", "락온 발사 때 같은 표적에 2발 더(탄 1발만 · 8초마다)"]] },
   armor: { name: "장갑", icon: "⬢", color: "#5ad1ff", txt: (l) => `체력 +${pct(SV.armor(l))}%`,
-    ms: [["피해 감소", "받는 피해 -12%"], ["충돌 내성", "충돌 피해 -60% · 강한 충돌도 즉사 대신 최대 체력 40%"], ["최후의 버팀", "스테이지마다 1번, 격추될 피해를 체력 1로 버티고 2초 무적"]] },
+    ms: [["피해 감소", "받는 피해 -12%"], ["충돌 내성", "벽·지면 충돌 피해 절반 — 강한 충돌 최대 체력 20%(기본 40%) · 가벼운 충돌 ×0.5"], ["최후의 버팀", "스테이지마다 1번, 격추될 피해를 체력 1로 버티고 2초 무적"]] },
   shield: { name: "실드 발생기", icon: "◈", color: "#8aa8ff", txt: (l) => `${f1(SV.shInt(l))}초마다 실드 ${SV.shAmt(l)}`,
     ms: [["실드 반사", "실드가 막은 피해의 35%를 쏜 적에게 되돌림 · 실드가 보랏빛"], ["충전 충격파", "실드가 찰 때 둘레 22m 적을 밀쳐 내고 피해 40"], ["상시 실드", "3초 맞지 않으면 얇은 실드(40)가 늘 다시 찬다"]] },
   regen: { name: "자가 수리", icon: "✚", color: "#8cff4a", txt: (l) => `체력 회복 ${SV.regen(l).toFixed(1)}/초`,
@@ -180,14 +180,6 @@ export class StrikePerks {
     this.m.s.hud.toast("⬢ 최후의 버팀! 2초 무적", "#ffd24a", 1.8, 24);
     return true;
   }
-  // 충돌 (combatmode.onImpact 대신): 장갑 10 이면 강한 충돌도 최대 체력 40% 피해
-  impact(impact, hard) {
-    if (!this.has("armor", 10)) return false;
-    const me = this.m.me;
-    if (hard) { this.c.damage(me, me.maxHp * 0.4, null, this.m.s.player.body.pos); this.c.fx.ring(me.pos, 0x5ad1ff, 6, 0.4); return true; }
-    return false;
-  }
-
   // ── 수리 ── 시간(맞은 뒤 지난 초)에 따른 수리 배율 (0 = 수리 안 함)
   regenK(p, since) {
     const low = this.has("regen", 10) && p.hp < p.maxHp * 0.4;

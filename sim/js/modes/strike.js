@@ -318,7 +318,7 @@ export class StrikeMode extends CombatMode {
     L.gauge = (L0.gauge || 0) + SV.gauge(u.skill);   // (예전에는 주석 안에 묻혀 스킬 업그레이드가 듣지 않았다)
     L.regen = (L0.regen || 0) + SV.regen(u.regen); L.spawnShield = (L0.spawnShield || 0) + (u.shield ? SV.shAmt(u.shield) : 0);
     L.heat = (L0.heat || 0) - SV.heat(u.cool); L.cool = (L0.cool || 0) + SV.cool(u.cool);
-    L.crash = (L0.crash || 0) - (u.armor >= 10 ? 0.6 : 0);   // 장갑 10: 충돌 내성
+    L.crash = (L0.crash || 0) - (u.armor >= 10 ? 0.5 : 0);   // 장갑 10: 충돌 내성 — 충돌 피해 절반 (combatmode.onImpact 가 L.crash 를 곱한다: 강한 충돌 40% → 20%)
     this.combat.lockNeed = (this.lockNeed0 || this.combat.lockNeed) * (u.missile >= 10 ? 0.75 : 1);   // 미사일 10: 락온 빨리
     const mh = PLAYER_HP * (1 + (L0.hp || 0)) * (1 + SV.armor(u.armor)), d = mh - me.maxHp;
     me.maxHp = mh; me.hp = init ? mh : clamp(me.hp + Math.max(0, d), 0, mh);
@@ -466,11 +466,6 @@ export class StrikeMode extends CombatMode {
       b.ai.goal = null; b.ai.roam = null;
     }
     this._enter();
-  }
-  // 벽·지면 충돌: 장갑 10(충돌 내성)이면 강한 충돌도 즉사 대신 최대 체력 40% 피해
-  onImpact(impact, hard) {
-    if (this.state === "run" && impact > 7.5 && this.perks && this.perks.impact(impact, hard)) return;
-    super.onImpact(impact, hard);
   }
   // 이동 경로: 비행로를 따르는 꺾은 점(this.wps). 화면 화살표·서브미션이 이 길을 따른다
   _routeTo(from, to, prevZi) {

@@ -304,11 +304,13 @@ export class CtfMode extends CombatMode {
     if (!C || this.state !== "run" || !this.flag) return null;
     const F = this.flag, ai = a.ai, t = this.teams[a.team], hard = this.hard;
     const tg = ai.target, td = tg ? tg.pos.distanceTo(a.pos) : 1e9;
-    const engage = hard ? 55 : 38;
+    const engage = hard ? 55 : 38, v = this.flagValue();
+    // 판돈: 깃발 값이 크거나(3점 이상) 막판이면 깃발·요격에 더 매달린다
+    const hi = v >= 3 || this.duration - this.time < CTF.late;
     // ① 내가 운반 중: 무조건 우리 진영으로 (장소 안이면 들어온 길을 거꾸로)
     if (F.carrier === a) return this._go(a, "home", t.air, F.site, true);
-    // 깃발이 사라진 사이(다시 나타나기 전): 가까운 적과 싸우거나 가운데로
-    if (F.state !== "site" && F.state !== "carried") return tg && td < 120 ? null : this._go(a, "mid", this._mid(), null);
+    // 깃발이 사라진 사이(다음 깃발 대기): 가까운 적과 싸우거나, 미리 알린 다음 장소 위 하늘로
+    if (F.state !== "site" && F.state !== "carried") return tg && td < (F.next ? 60 : 120) ? null : this._go(a, "next", F.next ? F.next.top : this._mid(), null);
     const car = F.carrier;
     // ② 우리 팀이 운반 중: 호위 / 진영 앞 지키기
     if (car && car.team === a.team) {
@@ -321,10 +323,12 @@ export class CtfMode extends CombatMode {
     // ③ 적이 운반 중: 요격 · 그 팀 진영 앞에서 기다리기
     if (car) {
       const d = a.pos.distanceTo(car.pos), ct = this.teams[car.team];
-      const reach = hard ? 230 : 150;
+      // 이 깃발이 귀환하면 그 팀이 우리와 같아지거나 앞지른다 + 판돈이 크다 → 거리와 상관없이 막는다
+      const urgent = hi && ct.pts + v >= t.pts;
+      const reach = urgent ? 1e9 : hard ? 230 : 150;
       if (d < (hard ? 140 : 110) && this.combat._vis(a.pos, car, 2)) { ai.target = car; ai.los = true; return null; }   // 보이면 쫓으며 쏜다
       const myHome = a.pos.distanceTo(ct.air), carHome = car.pos.distanceTo(ct.air);
-      if ((C.role === "support" || hard) && myHome < carHome * 0.85) return this._go(a, "camp" + car.team, ct.air, null);   // 그 팀 진영 앞에서 막는다
+      if ((C.role === "support" || hard || urgent) && myHome < carHome * 0.85) return this._go(a, "camp" + car.team, ct.air, null);   // 그 팀 진영 앞에서 막는다
       if (d < reach || C.role === "runner" || C.role === "wing") {
         // 앞질러 갈 자리: 운반 기체 위치 + 속도 × 예측 시간 (어려움은 더 멀리 내다본다)
         _v.copy(car.pos).addScaledVector(car.vel, hard ? 2.2 : 0.8);
@@ -335,7 +339,7 @@ export class CtfMode extends CombatMode {
     // ④ 깃발이 장소에 있다: 담당은 깃발로, 지원은 담당 곁에서 엄호 (담당이 없으면 지원이 간다)
     const dFlag = a.pos.distanceTo(F.pos);
     let runner = C.role === "runner";
-    if (C.role === "support") { const r = this._mate(a, t); if (!r) runner = true; else if (dFlag + 30 < r.pos.distanceTo(F.pos)) runner = true; }
+    if (C.role === "support") { const r = this._mate(a, t); if (!r) runner = true; else if (dFlag + 30 < r.pos.distanceTo(F.pos) || (hi && dFlag < r.pos.distanceTo(F.pos) + 120)) runner = true; }   // 판돈이 크면 둘 다 깃발로
     if (C.role === "wing") {
       // 윙맨: 내가 깃발 가까이 있으면 엄호, 멀리 있으면 직접 깃발로 (내가 격추돼 있으면 혼자서)
       const me = this.me, dMe = me.alive ? me.pos.distanceTo(F.pos) : 1e9;
@@ -343,7 +347,7 @@ export class CtfMode extends CombatMode {
       if (!runner) { if (tg && td < engage) return null; return me.alive && a.pos.distanceTo(me.pos) > 30 ? this._go(a, "wing", me.pos, null, false, true) : null; }
     }
     if (runner) {
-      if (tg && td < (dFlag < 70 ? 14 : engage * 0.6) && dFlag > 40) return null;   // 깃발이 멀면 바로 붙은 적만 상대
+      if (tg && td < (dFlag < 70 ? 14 : engage * (hi ? 0.4 : 0.6)) && dFlag > 40) return null;   // 깃발이 멀면 바로 붙은 적만 상대 (판돈이 크면 더 무시하고 달린다)
       return this._go(a, "flag", F.pos, F.site, false);
     }
     // 지원: 담당 곁 / 깃발 근처 공중에서 엄호
