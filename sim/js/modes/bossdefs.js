@@ -25,6 +25,9 @@ export const THEMES = {
   factory: { fac: "earth", adj: "항만", calls: ["기중기", "부두"], skin: { body: 0xd0782a, dark: 0x2e2a28, trim: 0x8a8f96, glow: 0xffb040 }, deco: "crane", sig: ["lob", "wave"], pref: ["b_forge", "m_hound"],
     fl: { lob: { name: "컨테이너 투하 — 경고 원 밖으로!", proj: "box", col: 0xff8a3a, size: 1.7 }, wave: { name: "해일 충격파 — 높이 떠라!", col: 0x6ad0ff, puff: 0xcfefff }, rain: { name: "함포 사격 — 경고 원 밖으로!" } } },
   canyon: { fac: "earth", adj: "협곡", calls: ["채굴기", "붉은 송곳"], skin: { body: 0xa0522d, dark: 0x3a2418, trim: 0xc8a070, glow: 0xff7030 }, deco: "drill", sig: ["fissure", "lob"], pref: ["m_hound", "b_forge"],
+    // 실내(폐광 갱도·동굴): 녹슨 광산 철 + 광맥 주황
+    indoor: { adj: "폐광", calls: ["막장", "광맥", "갱목"], skin: { body: 0x5a4234, dark: 0x22180f, trim: 0xc8a050, glow: 0xff8a2a }, deco: "drill", pref: ["i_borer", "i_digger"],
+      fl: { bore: { name: "굴착 돌진 — 갱도 옆으로 비켜라!", col: 0xff8a2a, puff: 0x8a6a4a }, drop: { name: "낙반 — 빛 원 밖으로!", col: 0xffa040 }, web: { name: "갱목 철망 — 틈으로 빠져나가라!", col: 0xff8a2a }, column: { name: "광맥 폭발 — 빛 원 밖으로!", col: 0xff8a2a } } },
     fl: { fissure: { name: "암반 균열 — 선 밖으로!", puff: 0xb06040, col: 0xff7a3a }, lob: { name: "낙석 투척 — 경고 원 밖으로!", proj: "shard", col: 0xc06a3a, size: 1.5 }, charge: { name: "드릴 돌진!" } } },
   snow: { fac: "earth", adj: "빙결", calls: ["눈사태", "백야"], skin: { body: 0xe6eef6, dark: 0x4a5a72, trim: 0xa8d8f0, glow: 0x7fe0ff }, deco: "ice", sig: ["fissure", "lob"], pref: ["b_colossus", "m_stalker"],
     fl: { fissure: { name: "눈사태 — 균열 선 밖으로!", col: 0x3a9cff, puff: 0xffffff, big: true }, lob: { name: "고드름 투하 — 경고 원 밖으로!", proj: "shard", col: 0xaef0ff, size: 1.4 }, rain: { name: "우박 포격 — 경고 원 밖으로!", col: 0x3a9cff }, wave: { name: "냉기 파동 — 높이 떠라!", col: 0x3a9cff, puff: 0xffffff } } },

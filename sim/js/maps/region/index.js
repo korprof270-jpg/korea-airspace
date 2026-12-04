@@ -5,6 +5,7 @@ import cityR1 from "./city-r1.js";
 import cityR2 from "./city-r2.js";
 import cityR3 from "./city-r3.js";
 import canyonR1 from "./canyon-r1.js";
+import canyonR2 from "./canyon-r2.js";
 import canyonR3 from "./canyon-r3.js";
 
 export const REGION_MAPS = {
@@ -12,6 +13,7 @@ export const REGION_MAPS = {
   [cityR2.id]: cityR2,
   [cityR3.id]: cityR3,
   [canyonR1.id]: canyonR1,
+  [canyonR2.id]: canyonR2,
   [canyonR3.id]: canyonR3,
 };
 // id 로 지역 맵 찾기 (없으면 null)

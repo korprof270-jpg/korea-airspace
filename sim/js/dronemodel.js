@@ -296,10 +296,9 @@ function battGeo(w, h, l) {
 function bladeGeo(R, c, dir) {
   return geo(`bl${f4(R)}|${f4(c)}|${dir}`, () => {
     const r0 = 0.004, s = new THREE.Shape();
-    s.moveTo(r0, -c * 0.3);
-    s.splineThru([new THREE.Vector2(R * 0.18, -c * 0.46), new THREE.Vector2(R * 0.45, -c * 0.42), new THREE.Vector2(R * 0.75, -c * 0.3), new THREE.Vector2(R * 0.95, -c * 0.14)]);
-    s.quadraticCurveTo(R * 1.01, -c * 0.04, R * 0.99, c * 0.1);
-    s.splineThru([new THREE.Vector2(R * 0.86, c * 0.36), new THREE.Vector2(R * 0.55, c * 0.52), new THREE.Vector2(R * 0.24, c * 0.54), new THREE.Vector2(r0, c * 0.3)]);
+    // 꺾은선 외곽 (곡선 분할 없이 11 점 → 날개 하나 40 삼각형 남짓)
+    const P = [[r0, -0.3], [0.18, -0.46], [0.45, -0.42], [0.75, -0.3], [0.93, -0.16], [1.0, -0.03], [0.985, 0.12], [0.86, 0.36], [0.55, 0.52], [0.24, 0.54], [r0, 0.3]];
+    P.forEach(([x, y], i) => { const X = i === 0 || i === P.length - 1 ? r0 : x * R; i ? s.lineTo(X, y * c) : s.moveTo(X, y * c); });
     s.closePath();
     const t = 0.0011, g = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false, curveSegments: 3 });
     g.translate(0, 0, -t / 2); g.rotateX(-Math.PI / 2);
@@ -353,10 +352,10 @@ function panelHeight() {
   let sd = 9; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   const rects = [[0, 0, 128, 40], [0, 40, 70, 48], [70, 40, 58, 48], [0, 88, 46, 40], [46, 88, 82, 40]];
   for (const [x0, y0, w, hh] of rects) {
-    const tone = 205 + Math.floor(R() * 40);
+    const tone = 222 + Math.floor(R() * 32);
     for (let y = y0; y < y0 + hh; y++) for (let x = x0; x < x0 + w; x++) {
       const e = Math.min(x - x0, y - y0, x0 + w - 1 - x, y0 + hh - 1 - y), i = y * N + x;
-      h[i] = e < 1 ? 0.15 : e < 2 ? 0.7 : 1; col[i] = e < 1 ? 90 : e < 2 ? 175 : tone;
+      h[i] = e < 1 ? 0.2 : e < 2 ? 0.75 : 1; col[i] = e < 1 ? 120 : e < 2 ? 196 : tone;
       if (e === 4 && (x + y) % 9 === 0) { h[i] = 0.6; col[i] = 150; }   // 리벳 줄
     }
   }
@@ -368,7 +367,7 @@ const panelTex = () => canvasTex("panel", 128, 128, (g) => {
   const { col, N } = panelHeight(), img = g.createImageData(N, N), d = img.data;
   for (let i = 0; i < N * N; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = col[i]; d[i * 4 + 3] = 255; }
   g.putImageData(img, 0, 0);
-}, true, 3);
+}, true, 1.6);
 const panelNorm = () => canvasTex("panelN", 128, 128, (g) => {
   const { h, N } = panelHeight(), img = g.createImageData(N, N), d = img.data, H = (x, y) => h[((y + N) % N) * N + ((x + N) % N)];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -376,7 +375,7 @@ const panelNorm = () => canvasTex("panelN", 128, 128, (g) => {
     d[o] = (-dx / l * 0.5 + 0.5) * 255; d[o + 1] = (dy / l * 0.5 + 0.5) * 255; d[o + 2] = (1 / l * 0.5 + 0.5) * 255; d[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);
-}, false, 3);
+}, false, 1.6);
 // 모터 코일: 구리선 감김 줄
 const coilTex = () => canvasTex("coil", 64, 8, (g) => {
   for (let x = 0; x < 64; x++) { const k = x % 8; g.fillStyle = k < 1 ? "#3a1c08" : k < 2 ? "#8a4a1c" : `rgb(${200 + (k % 3) * 18},${120 + (k % 3) * 14},${60 + (k % 3) * 8})`; g.fillRect(x, 0, 1, 8); }
@@ -471,17 +470,17 @@ export function buildDrone(look, scale = 1, opts = {}) {
       const [mx, mz] = m, my = m[2] ?? F.motorY;
       // 덕트 + 모터 + 팬 (팬 날개는 진짜 날개꼴, 허브 앞에 은색 스피너)
       const r = propR;
-      const wall = add(cylG(r + 0.004, r + 0.004, 0.016, 24, true), frameIn, mx, my, mz);
-      add(torG(r + 0.004, 0.0035, 6, 28), accentMat, mx, my + 0.008, mz).rotation.x = Math.PI / 2;
-      add(torG(r + 0.004, 0.0025, 6, 28), darkMat, mx, my - 0.008, mz).rotation.x = Math.PI / 2;
+      add(cylG(r + 0.004, r + 0.004, 0.016, 20, true), frameIn, mx, my, mz);
+      add(torG(r + 0.004, 0.0035, 5, 22), accentMat, mx, my + 0.008, mz).rotation.x = Math.PI / 2;
+      add(torG(r + 0.004, 0.0025, 4, 22), darkMat, mx, my - 0.008, mz).rotation.x = Math.PI / 2;
       for (let k = 0; k < 3; k++) { const st = add(wbox(r * 1.02, 0.0022, 0.003), darkMat, mx, my - 0.005, mz); st.rotation.y = k * Math.PI * 2 / 3 + 0.3; st.translateX(r * 0.5); }
       add(latheG(`fm${f4(r)}`, [[0.0, -0.006], [0.0095, -0.006], [0.01, -0.001], [0.0088, 0.003], [0, 0.0034]], 14), bellMat, mx, my - 0.001, mz);
       add(sphG(0.0042, 10, 5, 0, Math.PI / 2), metalMat, mx, my + 0.0075, mz);
       const hub = new THREE.Group(); hub.position.set(mx, my + 0.005, mz);
-      const n = look.props === 2 ? 3 : 5, dir = i % 2 ? 1 : -1;      // 덕트 팬은 날개를 더 촘촘히
+      const n = look.props === 2 ? 3 : 4, dir = i % 2 ? 1 : -1;      // 덕트 팬은 날개를 더 촘촘히
       for (let b = 0; b < n; b++) { const bl = new THREE.Mesh(bladeGeo(r * 0.97, r * 0.42, dir), propMat); bl.rotation.y = (b / n) * Math.PI * 2; hub.add(bl); }
       hub.add(new THREE.Mesh(cylG(0.0058, 0.0058, 0.004, 12), propMat));
-      const disc = new THREE.Mesh(geo(`ring${f4(r)}`, () => new THREE.RingGeometry(0.006, r, 36, 1)), discMat); disc.rotation.x = -Math.PI / 2; disc.position.set(mx, my + 0.0055, mz);
+      const disc = new THREE.Mesh(geo(`ring${f4(r)}`, () => new THREE.RingGeometry(0.006, r, 24, 1)), discMat); disc.rotation.x = -Math.PI / 2; disc.position.set(mx, my + 0.0055, mz);
       g.add(hub, disc);
       props.push({ hub, dir }); hubs.push(hub);
     });
@@ -547,20 +546,20 @@ export function buildDrone(look, scale = 1, opts = {}) {
         const u = new THREE.Group(); if (up < 0) u.rotation.z = Math.PI; mg.add(u);
         const dir = (i + k) % 2 ? 1 : -1;
         // 모터: 받침(검정) · 구리 코일이 보이는 틈 · 아노다이징 벨 · 은색 윗면과 볼트 넷 · 축과 프롭 너트
-        put(u, latheG(`mb${f4(mr)}`, [[0, 0.0026], [mr * 1.04, 0.0026], [mr * 1.04, 0.0052], [mr * 0.94, 0.0068], [0, 0.0068]], 20), darkMat);
-        put(u, cylG(mr * 0.9, mr * 0.9, 0.0042, 20), coilMat, 0, 0.0086, 0);
-        put(u, latheG(`mbell${f4(mr)}`, [[mr * 0.93, 0.0104], [mr, 0.0112], [mr, 0.0196], [mr * 0.9, 0.0216], [mr * 0.5, 0.0222], [0, 0.0222]], 22), bellMat);
-        put(u, cylG(mr * 1.006, mr * 1.006, 0.0009, 22, true), darkMat, 0, 0.0128, 0);
-        put(u, cylG(mr * 0.52, mr * 0.52, 0.0012, 16), metalMat, 0, 0.0226, 0);
+        put(u, latheG(`mb${f4(mr)}`, [[0, 0.0026], [mr * 1.04, 0.0026], [mr * 1.04, 0.0052], [mr * 0.94, 0.0068], [0, 0.0068]], 14), darkMat);
+        put(u, cylG(mr * 0.9, mr * 0.9, 0.0042, 16, true), coilMat, 0, 0.0086, 0);
+        put(u, latheG(`mbell${f4(mr)}`, [[mr * 0.93, 0.0104], [mr, 0.0112], [mr, 0.0196], [mr * 0.9, 0.0216], [mr * 0.5, 0.0222], [0, 0.0222]], 18), bellMat);
+        put(u, cylG(mr * 1.006, mr * 1.006, 0.0009, 18, true), darkMat, 0, 0.0128, 0);
+        put(u, cylG(mr * 0.52, mr * 0.52, 0.0012, 12), metalMat, 0, 0.0226, 0);
         for (let b = 0; b < 4; b++) { const a = b * Math.PI / 2 + Math.PI / 4; put(u, cylG(0.0011, 0.0011, 0.0009, 6), darkMat, Math.cos(a) * mr * 0.66, 0.0227, Math.sin(a) * mr * 0.66); }
         put(u, cylG(0.0016, 0.0016, 0.01, 8), metalMat, 0, 0.027, 0);
         put(u, cylG(0.0041, 0.0041, 0.0034, 6), metalMat, 0, 0.0318, 0);
-        put(u, sphG(0.0036, 10, 4, 0, Math.PI / 2), metalMat, 0, 0.0334, 0);
+        put(u, sphG(0.0036, 8, 3, 0, Math.PI / 2), metalMat, 0, 0.0334, 0);
         // 프로펠러: 날개꼴 블레이드 + 허브 (허브 그룹 안의 것끼리 한 덩어리로 합쳐진다)
         const hub = new THREE.Group(); hub.position.set(0, 0.0278, 0);
         for (let b = 0; b < nBlade; b++) { const bl = new THREE.Mesh(bladeGeo(propR, chord, dir), propMat); bl.rotation.y = (b / nBlade) * Math.PI * 2; hub.add(bl); }
-        hub.add(new THREE.Mesh(cylG(0.0064, 0.0064, 0.0046, 14), propMat));
-        const disc = new THREE.Mesh(geo(`ring${f4(propR)}`, () => new THREE.RingGeometry(0.0066, propR, 40, 1)), discMat);
+        hub.add(new THREE.Mesh(cylG(0.0064, 0.0064, 0.0046, 10), propMat));
+        const disc = new THREE.Mesh(geo(`ring${f4(propR)}`, () => new THREE.RingGeometry(0.0066, propR, 28, 1)), discMat);
         disc.rotation.x = -Math.PI / 2; disc.position.set(0, 0.0279, 0);
         u.add(hub, disc);
         props.push({ hub, dir }); hubs.push(hub);
@@ -700,7 +699,7 @@ export function buildDrone(look, scale = 1, opts = {}) {
   // 적/아군 식별용 발광 고리(전투 모드)
   let halo = null;
   if (opts.halo) {
-    halo = new THREE.Mesh(torG(0.2, 0.012, 6, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(opts.halo).multiplyScalar(2.2) }));
+    halo = new THREE.Mesh(torG(0.2, 0.0085, 6, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(opts.halo).multiplyScalar(2.2) }));
     halo.rotation.x = Math.PI / 2;
     g.add(halo);
   }
