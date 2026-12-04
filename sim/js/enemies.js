@@ -5,15 +5,15 @@ import * as THREE from "../vendor/three.module.min.js";
 import { clamp } from "./config.js";
 import { rollRank, rankStats, clampRank } from "./ranks.js";
 import { decorateUnit } from "./factions.js";
-import { armorMat, chamferBox } from "./unitskin.js";
+import { armorMat, plainArmorMat, glowMat, chamferBox } from "./unitskin.js";
 import { mergeStatic } from "./mergemodel.js";
 import { makeMech } from "./titan.js";
 
 const V3 = THREE.Vector3;
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _q = new THREE.Quaternion();
 const UP = new V3(0, 1, 0);
-const lam = (c) => armorMat(c);   // 패널 무늬 + 금속 광택 (툰 변환 뒤에도 유지)
-const glow = (c, k = 2.2) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
+const lam = (c) => armorMat(c);   // 패널 무늬 + 금속 외피 음영 (색별 공유 재질 — unitskin.js)
+const glow = (c, k = 2.2) => glowMat(c, k);
 function box(p, w, h, d, m, x = 0, y = 0, z = 0) { const me = new THREE.Mesh(chamferBox(w, h, d), m); me.position.set(x, y, z); me.castShadow = true; p.add(me); return me; }
 function cyl(p, r1, r2, h, m, x = 0, y = 0, z = 0, seg = 10) { const me = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), m); me.position.set(x, y, z); me.castShadow = true; p.add(me); return me; }
 function grp(p, x = 0, y = 0, z = 0) { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; }
@@ -590,7 +590,7 @@ const FAR = { titan: 230, mech: 190, frigate: 170, cruiser: 190, destroyer: 160,
 
 // ── 전투기 모델 (AI 드론 종류 "jet" 이 쓴다): 기수는 -Z ──
 export function buildJet(color) {
-  const g = new THREE.Group(), body = lam(0x596273), dark = lam(0x20242c), tc = glow(color, 2), fire = glow(0xffa040, 2.6);
+  const g = new THREE.Group(), body = plainArmorMat(0x596273), dark = plainArmorMat(0x20242c), tc = glow(color, 2), fire = glow(0xffa040, 2.6);
   const f = cyl(g, 0.34, 0.5, 4.4, body, 0, 0, 0, 8); f.rotation.x = Math.PI / 2;
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.4, 8), body); nose.rotation.x = -Math.PI / 2; nose.position.z = -2.9; g.add(nose);
   box(g, 0.5, 0.36, 1.1, glow(0x7ec8ff, 0.9), 0, 0.3, -1.2);

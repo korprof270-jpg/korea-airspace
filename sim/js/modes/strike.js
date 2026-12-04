@@ -510,7 +510,7 @@ export class StrikeMode extends CombatMode {
       for (const b of this.extras) if (b.alive) this.combat.kill(b, null);
       this.extras.length = 0; for (const b of this.brains) b._cleanup(); this.brains = []; this.list = [];
     }
-    this.pre = false; this.calmOn = false; this.preSay = null; this.preBoss = null; this.inb = null;
+    this.pre = false; this.calmOn = false; this.preSay = null; this.preBoss = null; this.inb = null; this.inG = null;
   }
   _apos(a) { return a.unit && a.unit.group ? a.unit.group.position : a.pos; }
   // 살아 있는 조종사 자리 (나 + 협동 팀원, 관전 빼고)
@@ -546,12 +546,14 @@ export class StrikeMode extends CombatMode {
   _okSpot(q, P) {
     if (!P.length) return true;
     const d = this._nearP(P, q);
-    return this.tight ? d >= 80 || (d >= 20 && !this._seenBy(P, q)) : d >= 150;
+    if (this.tight) return d >= 80 || (d >= 20 && !this._seenBy(P, q));
+    if (this._sayQ) return d >= 300 || (d >= 150 && !this._seenBy(P, q));   // 미리 배치: 보이는 자리면 300m 넘게
+    return d >= 150;
   }
   // C(구역·방)로 들어올 자리: 조종사에게서 MIN(바깥 150 · 실내 60)m 넘게, 되도록 안 보이는 곳, 그중 C 에 가깝고 조종사 반대편
   //  실내: 비행로 마디(터널 어귀·옆 방)만 고르고, 거기서 구역까지 비행로를 따라 들어오는 길(path)을 같이 준다. 바깥: 구역 둘레 고리(90~390m) + 비행로 마디
-  _inbound(C, P) {
-    const w = this.s.world, tight = this.tight, MIN = tight ? 60 : 150, lim = w.size - 25, land = w.def.land, R = this.route, zi = this.st ? this.st.zi : undefined;
+  _inbound(C, P, ground) {
+    const w = this.s.world, tight = this.tight, MIN = tight ? 68 : 172, lim = w.size - 25, land = w.def.land, R = this.route, zi = this.st ? this.st.zi : undefined;
     const cand = []; let prev = null;
     if (R && zi !== undefined && R.zn[zi] !== undefined) {
       const dist = new Map([[R.zn[zi], 0]]), q = [[0, R.zn[zi]]]; prev = new Map();
@@ -564,14 +566,14 @@ export class StrikeMode extends CombatMode {
       }
     }
     const ring = (r0, r1, dr) => { for (let r = r0; r <= r1; r += dr) for (let k = 0; k < 16; k++) { const an = (k / 16) * Math.PI * 2 + r * 0.13; cand.push({ x: C.x + Math.cos(an) * r, z: C.z + Math.sin(an) * r, i: -1 }); } };
-    if (!tight) ring(90, 390, 30);
+    if (!tight && !(ground && cand.length >= 4)) ring(90, 390, 30);   // 지상 유닛은 되도록 비행로(길) 마디에서 — 길을 따라 걸어 들어온다
     const pick = () => {
       let best = null, bk = 1e9, alt = null, ak = 1e9, far = null, fd = -1, n = 0;
       for (const c of cand) c.g = Math.hypot(c.x - C.x, c.z - C.z);
       cand.sort((a, b) => a.g - b.g);
       for (const c of cand) {
         if (Math.abs(c.x) > lim || Math.abs(c.z) > lim || (land && !land(c.x, c.z))) continue;
-        const p = new V3(c.x, this._airY(c.x, c.z, tight ? 6 : 18), c.z);
+        const p = new V3(c.x, ground ? w.h(c.x, c.z) + 4 : this._airY(c.x, c.z, tight ? 6 : 18), c.z);
         if (w.col.blocked(p, 2.5)) continue;
         const d = this._nearP(P, p);
         if (d > fd) { fd = d; far = c; }
@@ -586,7 +588,7 @@ export class StrikeMode extends CombatMode {
     if (!c && tight) { cand.length = 0; ring(30, 150, 20); c = pick(); }   // 비행로가 없는 실내 맵: 둘레에서
     if (!c) return null;
     const out = { x: c.x, z: c.z, path: null };
-    if (tight && c.i >= 0 && prev) {   // 마디 → 구역 쪽으로 비행로를 따라, C 에 가장 가까운 마디까지 → C
+    if ((tight || ground) && c.i >= 0 && prev) {   // 마디 → 구역 쪽으로 비행로를 따라, C 에 가장 가까운 마디까지 → C
       const ch = []; for (let i = prev.get(c.i); i !== undefined; i = prev.get(i)) ch.push(R.N[i]);
       let cut = ch.length - 1, bd = 1e9; ch.forEach((n, k) => { const d = Math.hypot(n.x - C.x, n.z - C.z); if (d < bd) { bd = d; cut = k; } });
       out.path = ch.slice(0, cut + 1).map((n) => new V3(n.x, this._airY(n.x, n.z, 6), n.z));
@@ -594,7 +596,7 @@ export class StrikeMode extends CombatMode {
     }
     return out;
   }
-  _inState(C) { return { C, P: this._pilots(), far: undefined }; }
+  _inState(C) { return { C, P: this._pilots(), far: undefined, farG: undefined, gp: null }; }
   _inFar(S) { if (S.far === undefined) S.far = this._inbound(S.C, S.P) || null; return S.far; }
   // 공중 자리 p 가 코앞·눈앞이면 들어올 자리로 옮긴다 (p 를 고친다). 돌려주는 값: 실내에서 따라 들어올 길 (없으면 null)
   _inAir(p, S) {
@@ -608,16 +610,36 @@ export class StrikeMode extends CombatMode {
       if (w.col.blocked(_v, 2)) continue;
       p.copy(_v); break;
     }
-    return f.path ? f.path.slice() : null;
+    return f.path && this.tight ? f.path.slice() : null;
   }
   // 지상 자리 g 가 코앞·눈앞이면 들어올 자리 둘레의 평평한 곳으로 (새 V3)
+  //  S.gp: 그 자리에서 구역까지 걸어 들어올 길 (유닛을 만든 뒤 _inWalk 로 붙인다)
   _inGround(g, S, need = 6) {
+    S.gp = null;
     _v.copy(g); _v.y += 3;
     if (this._okSpot(_v, S.P)) return g;
-    const f = this._inFar(S); if (!f) return g;
+    if (S.farG === undefined) S.farG = this._inbound(S.C, S.P, true) || null;
+    const f = S.farG; if (!f) return g;
     const q = this.combat.units.groundSpot(f.x, f.z, this.tight ? 6 : 12, need, Math.random).clone();
     _v.copy(q); _v.y += 3;
-    return this._nearP(S.P, _v) > this._nearP(S.P, g) ? q : g;
+    if (this._nearP(S.P, _v) <= this._nearP(S.P, g)) return g;
+    S.gp = f.path ? f.path.slice() : [new V3(S.C.x, 0, S.C.z)];
+    return q;
+  }
+  _inWalk(a, path) { if (a && a.unit && path && path.length) (this.inG || (this.inG = [])).push({ u: a.unit, P: path, t: 0, ref: a.unit.group.position.clone() }); }
+  // 멀리 놓인 지상 유닛: 표적이 없을 동안 길(비행로 마디)을 따라 구역으로 걸어 들어온다. 6초 동안 3m 도 못 가면 그 점은 건너뛴다
+  _inGTick(dt) {
+    for (const o of this.inG) {
+      const u = o.u, g = u.group.position;
+      if (u.dead || !u.root.alive || !o.P.length) { o.done = true; continue; }
+      if (u.root.calm || u.target) continue;
+      const p = o.P[0];
+      if (Math.hypot(p.x - g.x, p.z - g.z) < 12) { o.P.shift(); o.t = 0; o.ref.copy(g); continue; }
+      if ((o.t += dt) > 6) { if (g.distanceTo(o.ref) < 3) o.P.shift(); o.t = 0; o.ref.copy(g); continue; }
+      if (!u.goal) u.goal = new V3();
+      u.goal.set(p.x, 0, p.z); u.goalT = 14; u.stuck = Math.min(u.stuck || 0, 1.2);
+    }
+    this.inG = this.inG.filter((o) => !o.done);
   }
   // 실내: 옆 방·터널 어귀에서 나온 드론은 비행로를 따라 구역으로 들어온다 (표적이 보이면 그때부터 싸운다)
   _botGoal(a) {
@@ -965,8 +987,10 @@ export class StrikeMode extends CombatMode {
           let g = ship ? new V3(p.x, this.s.world.h(p.x, p.z) + 36, p.z) : this._gs(p.x, p.z, 30, 6).clone(), sh = null;
           if (ship) { sh = new V3(C.x, g.y, C.z); if (this._inAir(sh, S) === null && sh.x === C.x && sh.z === C.z) sh = null; }   // 함선: 궤도 중심째 바깥에서 (구역으로 천천히 들어온다 — _inbTick)
           else g = this._inGround(g, S);
+          const gp = S.gp; S.gp = null;
           a = c.units.spawn(type, { pos: g, near: true, home: sh ? sh.clone() : C.clone(), hp: lvl, scale: this._fit(type, 1, g) });
           if (a) this._lift(a.unit.group);
+          if (gp) this._inWalk(a, gp);
           if (a && sh && a.unit.home) (this.inb || (this.inb = [])).push({ u: a.unit, to: C.clone() });
         } else {
           p.y = this._airY(p.x, p.z, rnd(16, 30));
@@ -1199,6 +1223,7 @@ export class StrikeMode extends CombatMode {
     if (!this.calmOn) for (const b of this.brains) { b.update(dt); if (b.farT !== undefined) this._bossIn(b, dt); }   // 미리 놓인 보스는 교전 전까지 가만히
     this.brains = this.brains.filter((b) => b.alive);
     if (this.inb && this.inb.length) this._inbTick(dt);
+    if (this.inG && this.inG.length) this._inGTick(dt);
     const st = this.st;
     if (this.endT > 0 && (this.endT -= dt) <= 0) return this._end();
     if (this.endT > 0 || !st) return;

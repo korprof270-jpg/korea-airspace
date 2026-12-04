@@ -80,9 +80,10 @@ export function installIndoor(P) {
           if (w.def.land && !w.def.land(x, z)) { x = C.x + rnd(-2, 2); z = C.z + rnd(-2, 2); }
           let a = null;
           if (KND[kind]) {
-            const type = pick(KND[kind]), g = this._inGround(this._gs(x, z, Math.max(8, R), 6).clone(), S);
+            const type = pick(KND[kind]), g = this._inGround(this._gs(x, z, Math.max(8, R), 6).clone(), S), gp = S.gp;
             a = c.units.spawn(type, { pos: g, near: true, home: H.clone(), hp: lvl, scale: this._fit(type, 1, g) });
             if (a) this._lift(a.unit.group);
+            if (gp) this._inWalk(a, gp);
           } else {
             const p = new V3(x, this._airY(x, z, rnd(8, 16)), z), bk = kind === "drone" ? pick(["grunt", "grunt", "kamikaze"]) : kind, path = this._inAir(p, S);
             a = c.spawnBot({ kind: bk, team: 1, pos: p, temp: true, hpScale: lvl });
