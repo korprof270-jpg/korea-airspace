@@ -20,7 +20,7 @@ const OPS = {
     ],
   },
   7: {
-    name: "굴착 공동 공성", tod: "base", env: RED_ENV, weather: null, start: "중앙 환승역",
+    name: "굴착 공동 공성", tod: "base", env: RED_ENV, weather: null, start: [-150, -4],   // 환승역 대합실 (결전장이 저류조 북쪽 트인 곳에 서게)
     brief: "적이 도심 지하에 판 굴착 공동이 요새다. 환승역에서 출발해 저류조를 건너 공동을 깨뜨려라. 결전장은 저류조 북쪽이다.",
     overlay: [
       { k: "barricade", where: "rim", n: 8 },

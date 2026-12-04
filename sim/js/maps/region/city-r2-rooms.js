@@ -462,6 +462,50 @@ function ghost(w, K) {
   for (const [x, c] of [[-142, MAG], [-128, CYA], [-100, YEL]]) glow(w, x, 2, 107.5, 6, 1.4, 0.04, dim(c, 0.3));
 }
 
+// ── 디테일: 벽 배관, 큰 방 천장 보, 하수 교차점 위 배관 다리, 지하상가 매대, 차량기지 공구 선반 ──
+function details(w, cv, T, LANES) {
+  // 터널·하수·역·차량기지 벽을 따라 가는 배관 두세 줄 (충돌 없음)
+  const PIPE = { [T.tunnel]: [0x6a6e76, 0x8a6a3a], [T.sewer]: [0x5a4a3c, 0x6a6e76], [T.chan]: [0x5a4a3c, 0x6a6e76], [T.depot]: [0x6a6e76, 0xb89a2a], [T.power]: [0x6a6e76, 0xb87a3a], [T.vent]: [0x6a6e76, 0x5a6a7a], [T.dig]: [0xb89a2a, 0x6a6e76] };
+  for (const r of cv.runs) {
+    const pc = PIPE[r.th]; if (!pc || r.len < 16) continue;
+    const along = r.z0 === r.z1, base = Math.max(r.f, 0);
+    pc.forEach((c, i) => {
+      const y = base + 2.4 + i * 0.75, off = 0.55 + i * 0.1, rad = 0.16 + (i ? 0 : 0.08);
+      const x0 = along ? r.x0 + 1 : r.x0 + r.nx * off, x1 = along ? r.x1 - 1 : r.x0 + r.nx * off, z0 = along ? r.z0 + r.nz * off : r.z0 + 1, z1 = along ? r.z0 + r.nz * off : r.z1 - 1;
+      w.pipe(x0, y, z0, x1, y, z1, rad, c, { col: false, mat: "metal" });
+    });
+    for (let t = 6; t < r.len - 3; t += 8) { const x = along ? r.x0 + t : r.x0 + r.nx * 0.35, z = along ? r.z0 + r.nz * 0.35 : r.z0 + t; w.box(x, base + 2.1, z, along ? 0.2 : 0.7, 1.9, along ? 0.7 : 0.2, 0x30343c, { col: false }); }
+  }
+  // 큰 방 천장 보 (12~16m 마다, 천장 바로 아래)
+  for (const [n, step, alongX, c] of [["station", 14, false, 0x8a8e96], ["depot", 16, false, 0x5a5e66], ["power", 14, true, 0x5a5e66], ["shelter", 13, false, 0x6a7078], ["vent", 14, true, 0x6a6e76], ["ghost", 12, false, 0x6a6050]]) {
+    const r = cv.get(n);
+    if (alongX) for (let z = r.z0 + step / 2; z < r.z1; z += step) w.box(r.cx, r.ceil - 1.4, z, r.x1 - r.x0, 1.4, 0.9, c, { col: false, mat: "std:concrete", tile: 4 });
+    else for (let x = r.x0 + step / 2; x < r.x1; x += step) w.box(x, r.ceil - 1.4, r.cz, 0.9, 1.4, r.z1 - r.z0, c, { col: false, mat: "std:concrete", tile: 4 });
+  }
+  // 하수 교차점 위를 건너는 큰 배관 다리 셋 (높이 16~18)
+  for (const [z, y, c] of [[-182, 16, 0x6a5a48], [-140, 17.5, 0x5a6a6a]]) {
+    w.pipe(-206, y, z, -108, y, z, 1.3, c, { mat: "metal" });
+    for (let x = -196; x <= -118; x += 26) { bar(w, x, y, z, x, 24, z, 0.12, 0x30343c); ring(w, x, y, z, 1.45, 0.12, 0x30343c, { axis: "x", col: false, seg: 14, sides: 4 }); }
+  }
+  w.pipe(-130, 15, -206, -130, 15, -114, 1.0, 0x5a5e66, { mat: "metal" });
+  // 지하상가: 벽가 매대·화분·의자 (가운데 광장은 비운다)
+  const r = w.rand;
+  for (const [x, z] of [[130, 124], [130, 194], [194, 124], [194, 194], [140, 160], [184, 160], [162, 124], [162, 196]]) {
+    if (laneDist(LANES, x, z) < 10) continue;
+    w.box(x, 0, z, 4.4, 1.1, 2.2, 0x3a3e4a, { mat: "std:panel", tile: 2 });
+    glow(w, x, 1.1, z, 4.2, 0.06, 2, dim([MAG, CYA, YEL][(r() * 3) | 0], 0.6));
+    w.box(x, 1.16, z, 3.6, 0.4, 1.6, [0xd94a5a, 0x2f8cff, 0xe8b23a][(r() * 3) | 0], { col: false });
+  }
+  for (const [x, z] of [[150, 148], [174, 148], [150, 172], [174, 172]]) { w.cyl(x, 0, z, 1.2, 0.8, 0x5a5e66, { col: false }); w.blob(x, 1.5, z, 1.3, 1.1, 1.3, 0x2f6a3a, { mat: "foliage", col: false }); }
+  // 차량기지: 남북 벽가 공구 선반과 바퀴 세트
+  for (let x = -40; x <= 104; x += 12) {
+    if (Math.abs(x - 3) < 14) continue;   // 저류조 터널 입구
+    w.box(x, 0, 119.6, 6, 3.2, 1, 0x4a4e56, { col: false });
+    for (const y of [1, 2.2]) w.box(x, y, 119.9, 5.6, 0.12, 0.8, 0x7a7e86, { col: false });
+  }
+  for (const x of [-30, -24, 100, 106]) { w.pipe(x, 0.6, 201, x, 0.6, 203.4, 0.6, 0x30343c, { col: false }); }
+}
+
 export function decorate(w, cv, K, { TH, LANES, WATER_Y }) {
   wallLights(w, cv, TH, WATER_Y);
   tunnels(w, cv, TH);
@@ -475,4 +519,5 @@ export function decorate(w, cv, K, { TH, LANES, WATER_Y }) {
   mall(w, K, cv, TH);
   depot(w, K);
   ghost(w, K);
+  details(w, cv, TH, LANES);
 }
