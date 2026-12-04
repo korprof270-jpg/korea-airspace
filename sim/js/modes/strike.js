@@ -501,6 +501,12 @@ export class StrikeMode extends CombatMode {
     const z = this.zones && st.zi !== undefined ? this.zones[st.zi] : null;
     return Math.max(45, ((z && z.r) || 30) * 1.2);
   }
+  // 이동 안내판의 남은 거리: 지상 결전에 지하에 있으면 수직구를 거치는 길 거리(수직구까지 + 오르는 높이 + 지상에서 구역까지)
+  _left(p) {
+    const st = this.st, S = this.surfDef, R = this.enterR || 50;
+    if (st && st.surf && S && p.y < S.y - 4) { const sh = S.shaft; return Math.max(0, Math.round(Math.hypot(p.x - sh.x, p.z - sh.z) + (S.y - p.y) + Math.hypot(this.target.x - sh.x, this.target.z - sh.z) - R)); }
+    return Math.max(0, Math.round(this._dz(p) - R));
+  }
   _dz(p) { return this.st && this.st.surf && p.y < this.surfDef.y - 4 ? 1e4 : Math.hypot(p.x - this.target.x, p.z - this.target.z); }   // 지상 최종전: 광장 높이까지 올라와야 구역 안
   // 누군가 구역에 들어섰나 (협동: 방장이 모든 팀원의 위치로 판정 — 아무나 먼저 들어가면 모두 시작)
   _anyIn() {
@@ -1074,7 +1080,7 @@ export class StrikeMode extends CombatMode {
     const me = this.me, st = this.st;
     if (!st || !this.target) return null;
     if (this.phase === "rest" && st.surf && me.pos.y < this.surfDef.y - 4) { o.pos = this._guide(); o.label = "지상으로 — 비상 수직구"; o.color = MT[st.type].css; return o; }
-    if (this.phase === "rest") { o.pos = this._guide(); o.label = `${st.name} · 구역까지 ${Math.max(0, Math.round(this._dz(me.pos) - (this.enterR || 50)))}m`; o.color = MT[st.type].css; return o; }
+    if (this.phase === "rest") { o.pos = this._guide(); o.label = `${st.name} · 구역까지 ${this._left(me.pos)}m`; o.color = MT[st.type].css; return o; }
     if (this.phase === "fight") {
       for (const b of this.brains) { const g = b.objective(); if (g) { o.pos = g.pos; o.label = "실드 발생기"; o.color = "#5ab4ff"; return o; } }
       const near = (f) => { let best = null, bd = 1e9; for (const a of this.list) if (a.alive && f(a)) { const d = a.pos.distanceTo(me.pos); if (d < bd) { bd = d; best = a; } } return best; };
@@ -1103,7 +1109,7 @@ export class StrikeMode extends CombatMode {
       else if (st.type === "infil") { const n = this.list.filter((a) => a.node && a.alive).length; sub = `데이터 노드 ${n}개 남음 · ${this.stealth ? "들키지 않음" : `경보 ${this.alN}회`}`; }
       else if (st.type === "siege" && this.wave === 1) sub = ["", "① 외곽 방공 포대", "② 실드 발생기", "③ 요새 핵심"][this.sgPh] + ` · 남은 적 ${this.left ?? 0}`;
       else { const cw = st.waves[Math.max(0, this.wave - 1)], tag = cw && !Array.isArray(cw) ? (cw.boss ? " · 보스" : cw.mid ? " · 중간 보스" : "") : ""; sub = `남은 적 ${this.left ?? 0} · ${Math.min(this.wave, st.waves.length)}/${st.waves.length}파${tag}`; }
-    } else if (this.phase === "rest") sub = `${this.cleared ? "정비 · " : ""}구역까지 ${Math.max(0, Math.round(this._dz(me.pos) - (this.enterR || 50)))}m · 들어가면 시작`;
+    } else if (this.phase === "rest") sub = st.surf && me.pos.y < this.surfDef.y - 4 ? `정비 · 지상으로 — 비상 수직구 · 길 ${this._left(me.pos)}m` : `${this.cleared ? "정비 · " : ""}구역까지 ${this._left(me.pos)}m · 들어가면 시작`;
     h.text(`${this.lives > this.op.lives ? `❤×${this.lives}` : "❤".repeat(Math.max(0, this.lives)) + "♡".repeat(Math.max(0, this.op.lives - this.lives))}  ${sub}  ·  ${Math.round(me.score)}점`, cx, y0 + 34 * u, { size: 11.5, align: "center", base: "middle", color: "#ffb4a8", shadow: false });
     let ly = y0 + 62 * u;
     const trail = this.picks.slice(0, this.si + 1).map((x) => MT[x].icon).join(" → ");
@@ -1120,7 +1126,7 @@ export class StrikeMode extends CombatMode {
     }
     // 이동 단계: 다음 임무 안내판(화면 아래쪽, 시야를 가리지 않게) + 다음 구역 빛 기둥 쪽 화살표 (구역 가장자리까지 거리)
     if (this.phase === "rest" && this.state === "run") {
-      const first = !this.cleared, left = Math.max(0, Math.round(this._dz(me.pos) - (this.enterR || 50))), py = h.H * 0.72;
+      const first = !this.cleared, left = this._left(me.pos), py = h.H * 0.72;
       h.plate(h.W / 2 - 190 * u, py, 380 * u, 40 * u, { skew: 0.08, fill: "rgba(8,14,28,0.78)", accent: M.css });
       h.text(`${M.icon} ${M.name} ▸ ${st.name} · ${left}m`, h.W / 2, py + 14 * u, { size: 14, align: "center", bold: true, color: M.css });
       h.text(st.surfB && me.pos.y < this.surfDef.y - 4 ? "지상으로 — 비상 수직구 (저류조 동쪽) · 지상에 오르면 시작" : first ? "빛 기둥 구역으로 날아가 들어서면 작전 개시" : "스테이지 확보 · ⓟ로 업그레이드 — 다음 구역에 들어서면 시작", h.W / 2, py + 30 * u, { size: 12, align: "center", color: st.surfB ? "#5dff8a" : "#e8f4ff" });
