@@ -6,7 +6,7 @@
 //  · 스테이지 시작: 순간 이동 없음. 확보(정비·업그레이드) 뒤 사령부 무전 + 빛 기둥 + 화면 화살표(비행로 따라)로 다음 구역을 알리고,
 //    직접 날아가 구역 반경(장소 반경 ×1.2, 높이 무관) 안에 들어서는 순간 시작 (첫 스테이지도 출발 기지(w.stage.home)에서 날아가 첫 구역에 들어서면). 협동은 아무나 먼저 들어가면 모두 시작
 //  · 작전 3 이상 승리 → 훈장(🎖, 작전 3~4 1개 · 5~6 2개 · 7 3개 · 8 4개, 첫 승리 +1): 격납고에서 최대 단계 파츠·스킬 한계 돌파
-//  · ⓟ로 8가지 업그레이드(레이저·미사일·장갑·실드 발생기·자가 수리·부스터 증폭·스킬·냉각), 다음 작전으로 이어 가면 ⓟ·업그레이드 유지 · 목숨 7개(작전 5부터 6개, 500ⓟ로 하나 더) · 1~4인 협동(방장 기준 진행) · 혼자면 AI 윙맨 3기
+//  · ⓟ로 8가지 업그레이드(레이저·미사일·장갑·실드 발생기·자가 수리·부스터 증폭·스킬·냉각) 최대 15단계, 5·10·15단계 특수 효과(strikeperks.js), 다음 작전으로 이어 가면 ⓟ·업그레이드 유지 · 목숨 7개(작전 5부터 6개, 500ⓟ로 하나 더) · 1~4인 협동(방장 기준 진행) · 혼자면 AI 윙맨 3기
 import * as THREE from "../../vendor/three.module.min.js";
 import { CombatMode } from "./combatmode.js";
 import { drawCombatHud } from "../combathud.js";
@@ -22,27 +22,17 @@ import { LANES } from "./strikelanes.js";
 import { StrikeRoute } from "./strikeroute.js";
 import { installMissions, MT_DEV, DEV_KINDS } from "./strikemissions.js";
 import * as GP from "../garage.js";
+import { SUP, S_KEYS, S_MAX, S_COST, S_MS, SV, StrikePerks } from "./strikeperks.js";
 
 const mul32 = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const KINDS = { tank: ["tank", "tank", "lighttank", "heavytank", "missiletank"], robot: ["aa", "sniperbot", "shieldbot", "mortarbot"], ship: ["frigate", "destroyer", "destroyer"] };
 const V3 = THREE.Vector3, _v = new V3();
 const LIVES = 7, LIFE_COST = 500, LIFE_MAX = 12, REVIVE_COST = 200;
-const UP_COST = [80, 140, 220, 320, 450];
 const PTS = { drone: 15, unit: 40, mid: 180, boss: 380, final: 900, clear: 180 };
 // 앞 작전을 이어서 하지 않고(승계 없이) 작전 2~8을 시작하면 받는 출발 ⓟ. 이어서 하면 앞 작전의 ⓟ·업그레이드를 그대로 받고 보급은 없다. 작전 1은 150
 const START_PTS = [150, 450, 900, 1400, 2000, 2600, 3300, 4200];
-// 돌파 작전 전용 업그레이드 (단계마다)
-const SUP = {
-  fire: { name: "레이저", icon: "✦", color: "#ff7a5a", txt: (l) => `피해 +${l * 12}%` },
-  missile: { name: "미사일", icon: "➶", color: "#ff9f43", txt: (l) => `피해 +${l * 15}% · 탑재 +${l}` },
-  armor: { name: "장갑", icon: "⬢", color: "#5ad1ff", txt: (l) => `체력 +${l * 15}%` },
-  shield: { name: "실드 발생기", icon: "◈", color: "#8aa8ff", txt: (l) => `${22 - l * 2}초마다 실드 ${l * 25}` },
-  regen: { name: "자가 수리", icon: "✚", color: "#8cff4a", txt: (l) => `체력 회복 ${(l * 1.5).toFixed(1)}/초` },
-  move: { name: "부스터 증폭", icon: "»", color: "#ffe14a", txt: (l) => `부스터 피해 ×${(1.5 + l * 0.1).toFixed(1)} · 지속 +${l}초` },   // 속도 업그레이드는 오히려 어려워서 부스터 피해 증폭으로 바꿨다 (키는 그대로 move)
-  skill: { name: "스킬", icon: "✺", color: "#ffd24a", txt: (l) => `충전 +${l * 15}%` },
-  cool: { name: "냉각", icon: "❄", color: "#9fe8ff", txt: (l) => `과열 -${l * 8}% · 냉각 +${l * 12}%` },
-};
-const UP = SUP, UP_KEYS = Object.keys(SUP), UP_MAX = 5;
+// 돌파 작전 전용 업그레이드: 8종 × 최대 15단계, 5·10·15단계 특수 효과 (strikeperks.js — 단계표·비용·능력치·효과)
+const UP = SUP, UP_KEYS = S_KEYS, UP_MAX = S_MAX, UP_COST = S_COST;
 // 작전 1~8: hp 적 체력 배율 · cnt 적 수 배율 · stages 스테이지 수 · medal 승리 훈장 · diff 적 조준·피해(ui.js STRIKE_DIFF 와 같게) · lives 목숨
 //  k: 옛 5단계 기준 세기(1~5) — 임무 시간·방어 목표·중간 보스 고르기처럼 단계에 비례해 커지는 값은 k 로 잰다 (8단계로 늘어도 곡선이 지나치게 가파르지 않게)
 //  escort: 최종 보스 곁에 호위 순양함 · last: final 본진 앞 결전 / siege 요새 공성전
@@ -153,9 +143,10 @@ export class StrikeMode extends CombatMode {
     const me = this.me;
     if (this.co) me.name = this.co.name || "파일럿";
     me.aos = { pts: START_PTS[this.op.n - 1], up: Object.fromEntries(UP_KEYS.map((k) => [k, 0])) };
-    if (this.carry) { me.aos.pts = Math.max(0, +this.carry.pts || 0); for (const k of UP_KEYS) me.aos.up[k] = clamp(+(this.carry.up || {})[k] | 0, 0, UP_MAX); }
-    this.upTable = { UP, KEYS: UP_KEYS, MAX: UP_MAX };
-    this.L0 = Object.assign({}, c.L);
+    if (this.carry) { me.aos.pts = Math.max(0, +this.carry.pts || 0); for (const k of UP_KEYS) me.aos.up[k] = clamp(+(this.carry.up || {})[k] | 0, 0, UP_MAX); }   // 옛 기록(최대 5)도 그대로
+    this.upTable = { UP, KEYS: UP_KEYS, MAX: UP_MAX, MS: S_MS };   // MS: 특수 효과가 붙는 단계 (업그레이드 창이 표시)
+    this.L0 = Object.assign({}, c.L); this.lockNeed0 = c.lockNeed;
+    this.perks = new StrikePerks(this);
     this._applyStats(true);
     this._liftAll = s.map.id === "orbit" || s.map.id === "moon";
     // 작전 구역 확장: 원래 반경 + 150~240m (지형이 있는 범위 안). 섬·우주처럼 바깥이 허공인 맵은 그대로
@@ -315,16 +306,21 @@ export class StrikeMode extends CombatMode {
     const me = this.me, D = me.aos, c = this.cost(me, key);
     if (!(D.pts >= c)) return false;
     D.pts -= c; D.up[key]++; this._applyStats();
-    this.s.hud.toast(`${UP[key].name} Lv${D.up[key]}`, UP[key].color, 1, 20);   // 효과음은 업그레이드 창이 낸다
+    const lv = D.up[key], mi = S_MS.indexOf(lv);
+    if (mi >= 0) { const [n, d] = UP[key].ms[mi]; this.s.hud.toast(`★ ${UP[key].name} Lv${lv} · ${n} 해금 — ${d}`, UP[key].color, 3, 22); }   // 특수 효과 해금
+    else this.s.hud.toast(`${UP[key].name} Lv${lv}`, UP[key].color, 1, 20);   // 효과음은 업그레이드 창이 낸다
     return true;
   }
   _applyStats(init) {
     const me = this.me, u = me.aos.up, L = this.combat.L, L0 = this.L0;
-    L.laserDmg = L0.laserDmg + 0.12 * u.fire; L.mDmg = L0.mDmg + 0.15 * u.missile; L.mCap = (L0.mCap || 0) + u.missile; L.mStart = (L0.mStart || 0) + Math.floor(u.missile / 2);
-    L.thrust = L0.thrust || 0; this.combat.boostAmp = 1.5 + 0.1 * u.move; L.boostDur = (L0.boostDur || 0) + u.move / 6;   // 부스터: 속도 대신 피해 증폭 (6초 기준 단계마다 +1초) L.gauge = (L0.gauge || 0) + 0.15 * u.skill;
-    L.regen = (L0.regen || 0) + 1.5 * u.regen; L.spawnShield = (L0.spawnShield || 0) + 25 * u.shield;
-    L.heat = (L0.heat || 0) - 0.08 * u.cool; L.cool = (L0.cool || 0) + 0.12 * u.cool;
-    const mh = PLAYER_HP * (1 + (L0.hp || 0)) * (1 + 0.15 * u.armor), d = mh - me.maxHp;
+    L.laserDmg = L0.laserDmg + SV.fire(u.fire); L.mDmg = L0.mDmg + SV.mDmg(u.missile); L.mCap = (L0.mCap || 0) + SV.mCap(u.missile); L.mStart = (L0.mStart || 0) + SV.mStart(u.missile);
+    L.thrust = L0.thrust || 0; this.combat.boostAmp = SV.amp(u.move); L.boostDur = (L0.boostDur || 0) + SV.bDur(u.move) / 6;   // 부스터: 속도 대신 피해 증폭 (6초 기준)
+    L.gauge = (L0.gauge || 0) + SV.gauge(u.skill);   // (예전에는 주석 안에 묻혀 스킬 업그레이드가 듣지 않았다)
+    L.regen = (L0.regen || 0) + SV.regen(u.regen); L.spawnShield = (L0.spawnShield || 0) + (u.shield ? SV.shAmt(u.shield) : 0);
+    L.heat = (L0.heat || 0) - SV.heat(u.cool); L.cool = (L0.cool || 0) + SV.cool(u.cool);
+    L.crash = (L0.crash || 0) - (u.armor >= 10 ? 0.6 : 0);   // 장갑 10: 충돌 내성
+    this.combat.lockNeed = (this.lockNeed0 || this.combat.lockNeed) * (u.missile >= 10 ? 0.75 : 1);   // 미사일 10: 락온 빨리
+    const mh = PLAYER_HP * (1 + (L0.hp || 0)) * (1 + SV.armor(u.armor)), d = mh - me.maxHp;
     me.maxHp = mh; me.hp = init ? mh : clamp(me.hp + Math.max(0, d), 0, mh);
   }
   // 500ⓟ → 목숨 +1
@@ -471,6 +467,11 @@ export class StrikeMode extends CombatMode {
     }
     this._enter();
   }
+  // 벽·지면 충돌: 장갑 10(충돌 내성)이면 강한 충돌도 즉사 대신 최대 체력 40% 피해
+  onImpact(impact, hard) {
+    if (this.state === "run" && impact > 7.5 && this.perks && this.perks.impact(impact, hard)) return;
+    super.onImpact(impact, hard);
+  }
   // 이동 경로: 비행로를 따르는 꺾은 점(this.wps). 화면 화살표·서브미션이 이 길을 따른다
   _routeTo(from, to, prevZi) {
     const w = this.s.world, st = this.st;
@@ -548,6 +549,7 @@ export class StrikeMode extends CombatMode {
     if (this.phase !== "rest") return;
     this._dispose(this.gfx); this.beamM = null; this.arrowM = null;
     this.phase = "fight"; this.wave = 0; this.list = [];
+    if (this.perks) this.perks.newStage();   // 장갑 15: 최후의 버팀은 스테이지마다 1번
     if (this.sub && !this.sub.done) { for (const it of this.sub.items) if (it.a && it.a.alive) this.combat.removeActor(it.a); this.sub.done = true; }
     const T = this.st.type;
     const line = { destroy: `파괴 개시 — ${(this.st.dev && this.st.dev.n) || "약점"}(빛나는 표적)을 모두 부숴라`, chain: `연쇄 폭파 — ${(this.st.dev && this.st.dev.n) || "표적"}을 1번부터 차례로! 다음 표적까지 시간 제한`, hold: `장치 사수 — ${(this.st.dev && this.st.dev.n) || "장치"} 가동 동안 버티거나, 적을 처치해 점수를 채워라`, carry: `화물 운반 — ${(this.st.dev && this.st.dev.n) || "화물"}에 닿아 매달고 초록 원으로`, infil: "침투 개시 — 붉은 기둥(레이더 탐지권) 안에서는 낮게! 데이터 노드를 모두 파괴", seize: "거점 방어 — 몰려오는 적을 막아라! 버티거나, 처치 점수를 채워라", fight: `${this.st.name} — 교전 개시`, final: "⚠ 적 본진 성문 앞 — 최종 결전", siege: "⚠ 공성전 개시 — 외곽 방공 포대부터 부숴라" }[T];
@@ -792,7 +794,7 @@ export class StrikeMode extends CombatMode {
     if (k === me && a.team !== 0) {
       const sc = a.stBoss ? 5000 : a.isStageBoss ? 2000 : a.isMidBoss ? 800 : a.static ? 300 : a.unit ? 300 : 100;
       const pt = a.stBoss ? PTS.final : a.isStageBoss ? PTS.boss : a.isMidBoss ? PTS.mid : a.unit || a.static ? PTS.unit : PTS.drone;
-      me.score += sc; this.kills++;
+      me.score += sc; this.kills++; this.perks.onKill(a);
       this._give(pt); h.toast(`${a.name} 격추  +${sc} · +${pt}ⓟ`, "#ffd24a", 1, 18);
       if (a.isStageBoss || a.isMidBoss) for (let i = 0; i < (a.isStageBoss ? 3 : 1); i++) this.combat.addPickup(a.pos.clone().add(new V3((Math.random() - 0.5) * 12, 2, (Math.random() - 0.5) * 12)).setY(Math.max(a.pos.y, this.s.world.h(a.pos.x, a.pos.z) + 3)));
       else if (Math.random() < (a.unit || a.static ? 0.5 : 0.18)) this.combat.addPickup(a.pos.clone().setY(Math.max(a.pos.y, this.s.world.h(a.pos.x, a.pos.z) + 3)));
@@ -811,7 +813,8 @@ export class StrikeMode extends CombatMode {
     this._selfReviveTick(dt);
     if (this.state !== "run") return;
     { const lv = this.me.aos.up.shield, me = this.me;   // 실드 발생기: 주기적으로 실드
-      if (lv > 0 && me.alive && (this.shT -= dt) <= 0) { this.shT = 22 - lv * 2; me.shield = Math.max(me.shield || 0, 25 * lv * (1 + (this.combat.L.shieldK || 0))); me.shieldT = Math.max(me.shieldT || 0, 8); } }
+      if (lv > 0 && me.alive && (this.shT -= dt) <= 0) { this.shT = SV.shInt(lv); me.shield = Math.max(me.shield || 0, SV.shAmt(lv) * (1 + (this.combat.L.shieldK || 0))); me.shieldT = Math.max(me.shieldT || 0, 8); this.perks.onShieldCharge(me); } }
+    this.perks.update(dt);
     for (const b of this.brains) b.update(dt);
     this.brains = this.brains.filter((b) => b.alive);
     const st = this.st;
@@ -1007,6 +1010,7 @@ export class StrikeMode extends CombatMode {
     if (this.fog0 && this.s.world.scene.fog) this.s.world.scene.fog.color.copy(this.fog0);
     for (const b of this.brains) b._cleanup();
     if (this.shop) this.shop.dispose();
+    if (this.perks) this.perks.dispose();
     if (this.ng) this.ng.dispose();
     super.dispose();
   }

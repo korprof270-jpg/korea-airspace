@@ -47,7 +47,6 @@ export const SUP = {
     ms: [["냉각 폭발", "과열되는 순간 자동 냉각 — 둘레 18m 적에 냉기 피해 30 (10초마다)"], ["과열 사격", "과열 중에도 절반 속도로 계속 쏜다"], ["열기 모드", "열기가 높을수록 레이저 피해 최대 +40% · 광선이 주황빛"]] },
 };
 export const S_KEYS = Object.keys(SUP);
-const hex = (c) => parseInt(c.slice(1), 16);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
 export class StrikePerks {
@@ -93,7 +92,10 @@ export class StrikePerks {
     if (c.shieldMesh) c.shieldMesh.material.color.setHex(this.m.s.time < (p.lsT || 0) ? 0xffd24a : this.has("shield", 5) ? 0xb48cff : 0x21d4fd);
     if (c.shieldMesh && this.m.s.time < (p.lsT || 0) && p.alive) c.shieldMesh.visible = true;
     // 실드 15: 3초 맞지 않으면 얇은 실드(40)가 다시 찬다
-    if (this.has("shield", 15) && p.alive && this.m.s.time - (p.hurtAt || -99) > 3 && (p.shield || 0) < 40) { p.shield = Math.min(40, (p.shield || 0) + 20 * dt); p.shieldT = Math.max(p.shieldT || 0, 2); }
+    if (this.has("shield", 15) && p.alive) {
+      if (this.m.s.time - (p.hurtAt || -99) > 3 && (p.shield || 0) < 40) p.shield = Math.min(40, (p.shield || 0) + 20 * dt);
+      if (p.shield > 0 && p.shield <= 40) p.shieldT = Math.max(p.shieldT || 0, 1);   // 얇은 실드는 시간이 지나도 꺼지지 않는다
+    }
   }
 
   // ── 레이저 ──
@@ -238,4 +240,3 @@ export class StrikePerks {
     if (this.c.perk === this) this.c.perk = null;
   }
 }
-export { hex };

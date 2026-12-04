@@ -2,7 +2,7 @@
 // 화면 전체 색 효과(피격 번쩍임 등)는 feel.js 담당 — 여기서는 계기 요소만 그린다
 import * as THREE from "../vendor/three.module.min.js";
 import { ITEMS, ITEM_SLOTS, TEAM_CSS, DODGE } from "./combat.js";
-import { clamp } from "./config.js";
+import { clamp, settings } from "./config.js";
 import { HC, INK } from "./hud.js";
 
 const _a = new THREE.Vector3();
@@ -15,13 +15,27 @@ const PLATE = "rgba(12,18,32,0.7)";
 export const MARK_R = 200;
 // 거리별 적 표식(사용자 결정): 가까운 적은 실루엣만, 80m 밖은 머리 위 작은 빨간 마름모, 화면 밖은 가장자리 작은 화살표
 // 깜빡임 금지 — 경계 거리에서는 부드럽게 나타나고 사라진다
-const FAR_IN0 = 70, FAR_IN1 = 90;          // 마름모가 서서히 나타나는 구간(m)
-const FAR_OUT0 = 380, FAR_OUT1 = 420;      // 너무 먼 적은 서서히 사라진다 (레이더에는 그대로)
-const EDGE_N = 6;                          // 화면 밖 화살표 최대 수(가까운 순)
-const FAR_COL = "#ff4d4d";
+// 강화 표시(settings.hud.enemyMark, 기본 켜짐 — 사용자 피드백 "적의 위치가 잘 보이지 않아"):
+//   화면 안: 가까운 적(~80m 안)은 몸체를 가리지 않게 둘레에 얇은 붉은 모서리 꺾쇠, 먼 적은 더 큰 마름모(먹선 테두리로 눈·하늘 위에서도 또렷)
+//            120m 밖 적과 가장 가까운 3대는 작은 거리 숫자. 보스는 주황·중간 보스는 금색으로 더 크게
+//   화면 밖: 가까운 순 10대(600m 안) 가장자리 화살표 — 멀수록 작고 흐리게, 서로 겹치지 않게 가장자리를 따라 비켜 놓는다
+//            60m 안의 화면 밖 적은 그쪽 화면 가장자리에 은은한 붉은 빛(부드럽게 차오르고 빠짐, 맥동 없음)
+//   위협: 나를 노린 미사일·나를 향해 사격 중인 화면 밖 적 쪽으로 화면 가장자리에 붉은 호
+//   끄면 예전 표시(80m 밖 작은 마름모·화살표 6개)로 돌아간다
+const FAR_COL = "#ff4d4d", NEAR_COL = "#ff3a3a", BOSS_COL = "#ff8a1a", MID_COL = "#ffc83a";
+const LEG = { E: false, in0: 70, in1: 90, out0: 380, out1: 420, edgeN: 6, edgeR: 420 };     // 예전 표시
+const ENH = { E: true, in0: 70, in1: 90, out0: 560, out1: 620, edgeN: 10, edgeR: 600 };     // 강화 표시
+const EDGE_MAX = 10;                       // 화면 밖 화살표 최대 수(가까운 순)
+const VIG_R = 60;                          // 이 거리 안의 화면 밖 적이 가장자리 빛을 켠다(m)
+const LBL_MAX = 12;                        // 한 화면 거리 숫자 최대 수
+let P = ENH;
 const _m = {}, _ep = {};
-const _edge = Array.from({ length: EDGE_N }, () => ({ d: 0, ang: 0 }));
-let _edgeN = 0;
+const _edge = Array.from({ length: EDGE_MAX }, () => ({ d: 0, ang: 0, x: 0, y: 0 }));
+const _ord = new Int8Array(EDGE_MAX);
+let _edgeN = 0, _lblN = 0, _near3 = 0, _lastT = -1, _dt = 0;
+const VIG_K = ["l", "r", "t", "b"];
+const _vig = { l: 0, r: 0, t: 0, b: 0 }, _vigT = { l: 0, r: 0, t: 0, b: 0 };
+let _vigG = null, _vigW = 0, _vigH = 0;
 
 export function drawBossCut(h, k) {
   const g = h.g, u = h.u, W = h.W, H = h.H, e = Math.min(1, k.t / 0.35), bar = H * 0.13 * e, a = k.a;
@@ -82,20 +96,24 @@ export function drawCombatHud(c, h, o = {}) {
   // 적·아군 표시
   const locked = c.lockT >= LOCK_T;
   const focal = H / (2 * Math.tan((cam.fov * Math.PI) / 360));
-  _edgeN = 0;
+  P = settings.hud.enemyMark === false ? LEG : ENH;
+  _dt = _lastT < 0 ? 0 : clamp(s.time - _lastT, 0, 0.1); _lastT = s.time;
+  _edgeN = 0; _lblN = 0;
+  _vigT.l = _vigT.r = _vigT.t = _vigT.b = 0;
+  if (P.E) { edgeGlow(h); nearest3(c, h); }   // 가장자리 빛은 표식 밑에 깐다 (지난 프레임까지 다듬은 값)
   for (const a of c.actors) { if (a.noTarget) continue;   // 보스 부위: 사각 표시·이름표 없음
     if (!a.alive || a === p || !a.targetable || a.cloaked) continue;   // 은신한 스텔스기는 표시하지 않는다
     const d = a.pos.distanceTo(cam.position);
     const enemy = c.hostile(p, a) || !p.alive && (c.ffa ? !(a.squad && a.squad === p.squad) : a.team !== p.team);
     const isLock = a === c.lock, isAim = a === c.aim;
-    if (enemy && !isLock && !isAim) { farMark(c, h, a, d, focal); continue; }   // 조준·락온 중이 아닌 적: 거리별 표식
+    if (enemy && !isLock && !isAim) { farMark(c, h, a, d, focal, full); continue; }   // 조준·락온 중이 아닌 적: 거리별 표식
     if (d > MARK_R && !isLock && !isAim && !a.bossBar && a.botKind !== "boss") continue;   // 화면 표시는 200m 이내만 (조준·락온 중인 표적과 보스는 예외 — 보스는 늘 위치 표시)
     if (!enemy && !full) continue;
     const big = a.kind === "core" || a.kind === "turret" || a.botKind === "boss" || a.botKind === "gunship" || a.kind === "prop";
     const col = enemy ? (isLock && locked ? "#ff3030" : isAim ? "#ffd24a" : c.multi ? TEAM_CSS[a.team] : "rgba(255,96,96,0.95)") : "rgba(96,174,255,0.9)";
     const isBoss = enemy && (a.bossBar || a.botKind === "boss");
     const b = h.bracket(a.pos, cam, a.radius * 1.15, col, d < 90 || big || isAim || isLock || a.isPilot ? a.name : null);
-    if (!b) { if (isBoss) h.marker(a.pos, cam, a.bossBar && a.bossBar.mid ? "#ffb02e" : "#ff3d4d", a.name || "보스", d); continue; }   // 화면 밖 보스: 가장자리에 방향·거리
+    if (!b) { if (isBoss) h.marker(a.pos, cam, bossCol(a), a.name || "보스", d); continue; }   // 화면 밖 보스: 가장자리에 방향·거리
     if (isBoss && d > 90) h.text(`${Math.round(d)}m`, b.x, b.y + b.px + 20 * u, { size: 12, align: "center", color: "#ff8a8a" });
     if (enemy && a.rk && (d < 140 || isAim || isLock)) {   // 계급 색 마름모: 병 노랑 · 부사관 초록 · 장교 파랑 · 고위 장교 빨강
       const r = 7 * u, x = b.x - b.px - 3 * u, y = b.y - b.px - 3 * u;
@@ -106,6 +124,7 @@ export function drawCombatHud(c, h, o = {}) {
   }
 
   if (_edgeN) edgeArrows(h);
+  if (P.E) { vigUpdate(); threatArcs(c, h); }
 
   // 아이템 표지: 가까운 아이템에 아이콘·이름·거리 (칸이 가득 차 못 집는 것은 흐리게)
   if (p.alive) for (const pk of c.pickups) {
@@ -154,59 +173,196 @@ export function drawCombatHud(c, h, o = {}) {
   }
   if (!p.alive) h.banner(`격추됨 — ${Math.max(0, p.respawnT || 0).toFixed(1)}초 후 재출격`, H * 0.4, HC.warn, 24);
 
-  if (h.vis("radar") && o.radar !== false) drawRadar(c, h, o.radarRange || 160);   // 기지전은 자체 전장 지도를 그린다
+  if (h.vis("radar") && o.radar !== false) drawRadar(c, h, o.radarRange || (P.E ? radarAuto(s) : 160));   // 기지전은 자체 전장 지도를 그린다
   if (s.game.input.isHeld("score")) drawBoard(c, h);
   if (c.skill && (c.skill.active || c.skill.flashT > 0 || c.skill.glitchT > 0)) skillScreen(c, h);
   if (c.skill && c.skill.banner) skillBanner(c, h);
   g.globalAlpha = h.opacity;
 }
 
+const bossCol = (a) => (a.bossBar && a.bossBar.mid ? (P.E ? MID_COL : "#ffb02e") : P.E ? BOSS_COL : "#ff3d4d");
+
+// 화면 안에 보이는 적 가운데 가장 가까운 3대의 거리(3번째 거리) — 이 거리 이하인 적은 가까워도 거리 숫자를 붙인다
+function nearest3(c, h) {
+  const p = c.player, cam = c.s.camera;
+  let n1 = 1e9, n2 = 1e9, n3 = 1e9;
+  for (const a of c.actors) {
+    if (a.noTarget || !a.alive || a === p || !a.targetable || a.cloaked || a.radarHide || !c.hostile(p, a)) continue;
+    const d = a.pos.distanceTo(cam.position);
+    if (d >= n3) continue;
+    h.project(a.pos, cam, _m);
+    if (!_m.on) continue;
+    if (d < n1) { n3 = n2; n2 = n1; n1 = d; } else if (d < n2) { n3 = n2; n2 = d; } else n3 = d;
+  }
+  _near3 = n3;
+}
+
+// 작은 거리 숫자 (먹선 글자, 한 화면 LBL_MAX 개까지)
+function distLabel(h, d, x, y, col) {
+  if (_lblN >= LBL_MAX || settings.hud.distance === false) return;
+  _lblN++;
+  h.text(`${Math.round(d)}m`, x, y, { size: 10.5, align: "center", mono: true, color: col });
+}
+
+// 가까운 적: 몸체 둘레의 얇은 모서리 꺾쇠 (화면상 크기에 맞춘다 — 몸체를 덮지 않고 바깥을 감싼다)
+function nearBracket(h, x, y, r, col, lw) {
+  const g = h.g, u = h.u, c = Math.min(r * 0.42, 14 * u);
+  g.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const sx = i === 0 || i === 3 ? -1 : 1, sy = i < 2 ? -1 : 1;
+    g.moveTo(x + sx * r, y + sy * (r - c)); g.lineTo(x + sx * r, y + sy * r); g.lineTo(x + sx * (r - c), y + sy * r);
+  }
+  h.stroke2(col, lw * u);
+}
+
 // 거리별 적 표식 (조준·락온 중이 아닌 적)
-// 가까우면 실루엣만(큰 구조물은 체력바만), 80m 밖은 머리 위 작은 빨간 마름모(멀수록 조금 작게, 보스는 조금 크게),
-// 화면 밖이면 가장자리 화살표 후보로 모은다(가까운 순 EDGE_N 개). 보스는 화면 밖에서 이름·거리 표지를 따로 쓴다
-function farMark(c, h, a, d, focal) {
+// 강화 표시: 가까우면 모서리 꺾쇠, 70~90m 에서 머리 위 마름모로 부드럽게 넘어간다. 예전 표시: 가까우면 실루엣만
+// 화면 밖이면 가장자리 화살표 후보로 모은다(가까운 순). 보스는 화면 밖에서 이름·거리 표지를 따로 쓴다
+function farMark(c, h, a, d, focal, full) {
   const g = h.g, u = h.u, cam = c.s.camera;
   const boss = !!(a.bossBar || a.botKind === "boss");
   if (a.radarHide && !boss) return;                                   // 숨은 발견물은 위치를 알려 주지 않는다
   h.project(a.pos, cam, _m);
   if (!_m.on) {
-    if (boss) { h.marker(a.pos, cam, a.bossBar && a.bossBar.mid ? "#ffb02e" : "#ff3d4d", a.name || "보스", d); return; }   // 화면 밖 보스: 가장자리에 방향·거리
-    if (d > FAR_OUT1) return;
-    // 가까운 순으로 EDGE_N 개만 남긴다 (고정 칸에 삽입 — 프레임마다 할당 없음)
-    let i = _edgeN < EDGE_N ? _edgeN++ : EDGE_N;
-    if (i === EDGE_N) { if (d >= _edge[EDGE_N - 1].d) return; i = EDGE_N - 1; }
+    if (boss) { h.marker(a.pos, cam, bossCol(a), a.name || "보스", d); return; }   // 화면 밖 보스: 가장자리에 방향·거리
+    if (P.E && d < VIG_R) {   // 가장자리 빛: 카메라 기준 방향을 네 변에 나눠 담는다 (뒤쪽은 아래 변으로)
+      const L = Math.hypot(_m.vx, _m.vy, _m.vz) || 1, w = 1 - d / VIG_R, x = _m.vx / L, y = _m.vy / L, z = _m.vz / L;
+      _vigT.l += w * Math.max(0, -x); _vigT.r += w * Math.max(0, x);
+      _vigT.t += w * Math.max(0, y); _vigT.b += w * (Math.max(0, -y) + Math.max(0, z) * 0.7);
+    }
+    if (d > P.edgeR) return;
+    // 가까운 순으로 edgeN 개만 남긴다 (고정 칸에 삽입 — 프레임마다 할당 없음)
+    const N = P.edgeN;
+    let i = _edgeN < N ? _edgeN++ : N;
+    if (i === N) { if (d >= _edge[N - 1].d) return; i = N - 1; }
     while (i > 0 && _edge[i - 1].d > d) { _edge[i].d = _edge[i - 1].d; _edge[i].ang = _edge[i - 1].ang; i--; }
     _edge[i].d = d; _edge[i].ang = h._dirAngle(_m);
     return;
   }
   const big = a.kind === "core" || a.kind === "turret" || a.botKind === "gunship" || a.kind === "prop";
   const rpx = clamp((a.radius * 1.15 / Math.max(d, 0.5)) * focal, 2 * u, h.H * 0.4);   // 화면상 반지름
-  const kIn = clamp((d - FAR_IN0) / (FAR_IN1 - FAR_IN0), 0, 1);
-  // 가까운 큰 구조물(포탑·코어 등): 꺾쇠 없이 얇은 체력바만 — 마름모로 넘어가며 같이 흐려진다
+  const kIn = clamp((d - P.in0) / (P.in1 - P.in0), 0, 1);
+  const mid = boss && a.bossBar && a.bossBar.mid;
+  const col = boss ? bossCol(a) : FAR_COL;
+  const lbl = P.E && (full || boss) && (d > 120 || d <= _near3);
+  // 가까운 큰 구조물(포탑·코어 등): 얇은 체력바 — 마름모로 넘어가며 같이 흐려진다
   if (big && kIn < 1 && a.hp < a.maxHp) {
     h.fade(1 - kIn);
     h.bar(_m.x - rpx, _m.y + rpx + 5 * u, rpx * 2, 3 * u, a.hp / a.maxHp, "#ff5a5a");
   }
-  if (kIn <= 0) return;
-  const kOut = boss ? 1 : clamp((FAR_OUT1 - d) / (FAR_OUT1 - FAR_OUT0), 0, 1);
-  if (kOut <= 0) return;
-  const far = clamp((d - FAR_IN1) / 220, 0, 1);
-  const r = Math.max(3.5, (5.5 - 1.5 * far) * u * (boss ? 1.45 : big ? 1.15 : 1));   // 반폭: 대략 7~11px
+  if (P.E && kIn < 1) {
+    const r = clamp(rpx * 1.3 + 4 * u, 11 * u, h.H * 0.3);
+    h.fade((1 - kIn) * 0.95);
+    nearBracket(h, _m.x, _m.y, r, boss ? col : NEAR_COL, boss ? 2.4 : 1.6);
+    if (lbl) distLabel(h, d, _m.x, _m.y + r + 13 * u, boss ? col : "#ff9a9a");
+  }
+  if (kIn <= 0) { h.fade(1); return; }
+  const kOut = boss ? 1 : clamp((P.out1 - d) / (P.out1 - P.out0), 0, 1);
+  if (kOut <= 0) { h.fade(1); return; }
+  const far = clamp((d - P.in1) / 220, 0, 1);
+  const r = P.E
+    ? Math.max(5, (7 - 1.5 * far) * u * (boss ? 1.5 : big ? 1.15 : 1))     // 반폭: 대략 10~14px (보스 더 크게)
+    : Math.max(3.5, (5.5 - 1.5 * far) * u * (boss ? 1.45 : big ? 1.15 : 1)); // 예전: 대략 7~11px
   const x = _m.x, y = _m.y - Math.min(rpx, 40 * u) - r - 5 * u;
   h.fade(kIn * kOut);
   g.beginPath(); g.moveTo(x, y - r * 1.15); g.lineTo(x + r, y); g.lineTo(x, y + r * 1.15); g.lineTo(x - r, y); g.closePath();
-  h.fill2(boss && a.bossBar && a.bossBar.mid ? "#ffb02e" : FAR_COL, 1.6);
-  if (boss) h.text(`${Math.round(d)}m`, x, y - r - 6 * u, { size: 11, align: "center", color: "#ff8a8a" });
+  h.fill2(P.E ? col : mid ? "#ffb02e" : FAR_COL, P.E ? 2.2 : 1.6);
+  if (P.E) { if (lbl) distLabel(h, d, x, y - r * 1.15 - 5 * u, boss ? col : "#ff9a9a"); }
+  else if (boss) h.text(`${Math.round(d)}m`, x, y - r - 6 * u, { size: 11, align: "center", color: "#ff8a8a" });
   h.fade(1);
 }
 
-// 화면 밖 적: 가장자리에 작은 붉은 화살표 (가까울수록 진하고 조금 크게, 글자 없음)
+// 화면 밖 적: 가장자리에 붉은 화살표 (가까울수록 진하고 크게, 글자 없음)
+// 강화 표시: 각도 순으로 놓으며 앞서 놓은 화살표와 겹치면 가장자리를 따라 비켜 놓는다 (각도 순이라 순서가 뒤바뀌며 튀지 않는다)
 function edgeArrows(h) {
-  const u = h.u;
-  for (let i = 0; i < _edgeN; i++) {
-    const o = _edge[i], k = clamp((o.d - 60) / 260, 0, 1), e = h.edgePt(o.ang, _ep);
-    h.fade(0.95 - 0.45 * k);
-    h.chevron(e.x, e.y, o.ang, (11 - 3 * k) * u, FAR_COL, 2);
+  const u = h.u, n = _edgeN;
+  if (!P.E) {
+    for (let i = 0; i < n; i++) {
+      const o = _edge[i], k = clamp((o.d - 60) / 260, 0, 1), e = h.edgePt(o.ang, _ep);
+      h.fade(0.95 - 0.45 * k);
+      h.chevron(e.x, e.y, o.ang, (11 - 3 * k) * u, FAR_COL, 2);
+    }
+    h.fade(1);
+    return;
+  }
+  for (let i = 0; i < n; i++) _ord[i] = i;
+  for (let i = 1; i < n; i++) { const v = _ord[i]; let j = i - 1; while (j >= 0 && _edge[_ord[j]].ang > _edge[v].ang) { _ord[j + 1] = _ord[j]; j--; } _ord[j + 1] = v; }
+  const sep = 21 * u, cx = h.W / 2;
+  const hw = h.W / 2 - 54 * u - Math.max(h.safe.l, h.safe.r);
+  for (let q = 0; q < n; q++) {
+    const o = _edge[_ord[q]], e = h.edgePt(o.ang, _ep), vert = Math.abs(Math.abs(e.x - cx) - hw) < 1;
+    const lo = vert ? e.top : cx - hw, hi = vert ? h.H - e.bot : cx + hw;
+    let x = e.x, y = e.y;
+    for (let t = 0; t < 8; t++) {
+      let hit = -1;
+      for (let j = 0; j < q; j++) { const b = _edge[_ord[j]]; if (Math.abs(b.x - x) < sep && Math.abs(b.y - y) < sep) { hit = j; break; } }
+      if (hit < 0) break;
+      const b = _edge[_ord[hit]];
+      if (vert) { y = b.y + (y >= b.y ? sep : -sep); if (y > hi || y < lo) y = clamp(b.y - (y > hi ? sep : -sep), lo, hi); }
+      else { x = b.x + (x >= b.x ? sep : -sep); if (x > hi || x < lo) x = clamp(b.x - (x > hi ? sep : -sep), lo, hi); }
+    }
+    o.x = x; o.y = y;
+    const k = clamp((o.d - 25) / (P.edgeR - 25), 0, 1);
+    h.fade(1 - 0.55 * k);
+    h.chevron(x, y, o.ang, (14 - 6 * k) * u, FAR_COL, 2.2);
+  }
+  h.fade(1);
+}
+
+// 가장자리 빛: 60m 안 화면 밖 적이 있는 쪽 변에 은은한 붉은 띠 (차오름 ~0.35초·빠짐 ~0.7초, 맥동 없음)
+function vigUpdate() {
+  const up = 1 - Math.exp(-_dt / 0.35), dn = 1 - Math.exp(-_dt / 0.7);
+  for (const k of VIG_K) { const t = Math.min(1, _vigT[k]); _vig[k] += (t - _vig[k]) * (t > _vig[k] ? up : dn); }
+}
+function edgeGlow(h) {
+  if (_vig.l + _vig.r + _vig.t + _vig.b < 0.01) return;
+  const g = h.g, W = h.W, H = h.H;
+  if (!_vigG || _vigW !== W || _vigH !== H) {   // 그라디언트는 화면 크기가 바뀔 때만 다시 만든다
+    const D = Math.min(W, H) * 0.16, mk = (x0, y0, x1, y1) => { const q = g.createLinearGradient(x0, y0, x1, y1); q.addColorStop(0, "rgba(255,36,36,0.55)"); q.addColorStop(1, "rgba(255,36,36,0)"); return q; };
+    _vigG = { D, l: mk(0, 0, D, 0), r: mk(W, 0, W - D, 0), t: mk(0, 0, 0, D), b: mk(0, H, 0, H - D) };
+    _vigW = W; _vigH = H;
+  }
+  const G = _vigG, D = G.D;
+  if (_vig.l > 0.01) { h.fade(_vig.l * 0.7); g.fillStyle = G.l; g.fillRect(0, 0, D, H); }
+  if (_vig.r > 0.01) { h.fade(_vig.r * 0.7); g.fillStyle = G.r; g.fillRect(W - D, 0, D, H); }
+  if (_vig.t > 0.01) { h.fade(_vig.t * 0.7); g.fillStyle = G.t; g.fillRect(0, 0, W, D); }
+  if (_vig.b > 0.01) { h.fade(_vig.b * 0.7); g.fillStyle = G.b; g.fillRect(0, H - D, W, D); }
+  h.fade(1);
+}
+
+// 위협 방향 호: 화면 가장자리(타원) 위, 위협 쪽으로 붉은 호
+//  - 나를 노린 미사일(c.missiles 의 m.target === 나): 화면 밖이면 굵은 호, 가까울수록 진하게 (쏜 직후 0.25초에 걸쳐 나타남)
+//  - 나를 겨눠 연사 중인 화면 밖 적(a.ai.target === 나 · 시야 확보 · 연사 중): 가는 호, 부드럽게 켜지고 꺼진다
+function threatArc(h, ang, k, lw, col) {
+  const g = h.g, u = h.u, cx = h.W / 2, cy = h.H / 2, rx = cx - 22 * u, ry = cy - 18 * u;
+  const t = Math.atan2(Math.sin(ang) * rx, Math.cos(ang) * ry), half = 0.2;
+  h.fade(k);
+  g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, t - half, t + half);
+  g.lineCap = "round"; g.lineWidth = (lw + 4) * u; g.strokeStyle = INK; g.stroke();
+  g.lineWidth = lw * u; g.strokeStyle = col; g.stroke();
+}
+function threatAng(s) { return s.front ? Math.atan2(-s.vy, s.vx) : Math.atan2(s.vz * 0.8 - s.vy * 0.3, s.vx); }   // 뒤쪽은 화면 아래로 (피격 호와 같은 규칙)
+function threatArcs(c, h) {
+  const p = c.player, cam = c.s.camera;
+  if (!p.alive) return;
+  for (const m of c.missiles) {
+    if (m.target !== p) continue;
+    h.project(m.pos, cam, _s);
+    if (_s.on) continue;                                               // 화면 안이면 미사일 표지가 대신한다
+    const d = m.pos.distanceTo(p.pos), k = clamp(1 - (d - 25) / 200, 0.4, 1) * clamp((5.5 - m.life) / 0.25, 0, 1);
+    if (k > 0.01) threatArc(h, threatAng(_s), k, 6, "#ff2a2a");
+  }
+  const up = 1 - Math.exp(-_dt / 0.15), dn = 1 - Math.exp(-_dt / 1.4);   // 연사 사이 쉬는 틈에도 거의 꺼지지 않게 천천히 빠진다
+  for (const a of c.actors) {
+    if (!a.ai || a === p) continue;
+    const want = a.alive && !a.cloaked && a.ai.target === p && a.ai.los && a.ai.burst > 0 && c.hostile(p, a) ? 1 : 0;
+    const v = a._hudThr || 0;
+    if (!want && v < 0.005) { if (v) a._hudThr = 0; continue; }
+    a._hudThr = v + (want - v) * (want > v ? up : dn);
+    if (!a.alive) continue;
+    h.project(a.pos, cam, _s);
+    if (_s.on) continue;
+    threatArc(h, threatAng(_s), a._hudThr * 0.75, 3.5, "#ff4a4a");
   }
   h.fade(1);
 }
@@ -456,7 +612,7 @@ function skillGauge(c, h) {
   if (A && A.dur) { g.beginPath(); g.arc(x, y, R - 12 * u, a0, a0 + (1 - A.t / A.dur) * Math.PI * 2); g.lineWidth = 3 * u; g.strokeStyle = "#ffffff"; g.stroke(); }
   h.text(d.icon, x, y + 1 * u, { size: 22 + (ready ? Math.sin(t * 6) * 2 : 0), align: "center", base: "middle", color: ready || A ? col : "#7d8aa3" });
   if (k.lv) h.text(`Lv${k.lv}`, x, y + R - 9 * u, { size: 9.5, align: "center", base: "middle", color: k.lv >= 5 ? "#ffe9a0" : "#dfe7f5" });   // 스킬 강화 레벨
-  const lab = A ? "발동 중" : ready ? (L.touch ? "준비" : `${h.inp.glyph("skill")} 발동`) : `${Math.floor(k.gauge)}%`;
+  const lab = (A ? "발동 중" : ready ? (L.touch ? "준비" : `${h.inp.glyph("skill")} 발동`) : `${Math.floor(k.gauge)}%`) + (!A && k.gauge >= d.cost * 2 ? " ×2" : "");   // 돌파 작전 이중 충전
   h.text(lab, x, y - R - 9 * u, { size: ready ? 13 : 11, align: "center", color: ready ? col : A ? "#ffffff" : HC.dim });
 }
 // 락온 일제사격: 조준 중인 적마다 회전하는 꺾쇠
@@ -556,6 +712,14 @@ function skillBanner(c, h) {
   h.fade(1);
 }
 
+// 레이더 반경(강화 표시): 맵 크기에 맞춘다 — 반폭의 절반쯤, 160~280m (10m 단위)
+let _rrS = -1, _rrV = 160;
+function radarAuto(s) {
+  const B = s.world.def && s.world.def.bounds, half = B ? Math.max(B[0], B[1]) : s.world.size || 320;
+  if (half !== _rrS) { _rrS = half; _rrV = clamp(Math.round(half * 0.5 / 10) * 10, 160, 280); }
+  return _rrV;
+}
+let _rdx = 0, _rdy = 0;
 function drawRadar(c, h, range) {
   const g = h.g, u = h.u, L = h.L, R = L.radarR, cx = L.radarX, cy = L.radarY, p = c.player, yaw = c.s.player.body.heading;
   g.beginPath(); g.arc(cx, cy, R, 0, 7);
@@ -584,13 +748,26 @@ function drawRadar(c, h, range) {
     else g.arc(cx + rx, cy + ry, size, 0, 7);
     g.fillStyle = col; g.fill();
     g.lineWidth = 1.5 * u; g.strokeStyle = INK; g.stroke();
+    _rdx = cx + rx; _rdy = cy + ry;
   };
   for (const pk of c.pickups) if (pk.active) dot(pk.pos, "rgba(255,225,74,0.9)", 2 * u, 1);
   if (c.swarm) c.swarm.radar(dot, u, range);   // 드론 함대전: 모의 함대 드론은 흐린 점
-  for (const a of c.actors) {
+  // 강화 표시: 아군을 먼저 깔고 적을 위에 — 적은 더 크고 진한 빨강(휴대폰에서도 3.5px 이상), 가까운 적은 높낮이 화살표(▲ 위 · ▼ 아래)
+  const E = P.E, es = Math.max(3.6, 4.4 * u);
+  for (let pass = E ? 0 : 1; pass < 2; pass++) for (const a of c.actors) {
     if (!a.alive || a === p || !a.targetable || a.cloaked || a.radarHide) continue;   // 은신 스텔스기 · 숨은 발견물은 레이더에 없다
     const enemy = c.ffa ? !(a.squad && a.squad === p.squad) : a.team !== p.team;
-    dot(a.pos, enemy ? (a === c.lock && c.lockT >= LOCK_T ? "#ffffff" : "#ff5a5a") : "#5aa9ff", (a.static ? 3.8 : 3) * u, a.static ? 1 : 0);
+    if (E && (pass === 0) === enemy) continue;
+    const lockW = a === c.lock && c.lockT >= LOCK_T;
+    if (!E || !enemy) { dot(a.pos, enemy ? (lockW ? "#ffffff" : "#ff5a5a") : "#5aa9ff", (a.static ? 3.8 : 3) * u, a.static ? 1 : 0); continue; }
+    const boss = a.bossBar || a.botKind === "boss";
+    dot(a.pos, lockW ? "#ffffff" : boss ? bossCol(a) : "#ff2e2e", boss ? es * 1.4 : a.static ? es * 0.95 : es, a.static ? 1 : boss ? 2 : 0);
+    const dy = a.pos.y - p.pos.y;
+    if (Math.abs(dy) > 8 && a.pos.distanceTo(p.pos) < 120) {
+      const tx = _rdx + es + 3.2 * u, ty = _rdy, t = Math.max(2.6, 3.2 * u) * (dy > 0 ? -1 : 1);
+      g.beginPath(); g.moveTo(tx, ty + t); g.lineTo(tx + Math.abs(t), ty - t * 0.6); g.lineTo(tx - Math.abs(t), ty - t * 0.6); g.closePath();
+      h.fill2("#ffb0a8", 1.2);
+    }
   }
   if (h.obj && h.obj.pos) dot(h.obj.pos, h.obj.color || HC.ok, 3.2 * u, 2);
   // 북쪽 표시 + 내 기체

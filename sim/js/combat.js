@@ -436,7 +436,7 @@ export class Combat {
       if (fx.color) { this.fx.ring(a.pos, fx.color, 9, 0.45); if (fx.burst) this.fx.burst(a.pos, fx.color, 24, 12, 0.6, 0.4, 0); }
     }
     if (type === "shield") { a.shield = SHIELD_HP * (L ? 1 + L.shieldK : 1); a.shieldT = 10 * dk; if (a.isPlayer) this.feel.emit("shieldUp"); }
-    else if (type === "boost") { a.boostT = 6 * (L ? dk + L.boostDur : 1); if (a.isPlayer && this.boostAmp) this.s.hud.toast(`» 부스터 · 피해 ×${this.boostAmp.toFixed(1)} (${Math.round(a.boostT)}초)`, "#ffe14a", 1.4, 20); }
+    else if (type === "boost") { a.boostT = 6 * (L ? dk + L.boostDur : 1); if (a.isPlayer && this.boostAmp) this.s.hud.toast(`» 부스터 · 피해 ×${this.boostAmp.toFixed(2).replace(/0$/, "")} (${Math.round(a.boostT)}초)`, "#ffe14a", 1.4, 20); if (a.isPlayer && this.perk) this.perk.onBoost(a); }
     else if (type === "overcharge") a.overT = 10 * (L ? dk + L.overDur : 1);
     else if (type === "emp") {
       this.fx.flash(a.pos, 0x9fc0ff, 30, 0.5);
@@ -472,6 +472,7 @@ export class Combat {
     if (target && target.alive) { this._lead(origin, target, 62, _c).sub(origin); if (_c.lengthSq() > 1) fly.copy(_c.normalize()); }
     const v0 = 45 + Math.max(0, a.vel.dot(fly));
     this.missiles.push({ pos: origin.clone(), vel: fly.clone().multiplyScalar(v0), target, life: 5.5, owner: a, dmg, mesh, speed: v0, lost: 1, skl: this._sk > 0 });
+    if (a.isPlayer && this.perk) this.perk.missile(this.missiles[this.missiles.length - 1]);   // 미사일 10: 유도 강화
     if (this.h.onMissile) this.h.onMissile(a, target);
     this.snd.play("missile", a.isPlayer ? (quiet ? 0.45 : 1) : this.volAt(origin), a.isPlayer ? 0 : this.panAt(origin), quiet ? 1.3 : 1);
     if (a.isPlayer && !quiet) this.feel.emit("missile");
@@ -508,9 +509,11 @@ export class Combat {
     p.fireT -= dt; p.missileT -= dt;
     // 자동 사격: 조준선에 적이 걸리면 레이저, 락온되면 미사일을 알아서 쏜다 (조종에만 집중)
     const auto = settings.autoFire === "on" || inp.device === "touch" || (settings.autoFire !== "off" && inp.device === "gamepad");   // 터치는 늘 자동, 패드·조종기는 끄지 않았으면 자동
-    const wantFire = inp.isHeld("fire") || (auto && !!this.aim && p.heat < 0.8);
-    if (wantFire && p.fireT <= 0 && !p.overheated) {
-      p.fireT = 0.105 / Math.max(0.4, 1 + this.L.rate);   // 레이저 포 부품: 연사 속도
+    const hot = !!(this.perk && this.perk.hotFire);   // 돌파 작전 냉각 10: 과열 중에도 절반 속도로 사격
+    const wantFire = inp.isHeld("fire") || (auto && !!this.aim && (p.heat < 0.8 || hot));
+    if (wantFire && p.fireT <= 0 && (!p.overheated || hot)) {
+      const hotShot = p.overheated;
+      p.fireT = 0.105 / Math.max(0.4, 1 + this.L.rate) * (hotShot ? 2 : 1);   // 레이저 포 부품: 연사 속도
       _d.copy(pl.aimDir);
       // 조준 보정: 조준선 근처의 적에게는 예상 위치로 살짝 끌어당김
       const t = this._aimTarget(0.075 * 1.1, this.aimRange);
@@ -525,6 +528,7 @@ export class Combat {
       const ldmg = (over ? 18 : 9) * Math.max(0.2, 1 + L.laserDmg) * this._amp(p);   // 부스터 증폭(돌파 작전)
       this.fireLaser(p, _b, _d, ldmg * (crit ? 2 + L.critK : 1), over ? 0xff4ad6 : crit ? 0xffffff : L.fx.laser);
       const sh = this.shots[this.shots.length - 1]; sh.wk = L.fx.beam.wk; sh.sk = L.fx.beam.spark * (crit ? 1.6 : 1);
+      if (this.perk) this.perk.laserShot(sh, p);   // 돌파 작전 특수 효과: 관통 · 오버로드 · 열기 모드
       // 확산형 레이저: 좌우로 벌어지는 보조탄 (피해는 주탄의 일부, 열은 더 쌓이지 않는다)
       for (let i = 0; i < L.spread; i++) {
         const sd = i % 2 ? 1 : -1, ang = 0.035 * (1 + (i >> 1));
@@ -535,8 +539,8 @@ export class Combat {
       this.snd.play("laser", 1, p.side * 0.3, over ? 0.8 : 1);
       this.feel.emit("fire", over ? 1.5 : 1, p.side);
       if (pl.camMode !== "fpv") this.fx.muzzle(_b, _d, over ? 0xff4ad6 : L.fx.laser, 0.9);   // FPV 에서는 화면 모서리 섬광으로 대신한다
-      if (!over) { p.heat += 0.055 * Math.max(0.3, 1 + L.heat); if (p.heat >= 1) { p.overheated = true; this.s.hud.toast("과열!", "#ff6b5a", 0.8, 22); this.feel.emit("overheat"); } }
-    } else if (p.overheated && inp.isHeld("fire")) {
+      if (!over && !hotShot) { p.heat += 0.055 * Math.max(0.3, 1 + L.heat); if (p.heat >= 1 && !(this.perk && this.perk.onOverheat(p))) { p.overheated = true; this.s.hud.toast("과열!", "#ff6b5a", 0.8, 22); this.feel.emit("overheat"); } }   // 냉각 5: 과열 대신 자동 냉각 폭발
+    } else if (p.overheated && inp.isHeld("fire") && !hot) {
       // 과열 중 방아쇠: 헛도는 소리
       if ((p.dryT = (p.dryT || 0) - dt) <= 0) { p.dryT = 0.3; this.feel.emit("dry"); }
     }
@@ -558,7 +562,9 @@ export class Combat {
       if (p.missiles > 0 && p.missileT <= 0) {
         p.missiles--; p.missileT = autoMissile ? 2.5 : 0.7;
         _b.copy(pl.aimPos).addScaledVector(pl.aimDir, 0.6);
-        this.fireMissile(p, _b, pl.aimDir, this.lockT >= this.lockNeed ? this.lock : null);
+        const mt = this.lockT >= this.lockNeed ? this.lock : null;
+        this.fireMissile(p, _b, pl.aimDir, mt);
+        if (this.perk) this.perk.missileLaunched(p, mt, _b, pl.aimDir);   // 미사일 15: 집중 포화
       } else if (p.missiles <= 0) this.feel.emit("dry");
     }
     if (inp.take("itemNext")) this.nextItem(p);
@@ -649,6 +655,7 @@ export class Combat {
     if (attacker && attacker.kind !== "player" && a.isPlayer && !this._net && !attacker.remote) amount *= this.diff.dmg;
     if (a.isPlayer && this.L.guard) amount *= Math.max(0.4, 1 + this.L.guard);     // 장갑·실드 부품: 받는 피해 감소
     if (a.isPlayer && this.skill) amount *= this.skill.dmgMul;                    // 오버드라이브: 받는 피해 절반
+    if (a.isPlayer && this.perk) amount = this.perk.dmgIn(a, amount);            // 돌파 작전: 장갑 5 · 부스터 증폭 5 피해 감소
     if (this.skill && attacker && attacker.isPlayer && this.skill.active && this.hostile(attacker, a)) this.skill.onHit(a, amount, point);   // 스킬 중 명중 연출
     if (this.skill && attacker && attacker.isPlayer && this.hostile(attacker, a)) this.skill.gain(Math.min(amount, a.hp + (a.shield || 0)) * (a.kind === "core" ? 0.05 : 0.14));   // 스킬 게이지: 준 피해
     const src = attacker && attacker !== a ? attacker.pos : point || null;   // 피해가 온 곳 (효과 방향용)
@@ -658,10 +665,12 @@ export class Combat {
         src ? this.snd.playAt("shield", src, this.s.camera, clamp(s / 15, 0.4, 1), 1, 0) : this.snd.play("shield", clamp(s / 15, 0.4, 1), 0);
         this.feel.emit("shield", s, src);
         if (a.shield <= 0) { this.feel.emit("shieldBreak"); this.fx.ring(a.pos, 0x7fe6ff, 3, 0.4); }
+        if (this.perk) this.perk.reflect(a, attacker, s);   // 실드 5: 실드 반사
       } else if (attacker && attacker.isPlayer) { this.hitMark = HIT_T; this.hitKind = "shield"; this.hitAmt = s; this.feel.emit("hit", s, a); this.fx.spark(point || a.pos, 0x7fe6ff, 8); this._pop(point || a.pos, s, "shield"); }
     }
     if (amount <= 0) return;
     a.hp -= amount;
+    if (a.hp <= 0 && a.isPlayer && this.perk && this.perk.lastStand(a)) amount = Math.max(0, amount - 1);   // 장갑 15: 최후의 버팀 (체력 1)
     a.flash = 0.12;
     if (a.kind === "bot" && a.ai && a.model && !a.remote) this._hitReact(a, amount, attacker, point);
     if (a.ai && attacker) { a.ai.lastHit = attacker; a.ai.lastHitT = 4; }
@@ -856,6 +865,7 @@ export class Combat {
       a.missiles = Math.max(a.missiles, 3 + this.L.mStart); a.shield = 40 + this.L.spawnShield; a.shieldT = 3 + (this.L.spawnShield ? 2 : 0);
       this.s.player.respawn(pos, sp ? sp.yaw || 0 : Math.atan2(pos.x, pos.z));
       a.spawnGodT = this.s.time + SPAWN_GOD; this.s.hud.toast(`리스폰 보호 ${SPAWN_GOD}초`, "#7fe6ff", 1.4, 20);
+      if (this.perk) this.perk.onRespawn(a);   // 자가 수리 15: 불사 회로
     } else {
       a.pos.copy(pos); a.vel.set(0, 0, 0); a.missiles = a.K.missiles;
       if (a.model) a.model.visible = true;
@@ -884,7 +894,7 @@ export class Combat {
     if (p) {
       p.heat = Math.max(0, p.heat - dt * 0.42 * Math.max(0.3, 1 + this.L.cool));
       if (p.overheated && p.heat < 0.45) { p.overheated = false; this.feel.emit("cool"); }
-      pl.body.boost = (p.boostT > 0 && !this.boostAmp ? 1.6 * (1 + this.L.boost) : 1) * (1 + this.L.thrust) * (this.skill ? this.skill.boostMul : 1);
+      pl.body.boost = (p.boostT > 0 && !this.boostAmp ? 1.6 * (1 + this.L.boost) : 1) * (p.boostT > 0 && this.perk && this.perk.boostSpd ? 1.2 : 1) * (1 + this.L.thrust) * (this.skill ? this.skill.boostMul : 1);   // 부스터 증폭 5: 부스터 중 속도 +20%
       // 부스트 효과 (격납고)
       const bf = this.L.fx.boost;
       if (p.alive && p.boostT > 0 && (bf.color || bf.rainbow) && (this._bt = (this._bt || 0) - dt) <= 0) {
@@ -905,7 +915,7 @@ export class Combat {
         if (mus && mus.setIntensity) mus.setIntensity(this.frozen ? 0 : clamp(Math.max(this.musicFloor || 0, Math.min(near, 5) * 0.13 + hit + (hpK < 0.35 ? 0.2 : 0) + (boss ? 0.4 : 0)), 0, 1));
       }
       // 재생 (장갑·배터리 단계 효과): 4초 동안 맞지 않으면
-      if (this.L.regen && p.alive && p.hp < p.maxHp && this.s.time - (p.hurtAt || -99) > 4) p.hp = Math.min(p.maxHp, p.hp + this.L.regen * dt);
+      if (this.L.regen && p.alive && p.hp < p.maxHp) { const since = this.s.time - (p.hurtAt || -99), k = this.perk ? this.perk.regenK(p, since) : since > 4 ? 1 : 0; if (k > 0) p.hp = Math.min(p.maxHp, p.hp + this.L.regen * k * dt); }   // 돌파 작전 자가 수리 10·15: 응급 수리 · 교전 중 수리
       if (p.alive) pl.body.disabled = p.stunT > 0 || pl.crashed;
       this.shieldMesh.visible = p.alive && p.shield > 0;
     }
@@ -976,7 +986,7 @@ export class Combat {
       // 액터 명중 검사 (선분-구)
       let bestT = len + 1, victim = null;
       for (const o of this.actors) {
-        if (!o.alive || o === s.owner || !o.targetable || !this.hostile(s.owner, o)) continue;
+        if (!o.alive || o === s.owner || !o.targetable || !this.hostile(s.owner, o) || (s.hit && s.hit.indexOf(o) >= 0)) continue;
         _a.copy(o.pos).sub(s.pos);
         const t = _a.dot(s.dir);
         const r = s.owner.isPlayer ? (o.radius + 0.35) * hb(o) : o.radius;
@@ -1004,8 +1014,10 @@ export class Combat {
         _b.copy(s.pos).addScaledVector(s.dir, bestT);
         fx.hitSpark(_b, s.dir, s.color, s.owner.isPlayer ? Math.round(13 * (s.sk || 1)) : 5, victim.radius > 1.5 || s.owner.isPlayer);
         if (s.owner.isPlayer) fx.hitSpark(_b, s.dir, 0xffffff, 4, false, false);   // 흰 불똥을 덧대 명중 지점이 또렷하게
-        this._sk += s.skl ? 1 : 0; try { this.damage(victim, s.dmg, s.owner, _b); } finally { this._sk -= s.skl ? 1 : 0; }
-        this.shots.splice(i, 1); continue;
+        this._sk += s.skl ? 1 : 0; try { this.damage(victim, s.dmg, s.owner, _b); if (this.perk) this.perk.laserHit(s, victim, _b); } finally { this._sk -= s.skl ? 1 : 0; }
+        if (!(s.pierce > 0)) { this.shots.splice(i, 1); continue; }
+        s.pierce--; (s.hit || (s.hit = [])).push(victim); s.dmg *= s.pk || 1;   // 돌파 작전 레이저 5·15: 관통 — 맞힌 적을 빼고 계속 날아간다
+        if (wall >= 0) _b.copy(s.pos).addScaledVector(s.dir, wall);
       }
       if (wall >= 0) { fx.hitSpark(_b, s.dir, 0xffd27a, 4, false, false); this.shots.splice(i, 1); continue; }
       // 적탄이 나를 아슬아슬하게 스쳐 지나감
@@ -1047,13 +1059,13 @@ export class Combat {
         const d = m.pos.distanceTo(t.pos);
         if (_b.copy(t.pos).sub(m.pos).dot(_a) > 0) { this.warn = Math.max(this.warn, 0.3); if (d < wd) wd = d; }
       }
-      if (t && t.alive && m.lost < 0.35) {
+      if (t && t.alive && m.lost < (m.turn ? 0.6 : 0.35)) {
         this._lead(m.pos, t, m.speed, _b).sub(m.pos);
         const d = _b.length();
         _b.multiplyScalar(1 / Math.max(d, 1e-3));
         if (_a.dot(_b) < 0.15) m.lost += dt; else m.lost = 0;
         // 선회율 제한
-        const ang = Math.acos(clamp(_a.dot(_b), -1, 1)), maxTurn = (atMe ? 1.5 : 2.3) * dt;
+        const ang = Math.acos(clamp(_a.dot(_b), -1, 1)), maxTurn = (atMe ? 1.5 : m.turn || 2.3) * dt;
         if (ang > 1e-4) _a.lerp(_b, Math.min(1, maxTurn / ang)).normalize();
         if (t.isPlayer) { this.warn = Math.max(this.warn, 0.3); if (d < wd) wd = d; }
       }
@@ -1081,6 +1093,7 @@ export class Combat {
         if (direct && m.owner && m.owner.isPlayer && (this.ffa || m.owner.team !== direct.team)) this._mHit = true;
         this._sk += m.skl ? 1 : 0;
         try { if (direct) this.damage(direct, m.dmg, m.owner, m.pos); this.splash(m.pos, m.owner && m.owner.isPlayer ? 8 : 7, m.dmg * 0.5, m.owner, direct); } finally { this._sk -= m.skl ? 1 : 0; }
+        if (this.perk) this.perk.missileBoom(m, direct);   // 미사일 5: 분열탄 (뒤에 붙으므로 지금 칸 i 는 그대로)
         this.w.scene.remove(m.mesh); m.mesh.userData.glow.material.dispose();
         this.missiles.splice(i, 1);
       }

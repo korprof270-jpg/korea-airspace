@@ -35,12 +35,14 @@ export class SkillSys {
   }
 
   get cost() { return this.def.cost; }
+  // 게이지 상한: 보통 100. 돌파 작전 스킬 15(이중 충전)면 스킬 2번 분량까지
+  get cap() { return this.c.perk && this.c.perk.skill2 ? Math.max(100, this.def.cost * 2) : 100; }
   ready() { return this.gauge >= this.def.cost && !this.active; }
 
   // 게이지 채우기: 피해량·격추. 발동 중에는 덜 찬다
   gain(n) {
     if (!(n > 0) || this.active) return;   // 발동 중에는 차지 않는다
-    this.gauge = Math.min(100, this.gauge + n * (1 + ((this.c.L && this.c.L.gauge) || 0)));
+    this.gauge = Math.min(this.cap, this.gauge + n * (1 + ((this.c.L && this.c.L.gauge) || 0)));
   }
   onPlayerDeath() { this.gauge *= 0.6; this._end(); }
 
@@ -111,6 +113,7 @@ export class SkillSys {
     if (!A) return;
     this.active = null;
     if (this["e_" + A.id]) { this.c._sk++; try { this["e_" + A.id](A); } finally { this.c._sk--; } }
+    if (this.c.perk) this.c.perk.onSkillEnd(this);   // 돌파 작전 스킬 10: 재충전
   }
 
   // 발동 순간 기체 둘레: 위로 솟는 빛 기둥, 퍼지는 고리 세 겹, 위로 흩날리는 빛 입자
@@ -195,7 +198,7 @@ export class SkillSys {
     const fx = this.fx, col = this.def.color, A = this.active;
     if (A.id === "lockon") {
       // 사냥 연장: 격추마다 +1초 (최대 +4초) · 게이지 환급
-      if (this.op.chain && (A.ext || 0) < 4) { A.ext = (A.ext || 0) + 1; A.dur += 1; this.gauge = Math.min(100, this.gauge + 6); this.s.hud.toast(`사냥 연장 +1초 (${A.ext}/4)`, css(col), 0.8, 18); fx.ring(this.c.player.pos, 0xffffff, 6, 0.3); }
+      if (this.op.chain && (A.ext || 0) < 4) { A.ext = (A.ext || 0) + 1; A.dur += 1; this.gauge = Math.min(this.cap, this.gauge + 6); this.s.hud.toast(`사냥 연장 +1초 (${A.ext}/4)`, css(col), 0.8, 18); fx.ring(this.c.player.pos, 0xffffff, 6, 0.3); }
       // 폭렬 표식: 격추한 적이 터져 주변 적에게 피해
       if (this.op.nova) { const at = a.pos.clone(); this.c._sk++; try { this.c.splash(at, 14, 110, this.c.player, a); } finally { this.c._sk--; } fx.ring(at, this.acc, 14, 0.45); fx.ring(at, col, 9, 0.35); fx.burst(at, col, 40, 26, 0.6, 0.4, 0); for (const o of this.c.actors) if (o !== a && o.alive && o.targetable && this.c.hostile(this.c.player, o) && o.pos.distanceTo(at) < 14) this._zap(at, o.pos, col); }
     }
@@ -369,7 +372,7 @@ export class SkillSys {
       c.damage(o, this.st.ram, p, o.pos);
       if (o.vel && !o.static) o.vel.addScaledVector(_a.copy(o.pos).sub(p.pos).normalize(), this.op.ram ? 34 : 18);
       this.fx.explosion(o.pos, this.op.ram ? 1.2 : 0.8); this.fx.ring(o.pos, A.col, 6, 0.35);
-      if (this.op.leech) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.08); this.gauge = Math.min(100, this.gauge + 4); this.fx.ring(p.pos, 0x7dffb0, 5, 0.3); }   // 흡수 충돌
+      if (this.op.leech) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.08); this.gauge = Math.min(this.cap, this.gauge + 4); this.fx.ring(p.pos, 0x7dffb0, 5, 0.3); }   // 흡수 충돌
       this.snd.play("hit", 1, 0, 0.7);
       this.s.feel.emit("impact", 9, null);
     }
