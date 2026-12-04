@@ -134,17 +134,21 @@ export class CollisionWorld {
   // this.skip 에 유닛을 넣어 두면 그 유닛 자신의 몸체 충돌 상자는 무시한다 (자기 몸에 가려 조준·사격이 막히지 않게)
   hitBy(p, r = 0) {
     if (p.y - r < this.heightFn(p.x, p.z)) return true;
-    const sk = this.skip;
+    return this.solidAt(p, r);
+  }
+  // 지형을 빼고 충돌체만: 점 p (여유 r) 를 막는 콜라이더 (없으면 null). skip·skip2 유닛의 몸체는 무시
+  solidAt(p, r = 0) {
+    const sk = this.skip, sk2 = this.skip2;
     const x0 = Math.floor((p.x - r) / CELL), x1 = Math.floor((p.x + r) / CELL);
     const z0 = Math.floor((p.z - r) / CELL), z1 = Math.floor((p.z + r) / CELL);
     for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
       const cell = this.grid.get(ix * 8192 + iz);
       if (!cell) continue;
-      for (let i = 0; i < cell.length; i++) { const c = cell[i]; if (!c.off && !(sk && c.owner && c.owner.unit === sk) && this._dist(c, p) < r) return c; }
+      for (let i = 0; i < cell.length; i++) { const c = cell[i]; if (!c.off && !(c.owner && ((sk && c.owner.unit === sk) || (sk2 && c.owner.unit === sk2))) && this._dist(c, p) < r) return c; }
     }
     for (let i = 0; i < this.dyn.length; i++) {
       const c = this.dyn[i];
-      if (c.off || (sk && c.owner && c.owner.unit === sk)) continue;
+      if (c.off || (c.owner && ((sk && c.owner.unit === sk) || (sk2 && c.owner.unit === sk2)))) continue;
       if (p.distanceToSquared(c.c) < (c.R + r) * (c.R + r) && this._dist(c, p) < r) return c;
     }
     return null;
@@ -188,9 +192,10 @@ export class CollisionWorld {
   }
 
   // a 에서 b 가 보이는지 (시야 가림 판정)
-  visible(a, b, step = 1.2, skip = null) {
-    const prev = this.skip; if (skip) this.skip = skip;
-    try { return this._visible(a, b, step); } finally { this.skip = prev; }
+  // skip2: 두 번째로 무시할 유닛 (쏘는 쪽·표적 쪽 몸체를 모두 빼고 볼 때)
+  visible(a, b, step = 1.2, skip = null, skip2 = null) {
+    const prev = this.skip, prev2 = this.skip2; if (skip) this.skip = skip; if (skip2) this.skip2 = skip2;
+    try { return this._visible(a, b, step); } finally { this.skip = prev; this.skip2 = prev2; }
   }
   _visible(a, b, step) {
     _dir.copy(b).sub(a);

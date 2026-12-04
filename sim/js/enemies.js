@@ -1,5 +1,6 @@
 // 대형·지상 적 유닛: 전차, 대공 로봇, 공중 전투함·순양함, 거대로봇 (전투기는 combat.js 의 AI 드론 종류 "jet")
 // 유닛 = 본체 액터(root) + 부위 액터(parts). 부위는 따로 조준·파괴되고, 파괴되면 떨어져 나가거나 주저앉는 등 동작이 바뀐다
+import { seen } from "./fairfire.js";
 import * as THREE from "../vendor/three.module.min.js";
 import { clamp } from "./config.js";
 import { rollRank, rankStats, clampRank } from "./ranks.js";
@@ -106,16 +107,20 @@ export class Units {
   // 평평하고 비어 있는 지상 자리 (x,z 주변 rad 안)
   groundSpot(x, z, rad = 40, need = 6, rnd = Math.random) {   // rnd: 씨앗 난수를 주면 협동에서 모두 같은 자리
     const w = this.w, p = new V3();
+    let fb = null, fbN = 0;   // 다 실패하면: 땅 위이고 머리 위가 비어 있던 자리 중 덜 기운 곳 (없으면 처음 자리) — 멀리 엉뚱한 곳(암반 속)에 놓지 않게
     for (let i = 0; i < 60; i++) {
       const a = rnd() * 6.283, r = i ? rnd() * rad * (1 + i / 30) : 0;
       p.set(clamp(x + Math.cos(a) * r, -w.size + 20, w.size - 20), 0, clamp(z + Math.sin(a) * r, -w.size + 20, w.size - 20));
       if (w.def.land && i < 56 && !w.def.land(p.x, p.z)) continue;   // 섬 맵: 틈 위는 건너뛴다
       p.y = w.h(p.x, p.z);
-      let flat = true;
-      for (let k = 0; k < 6 && flat; k++) if (Math.abs(w.h(p.x + Math.cos(k * 1.047) * need, p.z + Math.sin(k * 1.047) * need) - p.y) > 2.2) flat = false;
+      let flat = 0;
+      for (let k = 0; k < 6; k++) if (Math.abs(w.h(p.x + Math.cos(k * 1.047) * need, p.z + Math.sin(k * 1.047) * need) - p.y) <= 2.2) flat++;
       _a.copy(p); _a.y += need * 0.8 + 1;
-      if (flat && !w.col.blocked(_a, need * 0.7)) return p;
+      if (flat === 6 && !w.col.blocked(_a, need * 0.7)) return p;
+      if (flat > fbN && (!w.def.land || w.def.land(p.x, p.z)) && !w.col.blocked(_a.set(p.x, p.y + 3, p.z), 1.5)) { fbN = flat; fb = p.clone(); }
     }
+    if (fb) return p.copy(fb);
+    p.set(x, w.h(x, z), z);
     return p;
   }
 
@@ -196,6 +201,8 @@ export class Units {
       if (u.dead) { u.deadT += dt; if (u.dying) u.dying(dt); continue; }
       if (!u.root.targetable) continue;
       if ((u.think = (u.think || 0) - dt) <= 0) { u.think = 0.35; u.target = u.pickTarget ? u.pickTarget() : this.pick(u, u.root.pos, u.range); }
+      // 공정한 사선: 움직이는 표적(플레이어·드론)은 실제로 보일 때만 겨눈다 (벽·천장 너머로 쏘지 않게, 0.25초 캐시 · fairfire.js)
+      { const t = u.target; if (t && t.alive && !t.static && !seen(c, u.root, t, u.root.pos, u)) u.target = null; }
       u.update(dt);
     }
     for (let i = this.debris.length - 1; i >= 0; i--) {

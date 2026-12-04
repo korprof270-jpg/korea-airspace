@@ -4,8 +4,11 @@
 //  · 진영: earth(지구 맵 — 점령한 에이아 기계) · machine(기계제국 맵) · ail(에일 행성 맵)
 //  · 체력 66% → 2단계(장갑판이 떨어지고 부품이 펼쳐지며 약점이 열린다) · 33% → 3단계(더 펼쳐지고 빛이 세진다)
 //  · 약점: 빛나는 구. 맞히면 보스에게 2.2배 피해 (조준·락온 가능)
+//  · 실내 보스(indoor: 지하·내부 같은 좁은 실내 맵): 천장 거미 · 굴착 드릴 · 드론 모함 · 방어망 코어. 방(바닥·천장·폭)에 맞춰 크기를 줄이고
+//    테마 표의 indoor(없으면 테마 색으로 만든 기본 실내 테마)로 갈아입는다 — 다른 테마의 실내 맵에도 그대로 쓸 수 있다
 import * as THREE from "../../vendor/three.module.min.js";
 import { buildBossModel, glowTick } from "./bossmodels.js";
+import { seen } from "../fairfire.js";
 
 const V3 = THREE.Vector3, _v = new V3(), _w = new V3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const WEAK_K = 2.2, WEAK_HP = 1e6;
@@ -15,6 +18,9 @@ const WEAK_K = 2.2, WEAK_HP = 1e6;
 // sig 테마 대표 패턴(2·3단계에 더해진다) · fl 패턴 맛(이름·색·투사체 모양·먼지 색·잔류) · pref 잘 어울리는 보스
 export const THEMES = {
   city: { fac: "earth", adj: "네온", calls: ["형광", "야경"], skin: { body: 0x2a2f45, dark: 0x14161f, trim: 0x3a4260, glow: 0xff3ad0 }, deco: "neon", sig: ["cage", "column"], pref: ["b_halo", "m_wisp"],
+    // 실내(지하철·하수도): 공사장 노랑 띠 + 지하철 형광 시안
+    indoor: { adj: "지하", calls: ["막차", "환승", "배수구"], skin: { body: 0x3a3c44, dark: 0x16171c, trim: 0xc8a02a, glow: 0x3af0ff }, deco: "metro", pref: ["i_borer", "i_spider"],
+      fl: { web: { name: "고압선 그물 — 틈으로 빠져나가라!", col: 0x3af0ff }, drop: { name: "천장 낙하 — 빛 원 밖으로!", col: 0xffb030 }, bore: { name: "굴착 돌진 — 터널 옆으로 비켜라!", col: 0xffb030, puff: 0x8a7a68 }, carrier: { name: "정비 드론 떼 발진" }, sweep: { col: 0x3af0ff }, fan: { col: 0x3af0ff }, column: { name: "천장 방전 — 빛 원 밖으로!", col: 0x3af0ff } } },
     fl: { cage: { name: "네온 격자 — 틈으로 빠져나가라!", col: 0xff3ad0 }, column: { name: "광고탑 낙뢰 — 빛 원 밖으로!", col: 0x3af0ff }, fan: { col: 0xff3ad0 }, sweep: { col: 0x3af0ff } } },
   factory: { fac: "earth", adj: "항만", calls: ["기중기", "부두"], skin: { body: 0xd0782a, dark: 0x2e2a28, trim: 0x8a8f96, glow: 0xffb040 }, deco: "crane", sig: ["lob", "wave"], pref: ["b_forge", "m_hound"],
     fl: { lob: { name: "컨테이너 투하 — 경고 원 밖으로!", proj: "box", col: 0xff8a3a, size: 1.7 }, wave: { name: "해일 충격파 — 높이 떠라!", col: 0x6ad0ff, puff: 0xcfefff }, rain: { name: "함포 사격 — 경고 원 밖으로!" } } },
@@ -56,6 +62,11 @@ export const THEMES = {
     fl: { column: { name: "번개 기둥 — 빛 원 밖으로!", col: 0xa8c8ff }, fan: { name: "전격 날개 — 광선 사이로!", col: 0x8ab8ff }, wave: { name: "천둥 공명 — 높이 떠라!", col: 0x8ab8ff } } },
 };
 const DEFAULT_THEME = { fac: "machine", adj: "강철", calls: ["강철", "망치"], skin: { body: 0x5a606a, dark: 0x1e2228, trim: 0x8a929e, glow: 0xff4a3a }, deco: "military", sig: ["mines"], fl: {} };
+// 실내 테마: 테마 표의 indoor 가 있으면 그것, 없으면 그 테마의 색·장식으로 만든 기본 실내 테마 (다른 테마의 실내 맵용)
+export function indoorTheme(th) {
+  const I = th.indoor || {};
+  return { adj: I.adj || `${th.adj} 지하`, calls: I.calls || th.calls, skin: I.skin || th.skin, deco: I.deco || th.deco, pref: I.pref || [], fl: Object.assign({}, th.fl || {}, I.fl || {}) };
+}
 export function themeFor(mapId) { return THEMES[mapId] || THEMES[String(mapId).replace(/_r\d+$/, "")] || DEFAULT_THEME; }   // 돌파 작전 지역 맵(city_r1 등)은 기본맵 테마
 export function factionOf(mapId) { return themeFor(mapId).fac; }
 
@@ -71,7 +82,39 @@ export const DEFS = {
   b_halo: { arch: "warden", type: "ship", s: 1.2, noun: "요새 원반", p1: ["fan", "barrage", "rain"], p2: ["fan", "gravity", "cage", "carrier"], p3: ["fan", "gravity", "cage", "blink", "column"] },
   b_manta: { arch: "raptor", type: "air", s: 1.3, noun: "폭격 거익", p1: ["dive", "barrage", "fan"], p2: ["dive", "clones", "mines", "fan"], p3: ["dive", "clones", "cloud", "column", "fan"] },
   b_hive: { arch: "warden", type: "ship", s: 1.05, noun: "모함 둥지", p1: ["carrier", "mines", "rain"], p2: ["carrier", "gravity", "mines", "lob"], p3: ["carrier", "gravity", "cloud", "fan", "column"] },
+  // ── 실내 보스 (indoor): 방에 맞춰 크기를 줄인다. hp 는 차체(지상 = 중전차 1배, 비행 = 강습선) 체력 배율 ──
+  //  drop 천장 낙하 · web 고압선 그물(격자를 천장 아래로) · bore 굴착 돌진(벽까지 곧게) — bossbrain.js
+  i_crawler: { arch: "spider", type: "ground", indoor: true, mid: true, climb: true, s: 0.62, hp: 3.5, noun: "배관 거미", p1: ["mines", "sweep"], p2: ["drop", "mines", "sweep"], p3: ["drop", "web", "mines"] },
+  i_digger: { arch: "borer", type: "ground", indoor: true, mid: true, s: 0.6, hp: 3.5, noun: "소형 굴착기", p1: ["bore", "lob"], p2: ["bore", "lob", "fissure"], p3: ["bore", "fissure", "wave"] },
+  i_swarm: { arch: "hive", type: "air", indoor: true, mid: true, s: 0.62, hp: 2.4, noun: "정비 드론 모선", p1: ["carrier", "sweep"], p2: ["carrier", "mines"], p3: ["carrier", "mines", "fan"] },
+  i_spider: { arch: "spider", type: "ground", indoor: true, climb: true, s: 1.4, hp: 6, noun: "천장 거미", p1: ["drop", "mines", "sweep"], p2: ["drop", "web", "mines", "sweep"], p3: ["drop", "web", "mines", "fan"] },
+  i_borer: { arch: "borer", type: "ground", indoor: true, s: 1.3, hp: 6, noun: "굴착 드릴", p1: ["bore", "lob", "fissure"], p2: ["bore", "fissure", "lob", "wave"], p3: ["bore", "wave", "fissure", "mines", "lob"] },
+  i_hive: { arch: "hive", type: "air", indoor: true, s: 1.3, hp: 4.6, noun: "드론 모함", p1: ["carrier", "mines", "sweep"], p2: ["carrier", "fan", "mines", "barrage"], p3: ["carrier", "fan", "mines", "cloud"] },
+  // 방어망 코어: 벽면 포탑 여럿 + 가운데 코어 (포탑이 살아 있는 동안 코어 무적, 연결선으로 보인다). 모델 없이 strike.js 가 짓는다
+  i_grid: { grid: true, type: "grid", indoor: true, noun: "방어망 코어", p1: ["sweep", "mines"], p2: ["fan", "web", "mines", "summon"], p3: ["fan", "web", "column", "mines", "summon"] },
 };
+// 실내 보스 목록 (중간 보스 · 스테이지/최종 보스)
+export const INDOOR = { mid: ["i_crawler", "i_digger", "i_swarm"], stage: ["i_spider", "i_borer", "i_hive", "i_grid"] };
+// 실내 보스 고르기: 씨앗 난수 R (협동에서 모두 같게). 테마 실내 표의 pref 는 세 배로 자주. 개발 검사용 mode._bossForce 가 실내 보스면 그것
+export function indoorPick(mode, stage, R = Math.random) {
+  const L = INDOOR[stage ? "stage" : "mid"];
+  if (mode._bossForce && DEFS[mode._bossForce] && DEFS[mode._bossForce].indoor) return mode._bossForce;
+  const it = indoorTheme(themeFor(mode.s.map.id)), w = L.map((k) => (it.pref.includes(k) ? 3 : 1)), tot = w.reduce((x, y) => x + y, 0);
+  let x = R() * tot;
+  for (let i = 0; i < L.length; i++) { if ((x -= w[i]) < 0) return L[i]; }
+  return L[0];
+}
+// 그 자리의 실내 공간 { floor, ceil, w(좁은 쪽 폭) }: 맵이 def.space 를 주면 그것, 아니면 광선으로 잰다 (위로 천장, 네 방향으로 벽)
+const _sp = new V3(), _sd = new V3();
+export function indoorSpace(w, x, z) {
+  if (w.def && w.def.space) { const r = w.def.space(x, z); if (r) return r; }
+  const col = w.col, f = w.h(x, z);
+  _sp.set(x, f + 2, z);
+  const up = col.raycast(_sp, _sd.set(0, 1, 0), 140, 1.5, 0.3), ceil = up < 0 ? w.ceiling || f + 140 : f + 2 + up;
+  _sp.y = f + Math.min(6, (ceil - f) * 0.5);
+  const run = (dx, dz) => { const d = col.raycast(_sp, _sd.set(dx, 0, dz), 160, 2, 0.3); return d < 0 ? 160 : d; };
+  return { floor: f, ceil, w: Math.min(run(1, 0) + run(-1, 0), run(0, 1) + run(0, -1)) };
+}
 // 차체 종류 → 고를 수 있는 정의
 const POOL = { "mid:ground": ["m_stalker", "m_hound"], "mid:air": ["m_skiff", "m_wisp"], "mid:ship": ["m_bastion"], "stage:ground": ["b_colossus", "b_forge"], "stage:air": ["b_manta"], "stage:ship": ["b_halo", "b_hive"] };
 // 패턴마다 쓸 수 있는 차체 (테마 보스 전용 표시 T: 갈아입힌 보스만)
@@ -82,6 +125,7 @@ const hash = (...xs) => { let h = 2166136261; for (const x of xs) { const s = St
 
 // 이 차체를 테마 보스로 바꿀지 · 무엇으로 바꿀지 (씨앗으로 정해 협동에서 모두 같게)
 export function chooseDef(mode, a, type) {
+  if (a.indoorDef) return a.indoorDef;                               // 실내 맵: strike.js 가 고른 실내 보스 (최종 보스도)
   if (a.stBoss) return null;                                         // 최종 보스는 원래 모습 (패턴·대사·장갑만 테마)
   const u = a.unit, big = u ? u.group.scale.x : 1;
   if (/ \d+$/.test(a.name)) return null;                              // 여러 마리 나오는 보스(방패·포격 대장, 붉은 에이스)는 그대로
@@ -104,11 +148,21 @@ export class ThemedBoss {
     const m = brain.m, c = brain.c, a = brain.a;
     this.b = brain; this.m = m; this.c = c; this.w = brain.w; this.a = a;
     this.key = defKey; this.def = DEFS[defKey]; this.th = themeFor(m.s.map.id);
+    this.indoor = !!this.def.indoor;
+    if (this.indoor) { const it = indoorTheme(this.th); this.th = Object.assign({}, this.th, { adj: it.adj, calls: it.calls, skin: it.skin, deco: it.deco, fl: it.fl, sig: [], motion: null }); }
     this.type = this.def.type; this.t = Math.random() * 10; this.ph = 1;
     const mo = this.th.motion || {};
     this.float = !!mo.float; this.sea = !!mo.sea;
-    const S = this.def.s;
+    let S = this.def.s;
     this.M = buildBossModel(this.def.arch, this.th.skin, this.th.deco, S);
+    // 실내: 그 방의 천장 높이 40% · 좁은 쪽 폭 30% 안에 들게 줄인다 (작아지면 한 번 더 짓는다)
+    if (this.indoor) {
+      const p0 = this._gpos(), sp = (this.sp = indoorSpace(this.w, p0.x, p0.z));
+      if (sp) {
+        const k = Math.min(1, (0.4 * (sp.ceil - sp.floor)) / this.M.H, (0.3 * sp.w) / (2 * this.M.R));
+        if (k < 0.98) { S *= Math.max(0.3, k); this.M = buildBossModel(this.def.arch, this.th.skin, this.th.deco, S); }
+      }
+    }
     this.S = S;
     // 이름: "빙결 거신 보행기 '눈사태'" (스테이지 보스는 호출명)
     const call = this.th.calls[Math.floor(hash(m.seed || 0, m.si, defKey) * this.th.calls.length)];
@@ -118,6 +172,8 @@ export class ThemedBoss {
     this.unf = this.M.unfold.map((f) => ({ f, k: 0, on: false }));
     this.weak = []; this.lift = 0; this.liftT = 0; this.sink = 0; this.sinkT = 0; this.goto = null; this.gotoSp = 30; this.gait = 0;
     this.fireT = 2.5; this.burst = 0; this.armor0 = a.armor = 0.75;   // 1단계: 장갑판이 피해를 줄인다
+    this.climb = 0; this.climbT = 0; this.cH = this.sp ? this.sp.ceil - this.sp.floor : 30; this.spT = 0;   // 천장 거미: 0 바닥 · 1 천장에 거꾸로
+    this.orR = 30; this.orHome = null; this.drillSp = 1;
     this.last = this._gpos().clone(); this.yaw = 0; this.bank = 0; this.orbitA = Math.random() * 6.28;
   }
   _gpos() { return this.a.unit ? this.a.unit.group.position : this.a.pos; }
@@ -154,7 +210,7 @@ export class ThemedBoss {
       M.root.scale.setScalar(1 / (a.model.scale.x || 1));
       a.model.add(M.root);
       this.home = a.pos.clone();
-      this.alt = 26;
+      this.alt = this.indoor && this.sp ? Math.max(6, Math.min(26, (this.sp.ceil - this.sp.floor) * 0.5)) : 26;   // 실내: 방 높이의 절반
     }
     a.radius = M.R * 0.9; a.cutR = M.R * 2.6; a.bodyR = M.R;
   }
@@ -194,6 +250,16 @@ export class ThemedBoss {
     M.root.position.y = -this.sink * M.H * 1.1;
     if (this.float) M.root.position.y += Math.max(0, Math.sin(this.t * 0.7)) * 1.2 * S;   // 저중력: 가끔 둥실 떠올랐다 내려앉는다
     if (M.turret && tgt) this._aimTurret(M.turret, tgt, dt, 1.6);
+    for (const d of M.drill || []) d.rotation.z += dt * 2.4 * this.drillSp;   // 굴착 드릴 머리 (돌진 중 빨라진다)
+    // 천장 거미: 천장 높이를 0.4초마다 재고, 뒤집혀 천장에 붙는다 (climb 0 → 1, 부드럽게)
+    if (this.def.climb) {
+      if ((this.spT -= dt) <= 0) { this.spT = 0.4; const sp = indoorSpace(this.w, g.position.x, g.position.z); if (sp) this.cH = Math.min(60, sp.ceil - sp.floor); }
+      this.climb += (this.climbT - this.climb) * Math.min(1, dt * (this.climbT > this.climb ? 2.2 : 5));
+      const e = this.climb * this.climb * (3 - 2 * this.climb);
+      M.root.rotation.z = Math.PI * e; M.root.position.y += e * this.cH;
+      a.pos.copy(g.position); a.pos.y += (1 - e) * (M.cy + this.lift * 2.2 * S) + e * (this.cH - M.cy);
+      return;
+    }
     a.pos.copy(g.position); a.pos.y += M.cy + this.lift * 2.2 * S - this.sink * M.H;
   }
   // 함선형: 두뇌가 옮기는 u.home 을 따라 떠 있다. 빛 바다는 천천히 잠겼다 떠오른다
@@ -219,16 +285,22 @@ export class ThemedBoss {
   // 비행형: 집 둘레를 활처럼 휘어 돌며(기총 사격 궤도) 날개를 천천히 젓는다
   _air(dt, tgt) {
     const a = this.a, M = this.M, H = (a.ai && a.ai.home) || this.home;
-    this.orbitA += dt * (this.ph === 3 ? 0.42 : 0.3);
-    const R = 30 + Math.sin(this.t * 0.31) * 12;
+    this.orbitA += dt * (this.ph === 3 ? 0.42 : 0.3) * (this.orDir || 1);
+    if (this.indoor && this.orHome !== H) { this.orHome = H; this.orR = this._clearR(H); }   // 실내: 둘레 벽까지 남는 거리 안에서만 돈다
+    const R = this.indoor ? this.orR * (0.75 + 0.25 * Math.sin(this.t * 0.31)) : 30 + Math.sin(this.t * 0.31) * 12;
     let gx = H.x + Math.cos(this.orbitA) * R, gz = H.z + Math.sin(this.orbitA) * R;
     let gy = this.w.h(gx, gz) + this.alt + Math.sin(this.t * (this.float ? 0.6 : 1.0)) * (this.float ? 4 : 2);
+    if (this.indoor && this.sp) gy = Math.min(gy, this.w.h(gx, gz) + (this.sp.ceil - this.sp.floor) - this.M.H * 0.6 - 1.5);
     let sp = 14;
     if (this.goto) { gx = this.goto.x; gy = this.goto.y; gz = this.goto.z; sp = this.gotoSp; }
     _v.set(gx - a.pos.x, gy - a.pos.y, gz - a.pos.z);
     const L = _v.length(), step = Math.min(L, sp * dt);
     _w.copy(a.pos);
-    if (L > 0.01) a.pos.addScaledVector(_v, step / L);
+    if (L > 0.01) {
+      a.pos.addScaledVector(_v, step / L);
+      // 벽·구조물을 뚫고 날지 않는다: 막히면 그 자리에 서고 도는 방향을 바꾼다 (실내 기둥·승강장 지붕 등)
+      if (!this.snap && this.w.col.blocked(a.pos, Math.min(3, this.M.R * 0.4))) { a.pos.copy(_w); if ((this.flipT = (this.flipT || 0) - dt) <= 0) { this.flipT = 1.5; this.orDir = -(this.orDir || 1); } }
+    }
     const floor = this.w.h(a.pos.x, a.pos.z) + 5; if (a.pos.y < floor) a.pos.y = floor;
     a.vel.copy(a.pos).sub(_w).multiplyScalar(1 / Math.max(1e-3, dt));
     const face = this.goto || !tgt ? Math.atan2(-a.vel.x, -a.vel.z) : Math.atan2(-(tgt.pos.x - a.pos.x), -(tgt.pos.z - a.pos.z));
@@ -238,6 +310,13 @@ export class ThemedBoss {
     const fl = Math.sin(this.t * 2.2) * 0.16;   // 날갯짓 (느리게)
     for (const w of M.wings) w.obj.rotation.z = w.x * fl;
     M.root.scale.setScalar(Math.max(0.02, (1 - this.sink)) / (a.model.scale.x || 1));
+  }
+  // 실내 비행: h 둘레 8 방향으로 벽까지 거리 → 돌 수 있는 반지름 (0~30)
+  _clearR(h) {
+    const col = this.w.col; let m = 30;
+    _v.set(h.x, this.w.h(h.x, h.z) + this.alt, h.z);
+    for (let i = 0; i < 8; i++) { const an = (i / 8) * Math.PI * 2, d = col.raycast(_v, _w.set(Math.cos(an), 0, Math.sin(an)), 40, 1.5, 0.3); if (d >= 0) m = Math.min(m, d - this.M.R - 2); }
+    return Math.max(0, m);
   }
   _aimTurret(tur, tgt, dt, rate) {
     tur.parent.updateWorldMatrix(true, false);
@@ -251,7 +330,7 @@ export class ThemedBoss {
     const c = this.c, a = this.a, d = tgt.pos.distanceTo(a.pos);
     if (d > 170) { this.fireT = 0.6; return; }
     this.M.muzzle.updateWorldMatrix(true, false); _v.setFromMatrixPosition(this.M.muzzle.matrixWorld);
-    if (!this.w.col.visible(_v, tgt.pos, 2, a.unit || null)) { this.fireT = 0.5; return; }
+    if (!this.w.col.visible(_v, tgt.pos, 2, a.unit || null) || !seen(c, a, tgt, a.pos, a.unit || null)) { this.fireT = 0.5; return; }   // 공정한 사선: 총구와 몸 가운데(맞는 곳) 모두에서 보여야
     c._lead(_v, tgt, 80, _w).sub(_v).normalize();
     _w.x += (Math.random() - 0.5) * 0.04; _w.y += (Math.random() - 0.5) * 0.04; _w.z += (Math.random() - 0.5) * 0.04;
     const col = (this.th.fl.sweep && this.th.fl.sweep.col) || this.th.skin.glow;

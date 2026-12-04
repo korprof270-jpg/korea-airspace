@@ -7,9 +7,12 @@
 //  모든 공격은 미리 보인다(텔레그래프): 충전 구 · 경고 원 · 경고 선 · 옅은 예고 광선 — 서서히 짙어진다. 깜박임·화면 번쩍임 없음
 //  테마: 맵마다 보스 모습·패턴 맛(이름·색·투사체)·움직임이 다르다 (bossdefs.js). 일반·중간 보스는 테마 보스로 갈아입기도 한다
 //  체력 단계: 66% 아래 2단계(형태 변화·약점 노출, 패턴이 잦아진다), 33% 아래 3단계(더 빠르게). 등장·단계·격파 때 보스 대사 자막(bosslines.js)
+//  실내 패턴: drop 천장 낙하(천장 거미) · web 고압선 그물(천장 아래 격자) · bore 굴착 돌진(벽까지 곧게) — 실내 보스는 방 높이·폭에 맞춰 줄인다
+//  공정한 사선: 표적이 보이지 않으면 공격 패턴을 시작하지 않는다(소환만 예외). 범위 공격도 벽·천장 너머로는 맞지 않는다(_reach)
 import * as THREE from "../../vendor/three.module.min.js";
 import { BossFx } from "./bossfx.js";
-import { chooseDef, ThemedBoss, FinalDress, themeFor, compatible, DEFS } from "./bossdefs.js";
+import { chooseDef, ThemedBoss, FinalDress, themeFor, compatible, DEFS, indoorTheme, indoorSpace } from "./bossdefs.js";
+import { seen } from "../fairfire.js";
 import { linesFor, sayLine, clearLines } from "./bosslines.js";
 
 const V3 = THREE.Vector3, _v = new V3(), _w = new V3(), _u = new V3(), _p = new V3();
@@ -30,7 +33,9 @@ const BASE = {
   blink: { name: "위상 도약 — 나타날 자리를 피하라!", col: 0xb48cff, puff: 0xb0a090 }, wave: { name: "충격파 고리 — 높이 떠라!", col: 0xffa040, puff: 0xc8b8a0 },
   lob: { name: "곡사 포탄 — 경고 원 밖으로!", col: 0xff6a2a, proj: "orb", size: 1.2 }, column: { name: "빛기둥 — 빛 원 밖으로!", col: 0xffd060 },
   cloud: { name: "독성 구름 — 구름 밖으로!", col: 0x9aff6a, puff: 0x8aa070 },
+  web: { name: "그물 격자 — 틈으로 빠져나가라!", col: 0x5af0ff }, drop: { name: "천장 낙하 — 빛 원 밖으로!", col: 0xffb030 }, bore: { name: "굴착 돌진 — 옆으로 비켜라!", col: 0xffb030, puff: 0x8a7a68 },
 };
+const FREE = new Set(["summon", "carrier"]);   // 표적이 안 보여도 시작하는 패턴 (부하 소환)
 const G_LOB = 30;
 
 export class BossBrain {
@@ -43,16 +48,22 @@ export class BossBrain {
     if (!mode._bossLines) { mode._bossLines = true; clearLines(); }   // 새 판: 앞 판에서 남은 자막을 지운다
     this.map = mode.s.map ? mode.s.map.id : "";
     this.th = themeFor(this.map);
+    this.G = o.def && DEFS[o.def] && DEFS[o.def].grid ? DEFS[o.def] : null;   // 방어망 코어 (모델 없음: 코어 + 연결된 벽면 포탑)
+    this.links = o.links || null; this.linkM = [];
     // 테마 보스로 갈아입기 (일반·중간 보스) · 최종 보스는 테마 장갑만
-    let dk = null; try { dk = chooseDef(mode, a, type); } catch (e) { dk = null; }
+    let dk = null; if (!this.G) try { dk = chooseDef(mode, a, type); } catch (e) { dk = null; }
     this.T = dk ? new ThemedBoss(this, dk) : null;
-    this.D = !this.T && a.stBoss && a.unit ? new FinalDress(this) : null;
-    const sc = this.T ? 1 + this.T.S * 1.6 : (a.unit && a.unit.group.scale.x) || 1, R = type === "ship" ? 55 : type === "air" ? 45 : Math.min(32 + sc * 9, 95);   // 큰 보스일수록 넓게 움직인다
-    this.anchors = [0, 1, 2, 3].map((i) => {
-      const ang = (i / 4) * Math.PI * 2 + 0.4, x = this.center.x + Math.cos(ang) * R, z = this.center.z + Math.sin(ang) * R;
-      const p = type === "ground" && this.c.units ? this.c.units.groundSpot(x, z, 25, this.T ? Math.max(8, this.T.M.R) : 8).clone() : new V3(x, this.w.h(x, z), z);
-      return p;
-    });
+    this.D = !this.T && !this.G && a.stBoss && a.unit ? new FinalDress(this) : null;
+    this.indoor = !!(this.T && this.T.indoor) || !!this.G;
+    if (this.T && this.T.indoor) this.th = this.T.th;
+    else if (this.G) { const it = indoorTheme(this.th); this.th = Object.assign({}, this.th, { skin: it.skin, fl: it.fl, sig: [] }); }
+    const sc = this.T ? 1 + this.T.S * 1.6 : (a.unit && a.unit.group.scale.x) || 1;
+    let R = o.R || (type === "ship" ? 55 : type === "air" ? 45 : Math.min(32 + sc * 9, 95));   // 큰 보스일수록 넓게 움직인다
+    if (this.indoor) { const sp = indoorSpace(this.w, this.center.x, this.center.z); R = Math.min(R, sp ? Math.max(6, sp.w * 0.32) : 20); }
+    this.R0 = R;
+    this.anchors = this._anchors(this.center, R);
+    this.reachC = new Map();
+    a.onRelocate = (p) => { this.center.set(p.x, this.center.y, p.z); this.anchors = this._anchors(this.center, Math.max(6, this.R0 * 0.6)); };   // 갇혀서 옮겨지면 거점도 그 둘레로
     this.ai = 0; this.moveT = 3; this.patT = 4;
     this.sets = this._sets();
     this.seq = this.sets[0];
@@ -74,10 +85,50 @@ export class BossBrain {
     for (const o of this.c.actors) if (o.alive && o.team === 0 && o.targetable !== false && !o.static) { const d = o.pos.distanceTo(this.a.pos); if (d < bd) { bd = d; best = o; } }
     return best;
   }
+  // 거점 4곳: 지상 보스는 평평하고 빈 바닥. 실내는 가운데에서 보이고(벽 너머 방이 아니고) 그 몸이 들어갈 공간이 있는 곳만
+  _anchors(C, R) {
+    const type = this.type, T = this.T, col = this.w.col, out = [];
+    const need = T ? Math.max(8, T.M.R) : 8;
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2 + 0.4, x = C.x + Math.cos(ang) * R, z = C.z + Math.sin(ang) * R;
+      let p = type === "ground" && this.c.units ? this.c.units.groundSpot(x, z, this.indoor ? Math.min(25, R) : 25, this.indoor ? Math.min(need, 5) : need).clone() : new V3(x, this.w.h(x, z), z);
+      if (this.indoor) {
+        const up = T ? Math.min(T.M.H * 0.5, 4) + 1 : 3;
+        _v.set(C.x, this.w.h(C.x, C.z) + up, C.z); _w.set(p.x, p.y + up, p.z);
+        if (!col.visible(_v, _w, 1.5, this.a.unit || null) || !this._roomFor(p)) p = null;
+      }
+      if (p) out.push(p);
+    }
+    while (out.length < 2) out.push(new V3(C.x + (out.length ? 3 : -3), this.w.h(C.x, C.z), C.z));
+    while (out.length < 4) out.push(out[out.length % 2].clone());
+    return out;
+  }
+  // 이 자리에 보스 몸이 들어가나 (실내: 천장 높이·폭)
+  _roomFor(p) {
+    const T = this.T; if (!T) return true;
+    const sp = indoorSpace(this.w, p.x, p.z);
+    return !sp || (sp.ceil - sp.floor >= T.M.H * 1.25 && sp.w >= T.M.R * 1.6);
+  }
+  _ceilY(p) { const sp = this.indoor ? indoorSpace(this.w, p.x, p.z) : null; return sp && !sp.sky ? sp.ceil : this._gy(p) + 130; }
+  // 범위 공격이 o 에 닿나: 효과 자리 p(조금 띄워)에서 o 까지 벽·천장이 막지 않아야 (대상마다 0.2초 기억)
+  _reach(p, o) {
+    const now = this.m.s.time, m = this.reachC.get(o);
+    if (m && now - m.t < 0.2 && m.p.distanceToSquared(p) < 16) return m.v;
+    _p.copy(p); _p.y += 1.2;
+    const a = this.a, L = [a.collider, a.collider2], prev = L.map((q) => q && q.off);   // 코어처럼 제 충돌체를 가진 보스는 그것을 빼고
+    for (const q of L) if (q) q.off = true;
+    const v = this.w.col.visible(_p, o.pos, 1.5, a.unit || null, o.unit || null);
+    L.forEach((q, i) => { if (q) q.off = prev[i]; });
+    if (m) { m.t = now; m.p.copy(p); m.v = v; } else this.reachC.set(o, { t: now, p: p.clone(), v });
+    return v;
+  }
+  // 보스가 지금 표적을 보나 (몸 가운데 = 맞는 곳에서, 0.25초 기억)
+  _sees(t) { return !!t && seen(this.c, this.a, t, this.a.pos, this.a.unit || null, this.m.s.time); }
   // 단계별 패턴 목록: 테마 보스는 정의 + 맵 대표 패턴, 원래 보스는 기존 목록 + 맵 대표 패턴
   _sets() {
     const T = this.T, sig = (this.th.sig || []).filter((k) => compatible(k, this.type, !!T));
     const uniq = (L) => [...new Set(L)];
+    if (this.G) return [this.G.p1, this.G.p2, this.G.p3];
     if (T) {
       const d = T.def, n = d.mid ? 1 : 2;
       return [uniq(d.p1), uniq(d.p2.concat(sig.slice(0, n))), uniq(d.p3.concat(sig))];
@@ -102,6 +153,7 @@ export class BossBrain {
       const d = Math.hypot(o.pos.x - p.x, o.pos.z - p.z);
       if (d > r) continue;
       if (lowOnly && o.pos.y - this.w.h(o.pos.x, o.pos.z) > lowOnly) continue;
+      if (!this._reach(p, o)) continue;
       this.c.damage(o, dmg * (1 - (d / r) * 0.6), this.a, p);
     }
   }
@@ -109,13 +161,15 @@ export class BossBrain {
     for (const o of this.c.actors) {
       if (!o.alive || o.team !== 0 || o.static || o.targetable === false) continue;
       const d = o.pos.distanceTo(p); if (d > r + (o.radius || 1)) continue;
+      if (!this._reach(p, o)) continue;
       this.c.damage(o, dmg * (1 - Math.min(1, d / r) * 0.5), this.a, p);
     }
   }
   // 이어지는 피해(광선·격자·구름): 같은 대상은 cd 초에 한 번
-  _tick(o, dmg, cd, p) {
+  _tick(o, dmg, cd, p, from) {
     const now = this.m.s.time, last = this.hitT.get(o) || -99;
     if (now - last < cd) return;
+    if (!this._reach(from || this.a.pos, o)) return;   // 벽 너머로는 닿지 않는다
     this.hitT.set(o, now); this.c.damage(o, dmg, this.a, p || o.pos);
   }
   _boom(p, r, dmg, col, k = 1) { const c = this.c; c.fx.explosion(p, 0.9 * k); c.fx.ring(p, col || 0xffb03a, r, 0.5); c.snd.playAt ? c.snd.playAt("explode", p, this.m.s.camera, 0.5) : 0; this._hurt3(p, r, dmg); }
@@ -141,6 +195,7 @@ export class BossBrain {
       this.ph = ph; this.seq = this.sets[ph - 1] || this.seq;
     }
     if (this.D) this.D.update(this.m.s.time);
+    if (this.links) this._linkTick();
     // 실드 기믹 (스테이지 보스, 체력 50%)
     if (!this.shieldDone && f < 0.5 && !(this.act && this.act.k === "morph")) this._shieldOn();
     if (this.gens.length) this._shieldTick();
@@ -151,8 +206,10 @@ export class BossBrain {
     // 진행 중인 패턴
     if (this.act) { this.act.t += dt; if (this.act.step(dt) === false) this._endAct(); return; }
     if ((this.patT -= dt) > 0) return;
+    const list = this.seq, k = list[this.pi % list.length];
+    if (!FREE.has(k) && !this._sees(this._target())) { this.patT = 0.6; return; }   // 공정한 사선: 보이지 않으면 기다린다 (그동안 거점을 옮긴다)
+    this.pi++;
     this.patT = (ph === 3 ? 3.2 : ph === 2 ? 4.6 : 6.2) * (this.stage ? 1 : 1.25);
-    const list = this.seq, k = list[this.pi++ % list.length];
     this._start(k);
   }
   _endAct() { const A = this.act; this.act = null; if (A && A.end) A.end(); if (this.T) { this.T.liftT = 0; this.T.goto = null; this.T.snap = false; } }
@@ -175,11 +232,18 @@ export class BossBrain {
     const a = this.a, u = a.unit;
     if ((this.moveT -= dt) <= 0) { this.moveT = this.ph === 3 ? 6 : 9; this.ai = (this.ai + 1 + Math.floor(Math.random() * 2)) % this.anchors.length; }
     const goal = this.anchors[this.ai];
-    if (this.act && (this.act.k === "charge" || this.act.k === "blink" || this.act.k === "dive" || this.act.k === "morph")) return;
+    if (this.act && (this.act.k === "charge" || this.act.k === "blink" || this.act.k === "dive" || this.act.k === "morph" || this.act.k === "drop" || this.act.k === "bore")) return;
     if (this.type === "ground" && u) {
       const g = u.group; _v.copy(goal).sub(g.position).setY(0);
       const big = this.T ? 1 + this.T.S : g.scale.x, L = _v.length(), sp = (u.type === "titan" ? 4 + big * 0.6 : this.T && this.T.float ? 4.2 : 6.5) * dt;   // 초거대일수록 보폭이 크다
-      if (L > 2) { g.position.addScaledVector(_v.normalize(), Math.min(sp, L)); g.position.y = this.w.h(g.position.x, g.position.z); const yaw = turnTo(g.rotation.y, Math.atan2(-_v.x, -_v.z), dt * (this.T ? 1.2 : 99)); if (u.yaw !== undefined) u.yaw = yaw; g.rotation.y = yaw; }
+      if (L > 2) {
+        // 한 걸음 앞이 턱(높이 차 3m 넘게)이거나 벽·건물이면 서서 다음 거점으로 (벽·지하 방 위 칸을 뚫고 걷지 않게)
+        _v.normalize(); const nx = g.position.x + _v.x * Math.min(sp, L), nz = g.position.z + _v.z * Math.min(sp, L), ny = this.w.h(nx, nz);
+        const r = this.T ? Math.min(3, this.T.M.R * 0.4) : Math.min(3, (a.radius || 3) * 0.5), hy = this.T ? Math.min(this.T.M.cy, 4) : 2.5;
+        this.w.col.skip = u; const wall = Math.abs(ny - g.position.y) > 3 || !!this.w.col.solidAt(_p.set(nx + _v.x * r, ny + hy, nz + _v.z * r), r); this.w.col.skip = null;
+        if (wall) { this.moveT = Math.min(this.moveT, 0.3); }
+        else { g.position.set(nx, ny, nz); const yaw = turnTo(g.rotation.y, Math.atan2(-_v.x, -_v.z), dt * (this.T ? 1.2 : 99)); if (u.yaw !== undefined) u.yaw = yaw; g.rotation.y = yaw; }
+      }
       if (u.home) u.home.copy(goal);
       if (!u.goal) u.goal = new V3();
       u.goal.copy(goal);
@@ -199,6 +263,8 @@ export class BossBrain {
     const a = this.a, c = this.c, self = this, fx = this.fx, T = this.T, ph = this.ph || 1, mid = this._mid();
     if (!compatible(k, this.type, !!T)) k = k === "charge" ? "lob" : k === "dive" ? "fan" : "barrage";
     if (k === "charge" && this.type !== "ground") k = "rain";
+    if (k === "drop" && !(T && T.def.climb)) k = "slam";                  // 천장 낙하는 천장 거미만
+    if (k === "bore" && !(T && this.type === "ground")) k = this.type === "ground" ? "charge" : "sweep";
     this._say(k);
     const t = this._target(), fl = this._fl(k);
     if (k === "barrage") {
@@ -208,7 +274,7 @@ export class BossBrain {
         if (this.t < 0.85) return true;
         if (this.n >= n) return false;
         const i = this.n++, ang = (i / n) * Math.PI * 2, from = _v.copy(a.pos).add(_w.set(Math.cos(ang) * 3, 3, Math.sin(ang) * 3));
-        const dir = _u.set(Math.cos(ang), 0.8, Math.sin(ang)).normalize();
+        const dir = _u.set(Math.cos(ang), self.indoor ? 0.15 : 0.8, Math.sin(ang)).normalize();   // 실내: 천장에 박히지 않게 낮게
         if (t && t.alive) c.fireMissile(a, from, dir, t, 18, i % 2 === 1);
         return true;
       } };
@@ -244,6 +310,7 @@ export class BossBrain {
       const n = this.ph === 3 ? 7 : 5;
       for (let i = 0; i < n; i++) {
         const base = t && t.alive ? t.pos : this.center, p = new V3(base.x + (Math.random() - 0.5) * 30, 0, base.z + (Math.random() - 0.5) * 30);
+        if (this.indoor && this.w.def.land && !this.w.def.land(p.x, p.z)) { p.x = base.x; p.z = base.z; }
         p.y = this.w.h(p.x, p.z) + 0.4;
         const s = { p, t: 1.4 + i * 0.18 };
         fx.circle(this, p, 9, fl.col, s.t, 0, 4, 0.45);
@@ -252,6 +319,7 @@ export class BossBrain {
     } else if (k === "summon") {
       for (let i = 0; i < (this.ph === 3 ? 4 : 3); i++) {
         const p = a.pos.clone().add(new V3((Math.random() - 0.5) * 20, 6 + Math.random() * 8, (Math.random() - 0.5) * 20));
+        if (this.indoor) { p.x = a.pos.x + (p.x - a.pos.x) * 0.4; p.z = a.pos.z + (p.z - a.pos.z) * 0.4; p.y = Math.min(p.y, this._ceilY(p) - 3); }   // 실내: 천장 아래·가까이
         const b = c.spawnBot({ kind: i % 2 ? "kamikaze" : "grunt", team: 1, pos: p, temp: true, name: "호위 드론" });
         if (b) { b.ai.home = this.center; this.extras.push(b); c.fx.ring(p, 0xff8a3a, 4, 0.4); }
       }
@@ -269,7 +337,7 @@ export class BossBrain {
         g.position.lerpVectors(from, to, k2); g.position.y = self.w.h(g.position.x, g.position.z);
         g.rotation.y = Math.atan2(-dir.x, -dir.z); if (a.unit.yaw !== undefined) a.unit.yaw = g.rotation.y;
         if (Math.random() < 0.5) c.fx.smoke(_v.copy(g.position).setY(g.position.y + 1), 1.4, 2, 0.1, 0.6);
-        for (const o of c.actors) if (o.alive && o.team === 0 && !o.static && !this.hit.has(o) && o.pos.distanceTo(g.position) < 10 + (a.radius || 3)) { this.hit.add(o); c.damage(o, 38, a, o.pos); }
+        for (const o of c.actors) if (o.alive && o.team === 0 && !o.static && !this.hit.has(o) && o.pos.distanceTo(g.position) < 10 + (a.radius || 3) && self._reach(a.pos, o)) { this.hit.add(o); c.damage(o, 38, a, o.pos); }
         if (k2 >= 1) { c.fx.explosion(g.position, 1.6); return false; }
         return true;
       } };
@@ -286,6 +354,9 @@ export class BossBrain {
     else if (k === "lob") this._lob(t, fl, mid);
     else if (k === "column") this._column(t, fl, mid);
     else if (k === "cloud") this._cloud(t, fl, mid);
+    else if (k === "web") this._cage(t, fl, mid, true);
+    else if (k === "drop") this._drop(t, fl, mid);
+    else if (k === "bore") this._bore(t, fl, mid);
     void ph;
   }
 
@@ -310,16 +381,20 @@ export class BossBrain {
     const a = this.a, fx = this.fx, self = this, n = Math.max(2, (this.ph === 3 ? 5 : this.ph === 2 ? 4 : 3) - (mid ? 1 : 0));
     const base = t ? Math.atan2(t.pos.x - a.pos.x, t.pos.z - a.pos.z) + Math.PI / n : 0, spin = (Math.random() < 0.5 ? -1 : 1) * (this.ph === 3 ? 0.55 : 0.42);
     const pitch = t ? Math.max(-0.5, Math.min(0.3, Math.atan2(t.pos.y - a.pos.y, Math.max(10, Math.hypot(t.pos.x - a.pos.x, t.pos.z - a.pos.z))))) : -0.1;
-    const LEN = 140, beams = [];
+    const LEN = 140, beams = [], lens = [], col = this.w.col;
     const dirAt = (i, ang, out) => { const q = ang + (i / n) * Math.PI * 2; return out.set(Math.sin(q) * Math.cos(pitch), Math.sin(pitch), Math.cos(q) * Math.cos(pitch)); };
     for (let i = 0; i < n; i++) beams.push(fx.beam(this, a.pos, dirAt(i, base, _w), LEN, 0.35, fl.col, 1.3, 99, 0.7));
     this.fx.orb(this, this._muz(), _v.set(0, 0, 0), (a.radius || 3) * 0.45 + 1, fl.col, 1.3, 3.8);
-    this.act = { k: "fan", t: 0, step(dt) {
+    this.act = { k: "fan", t: 0, lt: 0, step(dt) {
       const ang = base + Math.max(0, this.t - 1.3) * spin, live = this.t >= 1.3;
+      const re = (this.lt -= dt) <= 0; if (re) this.lt = 0.15;   // 광선 길이: 벽·천장에서 끊는다 (0.15초마다 다시 잰다)
       for (let i = 0; i < n; i++) {
-        dirAt(i, ang, _w); fx.setBeam(beams[i], a.pos, _w, LEN, live ? 1.3 : 0.35);
+        dirAt(i, ang, _w);
+        if (re || lens[i] === undefined) { col.skip = a.unit || null; const d = col.raycast(a.pos, _w, LEN, 2, 0.1); col.skip = null; lens[i] = d < 0 ? LEN : Math.max(4, d); }
+        const Li = lens[i];
+        fx.setBeam(beams[i], a.pos, _w, Li, live ? 1.3 : 0.35);
         if (!live) continue;
-        for (const o of self.c.actors) { if (!self._ok(o)) continue; if (segDist(o.pos, a.pos, _w, LEN) < 1.5 + (o.radius || 1)) self._tick(o, 13, 0.35); }
+        for (const o of self.c.actors) { if (!self._ok(o)) continue; if (segDist(o.pos, a.pos, _w, Li) < 1.5 + (o.radius || 1)) self._tick(o, 13, 0.35); }
       }
       return this.t < 5.2;
     }, end() { for (const b of beams) fx.release(b); } };
@@ -334,7 +409,7 @@ export class BossBrain {
       if (this.t < 1.2) return true;
       if (this.t < 4.7) {
         for (const o of self.c.actors) { if (!self._ok(o)) continue;
-          _v.copy(a.pos).sub(o.pos); const d = _v.length(); if (d > R || d < 0.1) continue;
+          _v.copy(a.pos).sub(o.pos); const d = _v.length(); if (d > R || d < 0.1 || !self._reach(a.pos, o)) continue;
           o.vel.addScaledVector(_v.multiplyScalar(1 / d), (6 + 16 * (1 - d / R)) * dt);
           if (d < 9 + (a.radius || 3)) self._tick(o, 10, 0.4);
         }
@@ -385,16 +460,20 @@ export class BossBrain {
       }
       if (t && t.alive && (d.fire -= dt) <= 0 && d.t > 0.8) {
         d.fire = 1.6;
+        if (!this.w.col.visible(d.a.pos, t.pos, 1.5)) continue;   // 분신도 보일 때만 쏜다
         _v.copy(d.a.pos); _w.copy(t.pos).sub(_v).normalize();
         c.fireLaser(this.a, _v, _w, 6, d.col, 70);
       }
     }
   }
   // ── 레이저 격자: 표적 둘레에 네 벽(한 벽에 틈) → 1.4초 뒤 좁혀 온다. 틈이나 위(36m 넘게)로 빠져나가라 ──
-  _cage(t, fl, mid) {
+  // web: 실내 고압선 그물 — 같은 격자를 천장 아래 높이·방 폭에 맞춰 (보스 둘레가 아니라 표적 둘레)
+  _cage(t, fl, mid, web = false) {
     if (!t) return;
     const fx = this.fx, self = this, C = t.pos.clone(); C.y = this._gy(C);
-    const H = 36, h0 = 26, h1 = mid ? 10 : 8, gapSide = Math.floor(Math.random() * 4), GAP = 7, segs = [];
+    const sp = this.indoor || web ? indoorSpace(this.w, C.x, C.z) : null, room = sp && !sp.sky;
+    const H = room ? Math.max(6, Math.min(36, sp.ceil - C.y - 0.4)) : 36, h0 = room ? Math.max(10, Math.min(26, sp.w * 0.5)) : 26, h1 = mid ? 10 : 8, gapSide = Math.floor(Math.random() * 4), GAP = 7, segs = [];
+    const C2 = C.clone(); C2.y += Math.min(3, H * 0.4);
     const corners = (h, out) => { out[0].set(C.x - h, C.y, C.z - h); out[1].set(C.x + h, C.y, C.z - h); out[2].set(C.x + h, C.y, C.z + h); out[3].set(C.x - h, C.y, C.z + h); return out; };
     const K = [new V3(), new V3(), new V3(), new V3()], A = new V3(), B = new V3(), M1 = new V3(), M2 = new V3();
     const S = [];   // [a, b] 선분
@@ -414,7 +493,7 @@ export class BossBrain {
       for (let i = 0; i < segs.length; i++) if (i < S.length) fx.setLine(segs[i], S[i][0], S[i][1], live ? 0.9 : 0.6, H);
       if (live) for (const o of self.c.actors) { if (!self._ok(o)) continue;
         if (o.pos.y - C.y > H) continue;
-        for (const [p, q] of S) if (segDist2D(o.pos, p, q) < 1.4 + (o.radius || 1)) { self._tick(o, 14, 0.35); break; }
+        for (const [p, q] of S) if (segDist2D(o.pos, p, q) < 1.4 + (o.radius || 1)) { self._tick(o, 14, 0.35, o.pos, C2); break; }
       }
       return tt < 5.2;
     }, end() { for (const s of segs) fx.release(s); void A; void B; } };
@@ -437,7 +516,7 @@ export class BossBrain {
       cur.lerpVectors(s0, s1, e); cur.y = self._gy(cur) + 9 + Math.sin(e * Math.PI) * -2;
       T.goto = cur; T.gotoSp = 400; T.snap = true;
       if ((this.bomb -= dt) <= 0) { this.bomb = 0.17; _p.copy(a.pos); _p.y = self._gy(_p) + 0.5; c.fx.explosion(_p, 0.8); if (fl.puff) c.fx.puff(_p, fl.puff, 2.6, 1.3, 3); self._hurt(_p, 7, 20, 18); }
-      for (const o of self.c.actors) { if (!self._ok(o)) continue; if (!hit.has(o) && o.pos.distanceTo(a.pos) < (a.radius || 3) + 3) { hit.add(o); c.damage(o, 26, a, o.pos); } }
+      for (const o of self.c.actors) { if (!self._ok(o)) continue; if (!hit.has(o) && o.pos.distanceTo(a.pos) < (a.radius || 3) + 3 && self._reach(a.pos, o)) { hit.add(o); c.damage(o, 26, a, o.pos); } }
       return e < 1;
     }, end() { fx.release(ln); } };
   }
@@ -453,6 +532,7 @@ export class BossBrain {
       this.n++;
       const p = _v.copy(a.pos).add(_w.set((Math.random() - 0.5) * 6, -2, (Math.random() - 0.5) * 6)).clone();
       if (p.y < self._gy(p) + 6) p.y = self._gy(p) + 6;
+      if (self.indoor) p.y = Math.min(p.y, self._ceilY(p) - 3);
       const b = c.spawnBot({ kind: this.n % 2 ? "kamikaze" : "grunt", team: 1, pos: p, temp: true, name: "발진 드론" });
       if (b) { b.ai.home = self.center; self.extras.push(b); c.fx.ring(p, fl.col, 4, 0.5); }
       return true;
@@ -482,8 +562,9 @@ export class BossBrain {
           const gy = self._gy(o.pos); if (o.pos.y - gy > low) continue;
           _v.copy(o.pos).sub(o0); const along = _v.x * ln.d.x + _v.z * ln.d.z; if (along < 0 || along > front) continue;
           const side = Math.abs(_v.x * ln.d.z - _v.z * ln.d.x); if (side > W / 2 + (o.radius || 1)) continue;
+          if (!self._reach(o0, o)) continue;   // 벽 너머로 균열이 넘어가지 않는다
           if (!ln.hit.has(o)) { ln.hit.add(o); self.c.damage(o, 28, a, o.pos); }
-          else if (lingerOn) self._tick(o, 7, 0.5);
+          else if (lingerOn) self._tick(o, 7, 0.5, o.pos, o0);
         }
       }
       return tt < 1.5 + (fl.linger ? 1.2 + fl.linger : 1.4);
@@ -531,7 +612,7 @@ export class BossBrain {
         for (const o of self.c.actors) { if (!self._ok(o)) continue;
           if (R.hit.has(o)) continue;
           const d = Math.hypot(o.pos.x - o0.x, o.pos.z - o0.z); if (Math.abs(d - r) > 2.5 + (o.radius || 1)) continue;
-          if (o.pos.y - self._gy(o.pos) > H) continue;
+          if (o.pos.y - self._gy(o.pos) > H || !self._reach(o0, o)) continue;
           R.hit.add(o); self.c.damage(o, 24, a, o.pos);
         }
       }
@@ -549,9 +630,15 @@ export class BossBrain {
       if (this.n >= n) return false;
       if (this.t < 0.6 + this.n * 0.14) return true;
       const i = this.n++, spot = new V3(base.x + (i ? (Math.random() - 0.5) * 44 : 0), 0, base.z + (i ? (Math.random() - 0.5) * 44 : 0));
+      if (self.indoor && i && self.w.def.land && !self.w.def.land(spot.x, spot.z)) { spot.x = base.x; spot.z = base.z; }   // 실내: 암반 위는 고르지 않는다
       spot.y = self._gy(spot) + 0.3;
       const from = self.T ? (self.T.M.muzzle.updateWorldMatrix(true, false), _v.setFromMatrixPosition(self.T.M.muzzle.matrixWorld)) : _v.copy(a.pos).setY(a.pos.y + 3);
-      const TT = 1.5 + Math.random() * 0.5, vel = _w.set((spot.x - from.x) / TT, (spot.y - from.y + 0.5 * G_LOB * TT * TT) / TT, (spot.z - from.z) / TT);
+      let TT = 1.5 + Math.random() * 0.5;
+      if (self.indoor) {   // 실내: 포물선 꼭대기가 천장 아래에 머물게 날아가는 시간을 줄인다
+        const room = Math.min(self._ceilY(from), self._ceilY(spot)) - 1.5 - Math.max(from.y, spot.y);
+        for (let k = 0; k < 14; k++) { const vy = (spot.y - from.y + 0.5 * G_LOB * TT * TT) / TT; if (vy <= 0 || (vy * vy) / (2 * G_LOB) <= Math.max(0.5, room)) break; TT *= 0.85; }
+      }
+      const vel = _w.set((spot.x - from.x) / TT, (spot.y - from.y + 0.5 * G_LOB * TT * TT) / TT, (spot.z - from.z) / TT);
       fx.circle(self, spot, 7, fl.col, TT, 0, 3, 0.45);
       fx.proj(self, from, vel, { kind: fl.proj || "orb", color: fl.col, size: fl.size || 1.2, grav: G_LOB, life: TT + 1, spin: 2, ground: true, onEnd: (p) => self._boom(p, 7, 24, fl.col) });
       return true;
@@ -561,13 +648,15 @@ export class BossBrain {
   _column(t, fl, mid) {
     const fx = this.fx, self = this, c = this.c, n = (mid ? 3 : 4) + ((this.ph || 1) - 1), base = t ? t.pos : this.center, R = 6.5;
     const spots = [];
-    for (let i = 0; i < n; i++) { const p = new V3(base.x + (i ? (Math.random() - 0.5) * 40 : 0), 0, base.z + (i ? (Math.random() - 0.5) * 40 : 0)); p.y = this._gy(p) + 0.3; spots.push({ p, at: 1.6 + i * 0.28, done: false }); fx.circle(this, p, R, fl.col, 1.6 + i * 0.28, 0, 30, 0.42); }
+    for (let i = 0; i < n; i++) { const p = new V3(base.x + (i ? (Math.random() - 0.5) * 40 : 0), 0, base.z + (i ? (Math.random() - 0.5) * 40 : 0)); if (this.indoor && i && !(this.w.def.land ? this.w.def.land(p.x, p.z) : true)) { p.x = base.x; p.z = base.z; } p.y = this._gy(p) + 0.3; spots.push({ p, at: 1.6 + i * 0.28, done: false }); fx.circle(this, p, R, fl.col, 1.6 + i * 0.28, 0, Math.min(30, this._ceilY(p) - p.y - 0.5), 0.42); }
+    for (const s of spots) s.top = Math.min(s.p.y + 130, self._ceilY(s.p) - 0.3);   // 실내: 하늘이 아니라 천장에서 내려온다
     this.act = { k: "column", t: 0, step() {
       for (const s of spots) if (!s.done && this.t >= s.at) {
         s.done = true;
-        fx.beam(self, _v.copy(s.p).setY(s.p.y + 130), _w.set(0, -1, 0), 130, R * 0.55, fl.col, 0.18, 0.5, 0.75);
+        const Hc = Math.max(2, s.top - s.p.y);
+        fx.beam(self, _v.copy(s.p).setY(s.top), _w.set(0, -1, 0), Hc, R * 0.55, fl.col, 0.18, 0.5, 0.75);
         c.fx.ring(s.p, fl.col, R * 1.6, 0.6); c.fx.burst(s.p, fl.col, 18, 9, 0.6, 0.5, 4);
-        for (const o of self.c.actors) { if (!self._ok(o)) continue; if (Math.hypot(o.pos.x - s.p.x, o.pos.z - s.p.z) < R + (o.radius || 1) && o.pos.y < s.p.y + 130) self.c.damage(o, 30, self.a, o.pos); }
+        for (const o of self.c.actors) { if (!self._ok(o)) continue; if (Math.hypot(o.pos.x - s.p.x, o.pos.z - s.p.z) < R + (o.radius || 1) && o.pos.y < s.top && self._reach(s.p, o)) self.c.damage(o, 30, self.a, o.pos); }
         c.snd.playAt ? c.snd.playAt("explode", s.p, self.m.s.camera, 0.4) : 0;
       }
       return spots.some((s) => !s.done) || this.t < spots[spots.length - 1].at + 0.6;
@@ -590,10 +679,101 @@ export class BossBrain {
       _v.copy(cl.goal).sub(cl.p); const d = _v.length(); if (d > 1) cl.p.addScaledVector(_v, Math.min(1, 4 * dt / d));
       if (Math.random() < dt * 3) this.c.fx.smoke(cl.p, 2.5, 2, 0.2, 5);
       if (cl.t < 1.2 || cl.t > cl.life - 0.6) continue;
-      for (const o of this.c.actors) { if (!this._ok(o)) continue; if (o.pos.distanceTo(cl.p) < 8.5 + (o.radius || 1)) this._tick(o, 6, 0.45); }
+      for (const o of this.c.actors) { if (!this._ok(o)) continue; if (o.pos.distanceTo(cl.p) < 8.5 + (o.radius || 1)) this._tick(o, 6, 0.45, o.pos, cl.p); }
     }
   }
 
+  // ── 천장 낙하 (천장 거미): 천장으로 기어올라(1초) 표적 머리 위로 옮겨 가고, 바닥에 빛 원(2.4초) → 그대로 떨어져 내려찍는다 ──
+  _drop(t, fl, mid) {
+    const T = this.T, a = this.a, fx = this.fx, self = this, c = this.c, g = a.unit && a.unit.group;
+    if (!T || !g || !t) return;
+    const R = T.M.R * 1.1 + (mid ? 3 : 5), dst = t.pos.clone(); dst.y = this._gy(dst);
+    // 머리 위로 갈 수 있는 자리: 바닥이 열려 있고 몸이 들어가는 곳 (아니면 지금 자리에서)
+    const land = this.w.def.land ? (x, z) => this.w.def.land(x, z) : () => true;
+    if (!land(dst.x, dst.z) || Math.abs(dst.y - g.position.y) > 3 || !this._roomFor(dst)) dst.copy(g.position);
+    const circ = fx.circle(this, _v.set(dst.x, dst.y + 0.3, dst.z).clone(), R, fl.col, 2.4, 0.2, Math.min(14, T.cH * 0.6), 0.45);
+    const from = g.position.clone();
+    T.climbT = 1;
+    this.act = { k: "drop", t: 0, step(dt) {
+      const tt = this.t;
+      if (tt < 2.4) {   // 기어올라 머리 위로 (천장에 붙은 채 옮긴다)
+        if (tt > 0.8) { const e = Math.min(1, (tt - 0.8) / 1.4); g.position.x = from.x + (dst.x - from.x) * e; g.position.z = from.z + (dst.z - from.z) * e; g.position.y = self._gy(g.position); }
+        return true;
+      }
+      if (!this.fell) { this.fell = true; T.climbT = 0; }
+      if (T.climb > 0.08) return tt < 4;
+      if (!this.hit) {
+        this.hit = true; fx.release(circ);
+        _p.copy(g.position); _p.y = self._gy(_p) + 0.3;
+        c.fx.explosion(_p, 1.6); c.fx.ring(_p, fl.col, R, 0.6); c._blast(_p, 2); self.m.s.game.sound.play("explode");
+        for (let i = 0; i < 5; i++) c.fx.puff(_p, 0x9a8a78, 3, 1.2, 4);
+        self._hurt(_p, R, mid ? 28 : 36);
+      }
+      return tt < 3.2;
+    }, end() { T.climbT = 0; fx.release(circ); } };
+  }
+  // ── 굴착 돌진 (굴착 드릴): 표적 쪽으로 벽에 닿을 때까지 곧게 (터널 폭만 한 경고 띠 1.2초) → 드릴을 돌리며 내달린다. 끝에서 벽을 들이받아 돌 부스러기 ──
+  _bore(t, fl, mid) {
+    const T = this.T, a = this.a, fx = this.fx, self = this, c = this.c, g = a.unit && a.unit.group, col = this.w.col;
+    if (!T || !g || !t) return;
+    const dir = new V3(t.pos.x - g.position.x, 0, t.pos.z - g.position.z); if (dir.lengthSq() < 1) dir.set(0, 0, -1); dir.normalize();
+    const Rb = T.M.R * 0.45, hy = Math.min(T.M.cy, 4), MAXL = mid ? 70 : 95;
+    let L = 0; col.skip = a.unit;
+    for (let d = 2; d <= MAXL; d += 2) {   // 앞으로 2m 씩: 바닥 턱·벽·건물에 닿기 전까지
+      const x = g.position.x + dir.x * d, z = g.position.z + dir.z * d, y = this.w.h(x, z);
+      if (Math.abs(y - g.position.y) > 2.5 || col.solidAt(_p.set(x + dir.x * Rb, y + hy, z + dir.z * Rb), Rb)) break;
+      L = d;
+    }
+    col.skip = null;
+    if (L < 8) { this._start("lob"); return; }   // 달릴 길이 없으면 곡사로
+    const from = g.position.clone(), to = from.clone().addScaledVector(dir, L); to.y = this._gy(to);
+    const W = T.M.R * 1.3 + 3;
+    const ln = fx.line(this, _v.copy(from).setY(from.y + 0.3), _w.copy(to).setY(to.y + 0.3), W, fl.col, 1.2, 99, Math.min(8, T.M.H), 0.42);
+    T.liftT = 0.3; T.drillSp = 3;
+    this.act = { k: "bore", t: 0, hit: new Set(), step(dt) {
+      const tt = this.t;
+      if (tt < 1.2) { g.rotation.y = turnTo(g.rotation.y, Math.atan2(-dir.x, -dir.z), dt * 3); if (a.unit.yaw !== undefined) a.unit.yaw = g.rotation.y; return true; }
+      T.liftT = 0; T.drillSp = 7;
+      const e = Math.min(1, ((tt - 1.2) * (mid ? 26 : 32)) / L), k2 = e * e * (3 - 2 * e) * 0.5 + e * 0.5;
+      g.position.lerpVectors(from, to, k2); g.position.y = self._gy(g.position);
+      g.rotation.y = Math.atan2(-dir.x, -dir.z); if (a.unit.yaw !== undefined) a.unit.yaw = g.rotation.y;
+      if (Math.random() < 0.6) c.fx.puff(_v.copy(g.position).addScaledVector(dir, T.M.R * 0.8).setY(g.position.y + 1), fl.puff || 0x8a7a68, 2.4 * T.S, 1, 2);
+      for (const o of c.actors) if (self._ok(o) && !this.hit.has(o) && o.pos.distanceTo(a.pos) < W * 0.5 + (o.radius || 1) + 1 && self._reach(a.pos, o)) { this.hit.add(o); c.damage(o, mid ? 30 : 40, a, o.pos); }
+      if (e >= 1) {
+        if (!this.bang) {
+          this.bang = true; _p.copy(g.position).addScaledVector(dir, T.M.R * 0.9); _p.y = self._gy(_p) + 1.5;
+          c.fx.explosion(_p, 1.4); c._blast(_p, 1.6); for (let i = 0; i < 6; i++) c.fx.puff(_p, fl.puff || 0x8a7a68, 3.2, 1.4, 5);
+          self._hurt3(_p, 9, mid ? 16 : 22); self.m.s.game.sound.play("explode");
+        }
+        return tt < 1.2 + L / (mid ? 26 : 32) + 0.6;
+      }
+      return true;
+    }, end() { fx.release(ln); T.drillSp = 1; T.liftT = 0; } };
+  }
+  // ── 방어망 코어: 연결된 벽면 포탑이 하나라도 살아 있으면 코어는 무적. 코어 → 포탑 연결선(고정 빛, 깜빡임 없음) ──
+  _linkTick() {
+    const a = this.a, L = this.links, sc = this.w.scene;
+    if (!this.linkM.length && L.length) {
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(this.th.skin.glow).multiplyScalar(1.4), transparent: true, opacity: 0.55, depthWrite: false });
+      this.linkMat = mat; this.linkGeo = new THREE.CylinderGeometry(0.12, 0.12, 1, 6, 1, true);
+      for (const tr of L) { const m = new THREE.Mesh(this.linkGeo, mat); sc.add(m); this.linkM.push(m); }
+    }
+    let alive = 0;
+    L.forEach((tr, i) => {
+      const m = this.linkM[i]; if (!m) return;
+      if (!tr.alive) { m.visible = false; return; }
+      alive++;
+      _v.copy(a.pos); _w.copy(tr.pos); const d = _v.distanceTo(_w);
+      m.position.copy(_v).lerp(_w, 0.5); m.scale.set(1, d, 1); m.quaternion.setFromUnitVectors(_u.set(0, 1, 0), _w.sub(_v).normalize()); m.visible = true;
+    });
+    if (alive) { if (!this.linkOn) { this.linkOn = true; } a.invulnerable = true; }
+    else if (this.linkOn) {
+      this.linkOn = false; a.invulnerable = false;
+      this.m.s.hud.toast(`${a.name} 방어망 해제 — 코어를 노려라!`, "#35ff7a", 2.2, 24); this.m.s.game.sound.play("lap");
+      if (this.linkMat) this.linkMat.opacity = 0;
+    }
+    if (this.linkMat && alive) this.linkMat.opacity = 0.45 + 0.1 * Math.sin(this.m.s.time * 2.2);   // 느린 맥동
+  }
   _shellTick(dt) {
     for (let i = this.shells.length - 1; i >= 0; i--) {
       const s = this.shells[i]; s.t -= dt;
@@ -632,6 +812,9 @@ export class BossBrain {
     if (!this.a.alive) this._line("down"); else clearLines();   // 격파: 마지막 한 줄 · 판 종료(살아 있는 채 정리): 자막 지우기
     if (this.bubble) { this.w.scene.remove(this.bubble); this.bubble = null; }
     for (const g of this.gens) if (g.alive) this.c.kill(g, null);
+    for (const m of this.linkM) this.w.scene.remove(m);
+    this.linkM = []; if (this.linkGeo) { this.linkGeo.dispose(); this.linkMat.dispose(); this.linkGeo = null; }
+    if (this.links) { for (const tr of this.links) if (tr.alive) this.c.kill(tr, null); this.links = null; }
     for (const d of this.decoys) { this.c.removeActor(d.a); this.w.scene.remove(d.m); }
     this.decoys = []; this.clouds = [];
     if (this.T) this.T.cleanup(); if (this.D) this.D.cleanup();

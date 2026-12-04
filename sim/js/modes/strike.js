@@ -26,6 +26,7 @@ import { installMissions, MT_DEV, DEV_KINDS } from "./strikemissions.js";
 import * as GP from "../garage.js";
 import { SUP, S_KEYS, S_MAX, S_COST, S_MS, SV, StrikePerks } from "./strikeperks.js";
 import { baseOf } from "../maps/stagevar.js";
+import { indoorPick, indoorSpace, indoorTheme, themeFor, DEFS as BDEFS } from "./bossdefs.js";
 
 const mul32 = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const KINDS = { tank: ["tank", "tank", "lighttank", "heavytank", "missiletank"], robot: ["aa", "sniperbot", "shieldbot", "mortarbot"], ship: ["frigate", "destroyer", "destroyer"] };
@@ -130,7 +131,12 @@ const BOSS = {
   flag: { unit: "flagship", hp: 1.6, name: "기함 '폭군'" },
   colossus: { unit: "titan", scale: 6.9, hp: 1.3, name: "초거대 로봇 '골리앗 Mk.II'" },
   omega: { unit: "titan", scale: 7.3, hp: 1.5, name: "최종 병기 '오메가'" },
+  surfTitan: { unit: "titan", scale: 2.6, hp: 2.6, name: "지상 출구 수문장 '골리앗'" },   // 높이 약 64m: 광장 하늘 천장(170m) 아래에 다 들어간다   // 실내 맵 묶음 최종전(지상 출구 광장)의 최종 보스
 };
+// 실내 맵 규칙 (def.indoor, 지상 광장 최종전은 빼고): 함선·거대로봇은 나오지 않는다 — 무리의 함선은 드론으로, 항모·거대로봇은 로봇으로
+const INDOOR_SWAP = { ship: "drone", carrier: "robot", mech: "robot" };
+// 유닛 기본 크기(배율 1, m): 높이 · 너비 — 실내에서 방 천장 높이 40% · 좁은 쪽 폭 30% 안에 들게 배율을 줄인다
+const UNIT_DIM = { tank: [4.7, 8.5], lighttank: [3.8, 6.8], heavytank: [6.1, 11.1], missiletank: [4.7, 8.5], aa: [7.7, 4.7], sniperbot: [7.7, 7.8], shieldbot: [7.7, 5.2], mortarbot: [7.7, 4.7] };   // 실측 (배율 1)
 const MIDS = ["gunMid", "sniperK", "msltank", "shieldK", "mortarK", "aceK", "destK"];
 const BOSSES = ["turtle", "giant", "gunK", "cruiser", "carrier", "twin", "fortress"];
 const MIXES = [["drone", 4], ["drone", 3, "tank", 1, "robot", 1], ["drone", 3, "ace", 1], ["tank", 2, "drone", 2], ["robot", 2, "drone", 2], ["ship", 1, "drone", 3], ["ace", 2, "jet", 1], ["jet", 2, "drone", 3]];
@@ -185,7 +191,10 @@ export class StrikeMode extends CombatMode {
     this.D0 = Math.hypot(fin.x - A.x, fin.z - A.z);
     // 본진 앞 결전장 (요새 성문 앞 트인 곳)
     this.gate = SV ? new V3(SV.gate[0], w.h(SV.gate[0], SV.gate[1]), SV.gate[1]) : this._gs(fin.x - this.axis.x * 125, fin.z - this.axis.z * 125, 30, 10).clone();
-    this.siteGone = [buildSite(w, fin, "citadel", 0)];
+    // 실내 맵(def.indoor): 함선·초거대 유닛 없이 방에 맞는 실내 보스. 묶음 최종전(변형 surface)은 지상 출구 광장에서 — 거기서는 큰 보스도 된다
+    this.indoor = !!w.def.indoor; this.surfDef = SV && SV.surface && w.def.surface ? w.def.surface : null;
+    this.sgK = this.surfDef ? this.surfDef.siegeK || 0.6 : 1;   // 광장은 좁아서 요새를 작게
+    this.siteGone = [buildSite(w, fin, "citadel", 0, this.sgK)];
     this.used = [this.home.clone(), fin.clone(), this.gate.clone()];
     { const Z = ZONES[s.map.id]; this.zones = Z && Z.length >= 4 ? Z.filter((z) => Math.hypot(z.x - fin.x, z.z - fin.z) > 110 && Math.hypot(z.x - this.gate.x, z.z - this.gate.z) > 60 && Math.hypot(z.x - A.x, z.z - A.z) > 50) : null; if (this.zones && this.zones.length < 4) this.zones = null; }
     // 비행로 그래프: 구역 이웃(비행로로 이어진 곳) + 구역 사이 길 (strikeroute.js)
@@ -289,8 +298,9 @@ export class StrikeMode extends CombatMode {
   _stageOf(si) {
     const o = this.op;
     if (si === this.N - 1) {
-      if (o.last === "siege") return { type: "siege", pos: this.fin.clone(), name: "적 본진 요새 · 공성전", waves: [{ siege: true }].concat(o.boss ? [{ boss: o.boss, final: true, at: this.gate }] : []), final: !o.boss, last: true };
-      return { type: "final", pos: this.gate.clone(), name: "적 본진 성문 앞 · 최종 결전", waves: this._fightWaves(si, o.boss), final: true, last: true };
+      const sf = !!this.surfDef, fb = o.boss || (sf ? "surfTitan" : null);   // 지상 출구 광장: 요새를 깨면 큰 보스가 안뜰에 내려선다
+      if (o.last === "siege") return { type: "siege", pos: this.fin.clone(), name: sf ? "지상 출구 광장 · 요새 공성전" : "적 본진 요새 · 공성전", waves: [{ siege: true }].concat(fb ? [{ boss: fb, final: true, at: this.gate }] : []), final: !fb, last: true, surf: sf };
+      return { type: "final", pos: this.gate.clone(), name: sf ? "지상 출구 광장 · 최종 결전" : "적 본진 성문 앞 · 최종 결전", waves: this._fightWaves(si, o.boss), final: true, last: true, surf: sf };
     }
     const opts = this.optsFor === si && this.opts ? this.opts : this._options(si);
     const opt = opts[this.pickIdx[si]] || opts.find((x) => x.type === this.picks[si]) || opts[0];
@@ -411,6 +421,7 @@ export class StrikeMode extends CombatMode {
   _go(si) {
     const prevZi = this.st && this.st.zi !== undefined ? this.st.zi : -1;
     this.si = si; this.st = this._stageOf(si); this.picks[si] = this.st.type; this.mx = null;
+    this.s.world.def._surf = !!this.st.surf;   // 지상 광장 최종전: 지상 자리 고르기(def.land)가 광장 바닥만 고른다
     this._clearGfx();
     this.target = this.st.pos.clone();
     this.used.push(this.target.clone());
@@ -429,6 +440,7 @@ export class StrikeMode extends CombatMode {
   // 스테이지 출발점: 구역 중심에서 비행로를 거슬러 60m(공성 140m) 떨어진 곳, 구역을 바라본다. 막혀 있으면 위로
   _startPos() {
     const w = this.s.world, to = this.target, st = this.st, W = this.wps || [], D = st.type === "siege" ? 140 : 60;
+    if (st.surf) { const S = this.surfDef, p = new V3(S.sp[0], S.y + 12, S.sp[1]); return { pos: p, yaw: Math.atan2(-(to.x - p.x), -(to.z - p.z)) }; }   // 지상 출구 광장: 수직구 꼭대기 옆
     const pts = [this.wpFrom || this.cur].concat(W.slice(0, -1)).concat([to]);   // 출발 → 꺾은 점들 → 구역
     let p = null, need = D;
     for (let i = pts.length - 1; i > 0 && !p; i--) {
@@ -452,7 +464,7 @@ export class StrikeMode extends CombatMode {
     const z = this.zones && st.zi !== undefined ? this.zones[st.zi] : null;
     return Math.max(45, ((z && z.r) || 30) * 1.2);
   }
-  _dz(p) { return Math.hypot(p.x - this.target.x, p.z - this.target.z); }
+  _dz(p) { return this.st && this.st.surf && p.y < this.surfDef.y - 4 ? 1e4 : Math.hypot(p.x - this.target.x, p.z - this.target.z); }   // 지상 최종전: 광장 높이까지 올라와야 구역 안
   // 누군가 구역에 들어섰나 (협동: 방장이 모든 팀원의 위치로 판정 — 아무나 먼저 들어가면 모두 시작)
   _anyIn() {
     const me = this.me, R = this.enterR || 50;
@@ -464,7 +476,7 @@ export class StrikeMode extends CombatMode {
   _guide() {
     const W = this.wps, me = this.me;
     if (!W || !W.length) return this.target;
-    while (this.wpi < W.length - 1 && Math.hypot(me.pos.x - W[this.wpi].x, me.pos.z - W[this.wpi].z) < 45) this.wpi++;
+    while (this.wpi < W.length - 1 && Math.hypot(me.pos.x - W[this.wpi].x, me.pos.z - W[this.wpi].z) < 45 && (!W[this.wpi].up || Math.abs(me.pos.y - W[this.wpi].y) < 14)) this.wpi++;   // up: 수직구 점은 높이까지 맞아야 다음
     return W[this.wpi];
   }
   // 구역 진입 → 시작. 순간 이동은 없다. 윙맨이 화면 밖으로 멀리(220m+) 처져 있으면 내 뒤로 불러온다 (협동: 각자 자기 윙맨만)
@@ -494,6 +506,16 @@ export class StrikeMode extends CombatMode {
     const path = this.route && st.zi !== undefined ? this.route.path(from.x, from.z, st.zi, prevZi) : [[to.x, to.z]];
     this.wps = path.map(([x, z]) => new V3(x, w.h(x, z), z));
     this.wps[this.wps.length - 1] = to.clone();
+    if (st.surf) {   // 지상 출구 광장: 저류조(수직구와 가장 가까운 구역)까지 비행로 → 수직구 밑 → 꼭대기 → 요새
+      const S = this.surfDef, sh = S.shaft, Z = this.zones || [];
+      let zi = Z.findIndex((z) => z.name === sh.via), bd = 1e9;   // 수직구로 이어진 구역 (없으면 가장 가까운 곳)
+      if (zi < 0) Z.forEach((z, i) => { const d = Math.hypot(z.x - sh.x, z.z - sh.z); if (d < bd) { bd = d; zi = i; } });
+      const pre = zi >= 0 && this.route ? this.route.path(from.x, from.z, zi, prevZi) : [];
+      this.wps = pre.map(([x, z]) => new V3(x, w.h(x, z), z));
+      if (sh.door) this.wps.push(new V3(sh.door[0], w.h(sh.door[0], sh.door[1]) + 6, sh.door[1]));   // 수직구 입구 (저류조 쪽)
+      const b = new V3(sh.x, sh.y0 + 9, sh.z), t = new V3(sh.x, S.y + 10, sh.z); b.up = true; t.up = true;
+      this.wps.push(b, t, to.clone());
+    }
     this.wpi = 0;
     let L = 0, q = from; this.wpL = this.wps.map((p) => { L += Math.hypot(p.x - q.x, p.z - q.z); q = p; return L; });
     this.wpFrom = from.clone();
@@ -576,6 +598,23 @@ export class StrikeMode extends CombatMode {
   _rng(extra = 0) { const r = (this.R = mul32((this.seed ^ (this.si * 7919 + this.wave * 104729 + extra * 31337)) >>> 0)); this.rr = (a, b) => a + r() * (b - a); this.rp = (L) => L[Math.floor(r() * L.length)]; }
   _rngS(x) { const r = (this.R = mul32((this.seed ^ Math.imul(x, 2654435761)) >>> 0)); this.rr = (a, b) => a + r() * (b - a); this.rp = (L) => L[Math.floor(r() * L.length)]; }
   _gs(x, z, rad, need) { return this.combat.units.groundSpot(x, z, rad, need, this.R || Math.random); }
+  // 실내 규칙이 걸리는가: 실내 맵이고 지상 광장 최종전이 아닐 때
+  get tight() { return !!this.indoor && !(this.st && this.st.surf); }
+  _space(x, z) { return indoorSpace(this.s.world, x, z); }
+  // 실내: 공중 자리 높이를 천장 아래로 (want = 바닥 위 원하는 높이)
+  _airY(x, z, want) {
+    const gy = this.s.world.h(x, z);
+    if (!this.tight) return gy + want;
+    const sp = this._space(x, z);
+    return sp ? sp.floor + Math.max(3, Math.min(want, (sp.ceil - sp.floor) * 0.55)) : gy + want;
+  }
+  // 실내: 유닛 배율을 그 자리 방 크기에 맞춘다 (천장 높이 40% · 좁은 쪽 폭 30%)
+  _fit(type, scale, p) {
+    if (!this.tight) return scale;
+    const D = UNIT_DIM[type], sp = this._space(p.x, p.z);
+    if (!D || !sp) return scale;
+    return Math.max(0.45, Math.min(scale, (0.4 * (sp.ceil - sp.floor)) / D[0], (0.3 * sp.w) / D[1]));
+  }
   get lvl() { return this.op.hp * (1 + Math.max(0, this.si) * 0.06); }
   _lift(g) {
     if (!this._liftAll || !g) return;
@@ -583,6 +622,7 @@ export class StrikeMode extends CombatMode {
   }
 
   _spawnBoss(key, isBoss, final, at) {
+    if (this.tight) return this._spawnIndoor(isBoss, final, at);   // 실내: 방에 맞는 실내 보스 (함선·거대로봇 대신)
     this._rng(); const rnd = this.rr;
     const c = this.combat, C = at || this.target, B = BOSS[key], lvl = this.lvl;
     const n = B.n || 1, out = [];
@@ -590,7 +630,7 @@ export class StrikeMode extends CombatMode {
       let a;
       const px = C.x + this.axis.x * 30 + (i - (n - 1) / 2) * 26, pz = C.z + this.axis.z * 30 + rnd(-6, 6);
       if (B.unit) {
-        const ship = SHIPS.has(B.unit), g = ship ? new V3(px, this.s.world.h(px, pz), pz) : this._gs(px, pz, 50, 6 + (B.scale || 1) * 6).clone();
+        const ship = SHIPS.has(B.unit), g = ship ? new V3(px, this.s.world.h(px, pz), pz) : this._gs(px, pz, 50, Math.min(6 + (B.scale || 1) * 6, this.st && this.st.surf ? 12 : 99)).clone();   // 지상 광장은 좁다
         if (ship) g.y += 38;
         a = c.units.spawn(B.unit, { pos: g, near: true, home: g.clone(), hp: B.hp * lvl, scale: B.scale, rank: isBoss ? 14 + this.si : 8 + this.si, name: B.name });
         if (a) this._lift(a.unit.group);
@@ -601,11 +641,78 @@ export class StrikeMode extends CombatMode {
       if (a.unit) for (const q of a.unit.parts) { q.noTarget = true; q.bossPart = a; }
       if (final) a.stBoss = true;
       const type = B.unit ? (SHIPS.has(B.unit) ? "ship" : "ground") : "air";
-      this.brains.push(new BossBrain(this, a, type, { center: C, stage: isBoss, extras: this.extras }));
+      this.brains.push(new BossBrain(this, a, type, { center: C, stage: isBoss, extras: this.extras, R: this.st && this.st.surf ? 20 : undefined }));   // 지상 광장: 요새 안뜰 안에서
       out.push(a);
     }
-    if (final && this.op.escort) { const p = C.clone().addScaledVector(this.axis, 70); p.y = this.s.world.h(p.x, p.z) + 42; const a = c.units.spawn("cruiser", { pos: p, near: true, hp: 1.2 * lvl, rank: 16, name: "호위 순양함" }); if (a) { a.name = "호위 순양함"; a.isMidBoss = true; this.brains.push(new BossBrain(this, a, "ship", { center: C, extras: this.extras })); out.push(a); } }
-    for (let i = 0; i < 2; i++) { const q = C.clone().add(new V3(rnd(-40, 40), rnd(18, 28), rnd(-40, 40))); const e = c.spawnBot({ kind: isBoss ? "ace" : "grunt", team: 1, pos: q, temp: true, hpScale: lvl }); if (e) { e.ai.home = C; out.push(e); } }
+    if (final && this.op.escort && !this.indoor) { const p = C.clone().addScaledVector(this.axis, 70); p.y = this.s.world.h(p.x, p.z) + 42; const a = c.units.spawn("cruiser", { pos: p, near: true, hp: 1.2 * lvl, rank: 16, name: "호위 순양함" }); if (a) { a.name = "호위 순양함"; a.isMidBoss = true; this.brains.push(new BossBrain(this, a, "ship", { center: C, extras: this.extras })); out.push(a); } }
+    out.push(...this._escorts(C, isBoss, rnd, lvl));
+    this._bossAnnounce(out, isBoss, final);
+    return out;
+  }
+  _escorts(C, isBoss, rnd, lvl) {
+    const c = this.combat, out = [];
+    for (let i = 0; i < 2; i++) { const q = C.clone().add(new V3(rnd(-40, 40), 0, rnd(-40, 40))); if (this.indoor && this.s.world.def.land && !this.s.world.def.land(q.x, q.z)) { q.x = C.x + rnd(-6, 6); q.z = C.z + rnd(-6, 6); } q.y = this._airY(q.x, q.z, rnd(18, 28)); const e = c.spawnBot({ kind: isBoss ? "ace" : "grunt", team: 1, pos: q, temp: true, hpScale: lvl }); if (e) { e.ai.home = C; out.push(e); } }
+    return out;
+  }
+  // 실내 보스 (bossdefs.js INDOOR): 천장 거미·굴착 드릴은 중전차 차체, 드론 모함은 강습선 차체를 갈아입힌다. 방어망 코어는 따로 짓는다
+  _spawnIndoor(isBoss, final, at) {
+    this._rng(); const rnd = this.rr;
+    const c = this.combat, w = this.s.world, C = at || this.target, lvl = this.lvl;
+    const dk = indoorPick(this, isBoss || final, this.R), D = BDEFS[dk];
+    if (D.grid) return this._spawnGrid(dk, isBoss, final, C);
+    const hpK = (D.hp || 1) * (final ? 1.35 : 1) * lvl, px = C.x + this.axis.x * 16, pz = C.z + this.axis.z * 16;
+    let a = null;
+    if (D.type === "air") {
+      const g = this._gs(px, pz, 40, 6);
+      a = c.spawnBot({ kind: "gunship", team: 1, pos: new V3(g.x, this._airY(g.x, g.z, 22), g.z), temp: true, hpScale: hpK, name: D.noun, rank: isBoss ? 14 : 9 });
+      if (a) a.ai.home = C;
+    } else {
+      const g = this._gs(px, pz, 50, 9).clone();
+      a = c.units.spawn("heavytank", { pos: g, near: true, home: g.clone(), hp: hpK, rank: isBoss ? 14 + this.si : 8 + this.si, name: D.noun });
+    }
+    const out = [];
+    if (a) {
+      a.indoorDef = dk; a.name = D.noun;
+      if (isBoss) a.isStageBoss = true; else a.isMidBoss = true;
+      if (a.unit) for (const q of a.unit.parts) { q.noTarget = true; q.bossPart = a; }
+      if (final) a.stBoss = true;
+      this.brains.push(new BossBrain(this, a, D.type === "air" ? "air" : "ground", { center: C, stage: isBoss || final, extras: this.extras }));
+      out.push(a);
+    }
+    out.push(...this._escorts(C, isBoss, rnd, lvl));
+    this._bossAnnounce(out, isBoss, final);
+    return out;
+  }
+  // 방어망 코어: 가운데 코어 + 벽 가까이 붙은 벽면 포탑(스테이지 5 · 중간 3). 포탑이 살아 있는 동안 코어는 무적 (연결선)
+  _spawnGrid(dk, isBoss, final, C) {
+    const c = this.combat, w = this.s.world, lvl = this.lvl, D = BDEFS[dk], col = w.col;
+    const q = c.openSpot(C.x + this.axis.x * 10, C.z + this.axis.z * 10);
+    const core = c.spawnCore(q.x, q.z, 1, { name: `${indoorTheme(themeFor(this.s.map.id)).adj} ${D.noun}`, hp: Math.round((final ? 2200 : isBoss ? 1600 : 900) * lvl) });
+    core.name = `${indoorTheme(themeFor(this.s.map.id)).adj} ${D.noun}`; core.indoorDef = dk;
+    if (isBoss || final) core.isStageBoss = true; else core.isMidBoss = true;
+    if (final) core.stBoss = true;
+    const n = isBoss || final ? 5 : 3, turrets = [], R0 = this.R ? this.R() * 6.28 : 0;
+    for (let i = 0; i < n; i++) {
+      const an = R0 + (i / n) * Math.PI * 2;
+      let best = null;
+      for (const r of [26, 20, 32, 15, 38]) {   // 벽(6m 안에 막힘)에 가까운 열린 자리를 먼저
+        const s = c.openSpot(q.x + Math.cos(an) * r, q.z + Math.sin(an) * r);
+        if (Math.hypot(s.x - q.x, s.z - q.z) < 9 || turrets.some((t) => Math.hypot(t.pos.x - s.x, t.pos.z - s.z) < 8)) continue;
+        const gy = w.h(s.x, s.z) + 3, dx = s.x - q.x, dz = s.z - q.z, L = Math.hypot(dx, dz) || 1;
+        const wall = col.raycast(_v.set(s.x, gy, s.z), new V3(dx / L, 0, dz / L), 8, 1.5, 0.2) >= 0;
+        if (!best || wall) best = s;
+        if (wall) break;
+      }
+      if (!best) continue;
+      const t = c.spawnTurret(best.x, best.z, 1, { name: "벽면 포탑", hp: Math.round(170 * lvl), range: 95, free: false });
+      turrets.push(t);
+    }
+    this.brains.push(new BossBrain(this, core, "grid", { center: new V3(q.x, w.h(q.x, q.z), q.z), stage: isBoss || final, extras: this.extras, def: dk, links: turrets }));
+    const out = [core, ...turrets, ...this._escorts(C, isBoss, this.rr, lvl)];
+    this._bossAnnounce(out, isBoss || final, final);
+    return out;
+  }
+  _bossAnnounce(out, isBoss, final) {
     if (out[0]) {
       if (isBoss) this.bossIntro(out[0], out[0].name, final ? `돌파 작전 ${this.op.n} · 최종 보스` : `${this.st.name} · 스테이지 보스`, false);
       else { out[0].bossBar = { name: out[0].name, mid: true }; this.s.hud.toast(`⚠ 중간 보스 · ${out[0].name}`, "#ff8a3a", 2, 26); this.s.game.sound.play("warn"); }
@@ -616,17 +723,18 @@ export class StrikeMode extends CombatMode {
   _group(spec, C, r1 = 25, r2 = 70) {
     const c = this.combat, rnd = this.rr, pick = this.rp, lvl = this.lvl, out = [];
     for (let i = 0; i < spec.length; i += 2) {
-      const kind = spec[i], n = spec[i + 1];
+      const kind = this.tight && INDOOR_SWAP[spec[i]] ? INDOOR_SWAP[spec[i]] : spec[i], n = spec[i + 1];
       for (let j = 0; j < n; j++) {
         const p = C.clone().addScaledVector(this.axis, rnd(r1, r2)).add(new V3(rnd(-45, 45), 0, rnd(-45, 45)));
+        if (this.indoor && this.s.world.def.land && !this.s.world.def.land(p.x, p.z)) { p.x = C.x + rnd(-8, 8); p.z = C.z + rnd(-8, 8); }   // 실내 맵: 암반 속·광장 밖은 고르지 않는다
         let a = null;
         if (KINDS[kind] || kind === "carrier" || kind === "mech") {
           const type = KINDS[kind] ? pick(KINDS[kind]) : kind, ship = kind === "ship" || kind === "carrier";
           const g = ship ? new V3(p.x, this.s.world.h(p.x, p.z) + 36, p.z) : this._gs(p.x, p.z, 30, 6).clone();
-          a = c.units.spawn(type, { pos: g, near: true, home: C.clone(), hp: lvl });
+          a = c.units.spawn(type, { pos: g, near: true, home: C.clone(), hp: lvl, scale: this._fit(type, 1, g) });
           if (a) this._lift(a.unit.group);
         } else {
-          p.y = this.s.world.h(p.x, p.z) + rnd(16, 30);
+          p.y = this._airY(p.x, p.z, rnd(16, 30));
           const bk = kind === "drone" ? pick(["grunt", "grunt", "kamikaze"]) : kind;
           a = c.spawnBot({ kind: bk, team: 1, pos: p, temp: true, hpScale: lvl });
           if (a && a.ai) a.ai.home = C;
@@ -712,19 +820,19 @@ export class StrikeMode extends CombatMode {
     const c = this.combat, w = this.s.world, C = this.fin, lvl = this.lvl;
     const bat = [];
     for (let i = 0; i < 8; i++) {
-      const a0 = (i / 8) * Math.PI * 2 + 0.2, r = i % 2 ? 44 : 78, x = C.x + Math.cos(a0) * r, z = C.z + Math.sin(a0) * r;
+      const a0 = (i / 8) * Math.PI * 2 + 0.2, r = (i % 2 ? 44 : 78) * this.sgK, x = C.x + Math.cos(a0) * r, z = C.z + Math.sin(a0) * r;
       const t = c.spawnTurret(x, z, 1, { name: "방공 포대", hp: Math.round(200 * lvl), range: 120 }); t.bat = true; bat.push(t);
     }
     this._push(bat);
     const gens = [];
-    for (let i = 0; i < 3; i++) { const a0 = (i / 3) * Math.PI * 2 + 0.3, x = C.x + Math.cos(a0) * 26, z = C.z + Math.sin(a0) * 26; const g = c.spawnTurret(x, z, 1, { name: "실드 발생기", hp: Math.round(320 * lvl), range: 70 }); g.shieldGen = true; g.gen = true; g.invulnerable = true; gens.push(g); }
+    for (let i = 0; i < 3; i++) { const a0 = (i / 3) * Math.PI * 2 + 0.3, x = C.x + Math.cos(a0) * 26 * Math.max(0.7, this.sgK), z = C.z + Math.sin(a0) * 26 * Math.max(0.7, this.sgK); const g = c.spawnTurret(x, z, 1, { name: "실드 발생기", hp: Math.round(320 * lvl), range: 70 }); g.shieldGen = true; g.gen = true; g.invulnerable = true; gens.push(g); }
     this._push(gens);
     const core = c.spawnCore(C.x, C.z, 1, { name: "요새 핵심", hp: Math.round(2400 * lvl) });
-    core.invulnerable = true; core.core = true; core.isStageBoss = true; if (!this.op.boss) core.stBoss = true;
+    core.invulnerable = true; core.core = true; core.isStageBoss = true; if (this.st && this.st.final) core.stBoss = true;   // 뒤에 최종 보스가 없을 때만 핵심이 마지막 (지상 광장은 보스가 이어진다)
     this._push([core]); this.coreA = core;
-    this._push(this._group(["robot", Math.round(2 * this.op.cnt), "tank", 1, "drone", Math.round(3 * this.op.cnt)], C, -60, 40));
+    this._push(this._group(["robot", Math.round(2 * this.op.cnt), "tank", 1, "drone", Math.round(3 * this.op.cnt)], C, -60 * this.sgK, 40 * this.sgK));
     const mk = (r, col, o) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 16), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); w.scene.add(m); this.gfx.push(m); return m; };
-    this.bubble = mk(19, 0x5ab4ff, 0.16); this.bubble.position.set(C.x, w.h(C.x, C.z) + 4, C.z);
+    this.bubble = mk(19 * Math.max(0.7, this.sgK), 0x5ab4ff, 0.16); this.bubble.position.set(C.x, w.h(C.x, C.z) + 4, C.z);
     this.genB = gens.map((g) => { const b = mk(4, 0xffb02e, 0.22); b.position.copy(g.pos); return b; });
     this.sgPh = 1; this.barT = 5; this.rfN = 0;
     this._redFog();
@@ -749,8 +857,8 @@ export class StrikeMode extends CombatMode {
       this.barT = Math.max(2.2, 5 - this.op.k * 0.5) * (this.sgPh === 3 ? 0.7 : 1);
       const C = this.fin, n = 2 + (this.sgPh === 3 ? 2 : 0);
       for (let i = 0; i < n; i++) {
-        const [tx, tz] = CITADEL_TOWERS[Math.floor(Math.random() * CITADEL_TOWERS.length)], o = new V3(C.x + tx, w.h(C.x + tx, C.z + tz) + 33, C.z + tz);
-        if (o.distanceTo(me.pos) > 260) continue;
+        const [t0, s0] = CITADEL_TOWERS[Math.floor(Math.random() * CITADEL_TOWERS.length)], tx = t0 * this.sgK, tz = s0 * this.sgK, o = new V3(C.x + tx, w.h(C.x + tx, C.z + tz) + 33, C.z + tz);
+        if (o.distanceTo(me.pos) > 260 || !this.combat.w.col.visible(o, me.pos, 1.5)) continue;   // 공정한 사선: 탑에서 보이지 않으면 쏘지 않는다
         c.fireMissile(this.coreA, o, _v.copy(me.pos).sub(o).normalize(), me, Math.round(18 * this.lvl));
       }
     }
@@ -817,7 +925,7 @@ export class StrikeMode extends CombatMode {
     }
     if (a.stBoss && !this.bossDead) this._won();
   }
-  _won() { this.bossDead = true; this.endT = 3.5; this.s.hud.toast(this.op.last === "siege" && !this.op.boss ? "요새 함락 — 작전 성공!" : "최종 보스 격파 — 작전 성공!", "#35ff7a", 3, 32); this.s.game.sound.play("bigkill"); }
+  _won() { this.bossDead = true; this.endT = 3.5; this.s.hud.toast(this.st && this.st.type === "siege" && this.st.final ? "요새 함락 — 작전 성공!" : "최종 보스 격파 — 작전 성공!", "#35ff7a", 3, 32); this.s.game.sound.play("bigkill"); }
 
   update(dt) {
     super.update(dt);
@@ -921,6 +1029,7 @@ export class StrikeMode extends CombatMode {
   missionObjective(o) {
     const me = this.me, st = this.st;
     if (!st || !this.target) return null;
+    if (this.phase === "rest" && st.surf && me.pos.y < this.surfDef.y - 4) { o.pos = this._guide(); o.label = `${st.name} · 저류조 동쪽 비상 수직구로 지상까지`; o.color = MT[st.type].css; return o; }
     if (this.phase === "rest") { o.pos = this._guide(); o.label = `${st.name} · 구역까지 ${Math.max(0, Math.round(this._dz(me.pos) - (this.enterR || 50)))}m`; o.color = MT[st.type].css; return o; }
     if (this.phase === "fight") {
       for (const b of this.brains) { const g = b.objective(); if (g) { o.pos = g.pos; o.label = "실드 발생기"; o.color = "#5ab4ff"; return o; } }
