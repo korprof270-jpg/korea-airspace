@@ -1,4 +1,5 @@
-// 돌파 작전 단계별 변형 · 맵별 8단계 표 목록 (작성법: docs/map-redesign.md "단계별 변형 작성법")
+// 돌파 작전 단계별 변형 · 맵별 8단계 표 목록 (작성법: docs/map-redesign.md "단계별 변형 작성법" · 작전 15단계와의 매핑: "15단계 매핑")
+//  지역 맵 표도 여기에(키 = 지역 맵 id, 예 city_r1: ops 키는 작전 번호 또는 묶음 안 순서)
 //  맵 하나 = 파일 하나(maps/stagevar/<맵 id>.js, export default { K, ops: { 1: {...}, ..., 8: {...} } }).
 //  여기에는 import 한 줄과 TABLES 칸 하나만 더한다. 표가 없는 맵은 stagevar.js 의 autoStage() 가 자동으로 만든다
 import city from "./city.js";
@@ -20,6 +21,7 @@ import foundry from "./foundry.js";
 import spaceport from "./spaceport.js";
 import frost from "./frost.js";
 import ail from "./ail.js";
+import city_r2 from "./city_r2.js";
 
 export const TABLES = {
   city,
@@ -41,4 +43,5 @@ export const TABLES = {
   spaceport,
   frost,
   ail,
+  city_r2,
 };

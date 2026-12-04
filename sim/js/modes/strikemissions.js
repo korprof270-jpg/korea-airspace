@@ -77,7 +77,7 @@ export function installMissions(P) {
         const pick = d.pick ? this._devP(d.pick) : pts[0] || C.clone().setY(C.y + 10);
         let drop = d.drop ? this._devP(d.drop) : pts[1];
         if (!drop) { const v = this.home.clone().sub(C).setY(0).normalize(); drop = this._gs(C.x + v.x * 90, C.z + v.z * 90, 20, 8).clone(); drop.y += 3; }
-        mx.pick = pick; mx.drop = drop; mx.n = this.op.n >= 3 ? 2 : 1;
+        mx.pick = pick; mx.drop = drop; mx.n = (this.op.t || this.op.n) >= 3 ? 2 : 1;
         const w = this.s.world, g = new THREE.Group();
         const box = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 3.8), new THREE.MeshLambertMaterial({ color: 0xe0782a, emissive: 0x3a1a04 })); g.add(box);
         const band = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.35, 3.9), glowMat(M.col)); g.add(band);
@@ -277,7 +277,7 @@ export function installMissions(P) {
     },
     // 증원 한 무리 (strike.js _reinforce 가 같은 씨앗으로 부른다): 구역 둘레 아무 방향에서
     _defWave() {
-      const mx = this.mx, C = this.target, w = this.s.world, n = this.op.n, pm = 1 + 0.35 * (mx.np - 1);
+      const mx = this.mx, C = this.target, w = this.s.world, n = this.op.t || this.op.n, pm = 1 + 0.35 * (mx.np - 1);
       const cnt = (x) => Math.max(1, Math.round(x * this.op.cnt * pm));
       const pool = [["drone", cnt(3)], ["tank", cnt(1), "drone", cnt(2)], ["robot", cnt(1), "drone", cnt(2)]];
       if (n >= 2) pool.push(["ace", 1, "drone", cnt(2)]);

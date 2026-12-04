@@ -56,7 +56,7 @@ export const THEMES = {
     fl: { column: { name: "번개 기둥 — 빛 원 밖으로!", col: 0xa8c8ff }, fan: { name: "전격 날개 — 광선 사이로!", col: 0x8ab8ff }, wave: { name: "천둥 공명 — 높이 떠라!", col: 0x8ab8ff } } },
 };
 const DEFAULT_THEME = { fac: "machine", adj: "강철", calls: ["강철", "망치"], skin: { body: 0x5a606a, dark: 0x1e2228, trim: 0x8a929e, glow: 0xff4a3a }, deco: "military", sig: ["mines"], fl: {} };
-export function themeFor(mapId) { return THEMES[mapId] || DEFAULT_THEME; }
+export function themeFor(mapId) { return THEMES[mapId] || THEMES[String(mapId).replace(/_r\d+$/, "")] || DEFAULT_THEME; }   // 돌파 작전 지역 맵(city_r1 등)은 기본맵 테마
 export function factionOf(mapId) { return themeFor(mapId).fac; }
 
 // ── 보스 정의: arch 모델 원형 · type 차체 이동(ground 지상 · ship 떠 있는 함선 · air 비행) · s 크기 · noun 이름 · p1~p3 단계별 패턴 ──

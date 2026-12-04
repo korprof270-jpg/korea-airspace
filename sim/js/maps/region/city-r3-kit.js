@@ -64,12 +64,12 @@ export const laneD = (x, z) => { let d = 1e9; for (const l of LANES) for (let i 
 export class Space {
   constructor() { this.occ = []; }
   take(x, z, r) { this.occ.push([x, z, r]); }
-  // o.lane 비행로 여유(기본 13) · o.zone 구역 여유 · o.edge 맵 가장자리 · o.out true 면 맵 밖 띠(가장자리 검사 대신 북동 요새 쪽 부채꼴만 피함)
+  // o.lane 비행로 여유(기본 13) · o.zone 구역 여유 · o.wall 성벽 중심선 여유(기본 18) · o.edge 맵 가장자리 · o.out true 면 맵 밖 띠(가장자리 검사 대신 북동 요새 쪽 부채꼴만 피함)
   free(x, z, r, o = {}) {
     if (o.out) { const a = Math.atan2(z, x) / DEG; if (a > -105 && a < 15) return false; }
     else if (Math.abs(x) + r > (o.edge ?? 294) || Math.abs(z) + r > (o.edge ?? 294)) return false;
     if (Math.abs(z - zr(x)) < 24 + r) return false;
-    if (wallDist(x, z) < 18 + r) return false;
+    if (wallDist(x, z) < (o.wall ?? 18) + r) return false;
     if (laneD(x, z) < (o.lane ?? 13) + r) return false;
     for (const k in Z) if (Math.hypot(x - Z[k][0], z - Z[k][1]) < Math.max(ZR[k], 32) + (o.zone ?? 4) + r) return false;
     if (Math.hypot(x - BLUE[0], z - BLUE[1]) < 50 + r) return false;

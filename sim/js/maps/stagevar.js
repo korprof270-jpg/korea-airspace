@@ -1,4 +1,6 @@
-// 돌파 작전 단계별 변형 맵: 기본맵(지형·구조물)은 같고, 작전 1~8 마다 시간대·날씨·전황 구조물·출발/요새 쪽이 바뀐다
+// 돌파 작전 단계별 변형 맵: 맵(지형·구조물)은 같고, 작전마다 시간대·날씨·전황 구조물·출발/요새 쪽이 바뀐다
+//  · 작전 1~15 (V1.85~): 묶음 1~5 / 6~7 / 8~12 는 그 테마의 지역 맵(maps/region/<base>-r1·r2·r3), 13~15 는 기본맵. 지역 맵이 아직 없으면 기본맵으로 (OP_GROUPS · strikeMapId)
+//  · 변형 번호: 기본맵 표(ops 1~8)는 OP_GROUPS.base 로, 지역 맵 표는 작전 번호(없으면 묶음 안 순서)로, 표가 없으면 autoStage(OP_GROUPS.auto) — docs/map-redesign.md "15단계 매핑"
 //  · Session 이 World 를 만들 때 stageDef(map, cfg) 를 거친다. 돌파 작전(cfg.mode === "strike")에서만 바뀌고 다른 모드는 기본맵 그대로
 //  · 변형은 (맵, 작전 번호)만으로 정해진다 — 협동 손님도 같은 변형을 짓는다(무작위 씨앗을 쓰지 않음)
 //  · 맵마다 손으로 쓴 8단계 표는 maps/stagevar/<맵>.js (목록: maps/stagevar/index.js). 표가 없는 맵은 autoStage() 가 만든다
@@ -20,10 +22,40 @@ import * as THREE from "../../vendor/three.module.min.js";
 import { ZONES } from "../modes/strikezones.js";
 import { LANES } from "../modes/strikelanes.js";
 import { TABLES } from "./stagevar/index.js";
+import { REGION_MAPS } from "./region/index.js";
 import { H, RADIUS, TAG, pal, envFor, Weather, smokeColumns, searchlights, seedHelpers } from "./stagevar-kit.js";
 
-export const STAGE_OPS = 8;
+export const STAGE_OPS = 15;   // 돌파 작전 작전 수 (modes/strike.js OPS 와 같게)
+export const BASE_OPS = 8;     // 기본맵 손 표·자동 변형의 단계 수 (maps/stagevar/<맵>.js ops 1~8)
 const SPACE = new Set(["moon", "orbit"]);
+
+// ── 작전 묶음 (V1.85~, 사용자 결정): 1~5 외곽(r1) · 6~7 지하·내부(r2) · 8~12 경계(r3) · 13~15 심장부(기본맵) ──
+//  tag: 지역 맵 id 꼬리(<base>_<tag>), null 은 기본맵 · fin: 묶음 최종전 작전
+//  base: 이 묶음을 기본맵에서 할 때(지역 맵이 아직 없을 때) 쓰는 기본맵 표 번호(1~8) — 13~15 는 극적인 6·7·8
+//  auto: 표 없는 지역 맵의 자동 변형 단계(AUTO 1~8) — 묶음 안에서 낮 → 저녁 → 밤 → 폭풍 → 공성처럼 흐른다
+//  indoor: 실내·지하형 묶음 — 자동 변형에서 하늘색(시간대)·비·눈을 바꾸지 않는다
+export const OP_GROUPS = [
+  { tag: "r1", from: 1, to: 5, fin: 5, name: "외곽", base: [1, 2, 3, 4, 7], auto: [1, 3, 5, 6, 7] },
+  { tag: "r2", from: 6, to: 7, fin: 7, name: "지하·내부", base: [5, 6], auto: [5, 7], indoor: true },
+  { tag: "r3", from: 8, to: 12, fin: 12, name: "경계", base: [3, 4, 5, 6, 7], auto: [4, 5, 6, 7, 8] },
+  { tag: null, from: 13, to: 15, fin: 15, name: "심장부", base: [6, 7, 8], auto: [6, 7, 8] },
+];
+export const opGroup = (op) => { const n = clamp(op | 0 || 1, 1, STAGE_OPS); return OP_GROUPS.find((g) => n >= g.from && n <= g.to); };
+// 지역 맵 id → 기본맵 id (기본맵이면 그대로)
+export const baseOf = (id) => { const m = REGION_MAPS[id]; return (m && m.region && m.region.base) || (m ? String(id).replace(/_r\d+$/, "") : id); };
+// 작전 op 에서 실제로 불러올 맵 id: 그 묶음의 지역 맵이 있으면 지역 맵, 없으면 기본맵. (기본맵 id, 작전)만으로 정해진다 → 협동도 모두 같은 맵
+export function strikeMapId(base, op) {
+  const b = baseOf(base), g = opGroup(op), id = g.tag ? `${b}_${g.tag}` : b;
+  return g.tag && REGION_MAPS[id] ? id : b;
+}
+// 묶음이 쓰는 지역 맵 (없으면 null) — 메뉴의 묶음 이름표
+export const groupRegion = (base, g) => (g.tag && REGION_MAPS[`${baseOf(base)}_${g.tag}`]) || null;
+// (실제 맵 def, 작전) → 변형 번호. region: 지역 맵인지 · v: 기본맵 표/자동 단계(1~8) · local: 묶음 안 순서(1~)
+export function stageVar(def, op) {
+  const n = clamp(op | 0 || 1, 1, STAGE_OPS), g = opGroup(n), local = n - g.from + 1, region = !!REGION_MAPS[def.id];
+  const v = (region ? g.auto : g.base)[local - 1] || clamp(n, 1, BASE_OPS);
+  return { n, g, local, region, v };
+}
 
 // 돌파 작전 구역 반경 (strike.js 와 같은 식): 원래 반경 + 150~240m. 바깥이 허공·물인 맵(land)과 궤도 요새는 그대로
 export const strikeSize = (def) => (!def.land && def.id !== "orbit" ? def.size + Math.min(240, Math.max(150, def.size * 0.9)) : def.size);
@@ -36,12 +68,18 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const THEME_WX = { snow: "snow", frost: "snow", canyon: "sand", outpost: "sand", aildune: "sand", island: "ash", foundry: "ash", empire: "ash", vault: "ash", moon: "dust", orbit: "debris", ailwood: "spores", ailsky: "storm", ail: "mist" };
 
 // 표 찾기: TABLES[맵].ops[op] (+ 표 전체 K). 없으면 자동
+//  op 은 돌파 작전 작전 번호(1~15). 기본맵 표는 변형 번호 v(OP_GROUPS.base)로, 지역 맵 표는 작전 번호 → 없으면 묶음 안 순서로 찾는다
+//  돌려주는 spec.op 는 씨앗·표 번호(v 또는 지역 표 번호 — 같은 변형이면 같은 모습), spec.cop 는 작전 번호
 export function stageSpec(def, op) {
-  const T = TABLES[def.id], n = clamp(op | 0 || 1, 1, STAGE_OPS);
-  const auto = autoStage(def, n);
-  if (!T || !T.ops || !T.ops[n]) return { ...auto, authored: false, K: pal(auto.K) };
-  const o = T.ops[n];
-  return { ...o, authored: true, op: n, K: pal(Object.assign({}, T.K || {}, o.K || {})), auto: o.auto ?? 0 };
+  const T = TABLES[def.id], sv = stageVar(def, op);
+  const key = sv.region ? (T && T.ops && T.ops[sv.n] ? sv.n : sv.local) : sv.v;
+  if (!T || !T.ops || !T.ops[key]) {
+    const auto = autoStage(def, sv.v);
+    if (sv.region && sv.g.indoor) { auto.tod = "base"; auto.weather = sv.local > 1 ? { kind: "dust", density: 0.4 } : null; auto.auto = Math.min(auto.auto, 2); }   // 지하: 하늘·비 없음, 흙먼지만
+    return { ...auto, authored: false, op: sv.region ? sv.n : sv.v, cop: sv.n, v: sv.v, K: pal(auto.K) };
+  }
+  const o = T.ops[key];
+  return { ...o, authored: true, op: key, cop: sv.n, v: sv.v, K: pal(Object.assign({}, T.K || {}, o.K || {})), auto: o.auto ?? 0 };
 }
 
 // 세계를 짓기 전에: 돌파 작전이면 env 를 바꾸고 build 뒤에 전황 구조물·날씨를 얹는 감싼 def 를 돌려준다
@@ -49,7 +87,7 @@ export function stageDef(map, cfg) {
   if (!cfg || cfg.mode !== "strike" || cfg.noStage) return map;
   const spec = stageSpec(map, cfg.op || 1);
   const def = Object.create(map);
-  def.env = envFor(map.env || {}, spec.tod || "base", spec.env, SPACE.has(map.id));
+  def.env = envFor(map.env || {}, spec.tod || "base", spec.env, SPACE.has(baseOf(map.id)));
   def.build = (w) => { map.build(w); applyStage(w, map, spec); };
   return def;
 }
@@ -215,7 +253,7 @@ const AUTO = [
 ];
 const WX_WORD = { rain: "비", storm: "폭풍우", snow: "눈", blizzard: "눈보라", ash: "잿가루", embers: "불티", sand: "모래바람", sandstorm: "모래폭풍", dust: "먼지", spores: "포자", mist: "안개", debris: "잔해 구름" };
 export function autoStage(def, op) {
-  const A = AUTO[op - 1], base = THEME_WX[def.id] || "rain", night0 = !!(def.env && def.env.night), space = SPACE.has(def.id);
+  const A = AUTO[op - 1], base = THEME_WX[def.id] || THEME_WX[baseOf(def.id)] || "rain", night0 = !!(def.env && def.env.night), space = SPACE.has(baseOf(def.id));
   // 날씨: 테마 날씨를 단계 세기로. 5~6단계는 더 거칠게, 8단계는 불티(진공 맵은 잔해)
   let kind = base, density = A.wx;
   if (op === 6) kind = { rain: "storm", snow: "blizzard", sand: "sandstorm" }[base] || base;
@@ -275,12 +313,12 @@ export function applyStage(w, def, spec) {
     frame.gate = groundSpot(w, def, frame.size, frame.fin[0] - (ax / al) * 125, frame.fin[1] - (az / al) * 125, 30, 10, R); }
   const cx = makeCtx(w, def, spec, frame), K = spec.K || pal();
   seedHelpers(hashStr(def.id + ":" + (spec.op || 1)));
-  w.stage = { op: spec.op, name: spec.name || "", brief: spec.brief || "", authored: !!spec.authored, home: frame.home, fortAng: frame.fortAng, fin: frame.fin, gate: frame.gate, ko: cx.ko, skipped: cx.skipped, placed: cx.placed, weather: spec.weather ? spec.weather.kind : null };
+  w.stage = { op: spec.cop ?? spec.op, v: spec.v ?? spec.op, region: !!REGION_MAPS[def.id], name: spec.name || "", brief: spec.brief || "", authored: !!spec.authored, home: frame.home, fortAng: frame.fortAng, fin: frame.fin, gate: frame.gate, ko: cx.ko, skipped: cx.skipped, placed: cx.placed, weather: spec.weather ? spec.weather.kind : null };
   if (spec.water && w.waterMesh && w.waterY !== undefined) { const dy = clamp(spec.water.dy || 0, -1.5, 1.5); w.waterMesh.position.y += dy; w.waterY += dy; }
   const list = [];
   if (typeof spec.overlay === "function") spec.overlay(w, K, cx);
   else if (Array.isArray(spec.overlay)) list.push(...spec.overlay);
-  list.push(...autoOverlay(spec.auto || 0, THEME_WX[def.id] || "rain"));
+  list.push(...autoOverlay(spec.auto || 0, THEME_WX[def.id] || THEME_WX[baseOf(def.id)] || "rain"));
   for (const e of list) { try { buildEntry(cx, e, K); } catch (err) { cx.skipped.push(`${e.k}: ${err.message}`); } }
   smokeColumns(w, cx.smoke);
   searchlights(w, cx.beams);

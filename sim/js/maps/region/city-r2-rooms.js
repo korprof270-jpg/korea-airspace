@@ -44,7 +44,7 @@ function tunnels(w, cv, T) {
     const at = (a, b) => (AX ? [a, b] : [b, a]);
     const sewer = r.th === T.sewer, ribC = sewer ? 0x5a4a3c : 0x4a4e56;
     for (let a = a0 + 6; a <= a1 - 5; a += 12) {
-      for (const s of [-1, 1]) { const [x, z] = at(a, bc + s * (W / 2 - 0.7)); w.box(x, f, z, AX ? 1.2 : 1.4, c - f, AX ? 1.4 : 1.2, ribC, { mat: sewer ? "std:brick" : "std:concrete", tile: 3, ao: false }); }
+      for (const s of [-1, 1]) { const [x, z] = at(a, bc + s * (W / 2 - 0.7)), [ox, oz] = at(a, bc + s * (W / 2 + 1)); if (cv.open(ox, oz)) continue; w.box(x, f, z, AX ? 1.2 : 1.4, c - f, AX ? 1.4 : 1.2, ribC, { mat: sewer ? "std:brick" : "std:concrete", tile: 3, ao: false }); }
       const [x, z] = at(a, bc);
       w.box(x, c - 1.1, z, AX ? 1.2 : W, 1.1, AX ? W : 1.2, ribC, { mat: sewer ? "std:brick" : "std:concrete", tile: 3, col: false, ao: false });
       const [lx, lz] = at(a + 6, bc);   // 갈비뼈 사이 천장 형광등
@@ -194,7 +194,7 @@ function sewer(w, K, WY) {
     glow(w, x, top + 3.02, z, 3.4, 0.08, 2.4, dim(ORG, 0.7)); glow(w, x + (alongX ? 0 : 1.52), top + 1.6, z + (alongX ? 1.52 : 0), alongX ? 1.4 : 0.05, 0.5, alongX ? 0.05 : 1.4, dim(RED, 0.7));
     bar(w, x, top + 1.5, z, x, top - 3.2, z, 0.12, 0x2c3138, "metal");
   };
-  gate(-162, -117, true, 16, 11);
+  gate(-162, -117, true, 24, 11);
   gate(-111, -165, false, 12, 11);
   gate(-135, -203, true, 14, 13);
   K.add("sewer", -162, 19.5, -114.6, 9, { ry: 180 });
@@ -260,17 +260,18 @@ function vent(w, K) {
 
 // ── 빗물 저류조: 기둥의 대성당(사각 기둥 줄), 물에 잠긴 바닥, 서쪽 벽 회랑과 배수 펌프 둘(사수 장치), 높은 유입구의 물줄기 ──
 function cistern(w, K, LANES, WY) {
-  const F = -2.6, C = 38, open = [[-38, 44, 26], [18, -17, 22]];   // 구역 가운데·결전장은 비운다
-  for (let i = 0; i < 5; i++) for (let j = 0; j < 6; j++) {
-    const x = -62 + i * 24, z = -56 + j * 24;
+  const F = -2.6, C = 38, open = [[-38, 44, 22], [6, -20, 22]];   // 구역 가운데·결전장(출발 쪽에 따라 저류조 북동쪽)은 비운다
+  for (let i = 0; i < 7; i++) for (let j = 0; j < 9; j++) {
+    const x = -68 + i * 16, z = -60 + j * 17;
     if (open.some(([ox, oz, r]) => Math.hypot(x - ox, z - oz) < r)) continue;
-    if (laneDist(LANES, x, z) < 13.5) continue;
+    if (laneDist(LANES, x, z) < 12.5) continue;
     if (x > 18 && z < -18) continue;   // 굴착 돌파구 턱
-    w.box(x, F, z, 3.2, C - F, 8, 0x767a80, { mat: "std:concrete", tile: 6, ao: false });
-    w.box(x, F, z, 3.5, 3.1, 8.3, 0x3c4044, { col: false, ao: false });                         // 물때
-    w.box(x, C - 2.2, z, 5.2, 2.2, 10, 0x6a6e74, { col: false, mat: "std:concrete", tile: 4 });     // 기둥머리
-    for (const s of [-1, 1]) { glow(w, x + s * 1.66, 14, z, 0.1, 0.6, 1.6, 0xffc070); w.pool(x + s * 6, WY + 0.04, z, 7, 0xffc070, 0.28); }
-    glow(w, x, 4.6, z, 3.3, 0.12, 8.1, dim(CYA, 0.55));
+    w.box(x, F, z, 2.4, C - F, 6, 0x767a80, { mat: "std:concrete", tile: 6, ao: false });
+    w.box(x, F, z, 2.7, 3.1, 6.3, 0x3c4044, { col: false, ao: false });                          // 물때
+    w.box(x, C - 2.2, z, 4.2, 2.2, 8, 0x6a6e74, { col: false, mat: "std:concrete", tile: 4 });      // 기둥머리
+    const lit = (i + j) % 2 === 0;
+    if (lit) for (const s of [-1, 1]) { glow(w, x + s * 1.26, 14, z, 0.1, 0.6, 1.4, 0xffc070); w.pool(x + s * 5, WY + 0.04, z, 6, 0xffc070, 0.3); }
+    glow(w, x, 4.6, z, 2.5, 0.12, 6.1, dim(CYA, 0.55));
   }
   // 수위 눈금 기둥(물가)
   for (const [x, z] of [[-76, -66], [36, 80], [-76, 80]]) { w.box(x, F, z, 0.5, 9, 0.5, 0xdadada, { col: false, mat: "std:hazard", tile: 1 }); }
@@ -298,7 +299,7 @@ function cistern(w, K, LANES, WY) {
     w.pool(x + sx * 5, WY + 0.05, z + sz * 5, 10, 0xbfe6f0, 0.4);
   }
   // 굴착 돌파구 턱의 무너진 콘크리트
-  for (const [x, z, s] of [[22, -66, 3], [24, -24, 2.5], [38, -22, 2.2]]) w.blob(x, 0.6, z, s * 1.6, s, s * 1.4, 0x6a645c, { mat: "std:rock" });
+  for (const [x, z, s] of [[22, -66, 3], [36, -66, 2.4], [62, -24, 2.2]]) w.blob(x, 0.6, z, s * 1.6, s, s * 1.4, 0x6a645c, { mat: "std:rock" });
   K.add("cistern", -79.4, 16, 8, 10, { ry: 90 }); K.add("cistern", 0, 16, 83.4, 10, { ry: 180 });
   w.pool(-38, WY + 0.04, 44, 22, dim(CYA, 0.7), 0.12);
 }
@@ -307,9 +308,9 @@ function cistern(w, K, LANES, WY) {
 function dig(w, K) {
   const r = w.rand;
   // 돌파구: H빔 버팀 틀, 붉은 경고등
-  for (const [x, z] of [[44, -44], [30, -58], [58, -30]]) {
-    for (const s of [-1, 1]) w.box(x + s * 7, 0, z - s * 7, 1, 30, 1, 0x6a5a3a, { mat: "metal", ry: 45 });
-    w.box(x, 30, z, 20, 1.2, 1.2, 0x6a5a3a, { mat: "metal", ry: -45, col: false });
+  for (const [x, z] of [[32, -32], [44, -44], [54, -54]]) {
+    for (const s of [-1, 1]) w.box(x + s * 9.5, 0, z + s * 9.5, 1, 30, 1, 0x6a5a3a, { mat: "metal", ry: 45 });
+    w.box(x, 30, z, 28, 1.2, 1.2, 0x6a5a3a, { mat: "metal", ry: -45, col: false });
     glow(w, x, 29.5, z, 0.6, 0.6, 0.6, dim(RED, 0.8));
   }
   for (let i = 0; i < 8; i++) { const a = r() * 6.28; w.blob(42 + Math.cos(a) * 18, 0.4, -42 + Math.sin(a) * 18, 1.8 + r() * 1.6, 1 + r(), 1.8 + r() * 1.4, 0x6a6058, { mat: "std:rock" }); }

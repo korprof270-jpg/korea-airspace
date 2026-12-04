@@ -1,7 +1,7 @@
-// 돌파 작전 단계별 변형 검사: 맵마다 작전 1~8 의 돌파 작전 세션을 만들어
+// 돌파 작전 단계별 변형 검사: 맵마다 작전 1~15 의 돌파 작전 세션을 만들어 (작전 묶음의 지역 맵이 있으면 그 맵 — 줄마다 실제 맵 id·변형 번호 v)
 //  · 페이지 오류가 없는지 · 변형 구조물(충돌 태그 "sv")이 구역 중심·장치 점·비행로·출발·스폰·요새·결전장을 막지 않는지
 //  · 기본맵 대비 삼각형 증가(+20% 이내) · 배치를 건너뛴 항목(비워 둘 곳에 걸린 at 좌표 등)을 찍는다
-//  사용: node tools/dev/stagevar-check.cjs [맵 ...] [--ops 1,5,8] [--shots] [--out 폴더]
+//  사용: node tools/dev/stagevar-check.cjs [맵 ...] [--ops 1,5,8] [--shots] [--out 폴더]   (기본 작전: 묶음마다 첫·최종전 1,5,6,7,8,12,13,14,15 — 전부는 --ops 1-15)
 //   --shots: 작전마다 출발 기지 위에서 요새 쪽을 본 스크린샷 (<out>/sv_<맵>_op<n>.png, 기본 폴더는 현재 폴더)
 const { chromium } = require("playwright");
 const args = process.argv.slice(2);
@@ -10,7 +10,7 @@ const opsArg = args.includes("--ops") ? args[args.indexOf("--ops") + 1] : null;
 const OUT = args.includes("--out") ? args[args.indexOf("--out") + 1] : ".";
 const skip = new Set([opsArg, OUT]);
 const maps0 = args.filter((a) => !a.startsWith("--") && !skip.has(a));
-const OPS = opsArg ? opsArg.split(",").map(Number) : [1, 2, 3, 4, 5, 6, 7, 8];
+const OPS = opsArg === "1-15" ? Array.from({ length: 15 }, (_, i) => i + 1) : opsArg ? opsArg.split(",").map(Number) : [1, 5, 6, 7, 8, 12, 13, 14, 15];
 (async () => {
   const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const page = await b.newPage({ viewport: { width: 960, height: 540 } });
@@ -26,16 +26,18 @@ const OPS = opsArg ? opsArg.split(",").map(Number) : [1, 2, 3, 4, 5, 6, 7, 8];
     const s = (g.session = new Session(g, { mode: "strike", map: id, op, difficulty: "normal", noStage })); g.state = "play";
     let tri = 0;
     s.world.scene.traverse((o) => { if (!o.isMesh || !o.geometry || (o.userData && o.userData.shadowOnly)) return; const gm = o.geometry, n = gm.index ? gm.index.count / 3 : gm.attributes.position.count / 3; tri += n * (o.isInstancedMesh ? o.count : 1); });
-    return Math.round(tri);
+    return { tri: Math.round(tri), mid: s.map.id };
   }, [id, op, !!noStage]);
   for (const id of maps) {
-    const t0 = await open(id, 1, true);
-    console.log(`== ${id}  기본맵 삼각형 ${t0}`);
+    const T0 = {};   // 실제로 불려 온 맵(기본맵·지역 맵)마다 변형 없는 삼각형 수
+    const base0 = await open(id, 13, true); T0[base0.mid] = base0.tri;
+    console.log(`== ${id}  기본맵 삼각형 ${base0.tri}`);
     for (const op of OPS) {
       const e0 = errs.length;
       let tri = 0, r;
       try {
-        tri = await open(id, op, false);
+        const o = await open(id, op, false); tri = o.tri;
+        if (T0[o.mid] === undefined) { T0[o.mid] = (await open(id, op, true)).tri; console.log(`   (지역 맵 ${o.mid} 삼각형 ${T0[o.mid]})`); tri = (await open(id, op, false)).tri; }
         r = await page.evaluate(async () => {
           const g = window.__game, s = g.session, m = s.mode, w = s.world, col = w.col, SV = w.stage;
           const { ZONES } = await import("/js/modes/strikezones.js"), { LANES } = await import("/js/modes/strikelanes.js");
@@ -61,15 +63,15 @@ const OPS = opsArg ? opsArg.split(",").map(Number) : [1, 2, 3, 4, 5, 6, 7, 8];
           const dF = SV ? Math.hypot(m.fin.x - SV.fin[0], m.fin.z - SV.fin[1]) : 0;
           if (dF > 40) probs.push(`요새가 예상 자리에서 ${dF.toFixed(0)}m 벗어남`);
           const zn = m.zones ? m.zones.length : 0;
-          return { name: SV ? SV.name : "(변형 없음)", authored: SV && SV.authored, wx: SV && SV.weather, sv: sv.length, placed: SV ? SV.placed.length : 0, skipped: SV ? SV.skipped : [], probs, laneN, zn, home: [Math.round(m.home.x), Math.round(m.home.z)], fog: [Math.round(w.scene.fog.near), Math.round(w.scene.fog.far)], night: w.night, N: m.N, lives: m.lives, pts: Math.floor(m.me.aos.pts) };
+          return { mid: w.def.id, v: SV && SV.v, name: SV ? SV.name : "(변형 없음)", authored: SV && SV.authored, wx: SV && SV.weather, sv: sv.length, placed: SV ? SV.placed.length : 0, skipped: SV ? SV.skipped : [], probs, laneN, zn, home: [Math.round(m.home.x), Math.round(m.home.z)], fog: [Math.round(w.scene.fog.near), Math.round(w.scene.fog.far)], night: w.night, N: m.N, lives: m.lives, pts: Math.floor(m.me.aos.pts) };
         });
       } catch (e) { r = { probs: ["예외: " + e.message], skipped: [] }; }
       const pe = errs.slice(e0);
       if (pe.length) r.probs.push(`페이지 오류 ${pe.length}: ${pe[0]}`);
-      const dT = t0 ? (tri - t0) / t0 : 0;
+      const t0 = r.mid ? T0[r.mid] : 0, dT = t0 ? (tri - t0) / t0 : 0;
       if (dT > 0.2) { overTri++; r.probs.push(`삼각형 +${(dT * 100).toFixed(1)}% (> 20%)`); }
       if (r.probs.length) bad++;
-      console.log(`${r.probs.length ? "✗" : "✓"} ${id} 작전 ${op} · ${r.name}${r.authored ? "" : " (자동)"} · 날씨 ${r.wx || "없음"}${r.night ? " · 밤" : ""} · 안개 ${r.fog} · 출발 ${r.home} · 구조물 ${r.placed}곳(충돌 ${r.sv}) · 삼각형 ${dT >= 0 ? "+" : ""}${(dT * 100).toFixed(1)}% · 구역 ${r.zn} · 스테이지 ${r.N} · 목숨 ${r.lives} · ⓟ ${r.pts}`
+      console.log(`${r.probs.length ? "✗" : "✓"} ${id} 작전 ${op} [${r.mid || "?"} v${r.v ?? "?"}] · ${r.name}${r.authored ? "" : " (자동)"} · 날씨 ${r.wx || "없음"}${r.night ? " · 밤" : ""} · 안개 ${r.fog} · 출발 ${r.home} · 구조물 ${r.placed}곳(충돌 ${r.sv}) · 삼각형 ${dT >= 0 ? "+" : ""}${(dT * 100).toFixed(1)}% · 구역 ${r.zn} · 스테이지 ${r.N} · 목숨 ${r.lives} · ⓟ ${r.pts}`
         + (r.skipped.length ? `\n    건너뜀: ${r.skipped.slice(0, 8).join(", ")}${r.skipped.length > 8 ? ` 외 ${r.skipped.length - 8}` : ""}` : "") + (r.probs.length ? `\n    문제: ${r.probs.join(" | ")}` : ""));
       if (SHOTS) {
         await page.evaluate(() => {

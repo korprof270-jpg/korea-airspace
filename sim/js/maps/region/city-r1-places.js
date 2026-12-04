@@ -159,28 +159,28 @@ export function strip(w, K) {
   K.signs.add("mart", cx, 3.4, 87.86, 6, { height: 1.2 });
   // 가격 간판 기둥
   w.box(-172, 0.18, 60, 0.8, 8, 0.8, 0x596273);
-  w.box(-172, 8.18, 60, 5, 5.6, 0.7, 0x12151c); K.signs.add("price", -172, 11, 59.6, 4.6, { ry: 180, height: 5.2 }); K.signs.add("price", -172, 11, 60.4, 4.6, { height: 5.2 });
+  w.box(-172, 8.18, 60, 5, 2.8, 0.7, 0x12151c); K.signs.add("price", -172, 9.58, 59.6, 4.6, { ry: 180 }); K.signs.add("price", -172, 9.58, 60.4, 4.6);
   // 기사 식당(동쪽)
   w.box(-160, 0.18, 86, 16, 4.4, 10, 0x80796e, { mat: "lit:facadelit", tile: 10, ao: false });
   gable(w, -160, 4.58, 86, 10.8, 2.2, 16.6, 0x7a3a2e, { ry: 90 });
   glow(w, -160, 0.6, 80.94, 12, 2.2, 0.1, dim(WARM, 0.5)); K.signs.add("diner", -160, 3.6, 80.88, 7, { ry: 180, height: 1.3 });
   w.pool(-160, 0.22, 78, 7, WARM, 0.35);
   // 모텔(국도 남쪽, ㄱ자 2층): 바깥 복도 불빛과 객실 문
-  pave(w, -210, -12, 64, 30, 0x4a4e58);
+  pave(w, -205, -12, 60, 30, 0x4a4e58);
   const MC = 0xb9ad9a;
-  w.box(-210, 0.18, -8, 50, 7.2, 12, MC, { mat: "lit:facadelit", tile: 10, ao: false });
-  w.box(-240, 0.18, -22, 12, 7.2, 30, MC, { mat: "lit:facadelit", tile: 10, ao: false });
-  for (const [x, z, sx, sz] of [[-210, -8, 50, 12], [-240, -22, 12, 30]]) P(w, x, 7.38, z, sx + 0.6, 0.6, sz + 0.6, 0x7a3a2e);
-  for (const y of [0.2, 3.6]) { P(w, -210, y + 3.3, -0.9, 50, 0.25, 2.2, 0x6a6f7a); glow(w, -210, y + 3.32, 0.24, 50, 0.1, 0.08, dim(MAG, 0.7)); }
-  for (let i = 0; i < 8; i++) for (const y of [0.4, 3.8]) glow(w, -231 + i * 6, y, -1.96, 1.1, 2.1, 0.06, dim(i % 3 ? WARM : 0xffb0d0, 0.38));
-  K.signs.add("motel", -210, 6.2, -1.9, 12, { height: 1.9 });
+  w.box(-205, 0.18, -8, 50, 7.2, 12, MC, { mat: "lit:facadelit", tile: 10, ao: false });
+  w.box(-225, 0.18, -22, 10, 7.2, 30, MC, { mat: "lit:facadelit", tile: 10, ao: false });
+  for (const [x, z, sx, sz] of [[-205, -8, 50, 12], [-225, -22, 10, 30]]) P(w, x, 7.38, z, sx + 0.6, 0.6, sz + 0.6, 0x7a3a2e);
+  for (const y of [0.2, 3.6]) { P(w, -205, y + 3.3, -0.9, 50, 0.25, 2.2, 0x6a6f7a); glow(w, -205, y + 3.32, 0.24, 50, 0.1, 0.08, dim(MAG, 0.7)); }
+  for (let i = 0; i < 8; i++) for (const y of [0.4, 3.8]) glow(w, -226 + i * 6, y, -1.96, 1.1, 2.1, 0.06, dim(i % 3 ? WARM : 0xffb0d0, 0.38));
+  K.signs.add("motel", -205, 6.2, -1.9, 12, { height: 1.9 });
   // 모텔 세로 간판 기둥(14m)
   w.box(-180, 0.18, 8, 0.9, 6, 0.9, 0x596273);
   w.box(-180, 6, 8, 3.2, 8.4, 0.8, 0x12151c); K.signs.add("t_motel", -180, 10.2, 8.42, 3, { height: 8 }); K.signs.add("t_motel", -180, 10.2, 7.58, 3, { height: 8, ry: 180 });
   glow(w, -180, 14.4, 8, 3.4, 0.25, 1, MAG);
   // 주차된 차(모텔 앞)
   const r = w.rand;
-  for (let i = 0; i < 7; i++) { if (r() < 0.3) continue; const x = -232 + i * 6.5; w.box(x, 0.2, 4.2, 1.8, 0.8, 4.3, CARS[(r() * 6) | 0], { mat: "paint" }); P(w, x, 1.0, 4.4, 1.6, 0.55, 2.2, 0x1c2430); }
+  for (let i = 0; i < 7; i++) { if (r() < 0.3) continue; const x = -226 + i * 6.5; w.box(x, 0.2, 4.2, 1.8, 0.8, 4.3, CARS[(r() * 6) | 0], { mat: "paint" }); P(w, x, 1.0, 4.4, 1.6, 0.55, 2.2, 0x1c2430); }
   // 탱크로리 셋(국도 북쪽 갓길) — 작전 장치
   for (const [x, z] of TANKERS) tanker(w, x, z, 90, { band: ORG, cab: x > -190 ? 0x2f5fa0 : 0xb33a3a });
 }

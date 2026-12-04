@@ -95,7 +95,7 @@ export function market(w, K, cx) {
 
 // ── 드론 격납 경기장 (180,175): 관중석 고리(서쪽·북서쪽은 폭격에 뚫림) · 경기장 안 드론 선반과 발진 레일(장치) ──
 export const STAD = { x: 180, z: 175, R0: 40, R1: 58 };
-const BREACHES = [[180, 19], [-124, 18]];
+const BREACHES = [[180, 23], [-124, 19]];
 const inBreach = (a) => BREACHES.some(([c, h]) => Math.abs(((a - c + 540) % 360) - 180) < h);
 export const RAILS = [10, 60, -40];   // 발진 레일 방향(도)
 export function stadium(w, K, cx) {
@@ -261,7 +261,7 @@ export function hanokVillage(w, K, cx, space) {
   // 오층 석탑
   { const x = -238, z = -140; let s = 4.2, y = 0; rock(w, x, 0, z, 5.4, 1.2, 5.4, 0x8a8478); y = 1.2; for (let i = 0; i < 5; i++) { rock(w, x, y, z, s * 0.62, 1.1, s * 0.62, 0x8a8478, { col: i === 0 }); rock(w, x, y + 1.1, z, s, 0.35, s, 0x7a746a, { col: false }); y += 1.45; s *= 0.86; } w.cyl(x, y, z, 0.25, 1.6, 0x6a645c, { col: false }); w.col.addBox(new THREE.Vector3(x, y / 2, z), new THREE.Vector3(1.6, y / 2, 1.6), null); space.take(x, z, 4); }
   // 늙은 소나무
-  for (const [x, z, s] of [[-230, -132, 1.1], [-192, -140, 1.0], [-266, -160, 1.2], [-244, -84, 0.9], [-190, -72, 1.0], [-286, -60, 1.1]]) { w.tree(x, z, s, "pine"); space.take(x, z, 4); }
+  for (const [x, z, s] of [[-237, -135, 1.1], [-192, -140, 1.0], [-266, -160, 1.2], [-244, -84, 0.9], [-150, -62, 1.0], [-286, -60, 1.1]]) { w.tree(x, z, s, "pine"); space.take(x, z, 4); }
   // 북쪽 누각(2층 문루)
   { const x = -230, z = -215, ST = { mat: "std:rock", tile: 6 };
     for (const s of [-1, 1]) w.box(x + s * 8.5, 0, z, 9, 7, 8, STONE, ST);

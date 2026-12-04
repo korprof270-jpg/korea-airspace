@@ -5,7 +5,7 @@ import { ITEMS, ITEM_SLOTS, TEAM_CSS, DODGE } from "./combat.js";
 import { clamp, settings } from "./config.js";
 import { HC, INK } from "./hud.js";
 
-const _a = new THREE.Vector3();
+const _a = new THREE.Vector3(), _cf = new THREE.Vector3();
 const _s = {};
 const LOCK_T = 0.7;
 const PLATE = "rgba(12,18,32,0.7)";
@@ -32,6 +32,7 @@ let P = ENH;
 const _m = {}, _ep = {};
 const _edge = Array.from({ length: EDGE_MAX }, () => ({ d: 0, ang: 0, x: 0, y: 0 }));
 const _ord = new Int8Array(EDGE_MAX);
+const _lx = new Float32Array(LBL_MAX), _ly = new Float32Array(LBL_MAX);
 let _edgeN = 0, _lblN = 0, _near3 = 0, _lastT = -1, _dt = 0;
 const VIG_K = ["l", "r", "t", "b"];
 const _vig = { l: 0, r: 0, t: 0, b: 0 }, _vigT = { l: 0, r: 0, t: 0, b: 0 };
@@ -100,7 +101,7 @@ export function drawCombatHud(c, h, o = {}) {
   _dt = _lastT < 0 ? 0 : clamp(s.time - _lastT, 0, 0.1); _lastT = s.time;
   _edgeN = 0; _lblN = 0;
   _vigT.l = _vigT.r = _vigT.t = _vigT.b = 0;
-  if (P.E) { edgeGlow(h); nearest3(c, h); }   // 가장자리 빛은 표식 밑에 깐다 (지난 프레임까지 다듬은 값)
+  if (P.E) { edgeGlow(h); nearest3(c, h); cam.getWorldDirection(_cf); _cf.y = 0; if (_cf.lengthSq() < 1e-6) _cf.set(0, 0, -1); _cf.normalize(); }   // 가장자리 빛은 표식 밑에 깐다 (지난 프레임까지 다듬은 값)
   for (const a of c.actors) { if (a.noTarget) continue;   // 보스 부위: 사각 표시·이름표 없음
     if (!a.alive || a === p || !a.targetable || a.cloaked) continue;   // 은신한 스텔스기는 표시하지 않는다
     const d = a.pos.distanceTo(cam.position);
@@ -198,10 +199,18 @@ function nearest3(c, h) {
 }
 
 // 작은 거리 숫자 (먹선 글자, 한 화면 LBL_MAX 개까지)
+// 앞서 그린 숫자와 겹치면 겹친 만큼 연하게 — 겹침 정도에 따라 연속으로 변해 켜졌다 꺼졌다 하지 않는다
 function distLabel(h, d, x, y, col) {
   if (_lblN >= LBL_MAX || settings.hud.distance === false) return;
-  _lblN++;
+  const u = h.u, bw = 34 * u, bh = 12 * u, a0 = h.g.globalAlpha;
+  let ov = 0;
+  for (let i = 0; i < _lblN; i++) ov = Math.max(ov, Math.max(0, 1 - Math.abs(_lx[i] - x) / bw) * Math.max(0, 1 - Math.abs(_ly[i] - y) / bh));
+  const k = 1 - clamp((ov - 0.15) / 0.45, 0, 1);
+  if (k <= 0) return;
+  _lx[_lblN] = x; _ly[_lblN] = y; _lblN++;
+  h.g.globalAlpha = a0 * k;
   h.text(`${Math.round(d)}m`, x, y, { size: 10.5, align: "center", mono: true, color: col });
+  h.g.globalAlpha = a0;
 }
 
 // 가까운 적: 몸체 둘레의 얇은 모서리 꺾쇠 (화면상 크기에 맞춘다 — 몸체를 덮지 않고 바깥을 감싼다)
@@ -225,10 +234,12 @@ function farMark(c, h, a, d, focal, full) {
   h.project(a.pos, cam, _m);
   if (!_m.on) {
     if (boss) { h.marker(a.pos, cam, bossCol(a), a.name || "보스", d); return; }   // 화면 밖 보스: 가장자리에 방향·거리
-    if (P.E && d < VIG_R) {   // 가장자리 빛: 카메라 기준 방향을 네 변에 나눠 담는다 (뒤쪽은 아래 변으로)
-      const L = Math.hypot(_m.vx, _m.vy, _m.vz) || 1, w = 1 - d / VIG_R, x = _m.vx / L, y = _m.vy / L, z = _m.vz / L;
-      _vigT.l += w * Math.max(0, -x); _vigT.r += w * Math.max(0, x);
-      _vigT.t += w * Math.max(0, y); _vigT.b += w * (Math.max(0, -y) + Math.max(0, z) * 0.7);
+    if (P.E && d < VIG_R) {   // 가장자리 빛: 기수(수평) 기준 방향을 네 변에 나눠 담는다 — 좌우는 옆, 뒤쪽은 아래 변, 높이 차는 위·아래 (카메라 들림 각과 무관)
+      const rx = a.pos.x - cam.position.x, ry = a.pos.y - cam.position.y, rz = a.pos.z - cam.position.z;
+      const x = rx * -_cf.z + rz * _cf.x, z = rx * _cf.x + rz * _cf.z, L = Math.hypot(x, ry, z) || 1;
+      const w = clamp((VIG_R - d) / 35, 0, 1);
+      _vigT.l += w * Math.max(0, -x / L); _vigT.r += w * Math.max(0, x / L);
+      _vigT.t += w * Math.max(0, ry / L) * 0.6; _vigT.b += w * (Math.max(0, -z / L) * 0.8 + Math.max(0, -ry / L) * 0.5);
     }
     if (d > P.edgeR) return;
     // 가까운 순으로 edgeN 개만 남긴다 (고정 칸에 삽입 — 프레임마다 할당 없음)

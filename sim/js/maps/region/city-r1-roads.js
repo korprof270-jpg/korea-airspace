@@ -193,7 +193,7 @@ export function tollPlaza(w, K) {
   w.pipe(ox + 5, 8.6, oz + 3, ox + 5, 20, oz + 3, 0.14, 0x8a909c); K.beacons.push([ox + 5, 20.4, oz + 3, 0.45]);
   glow(w, ox, 8.3, oz - 6.56, 18, 0.2, 0.1, CYA); w.pool(ox, 0.22, oz - 9, 8, CYA, 0.3);
   // 광장 높은 조명탑 넷
-  for (const [x, z] of [[46, 120], [154, 120], [40, 228], [160, 228]]) {
+  for (const [x, z] of [[40, 118], [140, 118], [36, 230], [140, 232]]) {
     w.pipe(x, 0, z, x, 22, z, 0.3, 0x8a909c); glow(w, x, 21.6, z, 3.4, 0.5, 1.6, dim(WHT, 0.9)); w.pool(x + (x < 100 ? 10 : -10), 0.14, z, 22, WHT, 0.22);
   }
   // 대기 차량(요금소 남쪽 지붕 밖, 섬 사이)
@@ -245,5 +245,5 @@ export function railway(w, K, keep) {
   }
   P(w, (x0 + x1) / 2, 7.2, RAIL_Z, x1 - x0, 0.04, 0.04, 0x1a1d24);
   // 신호기
-  for (const x of [-160, -84]) { w.pipe(x, 0, RAIL_Z + 4, x, 5, RAIL_Z + 4, 0.1, 0x2c3138); glow(w, x, 4.4, RAIL_Z + 4, 0.3, 0.3, 0.3, x < -100 ? GRN : RED); }
+  for (const x of [-160, -74]) { w.pipe(x, 0, RAIL_Z - 4, x, 5, RAIL_Z - 4, 0.1, 0x2c3138); glow(w, x, 4.4, RAIL_Z - 4, 0.3, 0.3, 0.3, x < -100 ? GRN : RED); }
 }

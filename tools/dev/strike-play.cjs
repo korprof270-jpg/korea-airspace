@@ -3,9 +3,13 @@
 //  + 작전 하나를 끝까지 돌려 다음 구역이 늘 이웃(비행로로 이어진 곳)에서만 골리는지 본다
 //  + 스테이지 시작: 순간 이동·자동 시작 없이, 구역(반경 m.enterR) 안에 들어서야 시작하는지 · 멀리 처진 윙맨이 따라붙는지 · 업그레이드 창(혼자)이 열려 있는 동안 시간이 멈추는지
 //  사용: node tools/dev/strike-play.cjs [맵 ...] [--shots]   (--shots: 임무마다 스크린샷을 scratch 폴더에)
+//  작전 15단계(V1.85~): 기본맵 id 는 기본맵에서 하는 작전 13~15로, 지역 맵 id(city_r1 등)는 그 묶음의 작전으로 시험한다 (OPN)
 const { chromium } = require("playwright");
 const args = process.argv.slice(2), SHOTS = args.includes("--shots"), maps = args.filter((a) => !a.startsWith("--"));
 const OUT = process.env.SHOT_DIR || ".";
+// 맵 id → 그 맵이 실제로 불려 오는 작전 묶음 (maps/stagevar.js OP_GROUPS 와 같게). k: 1 = 묶음 첫 작전 · 3 = 셋째(없으면 끝) · 8 = 묶음 마지막(최종전)
+const GROUPS = { r1: [1, 5], r2: [6, 7], r3: [8, 12], base: [13, 15] };
+const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[1]) || "base"] || GROUPS.base; return k >= 8 ? b : Math.min(b, a + k - 1); };
 (async () => {
   const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const page = await b.newPage({ viewport: { width: 960, height: 540 } });
@@ -15,6 +19,8 @@ const OUT = process.env.SHOT_DIR || ".";
   await page.evaluate(() => { window.__game.frame = () => {}; window.__game.ui.hide(); });
   let fails = 0;
   for (const id of maps.length ? maps : ["city", "canyon", "ailsea"]) {
+    await page.evaluate((o) => { window.__ops = o; }, { o1: OPN(id, 1), o3: OPN(id, 3), o8: OPN(id, 8) });
+    console.log(`[${id}] 작전 ${OPN(id, 1)}·${OPN(id, 3)}·${OPN(id, 8)}`);
     // 1) 장치 임무 강제 진행
     const kinds = await page.evaluate(async (id) => {
       const { ZONES } = await import("/js/modes/strikezones.js");
@@ -24,7 +30,7 @@ const OUT = process.env.SHOT_DIR || ".";
       const r = await page.evaluate(async ([id, zn, shots]) => {
         const g = window.__game, { Session } = await import("/js/session.js"), { zoneGoal } = await import("/js/modes/strikezones.js");
         if (g.session) { g.session.dispose(); g.session = null; }
-        const s = (g.session = new Session(g, { mode: "strike", map: id, op: 3, difficulty: "normal" })); g.state = "play";
+        const s = (g.session = new Session(g, { mode: "strike", map: id, op: window.__ops.o3, difficulty: "normal" })); g.state = "play";
         const m = s.mode, me = m.me, log = [];
         const step = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) s.update(dt); };
         for (let i = 0; i < 400 && m.state !== "run"; i++) step();
@@ -93,7 +99,7 @@ const OUT = process.env.SHOT_DIR || ".";
           const THREE = await import("/vendor/three.module.min.js");
           const g = window.__game, { Session } = await import("/js/session.js"), { zoneGoal } = await import("/js/modes/strikezones.js");
           if (g.session) { g.session.dispose(); g.session = null; }
-          const s = (g.session = new Session(g, { mode: "strike", map: id, op: 3, difficulty: "normal" })); g.state = "play";
+          const s = (g.session = new Session(g, { mode: "strike", map: id, op: window.__ops.o3, difficulty: "normal" })); g.state = "play";
           const m = s.mode, step = (n = 1) => { for (let i = 0; i < n; i++) s.update(1 / 30); };
           for (let i = 0; i < 400 && m.state !== "run"; i++) step();
           const zi = m.zones.findIndex((z) => z.name === zn);
@@ -123,7 +129,7 @@ const OUT = process.env.SHOT_DIR || ".";
     const fb = await page.evaluate(async (id) => {
       const g = window.__game, { Session } = await import("/js/session.js"), { zoneGoal } = await import("/js/modes/strikezones.js");
       if (g.session) { g.session.dispose(); g.session = null; }
-      const s = (g.session = new Session(g, { mode: "strike", map: id, op: 1, difficulty: "normal" })); g.state = "play";
+      const s = (g.session = new Session(g, { mode: "strike", map: id, op: window.__ops.o1, difficulty: "normal" })); g.state = "play";
       const m = s.mode, step = (n = 1) => { for (let i = 0; i < n; i++) s.update(1 / 30); };
       for (let i = 0; i < 400 && m.state !== "run"; i++) step();
       const out = [];
@@ -143,7 +149,7 @@ const OUT = process.env.SHOT_DIR || ".";
     const flow = await page.evaluate(async (id) => {
       const g = window.__game, { Session } = await import("/js/session.js");
       if (g.session) { g.session.dispose(); g.session = null; }
-      const s = (g.session = new Session(g, { mode: "strike", map: id, op: 3, difficulty: "normal" })); g.state = "play";
+      const s = (g.session = new Session(g, { mode: "strike", map: id, op: window.__ops.o3, difficulty: "normal" })); g.state = "play";
       const m = s.mode, me = m.me, B = s.player.body, step = (n = 1) => { for (let i = 0; i < n; i++) s.update(1 / 30); }, log = [];
       const tp = (p) => { B.pos.copy(p); B.vel.set(0, 0, 0); };
       for (let i = 0; i < 400 && m.state !== "run"; i++) step();
@@ -181,7 +187,7 @@ const OUT = process.env.SHOT_DIR || ".";
       const g = window.__game, { Session } = await import("/js/session.js"), res = [];
       for (let run = 0; run < 6; run++) {
         if (g.session) { g.session.dispose(); g.session = null; }
-        const s = (g.session = new Session(g, { mode: "strike", map: id, op: 8, difficulty: "normal" })); g.state = "play";
+        const s = (g.session = new Session(g, { mode: "strike", map: id, op: window.__ops.o8, difficulty: "normal" })); g.state = "play";
         const m = s.mode, step = (n = 1) => { for (let i = 0; i < n; i++) s.update(1 / 30); };
         for (let i = 0; i < 400 && m.state !== "run"; i++) step();
         m.seed = 1000 + run * 7919;
@@ -199,7 +205,7 @@ const OUT = process.env.SHOT_DIR || ".";
       }
       return res;
     }, id);
-    console.log("  작전 경로(작전 8, 씨앗 6개):\n" + chain.join("\n"));
+    console.log(`  작전 경로(작전 ${OPN(id, 8)}, 씨앗 6개):\n` + chain.join("\n"));
     if (chain.some((x) => x.includes("이웃 아님"))) fails++;
   }
   console.log(`\n실패 ${fails}건 · ` + (errs.length ? `페이지 오류 ${errs.length}: ${errs.slice(0, 4).join(" | ")}` : "페이지 오류 없음"));
@@ -211,7 +217,7 @@ async function defRun(page, id, zn, k, how, shot) {
   const r = await page.evaluate(async ([id, zn, k, how, shot]) => {
     const g = window.__game, { Session } = await import("/js/session.js"), { zoneGoal } = await import("/js/modes/strikezones.js");
     if (g.session) { g.session.dispose(); g.session = null; }
-    const s = (g.session = new Session(g, { mode: "strike", map: id, op: 3, difficulty: "normal" })); g.state = "play";
+    const s = (g.session = new Session(g, { mode: "strike", map: id, op: window.__ops.o3, difficulty: "normal" })); g.state = "play";
     const m = s.mode, me = m.me, log = [], step = (n = 1) => { for (let i = 0; i < n; i++) s.update(1 / 30); };
     for (let i = 0; i < 400 && m.state !== "run"; i++) step();
     const zi = m.zones.findIndex((z) => z.name === zn);

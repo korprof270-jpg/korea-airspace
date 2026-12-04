@@ -243,11 +243,10 @@ export class CtfMode extends CombatMode {
     if (a.team === 0 && t.caps === 1) submitRecord(`ctf:fast:${this.s.map.id}`, Math.round(this.time * 10) / 10, true);   // 이 판 우리 팀 첫 귀환 시간
     if (a.ctfK0) { a.K = a.ctfK0; a.ctfK0 = null; }
     this._queueFlag(CTF.nextFlag);
-    const nx = this.flag.next;
     h.toast(a.team === 0 ? `깃발 귀환 +${v}점!` : `${t.name} 깃발 귀환 +${v}점`, a.team === 0 ? "#35ff7a" : t.css, 2.6, 30);
     h.feed(`${a.name} ▸ 깃발 귀환 +${v} (${t.name} ${t.pts}점)`, t.css);
     this._annT = 1.4;   // 득점 알림이 먼저 보이고, 조금 뒤 다음 깃발 안내
-    this._ann = `다음 깃발 ${this.flagValue()}점 — 3초 뒤 「${nx.name}」`;
+    this._ann = true;
     this.s.game.sound.play(a.team === 0 ? "lap" : "warn");
   }
 
@@ -278,7 +277,7 @@ export class CtfMode extends CombatMode {
       const t = this.teams[a.team];
       if (Math.hypot(a.pos.x - t.home.x, a.pos.z - t.home.z) < CTF.baseR + a.radius && a.pos.y - t.home.y < 32) this._capture(a);
     } else if (F.state === "wait") {
-      if (this._annT > 0 && (this._annT -= dt) <= 0 && this._ann) { this.s.hud.toast(this._ann, "#ffd24a", 1.6, 22); this._ann = ""; }
+      if (this._annT > 0 && (this._annT -= dt) <= 0 && this._ann && F.next) { this.s.hud.toast(`다음 깃발 ${this.flagValue()}점 — ${Math.max(1, Math.ceil(F.wait))}초 뒤 「${F.next.name}」`, "#ffd24a", 1.6, 22); this._ann = false; }
       if ((F.wait -= dt) <= 0) this._placeFlag(F.site);
     }
     // 진영 깃발 천 (가까운 것만)
@@ -516,7 +515,9 @@ export class CtfMode extends CombatMode {
     const full = h.lvl === "full", left = Math.max(0, this.duration - this.time);
     h.timer(fmtTime(left), left < 30 ? "#ff6b5a" : "#fff", "#ffd24a");
     // 시계판 오른쪽: 이번 깃발 값 (크게, 언제나)
-    const v = this.flagValue(), bw = 112 * u, bh = 40 * u, bx = L.cx + 92 * u, by = L.t;
+    // 너비: 작은 화면은 글자가 최소 크기(8.5px)에 걸려 상대적으로 커지므로 글자 폭에 맞춰 넓힌다 (한글 한 자 ≈ 1em, 숫자 ≈ 0.62em)
+    const v = this.flagValue(), lab = Math.max(11 * u, 8.5), big = Math.max(24 * u, 8.5);
+    const bw = Math.max(112 * u, 5 * lab + (String(v).length * 0.62 + 1) * big + 34 * u), bh = 40 * u, bx = L.cx + 92 * u, by = L.t;
     h.plate(bx, by, bw, bh, { skew: 0.16, accent: "#ffd24a" });
     h.text(F.state === "wait" ? "다음 깃발" : "이번 깃발", bx + 14 * u, by + bh / 2 + 1 * u, { size: 11, base: "middle", color: "#ffe9a8", shadow: false });
     h.text(`${v}점`, bx + bw - 12 * u, by + bh / 2 + 1 * u, { size: 24, base: "middle", align: "right", bold: true, mono: true, color: "#ffd24a", shadow: false });
