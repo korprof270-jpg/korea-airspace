@@ -243,7 +243,7 @@ export function makeMech(U, o) {
   });
 
   // ── 개별 재질 (기체마다): 외피(피해 발광) · 눈 · 코어 · 레이저 충전 코일 · 미사일 관 ──
-  const solid = armorMat(0xffffff, 0.05); solid.vertexColors = true; solid.emissive = new THREE.Color(0);
+  const solid = armorMat(0xffffff, 0.05, true); solid.vertexColors = true; solid.emissive = new THREE.Color(0);
   const built = K.build({ s: solid, g: glowMat(), c: crackMat() });
   const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(TC).multiplyScalar(2.6) });
   const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb02e).multiplyScalar(1.4) });

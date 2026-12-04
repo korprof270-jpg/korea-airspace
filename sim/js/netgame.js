@@ -67,7 +67,7 @@ export function parseLook(o) {
   const look = { frame: pick(o.f, FRAMES, "x"), canopy: pick(o.cp, CANOPIES, "pod"), props: Math.round(num(o.pr, 3, 2, 5)), skin: pick(o.s, SKINS, "solid"),
     frameColor: col(o.fc, "#1b1f27"), accentColor: col(o.ac, "#ff5a1f"), propColor: col(o.pc, "#21d4fd"), ledColor: col(o.lc, "#3dff7c"), ledMode: pick(o.lm, LED_MODES, "solid") };
   const parts = {};
-  GP.SLOTS.forEach((k, i) => { const e = Array.isArray(o.pt) ? o.pt[i] : null, V = GP.PARTS[k].variants; parts[k] = { v: e && typeof e[0] === "string" && V[e[0]] ? e[0] : "std", lv: Math.round(num(e && e[1], 0, 0, 5)) }; });
+  GP.SLOTS.forEach((k, i) => { const e = Array.isArray(o.pt) ? o.pt[i] : null, V = GP.PARTS[k].variants; parts[k] = { v: e && typeof e[0] === "string" && V[e[0]] ? e[0] : "std", lv: Math.round(num(e && e[1], 0, 0, GP.PART_MAX)) }; });
   const cls = DRONE_CLASSES[o.c] ? o.c : "freestyle";
   return { look, parts, scale: DRONE_CLASSES[cls].scale, laser: Math.round(num(o.lz, 0x4dd8ff, 0, 0xffffff)) };
 }

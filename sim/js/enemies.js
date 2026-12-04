@@ -5,17 +5,23 @@ import * as THREE from "../vendor/three.module.min.js";
 import { clamp } from "./config.js";
 import { rollRank, rankStats, clampRank } from "./ranks.js";
 import { decorateUnit } from "./factions.js";
-import { armorMat, chamferBox } from "./unitskin.js";
+import { armorMat, plainArmorMat, glowMat, chamferBox, paint, skinMesh, cylGeo, sphGeo, modelKit, trackRun } from "./unitskin.js";
 import { mergeStatic } from "./mergemodel.js";
 import { makeMech } from "./titan.js";
 
 const V3 = THREE.Vector3;
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _q = new THREE.Quaternion();
 const UP = new V3(0, 1, 0);
-const lam = (c) => armorMat(c);   // 패널 무늬 + 금속 광택 (툰 변환 뒤에도 유지)
-const glow = (c, k = 2.2) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
-function box(p, w, h, d, m, x = 0, y = 0, z = 0) { const me = new THREE.Mesh(chamferBox(w, h, d), m); me.position.set(x, y, z); me.castShadow = true; p.add(me); return me; }
-function cyl(p, r1, r2, h, m, x = 0, y = 0, z = 0, seg = 10) { const me = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), m); me.position.set(x, y, z); me.castShadow = true; p.add(me); return me; }
+// 외피: 칠({ mat, vc }) — 흰 바탕 금속 재질 하나에 부품 색을 정점에 굽는다 (unitskin.js). 마디마다 "외피 1 + 발광 1"회만 그린다
+const lam = (c) => paint(c);
+const glow = (c, k = 2.2) => glowMat(c, k);
+const K1 = modelKit(1), HP = Math.PI / 2;
+function box(p, w, h, d, m, x = 0, y = 0, z = 0) { const me = skinMesh(chamferBox(w, h, d), m); me.position.set(x, y, z); me.castShadow = true; p.add(me); return me; }
+function cyl(p, r1, r2, h, m, x = 0, y = 0, z = 0, seg = 10) { const me = skinMesh(cylGeo(r1, r2, h, seg), m); me.position.set(x, y, z); me.castShadow = true; p.add(me); return me; }
+const BURNT = () => armorMat(0x1c1c1c);   // 격파된 차체 (그을린 색)
+const _ailP = new THREE.Color(0x4a1f8c), _hsl = {};
+// 에일 진영: 칠 색을 보랏빛으로 (factions.js 가 재질 색에 하는 것과 같은 규칙 — 칠은 색이 부품에 있다)
+function tintAil(g) { g.traverse((m) => { const c = m.isMesh && m.userData.vc; if (!c) return; c.getHSL(_hsl); if (_hsl.l < 0.75) m.userData.vc = c.clone().lerp(_ailP, _hsl.s < 0.35 ? 0.6 : 0.3); }); }
 function grp(p, x = 0, y = 0, z = 0) { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; }
 // 유압 실린더: 같은 그룹 안의 두 점 a→b 사이에 굵은 통 + 가는 막대
 function piston(p, a, b, r, mOuter, mRod) {
@@ -84,6 +90,7 @@ export class Units {
     const nm = o.name || (ail ? AIL_NAME[type] : UNIT_NAME[type]);
     o = Object.assign({}, o, { rk, tc: rk.color, hp: (o.hp || 1) * rk.hp, name: type === "siege" ? nm : `${rk.name} ${nm}` });
     const u = MAKE[type](this, o);
+    if (ail) tintAil(u.group);
     if (this.c.s.cfg.faction) decorateUnit(u, base, this.c.s.cfg.faction);
     if (u.relink) u.relink();
     // 같은 재질 + 같이 움직이는 부품끼리 합쳐 그리기 호출을 줄인다 (움직이는 노드 = 모든 그룹)
@@ -230,41 +237,52 @@ function makeTank(U, o, vk = "tank") {
   const V = VT[vk] || {}, S = (o.scale || 1) * (V.S || 1), w = U.w, g = new THREE.Group(), body = lam(V.color || 0x4a5a3a), dark = lam(0x23272f), red = glow(o.tc);
   const p = U.groundSpot(o.pos ? o.pos.x : 0, o.pos ? o.pos.z : 0, 30, 5 * S);
   g.position.copy(p); g.scale.setScalar(S); w.scene.add(g);
-  box(g, 3.4, 1.0, 5.6, body, 0, 1.0, 0); box(g, 3.0, 0.5, 4.6, body, 0, 1.7, 0.2);
-  for (const x of [-1.75, 1.75]) { box(g, 0.75, 1.0, 6.0, dark, x, 0.55, 0); for (let i = 0; i < 5; i++) cyl(g, 0.42, 0.42, 0.8, lam(0x15181e), x, 0.45, -2.3 + i * 1.15, 10).rotation.z = Math.PI / 2; }
-  box(g, 3.42, 0.14, 0.3, red, 0, 1.25, -2.82);
-  const tur = grp(g, 0, 2.0, 0.2); box(tur, 2.3, 0.9, 2.7, body, 0, 0.45, 0); box(tur, 0.5, 0.35, 0.7, dark, 0.6, 1.05, 0.4);
-  const gun = grp(tur, 0, 0.5, -1.3); const br = cyl(gun, 0.17, 0.2, 3.8, dark, 0, 0, -1.9); br.rotation.x = Math.PI / 2; cyl(gun, 0.26, 0.26, 0.5, dark, 0, 0, -3.7).rotation.x = Math.PI / 2;
-  // ── 세부: 궤도 링크·측면 치마·배기구·전조등, 포탑 해치·연막탄 발사기·센서·반응장갑·포구 제퇴기 ──
-  {
-    const steel = lam(0x7c8592), tr = lam(0x15181e), hz = lam(0xd9a21c), lamp = glow(0xfff0c0, 2), eye = glow(o.tc, 2.2);
-    for (const x of [-1.75, 1.75]) {
-      for (let i = 0; i < 12; i++) box(g, 0.8, 0.12, 0.32, tr, x, 1.08, -2.75 + i * 0.5);              // 궤도 윗면 링크
-      box(g, 0.12, 0.6, 5.0, body, x * 1.1, 0.95, 0);                                                  // 측면 치마
-      for (let i = 0; i < 4; i++) box(g, 0.14, 0.45, 1.05, steel, x * 1.12, 0.95, -1.8 + i * 1.2);     // 치마 판
-      cyl(g, 0.5, 0.5, 0.8, tr, x, 0.5, -2.85, 10).rotation.z = Math.PI / 2; cyl(g, 0.5, 0.5, 0.8, tr, x, 0.5, 2.85, 10).rotation.z = Math.PI / 2;   // 기동륜·유동륜
-    }
-    for (const sx of [-1, 1]) { box(g, 0.35, 0.22, 0.12, lamp, sx * 1.25, 1.35, -2.83); box(g, 0.5, 0.35, 0.6, dark, sx * 1.1, 2.05, 2.5); cyl(g, 0.12, 0.12, 0.3, tr, sx * 1.1, 2.1, 2.85, 8).rotation.x = Math.PI / 2; }
-    box(g, 2.6, 0.1, 0.4, hz, 0, 1.53, -2.6);
-    vents(g, 2.0, 0.08, 4, dark, 0, 2.0, 1.8, 0.6);
-    box(tur, 2.5, 0.25, 2.9, dark, 0, 0.0, 0.0);                                                       // 포탑 아랫단
-    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) box(tur, 0.25, 0.5, 0.55, steel, sx * 1.22, 0.45, -0.9 + i * 0.62);   // 반응장갑
-    cyl(tur, 0.42, 0.45, 0.35, steel, -0.55, 1.05, 0.5, 12); cyl(tur, 0.36, 0.36, 0.08, dark, -0.55, 1.25, 0.5, 12);   // 해치
-    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) cyl(tur, 0.08, 0.08, 0.35, tr, sx * 1.05, 0.95, -1.0 + i * 0.16, 6).rotation.x = Math.PI / 2 - 0.5;   // 연막탄
-    box(tur, 0.55, 0.45, 0.4, dark, 0.75, 1.2, -0.75); box(tur, 0.3, 0.18, 0.06, eye, 0.75, 1.22, -0.96);   // 조준 센서
-    cyl(tur, 0.03, 0.03, 1.8, tr, -0.9, 1.8, 1.1, 4); box(tur, 0.08, 0.08, 0.08, eye, -0.9, 2.7, 1.1);       // 안테나
-    box(tur, 1.0, 0.7, 0.5, dark, 0, 0.5, 1.5);                                                         // 뒤 바구니
-    cyl(gun, 0.3, 0.3, 0.9, dark, 0, 0, -0.45, 10).rotation.x = Math.PI / 2;                            // 포 방순
-    for (const sx of [-1, 1]) box(gun, 0.12, 0.22, 0.4, dark, sx * 0.22, 0, -3.85);                     // 제퇴기
+  // ── 모델: 궤도(알약 꼴 띠·보기륜·기동륜) + 경사 전면 장갑 차체 + 쐐기 포탑 + 방열 덮개·제퇴기 달린 주포 ──
+  const { B, C, T, P, L, R } = K1;
+  const steel = lam(0x7c8592), rub = lam(0x15181e), lite = lam(new THREE.Color(V.color || 0x4a5a3a).lerp(new THREE.Color(0xc8ccc0), 0.3)), hz = lam(0xd9a21c), lamp = glow(0xfff0c0, 2), eye = glow(o.tc, 2.2);
+  const TM = { rub, steel, dark, trim: steel, body };
+  for (const x of [-1, 1]) {
+    trackRun(K1, TM, g, x * 1.75, 0.8, 6.2, 1.1, 0, 6, x);
+    B(g, 0.95, 0.1, 5.7, body, x * 1.78, 1.2, 0.05);                                                   // 흙받이
+    for (let i = 0; i < 4; i++) B(g, 0.1, 0.5, 1.28, i % 2 ? lite : body, x * 2.2, 0.98, -1.95 + i * 1.32);   // 치마 장갑 (판마다 톤이 다르다)
+    B(g, 0.5, 0.26, 1.3, dark, x * 1.72, 1.4, 1.3); B(g, 0.4, 0.2, 0.7, steel, x * 1.72, 1.36, -0.6);    // 공구함
+    B(g, 0.34, 0.2, 0.1, lamp, x * 1.3, 1.62, -2.56, -0.42);                                           // 전조등
+    L(g, [[0.13, 0], [0.15, 0.4], [0.2, 0.44], [0.2, 0.62], [0.12, 0.62]], steel, x * 1.1, 1.7, 2.85, 0, Math.PI, 0, 8);   // 배기구
   }
+  P(g, [[-3.0, 0.78], [-2.62, 1.5], [2.75, 1.5], [2.95, 1.1], [2.95, 0.6], [-2.6, 0.48]], 2.9, dark, 0, 0, 0, 0, 0, 0, 0.06);           // 아래 차체
+  P(g, [[-2.98, 1.4], [-1.55, 1.98], [2.5, 1.98], [2.92, 1.62], [2.92, 1.4]], 3.9, body, 0, 0, 0, 0, 0, 0, 0.08);                       // 윗 차체 (경사 전면)
+  B(g, 3.3, 0.12, 0.1, red, 0, 1.3, -2.99, -0.5);                                                       // 계급 색 띠
+  B(g, 2.2, 0.08, 0.5, lite, 0, 1.75, -2.15, -0.39);                                                    // 전면 덧장갑
+  for (const x of [-1, 1]) B(g, 0.2, 0.3, 0.3, steel, x * 0.9, 0.75, -3.05);                            // 견인 고리
+  B(g, 2.5, 0.06, 1.4, dark, 0, 2.0, 1.95); for (let i = 0; i < 4; i++) B(g, 2.3, 0.07, 0.16, steel, 0, 2.03, 1.5 + i * 0.3);   // 엔진 덮개 살
+  B(g, 2.6, 0.5, 0.12, dark, 0, 1.3, 2.96); B(g, 2.4, 0.1, 0.14, hz, 0, 1.62, 2.94);
+  const tur = grp(g, 0, 2.0, 0.2);
+  C(tur, 1.18, 1.24, 0.2, dark, 0, 0.06, 0, 0, 0, 0, 14);
+  T(tur, 2.5, 3.0, 1.9, 2.0, 0.85, body, 0, 0.56, 0, 0, 0, 0, 0.26);
+  for (const x of [-1, 1]) {
+    B(tur, 0.16, 0.56, 1.9, lite, x * 1.2, 0.5, 0.25, 0, 0, x * 0.34);                                  // 포탑 옆 덧장갑
+    for (let i = 0; i < 3; i++) C(tur, 0.07, 0.07, 0.34, rub, x * 1.12, 0.92, -0.75 + i * 0.17, HP - 0.5, 0, 0, 6);   // 연막탄
+  }
+  B(tur, 1.9, 0.6, 0.9, dark, 0, 0.46, 1.75); for (let i = 0; i < 3; i++) B(tur, 2.0, 0.06, 0.96, steel, 0, 0.26 + i * 0.2, 1.75);   // 뒤 바구니
+  C(tur, 0.4, 0.44, 0.3, steel, -0.5, 1.08, 0.45); C(tur, 0.34, 0.34, 0.07, dark, -0.5, 1.26, 0.45);   // 해치
+  B(tur, 0.5, 0.36, 0.5, dark, 0.55, 1.14, -0.05); B(tur, 0.3, 0.16, 0.06, eye, 0.55, 1.16, -0.31);       // 조준 센서
+  R(tur, [-0.85, 0.95, 1.2], [-0.95, 2.7, 1.5], 0.03, rub, 4); B(tur, 0.08, 0.08, 0.08, eye, -0.95, 2.73, 1.5);   // 안테나
+  const gun = grp(tur, 0, 0.5, -1.3);
+  T(gun, 1.2, 0.8, 0.8, 0.56, 0.7, dark, 0, 0, 0.1, -HP, 0, 0);                                          // 포 방순
+  K1.gun(gun, 0.165, 4.1, rub, 0, 0, -0.1);
   const hit = grp(g), hitC = w.rider(hit, [[0, 1.2 * S, 0, 1.9 * S, 1.2 * S, 2.9 * S]], "enemy");
   const u = { group: g, parts: [], yaw: Math.random() * 6.28, home: p.clone(), roam: 35, range: 95, stuck: 0, goalT: 0, ty: 0, tp: 0 };
   u.root = U.actor(u, o.name || "전차", 2.9 * S, 300 * S * (o.hp || 1) * (V.hp || 1), { score: V.score || 250, cutR: 13 * S });
   U.own(hitC, u.root);
   if (V.range) u.range = V.range;
-  if (V.salvo) { gun.visible = false; const L = grp(tur, 0, 1.1, 0.1); box(L, 1.9, 0.9, 1.6, dark); for (let i = 0; i < 4; i++) cyl(L, 0.18, 0.18, 0.12, glow(o.tc, 1.6), -0.6 + (i % 2) * 1.2, 0.2 + Math.floor(i / 2) * 0.35 - 0.2, -0.82, 8).rotation.x = Math.PI / 2; u.launcher = L; }
-  if (V.front) { const pl = lam(0x6a707a); box(g, 3.6, 1.3, 0.35, pl, 0, 1.2, -3.0); box(tur, 2.6, 1.0, 0.3, pl, 0, 0.5, -1.45); }   // 중전차: 앞 증가장갑
-  if (vk === "lighttank") { box(tur, 0.2, 0.2, 1.4, lam(0x15181e), 0.5, 1.05, -0.3); }
+  if (V.salvo) {   // 미사일 전차: 포 대신 기울인 4연장 발사기 (발사관 안이 계급 색으로 빛난다)
+    gun.visible = false; const LA = grp(tur, 0, 1.1, 0.1); T(LA, 2.0, 1.7, 1.9, 1.5, 0.95, dark, 0, 0, 0); B(LA, 2.1, 0.12, 1.2, steel, 0, 0.5, 0.1);
+    for (let i = 0; i < 4; i++) { const tx = -0.6 + (i % 2) * 1.2, ty = Math.floor(i / 2) * 0.38 - 0.2; C(LA, 0.2, 0.2, 0.3, steel, tx, ty, -0.8, HP, 0, 0, 10); C(LA, 0.15, 0.15, 0.08, glow(o.tc, 1.6), tx, ty, -0.94, HP, 0, 0, 8); }
+    for (const x of [-1, 1]) B(LA, 0.2, 0.5, 1.0, steel, x * 1.05, -0.3, 0.2);
+    u.launcher = LA;
+  }
+  if (V.front) { const pl = lam(0x6a707a); T(g, 3.9, 0.5, 3.7, 0.3, 1.35, pl, 0, 1.2, -3.12); for (const x of [-1, 0, 1]) B(g, 0.9, 0.5, 0.14, steel, x * 1.15, 1.25, -3.4); T(tur, 2.8, 0.4, 2.4, 0.26, 1.0, pl, 0, 0.55, -1.62, -0.3); for (const x of [-1, 1]) B(tur, 0.3, 0.9, 2.4, pl, x * 1.42, 0.5, 0.1, 0, 0, x * 0.34); }   // 중전차: 앞·옆 증가장갑
+  if (vk === "lighttank") { B(tur, 0.5, 0.3, 0.8, dark, 0.55, 1.0, -0.6); K1.gun(tur, 0.07, 1.6, rub, 0.55, 1.0, -0.9); C(tur, 0.5, 0.5, 0.1, steel, 0.2, 1.35, 0.9, 0.5, 0, 0, 10); }   // 경전차: 동축 기관포 + 레이더 접시
   const muzzle = new V3();
   u.update = (dt) => {
     U.walk(u, dt, V.speed || 4.5, V.turn || 0.8, 7, 3.2 * S);
@@ -292,7 +310,7 @@ function makeTank(U, o, vk = "tank") {
       }
     }
   };
-  u.onDeath = () => { U.chunk(tur, new V3((Math.random() - 0.5) * 6, 13, (Math.random() - 0.5) * 6), 3); g.traverse((m) => { if (m.isMesh && m.material.color) m.material = lam(0x1c1c1c); }); };
+  u.onDeath = () => { U.chunk(tur, new V3((Math.random() - 0.5) * 6, 13, (Math.random() - 0.5) * 6), 3); { const bm = BURNT(); g.traverse((m) => { if (m.isMesh && m.material.color) m.material = bm; }); } };
   u.dying = (dt) => { if (u.deadT < 14 && Math.random() < dt * 5) U.c.fx.smoke(_a.copy(g.position).setY(g.position.y + 1.6), 1.2, 2, 0.1, 0.8); };
   return u;
 }
@@ -302,38 +320,51 @@ function makeAA(U, o, vk = "aa") {
   const V = VR[vk] || {}, S = o.scale || 1, w = U.w, g = new THREE.Group(), body = lam(V.color || 0x55607a), dark = lam(0x22262e), eye = glow(o.tc);
   const p = U.groundSpot(o.pos ? o.pos.x : 0, o.pos ? o.pos.z : 0, 30, 4 * S);
   g.position.copy(p); g.scale.setScalar(S); w.scene.add(g);
+  // ── 모델: 골반 축 → 허벅지(겉 장갑·유압 실린더) → 무릎 축 → 정강이 → 발 / 쐐기꼴 몸통(눈 = 가는 발광 틈) + 어깨 축 + 포 포드 + 미사일 함 ──
+  const { B, C, T, P, L, R, Sp, Pi } = K1;
+  const steel = lam(0x3a404c), metal = lam(0x8a93a3), rub = lam(0x15181e), hz = lam(0xd9a21c), lite = lam(new THREE.Color(V.color || 0x55607a).lerp(new THREE.Color(0xd0d6e2), 0.32));
   const hip = grp(g, 0, 3.6, 0);
-  const legs = [-1, 1].map((sx) => { const th = grp(hip, sx * 1.3, 0, 0); box(th, 0.7, 2.0, 0.9, dark, 0, -1.0, 0); const kn = grp(th, 0, -2.0, 0); box(kn, 0.55, 1.9, 0.7, body, 0, -0.85, 0.15); box(kn, 0.95, 0.3, 1.7, dark, 0, -1.75, -0.2); return { th, kn }; });
-  const top = grp(hip, 0, 0.3, 0); box(top, 2.6, 1.6, 2.4, body, 0, 0.8, 0); box(top, 1.2, 0.5, 0.5, eye, 0, 1.0, -1.25); cyl(top, 0.06, 0.06, 1.6, dark, 0.9, 2.3, 0.6, 5);
-  const pods = [-1, 1].map((sx) => { const pd = grp(top, sx * 1.9, 0.9, 0); box(pd, 0.8, 0.9, 1.5, dark, 0, 0, 0); for (const y of [-0.2, 0.2]) cyl(pd, 0.09, 0.09, 2.4, dark, 0, y, -1.6, 6).rotation.x = Math.PI / 2; return pd; });
-  const rack = grp(top, 0, 1.9, 0.5); box(rack, 1.6, 0.6, 1.2, dark);
-  // ── 세부: 관절 축, 유압 실린더, 발가락, 장갑 치마, 센서 돔, 배기구, 경고등 ──
-  {
-    const metal = lam(0x8a93a3), steel = lam(0x3a404c), hazard = lam(0xd9a21c);
-    cyl(hip, 0.32, 0.32, 2.4, steel, 0, 0, 0, 12).rotation.z = Math.PI / 2;                 // 골반 축
-    box(hip, 1.6, 0.8, 1.6, dark, 0, -0.35, 0);
-    legs.forEach(({ th, kn }, i) => {
-      const sx = i ? 1 : -1;
-      cyl(th, 0.5, 0.5, 0.9, metal, 0, 0, 0, 12).rotation.z = Math.PI / 2;                  // 엉덩 관절 캡
-      box(th, 0.85, 1.1, 0.25, body, 0, -0.9, -0.5);                                       // 허벅지 앞 장갑
-      piston(th, [sx * 0.42, -0.3, 0.42], [sx * 0.42, -1.9, 0.3], 0.13, steel, metal);
-      cyl(kn, 0.42, 0.42, 0.8, metal, 0, 0, 0, 12).rotation.z = Math.PI / 2;                // 무릎 축
-      box(kn, 0.75, 0.55, 0.3, body, 0, -0.15, -0.4);                                      // 무릎 덮개
-      piston(kn, [0, -0.3, 0.55], [0, -1.5, 0.45], 0.11, steel, metal);
-      for (const tx of [-0.32, 0.32]) box(kn, 0.26, 0.22, 0.7, steel, tx, -1.82, -1.2);    // 앞 발가락
-      box(kn, 0.4, 0.22, 0.5, steel, 0, -1.82, 0.75);                                      // 뒷꿈치
-    });
-    box(top, 2.8, 0.35, 2.6, dark, 0, 0.05, 0);                                            // 몸통 아랫단
-    box(top, 2.2, 0.2, 2.0, metal, 0, 1.7, 0);                                             // 윗단 테
-    vents(top, 1.6, 0.9, 4, dark, 0, 0.85, 1.22);                                          // 뒤 환기구
-    for (const sx of [-1, 1]) { box(top, 0.3, 1.0, 1.9, body, sx * 1.38, 0.8, 0); box(top, 0.08, 0.5, 0.08, hazard, sx * 1.38, 1.45, -0.85); }
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), steel); dome.position.set(-0.7, 1.6, -0.6); top.add(dome);
-    box(top, 0.5, 0.18, 0.1, eye, -0.7, 1.75, -0.98);
-    cyl(top, 0.05, 0.05, 0.5, dark, 0.9, 3.2, 0.6, 5); box(top, 0.12, 0.12, 0.12, eye, 0.9, 3.45, 0.6);   // 안테나 끝 경고등
-    for (const sx of [-1, 1]) cyl(top, 0.17, 0.22, 0.5, steel, sx * 0.55, 1.1, 1.38, 8).rotation.x = Math.PI / 2;   // 배기구
-    pods.forEach((pd, i) => { box(pd, 0.9, 0.18, 1.1, metal, 0, 0.53, 0.1); box(pd, 0.06, 0.6, 1.2, hazard, (i ? 1 : -1) * 0.43, 0, 0.05); cyl(pd, 0.16, 0.16, 0.25, steel, 0, 0.05, -2.75, 8).rotation.x = Math.PI / 2; });
-    for (let k = 0; k < 4; k++) cyl(rack, 0.17, 0.17, 0.06, steel, -0.55 + k * 0.37, 0.31, 0, 8);   // 미사일 덮개
-  }
+  C(hip, 0.34, 0.34, 2.5, metal, 0, 0, 0, 0, 0, HP, 12);
+  T(hip, 1.3, 1.3, 1.9, 1.7, 0.9, dark, 0, -0.3, 0); B(hip, 0.9, 0.55, 0.3, body, 0, -0.35, -0.82, 0.2);
+  const legs = [-1, 1].map((sx) => {
+    const th = grp(hip, sx * 1.3, 0, 0);
+    C(th, 0.52, 0.52, 0.82, metal, 0, 0, 0, 0, 0, HP, 12); C(th, 0.22, 0.22, 0.9, rub, 0, 0, 0, 0, 0, HP, 8);
+    T(th, 0.6, 0.75, 0.85, 1.05, 2.0, dark, 0, -1.0, 0);
+    B(th, 0.92, 1.3, 0.2, body, 0, -0.9, -0.56, 0.08); B(th, 0.16, 1.4, 0.95, lite, sx * 0.46, -0.9, 0);
+    Pi(th, [-sx * 0.3, -0.3, 0.5], [-sx * 0.3, -1.9, 0.4], 0.12, steel, metal);
+    const kn = grp(th, 0, -2.0, 0);
+    C(kn, 0.42, 0.42, 0.86, metal, 0, 0, 0, 0, 0, HP, 12); C(kn, 0.17, 0.17, 0.93, eye, 0, 0, 0, 0, 0, HP, 8);
+    T(kn, 0.45, 0.55, 0.72, 0.85, 1.7, body, 0, -0.85, 0.12);
+    B(kn, 0.82, 0.62, 0.24, lite, 0, -0.2, -0.42, -0.15);
+    Pi(kn, [0, -0.3, 0.55], [0, -1.5, 0.42], 0.1, steel, metal);
+    Sp(kn, 0.3, metal, 0, -1.6, 0.05, 8);
+    T(kn, 1.05, 1.9, 0.7, 1.1, 0.34, dark, 0, -1.76, -0.2);
+    for (const tx of [-0.32, 0.32]) B(kn, 0.3, 0.24, 0.7, steel, tx, -1.8, -1.25);
+    B(kn, 0.44, 0.24, 0.5, steel, 0, -1.8, 0.8);
+    return { th, kn };
+  });
+  const top = grp(hip, 0, 0.3, 0);
+  C(top, 0.9, 1.0, 0.3, metal, 0, 0.02, 0, 0, 0, 0, 12);
+  P(top, [[-1.3, 0.2], [-1.5, 0.95], [-0.95, 1.7], [0.95, 1.78], [1.35, 1.25], [1.35, 0.2]], 2.5, body, 0, 0, 0, 0, 0, 0, 0.08);
+  B(top, 2.7, 0.3, 2.5, dark, 0, 0.14, 0.02);
+  B(top, 1.9, 0.46, 0.12, dark, 0, 0.6, -1.4, -0.26); B(top, 1.5, 0.18, 0.1, eye, 0, 0.62, -1.46, -0.26);   // 눈: 가는 발광 틈
+  B(top, 1.9, 0.72, 0.08, lite, 0, 1.33, -1.26, 0.63);                                                    // 이마 덧장갑
+  C(top, 0.36, 0.4, 0.3, steel, -0.65, 1.88, -0.2, 0, 0, 0, 10); Sp(top, 0.32, metal, -0.65, 2.02, -0.2, 10); B(top, 0.3, 0.12, 0.06, eye, -0.65, 2.04, -0.5);   // 센서 돔
+  R(top, [0.9, 1.75, 0.7], [1.0, 3.5, 0.95], 0.035, rub, 4); B(top, 0.1, 0.1, 0.1, eye, 1.0, 3.53, 0.95);
+  K1.V(top, 1.6, 0.8, 4, dark, metal, 0, 0.9, 1.38);
+  for (const sx of [-1, 1]) { L(top, [[0.16, 0], [0.2, 0.4], [0.26, 0.45], [0.26, 0.6], [0.15, 0.6]], steel, sx * 0.7, 1.5, 1.25, 0, Math.PI, 0, 8); B(top, 0.3, 1.0, 1.7, lite, sx * 1.34, 0.85, 0); }
+  C(top, 0.4, 0.4, 3.3, metal, 0, 0.9, 0, 0, 0, HP, 12);
+  const pods = [-1, 1].map((sx) => {
+    const pd = grp(top, sx * 1.9, 0.9, 0);
+    T(pd, 0.85, 1.5, 0.7, 1.2, 0.9, dark, 0, 0, 0.05); B(pd, 0.9, 0.14, 1.1, metal, 0, 0.5, 0.1);
+    C(pd, 0.34, 0.34, 0.5, steel, 0, -0.05, 0.9, HP, 0, 0, 10); B(pd, 0.05, 0.12, 1.0, hz, sx * 0.44, 0.25, 0.05);
+    B(pd, 0.5, 0.72, 0.5, steel, 0, 0, -0.75);
+    for (const y of [-0.2, 0.2]) K1.gun(pd, 0.085, 2.5, rub, 0, y, -0.45);
+    return pd;
+  });
+  const rack = grp(top, 0, 1.9, 0.5);
+  T(rack, 1.7, 1.3, 1.6, 1.1, 0.6, dark, 0, 0, 0);
+  for (let k = 0; k < 4; k++) { C(rack, 0.16, 0.16, 0.08, metal, -0.55 + k * 0.37, 0.32, 0, 0, 0, 0, 8); C(rack, 0.1, 0.1, 0.06, glow(o.tc, 1.4), -0.55 + k * 0.37, 0.02, -0.66, HP, 0, 0, 6); }
   const hit = grp(g), hitC = w.rider(hit, [[0, 4.4 * S, 0, 1.5 * S, 1.1 * S, 1.4 * S]], "enemy");
   const u = { group: g, parts: [], yaw: Math.random() * 6.28, home: p.clone(), roam: 30, range: 110, stuck: 0, goalT: 0, ty: 0, ph: 0, burst: 0 };
   u.root = U.actor(u, o.name || "대공 로봇", 2.5 * S, 230 * S * (o.hp || 1) * (V.hp || 1), { score: V.score || 250, cutR: 14 * S });
@@ -344,8 +375,22 @@ function makeAA(U, o, vk = "aa") {
     shieldM = new THREE.Mesh(new THREE.CircleGeometry(2.6, 6), new THREE.MeshBasicMaterial({ color: 0x5ab4ff, transparent: true, opacity: 0.32, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
     shieldM.position.set(0, 0.9, -2.2); top.add(shieldM);
   }
-  if (V.snipe) { for (const pd of pods) pd.visible = false; const rail = grp(top, 0, 1.0, -0.4); box(rail, 0.5, 0.5, 1.6, dark); cyl(rail, 0.12, 0.12, 5.2, dark, 0, 0, -3.2, 6).rotation.x = Math.PI / 2; u.rail = rail; }
-  if (V.mortar) { for (const pd of pods) pd.visible = false; const tube = grp(top, 0, 1.4, 0.3); cyl(tube, 0.5, 0.55, 2.2, dark, 0, 1.0, 0, 10); tube.rotation.x = -0.6; u.tube = tube; }
+  if (V.shield) for (const sx of [-1, 1]) { B(top, 0.2, 0.2, 1.1, metal, sx * 1.0, 0.9, -1.75); B(top, 0.26, 0.26, 0.12, glow(0x5ab4ff, 1.6), sx * 1.0, 0.9, -2.3); }   // 방패 투사기
+  if (V.snipe) {   // 저격 로봇: 몸통을 꿰뚫는 긴 레일건 (쌍 레일 + 가속 고리 + 가운데 발광선)
+    for (const pd of pods) pd.visible = false; const rail = grp(top, 0, 1.0, -0.4);
+    B(rail, 0.6, 0.6, 1.8, dark); C(rail, 0.34, 0.34, 0.4, metal, 0, 0, -1.2, HP, 0, 0, 10);
+    for (const y of [-0.15, 0.15]) B(rail, 0.16, 0.1, 4.6, steel, 0, y, -3.4);
+    for (let i = 0; i < 4; i++) B(rail, 0.36, 0.46, 0.18, i % 2 ? metal : dark, 0, 0, -1.9 - i * 1.05);
+    B(rail, 0.06, 0.1, 4.2, glow(o.tc, 1.4), 0, 0, -3.4); B(rail, 0.3, 0.44, 0.3, dark, 0, 0, -5.62);
+    C(rail, 0.12, 0.12, 0.9, rub, 0.34, 0.2, -0.9, HP, 0, 0, 8);
+    u.rail = rail;
+  }
+  if (V.mortar) {   // 포격 로봇: 굵은 곡사포 (포구 보강 테 + 받침)
+    for (const pd of pods) pd.visible = false; const tube = grp(top, 0, 1.4, 0.3);
+    L(tube, [[0.62, -0.1], [0.62, 0.45], [0.5, 0.5], [0.5, 1.85], [0.64, 1.9], [0.64, 2.15], [0.4, 2.15], [0.4, 1.5]], dark, 0, 0, 0, 0, 0, 0, 10, true);
+    C(tube, 0.3, 0.3, 1.5, metal, 0, 0.2, 0, 0, 0, HP, 10); for (const sx of [-1, 1]) B(tube, 0.2, 0.9, 0.5, steel, sx * 0.72, 0.1, 0.1);
+    tube.rotation.x = -0.6; u.tube = tube;
+  }
   const mz = new V3(), beamM = V.snipe ? new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1, 6, 1, true), new THREE.MeshBasicMaterial({ color: 0xff3040, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false })) : null;
   if (beamM) { beamM.visible = false; w.scene.add(beamM); }
   const shells = [];
@@ -412,7 +457,7 @@ function hullShape(pts) {
 function shipSlab(g, outline, h, y, m, bevel = 0.35) {
   const geo = new THREE.ExtrudeGeometry(hullShape(outline), { depth: Math.max(0.05, h - 2 * bevel), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 6 });
   geo.translate(0, 0, -(h - 2 * bevel) / 2); geo.rotateX(-Math.PI / 2);
-  const me = new THREE.Mesh(geo, m); me.position.y = y; g.add(me); return me;
+  const me = skinMesh(geo, m); me.position.y = y; g.add(me); return me;
 }
 function shipHull(g, Lh, Wd, Ht, big, hullM, dark, trim, eng, u) {
   const W2 = Wd / 2, steel = lam(0x8a93a3), deck = lam(big ? 0x2c3342 : 0x343b4a), win = glow(0xffe0a0, 1.8), red = glow(0xff3030, 2.4), hazard = lam(0xd9a21c);
@@ -476,7 +521,7 @@ function shipHull(g, Lh, Wd, Ht, big, hullM, dark, trim, eng, u) {
 
 function makeShip(U, o, big, vk) {
   const V = VS[vk || (big ? "cruiser" : "frigate")] || {};
-  const w = U.w, g = new THREE.Group(), hullM = lam(vk === "flagship" ? 0x2a2f3c : vk === "carrier" ? 0x40485a : big ? 0x3a4458 : 0x4a5568), dark = lam(0x1f2430), trim = glow(o.tc, 1.8), eng = glow(vk === "destroyer" ? 0xffb040 : 0x5ad8ff, 2.6);
+  const w = U.w, g = new THREE.Group(), hullM = lam(vk === "flagship" ? 0x3a4152 : vk === "carrier" ? 0x4a5366 : big ? 0x455066 : 0x556178), dark = lam(0x262c39), trim = glow(o.tc, 1.8), eng = glow(vk === "destroyer" ? 0xffb040 : 0x5ad8ff, 2.6);
   const kL = V.L || 1, Lh = (big ? 46 : 28) * kL, Wd = (big ? 9 : 6.5) * Math.sqrt(kL), Ht = (big ? 5 : 4) * Math.sqrt(kL);
   const home = o.home || o.pos || new V3(0, 0, 0), alt = Math.max(w.h(home.x, home.z) + (big ? 46 : 36), (o.pos ? o.pos.y : 0));
   const u = { group: g, parts: [], home: new V3(home.x, Math.min(alt, w.ceiling - 12), home.z), ang: Math.random() * 6.28, R: Math.min(w.size * 0.45, big ? 85 : 65), range: 130, yaw: 0 };
@@ -490,12 +535,14 @@ function makeShip(U, o, big, vk) {
   if (V.slots === 7) slots = [[0, 1, -0.38], [0, 1, -0.2], [0, 1, 0.05], [0, 1, 0.3], [0, -1, -0.25], [0, -1, 0.05], [0, -1, 0.3]];
   else if (V.slots) slots = slots.slice(0, V.slots);
   if (V.carrier) { const deckM = lam(0x2a303c); box(g, Wd * 1.25, 0.5, Lh * 0.8, deckM, 0, Ht * 0.55, 0.05 * Lh); for (let i = 0; i < 6; i++) box(g, 0.3, 0.06, 2.2, glow(0xffd24a, 1.4), 0, Ht * 0.55 + 0.3, -Lh * 0.32 + i * Lh * 0.12); }   // 비행갑판
-  if (vk === "flagship") { box(g, Wd * 0.45, Ht * 1.2, Lh * 0.12, hullM, 0, Ht * 1.3, Lh * 0.12); const mainG = grp(g, 0, Ht * 0.75, -Lh * 0.44); cyl(mainG, 0.9, 1.1, 7, dark, 0, 0, -3.5, 10).rotation.x = Math.PI / 2; u.mainG = mainG; }   // 기함: 높은 함교 + 함수 주포
+  if (vk === "flagship") { box(g, Wd * 0.45, Ht * 1.2, Lh * 0.12, hullM, 0, Ht * 1.3, Lh * 0.12); const mainG = grp(g, 0, Ht * 0.75, -Lh * 0.44); K1.gun(mainG, 0.72, 7.3, dark, 0, 0, 0, eng); box(mainG, 2.6, 1.8, 2.4, hullM, 0, 0, 0.6); for (let i = 0; i < 3; i++) cyl(mainG, 1.0, 1.0, 0.14, trim, 0, 0, -2.6 - i * 0.9, 12).rotation.x = Math.PI / 2; u.mainG = mainG; }   // 기함: 높은 함교 + 함수 주포
   u.turrets = slots.map(([x, sy, z], i) => {
     const tg = grp(g, x, sy * (Ht * 0.5 + 0.1), z * Lh); if (sy < 0) tg.rotation.z = Math.PI;
     const base = grp(tg); cyl(base, 1.3, 1.5, 0.7, dark, 0, 0.35, 0, 10);
-    const head = grp(tg, 0, 0.9, 0); box(head, 1.7, 0.9, 1.9, hullM); const gun = grp(head, 0, 0, -0.8);
-    for (const bx of [-0.35, 0.35]) cyl(gun, 0.11, 0.11, 2.6, dark, bx, 0, -1.3, 6).rotation.x = Math.PI / 2;
+    cyl(base, 1.38, 1.38, 0.1, trim, 0, 0.72, 0, 12);                                             // 포탑 받침 발광 고리
+    const head = grp(tg, 0, 0.9, 0); K1.T(head, 1.8, 2.0, 1.3, 1.3, 0.9, hullM, 0, 0, 0, 0, 0, 0, 0.2); box(head, 1.9, 0.2, 2.1, dark, 0, -0.4, 0); box(head, 0.5, 0.3, 0.5, dark, 0.45, 0.55, 0.3); box(head, 0.9, 0.1, 0.06, trim, 0, 0.1, -0.86);
+    const gun = grp(head, 0, 0, -0.8); box(gun, 1.1, 0.5, 0.5, dark, 0, 0, 0.1);
+    for (const bx of [-0.35, 0.35]) K1.gun(gun, 0.11, 2.75, dark, bx, 0, -0.1);
     const a = U.actor(u, "함포", 1.9, 130 * (o.hp || 1), { score: 120 });
     u.parts.push(a);
     return { a, tg, head, gun, yaw: 0, cool: 1 + i * 0.4, sy };
@@ -590,7 +637,7 @@ const FAR = { titan: 230, mech: 190, frigate: 170, cruiser: 190, destroyer: 160,
 
 // ── 전투기 모델 (AI 드론 종류 "jet" 이 쓴다): 기수는 -Z ──
 export function buildJet(color) {
-  const g = new THREE.Group(), body = lam(0x596273), dark = lam(0x20242c), tc = glow(color, 2), fire = glow(0xffa040, 2.6);
+  const g = new THREE.Group(), body = plainArmorMat(0x596273), dark = plainArmorMat(0x20242c), tc = glow(color, 2), fire = glow(0xffa040, 2.6);
   const f = cyl(g, 0.34, 0.5, 4.4, body, 0, 0, 0, 8); f.rotation.x = Math.PI / 2;
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.4, 8), body); nose.rotation.x = -Math.PI / 2; nose.position.z = -2.9; g.add(nose);
   box(g, 0.5, 0.36, 1.1, glow(0x7ec8ff, 0.9), 0, 0.3, -1.2);

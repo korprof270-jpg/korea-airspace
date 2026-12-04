@@ -12,7 +12,7 @@ import { VARIANTS } from "./modes/survival.js";
 const TF_MAPS = new Set(["city", "orbit", "empire", "outpost", "foundry", "spaceport", "ailsea", "ailwood", "ailsky"]);
 const SV_TYPES = {
   tf: { name: "팀 파이트", icon: "⚔️", variant: "tdm", size: "작은 맵", fit: (mp) => mp.size < 240 || TF_MAPS.has(mp.id), desc: "좁은 전장에서 아군 편대와 적 편대가 정면으로 맞붙는 5분 팀전. 격추·피해로 쌓은 팀 점수가 높은 쪽이 승리" },
-  strike: { name: "돌파 작전", icon: "✈️", variant: "strike", size: "보통 크기 이상 맵", fit: (mp) => mp.size >= 230 && mp.size < 460, desc: "맵마다 작전 1~15를 차례로(1~5 외곽 · 6~7 지하·내부 · 8~12 경계는 그 테마의 지역 맵, 13~15 심장부는 이 맵 — 작전마다 시간대·날씨·전황이 바뀜). 스테이지마다 사령부 무전으로 침투·교전·거점 방어 중 다음 임무가 무작위로 내려져 다른 구역으로, 마지막은 본진 결전·요새 공성전. 작전 3부터 승리하면 훈장으로 파츠·스킬 한계 돌파" },
+  strike: { name: "돌파 작전", icon: "✈️", variant: "strike", size: "보통 크기 이상 맵", fit: (mp) => mp.size >= 230 && mp.size < 460, desc: "맵마다 작전 1~15를 차례로(1~5 외곽 · 6~7 지하·내부 · 8~12 경계는 그 테마의 지역 맵, 13~15 심장부는 이 맵 — 작전마다 시간대·날씨·전황이 바뀜). 스테이지마다 사령부 무전으로 침투·교전·거점 방어 중 다음 임무가 무작위로 내려져 다른 구역으로, 마지막은 본진 결전·요새 공성전. 작전 3부터 승리하면 훈장으로 파츠·스킬 Lv.11~20 강화" },
   // 공방전은 메뉴에서 뺐다 (사용자 요청)
   // 기지전(AOS)은 메뉴에서 뺐다 (사용자 요청). 업그레이드 창 등 코드는 레이드가 함께 쓴다
 };
@@ -865,7 +865,7 @@ export class UI {
         const grpRow = (g) => { const R = groupRegion(s.map, g); return `<span class="opg${R ? " reg" : ""}"><i>${g.from}~${g.to} ${g.name}</i>${R ? esc(R.name) : "기본 맵"}</span>` + Array.from({ length: g.to - g.from + 1 }, (_, i) => opBtn(g.from + i)).join(""); };
         const og = opGroup(op), oR = groupRegion(s.map, og), oMap = MAPS[strikeMapId(s.map, op)];
         opts += `<div class="opt"><label>작전 (차례로 열림)</label><div class="seg opgrid">${OP_GROUPS.map(grpRow).join("")}</div><div class="hint">작전 ${op} · ${STRIKE_OPS[op - 1][0]} — ${STRIKE_FIN.has(op) ? "묶음 최종전 · " : ""}난이도 ${STRIKE_OPS[op - 1][1].replace("★ ", "")} · 스테이지 ${STRIKE_OPS[op - 1][2]}개${STRIKE_OPS[op - 1][3] ? ` · 승리하면 훈장 🎖${STRIKE_OPS[op - 1][3]} (처음 이기면 +1)` : ""} · 보유 훈장 🎖${GP.medals()}<br>맵: ${oR ? `지역 맵 <b>${esc(oR.name)}</b>` : og.tag ? `기본 맵 <b>${esc(oMap ? oMap.name : map.name)}</b> (이 묶음의 지역 맵은 준비 중)` : `기본 맵 <b>${esc(oMap ? oMap.name : map.name)}</b>`}<br>${STRIKE_OPS[op - 1][4]}</div></div>`;
-        opts += `<p class="hint2">맵마다 작전 1~15가 있고, 앞 작전을 이기면 다음 작전이 열립니다. 작전은 네 묶음으로 적진 깊숙이 들어갑니다 — <b>1~5 외곽</b>(교외 도로·물류단지) → <b>6~7 지하·내부</b>(좁은 실내형) → <b>8~12 경계</b>(밤·폐허) → <b>13~15 심장부</b>(이 맵). 앞의 세 묶음은 같은 테마의 지역 맵에서 날고, 지역 맵이 아직 없는 묶음은 이 맵에서 합니다. 묶음 안에서도 작전마다 시간대·날씨·전황(점령 구조물·폐허·요새화)과 출발 구역이 바뀝니다. <b>5·7·12·15</b>는 묶음 최종전(★ 큰 보스·요새 공성)이고, 15는 가장 어려운 최종 병기전입니다. 작전 브리핑으로 시작해 한 맵 안의 여러 구역을 옮겨 가며 적 본진 요새까지 갑니다. 스테이지를 끝내면 사령부가 무전으로 다음 임무를 무작위로 내립니다. 정비(업그레이드)를 마치고 화면 화살표를 따라 다음 구역으로 날아가, 구역 안에 들어서는 순간 스테이지가 시작됩니다(첫 스테이지도 출발 기지에서 날아가 첫 구역에 들어서면 시작 · 협동은 누구든 먼저 들어가면 모두 시작). 다음 구역은 지금 구역과 유도등 비행로로 이어진 이웃 중에서 고르고, 빛 기둥으로 미리 보여 줍니다. 같은 곳은 다시 쓰지 않습니다.<br>침투 🥷: 붉은 레이더 기둥 안에서는 14m 아래로 낮게 날아 데이터 노드 파괴(들키면 증원) · 교전 ⚔: 적 2파 + 중간 보스 + 스테이지 보스 · 거점 방어 🛡: 몰려오는 적 반격을 막아 정해진 시간(62~90초) 버티거나, 적을 처치해 점수를 채우면 확보(점수로 먼저 채우면 보너스 · 방어 구역을 오래 비우면 시간이 멈춤).<br>구역마다 있는 고유 장치(댐 수문·크레인·송신탑·변압기·열차 등)에는 전용 임무가 붙습니다 — 파괴 💥: 장치의 빛나는 약점을 모두 부수기 · 연쇄 폭파 ⛓: 번호 붙은 표적을 1번부터 순서대로, 제한 시간 안에 연달아(끊기면 증원) · 장치 사수 ⚙: 장치가 가동되는 동안 버티거나 처치 점수 채우기(거점 방어와 같은 규칙) · 방화문 돌파 🚪: 내려온 방화문 3~4개를 차례로 열고(제어반 파괴·해킹·개방 사수, 문 사이 방의 적 소탕) 맨 안쪽 목표 파괴 · 붕괴 터널 탈출 🪨: 깊숙한 표적을 부수면 터널이 무너지기 시작 — 잔해 벽을 뚫고 붕괴를 앞질러 출구까지(잡히면 크게 다치고 중간 지점으로 밀려남) · 장갑 열차 추격 🚂: 달아나는 열차를 맨 뒤 차량부터 하나씩 끊고 기관차까지(포탑 화차 주의 · 종점에 닿으면 수비대가 붙은 채 멈춤). 지하·실내 장치 임무는 2~4분짜리로 길고, 파괴·연쇄·돌파·탈출·추격은 오래 걸리면 사령부 지원으로 끝납니다(보너스 없음). 작전 7·12·15 마지막은 요새 공성전(방공 포대 → 실드 발생기 → 요새 핵심, 12·15는 그 뒤 최종 보스).<br>작전 3부터 이기면 훈장 🎖(1~2개, 묶음 최종전 2~4개 · 처음 이기면 +1)을 받아 격납고에서 최대 단계(파츠 Lv.10 · 스킬 Lv.5)에 이른 파츠·스킬을 한계 돌파(+3까지)할 수 있습니다. 돌파 작전 안에서는 격납고 능력치 없이 시작해 ⓟ로 8가지(레이저·미사일·장갑·실드 발생기·자가 수리·부스터 증폭·스킬·냉각)를 <b>최대 15단계</b>까지 업그레이드합니다 — 단계가 오를수록 비용이 커지고(1~5 완만 · 6~15 점점 가파르게), <b>5·10·15단계</b>마다 특수 효과가 열립니다(예: 레이저 관통 → 연쇄 번개 → 오버로드 · 미사일 분열탄 → 유도 강화 → 집중 포화 · 장갑 15 최후의 버팀 · 냉각 5 냉각 폭발). 업그레이드 창에서 카드를 고르면 세 가지 특수 효과를 볼 수 있습니다. 다음 작전으로 이어서 하면 남은 ⓟ와 업그레이드를 그대로 가져갑니다(다음 묶음의 다른 맵으로 넘어가도 그대로). 이어받은 업그레이드 없이 작전 2~15를 시작하면 대신 출발 ⓟ(350에서 6300까지, 작전마다 늘어남)를 받습니다 · 목숨 7개(작전 7부터 6개 · 500ⓟ로 하나 더, 목숨이 다하면 200ⓟ로 부활 · 협동은 200ⓟ로 팀원 구조).</p>`;
+        opts += `<p class="hint2">맵마다 작전 1~15가 있고, 앞 작전을 이기면 다음 작전이 열립니다. 작전은 네 묶음으로 적진 깊숙이 들어갑니다 — <b>1~5 외곽</b>(교외 도로·물류단지) → <b>6~7 지하·내부</b>(좁은 실내형) → <b>8~12 경계</b>(밤·폐허) → <b>13~15 심장부</b>(이 맵). 앞의 세 묶음은 같은 테마의 지역 맵에서 날고, 지역 맵이 아직 없는 묶음은 이 맵에서 합니다. 묶음 안에서도 작전마다 시간대·날씨·전황(점령 구조물·폐허·요새화)과 출발 구역이 바뀝니다. <b>5·7·12·15</b>는 묶음 최종전(★ 큰 보스·요새 공성)이고, 15는 가장 어려운 최종 병기전입니다. 작전 브리핑으로 시작해 한 맵 안의 여러 구역을 옮겨 가며 적 본진 요새까지 갑니다. 스테이지를 끝내면 사령부가 무전으로 다음 임무를 무작위로 내립니다. 정비(업그레이드)를 마치고 화면 화살표를 따라 다음 구역으로 날아가, 구역 안에 들어서는 순간 스테이지가 시작됩니다(첫 스테이지도 출발 기지에서 날아가 첫 구역에 들어서면 시작 · 협동은 누구든 먼저 들어가면 모두 시작). 다음 구역은 지금 구역과 유도등 비행로로 이어진 이웃 중에서 고르고, 빛 기둥으로 미리 보여 줍니다. 같은 곳은 다시 쓰지 않습니다.<br>침투 🥷: 붉은 레이더 기둥 안에서는 14m 아래로 낮게 날아 데이터 노드 파괴(들키면 증원) · 교전 ⚔: 적 2파 + 중간 보스 + 스테이지 보스 · 거점 방어 🛡: 몰려오는 적 반격을 막아 정해진 시간(62~90초) 버티거나, 적을 처치해 점수를 채우면 확보(점수로 먼저 채우면 보너스 · 방어 구역을 오래 비우면 시간이 멈춤).<br>구역마다 있는 고유 장치(댐 수문·크레인·송신탑·변압기·열차 등)에는 전용 임무가 붙습니다 — 파괴 💥: 장치의 빛나는 약점을 모두 부수기 · 연쇄 폭파 ⛓: 번호 붙은 표적을 1번부터 순서대로, 제한 시간 안에 연달아(끊기면 증원) · 장치 사수 ⚙: 장치가 가동되는 동안 버티거나 처치 점수 채우기(거점 방어와 같은 규칙) · 방화문 돌파 🚪: 내려온 방화문 3~4개를 차례로 열고(제어반 파괴·해킹·개방 사수, 문 사이 방의 적 소탕) 맨 안쪽 목표 파괴 · 붕괴 터널 탈출 🪨: 깊숙한 표적을 부수면 터널이 무너지기 시작 — 잔해 벽을 뚫고 붕괴를 앞질러 출구까지(잡히면 크게 다치고 중간 지점으로 밀려남) · 장갑 열차 추격 🚂: 달아나는 열차를 맨 뒤 차량부터 하나씩 끊고 기관차까지(포탑 화차 주의 · 종점에 닿으면 수비대가 붙은 채 멈춤). 지하·실내 장치 임무는 2~4분짜리로 길고, 파괴·연쇄·돌파·탈출·추격은 오래 걸리면 사령부 지원으로 끝납니다(보너스 없음). 작전 7·12·15 마지막은 요새 공성전(방공 포대 → 실드 발생기 → 요새 핵심, 12·15는 그 뒤 최종 보스).<br>작전 3부터 이기면 훈장 🎖(1~2개, 묶음 최종전 2~4개 · 처음 이기면 +1)을 받아 격납고에서 파츠·스킬을 <b>Lv.11~20</b>으로 올릴 때 포인트와 함께 씁니다(단계마다 🎖1~3). 돌파 작전 안에서는 격납고 능력치 없이 시작해 ⓟ로 8가지(레이저·미사일·장갑·실드 발생기·자가 수리·부스터 증폭·스킬·냉각)를 <b>최대 15단계</b>까지 업그레이드합니다 — 단계가 오를수록 비용이 커지고(1~5 완만 · 6~15 점점 가파르게), <b>5·10·15단계</b>마다 특수 효과가 열립니다(예: 레이저 관통 → 연쇄 번개 → 오버로드 · 미사일 분열탄 → 유도 강화 → 집중 포화 · 장갑 15 최후의 버팀 · 냉각 5 냉각 폭발). 업그레이드 창에서 카드를 고르면 세 가지 특수 효과를 볼 수 있습니다. 다음 작전으로 이어서 하면 남은 ⓟ와 업그레이드를 그대로 가져갑니다(다음 묶음의 다른 맵으로 넘어가도 그대로). 이어받은 업그레이드 없이 작전 2~15를 시작하면 대신 출발 ⓟ(350에서 6300까지, 작전마다 늘어남)를 받습니다 · 목숨 7개(작전 7부터 6개 · 500ⓟ로 하나 더, 목숨이 다하면 200ⓟ로 부활 · 협동은 200ⓟ로 팀원 구조).</p>`;
       } else if (s.variant === "tdm") {
         opts += `<p class="hint2">아군 편대와 함께 적 편대와 맞붙는 5분 팀전. 끝날 때 팀 점수(격추·피해)가 높은 쪽이 승리 · 적 실력은 조종 실력에 맞춰 자동 조절됩니다.</p>`;
       } else {
@@ -1112,7 +1112,7 @@ export class UI {
     } else if (tab === "parts") {
       const slot = GP.PARTS[this._pslot] ? this._pslot : (this._pslot = GP.SLOTS[0]), Pt = GP.PARTS[slot], cur = GP.partOf(slot), pv = this._ppv && this._ppv.slot === slot ? this._ppv.v : null;
       const chipsOf = (e) => Object.entries(e || {}).map(([k, v]) => `<i class="${GP.statGood(k, v) ? "up" : "dn"}">${esc(GP.statText(k, v))}</i>`).join("");
-      body = `<p class="hint2">슬롯마다 부품 하나를 <b>장착</b>합니다. 부품은 저마다 장단점이 있고, 부품마다 따로 <b>0~10단계</b> 업그레이드합니다(3·5·10단계에서 추가 효과). 10단계에 이른 부품은 <b>훈장 🎖</b>(돌파 작전 3 이상 승리)으로 <b>한계 돌파 +3</b>까지 더 올립니다 · 보유 훈장 🎖${GP.medals()}. 부품을 누르면 왼쪽 기체와 성능 막대로 <b>미리 볼 수</b> 있습니다. 효과는 전투 모드에 적용되고, 추력은 모든 비행에 적용됩니다(비행훈련 제외).</p>
+      body = `<p class="hint2">슬롯마다 부품 하나를 <b>장착</b>합니다. 부품은 저마다 장단점이 있고, 부품마다 따로 <b>0~20단계</b> 업그레이드합니다(3·5·10단계에서 추가 효과). 11~20단계는 포인트와 함께 <b>훈장 🎖</b>(돌파 작전 3 이상 승리)이 듭니다 · 보유 훈장 🎖${GP.medals()}. 부품을 누르면 왼쪽 기체와 성능 막대로 <b>미리 볼 수</b> 있습니다. 효과는 전투 모드에 적용되고, 추력은 모든 비행에 적용됩니다(비행훈련 제외).</p>
         <div class="pslots">${GP.SLOTS.map((k) => { const c = GP.partOf(k); return `<button class="${k === slot ? "on" : ""}" data-a="gslot" data-v="${k}"><span class="ic">${GP.PARTS[k].icon}</span><b>${GP.PARTS[k].short}</b><small>Lv.${c.lv}</small></button>`; }).join("")}</div>
         <h3 class="psh">${Pt.icon} ${Pt.name} <small>${Object.keys(Pt.variants).length}종 · 하나 장착</small></h3>`
         + Object.entries(Pt.variants).map(([k, V]) => {
@@ -1130,12 +1130,12 @@ export class UI {
             </button>
             <div class="pact">
               ${on ? "" : `<button class="primary small" data-a="gpart" data-v="${id}" ${own || GP.points() >= V.price ? "" : "disabled"}>${own ? "장착" : `구매 · ${P(V.price)}`}</button>`}
-              ${!own ? `<span class="nx">구매하면 업그레이드할 수 있습니다</span>` : lv < 5 ? `<button class="primary small up" data-a="gup" data-v="${id}" ${GP.points() < cost ? "disabled" : ""}>업그레이드 Lv.${lv + 1} · ${P(cost)}</button><span class="nx">다음 단계: ${esc(GP.effText(next))}</span>` : GP.oxLv(slot, k) < GP.OX_MAX ? `<span class="maxed">★ 최대 단계${GP.oxLv(slot, k) ? ` · 돌파 +${GP.oxLv(slot, k)}` : ""}</span><button class="primary small up" data-a="gox" data-v="${id}" ${GP.medals() < GP.OX_COST[GP.oxLv(slot, k)] ? "disabled" : ""}>🎖 한계 돌파 +${GP.oxLv(slot, k) + 1} · 훈장 ${GP.OX_COST[GP.oxLv(slot, k)]}</button><span class="nx">돌파마다: ${esc(GP.effText(Object.fromEntries(Object.entries(V.per).map(([a, b]) => [a, b * GP.OX_K]))))} (보유 훈장 ${GP.medals()})</span>` : `<span class="maxed">★ 최대 단계 · 한계 돌파 +${GP.OX_MAX}</span>`}
+              ${!own ? `<span class="nx">구매하면 업그레이드할 수 있습니다</span>` : lv < 5 ? `<button class="primary small up" data-a="gup" data-v="${id}" ${GP.points() < cost ? "disabled" : ""}>업그레이드 Lv.${lv + 1} · ${P(cost)}</button><span class="nx">다음 단계: ${esc(GP.effText(next))}</span>` : `<span class="maxed">★ 최대 단계</span>`}
             </div></div>`;
         }).join("") + this._gdetPart(slot);
     } else if (tab === "skill") {
       const eq = GP.skillEquipped(), pv = this._skPv || eq, ck = (c) => "#" + c.toString(16).padStart(6, "0");
-      body = `<p class="hint2">전투 중 적을 맞히거나 격추하면 <b>스킬 게이지</b>가 찹니다. 게이지가 스킬마다 정해진 양 이상이면 <b>스킬 키(키보드 X · 패드 스틱 누름 · 터치 스킬 버튼)</b>로 발동합니다. 스킬은 하나만 장착할 수 있고, 포인트로 산 <b>스킬 포인트(SP)</b>로 <b>스킬 트리</b>를 Lv.5 까지 올립니다. Lv.2·Lv.3·Lv.5 에서는 두 갈래 중 하나를 골라 스킬이 다르게 움직이고, 고른 갈래는 포인트를 내고 바꿀 수 있습니다. Lv.5 스킬은 <b>훈장 🎖</b>(돌파 작전 3 이상 승리)으로 <b>한계 돌파 Lv.8</b>까지 · 보유 훈장 🎖${GP.medals()}. 카드를 누르면 왼쪽에서 효과를 미리 볼 수 있습니다.</p>
+      body = `<p class="hint2">전투 중 적을 맞히거나 격추하면 <b>스킬 게이지</b>가 찹니다. 게이지가 스킬마다 정해진 양 이상이면 <b>스킬 키(키보드 X · 패드 스틱 누름 · 터치 스킬 버튼)</b>로 발동합니다. 스킬은 하나만 장착할 수 있고, 포인트로 산 <b>스킬 포인트(SP)</b>로 <b>스킬 트리</b>를 Lv.20 까지 올립니다. Lv.2·Lv.3·Lv.5 에서는 두 갈래 중 하나를 골라 스킬이 다르게 움직이고, 고른 갈래는 포인트를 내고 바꿀 수 있습니다. Lv.10·15·20 은 특수 효과가 붙는 이정표, Lv.11~20 은 SP 에 포인트와 <b>훈장 🎖</b>(돌파 작전 3 이상 승리)도 듭니다 · 보유 훈장 🎖${GP.medals()}. 카드를 누르면 왼쪽에서 효과를 미리 볼 수 있습니다.</p>
         <div class="skills">${Object.entries(GP.SKILLS).map(([id, k]) => {
           const own = GP.skillOwns(id), on = eq === id, c = ck(k.color), lv = GP.skillLv(id), st = GP.skillStat(id, GP.skillLvEff(id)), nx = lv < GP.SKILL_MAX ? GP.skillStat(id, lv + 1) : null, ms = GP.skillMilestone(id), cost = (GP.SKILL_TIER_SP || {})[lv + 1] || 0;
           const rows = GP.skillRows(id).map(([key, nm, un]) => `<span class="${nx && nx[key] !== st[key] ? "ch" : ""}"><small>${nm}</small><b>${st[key]}${un}</b>${nx && nx[key] !== st[key] ? `<em>→ ${nx[key]}${un}</em>` : ""}</span>`).join("");
@@ -1148,7 +1148,7 @@ export class UI {
               <span class="pips">${"●".repeat(lv)}${"○".repeat(GP.SKILL_MAX - lv)}</span>
               <div class="skv">${rows}</div>
               <div class="bon"><i class="${lv >= 3 ? "on" : ""}">${lv >= 3 ? "✔" : "🔒"} Lv.3 · ${esc(ms.m3)}</i><i class="${lv >= 5 ? "on" : ""}">${lv >= 5 ? "✔" : "🔒"} Lv.5 · ${esc(ms.m5)}</i></div>
-              ${!own ? "" : nx ? `<button class="primary small up" data-a="gskup" data-v="${id}" ${GP.points() < cost ? "disabled" : ""}>강화 Lv.${lv + 1} · ${P(cost)}</button>` : GP.skillOx(id) < GP.OX_MAX ? `<span class="maxed">★ 최대 레벨${GP.skillOx(id) ? ` · 돌파 Lv.${5 + GP.skillOx(id)}` : ""}</span><button class="primary small up" data-a="gskox" data-v="${id}" ${GP.medals() < GP.OX_COST[GP.skillOx(id)] ? "disabled" : ""}>🎖 한계 돌파 Lv.${6 + GP.skillOx(id)} · 훈장 ${GP.OX_COST[GP.skillOx(id)]} (보유 ${GP.medals()})</button>` : `<span class="maxed">★ 한계 돌파 Lv.${5 + GP.OX_MAX}</span>`}
+              ${!own ? "" : nx ? `<button class="primary small up" data-a="gskup" data-v="${id}" ${GP.points() < cost ? "disabled" : ""}>강화 Lv.${lv + 1} · ${P(cost)}</button>` : `<span class="maxed">★ 최대 레벨</span>`}
             </div>
           </div>`;
         }).join("")}</div>`;
@@ -1432,22 +1432,6 @@ export class UI {
     const nl = lv + 1;
     this._gnote(`${V.name} Lv.${nl}${nl === 3 ? ` · 추가 효과: ${GP.effText(V.b3)}` : nl === 5 ? ` · 추가 효과: ${GP.effText(V.b5)}` : ""}`);
     const keep = this._ppv; this._ptKey = "?"; this._ptModel(keep); this.redraw();   // 단계가 오르면 기체 모습도 바뀐다
-  }
-  a_gox(v) {
-    const [slot, k] = v.split("."), V = GP.PARTS[slot] && GP.PARTS[slot].variants[k];
-    if (!V) return;
-    const n = GP.oxLv(slot, k);
-    if (!GP.oxUp(slot, k)) return (this._gnote(n >= GP.OX_MAX ? "이미 한계 돌파 최대입니다" : `훈장이 부족합니다 (🎖${GP.OX_COST[n]} 필요 · 돌파 작전 3단계 이상 승리로 획득)`, true), this.redraw());
-    this._gnote(`${V.name} 한계 돌파 +${n + 1}`);
-    const keep = this._ppv; this._ptKey = "?"; this._ptModel(keep); this.redraw();
-  }
-  a_gskox(v) {
-    const k = GP.SKILLS[v];
-    if (!k) return;
-    const n = GP.skillOx(v);
-    if (!GP.skillOxUp(v)) return (this._gnote(n >= GP.OX_MAX ? "이미 한계 돌파 최대입니다" : `훈장이 부족합니다 (🎖${GP.OX_COST[n]} 필요 · 돌파 작전 3단계 이상 승리로 획득)`, true), this.redraw());
-    this._gnote(`${k.name} 한계 돌파 Lv.${6 + n}`); this.game.sound.play("lap"); this._skPv = v;
-    this.redraw(); this._syncStage();
   }
   // ── 설정 ──
   s_settings() {

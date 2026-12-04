@@ -67,11 +67,15 @@ const r50 = (n) => Math.round(n / 50) * 50;
 export const lookPrice = (kind, g) => r50(LOOK_PRICE[g] * (KIND_K[kind.startsWith("fx.") ? "fx" : kind] || 1));
 // 파츠 구매가 (기본 부품은 무료)
 export const PART_PRICE = [0, 2200, 3800, 6200, 9800];
-// 파츠 업그레이드: Lv.0~10. Lv.n → n+1 기본값 × 등급 배율. Lv.5 까지는 예전(300·750·1500·2800·4800)의 약 60%, Lv.6~10 은 완만하게 오른다
-export const PART_MAX = 10;
-export const UP_BASE = [200, 450, 900, 1650, 2900, 3600, 4300, 5100, 6000, 7000];
+// 파츠 업그레이드: Lv.0~20. Lv.n → n+1 기본값 × 등급 배율. Lv.5 까지는 예전(300·750·1500·2800·4800)의 약 60%, Lv.6~10 은 완만하게 오른다
+//  Lv.10 → 20 은 포인트(7000 위로 단계마다 +1000 씩 완만하게) 와 훈장 🎖(upMedalOf) 을 함께 낸다
+export const PART_MAX = 20;
+export const PART_PT_MAX = 10;   // 여기까지는 포인트만 (그 위는 훈장도 든다)
+export const UP_BASE = [200, 450, 900, 1650, 2900, 3600, 4300, 5100, 6000, 7000, 8000, 9000, 10000, 11000, 12000, 13000, 14000, 15000, 16000, 17000];
 export const UP_GRADE_K = [1, 1.15, 1.3, 1.5, 1.75];
 export const upCostOf = (g, lv) => (lv >= PART_MAX ? Infinity : r50(UP_BASE[lv] * UP_GRADE_K[g]));
+// Lv.lv → lv+1 에 드는 훈장 (파츠·스킬 공용): Lv.11~13 1개 · 14~17 2개 · 18~20 3개 (Lv.10 → 20 합 20개)
+export const upMedalOf = (lv) => { const n = lv + 1; return n <= PART_PT_MAX ? 0 : n <= 13 ? 1 : n <= 17 ? 2 : n <= 20 ? 3 : Infinity; };
 
 // ── 능력치 보너스 ──
 // 외형: 종류별 능력치 묶음 [키, 전설일 때 값]. 등급 배율 GK 를 곱한다

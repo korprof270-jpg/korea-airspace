@@ -3,6 +3,7 @@ import { FairFire } from "./fairfire.js";
 import * as THREE from "../vendor/three.module.min.js";
 import { buildDrone, botLook } from "./dronemodel.js";
 import { mergeStatic } from "./mergemodel.js";
+import { buildTurretModel } from "./unitskin.js";
 import { DIFFICULTY, settings, clamp } from "./config.js";
 import { Units, buildJet } from "./enemies.js";
 import { factionModel } from "./factions.js";
@@ -287,13 +288,8 @@ export class Combat {
   }
   spawnTurret(x, z, team = 1, o = {}) {
     if (o.free !== false) { const q = this.openSpot(x, z); x = q.x; z = q.z; }
-    const y = this.w.h(x, z), g = new THREE.Group(), col = TEAM_COLOR[team];
-    const dark = new THREE.MeshStandardMaterial({ color: 0x3a4250, roughness: 0.5, metalness: 0.6 }), tc = new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(2.2) });
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.7, 2.2, 10), dark); base.position.y = 1.1; base.castShadow = true; g.add(base);
-    const head = new THREE.Group(); head.position.y = 2.7; g.add(head);
-    const hb = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.0, 1.9), dark); hb.castShadow = true; head.add(hb);
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.18, 1.96), tc); strip.position.y = 0.2; head.add(strip);
-    for (const sx of [-0.4, 0.4]) { const br = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.8, 8), dark); br.rotation.x = Math.PI / 2; br.position.set(sx, 0, -1.6); head.add(br); }
+    const y = this.w.h(x, z), col = TEAM_COLOR[team];
+    const { g, head } = buildTurretModel(col, mergeStatic);   // 받침 + 도는 머리 (unitskin.js). 재질은 공유, 지오메트리는 포탑마다
     g.position.set(x, y, z);
     this.w.scene.add(g);
     const collider = this.w.col.addCapsule(new THREE.Vector3(x, y + 1, z), new THREE.Vector3(x, y + 2.6, z), 1.3, "turret");
