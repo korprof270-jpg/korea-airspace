@@ -88,7 +88,7 @@ export function installIndoor(P) {
             const p = new V3(x, this._airY(x, z, rnd(8, 16)), z), bk = kind === "drone" ? pick(["grunt", "grunt", "kamikaze"]) : kind, path = this._inAir(p, S);
             a = c.spawnBot({ kind: bk, team: 1, pos: p, temp: true, hpScale: lvl });
             if (a && a.ai) a.ai.home = H;
-            if (a && path) a.inPath = path;
+            this._inFly(a, path);
           }
           if (a) out.push(a);
         }

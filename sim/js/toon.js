@@ -105,7 +105,9 @@ void RE_IndirectDiffuse_Toon( const in vec3 irradiance, const in vec3 geometryPo
     envC += vec3( 0.9, 0.88, 0.82 ) * exp( -abs( up - 0.05 ) * 9.0 ) * 0.5;
     float fr = pow( 1.0 - max( dot( geometryNormal, geometryViewDir ), 0.0 ), 3.0 );
     float il = dot( irradiance, vec3( 0.3333 ) ) * RECIPROCAL_PI;
-    reflectedLight.indirectDiffuse += envC * mix( material.diffuseColor * 1.5 + 0.06, vec3( 1.0 ), fr * 0.7 ) * ( il * uMetal.x * ( 0.55 + fr ) );
+    vec3 dc = material.diffuseColor;
+    vec3 tint = dc / max( max( dc.r, max( dc.g, dc.b ) ), 0.3 ) * 0.42 + 0.1;   // 바탕색의 색조만 살린 반사색 — 어두운 기계부도 하늘을 비춘다
+    reflectedLight.indirectDiffuse += envC * mix( tint, vec3( 0.9 ), fr * 0.7 ) * ( il * uMetal.x * ( 0.5 + fr ) );
   #endif
 }
 #define RE_Direct RE_Direct_Toon
@@ -175,7 +177,8 @@ function convert(src) {
   m.color = src.color;
   if (src.emissive) m.emissive = src.emissive;
   for (const k of LINK) if (k in src) Object.defineProperty(m, k, { get: () => src[k], set: (v) => { src[k] = v; }, configurable: true, enumerable: true });
-  src.addEventListener("dispose", () => m.dispose());
+  if (src.userData && src.userData.shared) m.dispose = () => {};   // 여러 모델이 함께 쓰는 재질: 모델 하나를 정리해도 셰이더를 버리지 않는다
+  else src.addEventListener("dispose", () => m.dispose());
   CONV.set(src, m);
   return m;
 }

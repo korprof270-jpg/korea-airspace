@@ -1,7 +1,8 @@
 // 돌파 작전 장치 임무 시험: 맵마다 장치 구역을 하나씩 골라 임무를 강제로 열고, 순간 이동·표적 격파로 끝까지 진행해 본다
 //  방어 임무(장치 사수 hold · 거점 방어 seize): 시간으로 확보(점수 목표를 막아 둠) · 구역을 비우면 시간이 멈추는지 · 점수로 먼저 확보(+보너스)
 //  + 작전 하나를 끝까지 돌려 다음 구역이 늘 이웃(비행로로 이어진 곳)에서만 골리는지 본다
-//  + 스테이지 시작: 순간 이동·자동 시작 없이, 구역(반경 m.enterR) 안에 들어서야 시작하는지 · 멀리 처진 윙맨이 따라붙는지 · 업그레이드 창(혼자)이 열려 있는 동안 시간이 멈추는지
+//  + 스테이지 시작(V1.9x~ 미리 배치): 스테이지를 정하는 순간 첫 파가 구역에 놓여 있고(이동 단계에는 잠잠 — 쏘지 않는다), 순간 이동·자동 시작 없이
+//    미리 놓인 적에게 교전 거리(m.agR) 안으로 다가가 발견하거나 구역(반경 m.enterR) 안에 들어서야 시작하는지 · 멀리 처진 윙맨이 따라붙는지 · 업그레이드 창(혼자)이 열려 있는 동안 시간이 멈추는지
 //  사용: node tools/dev/strike-play.cjs [맵 ...] [--shots]   (--shots: 임무마다 스크린샷을 scratch 폴더에)
 //  작전 15단계(V1.85~): 기본맵 id 는 기본맵에서 하는 작전 13~15로, 지역 맵 id(city_r1 등)는 그 묶음의 작전으로 시험한다 (OPN)
 const { chromium } = require("playwright");
@@ -66,14 +67,22 @@ const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[
         log.push(`이동 경로 꺾은 점 ${m.wps.length}개`);
         const tp = (p, up = 0) => { const B = s.player.body; B.pos.set(p.x, p.y + up, p.z); B.vel.set(0, 0, 0); };
         const snap = async (tag) => { if (!shots) return; s.render(); await new Promise((r) => setTimeout(r, 50)); window.__shotTag = tag; };
-        // 자동 시작 없음: 6초 기다려도 이동 단계 → 구역 가장자리 안쪽으로 날아 들어가면 시작 (순간 이동 없음)
-        for (let i = 0; i < 180; i++) { me.hp = me.maxHp; step(); }
-        if (m.phase !== "rest") return { err: `구역 밖에서 저절로 시작됨 (phase ${m.phase})`, log };
+        // 미리 배치: 이동 단계인데 구역에 첫 파(임무 장치·지키는 적)가 이미 놓여 있다
+        const pre0 = m.list.filter((a) => a.alive).length;
+        if (m.phase !== "rest" || !pre0 || !m.mx) return { err: `스테이지를 정했는데 미리 놓인 적·장치가 없다 (phase ${m.phase}, 적 ${pre0}, mx ${!!m.mx})`, log };
+        // 자동 시작 없음: 6초 기다려도 이동 단계 (잠잠한 적은 쏘지 않는다) → 구역 가장자리 안쪽으로 날아 들어가면 시작 (순간 이동 없음)
+        //  단, 미리 놓인 적이 교전 거리(agR) 안으로 스스로 다가와 보이면 시작해도 정상 — 그보다 멀리서 시작되면 오류
+        const nearE = () => { let d = 1e9; for (const a of m.list) if (a.alive) d = Math.min(d, m._apos(a).distanceTo(me.pos)); return d; };
+        let hurt = 0, dAuto = -1;
+        for (let i = 0; i < 180 && m.phase === "rest"; i++) { hurt += me.maxHp - me.hp; me.hp = me.maxHp; const d = nearE(); step(); if (m.phase !== "rest") dAuto = d; }
+        if (hurt > 0) return { err: `교전 전인데 미리 놓인 적에게 맞았다 (피해 ${hurt.toFixed(0)})`, log };
+        if (m.phase !== "rest" && dAuto > m.agR + 25) return { err: `교전 거리(${Math.round(m.agR)}m) 밖(${Math.round(dAuto)}m)에서 저절로 시작됨 (phase ${m.phase})`, log };
+        const auto = m.phase !== "rest";
         const ent = m.target.clone().addScaledVector(m.axis, -(m.enterR - 8)); ent.y = Math.max(m.target.y, m.s.world.h(ent.x, ent.z)) + 25;
         let nIn = 0; while (m.phase === "rest" && nIn++ < 60) { tp(ent); step(); }
         step(2);   // 시작 직후 임무 첫 틱(연쇄 순서 잠금 등)
         const dStart = Math.hypot(me.pos.x - m.target.x, me.pos.z - m.target.z);
-        log.push(`6초 대기: 시작 안 됨 · 구역 반경 ${Math.round(m.enterR)}m 안(중심까지 ${Math.round(dStart)}m)에 들어서자 ${nIn}프레임 만에 시작`);
+        log.push(`미리 놓인 적·장치 ${pre0} (교전 거리 ${Math.round(m.agR)}m) · ` + (auto ? `6초 대기 중 적이 ${Math.round(dAuto)}m 까지 다가와 발견 → 시작` : `6초 대기: 시작 안 됨 · 맞지 않음 · 구역 반경 ${Math.round(m.enterR)}m 안(중심까지 ${Math.round(dStart)}m)에 들어서자 ${nIn}프레임 만에 시작`));
         if (m.phase !== "fight" || !m.mx) return { err: `구역에 들어갔는데 임무가 시작되지 않음 (phase ${m.phase})`, log };
         const mx = m.mx, sub = () => m._devHud().sub;
         const plProjS = (p) => { const P = mx.pl ? mx.pl.P : [], S = mx.pl ? mx.pl.S : []; let bs = 0, bd = 1e18; for (let i = 1; i < P.length; i++) { const ax = P[i - 1].x, az = P[i - 1].z, dx = P[i].x - ax, dz = P[i].z - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.z - az) * dz) / L2)), d = (p.x - ax - dx * t) ** 2 + (p.z - az - dz * t) ** 2; if (d < bd) { bd = d; bs = S[i - 1] + t * Math.sqrt(L2); } } return bs; };
@@ -272,7 +281,7 @@ const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[
       return out;
     }, id);
     for (const x of esc) { const bad = x.includes("오류"); if (bad) fails++; console.log(`  ${bad ? "✗" : "✓"} 열차 놓침: ${x}`); }
-    // 2b) 스테이지 시작 흐름: 첫 스테이지도 출발 기지에서 날아가 구역에 들어서야 시작 · 확보 → 업그레이드 창(혼자: 시간 멈춤) → 닫고 다음 구역에 들어서면 시작
+    // 2b) 스테이지 시작 흐름: 첫 파는 미리 놓여 있고(잠잠), 출발 기지에서 날아가 교전 거리 안에서 발견하거나 구역에 들어서면 시작 · 확보 → 업그레이드 창(혼자: 시간 멈춤) → 닫고 다음 구역으로 다가가면 시작
     const flow = await page.evaluate(async (id) => {
       const g = window.__game, { Session } = await import("/js/session.js");
       if (g.session) { g.session.dispose(); g.session = null; }
@@ -284,15 +293,23 @@ const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[
       // 구역 쪽 (비행로를 따라) 가장자리 밖/안 자리
       const edge = (d) => { const T = m.target, from = m.wps && m.wps.length > 1 ? m.wps[m.wps.length - 2] : m.home, v = { x: from.x - T.x, z: from.z - T.z }, L = Math.hypot(v.x, v.z) || 1; const x = T.x + v.x / L * d, z = T.z + v.z / L * d; return { x, y: Math.max(T.y, s.world.h(x, z)) + 30, z, clone() { return this; } }; };
       const fly = (d, n) => { for (let i = 0; i < n && m.phase === "rest"; i++) { tp(edge(d)); me.hp = me.maxHp; step(); } };
-      let n = 0; while (m.phase === "rest" && n++ < 300) { me.hp = me.maxHp; B.vel.set(0, 0, 0); step(); }
-      const dHome = Math.hypot(me.pos.x - m.home.x, me.pos.z - m.home.z), lab = m.missionObjective({});
-      log.push(`첫 스테이지: 출발 기지 근처(${Math.round(dHome)}m)에서 10초 대기 → ${m.phase} (자동 시작 없음) · 안내 "${lab && lab.label}" · 구역 반경 ${Math.round(m.enterR)}m`);
-      let ok = m.phase === "rest" && dHome < 60;
-      fly(m.enterR + 12, 30); const out1 = m.phase;
-      fly(m.enterR - 6, 30);
+      const nearE = () => { let d = 1e9; for (const a of m.list) if (a.alive) d = Math.min(d, m._apos(a).distanceTo(me.pos)); return d; };
+      const dz = () => Math.hypot(me.pos.x - m.target.x, me.pos.z - m.target.z);
+      // 그대로 기다린다: 미리 놓인 적은 쏘지 않고, 교전 거리(agR)보다 멀리서는 시작되지 않는다 (적이 스스로 agR 안으로 와 보이면 시작해도 정상)
+      const wait = (frames) => { let hurt = 0, far = false; for (let i = 0; i < frames && m.phase === "rest"; i++) { hurt += me.maxHp - me.hp; me.hp = me.maxHp; B.vel.set(0, 0, 0); const d = nearE(), z = dz(); step(); if (m.phase !== "rest" && d > m.agR + 25 && z > m.enterR + 10) far = true; } return { hurt, far, ph: m.phase }; };
+      // 길을 따라 구역으로 다가간다 (구역 중심에서 d0 → 0, 6m 씩): 시작된 순간의 구역 중심까지 거리 · 가장 가까운 적까지 거리
+      const approach = (d0) => { for (let d = d0; d >= 0 && m.phase === "rest"; d -= 6) { tp(edge(d)); me.hp = me.maxHp; step(3); } return { dT: Math.round(dz()), dE: Math.round(nearE()) }; };
+      const pre1 = m.list.filter((a) => a.alive).length, ag1 = Math.round(m.agR);
+      const w1 = wait(300);
+      const dHome = Math.hypot(me.pos.x - m.home.x, me.pos.z - m.home.z), lab = m.phase === "rest" ? m.missionObjective({}) : null;
+      log.push(`첫 스테이지: 미리 놓인 적 ${pre1}기(교전 거리 ${ag1}m) · 출발 기지 근처(${Math.round(dHome)}m)에서 10초 대기 → ${w1.ph}${w1.ph === "rest" ? " (자동 시작 없음)" : " (적이 다가와 발견)"} · 맞은 피해 ${w1.hurt.toFixed(0)}${lab ? ` · 안내 "${lab.label}"` : ""} · 구역 반경 ${Math.round(m.enterR)}m`);
+      let ok = pre1 > 0 && !w1.far && w1.hurt === 0 && dHome < 60;
+      const far0 = Math.max(m.enterR + 12, Math.min(420, Math.round(dz())));
+      if (m.phase === "rest") { tp(edge(far0 + 150)); step(2); }   // 처진 윙맨 확인용: 멀리서 다시 다가간다
+      const a1 = approach(far0 + 150);
       const wd = wing().map((a) => Math.round(a.pos.distanceTo(me.pos)));
-      log.push(`구역 가장자리 밖(+12m): ${out1} · 안(-6m): ${m.phase} · 멀리 처졌던 윙맨이 따라붙음: ${wd.join("/")}m`);
-      ok = ok && out1 === "rest" && m.phase === "fight" && wd.length === 3 && wd.every((d) => d < 230)   // 220m 넘게 처지면 뒤로 옮겨 오므로 그 안이면 정상;
+      log.push(`구역으로 접근: 중심까지 ${a1.dT}m(진입 반경 ${Math.round(m.enterR)}m) · 가장 가까운 적 ${a1.dE}m 에서 ${m.phase} · 멀리 처졌던 윙맨이 따라붙음: ${wd.join("/")}m`);
+      ok = ok && m.phase === "fight" && (a1.dE <= ag1 + 25 || a1.dT <= m.enterR) && wd.length === 3 && wd.every((d) => d < 230)   // 220m 넘게 처지면 뒤로 옮겨 오므로 그 안이면 정상;
       step(30);
       for (const a of m.list) if (a.alive) { a.remoteKill = true; m.combat.kill(a, null); }
       m._cleared();
@@ -300,11 +317,12 @@ const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[
       step(90);
       log.push(`확보 → 다음 스테이지 ${si + 1} (${m.st.name}) · 업그레이드 창 ${open ? "열림" : "닫힘"} · 창이 열린 3초 동안 시간 ${r0.toFixed(2)} → ${m.restAge.toFixed(2)}`);
       ok = ok && open && m.phase === "rest" && Math.abs(m.restAge - r0) < 1e-6;
-      m.shop.close(); n = 0; while (m.phase === "rest" && n++ < 150) { me.hp = me.maxHp; B.vel.set(0, 0, 0); step(); }
-      const still = m.phase;
+      const pre2 = m.list.filter((a) => a.alive).length, ag2 = Math.round(m.agR), d2 = Math.round(nearE());
+      m.shop.close(); const w2 = wait(150);
+      const a2 = approach(Math.round(dz()));
       fly(m.enterR - 6, 40);
-      log.push(`창을 닫고 5초 그대로 → ${still} · 다음 구역에 들어서자 스테이지 ${m.si + 1} ${m.phase}`);
-      ok = ok && still === "rest" && m.phase === "fight" && m.si === si;
+      log.push(`다음 구역: 미리 놓인 적 ${pre2}기 (가장 가까운 ${d2}m · 교전 거리 ${ag2}m) · 창을 닫고 5초 그대로 → ${w2.ph} · 맞은 피해 ${w2.hurt.toFixed(0)} · 다가가자 중심까지 ${a2.dT}m · 적 ${a2.dE}m 에서 스테이지 ${m.si + 1} ${m.phase}`);
+      ok = ok && pre2 > 0 && !w2.far && w2.hurt === 0 && m.phase === "fight" && m.si === si;
       return { ok, log };
     }, id);
     console.log(`  ${flow.ok ? "✓" : "✗"} 시작 흐름:\n    ` + flow.log.join("\n    "));

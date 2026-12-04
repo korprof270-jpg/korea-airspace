@@ -1,6 +1,8 @@
 // 기체 모델 부품 합치기: 부품마다 따로 그리던 것을 "같은 재질 + 같이 움직이는 부품"끼리 한 덩어리로 묶어
 // 그리기 호출을 줄인다 (드론 한 기에 60회 남짓 → 10회 안팎).
 // root.userData.anim = 따로 움직이는 노드 목록(프로펠러 허브 등). 이 목록이 없으면 무엇이 움직이는지 몰라 건드리지 않는다.
+// 부품의 userData.vc(THREE.Color) = 그 부품의 색. 정점 색 재질(vertexColors) 하나를 여러 색 부품이 함께 쓰면
+//   색이 달라도 한 덩어리로 합쳐진다 (보스·전차·포탑 — unitskin.js 의 paint). vc 부품은 하나뿐이어도 색을 굽기 위해 다시 만든다
 import * as THREE from "../vendor/three.module.min.js";
 
 const _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _n = new THREE.Matrix3(), _v = new THREE.Vector3();
@@ -21,19 +23,21 @@ export function mergeStatic(root) {
     if (!g || !g.attributes.position || !g.attributes.normal || g.morphAttributes.position) return;
     const sig = `${base.uuid}|${o.material.uuid}|${g.attributes.uv ? "uv" : ""}|${o.castShadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${o.renderOrder}|${o.visible ? 1 : 0}`;
     let L = groups.get(sig);
-    if (!L) groups.set(sig, (L = { base, mat: o.material, uv: !!g.attributes.uv, list: [] }));
+    if (!L) groups.set(sig, (L = { base, mat: o.material, uv: !!g.attributes.uv, vc: false, list: [] }));
+    if (o.userData.vc) L.vc = true;
     L.list.push(o);
   });
   for (const G of groups.values()) {
-    if (G.list.length < 2) continue;
+    if (G.list.length < 2 && !G.vc) continue;
     _inv.copy(G.base.matrixWorld).invert();
     let nv = 0, ni = 0;
     for (const o of G.list) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
     const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = G.uv ? new Float32Array(nv * 2) : null;
-    const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+    const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), col = G.vc ? new Float32Array(nv * 3) : null;
     let vo = 0, io = 0;
     for (const o of G.list) {
       const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
+      if (col) { const c = o.userData.vc, r = c ? c.r : 1, gg = c ? c.g : 1, b = c ? c.b : 1; for (let i = 0; i < P.count; i++) { col[(vo + i) * 3] = r; col[(vo + i) * 3 + 1] = gg; col[(vo + i) * 3 + 2] = b; } }
       _m.multiplyMatrices(_inv, o.matrixWorld); _n.getNormalMatrix(_m);
       for (let i = 0; i < P.count; i++) {
         _v.fromBufferAttribute(P, i).applyMatrix4(_m); pos.set([_v.x, _v.y, _v.z], (vo + i) * 3);
@@ -48,6 +52,7 @@ export function mergeStatic(root) {
     mg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     mg.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
     if (uv) mg.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    if (col) mg.setAttribute("color", new THREE.BufferAttribute(col, 3));
     mg.setIndex(new THREE.BufferAttribute(idx, 1));
     mg.computeBoundingSphere();
     const f = G.list[0], mesh = new THREE.Mesh(mg, G.mat);
