@@ -160,6 +160,16 @@ export class SkillSys {
     this.flashT = Math.max(this.flashT || 0, 0.6);
   }
 
+  // 이정표 효과용 폭발 피해: 적만 (combat.splash 와 달리 내 기체는 다치지 않는다). ex = 뺄 적
+  _hurt(at, R, dmg, ex = null) {
+    const c = this.c, p = c.player;
+    for (const o of c.actors) {
+      if (o === ex || !o.alive || !o.targetable || !c.hostile(p, o)) continue;
+      const d = o.pos.distanceTo(at) - (o.radius || 1);
+      if (d < R) c.damage(o, dmg * (1 - Math.max(0, d) / R * 0.5), p, o.pos);
+    }
+  }
+
   // 발동 순간 추가 폭발: 바닥을 훑는 충격파 벽 + 나선으로 솟는 빛 입자 + 사방으로 튀는 불꽃 줄기
   _burst(pos, col) {
     const fx = this.fx, at = pos.clone();
@@ -279,7 +289,7 @@ export class SkillSys {
     const c = this.c, p = c.player, pl = this.s.player;
     if (this.op.purge && p.alive && A.list) {   // 섬멸 프로토콜 (Lv.20): 조준 중이던 적마다 폭발 + 게이지 환급
       const tg = A.list.filter((o) => o.alive);
-      c._sk++; try { for (const o of tg) { const at = o.pos.clone(); c.splash(at, 10, 90, p, null); this.fx.explosion(at, 1.2); this.fx.ring(at, this.acc, 10, 0.4); } } finally { c._sk--; }
+      c._sk++; try { for (const o of tg) { const at = o.pos.clone(); this._hurt(at, 10, 90); this.fx.explosion(at, 1.2); this.fx.ring(at, this.acc, 10, 0.4); } } finally { c._sk--; }
       this.gauge = Math.min(this.cap, this.gauge + 25);
       this.msN.purge = (this.msN.purge || 0) + 1;
       this.s.hud.toast(`섬멸 프로토콜${tg.length ? ` · ${tg.length}기` : ""} · 게이지 +25%`, css(this.def.color), 1, 20);
@@ -392,7 +402,7 @@ export class SkillSys {
       if (this.s.time - l < 0.6) continue;
       A.hit.set(o, this.s.time);
       c.damage(o, this.st.ram, p, o.pos);
-      if (this.op.meteor) { const at = o.pos.clone(); c._sk++; try { c.splash(at, 8, this.st.ram * 0.5, p, o); } finally { c._sk--; } this.fx.ring(at, 0xffb060, 8, 0.35); this.fx.burst(at, 0xffb060, 24, 18, 0.5, 0.35, 0); this.msN.meteor = (this.msN.meteor || 0) + 1; }   // 유성 돌격 (Lv.20)
+      if (this.op.meteor) { const at = o.pos.clone(); c._sk++; try { this._hurt(at, 8, this.st.ram * 0.5, o); } finally { c._sk--; } this.fx.ring(at, 0xffb060, 8, 0.35); this.fx.burst(at, 0xffb060, 24, 18, 0.5, 0.35, 0); this.msN.meteor = (this.msN.meteor || 0) + 1; }   // 유성 돌격 (Lv.20)
       if (o.vel && !o.static) o.vel.addScaledVector(_a.copy(o.pos).sub(p.pos).normalize(), this.op.ram ? 34 : 18);
       this.fx.explosion(o.pos, this.op.ram ? 1.2 : 0.8); this.fx.ring(o.pos, A.col, 6, 0.35);
       if (this.op.leech) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.08); this.gauge = Math.min(this.cap, this.gauge + 4); this.fx.ring(p.pos, 0x7dffb0, 5, 0.3); }   // 흡수 충돌
@@ -596,7 +606,7 @@ export class SkillSys {
     if (!this.op.overload || !p.alive || !A.stunned) return;
     const live = A.stunned.filter((o) => o.alive && o.targetable).slice(0, 12);
     if (!live.length) return;
-    c._sk++; try { for (const o of live) { const at = o.pos.clone(); c.splash(at, 8, this.st.dmg * 0.8, p, null); this.fx.explosion(at, 1.1); this.fx.ring(at, this.acc, 8, 0.35); } } finally { c._sk--; }
+    c._sk++; try { for (const o of live) { const at = o.pos.clone(); this._hurt(at, 8, this.st.dmg * 0.8); this.fx.explosion(at, 1.1); this.fx.ring(at, this.acc, 8, 0.35); } } finally { c._sk--; }
     this.snd.play("explode", 0.8, 0, 0.9); this.s.feel.addTrauma(0.2);
     this.msN.overload = (this.msN.overload || 0) + 1;
   }
@@ -764,7 +774,7 @@ export class SkillSys {
       // 궤도 쓸기: 빔이 남아 가까운 적을 쫓아가며 태운다
       if (this.op.sweep) this._sweep(A, dt);
       // 이중 포격 (Lv.15): 1.2초 뒤 같은 자리에 한 번 더
-      if (this.op.second && !A.dbl && A.t >= A.dl + 1.2) { A.dbl = true; this._beam(at, A.R * 0.85, A.bc, 8); c.splash(at, A.R, this.st.dmg * 0.5, p, null); this.fx.explosion(at, 3.5); this.fx.ring(at, this.acc, A.R, 0.5); this.snd.play("orbital", 0.8, 0, 1.15); this.s.feel.addTrauma(0.35); this.msN.second = (this.msN.second || 0) + 1; }
+      if (this.op.second && !A.dbl && A.t >= A.dl + 1.2) { A.dbl = true; this._beam(at, A.R * 0.85, A.bc, 8); c._sk++; try { this._hurt(at, A.R, this.st.dmg * 0.5); } finally { c._sk--; } this.fx.explosion(at, 3.5); this.fx.ring(at, this.acc, A.R, 0.5); this.snd.play("orbital", 0.8, 0, 1.15); this.s.feel.addTrauma(0.35); this.msN.second = (this.msN.second || 0) + 1; }
       // 보조 빔: 둘레에 3발이 잇따라 꽂힌다
       if (this.op.sub && A.sub < 3 && (A.subT -= dt) <= 0) {
         A.subT = 0.3;
@@ -790,7 +800,7 @@ export class SkillSys {
     if (!this.op.lance || !p.alive || !A.at) return;
     const tg = c.actors.filter((o) => o.alive && o.targetable && c.hostile(p, o) && o.pos.distanceTo(A.at) < 90).sort((a, b) => a.pos.distanceTo(A.at) - b.pos.distanceTo(A.at)).slice(0, 3);
     if (!tg.length) return;
-    c._sk++; try { for (const o of tg) { const at = o.pos.clone(); this._beam(at, 8, 0xffe8f0, 9); c.splash(at, 6, this.st.dmg * 0.4, p, null); this.fx.explosion(at, 2); this.fx.ring(at, this.acc, 7, 0.4); } } finally { c._sk--; }
+    c._sk++; try { for (const o of tg) { const at = o.pos.clone(); this._beam(at, 8, 0xffe8f0, 9); this._hurt(at, 6, this.st.dmg * 0.4); this.fx.explosion(at, 2); this.fx.ring(at, this.acc, 7, 0.4); } } finally { c._sk--; }
     this.snd.play("orbital", 0.7, 0, 1.4); this.s.feel.addTrauma(0.25);
     this.msN.lance = (this.msN.lance || 0) + 1;
   }
