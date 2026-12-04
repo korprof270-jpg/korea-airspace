@@ -590,7 +590,7 @@ export function installIndoor(P) {
     },
     _trainHud(mx) {
       const alive = mx.cars.filter((a) => a.alive).length, rem = Math.max(0, Math.round(mx.sEnd - mx.s)), rest = Math.max(0, Math.ceil(mx.tmax - mx.t)), tl = rest < 60 && !mx.fb ? ` · 지원까지 ${rest}초` : "";
-      const eta = mx.V > 0 ? Math.ceil(rem / Math.max(0.5, mx.v || mx.V)) : 0;
+      const eta = mx.V > 0 ? Math.ceil(rem / mx.V + Math.max(0, mx.V - mx.v) / (mx.V / 5) / 2) : 0;   // 가속 중이면 그만큼 더
       return {
         sub: `열차 ${mx.n - alive}/${mx.n} 격파 · ${mx.end ? "종점에 멈춤" : `종점까지 ${rem}m (${eta}초)`}${tl}`, bar: (mx.n - alive) / mx.n, warn: !mx.end && eta < 15,
         hint: mx.end ? "열차가 종점에 섰다 — 수비대를 뚫고 남은 차량을 부숴라" : alive === 1 ? "기관차 장갑이 열렸다 — 부숴라!" : "맨 뒤 차량만 장갑이 열렸다 — 하나씩 끊어 내라",

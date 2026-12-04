@@ -1195,7 +1195,7 @@ export class Combat {
     if (a.stunT > 0) { // EMP: 조종 불능, 서서히 떨어짐
       a.vel.y -= 5 * dt; a.vel.multiplyScalar(1 - dt * 0.8);
       a.pos.addScaledVector(a.vel, dt);
-      const gy = w.h(a.pos.x, a.pos.z) + BR; if (a.pos.y < gy) { a.pos.y = gy; a.vel.y = 0; }
+      const gy = w.h(a.pos.x, a.pos.z, a.pos.y) + BR; if (a.pos.y < gy) { a.pos.y = gy; a.vel.y = 0; }   // y: 층이 둘인 맵(city_r2 지상·지하)에서 지금 층의 바닥
       if (col.querySphere(a.pos, BR, _hit)) a.pos.addScaledVector(_hit.normal, _hit.depth);
       a.model.position.copy(a.pos); a.model.rotation.z += dt * 3; a.model.userData.tick(dt, 0, this.s.time);
       ai.mq = null;
@@ -1251,7 +1251,7 @@ export class Combat {
     let jk = 1;
     if (ai.jukeT > 0) { ai.jukeT -= dt; _des.addScaledVector(ai.jukeV, speed * 1.15); jk = 1.8; }
     // 회피: 지면·천장·경계·장애물
-    const gy = w.h(a.pos.x, a.pos.z) + 2.5 + BR;
+    const gy = w.h(a.pos.x, a.pos.z, a.pos.y) + 2.5 + BR;
     if (a.pos.y < gy + 3) _des.y += (gy + 3 - a.pos.y) * 2.5;
     if (a.pos.y > w.ceiling - 12) _des.y -= (a.pos.y - (w.ceiling - 12)) * 2;
     const lim = w.size - 12 - BR;
@@ -1462,7 +1462,7 @@ export class Combat {
       if (fd < -0.55 && d < R + 18 && !ai.flankDone) { ai.flankDone = true; this.bark(a, "behind"); }
       if (fd > 0.2) ai.flankDone = false;
     }
-    _b.y = Math.max(t.pos.y + 2 + ai.altOff, this.w.h(_b.x, _b.z) + 6);
+    _b.y = Math.max(t.pos.y + 2 + ai.altOff, this.w.h(_b.x, _b.z, t.pos.y) + 6);
     _des.copy(_b).sub(a.pos);
     const gd = _des.length();
     _des.multiplyScalar((speed * (ai.role === "flank" ? 1.05 : 0.85)) * Math.min(1, gd / 12) / Math.max(gd, 1e-3));

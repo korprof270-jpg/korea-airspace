@@ -367,7 +367,7 @@ export const ZONES = {
 
 // ── 구역 고유 장치 (맵 → 구역 이름 → 장치). 각 맵 *-outer.js 의 구조물 좌표에서 옮겼다. tools/dev/strike-devcheck.cjs 로 충돌·도달 검사 ──
 const D = (k, n, pts, o = {}) => ({ k, n, pts, ...o });
-const DEVS = {
+export const DEVS = {   // (검사 스크립트 strike-play.cjs 가 읽는다)
   city: {
     "방송탑 광장": D("destroy", "송신탑 중계기", [[-30, 8, -312], [-21, 58, -312], [-25, 118, -312]], { fx: "송신탑 침묵. 거짓 대피 방송이 끊겼다." }),
     "강나루 부두": D("destroy", "부두 크레인 운전실·권양기", [[298.5, 29.5, 3], [292, 18, 41]], { fx: "크레인 정지. 무기 컨테이너는 화물선에 묶였다." }),

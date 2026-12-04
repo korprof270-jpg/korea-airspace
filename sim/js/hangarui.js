@@ -1,4 +1,4 @@
-// 정비소 화면: 가운데 큰 3D 기체(드래그로 돌리고 휠·핀치로 확대) + 왼쪽 분류 + 오른쪽 아이템 목록·능력치 비교
+// 정비소 화면: 왼쪽 3D 기체(드래그로 돌리고 휠·핀치로 확대, 아래에 상세 카드) + 오른쪽 분류 탭 · 아이템 목록/스킬 트리
 // ui.js 의 UI 클래스에 메서드를 덧붙인다 (installHangar). 구매·장착·업그레이드는 garage.js, 미리보기는 ui.js 의 _pvApply 를 그대로 쓴다
 import { settings, save, DRONE_CLASSES } from "./config.js";
 import { FRAMES, CANOPIES, SKINS, LED_MODES, COLOR_PRESETS } from "./dronemodel.js";
@@ -70,11 +70,12 @@ const H = {
     this._hgInit();
     const cat = this._hgCat(), body = this._hgBody(cat);
     const nav = (id, label, extra = "") => `<button class="hg-c ${cat === id ? "on" : ""}" data-a="hgcat" data-v="${id}"><span class="ic">${extra.ic || LOOK_ICON[id] || "•"}</span><span class="nm">${label}</span>${extra.r || ""}</button>`;
-    const cnt = (k) => { const ids = this._lids(k); return `<small>${ids.filter((v) => this._lown(k, v)).length}/${ids.length}</small>`; };
     const parts = GP.SLOTS.map((s) => { const c = GP.partOf(s), g = GP.gradeOf(`part.${s}`, c.v), G = GP.GRADES[g]; return nav(`part.${s}`, GP.PARTS[s].short, { ic: GP.PARTS[s].icon, r: `<small class="lv" style="--gc:${G.c}">Lv.${c.lv}${GP.oxLv(s, c.v) ? `+${GP.oxLv(s, c.v)}` : ""}</small>` }); }).join("");
     const q = GP.quests(), qn = [...q.daily, ...q.weekly].filter((x) => !x.done).length;
     const cls = DRONE_CLASSES[settings.drone.cls] || DRONE_CLASSES.freestyle;
     const msg = this._gmsg ? `<div class="hg-msg ${this._gmsg.bad ? "bad" : ""}" role="status">${esc(this._gmsg.t)}</div>` : "";
+    // 왼쪽: 3D 기체 무대(위 성능 막대 · 아래 상세 카드) · 오른쪽: 분류 탭 한 줄 + 목록/스킬 트리
+    const det = body.det !== undefined ? `<div class="hg-card ${this._hgDetMin ? "min" : ""}"><button class="hg-dx" data-a="hgdet" aria-label="${this._hgDetMin ? "상세 펼치기" : "상세 접기"}">${this._hgDetMin ? "▴" : "▾"}</button><div class="hg-det">${body.det}</div></div>` : "";
     return `<div class="screen hg ${hgSize()}">
       <header class="hg-top">
         <button class="back" data-a="back">← 뒤로</button>
@@ -82,23 +83,23 @@ const H = {
         <span class="sp"></span>
         <span class="pts">◆ ${P(GP.points())}</span><span class="md" title="훈장 (한계 돌파)">🎖 ${GP.medals()}</span>
       </header>
-      <nav class="hg-nav" data-scroll-x>
-        <div class="hg-g"><h4>외형</h4>${LOOK.map(([k, l]) => nav(k, l, { r: k === "paint" || k === "cls" ? "" : cnt(k) })).join("")}</div>
-        <div class="hg-g"><h4>세트 · 효과</h4>${SETS.map(([k, l]) => nav(k, l)).join("")}</div>
-        <div class="hg-g"><h4>파츠</h4>${parts}</div>
-        <div class="hg-g"><h4>기타</h4>${nav("skill", "스킬")}${nav("quest", "퀘스트", { r: qn ? `<small class="nb">${qn}</small>` : "" })}</div>
-      </nav>
-      <section class="hg-stage" data-stage data-hgstage>
+      <section class="hg-stage ${cat === "skill" ? "sk" : ""}" data-hgstage>
+        <div class="hg-view" data-stage><div class="hg-tip">${cat === "skill" ? "스킬 연출 미리보기 · 드래그로 돌리기" : "드래그로 돌리기 · 휠·두 손가락으로 확대"}</div></div>
+        ${cat === "skill" ? "" : this._hgRate()}
         ${body.tag || ""}
         ${cat === "skill" ? "" : `<div class="hg-vc"><button class="hg-vb" data-a="hgview" data-v="in" aria-label="확대">＋</button><button class="hg-vb" data-a="hgview" data-v="out" aria-label="축소">－</button><button class="hg-vb" data-a="hgview" data-v="reset" aria-label="시점 초기화">⟲</button></div>`}
-        <div class="hg-tip">${cat === "skill" ? "스킬 연출 미리보기 · 드래그로 돌리기" : "드래그로 돌리기 · 휠·두 손가락으로 확대"}</div>
-        ${cat === "skill" ? "" : this._hgRate()}
+        ${det}
       </section>
       <aside class="hg-side ${cat === "skill" ? "sk" : ""}">
         ${msg}
+        <nav class="hg-nav" data-scroll-x>
+          <div class="hg-g">${LOOK.map(([k, l]) => nav(k, l)).join("")}</div>
+          <div class="hg-g">${SETS.map(([k, l]) => nav(k, l)).join("")}</div>
+          <div class="hg-g">${parts}</div>
+          <div class="hg-g">${nav("skill", "스킬")}${nav("quest", "퀘스트", { r: qn ? `<small class="nb">${qn}</small>` : "" })}</div>
+        </nav>
         <div class="hg-lh"><h3>${esc(body.title)}</h3>${body.sub ? `<small>${body.sub}</small>` : ""}</div>
         <div class="hg-list" data-scroll>${body.list}</div>
-        ${body.det !== undefined ? `<div class="hg-det">${body.det}</div>` : ""}
       </aside>
     </div>`;
   },
@@ -109,7 +110,8 @@ const H = {
     this._hgReady = true;
     const root = this.root, menu = () => this.game.menu, pts = new Map();
     let pinch = 0;
-    const onStage = (e) => this.screen === "hangar" && e.target.closest && e.target.closest("[data-hgstage]") && !e.target.closest("button");
+    // 상세 카드 위에서는 끌기·휠이 카드 스크롤이 되도록 무대 조작에서 뺀다
+    const onStage = (e) => this.screen === "hangar" && e.target.closest && e.target.closest("[data-hgstage]") && !e.target.closest("button, .hg-card, input, label");
     root.addEventListener("pointerdown", (e) => {
       if (!onStage(e)) return;
       e.stopPropagation();   // ui.js 의 기본 드래그(좌우만)와 겹치지 않게
@@ -452,6 +454,8 @@ const H = {
     this.redraw();
   },
   a_hgrevert() { this._hsel = null; this.redraw(); },
+  // 상세 카드 접기/펼치기 (접으면 이름·버튼만 남아 기체가 넓게 보인다)
+  a_hgdet() { this._hgDetMin = !this._hgDetMin; this.redraw(); },
   a_hgview(v) { const m = this.game.menu; if (v === "in") m.studioZoom(1 / 1.25); else if (v === "out") m.studioZoom(1.25); else { m.studioReset(); m.studioFocus((this._hc || "").startsWith("part.") ? this._hc.slice(5) : null); } },
   a_hgfx(v, el) {
     const slot = el.dataset.slot, it = GP.FX[slot] && GP.FX[slot].items[v];
@@ -513,9 +517,9 @@ export function installHangar(UI) {
     const scr = this.screen === "hangar" && this.root.querySelector(".screen.hg");
     if (scr) {
       const c = hgSize(); scr.classList.toggle("nar", c === "nar"); scr.classList.toggle("lo", c === "lo");
-      // 다시 그리면 분류 목록 스크롤이 처음으로 돌아가므로, 고른 분류가 보이게 맞춘다
+      // 다시 그리면 분류 탭 띠 스크롤이 처음으로 돌아가므로, 고른 탭이 가운데쯤 보이게 맞춘다
       const nav = scr.querySelector(".hg-nav"), on = nav && nav.querySelector(".hg-c.on");
-      if (on) { if (c === "nar") nav.scrollLeft = on.offsetLeft - nav.clientWidth / 2 + on.offsetWidth / 2; else if (on.offsetTop + on.offsetHeight > nav.clientHeight) nav.scrollTop = on.offsetTop - nav.clientHeight / 2; }
+      if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = on.offsetLeft - nav.clientWidth / 2 + on.offsetWidth / 2;
       // 스킬 트리: 스킬을 처음 열면 다음에 살 단계(없으면 맨 위)가 보이게 목록을 내린다
       const tree = this._hc === "skill" && scr.querySelector(".hg-tree"), list = tree && scr.querySelector(".hg-list"), key = this._skPv || GP.skillEquipped();
       if (tree && list && this._skScroll !== key) {
@@ -530,9 +534,39 @@ export function installHangar(UI) {
       setTimeout(() => { if (this.game.menu.studioScan) this.game.menu.studioScan(); }, 0);
       this.game.sound.play("uiopen");
     } else if (!scr) this._hgIn = false;
+    if (scr) this._hgLayout(scr);
     sync.call(this);
+    if (scr) this._hgWatch(scr);
     const m = this.game.menu, on = this.screen === "hangar" && this._gtab !== "skill";
     if (m.studioOn) { m.studioOn(on); if (on) m.studioFocus((this._hc || "").startsWith("part.") ? this._hc.slice(5) : null); }
+  };
+  // 3D 기체가 보이는 영역(.hg-view = data-stage)을 위 성능 막대 아래 ~ 상세 카드 위로 맞춘다 → 기체가 카드에 가리지 않고 그 사이 가운데에
+  UI.prototype._hgLayout = function (scr) {
+    const st = scr.querySelector(".hg-stage"), view = st && st.querySelector(".hg-view");
+    if (!view) return;
+    const H = st.clientHeight, rate = st.querySelector(".hg-rate"), card = st.querySelector(".hg-card");
+    let top = rate ? rate.offsetTop + rate.offsetHeight : 0, bot = card ? H - card.offsetTop : 0;
+    const MIN = Math.min(H, 120);   // 카드가 아주 커도 기체 영역은 이만큼은 남긴다 (모자라면 카드 뒤로 겹쳐 그린다)
+    if (H - top - bot < MIN) { const over = MIN - (H - top - bot), cut = Math.min(bot, over); bot -= cut; top = Math.max(0, top - (over - cut)); }
+    view.style.top = `${top}px`; view.style.bottom = `${bot}px`;
+  };
+  // 무대 크기가 바뀌면(창 크기·회전) 기체 영역과 3D 초점을 다시 맞춘다. 다시 그릴 때마다 새 요소를 지켜본다
+  // (카드에 마우스만 올려 내용이 잠깐 바뀔 때는 기체가 들썩이지 않게 다시 맞추지 않는다 — 고르거나 접으면 다시 그리며 맞춘다)
+  UI.prototype._hgWatch = function (scr) {
+    if (typeof ResizeObserver !== "function") return;
+    if (!this._hgRO) this._hgRO = new ResizeObserver(() => requestAnimationFrame(() => {
+      const s = this.screen === "hangar" && this.root.querySelector(".screen.hg");
+      if (!s) return;
+      this._hgLayout(s);
+      const st = this.root.querySelector("[data-stage]"), menu = this.game.menu;
+      if (!st || !st.offsetWidth) return;
+      let x = 0, y = 0, e = st;   // ui.js _syncStage 와 같은 계산 (장면·미리보기는 다시 고르지 않는다)
+      while (e && e !== this.root) { x += e.offsetLeft - (e.scrollLeft || 0); y += e.offsetTop; e = e.offsetParent; }
+      const w = st.offsetWidth, h = st.offsetHeight;
+      menu.focus = { x: x + w / 2 - innerWidth / 2, y: y + h / 2 - innerHeight / 2, w, h };
+    }));
+    this._hgRO.disconnect();
+    const st = scr.querySelector(".hg-stage"); if (st) this._hgRO.observe(st);
   };
   // 장착·구매·강화 알림이 뜰 때 무대에 등급 색 이펙트와 효과음 (알림 문구로 종류를 가린다)
   const note = UI.prototype._gnote;

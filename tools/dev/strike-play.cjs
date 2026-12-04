@@ -7,6 +7,7 @@
 const { chromium } = require("playwright");
 const args = process.argv.slice(2), SHOTS = args.includes("--shots"), maps = args.filter((a) => !a.startsWith("--"));
 const OUT = process.env.SHOT_DIR || ".";
+const XK = ["breach", "collapse", "train"];   // 실내 장치 임무(strikeindoor.js): 진행 도중 장면을 찍는다
 // 맵 id → 그 맵이 실제로 불려 오는 작전 묶음 (maps/stagevar.js OP_GROUPS 와 같게). k: 1 = 묶음 첫 작전 · 3 = 셋째(없으면 끝) · 8 = 묶음 마지막(최종전)
 const GROUPS = { r1: [1, 5], r2: [6, 7], r3: [8, 12], base: [13, 15] };
 const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[1]) || "base"] || GROUPS.base; return k >= 8 ? b : Math.min(b, a + k - 1); };
@@ -18,6 +19,16 @@ const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[
   await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
   await page.evaluate(() => { window.__game.frame = () => {}; window.__game.ui.hide(); });
   let fails = 0;
+  // 0) 옛 화물 운반(carry)이 어느 맵에도 남지 않았는지 + 모르는 종류는 안전하게 바뀌는지
+  {
+    const r = await page.evaluate(async () => {
+      const Z = await import("/js/modes/strikezones.js"), M = await import("/js/modes/strikemissions.js"), all = Z.DEVS || {}, left = [], cnt = {};
+      for (const [map, t] of Object.entries(all)) for (const [zn, d] of Object.entries(t)) { cnt[d.k] = (cnt[d.k] || 0) + 1; if (d.k === "carry" || d.pick || d.drop || !M.DEV_KINDS.includes(d.k)) left.push(`${map}/${zn}(${d.k})`); if (!(Z.ZONES[map] || []).some((z) => z.name === zn)) left.push(`${map}/${zn}: 구역 이름이 없음`); }
+      return { left, cnt, maps: Object.keys(all).length, mt: Object.keys(M.MT_DEV || {}) };
+    });
+    console.log(`[DEVS] 맵 ${r.maps}개 · 종류별 ${JSON.stringify(r.cnt)} · MT_DEV ${r.mt.join(",")} · ${r.left.length ? "✗ carry/모르는 종류 남음: " + r.left.join(", ") : "✓ carry 없음"}`);
+    if (r.left.length || r.mt.includes("carry")) fails++;
+  }
   for (const id of maps.length ? maps : ["city", "canyon", "ailsea"]) {
     await page.evaluate((o) => { window.__ops = o; }, { o1: OPN(id, 1), o3: OPN(id, 3), o8: OPN(id, 8) });
     console.log(`[${id}] 작전 ${OPN(id, 1)}·${OPN(id, 3)}·${OPN(id, 8)}`);
@@ -28,10 +39,18 @@ const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[
     }, id);
     for (const zn of kinds) {
       const r = await page.evaluate(async ([id, zn, shots]) => {
-        const g = window.__game, { Session } = await import("/js/session.js"), { zoneGoal } = await import("/js/modes/strikezones.js");
-        if (g.session) { g.session.dispose(); g.session = null; }
-        const s = (g.session = new Session(g, { mode: "strike", map: id, op: window.__ops.o3, difficulty: "normal" })); g.state = "play";
+        const g = window.__game, { Session } = await import("/js/session.js"), { zoneGoal } = await import("/js/modes/strikezones.js"), THREE = await import("/vendor/three.module.min.js");
+        // 본진·출발 자리(작전마다 다름)에 따라 빠지는 구역이 있으니, 셋째 작전에서 빠지면 첫 작전으로 다시
+        let s = null;
+        for (const op of [window.__ops.o3, window.__ops.o1]) {
+          if (g.session) { g.session.dispose(); g.session = null; }
+          s = g.session = new Session(g, { mode: "strike", map: id, op, difficulty: "normal" }); g.state = "play";
+          for (let i = 0; i < 400 && s.mode.state !== "run"; i++) s.update(1 / 30);
+          if (s.mode.zones.some((z) => z.name === zn)) break;
+        }
         const m = s.mode, me = m.me, log = [];
+        // 스크린샷용: 몸을 P 에 두고 T 를 바라본 채 한 프레임 → 그리기 (이 뒤로 그리지 않으므로 화면에 남는다)
+        const look = (P, T) => { const B = s.player.body; for (let i = 0; i < 3; i++) { B.pos.copy(P); B.vel.set(0, 0, 0); B.quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(B.pos, T, new THREE.Vector3(0, 1, 0))); me.hp = me.maxHp; s.update(1 / 30); } s.render(); };
         const step = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) s.update(dt); };
         for (let i = 0; i < 400 && m.state !== "run"; i++) step();
         const zi = m.zones.findIndex((z) => z.name === zn);
@@ -54,9 +73,11 @@ const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[
         log.push(`6초 대기: 시작 안 됨 · 구역 반경 ${Math.round(m.enterR)}m 안(중심까지 ${Math.round(dStart)}m)에 들어서자 ${nIn}프레임 만에 시작`);
         if (m.phase !== "fight" || !m.mx) return { err: `구역에 들어갔는데 임무가 시작되지 않음 (phase ${m.phase})`, log };
         const mx = m.mx, sub = () => m._devHud().sub;
+        const plProjS = (p) => { const P = mx.pl ? mx.pl.P : [], S = mx.pl ? mx.pl.S : []; let bs = 0, bd = 1e18; for (let i = 1; i < P.length; i++) { const ax = P[i - 1].x, az = P[i - 1].z, dx = P[i].x - ax, dz = P[i].z - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.z - az) * dz) / L2)), d = (p.x - ax - dx * t) ** 2 + (p.z - az - dz * t) ** 2; if (d < bd) { bd = d; bs = S[i - 1] + t * Math.sqrt(L2); } } return bs; };
         log.push(`시작: ${sub()}`);
         let shot = null;
-        const keep = () => { me.hp = me.maxHp; for (const a of m.list) if (a.alive && !a.wp && !a.isPlayer) { a.remoteKill = true; m.combat.kill(a, null); } };   // 시험 중 격추 방지·잡몹 정리
+        // 시험 중 격추 방지·잡몹 정리 (임무 장치 — 약점·제어반·코어·잔해 벽·열차 차량 — 은 남긴다)
+        const keep = () => { me.hp = me.maxHp; for (const a of m.list) if (a.alive && !a.wp && !a.isPlayer && !a.xcore && !a.bar && a.car === undefined) { a.remoteKill = true; m.combat.kill(a, null); } };
         if (k === "destroy" || k === "chain") {
           const parts = mx.parts.slice();
           if (k === "chain") {
@@ -68,15 +89,91 @@ const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[
           for (const a of parts) { tp(a.pos, 8); keep(); step(2); m.combat.damage(a, 1e6, me, a.pos); step(2); log.push(`${a.name} 격파 → ${sub()}`); }
         } else if (k === "hold") {
           return { def: true, k };   // 방어 임무: 아래 defRun 으로 따로 본다
-        } else if (k === "carry") {
-          for (let j = 0; j < mx.n && m.phase === "fight"; j++) {
-            tp(mx.cargo.pos); keep(); step(3); log.push(`화물 ${j + 1}: 집기 → ${mx.cargo.st}`);
-            if (mx.cargo.st !== "held") return { err: "화물을 집지 못함", log };
-            // 가는 길에 크게 맞으면 떨어뜨리는지
-            if (j === 0) { const mid = mx.pick.clone().lerp(mx.drop, 0.5); mid.y = Math.max(mid.y, m.s.world.h(mid.x, mid.z) + 15); tp(mid); keep(); step(10); log.push(`비행로 중간 → ${mx.cargo.st} (체력 ${Math.round(me.hp)}/${Math.round(me.maxHp)}, ${me.alive ? "살아 있음" : "격추"})`); if (shots) { s.render(); shot = "cap"; } me.hp -= me.maxHp * 0.5; step(2); log.push(`큰 피해 → ${mx.cargo.st}`); me.hp = me.maxHp; step(40); tp(mx.cargo.pos); step(3); log.push(`다시 집기 → ${mx.cargo.st}`); }
-            for (let n = 0; n < 40; n++) { tp(mx.pick.clone().lerp(mx.drop, n / 40).setY(Math.max(mx.drop.y + 4, m.s.world.h(mx.pick.x + (mx.drop.x - mx.pick.x) * n / 40, mx.pick.z + (mx.drop.z - mx.pick.z) * n / 40) + 8))); keep(); step(1); }
-            tp(mx.drop, 3); step(20); log.push(`내려놓기 → ${m.phase === "fight" ? sub() : "완료"}`);
+        } else if (k === "breach") {
+          // 방화문 돌파: 문이 차례로만 열리는지 · 닫힌 문은 충돌체 · 제어반 보호막 · 갇힘 방지 · 마지막 문 뒤 코어
+          const D = mx.doors, dyn = m.s.world.col.dyn;
+          log.push(`문 ${D.length}개 (${D.map((d) => d.how).join(" → ")}) · 코어 보호막 ${mx.core.invulnerable ? "켜짐" : "꺼짐(오류)"} · 맨 처음 문 충돌체 ${dyn.includes(D[0].c) && !D[0].c.off ? "켜짐" : "없음(오류)"}`);
+          if (!dyn.includes(D[0].c) || D[0].c.off || !mx.core.invulnerable) return { err: "문 충돌체/코어 보호막이 없다", log, k };
+          m.combat.damage(mx.core, 1e6, me, mx.core.pos); step(2);
+          if (!mx.core.alive) return { err: "보호막 코어가 맞았다", log, k };
+          if (m.tight && D[1]) {   // 갇힘 방지: 닫힌 문 0·1 사이에 두면 2.5초 뒤 문 0 앞으로
+            const q = D[0].p.clone().lerp(D[1].p, 0.5); q.y = D[0].f + 6; let n = 0; const B = s.player.body;
+            tp(q); while (n++ < 150) { me.hp = me.maxHp; B.vel.set(0, 0, 0); step(); if (Math.hypot(B.pos.x - q.x, B.pos.z - q.z) > 4) break; }
+            const side = B.pos.clone().sub(D[0].p).dot(D[0].n);
+            log.push(`닫힌 문 1·2 사이에 둠 → ${(n / 30).toFixed(1)}초 뒤 ${side < 0 ? "문 1 앞으로 옮겨짐(정상)" : "그대로(오류)"}`);
+            if (side >= 0) return { err: "갇힘 방지가 안 됨", log, k };
           }
+          for (let i = 0; i < D.length; i++) {
+            const dr = D[i];
+            if (mx.di !== i) return { err: `문 순서가 어긋남 (di ${mx.di}, 기대 ${i})`, log, k };
+            if (D[i + 1] && (D[i + 1].st !== "shut" || D[i + 1].c.off)) return { err: `문 ${i + 2}가 먼저 열려 있다`, log, k };
+            const t0 = mx.t, front = dr.p.clone().addScaledVector(dr.n, -10); front.y = dr.f + 6;
+            if (dr.how === "destroy") {
+              const sh = dr.panel.invulnerable;
+              tp(dr.pnl, 2); step(2); m.combat.damage(dr.panel, 1e6, me, dr.panel.pos); step(2);
+              log.push(`문 ${i + 1} 제어반: 방의 적이 살아 있을 때 보호막 ${sh ? "켜짐" : "꺼짐"} · 쏘니 ${dr.panel.alive ? "막힘" : "부서짐"}`);
+              keep(); step(3); if (dr.panel.alive) m.combat.damage(dr.panel, 1e6, me, dr.panel.pos);
+            } else if (dr.how === "hold") {
+              let n = 0; while (dr.st === "shut" && n++ < 30 * 20) { tp(dr.pnl, 1); keep(); step(); }
+              log.push(`문 ${i + 1} 해킹: 제어반 곁 ${(n / 30).toFixed(1)}초`);
+            } else {
+              let n = 0; while (dr.st === "shut" && n++ < 30 * 30) { tp(front); keep(); step(); }
+              log.push(`문 ${i + 1} 개방 사수: 문 앞 ${(n / 30).toFixed(1)}초`);
+            }
+            let n = 0; while (dr.st !== "open" && n++ < 150) { keep(); step(); if (i === 0 && shots && n === 24) { const T = dr.p.clone().setY(dr.f + dr.o.h * 0.5), P = T.clone().addScaledVector(dr.n, -26); P.y = dr.f + Math.min(dr.o.h * 0.6, 8); look(P, T); shot = "cap"; } }
+            log.push(`  → 문 ${i + 1} ${dr.st === "open" && dr.c.off ? "열림(충돌체 꺼짐)" : "안 열림(오류)"} · ${sub()} · ${(mx.t - t0).toFixed(1)}초`);
+            if (dr.st !== "open") return { err: `문 ${i + 1}이 열리지 않음`, log, k };
+            keep(); tp(dr.room.clone().setY(dr.f + 6)); step(2);
+          }
+          log.push(`코어 보호막 ${mx.core.invulnerable ? "그대로(오류)" : "풀림"}`);
+          tp(mx.core.pos, 6); keep(); step(2); m.combat.damage(mx.core, 1e6, me, mx.core.pos); step(3);
+        } else if (k === "collapse") {
+          // 붕괴 탈출: 표적을 부수면 2단계 · 붕괴에 잡히면 큰 피해 + 전선 앞으로 · 중간 지점 뒤 잡히면 중간 지점으로 · 잔해 벽 · 출구
+          for (const a of mx.parts) { tp(a.pos, 8); keep(); step(2); a.shielded = false; a.invulnerable = false; m.combat.damage(a, 1e6, me, a.pos); step(2); }
+          log.push(`표적 ${mx.n}개 파괴 → 단계 ${mx.ph} · 잔해 벽 ${mx.bars.length}개 ${mx.bars.every((b) => b.model.visible && !b.collider.off) ? "나타남(충돌체 켜짐)" : "안 나타남(오류)"} · 길 ${Math.round(mx.pl.L)}m`);
+          if (mx.ph !== 2) return { err: "붕괴가 시작되지 않음", log, k };
+          const pl = mx.pl, at = (sv) => { const P = pl.P, S = pl.S; let i = 1; while (i < S.length - 1 && S[i] < sv) i++; const t = Math.max(0, Math.min(1, (sv - S[i - 1]) / (S[i] - S[i - 1] || 1))); return P[i - 1].clone().lerp(P[i], t); };
+          // (1) 출발점에 그대로 있으면 붕괴에 잡힌다
+          let n = 0, hp0 = 0; while (!mx.caught && n++ < 30 * 30) { me.hp = me.maxHp; hp0 = me.hp; tp(at(2)); step(); }
+          const s1 = mx.sMe;
+          log.push(`출발점에 머묾 → ${(n / 30).toFixed(1)}초 뒤 붕괴에 휩쓸림 · 체력 ${Math.round(me.hp)}/${Math.round(hp0)} · 전선 ${Math.round(mx.fs)}m · 옮겨진 자리 ${Math.round(plProjS(me.pos))}m (${me.alive ? "살아 있음" : "격추(오류)"}) · ${sub()}`);
+          if (!mx.caught || !me.alive || me.hp > hp0 * 0.7) return { err: "붕괴에 잡혀도 피해/이동이 없다", log, k };
+          void s1;
+          // (2) 길을 따라 날아간다 (초당 ~24m). 잔해 벽은 부수고 지나간다
+          let sv = plProjS(me.pos), shotDone = false, guard = 0;
+          while (m.phase === "fight" && guard++ < 30 * 120) {
+            me.hp = me.maxHp;
+            const bar = mx.bars.find((b) => b.alive && Math.abs(plProjS(b.pos) - sv) < 6);
+            if (bar) { log.push(`${bar.name}: 길을 막음(충돌체 ${bar.collider.off ? "꺼짐" : "켜짐"}) → 부숨`); m.combat.damage(bar, 1e6, me, bar.pos); step(1); if (bar.collider.off !== true) return { err: "잔해 벽 충돌체가 남음", log, k }; }
+            sv = Math.min(pl.L, sv + 0.8); tp(at(sv)); keep(); step();
+            if (shots && !shotDone && mx.fs > 40 && sv - mx.fs > 36) { shotDone = true; const F = at(mx.fs), A = at(mx.fs + 30); look(A, F.clone().setY(F.y - 1)); shot = "cap"; tp(at(sv)); }
+            // (3) 둘째 중간 지점을 지난 뒤 붕괴 뒤로 되돌아가면 → 그 중간 지점으로
+            if (mx.cpi === mx.cpS.length - 1 && !mx.cpTest && mx.cpS[mx.cpi] > mx.fs + 45) {
+              mx.cpTest = true; const c0 = mx.caught; let k2 = 0;
+              while (mx.caught === c0 && k2++ < 60) { me.hp = me.maxHp; tp(at(Math.max(0, mx.fs - 1))); step(); }
+              const ds = Math.abs(plProjS(me.pos) - mx.cpS[mx.cpi]);
+              log.push(`중간 지점 ${mx.cpi + 1} 통과 뒤 붕괴 뒤로 돌아감 → ${mx.caught > c0 && ds < 3 ? "중간 지점으로 옮겨짐(정상)" : `오류 (휩쓸림 ${mx.caught}, 거리 ${ds.toFixed(1)})`}`);
+              if (!(mx.caught > c0 && ds < 3)) return { err: "중간 지점 복귀가 안 됨", log, k };
+              sv = plProjS(me.pos);
+            }
+          }
+          log.push(`출구 도착 · 휩쓸림 ${mx.caught}번 · 중간 지점 ${mx.cpi + 1}/${mx.cpS.length} · 임무 ${(mx.t).toFixed(0)}초`);
+        } else if (k === "train") {
+          // 열차: 맨 뒤 차량만 맞는지 · 차례로 부수기 · 기관차
+          const cars = mx.cars;
+          log.push(`열차 ${cars.length}량(기관차 + 화차 ${cars.length - 1}, 포탑 화차 ${cars.filter((a) => a.head).length}) · 종점까지 ${Math.round(mx.sEnd - mx.s)}m · 속도 ${mx.V}m/s`);
+          step(30 * 4);
+          const moved = cars[0].pos.clone();
+          for (let i = cars.length - 1; i >= 0; i--) {
+            const a = cars[i];
+            if (i > 0) { const b = cars[0], h = b.hp; m.combat.damage(b, 1e6, me, b.pos); if (b.hp !== h || !b.alive) return { err: "장갑 닫힌 기관차가 맞았다", log, k }; }
+            tp(a.pos, 10); keep(); step(1);
+            if (a.invulnerable) return { err: `맨 뒤 차량 ${a.name} 장갑이 안 열림`, log, k };
+            m.combat.damage(a, 1e6, me, a.pos); step(2);
+            if (i === cars.length - 1 && shots) { const q = cars[2].pos.clone(), d = cars[0].pos.clone().sub(cars[cars.length - 1].pos).setY(0).normalize(), sd = new THREE.Vector3(-d.z, 0, d.x); look(q.clone().addScaledVector(sd, 18).addScaledVector(d, -22).setY(q.y + 6), q); shot = "cap"; }
+            log.push(`${a.name} ${a.alive ? "안 부서짐(오류)" : "격파"} → ${sub()}`);
+          }
+          log.push(`열차가 달린 거리 ${Math.round(moved.distanceTo(cars[0].pos))}m(4초 뒤부터) · 종점 전 격파 ${mx.end ? "아님" : "예"}`);
         }
         step(3);
         const ok = m.phase === "rest";
@@ -94,7 +191,8 @@ const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[
       }
       if (r.err || !r.ok) fails++;
       console.log(`${r.ok ? "✓" : "✗"} ${id} · ${zn} [${r.k}] ${r.err || ""}\n    ` + (r.log || []).join("\n    "));
-      if (SHOTS) {   // 임무 시작 직후 장면: 첫 표적(제어점·화물)을 25m 앞에서 바라본다
+      if (SHOTS && r.shot === "cap" && XK.includes(r.k)) { await page.evaluate(() => { const m = window.__game.session && window.__game.session.mode; if (m && m.shop && m.shop.open) m.shop.close(); }); await page.screenshot({ path: `${OUT}/strike_${id}_${r.k}_run.png` }); continue; }
+      if (SHOTS && !XK.includes(r.k)) {   // 임무 시작 직후 장면: 첫 표적(제어점·화물)을 25m 앞에서 바라본다
         await page.evaluate(async ([id, zn]) => {
           const THREE = await import("/vendor/three.module.min.js");
           const g = window.__game, { Session } = await import("/js/session.js"), { zoneGoal } = await import("/js/modes/strikezones.js");
@@ -145,6 +243,30 @@ const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[
     }, id);
     console.log("  폴백: " + fb.join(" · "));
     if (fb.some((x) => x.includes("안 끝남"))) fails++;
+    // 2a) 장갑 열차를 놓치면: 종점에 멈춰 서고(모든 차량 장갑 열림) 수비대가 붙는다 — 그래도 부수면 끝 (막힘 없음)
+    const esc = await page.evaluate(async (id) => {
+      const g = window.__game, { Session } = await import("/js/session.js"), { zoneGoal } = await import("/js/modes/strikezones.js");
+      if (g.session) { g.session.dispose(); g.session = null; }
+      const s = (g.session = new Session(g, { mode: "strike", map: id, op: window.__ops.o3, difficulty: "normal" })); g.state = "play";
+      const m = s.mode, step = (n = 1) => { for (let i = 0; i < n; i++) s.update(1 / 30); }, out = [];
+      for (let i = 0; i < 400 && m.state !== "run"; i++) step();
+      for (const z of m.zones.filter((z) => z.dev && z.dev.k === "train")) {
+        if (m.shop) m.shop.close();
+        const zi = m.zones.indexOf(z);
+        m.phase = "rest"; m.optsFor = 1; m.opts = [{ type: "train", pos: m._gs(z.x, z.z, 25, 8).clone(), name: z.name, zi, goal: zoneGoal(z, "train"), dev: z.dev }]; m.pickIdx[1] = 0; m.si = 0; m._go(1);
+        m._enter(); step(2);
+        const mx = m.mx, n0 = m.list.filter((a) => a.alive).length; mx.s = mx.sEnd - 3;
+        let n = 0; while (!mx.end && n++ < 300) { m.me.hp = m.me.maxHp; step(); }
+        step(30 * 3);
+        const al = mx.cars.filter((a) => a.alive), open = al.every((a) => !a.invulnerable), n1 = m.list.filter((a) => a.alive).length;
+        const d = mx.cars[0].pos.distanceTo(mx.endP), hud = m._devHud().sub;
+        for (const a of al) m.combat.damage(a, 1e6, m.me, a.pos);
+        step(4);
+        out.push(`${z.name}: 종점 ${mx.end ? "도착·멈춤" : "못 감(오류)"}(기관차-종점 ${d.toFixed(0)}m) · 장갑 ${open ? "모두 열림" : "닫힘(오류)"} · 적 ${n0} → ${n1}(수비대) · HUD "${hud}" · 남은 차량 부숨 → ${m.phase === "rest" ? "확보" : "안 끝남(오류)"}`);
+      }
+      return out;
+    }, id);
+    for (const x of esc) { const bad = x.includes("오류"); if (bad) fails++; console.log(`  ${bad ? "✗" : "✓"} 열차 놓침: ${x}`); }
     // 2b) 스테이지 시작 흐름: 첫 스테이지도 출발 기지에서 날아가 구역에 들어서야 시작 · 확보 → 업그레이드 창(혼자: 시간 멈춤) → 닫고 다음 구역에 들어서면 시작
     const flow = await page.evaluate(async (id) => {
       const g = window.__game, { Session } = await import("/js/session.js");

@@ -395,6 +395,7 @@ export class StrikeGuide {
     }
     if (!this.on) return;
     // 다음 꺾임 안내판 (화면 아래쪽 가운데, 이동 안내판 위)
+    const cb = m.combat; if (cb.aim || (cb.lock && cb.lockT > 0.12)) return;   // 조준 중: 그 자리는 표적 거리 알약
     const nx = this.next(); if (!nx) return;
     // 층 차이: 내 발밑 바닥과 목표 바닥 (나는 높이는 빼고)
     const dy = this.gy - (m.s.world.h(me.pos.x, me.pos.z) + 2.5), floor = Math.abs(dy) > 6 ? (dy > 0 ? `▲ 위층 +${Math.round(dy)}m` : `▼ 아래층 ${Math.round(dy)}m`) : "";
@@ -452,9 +453,10 @@ export function installGuide(P) {
     if (!r) return r;
     r.dist = undefined; r.pill = true;
     const G = this.guide;
-    if (G && G.P && G.goal && G.on && G.lvlOn) r.pill = false;   // 길 안내판이 목표 거리 알약 자리를 대신한다
+    const aim = this.combat.aim || (this.combat.lock && this.combat.lockT > 0.12);
+    if (G && G.P && G.goal && G.on && G.lvlOn && !aim) r.pill = false;   // 길 안내판이 목표 거리 알약 자리를 대신한다 (조준 중인 적 거리는 그대로)
     // 이동 단계(실내): 목표 거리 = 길 따라 남은 거리, 방위 = 길 따라 30m 앞
-    if (G && G.P && G.goal && G.goal.zone && this.phase === "rest" && G.indoor && !(this.combat.aim || (this.combat.lock && this.combat.lockT > 0.12))) {
+    if (G && G.P && G.goal && G.goal.zone && this.phase === "rest" && G.indoor && !aim) {
       r.dist = G.left; r.pos = G.ahead;
       if (!/수직구/.test(r.label)) r.label = `${this.st.name} · 길 따라`;
     }
