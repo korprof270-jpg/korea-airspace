@@ -1469,6 +1469,13 @@ export class UI {
         <div class="opt"><label>자동 사격</label>${this.seg("autoFire", [["off", "끄기"], ["touch", "터치·패드일 때"], ["on", "항상"]], settings.autoFire, "set")}
           <div class="hint">조준선에 적이 걸리면 레이저를, 락온되면 미사일을 자동으로 쏩니다. 조종에만 집중할 수 있습니다.</div></div>
         ${this.toggle("crashAssist", "충돌 보정", "켜면 가벼운 접촉은 튕겨내고 계속 비행합니다. 끄면 실제처럼 쉽게 추락합니다.")}
+        <h3>조준</h3>
+        ${this.toggle("aim.gimbal", "수평 안정 조준", "ACRO 가 아닌 모드에서 총구가 기체 기울기를 무시하고 기수 방향·수평을 따릅니다. 조준선은 총구가 향한 곳에 그려집니다(보이는 곳 = 맞는 곳). ACRO 는 늘 기체 고정")}
+        ${this.pct("aim.gimbalPitch", "기울기 따라가기", 0, 0.6, 0.05, "수평 안정 조준이 카메라 위아래 기울기를 따르는 비율. 높이면 기체를 숙이거나 들어 위아래를 노릴 수 있습니다")}
+        <div class="opt"><label>조준 보조</label>${this.seg("aim.assist", [["weak", "약"], ["mid", "중"], ["strong", "강"]], settings.aim.assist, "set")}
+          <div class="hint">ACRO 가 아닌 모드에서 조준선 근처 적에게 탄을 모아 주는 세기. <b>약</b>: 예전과 같음(약 5°) · <b>중</b>: 10° · <b>강</b>: 15°, 완전히 끌어당김. ACRO 는 늘 ‘약’</div></div>
+        ${this.toggle("aim.lead", "예상 위치 표시", "움직이는 적을 맞히려면 쏴야 할 곳에 작은 고리를 표시합니다(보조 중인 적 + 앞쪽 가까운 적 2대)")}
+        ${this.toggle("aim.autoBtn", "자동 조준 버튼", "누르고 있는 동안 조준선 근처(25°) 가장 가까운 적을 따라가며 탄이 그쪽으로 꺾입니다. 대신 레이저 피해 ×0.85. 키보드 <kbd>G</kbd> 또는 마우스 오른쪽 · 패드 십자키 ▲ · 터치 ‘자동조준’ 버튼")}
         <h3>레이트 (ACRO 감도)</h3>
         <div class="opt"><label>프리셋</label>${this.seg("ratePreset", Object.entries(RATE_PRESETS).map(([k, v]) => [k, v.name]), settings.ratePreset, "rate")}</div>
         ${this.range("rates.rp.center", "롤·피치 중앙 감도", 30, 400, 10, "°/s")}
@@ -1597,6 +1604,7 @@ export class UI {
         <tr><td><kbd>V</kbd></td><td>고속 회피 (전투 · 2회 충전, 6초마다 1회 회복 · 잠깐 무적, 노리던 미사일 유도 끊기)</td></tr>
         <tr><td><kbd>R</kbd></td><td>마지막 체크포인트에서 다시 시작 / 뒤집힌 기체 세우기</td></tr>
         <tr><td><kbd>Space</kbd></td><td>레이저 발사 (전투 모드)</td></tr>
+        <tr><td><kbd>G</kbd> · 마우스 오른쪽</td><td>자동 조준 (누르는 동안 조준선 근처 적 추적 · 피해 ×0.85)</td></tr>
         <tr><td><kbd>F</kbd></td><td>미사일 발사 — 적을 조준선 근처에 두면 자동 락온</td></tr>
         <tr><td><kbd>E</kbd></td><td>보관 중인 아이템 사용 (실드·부스트·과충전·EMP)</td></tr>
         <tr><td><kbd>Q</kbd></td><td>쓸 아이템 바꾸기 (최대 2개 보관, 가득 차면 더 집을 수 없음)</td></tr>

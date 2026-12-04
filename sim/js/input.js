@@ -6,10 +6,10 @@ import { detectPad, glyphsFor, readHat, findHat } from "./gamepad.js";
 
 const KEY_ACTIONS = {
   Space: "fire", KeyF: "missile", ControlLeft: "missile", KeyE: "item", KeyQ: "itemNext", KeyB: "shop",
-  KeyX: "skill", KeyV: "dodge", KeyC: "camera", KeyR: "reset", KeyM: "modeNext", Escape: "pause", KeyP: "pause", Tab: "score",
+  KeyX: "skill", KeyV: "dodge", KeyG: "autoAim", KeyC: "camera", KeyR: "reset", KeyM: "modeNext", Escape: "pause", KeyP: "pause", Tab: "score",
   Digit1: "mode1", Digit2: "mode2", Digit3: "mode3", Digit4: "mode4", Digit5: "mode5",
 };
-const HOLD = new Set(["fire", "score"]);
+const HOLD = new Set(["fire", "score", "autoAim"]);
 
 const _tp = { x: 0, y: 0 };
 
@@ -51,6 +51,11 @@ export class Input {
       if (a) this.held.delete(a);
     });
     addEventListener("blur", () => { this.keys.clear(); this.held.clear(); });
+    // 자동 조준: 마우스 오른쪽 버튼을 누르고 있는 동안 (게임 화면 위에서는 우클릭 메뉴를 막는다)
+    const onGame = (e) => e.target && (e.target.id === "gl" || e.target.id === "hud");
+    addEventListener("mousedown", (e) => { if (e.button === 2 && onGame(e)) this.held.add("autoAim"); });
+    addEventListener("mouseup", (e) => { if (e.button === 2) this.held.delete("autoAim"); });
+    addEventListener("contextmenu", (e) => { if (onGame(e)) e.preventDefault(); });
     this._initTouch();
   }
 

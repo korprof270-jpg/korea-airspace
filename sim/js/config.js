@@ -2,7 +2,7 @@
 const KEY = "haneulgil-fpv-v1";
 
 // 게임 버전: 업데이트할 때마다 올린다 (첫 화면 왼쪽 아래에 표시)
-export const VERSION = "V1.84";
+export const VERSION = "V1.85";
 
 export const FLIGHT_MODES = ["ACRO", "HORIZON", "ANGLE", "ALTHOLD", "LOITER"];
 export const FLIGHT_MODE_INFO = {
@@ -129,6 +129,9 @@ export const DEFAULTS = {
   fx: { shake: 1, flash: 1, rumble: true, rumbleK: 1, rumbleEngine: true, cockpit: true, fleet: true, reduceMotion: typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches },
   autoFire: "touch",        // 자동 사격: off | touch(터치·패드 조작일 때) | on
   crashAssist: true,        // 가벼운 접촉은 튕겨내고 계속 비행
+  // 조준 보조 (aimassist.js): gimbal 수평 안정 조준(ACRO 제외) · gimbalPitch 카메라 기울기를 따르는 비율 · assist 보조 세기 weak|mid|strong(ACRO 는 늘 weak)
+  //   lead 예상 위치 고리 · autoBtn 자동 조준 버튼(G·마우스 오른쪽·패드 십자키 위·터치 '자동' — 누르는 동안, 피해 ×0.85)
+  aim: { gimbal: true, gimbalPitch: 0.2, assist: "mid", lead: true, autoBtn: true },
   drone: {
     cls: "freestyle",
     frame: "x", canopy: "pod", props: 3, skin: "solid",

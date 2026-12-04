@@ -160,7 +160,7 @@ export function drawCombatHud(c, h, o = {}) {
   }
 
   if (c.skill && c.skill.marks.length) lockMarks(c, h);
-  if (p.alive) reticle(c, h);
+  if (p.alive) { reticle(c, h); if (c.aimA) c.aimA.draw(h); }   // 예상 위치 고리·AUTO 표시 (aimassist.js)
   status(c, h);
 
   bossBars(c, h);

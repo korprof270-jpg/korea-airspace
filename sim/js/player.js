@@ -4,6 +4,7 @@ import { settings, DRONE_CLASSES, FLIGHT_MODES, clamp, save } from "./config.js"
 import { DroneBody } from "./physics.js";
 import { buildDrone } from "./dronemodel.js";
 import { partLook } from "./garage.js";
+import { gimbalOn, gimbalAim } from "./aimassist.js";
 
 const STEP = 1 / 240;
 const DEG = Math.PI / 180;
@@ -233,6 +234,8 @@ export class Player {
       cam.fov = clamp((2 * Math.atan(5 / Math.max(d, 1))) / DEG, 9, 62);
       this.model.visible = !this.broken;
     }
+    // 수평 안정 조준 (ACRO 가 아닌 모드): 총구가 기체 기울기 대신 기수 방위·수평을 따른다. 조준선은 이 방향을 투영해 그리므로 화면 밖으로 나가지 않게 카메라 정면 기준으로 묶는다
+    if (gimbalOn(this.flightMode)) gimbalAim(this.aimDir, b.heading, this.camMode === "los" ? null : _f.set(0, 0, -1).applyQuaternion(cam.quaternion), cam.fov * DEG * 0.42);
     this.camInit = true;
     cam.updateProjectionMatrix();
   }

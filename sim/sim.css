@@ -381,6 +381,9 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
 #touch .tbtns .b-skill.rdy { background: rgba(16, 24, 44, 0.95); box-shadow: 0 0 0 2px currentColor, 0 2px 0 var(--ink); animation: skrdy 0.9s ease-in-out infinite; }
 #touch .tbtns .b-skill.act { opacity: 0.7; }
 @keyframes skrdy { 50% { transform: scale(1.06); } }
+#touch .tbtns .b-auto { font-size: 12px; color: #ffd24a; }   /* 자동 조준(누르는 동안) */
+#touch .tbtns .b-auto.on { background: rgba(60, 48, 10, 0.92); box-shadow: 0 0 0 2px #ffd24a, 0 2px 0 var(--ink); }
+#touch .tbtns .b-auto[hidden] { display: none; }
 
 /* ── 타이틀 화면 ── */
 #ui > .screen.titlescreen { cursor: pointer; overflow: hidden; align-items: center; justify-content: flex-start; padding-top: clamp(28px, 11vh, 110px); text-align: center; user-select: none;
