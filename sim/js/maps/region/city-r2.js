@@ -8,14 +8,16 @@
 //  천장은 큰 방 26~46m, 터널 16~20m. 바닥은 0 (선로 바닥 -1.1, 저류조 -2.6, 하수 물길 -3.6), 수면 -1.5
 //  돌파 작전: def.land 가 있으면 작전 반경을 넓히지 않는다 → 요새는 반경 size-70 의 북동 굴착 공동 안, 결전장은 저류조 북동쪽
 //  실내 맵(indoor): 돌파 작전은 함선·초거대 보스를 내지 않고 방 크기에 맞는 실내 보스를 쓴다 (strike.js · bossdefs.js)
-//  지상 출구 광장(city-r2-surface.js): 저류조 동쪽 비상 수직구로 오르면 나오는 밤의 광장. 작전 7(묶음 최종전)의 공성·최종 보스는 여기서 (def.surface)
+//  지상 출구 광장(city-r2-surface.js): 저류조 동쪽 비상 수직구로 오르면 나오는 하늘이 트인 밤의 도심. 작전 7(묶음 최종전)은 두 단계 —
+//    1단계 지하 빗물 저류조에서 졸개·중간 보스를 모두 치우고, 2단계 지상에서 공성·최종 보스 (def.surface, strike.js _goSurf)
 import { MAG, CYA, YEL, GRN, ORG, VIO, RED, WARM, Signs, icon, neonText } from "../city-kit.js";
 import { lane } from "../lanes.js";
 import { Cave, TOP } from "./city-r2-cave.js";
 import { decorate } from "./city-r2-rooms.js";
-import { surface, SURF, INNER, SHAFT, SURF_FIN, SURF_GATE, SURF_SP } from "./city-r2-surface.js";
+import { surface, SURF, INNER, SHAFT, SURF_FIN, SURF_GATE, SURF_SP, SURF_K, inShaft, onBlock } from "./city-r2-surface.js";
 
 export const WATER_Y = -1.5;
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
 // 테마 번호 (격자 칸마다 바닥·벽 마감·천장 재질)
 export const TH = { tunnel: 0, metro: 1, sewer: 2, cistern: 3, depot: 4, mall: 5, power: 6, dig: 7, shelter: 8, old: 9, vent: 10, bed: 11, chan: 12 };
 const THEMES = [
@@ -132,6 +134,12 @@ function build(w) {
   cv.build(w, THEMES);
   // 지형 높이: 열린 칸은 지하 바닥, 지상 광장 사각형 안의 암반 칸은 광장 바닥(TOP), 그 밖 암반은 0 (충돌체가 막는다)
   w.col.setTerrain((x, z) => { const k = cv.idx(x, z); if (k < 0) return 0; if (cv.ceil[k] > 0) return cv.floor[k]; return cv.inSurf(x, z) ? TOP : 0; });
+  // 게임 쪽 지면 높이(w.h — 자리 고르기·지상 유닛 걸음·보스 기술·떨어진 아이템): 지상 결전 동안(def._surf) 지상 사각형 안은
+  //  밑에 지하 방이 있는 칸도 광장 바닥(TOP) — 지상 적·보스가 지하 바닥 높이로 떨어지거나 지하에 나오지 않게 (수직구 구멍만 지하 바닥)
+  //  y(실제 높이)를 주면 그 높이의 층: 광장 바닥보다 6m 넘게 아래(지하)면 지하 바닥 — 지하에 있는 내 기체·윙맨·카메라는 그대로
+  //  물리 충돌 지형(col.heightFn)은 바꾸지 않는다 (광장 바닥은 천장 판 충돌체가 받친다)
+  w.def._surf = false;   // 판마다 새로: 앞 판의 지상 결전 표시가 남지 않게
+  w.h = (x, z, y) => { const f = w.col.height(x, z); return w.def._surf && f < TOP - 1 && !(y < TOP - 6) && cv.inSurf(x, z) && !inShaft(x, z) ? TOP : f; };
   w.water(WATER_Y, 0x14363f);
   const K = new Signs(w, SIGNS, 0.9);
   decorate(w, cv, K, { TH, LANES, WATER_Y });
@@ -151,23 +159,36 @@ const DEF = {
   ceiling: 170,             // 지상 광장 하늘 천장 (지하는 방마다 천장 판이 막는다. 광장 둘레 빌딩은 이보다 높다)
   indoor: true,             // 실내 맵: 돌파 작전이 함선·초거대 유닛을 내지 않고, 보스·유닛 크기를 방에 맞춘다
   // 지상 출구 광장: y 광장 바닥 · fin 요새 · gate 결전(요새 안뜰) · sp 다시 나오는 자리 · shaft 수직구(아래 바닥 y0) · siegeK 요새 크기 배율
-  surface: { y: TOP, rect: SURF, inner: INNER, fin: SURF_FIN, gate: SURF_GATE, sp: SURF_SP, shaft: { x: (SHAFT[0] + SHAFT[1]) / 2, z: (SHAFT[2] + SHAFT[3]) / 2, y0: -2.6, via: "빗물 저류조", door: [18, 80] }, siegeK: 0.6 },
+  surface: { y: TOP, rect: SURF, inner: INNER, fin: SURF_FIN, gate: SURF_GATE, sp: SURF_SP, shaft: { x: (SHAFT[0] + SHAFT[1]) / 2, z: (SHAFT[2] + SHAFT[3]) / 2, y0: -2.6, via: "빗물 저류조", door: [18, 80] }, siegeK: SURF_K },
   seed: 6207,
   region: { base: "city", ops: [6, 7] },
   // 열린 바닥(방·터널) 위인지 — 적 배치가 암반 속을 고르지 않게. 이 값이 있으면 돌파 작전도 반경을 넓히지 않는다(요새는 북동 굴착 공동 안)
-  //  this._surf(돌파 작전이 지상 최종전 동안 켠다): 지상 광장 안 암반 칸(광장 바닥)만 — 지하 방 위 칸은 바닥 높이가 지하라 고르지 않는다
+  //  this._surf(돌파 작전이 지상 결전(최종전 2단계) 동안 켠다): 지상 바닥만 — 수직구 구멍·빌딩 자리는 뺀다 (지하 방 위 칸도 이때는 w.h 가 광장 바닥)
   land(x, z) {
     const cv = DEF._cave; if (!cv) return false;
-    if (this && this._surf) return x >= INNER[0] + 2 && x <= INNER[1] - 2 && z >= INNER[2] + 2 && z <= INNER[3] - 2 && !cv.open(x, z);
+    if (this && this._surf) return x >= INNER[0] + 2 && x <= INNER[1] - 2 && z >= INNER[2] + 2 && z <= INNER[3] - 2 && !inShaft(x, z, 3) && !onBlock(x, z, 3);
     return cv.open(x, z);
   },
   // 그 자리의 실내 공간: 바닥·천장 높이와 좁은 쪽 폭 (보스·유닛 크기를 맞출 때). 지상 광장은 하늘 천장
   space(x, z) {
     const cv = DEF._cave; if (!cv) return null;
-    if (!cv.open(x, z)) return cv.inSurf(x, z) ? { floor: TOP, ceil: DEF.ceiling, w: 60, sky: true } : null;
+    if (!cv.open(x, z) || (this && this._surf && cv.inSurf(x, z) && !inShaft(x, z))) return cv.inSurf(x, z) ? { floor: TOP, ceil: DEF.ceiling, w: 120, sky: true } : null;   // 지상: 하늘이 트였다
     const f = cv.floorAt(x, z), c = cv.ceilAt(x, z) >= TOP ? DEF.ceiling : cv.ceilAt(x, z);
     const run = (dx, dz) => { let d = 0; while (d < 160 && cv.open(x + dx * (d + 2), z + dz * (d + 2))) d += 2; return d; };
     return { floor: f, ceil: c, w: Math.min(run(1, 0) + run(-1, 0), run(0, 1) + run(0, -1)) + 2 };
+  },
+  // HUD 고정 안내(hud.js): 지하에서 비상 수직구(지상 출구)가 120m 안이면 작은 초록 표지 (화면 밖이면 가장자리 화살표)
+  //  돌파 작전 길 안내선이 이미 수직구로 이끄는 중이면 겹치지 않게 뺀다
+  hudHint(h, s) {
+    const S = DEF.surface, sh = S.shaft, p = s.player.body.pos, m = s.mode;
+    if (p.y > S.y - 4 || (m.guide && m.guide.viaShaft && m.guide.P && m.guide.on)) return;
+    const d = Math.hypot(p.x - sh.x, p.z - sh.z);
+    if (d > 120) return;
+    const q = DEF._hintP || (DEF._hintP = p.clone());
+    q.set(sh.x, sh.y0 + 10, sh.z);
+    h.fade(clamp01((120 - d) / 20));
+    h.marker(q, s.camera, "#5dff8a", "지상 출구 ▲", d);
+    h.fade(1);
   },
   env: {
     night: true, noStars: true, noWind: true, noShadow: true, cloud: 0, sky: { top: 0x0c1016, horizon: 0x18202a, bottom: 0x080a0e }, sunDir: [0.3, 1, 0.22], sunColor: 0xffe8cc, sun: 1.15, sunDisc: 0,

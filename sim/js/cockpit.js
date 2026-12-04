@@ -11,10 +11,12 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 export class Cockpit {
   constructor() {
     this.lines = Array.from({ length: 34 }, () => ({ a: Math.random() * TAU, r: Math.random(), w: rnd(0.6, 1.6) }));
-    this.sparks = [];         // 피격 불티 { x, y, vx, vy, t }
+    this.sparks = [];         // 피격 불티·불씨 { x, y, vx, vy, t, life, ember }
+    this.pool = [];           // 다 쓴 불티 객체 (재사용)
+    this.dmgT = 1;            // 저체력 불꽃 간격
     this.sway = { x: 0, y: 0, r: 0 }; this.jolt = 0; this.joltDir = 1; this.heat = 0; this.heatX = 0.5;
     this._coarse = matchMedia("(pointer: coarse)").matches;
-    this.g = 1; this.vPrev = null; this.hpPrev = null; this.heartT = 0; this.warnT = 0; this.t = 0;
+    this.g = 1; this.vPrev = null; this.hpPrev = null; this.warnT = 0; this.t = 0;
   }
 
   // h = HUD (2D 캔버스 도우미), s = 세션
@@ -23,7 +25,7 @@ export class Cockpit {
     const g = h.g, W = h.W, H = h.H, u = h.u, b = s.player.body, calm = settings.fx && settings.fx.reduceMotion;
     this.t += dt;
     const kmh = b.speed * 3.6, agl = Math.max(0, b.pos.y - s.world.h(b.pos.x, b.pos.z));
-    const cb = s.mode.combat, me = cb && cb.player;
+    const cb = s.mode.combat, me = cb && cb.player, dmg = !(settings.fx && settings.fx.dmgFx === false);
 
     // ── G 포스: 속도 변화(중력 제외)로 추정, 부드럽게 ──
     if (this.vPrev && dt > 0) {
@@ -70,12 +72,7 @@ export class Cockpit {
       vg.addColorStop(1, `rgba(${lowHp > 0 ? Math.round(40 + 80 * lowHp) : 4},6,10,${0.38 + grey * 0.55})`);
       g.fillStyle = vg; g.fillRect(0, 0, W, H);
     }
-    if (lowHp > 0) {   // 낮은 체력: 심장 박동에 맞춘 붉은 맥박 + 박동음
-      const rate = 0.95 - lowHp * 0.35; this.heartT -= dt;
-      if (this.heartT <= 0) { this.heartT = rate; try { s.game.sound.play("heart", 0.35 + lowHp * 0.4); } catch (e) { /* 소리 없음 */ } }
-      const pulse = Math.max(0, 1 - (rate - this.heartT) / 0.25);
-      g.fillStyle = `rgba(255,30,30,${0.12 * lowHp * pulse})`; g.fillRect(0, 0, W, H);
-    }
+    // 낮은 체력: 붉은 가장자리는 위 비네트 색으로만 (맥박·화면 전체 칠하기 없음). 박동음은 hitfeel.js, 붉은 테두리는 feel.js
 
     // 3) 캐노피 틀: 위쪽 아치 + 양옆 기둥 (진동 반영)
     // 관성: 선회·상승·롤에 틀이 반대로 쏠렸다 돌아온다 + 피격·폭발 때 튄다
@@ -107,19 +104,43 @@ export class Cockpit {
         if (cb.hurtDir && s.camera) { _v.copy(cb.hurtDir).project(s.camera); side = (_v.z > 1 ? -_v.x : _v.x) < 0 ? -1 : 1; }
         this.joltDir = -side; this.jolt = Math.min(1, this.jolt + 0.35 + amt / 40);
         const n = Math.min(26, 8 + Math.round(amt * 0.8)), sx = side < 0 ? W * 0.05 : W * 0.95, sy = H * rnd(0.3, 0.6);
-        for (let i = 0; i < n && this.sparks.length < 80; i++) this.sparks.push({ x: sx, y: sy + rnd(-30, 30) * u, vx: -side * rnd(120, 520) * u, vy: rnd(-260, 120) * u, t: 0, life: rnd(0.35, 0.8) });
+        for (let i = 0; i < n; i++) this._spark(sx, sy + rnd(-30, 30) * u, -side * rnd(120, 520) * u, rnd(-260, 120) * u, rnd(0.35, 0.8), 0);
+        // 큰 한 방(체력 10% 이상): 캐노피 위 모서리·맞은 쪽 기둥 위에서 불씨가 천천히 떨어진다 (손상 표시)
+        if (amt >= me.maxHp * 0.1 && dmg) {
+          const m = Math.min(14, 5 + Math.round(amt / 6));
+          for (let i = 0; i < m; i++) {
+            const top = i % 3 !== 0, ex = top ? (side < 0 ? rnd(0.04, 0.22) : rnd(0.78, 0.96)) * W : sx, ey = top ? rnd(0.02, 0.09) * H : sy + rnd(-60, 20) * u;
+            this._spark(ex, ey, rnd(-40, 40) * u - side * 30 * u, rnd(-30, 40) * u, rnd(1, 1.8), 1);
+          }
+        }
       }
       this.hpPrev = me.hp;
+      // 체력 25% 아래: 기둥 아래 모서리에서 가끔 작은 불꽃 (기체가 상했다는 표시)
+      if (dmg && me.alive && me.hp / me.maxHp < 0.25 && (this.dmgT -= dt) <= 0) {
+        this.dmgT = rnd(0.6, 1.4);
+        const sd = Math.random() < 0.5 ? -1 : 1, bx = sd < 0 ? W * 0.03 : W * 0.97, by = H * rnd(0.62, 0.75);
+        for (let i = 0; i < 5; i++) this._spark(bx, by, -sd * rnd(60, 260) * u, rnd(-220, -40) * u, rnd(0.25, 0.5), 0);
+      }
     }
     if (this.sparks.length) {
       g.lineCap = "round";
+      let j = 0;
       for (const q of this.sparks) {
-        q.t += dt; q.vy += 900 * u * dt; const px = q.x, py = q.y; q.x += q.vx * dt; q.y += q.vy * dt;
+        q.t += dt;
+        if (q.t >= q.life) { this.pool.push(q); continue; }   // 다 탄 불티는 풀로 (매 프레임 새 배열을 만들지 않는다)
+        this.sparks[j++] = q;
         const a = clamp(1 - q.t / q.life, 0, 1);
+        if (q.ember) {   // 불씨: 천천히 흔들리며 떨어지는 작은 점 (밝기는 서서히 줄 뿐 깜빡이지 않는다)
+          q.vy += 60 * u * dt; q.x += (q.vx + Math.sin(q.t * 3 + q.life * 7) * 14 * u) * dt; q.y += q.vy * dt;
+          g.fillStyle = `rgba(255,${Math.round(120 + 100 * a)},${Math.round(40 * a)},${0.85 * a})`;
+          g.beginPath(); g.arc(q.x, q.y, (1.2 + 1.6 * a) * u, 0, TAU); g.fill();
+          continue;
+        }
+        q.vy += 900 * u * dt; const px = q.x, py = q.y; q.x += q.vx * dt; q.y += q.vy * dt;
         g.strokeStyle = `rgba(255,${Math.round(150 + 90 * a)},${Math.round(60 * a)},${a})`; g.lineWidth = 2.2 * u * a + 0.5;
         g.beginPath(); g.moveTo(px, py); g.lineTo(q.x, q.y); g.stroke();
       }
-      this.sparks = this.sparks.filter((q) => q.t < q.life);
+      this.sparks.length = j;
     }
 
     // 6) 경고등: 위 아치에 붙은 램프. 미사일 추적(빨강) · 지면 접근(주황) · 회피/부스터(파랑)
@@ -267,6 +288,14 @@ export class Cockpit {
     const hp = me ? me.hp / me.maxHp : 1, st = hp < 0.35 ? ["HULL CRIT", "#ff5a5a"] : agl < 6 ? ["ALT LOW", "#ffb02e"] : ["SYS NOMINAL", "rgba(110,255,210,0.85)"];
     h.text(`${st[0]}${Math.floor(t * 2) % 2 ? "_" : " "}`, W * 0.16, sy + 10 * u, { size: 9, base: "middle", mono: true, color: st[1], shadow: false });
     h.text(`SPD ${String(Math.round(kmh)).padStart(3, "0")}  ALT ${String(Math.round(agl)).padStart(3, "0")}`, W * 0.84, sy + 10 * u, { size: 9, align: "right", base: "middle", mono: true, color: C + "0.75)", shadow: false });
+  }
+
+  // 불티 하나 (풀에서 꺼내 쓴다, 최대 90개). ember=1 이면 천천히 떨어지는 불씨
+  _spark(x, y, vx, vy, life, ember) {
+    if (this.sparks.length >= 90) return;
+    const q = this.pool.pop() || {};
+    q.x = x; q.y = y; q.vx = vx; q.vy = vy; q.t = 0; q.life = life; q.ember = ember;
+    this.sparks.push(q);
   }
 
   reset() { this.sparks.length = 0; this.vPrev = null; this.hpPrev = null; this.g = 1; this.heat = 0; this.jolt = 0; }

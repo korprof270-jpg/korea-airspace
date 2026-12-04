@@ -12,6 +12,7 @@ import { makeItemModel } from "./itemmodels.js";
 import { rollRank, rankStats, baseLevel, clampRank } from "./ranks.js";
 import { EnemyGlow } from "./enemyglow.js";
 import { AimAssist } from "./aimassist.js";
+import { HitFeel } from "./hitfeel.js";
 
 export const ITEMS = {
   repair: { name: "수리 키트", color: 0x35ff7a, instant: true, icon: "✚" },
@@ -664,7 +665,8 @@ export class Combat {
     if (a.shield > 0) {
       const s = Math.min(a.shield, amount); a.shield -= s; amount -= s;
       if (a.isPlayer) {
-        src ? this.snd.playAt("shield", src, this.s.camera, clamp(s / 15, 0.4, 1), 1, 0) : this.snd.play("shield", clamp(s / 15, 0.4, 1), 0);
+        if (this.hitfeel) { if (amount <= 0) this.hitfeel.onHit(attacker, point, s, 0); else this._hfS = s; }   // 피격 체감(밀림·소리·진동): hitfeel.js
+        else src ? this.snd.playAt("shield", src, this.s.camera, clamp(s / 15, 0.4, 1), 1, 0) : this.snd.play("shield", clamp(s / 15, 0.4, 1), 0);
         this.feel.emit("shield", s, src);
         if (a.shield <= 0) { this.feel.emit("shieldBreak"); this.fx.ring(a.pos, 0x7fe6ff, 3, 0.4); }
         if (this.perk) this.perk.reflect(a, attacker, s);   // 실드 5: 실드 반사
@@ -681,7 +683,8 @@ export class Combat {
       if (attacker) this.hurtDir.copy(attacker.pos); else if (point) this.hurtDir.copy(point);
       this.hurtAmt = amount;
       if (src) this._hurtDir(src, amount, attacker && attacker !== a ? attacker : null);
-      src ? this.snd.playAt("hurt", src, this.s.camera, clamp(amount / 20, 0.3, 1), 1, 0) : this.snd.play("hurt", clamp(amount / 20, 0.3, 1), 0);   // 맞은 방향에서 들리게
+      if (this.hitfeel) { this.hitfeel.onHit(attacker, point, this._hfS || 0, amount); this._hfS = 0; }   // 종류별 피격음·밀림·휘청임·진동 (hitfeel.js)
+      else src ? this.snd.playAt("hurt", src, this.s.camera, clamp(amount / 20, 0.3, 1), 1, 0) : this.snd.play("hurt", clamp(amount / 20, 0.3, 1), 0);   // 맞은 방향에서 들리게
       this.feel.emit("hurt", amount, src);
     } else if (attacker && attacker.isPlayer) { this.hitMark = HIT_T; this.hitKind = "hp"; this.hitAmt = amount; this.feel.emit("hit", amount, a); this._pop(point || a.pos, amount, a.hp - amount <= 0 ? "kill" : a.armor && a.armor < 0.9 ? "armor" : "hp"); this._pulse(a); }   // 명중 확인음은 feel 이 낸다(연속 명중 시 음 상승)
     if (this.h.onDamage) this.h.onDamage(a, amount, attacker);
@@ -906,7 +909,7 @@ export class Combat {
       }
       // 저체력 심장 박동 · 전투 강도에 따라 음악 고조 (가까운 적 · 최근 피격 · 저체력 · 보스)
       const hpK = p.hp / p.maxHp;
-      this.snd.lowHp(p.alive && !this.frozen ? clamp((0.35 - hpK) / 0.3, 0, 1) : 0);
+      (this.hitfeel || (this.hitfeel = new HitFeel(this))).update(dt);   // 빈사 심장 박동(30% 아래) · 휘청임 · 손상 연기/불꽃 (hitfeel.js)
       if ((this._intT = (this._intT || 0) - dt) <= 0) {
         this._intT = 0.25;
         let near = 0, boss = false;
@@ -944,8 +947,8 @@ export class Combat {
           if (f > 0.55 && Math.random() < 0.5) this.fx.puff(_p1, 0xff8a2a, 0.3 * a.radius, 0.25, 0.2);
         }
       }
-      // 크게 손상된 기체·포탑은 연기를 뿜는다 (1인칭에서는 내 연기가 시야를 가리므로 생략)
-      if (a.hp < a.maxHp * 0.4 && !(a.rearDmg > 0) && (a.kind === "bot" || a.kind === "turret" || a.isPlayer) && (a.smokeT = (a.smokeT || 0) - dt) <= 0) {
+      // 크게 손상된 기체·포탑은 연기를 뿜는다 (내 기체의 손상 연기·불꽃은 hitfeel.js 가 추적 카메라에 맞춰 따로 낸다)
+      if (a.hp < a.maxHp * 0.4 && !(a.rearDmg > 0) && (a.kind === "bot" || a.kind === "turret") && (a.smokeT = (a.smokeT || 0) - dt) <= 0) {
         const f = a.hp / (a.maxHp * 0.4);
         a.smokeT = 0.05 + f * 0.16;
         if ((!a.isPlayer || pl.camMode !== "fpv") && a.pos.distanceToSquared(this.s.camera.position) < 62500) {
@@ -1192,7 +1195,7 @@ export class Combat {
     if (a.stunT > 0) { // EMP: 조종 불능, 서서히 떨어짐
       a.vel.y -= 5 * dt; a.vel.multiplyScalar(1 - dt * 0.8);
       a.pos.addScaledVector(a.vel, dt);
-      const gy = w.h(a.pos.x, a.pos.z) + BR; if (a.pos.y < gy) { a.pos.y = gy; a.vel.y = 0; }
+      const gy = w.h(a.pos.x, a.pos.z, a.pos.y) + BR; if (a.pos.y < gy) { a.pos.y = gy; a.vel.y = 0; }   // y: 층이 둘인 맵(city_r2 지상·지하)에서 지금 층의 바닥
       if (col.querySphere(a.pos, BR, _hit)) a.pos.addScaledVector(_hit.normal, _hit.depth);
       a.model.position.copy(a.pos); a.model.rotation.z += dt * 3; a.model.userData.tick(dt, 0, this.s.time);
       ai.mq = null;
@@ -1248,7 +1251,7 @@ export class Combat {
     let jk = 1;
     if (ai.jukeT > 0) { ai.jukeT -= dt; _des.addScaledVector(ai.jukeV, speed * 1.15); jk = 1.8; }
     // 회피: 지면·천장·경계·장애물
-    const gy = w.h(a.pos.x, a.pos.z) + 2.5 + BR;
+    const gy = w.h(a.pos.x, a.pos.z, a.pos.y) + 2.5 + BR;
     if (a.pos.y < gy + 3) _des.y += (gy + 3 - a.pos.y) * 2.5;
     if (a.pos.y > w.ceiling - 12) _des.y -= (a.pos.y - (w.ceiling - 12)) * 2;
     const lim = w.size - 12 - BR;
@@ -1459,7 +1462,7 @@ export class Combat {
       if (fd < -0.55 && d < R + 18 && !ai.flankDone) { ai.flankDone = true; this.bark(a, "behind"); }
       if (fd > 0.2) ai.flankDone = false;
     }
-    _b.y = Math.max(t.pos.y + 2 + ai.altOff, this.w.h(_b.x, _b.z) + 6);
+    _b.y = Math.max(t.pos.y + 2 + ai.altOff, this.w.h(_b.x, _b.z, t.pos.y) + 6);
     _des.copy(_b).sub(a.pos);
     const gd = _des.length();
     _des.multiplyScalar((speed * (ai.role === "flank" ? 1.05 : 0.85)) * Math.min(1, gd / 12) / Math.max(gd, 1e-3));

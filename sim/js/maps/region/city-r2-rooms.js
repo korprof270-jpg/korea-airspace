@@ -427,7 +427,7 @@ function depot(w, K) {
   // 탈선해 비스듬히 선 객차 한 량
   w.box(72, 0.6, 141, 17.5, 3.4, 3.0, 0xc8ccd2, { mat: "paint", ry: 9, rz: 4 });
   glow(w, 72, 2.7, 142.6, 15, 0.8, 0.05, dim(WARM, 0.25), { ry: 9, rz: 4 });
-  // 탄약 화차(적 탄약을 실은 평판차) — 연쇄 폭파 장치
+  // 탄약 화차(적 탄약을 실은 평판차)
   for (const x of [38, 56, 74, 92]) {
     w.box(x, 0.5, 184, 16, 1.0, 2.8, 0x3a3e46, { mat: "metal" });
     for (const d of [-5, 0, 5]) { w.box(x + d, 1.5, 184, 3.6, 1.7, 2.4, 0x4a5a3a, { mat: "std:wood", tile: 2 }); glow(w, x + d, 2.4, 185.22, 1.2, 0.5, 0.04, dim(RED, 0.7)); }
@@ -506,6 +506,28 @@ function details(w, cv, T, LANES) {
   for (const x of [-30, -24, 100, 106]) { w.pipe(x, 0.6, 201, x, 0.6, 203.4, 0.6, 0x30343c, { col: false }); }
 }
 
+// ── 적이 깐 임시 선로(작전 장치: 장갑 열차 추격 — strikezones.js "남부 차량기지" track 과 같은 값) ──
+//  차량기지 → 지하상가 → 변전소 → 굴착 공동 입구. 바닥에 붙은 레일 둘과 침목(충돌 없음)
+const TRAIN_TRACK = [[-46, 163], [116, 163], [146, 161], [169, 140], [169, -22], [164, -40], [162, -64]];
+function trainRails(w) {
+  for (let i = 0; i + 1 < TRAIN_TRACK.length; i++) {
+    const [ax, az] = TRAIN_TRACK[i], [bx, bz] = TRAIN_TRACK[i + 1], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz), ry = Math.atan2(dx, dz) / DEG;
+    const nx = dz / L, nz = -dx / L, cx = (ax + bx) / 2, cz = (az + bz) / 2;
+    w.box(cx, 0.03, cz, 2.8, 0.06, L + 1.2, 0x3a3630, { col: false, mat: "std:dirt", tile: 4, ry });
+    for (const g of [-0.75, 0.75]) w.box(cx + nx * g, 0.12, cz + nz * g, 0.12, 0.14, L + 1.2, 0xa0a4ac, { col: false, mat: "metal", ry });
+  }
+  glow(w, TRAIN_TRACK[6][0], 1.2, TRAIN_TRACK[6][1] - 1.5, 3.4, 0.4, 0.4, dim(RED, 0.8));
+}
+
+// ── 공동구(tunE) 방화문 틀 셋(작전 장치: 방화문 돌파 — "지하 변전소" doors 와 같은 x). 문짝은 임무가 시작될 때 내려온다 ──
+function fireDoorFrames(w) {
+  for (const x of [118, 90, 62]) {
+    for (const z of [0.6, 27.4]) w.box(x, 10, z, 1.4, 20, 1.2, 0x4a3a2a, { col: false, mat: "paint" });
+    w.box(x, 19.4, 14, 1.4, 1.2, 28, 0x4a3a2a, { col: false, mat: "paint" });
+    glow(w, x, 19.4, 14, 1.5, 0.2, 26, dim(ORG, 0.5));
+  }
+}
+
 export function decorate(w, cv, K, { TH, LANES, WATER_Y }) {
   wallLights(w, cv, TH, WATER_Y);
   tunnels(w, cv, TH);
@@ -519,5 +541,7 @@ export function decorate(w, cv, K, { TH, LANES, WATER_Y }) {
   mall(w, K, cv, TH);
   depot(w, K);
   ghost(w, K);
+  trainRails(w);
+  fireDoorFrames(w);
   details(w, cv, TH, LANES);
 }

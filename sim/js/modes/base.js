@@ -25,7 +25,7 @@ export class Mode {
 
   placePlayer(pos, yaw) {
     const w = this.s.world, p = pos.clone();
-    const gy = w.h(p.x, p.z) + this.s.player.body.radius + 0.05;
+    const gy = w.h(p.x, p.z, p.y) + this.s.player.body.radius + 0.05;
     if (p.y < gy) p.y = gy;
     this.s.player.setSpawn(p, yaw);
     this.s.player.respawn();
@@ -60,7 +60,7 @@ export class Mode {
     if (b.pos.x > R) { b.pos.x = R; if (v.x > 0) v.x = 0; } else if (b.pos.x < -R) { b.pos.x = -R; if (v.x < 0) v.x = 0; }
     if (b.pos.z > R) { b.pos.z = R; if (v.z > 0) v.z = 0; } else if (b.pos.z < -R) { b.pos.z = -R; if (v.z < 0) v.z = 0; }
     if (b.pos.y > top) { b.pos.y = top; if (v.y > 0) v.y = 0; }
-    const gy = s.world.h(b.pos.x, b.pos.z);
+    const gy = s.world.h(b.pos.x, b.pos.z, b.pos.y);   // y: 층이 둘인 맵(city_r2 지상·지하)에서 지금 층의 바닥
     if (b.pos.y < gy - 5) { b.pos.y = gy + 1; if (v.y < 0) v.y = 0; }   // 지형 속으로 빠졌을 때는 조용히 위로
   }
 

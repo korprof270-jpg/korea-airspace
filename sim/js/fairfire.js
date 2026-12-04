@@ -57,7 +57,7 @@ export class FairFire {
     // (1) 몸 가운데가 충돌체·땅속에 박혔나
     const r = Math.min(1.5, (a.bodyR || a.radius || 1) * 0.4);
     col.skip = u || null;
-    const emb = !!col.solidAt(a.pos, r) || w.h(a.pos.x, a.pos.z) > a.pos.y + 1;
+    const emb = !!col.solidAt(a.pos, r) || w.h(a.pos.x, a.pos.z, a.pos.y) > a.pos.y + 1;   // y: 층이 둘인 맵(city_r2)은 지금 층의 바닥
     col.skip = null;
     f.emb = emb ? f.emb + dt : 0;
     if (f.emb > EMB_T) { f.emb = 0; f.blind = 0; return this.relocate(a, "박힘"); }

@@ -3,7 +3,7 @@
 //   화면 공간에서 일정한 픽셀 폭(가깝든 멀든 같은 굵기)만큼 바깥으로 밀어낸 빛나는 붉은 껍질을 덧붙인다
 // - 껍질 깊이는 카메라 반대쪽으로 조금(모델 크기에 비례) 밀어 둔다 → 부품끼리 겹친 안쪽에는 선이 거의 생기지 않고
 //   하늘·먼 배경에 닿는 실루엣에만 선이 남는다. 벽 뒤로 비쳐 보이지 않는다(보통 깊이 판정)
-// - 깜빡임 없음: 색·굵기 고정. 등장·격추·소멸 때만 0.3~0.5초에 걸쳐 서서히 켜지고 꺼진다
+// - 깜빡임 없음: 색 고정, 굵기는 거리로만 정한다(먼 적은 굵게, 실내·밤 맵은 조금 굵고 밝게). 등장·격추·소멸 때만 0.3~0.5초에 걸쳐 서서히 켜지고 꺼진다
 // - 비용: 드론 한 대에 그리기 호출 4회 이하(큰 병기는 크기 등급별 8~16회, 낮음 품질은 절반). 작은 부품·도는 날개·반투명 효과는 제외
 //   재질은 크기 등급별 4개를 모두가 공유, 지오메트리는 원래 부품 것을 그대로 쓴다(매끈한 법선 속성 oN 만 덧붙임)
 // - 아군은 표시하지 않는다. 팀전에서는 팀 색과 상관없이 '내 편이 아니면' 붉게
@@ -15,9 +15,12 @@ const COLOR = new THREE.Vector3(2.3, 0.1, 0.06);   // HDR 붉은색 (톤매핑 �
 const PUSH = [0.45, 1.1, 2.6, 6];                    // 껍질 깊이를 미는 거리(m) — 모델 크기 등급별
 const uRes = { value: new THREE.Vector2(1920, 1080) };
 const uPx = { value: 2.0 };                          // 선 폭(px, 화면 높이 1080 기준으로 맞춘다)
+// 먼 적·어두운 맵(사용자 피드백 "적이 잘 안보이고"): 선 폭이 25m→65m 에서 uFar 배(3px → 약 5px)로 굵어지고,
+//  실내·밤 맵은 가까이도 조금 굵게(uK)·밝게(uBr). 거리로만 정해지는 값이라 깜빡이지 않는다
+const uFar = { value: 5 / 3 }, uK = { value: 1 }, uBr = { value: 1 };
 const VERT = /* glsl */ `
 attribute vec3 oN;
-uniform vec2 uRes; uniform float uPx; uniform float uPush;
+uniform vec2 uRes; uniform float uPx; uniform float uPush; uniform float uFar; uniform float uK;
 void main() {
   vec4 mv = modelViewMatrix * vec4( position, 1.0 );
   vec3 n = normalize( normalMatrix * oN );
@@ -27,20 +30,21 @@ void main() {
   vec2 dir = ( projectionMatrix * vec4( n, 0.0 ) ).xy * uRes;
   float L = length( dir );
   dir = L > 1e-6 ? dir / L : vec2( 0.0 );
-  c.xy += dir * ( uPx * 2.0 ) / uRes * c.w;          // 픽셀 단위로 일정한 폭
+  float px = uPx * uK * mix( 1.0, uFar, smoothstep( 25.0, 65.0, d ) );
+  c.xy += dir * ( px * 2.0 ) / uRes * c.w;            // 픽셀 단위로 일정한 폭 (멀면 굵게)
   gl_Position = c;
 }`;
 const FRAG = /* glsl */ `
-uniform vec3 uCol; uniform float uAlpha;
+uniform vec3 uCol; uniform float uAlpha; uniform float uBr;
 void main() {
-  gl_FragColor = vec4( uCol, uAlpha );
+  gl_FragColor = vec4( uCol * uBr, uAlpha );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 
 function makeMat(push, fade) {
   const m = new THREE.ShaderMaterial({
-    uniforms: { uRes, uPx, uPush: { value: push }, uCol: { value: COLOR }, uAlpha: { value: 1 } },
+    uniforms: { uRes, uPx, uFar, uK, uBr, uPush: { value: push }, uCol: { value: COLOR }, uAlpha: { value: 1 } },
     vertexShader: VERT, fragmentShader: FRAG, side: THREE.BackSide, fog: false,
     transparent: fade, depthWrite: !fade,
   });
@@ -171,6 +175,7 @@ export class EnemyGlow {
     const c = this.c, on = this.enabled;
     const game = c.s.game, rd = game && game.renderer;
     if (rd) { rd.getDrawingBufferSize(uRes.value); uPx.value = Math.max(2.2, 3 * uRes.value.y / 1080); }
+    { const def = c.s.world && c.s.world.def, dark = !!(def && (def.indoor || (def.env && def.env.night))); uK.value = dark ? 1.15 : 1; uBr.value = dark ? 1.35 : 1; }
     this.low = !!(game && game.q === "low");
     // 이번 프레임 각 외형의 '켜져야 함' 여부 (부위 여러 개가 한 외형을 공유하면 하나라도 살아 있으면 켬)
     const want = this._tmp; want.clear();

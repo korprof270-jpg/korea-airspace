@@ -209,7 +209,7 @@ export class Player {
       _f.set(-Math.sin(b.heading), 0, -Math.cos(b.heading));
       const back = 0.75 * this.cls.scale + 0.75, up = 0.3 + 0.16 * this.cls.scale;
       _v.copy(b.pos).addScaledVector(_f, -back).addScaledVector(Y, up);
-      const gy = w.h(_v.x, _v.z) + 0.25;
+      const gy = w.h(_v.x, _v.z, _v.y) + 0.25;
       if (_v.y < gy) _v.y = gy;
       if (!this.camInit) this.camPos.copy(_v);
       else this.camPos.lerp(_v, 1 - Math.exp(-dt * 18));

@@ -114,7 +114,13 @@ function keepOuts(def, frame, spec, w) {
   for (const z of ZONES[def.id] || []) {
     circ.push([z.x, z.z, Math.max(z.r || 25, 32), "zone:" + z.name]);
     const d = z.dev;
-    if (d) { for (const q of d.pts || []) circ.push([...devP(q), 14, "dev:" + z.name]); if (d.pick) circ.push([...devP(d.pick), 14, "pick"]); if (d.drop) circ.push([...devP(d.drop), 16, "drop"]); }
+    if (d) {
+      for (const q of d.pts || []) circ.push([...devP(q), 14, "dev:" + z.name]);
+      // 실내 장치 임무(strikeindoor.js): 방화문·제어반·방·코어 둘레, 탈출로·선로는 비행로처럼 띠로 비운다
+      for (const o of d.doors || []) circ.push([o.p[0], o.p[1], o.w / 2 + 6, "door"], [...devP(o.panel), 12, "panel"], [o.room[0], o.room[1], 16, "room"]);
+      if (d.core) circ.push([...devP(d.core), 16, "core"]);
+      for (const P of [d.route, d.track]) if (P) for (let i = 1; i < P.length; i++) segs.push([P[i - 1][0], P[i - 1][1], P[i][0], P[i][1]]);
+    }
   }
   const sp = def.spawn && def.spawn.pos; if (sp) circ.push([sp[0], sp[2], 30, "spawn"]);
   const mc = def.combat || {};
