@@ -89,7 +89,7 @@ function build(w) {
   }
   for (const s of [-1, 1]) { const [x, z] = wp(s * 30, 14); war(w, "bunker", x, z, { ang: -45 }, K); space.take(x, z, 6); }
   // 채움 건물 + 바깥 띠 + 먼 원경
-  const nFill = fill(w, K, space);
+  fill(w, K, space);
   outerRing(w, space);
   backdrop(w);
   // 전황 소품: 폭탄 구덩이(바닥 자국) · 바리케이드 · 불탄 차 · 불 · 잔해
@@ -125,7 +125,6 @@ function build(w) {
   K.signs.finish(0);            // 간판 밝기 고정(깜빡임 없음)
   // 프리스타일 등 일반 모드에서만 가는 비 (돌파 작전은 단계별 변형이 날씨를 정한다)
   if (w.def === DEF) new Weather(w, { kind: "rain", density: 0.6, dir: 60 });
-  w.cityR3 = { fill: nFill };
 }
 
 const DEF = {
