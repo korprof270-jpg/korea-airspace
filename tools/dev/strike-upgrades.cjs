@@ -42,8 +42,8 @@ const OUT = process.env.SHOT_DIR || ".";
       laser: L.laserDmg - L0.laserDmg, mDmg: L.mDmg - L0.mDmg, mCap: L.mCap - (L0.mCap || 0), hp: me.maxHp, regen: L.regen - (L0.regen || 0),
       amp: c.boostAmp, bDur: (L.boostDur - (L0.boostDur || 0)) * 6, gauge: L.gauge - (L0.gauge || 0), heat: L.heat - (L0.heat || 0), cool: L.cool - (L0.cool || 0), spawnShield: L.spawnShield - (L0.spawnShield || 0), lockNeed: c.lockNeed / m.lockNeed0, crash: L.crash - (L0.crash || 0),
     };
-    chk(near(st.laser, 1.35) && near(st.mDmg, 1.55) && st.mCap === 12 && near(st.hp, 150 * 2.55, 1e-3) && near(st.regen, 15.5) && near(st.amp, 2.5) && near(st.bDur, 10) && near(st.gauge, 1.55) && near(st.heat, 0.7) && near(st.cool, 1.25) && st.spawnShield === 265 && near(st.lockNeed, 0.75) && near(st.crash, -0.5),
-      `Lv15 능력치: 레이저 +${Math.round(st.laser * 100)}% · 미사일 +${Math.round(st.mDmg * 100)}% 탑재 +${st.mCap} · 체력 ${Math.round(st.hp)} · 회복 ${st.regen.toFixed(1)}/초 · 부스터 ×${st.amp.toFixed(2)} +${st.bDur.toFixed(1)}초 · 스킬 +${Math.round(st.gauge * 100)}% · 과열 -${Math.round(st.heat * 100)}% 냉각 +${Math.round(st.cool * 100)}% · 실드 ${st.spawnShield}/${PK.SV.shInt(15)}초 · 락온 ×${st.lockNeed} · 충돌 ${st.crash}`);
+    chk(near(st.laser, 1.35) && near(st.mDmg, 1.55) && st.mCap === 12 && near(st.hp, 150 * 2.55, 1e-3) && near(st.regen, 15.5) && near(st.amp, 2.5) && near(st.bDur, 10) && near(st.gauge, 1.55) && near(-st.heat, 0.7) && near(st.cool, 1.25) && st.spawnShield === 265 && near(st.lockNeed, 0.75) && near(st.crash, -0.5),
+      `Lv15 능력치: 레이저 +${Math.round(st.laser * 100)}% · 미사일 +${Math.round(st.mDmg * 100)}% 탑재 +${st.mCap} · 체력 ${Math.round(st.hp)} · 회복 ${st.regen.toFixed(1)}/초 · 부스터 ×${st.amp.toFixed(2)} +${st.bDur.toFixed(1)}초 · 스킬 +${Math.round(st.gauge * 100)}% · 과열 ${Math.round(st.heat * 100)}% 냉각 +${Math.round(st.cool * 100)}% · 실드 ${st.spawnShield}/${PK.SV.shInt(15)}초 · 락온 ×${st.lockNeed} · 충돌 ${st.crash}`);
     const tab = PK.S_KEYS.map((k) => `${k}: ` + [1, 5, 10, 15].map((l) => `L${l} ${PK.SUP[k].txt(l)}`).join(" | "));
     // ── 2) 특수 효과 ──
     const w = s.world, P = s.player.body, inp = g.input;
@@ -54,7 +54,7 @@ const OUT = process.env.SHOT_DIR || ".";
     const pin = () => { for (const a of pinned) if (a.alive) { a.pos.copy(a.p0); a.vel.set(0, 0, 0); a.stunT = 1e9; } };
     const run = (n) => { for (let i = 0; i < n; i++) { pin(); me.hp = Math.max(me.hp, 1); step(); } };
     const clear = () => { for (const a of pinned) if (a.alive) { a.remoteKill = true; c.kill(a, null); } pinned.length = 0; c.shots.length = 0; for (const q of c.missiles) w.scene.remove(q.mesh); c.missiles.length = 0; };
-    const reset = () => { me.hp = me.maxHp; me.shield = 0; me.shieldT = 0; me.spawnGodT = 0; me.dodgeT = 0; me.boostT = 0; me.hurtAt = -99; m.shT = 1e9; };
+    const reset = () => { me.hp = me.maxHp; me.shield = 0; me.shieldT = 0; me.spawnGodT = 0; me.dodgeT = 0; me.boostT = 0; me.hurtAt = -99; me.lsT = 0; m.shT = 1e9; };
     if (m.shop) m.shop.close();
     hover(); m.shT = 1e9; run(2);
     const rnd = Math.random;
@@ -92,7 +92,7 @@ const OUT = process.env.SHOT_DIR || ".";
       reset(); m.onImpact(30, true); chk(me.alive && near(me.maxHp - me.hp, me.maxHp * 0.2 * 0.88, 1e-6), `장갑 10 충돌 내성: 강한 충돌 → 최대 체력의 ${((1 - me.hp / me.maxHp) * 100).toFixed(1)}% (기본 40% → 20%, 장갑 5 감소 포함)`);
       reset(); const hS = me.hp; m.onImpact(17.5, false); chk(near(hS - me.hp, 10 * 2.25 * 0.4 * 0.5 * 0.88, 1e-6), `장갑 10 가벼운 충돌 피해 절반: ${(hS - me.hp).toFixed(2)} (기본 ${(10 * 2.25 * 0.4).toFixed(1)})`);
       reset(); m.perks.newStage(); me.hp = 20; c.damage(me, 500, null, me.pos); const a1 = me.alive, h1 = me.hp, col = c.shieldMesh.material.color.getHex(); run(1);
-      const col2 = c.shieldMesh.material.color.getHex(); c.damage(me, 500, null, me.pos); const a2 = me.alive && me.hp === 1;
+      const col2 = c.shieldMesh.material.color.getHex(), hB = me.hp; c.damage(me, 500, null, me.pos); const a2 = me.alive && me.hp === hB;
       me.spawnGodT = 0; me.lsT = 0; me.hp = 20; c.damage(me, 500, null, me.pos); const a3 = !me.alive;
       chk(a1 && h1 === 1 && a2 && a3 && col2 === 0xffd24a, `장갑 15 최후의 버팀: 치명타 → 체력 ${h1} · 2초 무적 중 피해 무시 · 금빛 실드 · 같은 스테이지 두 번째는 격추`);
       for (let i = 0; i < 200 && !me.alive; i++) run(1);

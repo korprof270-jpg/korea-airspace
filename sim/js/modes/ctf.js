@@ -500,7 +500,7 @@ export class CtfMode extends CombatMode {
 
   missionObjective(o) {
     const F = this.flag, me = this.me;
-    if (!F || F.state === "done") return null;
+    if (!F) return null;
     if (F.carrier === me) { o.pos = this.teams[0].air; o.label = "우리 진영"; o.color = TEAM_CSS[0]; return o; }
     if (F.state === "wait") { if (!F.next) return null; o.pos = F.next.pos; o.label = `다음 깃발 · ${this.flagValue()}점`; o.color = "#ffd24a"; return o; }
     o.pos = F.pos; o.label = F.carrier ? `깃발 · ${this.teams[F.carrier.team].name}` : "깃발"; o.color = F.carrier ? TEAM_CSS[F.carrier.team] : "#ffd24a";
@@ -515,40 +515,50 @@ export class CtfMode extends CombatMode {
     if (h.lvl === "off" || !F) return;
     const full = h.lvl === "full", left = Math.max(0, this.duration - this.time);
     h.timer(fmtTime(left), left < 30 ? "#ff6b5a" : "#fff", "#ffd24a");
-    // 왼쪽 위: 8팀 현황 (깃발 보유 팀이 맨 위, 그다음 보유 시간)
+    // 시계판 오른쪽: 이번 깃발 값 (크게, 언제나)
+    const v = this.flagValue(), bw = 112 * u, bh = 40 * u, bx = L.cx + 92 * u, by = L.t;
+    h.plate(bx, by, bw, bh, { skew: 0.16, accent: "#ffd24a" });
+    h.text(F.state === "wait" ? "다음 깃발" : "이번 깃발", bx + 14 * u, by + bh / 2 + 1 * u, { size: 11, base: "middle", color: "#ffe9a8", shadow: false });
+    h.text(`${v}점`, bx + bw - 12 * u, by + bh / 2 + 1 * u, { size: 24, base: "middle", align: "right", bold: true, mono: true, color: "#ffd24a", shadow: false });
+    // 왼쪽 위: 8팀 현황 (점수 → 보유 시간 순. 운반 중인 팀은 ⚑)
     const rk = this._rk || (this._rk = this.teams.slice());
-    rk.sort((a, b) => ((F.carrier && F.carrier.team === b.id) - (F.carrier && F.carrier.team === a.id)) || b.held - a.held || b.kills - a.kills);
-    const x = L.l, y = L.t, rh = (full ? 17 : 15) * u, pw = (full ? 200 : 184) * u, ph = 26 * u + rk.length * rh;
+    rk.sort((a, b) => b.pts - a.pts || b.held - a.held || b.kills - a.kills || a.id - b.id);
+    const x = L.l, y = L.t, rh = (full ? 17 : 15) * u, pw = (full ? 212 : 196) * u, ph = 26 * u + rk.length * rh;
+    const cP = x + pw - 74 * u, cC = x + pw - 42 * u, cK = x + pw - 10 * u;   // 점수 · 귀환 · 격추 열 (오른쪽 끝)
     h.plate(x, y, pw, ph, { accent: "#ffd24a", skew: 0.04 });
     h.text("깃발뺏기 · 8팀", x + 12 * u, y + 12 * u, { size: 11, base: "middle", bold: true, color: "#ffd24a", shadow: false });
-    h.text("보유", x + pw - 46 * u, y + 12 * u, { size: 10, base: "middle", align: "right", color: "#8fa0b8", shadow: false });
-    h.text("격추", x + pw - 10 * u, y + 12 * u, { size: 10, base: "middle", align: "right", color: "#8fa0b8", shadow: false });
+    h.text("점수", cP, y + 12 * u, { size: 10, base: "middle", align: "right", color: "#8fa0b8", shadow: false });
+    h.text("⚑", cC, y + 12 * u, { size: 10, base: "middle", align: "right", color: "#8fa0b8", shadow: false });
+    h.text("격추", cK, y + 12 * u, { size: 10, base: "middle", align: "right", color: "#8fa0b8", shadow: false });
     for (let i = 0; i < rk.length; i++) {
       const t = rk[i], yy = y + 24 * u + i * rh + rh / 2, hold = F.carrier && F.carrier.team === t.id;
       h.g.fillStyle = t.css; h.g.fillRect(x + 10 * u, yy - 5 * u, 9 * u, 10 * u);
       h.text((hold ? "⚑ " : "") + t.name + (t.id === 0 ? " (우리)" : ""), x + 25 * u, yy, { size: 12, base: "middle", color: hold ? "#ffd24a" : t.id === 0 ? "#fff" : "#d6deea", bold: hold || t.id === 0, shadow: false });
-      h.text(mmss(t.held), x + pw - 46 * u, yy, { size: 11.5, base: "middle", align: "right", mono: true, color: hold ? "#ffd24a" : "#fff", shadow: false });
-      h.text(`${t.kills}`, x + pw - 10 * u, yy, { size: 11.5, base: "middle", align: "right", mono: true, color: "#b4c2d4", shadow: false });
+      h.text(`${t.pts}`, cP, yy, { size: 12, base: "middle", align: "right", mono: true, bold: true, color: t.pts ? "#fff" : "#7f8ea3", shadow: false });
+      h.text(`${t.caps}`, cC, yy, { size: 11.5, base: "middle", align: "right", mono: true, color: "#ffe9a8", shadow: false });
+      h.text(`${t.kills}`, cK, yy, { size: 11.5, base: "middle", align: "right", mono: true, color: "#b4c2d4", shadow: false });
     }
     // 가운데 위 상태 줄
     let msg = "", mc = "#ffd24a";
-    if (F.state === "site") msg = `깃발 위치: ${F.site.name} (${F.site.kind})`;
-    else if (F.state === "wait") msg = "깃발이 곧 다른 장소에 나타납니다";
-    else if (F.carrier === me) { msg = "⚑ 깃발 운반 중 — 우리 진영으로! (속도 감소 · 위치 노출)"; mc = "#ffd24a"; }
-    else if (F.carrier) { const ct = this.teams[F.carrier.team]; msg = F.carrier.team === 0 ? `⚑ ${F.carrier.name} 운반 중 — 엄호하세요` : `⚑ ${ct.name} 운반 중 — 막으세요!`; mc = ct.css; }
+    if (F.state === "site") msg = `${v}점 깃발: ${F.site.name} (${F.site.kind})`;
+    else if (F.state === "wait") msg = F.next ? `다음 깃발 ${Math.max(1, Math.ceil(F.wait))}초 뒤 · ${F.next.name}` : "깃발이 곧 다른 장소에 나타납니다";
+    else if (F.carrier === me) { msg = `⚑ ${v}점 깃발 운반 중 — 우리 진영으로! (속도 감소 · 위치 노출)`; mc = "#ffd24a"; }
+    else if (F.carrier) { const ct = this.teams[F.carrier.team]; msg = F.carrier.team === 0 ? `⚑ ${F.carrier.name} ${v}점 깃발 운반 중 — 엄호하세요` : `⚑ ${ct.name} ${v}점 깃발 운반 중 — 막으세요!`; mc = ct.css; }
     if (msg) {
       const tw = Math.min(h.W - 40 * u, (msg.length * 12.5 + 30) * u), th = 22 * u, ty = L.subY + 4 * u;
       h.plate(L.cx - tw / 2, ty, tw, th, { skew: 0.2, accent: mc });
       h.text(msg, L.cx, ty + th / 2 + 1 * u, { size: 12.5, align: "center", base: "middle", color: "#fff", shadow: false });
     }
     // 표지: 깃발(언제나, 화면 밖이면 가장자리 화살표) · 운반 중이면 우리 진영
-    if (me.alive && F.state !== "done") {
+    if (me.alive) {
       if (F.carrier === me) {
         const t = this.teams[0];
         h.marker(t.air, s.camera, TEAM_CSS[0], "우리 진영", t.air.distanceTo(me.pos));
-      } else if (F.state !== "wait") {
+      } else if (F.state === "wait") {
+        if (F.next) h.marker(F.next.pos, s.camera, "#ffd24a", `다음 깃발 ${this.flagValue()}점`, F.next.pos.distanceTo(me.pos));
+      } else {
         const col = F.carrier ? TEAM_CSS[F.carrier.team] : "#ffd24a";
-        h.marker(F.pos, s.camera, col, F.carrier ? `⚑ ${this.teams[F.carrier.team].name}` : "⚑ 깃발", F.pos.distanceTo(me.pos));
+        h.marker(F.pos, s.camera, col, F.carrier ? `⚑ ${this.teams[F.carrier.team].name}` : `⚑ 깃발 ${this.flagValue()}점`, F.pos.distanceTo(me.pos));
         if (F.carrier && F.carrier.team === 0) h.marker(this.teams[0].air, s.camera, TEAM_CSS[0], "우리 진영", this.teams[0].air.distanceTo(me.pos));
       }
     }

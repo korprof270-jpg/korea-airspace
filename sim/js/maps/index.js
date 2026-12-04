@@ -32,3 +32,6 @@ export const MAPS = Object.fromEntries(MAP_LIST.map((m) => [m.id, m]));
 // 드론 리그 스타디움은 맵 고르기 목록에서 뺀다 (사용자 요청). 숨긴 기지전(AOS) 코드가 쓰므로 MAPS 에는 남긴다
 const HIDDEN = new Set(["stadium"]);
 for (let i = MAP_LIST.length - 1; i >= 0; i--) if (HIDDEN.has(MAP_LIST[i].id)) MAP_LIST.splice(i, 1);
+// 돌파 작전 지역 맵(maps/region/): id 로 찾을 수 있게 MAPS 에만 더한다. MAP_LIST(메뉴 목록)에는 넣지 않는다
+import { REGION_MAPS } from "./region/index.js";
+for (const [id, m] of Object.entries(REGION_MAPS)) if (!MAPS[id]) MAPS[id] = m;
