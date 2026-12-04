@@ -11,13 +11,13 @@ import { TONEMAP_GLSL } from "./toon.js";
 export const OUTLINE = {
   enabled: true,
   thickness: 1.0,     // 선 굵기: 화면 높이 1080px 기준 샘플 간격(px). 실제 선 폭은 약 2배
-  strength: 0.9,      // 선 진하기 (0..1)
+  strength: 0.62,     // 선 진하기 (0..1) — 중간 단계 그래픽(반실사): 잉크 선을 옅게 (예전 0.9)
   lo: 0.9, hi: 1.35,  // 검출 문턱: 낮추면 완만한 모서리·작은 단차에도 선이 생긴다
   color: 0x0b0f24,    // 잉크 색: 선 = 아래 색 × mul + color
   mul: 0.1,
   fadeNear: 160,      // 이 거리(m)부터 선이 옅어져
   fadeFar: 900,       // 여기서 farStrength 배가 된다
-  farStrength: 0.3,
+  farStrength: 0.2,
 };
 
 // ── 화면 공간 음영·대기·색 보정 조절값 ──
@@ -142,7 +142,7 @@ void main() {
 const FRAG = /* glsl */ `
 ${UNI}
 uniform sampler2D tColor; uniform sampler2D tBloom; uniform highp sampler2D tLook; uniform vec4 lookRes;
-uniform vec4 line; uniform vec3 fade; uniform vec3 ink; uniform float exposure, inkMul; uniform vec3 aoTint; uniform sampler2D tRefl;
+uniform vec4 line; uniform vec3 fade; uniform vec3 ink; uniform float exposure, inkMul; uniform vec3 aoTint; uniform sampler2D tRefl; uniform float reflK;
 ${TONEMAP_GLSL}
 ${LOOK_GLSL}
 vec3 toSRGB( vec3 c ) { return mix( c * 12.92, 1.055 * pow( max( c, 0.0 ), vec3( 0.41666 ) ) - 0.055, step( 0.0031308, c ) ); }
@@ -191,7 +191,7 @@ void main() {
       vec2 ro = texel * vec2( 2.0, 1.2 );
       vec3 rc = texture2D( tRefl, vUv + vec2( ro.x, ro.y ) ).rgb + texture2D( tRefl, vUv + vec2( - ro.x, ro.y ) ).rgb
               + texture2D( tRefl, vUv + vec2( ro.x, - ro.y ) ).rgb + texture2D( tRefl, vUv - ro ).rgb;
-      c += rc * 0.25;
+      c += rc * ( 0.25 * reflK );
     }
   }
   #endif
@@ -245,7 +245,7 @@ export class PostFX {
         texel: { value: new THREE.Vector2(1 / w, 1 / h) }, cam: { value: new THREE.Vector4() }, line: { value: new THREE.Vector4() },
         look: { value: new THREE.Vector4() }, aoP: { value: new THREE.Vector3() }, aoTint: { value: new THREE.Color(0x4a4f78) }, camRot: { value: new THREE.Matrix3() }, tanXY: { value: new THREE.Vector2(1, 1) },
         sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Vector4(0, 0, 0, 300) },
-        tRefl: { value: this.reflRT ? this.reflRT.texture : null }, camPos: { value: new THREE.Vector3() }, sunUV: { value: new THREE.Vector3() },
+        tRefl: { value: this.reflRT ? this.reflRT.texture : null }, camPos: { value: new THREE.Vector3() }, sunUV: { value: new THREE.Vector3() }, reflK: { value: 1 },
         fade: { value: new THREE.Vector3() }, ink: { value: new THREE.Color() }, inkMul: { value: 0.1 }, exposure: { value: 1 },
       },
     });
@@ -329,6 +329,7 @@ export class PostFX {
     const refl = !!(this.reflRT && bloom.refl && persp);
     if (refl !== ("REFL" in f.defines)) { if (refl) f.defines.REFL = ""; else delete f.defines.REFL; f.needsUpdate = true; }
     if (refl) {
+      u.reflK.value = bloom.reflK ?? 1;
       this.quad.material = this.reflMat;
       r.setRenderTarget(this.reflRT);
       this.quad.render(r);

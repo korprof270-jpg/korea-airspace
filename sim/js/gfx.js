@@ -88,7 +88,7 @@ function noiseTex() {
 //  scale: 잡티 크기(1/m) · wet: 젖은 바닥(웅덩이·화면 공간 반사) · glassMask: 외벽 텍스처의 유리(푸른 어두운 칸)만 반사
 //  sheen: 툰 재질의 넓은 광택 · soft: 툰 밴드를 매끈한 음영으로 섞는 정도 (반실사)
 export const SURF = {
-  _: { rough: 0.8, refl: 0.12, bump: 0.5, tone: 0.1, scale: 0.9, soft: 0.6, sheen: 0.08 },
+  _: { rough: 0.8, refl: 0.12, bump: 0.6, tone: 0.17, scale: 0.9, soft: 0.6, sheen: 0.08 },
   asphalt: { rough: 0.75, refl: 0.16, bump: 0.8, tone: 0.14, scale: 1.4, soft: 0.65, sheen: 0.06 },
   wetasphalt: { rough: 0.22, refl: 0.6, bump: 0.45, tone: 0.12, scale: 1.4, soft: 0.65, sheen: 0.35, wet: 1 },
   concrete: { rough: 0.8, refl: 0.12, bump: 0.75, tone: 0.16, scale: 1.0, soft: 0.6, sheen: 0.08 },
@@ -173,8 +173,10 @@ export function surfaceExtend(sh, p, opaque = true) {
     .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
       {
         float gH = gT.r * 0.55 + gT.g * 0.35 + gC.g * 0.25;
-        float gFade = ( 1.0 - smoothstep( 25.0, 110.0, gDist ) ) * ${f3(p.bump * 0.9)} * ( 1.0 - gWet * 0.85 ) * ( 1.0 - gGlass );
-        if ( gFade > 0.001 ) normal = gfxPerturb( - vViewPosition, normal, vec2( dFdx( gH ), dFdy( gH ) ) * gFade, faceDirection );
+        // (미분은 분기 밖에서 — 픽셀마다 다른 조건 안의 dFdx 는 정의되지 않는다) 화면 픽셀 크기로 나눠 월드 기울기(1/m)로 바꾼다 → 거리와 상관없이 같은 굵기의 요철 (먼 곳은 밉맵·거리 감쇠로 평평)
+        float gPx = max( length( dFdx( vViewPosition ) ) + length( dFdy( vViewPosition ) ), 1.0e-4 ) * 0.5;
+        float gFade = ( 1.0 - smoothstep( 30.0, 140.0, gDist ) ) * ${f3(p.bump * 0.028)} * ( 1.0 - gWet * 0.85 ) * ( 1.0 - gGlass );
+        normal = gfxPerturb( - vViewPosition, normal, clamp( vec2( dFdx( gH ), dFdy( gH ) ) / gPx * gFade, -0.6, 0.6 ), faceDirection );
       }`)
     // 반사: 거칠기만큼 흐린 하늘 큐브맵 × 프레넬. 접지 음영(정점 색 밝기)이 어두운 곳은 덜 비친다
     .replace("#include <aomap_fragment>", `#include <aomap_fragment>

@@ -46,7 +46,7 @@ const OUT = __dirname + "/shots";
     }
   }
   // 적 드론 근접: 기본 종류마다 한 대씩
-  const KINDS = ["grunt", "ace", "kamikaze", "gunship", "racer", "jet", "sniper", "boss"];
+  const KINDS = ["warm", "grunt", "ace", "kamikaze", "gunship", "racer", "jet", "sniper", "boss"];
   if (want("enemies")) {
     await hud(false);
     for (const kind of KINDS) {
@@ -59,16 +59,17 @@ const OUT = __dirname + "/shots";
           const model = DM.buildDrone(DM.botLook("racer", 1), 2.6, { halo: 0xe8f4ff }); MM.mergeStatic(model); s.world.scene.add(model); model.updateMatrixWorld(true);
           a = { model, pos: new THREE.Vector3(), alive: true, fake: true };
           a.pos.copy(C); model.position.copy(C);
-        } else a = c.spawnBot({ kind, team: 1, pos: C.clone(), rank: 4 });
+        } else a = c.spawnBot({ kind: kind === "warm" ? "grunt" : kind, team: 1, pos: C.clone(), rank: 4 });
         a.ai && (a.ai.cool = 1e9); a.vel && a.vel.set(0, 0, 0);
         window.__ds.bot = a;
         const P = s.player.body.pos;
-        for (let i = 0; i < 25; i++) { P.set(C.x, C.y + 300, C.z); a.pos.copy(C); a.model.position.copy(C); a.model.quaternion.identity(); if (a.vel) a.vel.set(0, 0, 0); s.update(1 / 60); }
+        for (let i = 0; i < 90; i++) { P.set(C.x, C.y + 300, C.z); a.pos.copy(C); a.model.position.copy(C); a.model.quaternion.identity(); if (a.vel) a.vel.set(0, 0, 0); s.update(1 / 60); }
         const bx = new THREE.Box3().setFromObject(a.model), R = bx.getSize(new THREE.Vector3()).length() * 0.5;
         const az = Math.PI + 0.75, d = R * (kind === "jet" ? 1.6 : kind === "sniper" ? 1.1 : 1.35);
         s.debugCam = { pos: [C.x + Math.sin(az) * d, C.y + d * 0.42, C.z + Math.cos(az) * d], look: [C.x, C.y, C.z], fov: 40 };
         window.__ds.render(); window.__ds.render();
-        return { R, pos: a.model.position.toArray().map((v) => +v.toFixed(1)), C: C.toArray().map((v) => +v.toFixed(1)), alive: a.alive };
+        const gr = c.glow.recs.get(a.model);
+        return { st: [a.alive, a.targetable, a.cloaked, a.hidden], glow: gr ? [gr.shells.length, +gr.k.toFixed(2), gr.shells.map((x) => x.visible).join()] : null, R, pos: a.model.position.toArray().map((v) => +v.toFixed(1)), C: C.toArray().map((v) => +v.toFixed(1)), alive: a.alive };
       }, kind).then((r) => console.log(kind, JSON.stringify(r)));
       await page.screenshot({ path: `${OUT}/drone-enemy-${kind}-${TAG}.png` });
     }
@@ -128,7 +129,7 @@ const OUT = __dirname + "/shots";
       return out;
     });
     console.log("PERF " + TAG + " " + JSON.stringify(r));
-    await page.screenshot({ path: `${OUT}/drone-swarm-${TAG}.png` });
+    await page.screenshot({ path: `${OUT}/drone-swarm-${TAG}.png`, timeout: 180000 });
   }
   console.log(errs.slice(0, 12).join("\n") || "no page errors");
   await b.close();

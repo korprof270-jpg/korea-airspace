@@ -94,6 +94,7 @@ export class World {
     // 블룸은 네온·발광체에만 은은하게. outline: 외곽선 잉크(밤 맵은 어두운 면 위에서 밝게 보이는 달빛 선)
     // 중간 단계 그래픽: 네온·발광체 둘레가 조금 더 넓고 부드럽게 번진다 (깜박임 없음 — 값은 고정)
     this.bloom = Object.assign({ strength: this.night ? 0.68 : 0.3, radius: 0.68, threshold: this.night ? 0.8 : 0.95 }, this.env.bloom || {});
+    this.bloom.reflK = this.env.reflK ?? (this.night ? 1 : 0.6);   // 젖은 바닥 화면 공간 반사 세기 (낮에는 덜 젖어 보이게)
     this.bloom.outline = this.env.outline || (this.night ? { color: 0x1c2a66, mul: 0.4 } : null);
     this.exposure = this.env.exposure ?? 1;
     this._env(this.env);
@@ -582,6 +583,7 @@ export class World {
     this.scene.add(this.waterMesh);
     this.disposables.push(this.waterMesh.geometry, this.waterMesh.material);
     this.waterY = y;
+    this.bloom.refl = true;   // 수면 화면 공간 반사 (post.js)
   }
 
   // ── 소품 ──

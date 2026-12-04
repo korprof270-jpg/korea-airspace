@@ -91,8 +91,10 @@ export function bakeSky(renderer, sky, size = 1024, mips = false) {
 // 만화풍 수면: 2단 색 + 수평선 쪽 하늘빛 띠, 움직이는 물결 선, 햇빛 반짝임, (지형이 있으면) 물가 거품 선
 export function makeWater(size, y, e, color = 0x1f5f7a) {
   const sky = e.sky || {};
+  // 색은 보통 반투명 섞기, 장면 버퍼 알파는 0 으로 적는다 → 후처리 화면 공간 반사가 수면에 물가·건물·불빛을 비춘다 (gfx.js · post.js)
   const mat = new THREE.ShaderMaterial({
     transparent: true, fog: true,
+    blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       time: { value: 0 }, deep: { value: new THREE.Color(color) }, top: { value: new THREE.Color(sky.top ?? 0x2f6fd0) }, hor: { value: new THREE.Color(sky.horizon ?? 0xbfe0f7) },
       sunDir: { value: new THREE.Vector3(...(e.sunDir || [0.45, 0.8, 0.35])).normalize() }, sunCol: { value: new THREE.Color(e.sunColor ?? 0xfff3d6) },

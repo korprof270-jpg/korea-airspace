@@ -10,7 +10,7 @@ import { fbm, sm } from "../canyon-terrain.js";
 import { flora, boulder, rockArch, hoodoo, beam, waterPatch, fallSheet } from "../canyon-kit.js";
 import { ZONES } from "../../modes/strikezones.js";
 import { rng } from "../../config.js";
-import { glow, P, dim, mix, pick, Space, scatter, outerGround, lanes, ribbon, poles, tent, sandbags, wreck, farRing, segD, polyD, DEG, wire } from "./rkit.js";
+import { glow, P, dim, mix, pick, Space, scatter, outerGround, lanes, ribbon, poles, tent, sandbags, wreck, farRing, segD, polyD, DEG, wire, lattice } from "./rkit.js";
 
 const PLAT = 40, RES_Y = 30, WATER_Y = 0, CREST = 46;
 // 협곡(하류) 중심선 · 저수지로 이어지는 상류 협곡 · 관문 슬롯
@@ -96,13 +96,6 @@ function pueblo(w, x, y, z, sx, sz, n, ry = 0, lit = 0.4) {
   }
   beam(w, [x + s * (sz / 2 + 1.2), y, z + c * (sz / 2 + 1.2)], [x + s * (sz / 2 + 0.4), y + 4.4, z + c * (sz / 2 + 0.4)], 0.12, WOOD2, { mat: "std", col: false });
 }
-function lattice(w, x, y, z, h, a, c = 0x8a9098) {
-  for (const [y0, y1, a0, a1] of [[0, 0.5, 1, 0.6], [0.5, 1, 0.6, 0.25]]) for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    beam(w, [x + sx * a * a0, y + h * y0, z + sz * a * a0], [x + sx * a * a1, y + h * y1, z + sz * a * a1], 0.3, c, { mat: "paint", col: false });
-    beam(w, [x + sx * a * a0, y + h * y0, z + sz * a * a0], [x - sz * a * a1, y + h * y1, z + sx * a * a1], 0.1, c, { mat: "paint", col: false });
-  }
-  w.col.addCapsule(new THREE.Vector3(x, y, z), new THREE.Vector3(x, y + h, z), a * 0.6);
-}
 
 // ── 저수지 수면(30m): 타원 + 댐까지 이어진 상류 협곡 띠를 한 다각형으로 ──
 function reservoir(w) {
@@ -111,11 +104,10 @@ function reservoir(w) {
     const a = toDam + 0.32 + (i / 72) * (Math.PI * 2 - 0.64);
     pts.push([RES.x + Math.cos(a) * RES.rx * 1.24, RES.z + Math.sin(a) * RES.rz * 1.24]);
   }
-  // 협곡 띠: 오른쪽 기슭 → 댐 윗면(상류 면 u = -4) → 왼쪽 기슭
-  const side = (s) => UP.slice().reverse().map(([x, z], i, L) => { const j = Math.min(i + 1, L.length - 1), k = Math.max(i - 1, 0), dx = L[j][0] - L[k][0], dz = L[j][1] - L[k][1], l = Math.hypot(dx, dz) || 1; return [x - (dz / l) * 40 * s, z + (dx / l) * 40 * s]; });
-  const R = side(1), Lf = side(-1);
-  const damR = dP(50, -4), damL = dP(-50, -4);
-  const poly = [...pts, ...Lf, damL, damR, ...R.reverse()];
+  // 댐 쪽: 타원 호의 끝(각 -0.32) → 그쪽 댐 끝(상류 면) → 반대쪽 댐 끝 → 호의 처음(각 +0.32) — 꼬이지 않는 한 다각형
+  const off = ([x, z]) => { let d = Math.atan2(z - RES.z, x - RES.x) - toDam; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
+  const ends = [dP(52, -4), dP(-52, -4)].sort((p, q) => off(p) - off(q));
+  const poly = [...pts, ...ends];
   const sh = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
   const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); g.translate(0, RES_Y, 0);
   w.disposables.push(g);

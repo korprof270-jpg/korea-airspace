@@ -297,8 +297,8 @@ function bladeGeo(R, c, dir) {
   return geo(`bl${f4(R)}|${f4(c)}|${dir}`, () => {
     const r0 = 0.004, s = new THREE.Shape();
     // 꺾은선 외곽 (곡선 분할 없이 11 점 → 날개 하나 40 삼각형 남짓)
-    const P = [[r0, -0.3], [0.18, -0.46], [0.45, -0.42], [0.75, -0.3], [0.93, -0.16], [1.0, -0.03], [0.985, 0.12], [0.86, 0.36], [0.55, 0.52], [0.24, 0.54], [r0, 0.3]];
-    P.forEach(([x, y], i) => { const X = i === 0 || i === P.length - 1 ? r0 : x * R; i ? s.lineTo(X, y * c) : s.moveTo(X, y * c); });
+    const O = [[r0, -0.3], [0.18, -0.46], [0.45, -0.42], [0.75, -0.3], [0.93, -0.16], [1.0, -0.03], [0.985, 0.12], [0.86, 0.36], [0.55, 0.52], [0.24, 0.54], [r0, 0.3]];
+    O.forEach(([x, y], i) => { const X = i === 0 || i === O.length - 1 ? r0 : x * R; i ? s.lineTo(X, y * c) : s.moveTo(X, y * c); });
     s.closePath();
     const t = 0.0011, g = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false, curveSegments: 3 });
     g.translate(0, 0, -t / 2); g.rotateX(-Math.PI / 2);
@@ -460,7 +460,7 @@ export function buildDrone(look, scale = 1, opts = {}) {
   let F = null;
   if (fighter) {
     // 전투기형: 동체·날개·꼬리날개 + 덕트 팬 (fighters.js). 외피는 패널 결이 있는 금속 도장
-    const glassMat = toonMat({ color: new THREE.Color(0x7fd6ff).lerp(new THREE.Color(look.ledColor), 0.25).multiplyScalar(0.5), spec: 1, shine: 150, rim: 1, env: 1.4, envEdge: 0.07 });
+    const glassMat = toonMat({ color: new THREE.Color(0x5fb8ff).lerp(new THREE.Color(look.ledColor), 0.2).multiplyScalar(0.75), spec: 1, shine: 150, rim: 1, rimColor: 0xd0ecff, env: 1.6, envEdge: 0.07, emissive: new THREE.Color(0x0a2440) });
     const frameIn = frameMat.clone(); frameIn.side = THREE.DoubleSide;
     const darkIn = darkMat.clone(); darkIn.side = THREE.DoubleSide;
     extraMats.push(glassMat, frameIn, darkIn);
@@ -535,7 +535,7 @@ export function buildDrone(look, scale = 1, opts = {}) {
       const dx = mx - fx, dz = mz - fz, len = Math.hypot(dx, dz), L = Math.hypot(len, my);
       const wr = frame === "hrace" ? aw * 0.9 : aw * 1.25, rp = mr * 1.08, slot = aw >= 0.014 && frame !== "whoop" && frame !== "cinewhoop";
       const ag = new THREE.Group(); ag.position.set(fx, 0, fz); ag.rotation.order = "YZX"; ag.rotation.y = Math.atan2(-dz, dx); ag.rotation.z = Math.atan2(my, len); g.add(ag);
-      put(ag, slab(`arm${f4(L)}|${f4(wr)}|${f4(aw)}|${f4(rp)}|${slot}`, () => armShape(L, wr, aw, rp, slot), 0.005, 0.0006, 10), frameMat);
+      put(ag, slab(`arm${f4(L)}|${f4(wr)}|${f4(aw)}|${f4(rp)}|${slot}`, () => armShape(L, wr, aw, rp, slot), 0.005, 0.0006, 6), frameMat);
       // 모터 선: 팔 윗면을 따라 동체로 (검은 수축 튜브)
       put(ag, wbox(L * 0.62, 0.0022, 0.0042), darkMat, L * 0.42, 0.0036, 0);
       // 뒤쪽 팔 아래 LED 띠 (항상 같은 밝기 — 모드는 사용자가 고른 것만)
@@ -745,7 +745,7 @@ export function botLook(kind, team) {
   const red = team !== 0;
   const base = {
     frame: "x", canopy: "racer", props: 3, skin: "solid", ledMode: "solid",
-    frameColor: red ? "#3a2a2e" : "#1e2b40", accentColor: red ? "#ff2d3d" : "#2f8cff",
+    frameColor: red ? "#3b3640" : "#1e2b40", accentColor: red ? "#ff2d3d" : "#2f8cff",
     propColor: red ? "#ff7a7a" : "#8ec5ff", ledColor: red ? "#ff2020" : "#40a0ff",
   };
   if (kind === "kamikaze") return { ...base, frame: "cross", canopy: "pod", kit: "kamikaze", accentColor: "#ffb300", ledColor: "#ffb300" };

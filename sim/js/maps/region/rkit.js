@@ -7,6 +7,7 @@ import * as THREE from "../../../vendor/three.module.min.js";
 import { solid, TOP } from "./city-r2-cave.js";
 import { lane } from "../lanes.js";
 import { neonText, hangulOK } from "../city-kit.js";
+import { beam } from "../canyon-kit.js";
 
 export const DEG = Math.PI / 180;
 export const glow = (w, x, y, z, sx, sy, sz, c, o) => w.box(x, y, z, sx, sy, sz, c, { mat: "glow", col: false, ...o });
@@ -294,4 +295,13 @@ export function farRing(w, R0, R1, n, fn) {
   const r = w.rand;
   for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + (r() - 0.5) * 0.25, d = R0 + r() * (R1 - R0); fn(Math.cos(a) * d, Math.sin(a) * d, i, a); }
 }
+// 격자 철탑(네 다리가 위로 좁아짐): 바닥 (x, y, z), 높이 h, 밑 반폭 a — 충돌은 가운데 캡슐 하나
+export function lattice(w, x, y, z, h, a, c = 0x8a9098) {
+  for (const [y0, y1, a0, a1] of [[0, 0.5, 1, 0.6], [0.5, 1, 0.6, 0.25]]) for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    beam(w, [x + sx * a * a0, y + h * y0, z + sz * a * a0], [x + sx * a * a1, y + h * y1, z + sz * a * a1], 0.3, c, { mat: "paint", col: false });
+    beam(w, [x + sx * a * a0, y + h * y0, z + sz * a * a0], [x - sz * a * a1, y + h * y1, z + sx * a * a1], 0.1, c, { mat: "paint", col: false });
+  }
+  w.col.addCapsule(new THREE.Vector3(x, y, z), new THREE.Vector3(x, y + h, z), a * 0.6);
+}
 export { TOP, solid };
+

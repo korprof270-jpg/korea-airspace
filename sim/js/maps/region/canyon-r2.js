@@ -11,7 +11,7 @@
 import * as THREE from "../../../vendor/three.module.min.js";
 import { Cave, TOP } from "./city-r2-cave.js";
 import { beam, boulder, fallSheet } from "../canyon-kit.js";
-import { glow, P, dim, lanes, wallLights, ribs, exitWay, surfFloor, surfEdge, surfSolid, shaftRim, indoorApi, rails, wire, DEG } from "./rkit.js";
+import { glow, P, dim, mix, lanes, wallLights, ribs, exitWay, surfFloor, surfEdge, surfSolid, shaftRim, indoorApi, rails, wire, DEG } from "./rkit.js";
 import { rng } from "../../config.js";
 
 export const WATER_Y = -1.5, HALL_F = -1;
@@ -282,6 +282,13 @@ function hall(w, r) {
   // 천장 투광등(고정) + 바닥 띠
   for (const [x, z] of [[-50, -30], [-50, 40], [20, -30], [20, 40], [-15, 5]]) { glow(w, x, 37.4, z, 4, 0.2, 1, 0xfff0d0); w.pool(x, F + 0.05, z, 14, 0xfff0d0, 0.25); }
   for (let x = -76; x < 38; x += 8) P(w, x, F + 0.02, -70.6, 4, 0.04, 0.8, x % 16 ? 0xe0b020 : 0x1a1a1a);
+  // 지붕 트러스(높이 30~34, 동서로 걸침) + 매단 산업등 + 벽 높은 배관 셋
+  for (let z = -52; z <= 72; z += 24) {
+    w.box(-20, F + 33.6, z, 118, 1.2, 1.2, 0x5a5048, { mat: "metal" }); w.box(-20, F + 30, z, 118, 0.8, 0.8, 0x5a5048, { mat: "metal", col: false });
+    for (let x = -76; x <= 36; x += 8) beam(w, [x, F + 30.4, z], [x + 4, F + 33.6, z], 0.3, 0x5a5048, { mat: "metal", col: false });
+    for (const x of [-56, -20, 16]) { w.pipe(x, F + 30, z, x, F + 25, z, 0.04, 0x1a1a1a, { col: false }); w.cone(x, F + 24, z, 1.4, 1, 0x3a3a34, { col: false }); glow(w, x, F + 23.9, z, 1.6, 0.1, 1.6, 0xfff0d0); w.pool(x, F + 0.05, z, 10, 0xfff0d0, 0.18); }
+  }
+  for (const [y, c] of [[F + 19, 0x8a6a3a], [F + 20.4, 0x4a6a7a], [F + 21.8, 0x7a7a7a]]) { w.pipe(-79.2, y, -70, -79.2, y, 82, 0.5, c, { col: false }); w.pipe(39.2, y, -70, 39.2, y, 82, 0.5, c, { col: false }); }
   // 광석 더미(벽가)
   for (const [x, z, s] of [[-72, 70, 6], [34, -66, 5], [36, 60, 4]]) boulder(w, x, F + s * 0.3, z, s, s * 0.6, s, 0x8a5a3a, {});
   void r;
@@ -359,14 +366,15 @@ function bunk(w, r) {
 
 // ── 지상 출구 분지 (해 질 녘 협곡 바닥) ──
 const STRATA = [0xc9703f, 0xd98a58, 0xe9b98a, 0xb85f38, 0xe6a878];
+// 팔각 메사: 정사각 상자 + 45° 돌린 상자 두 개를 겹쳐 팔각 기둥처럼 (충돌도 그 두 상자 — 보이는 모양과 같다). 층마다 좁아지는 지층 띠
 function mesaBlock(w, x0, x1, z0, z1, h, i, col = true) {
-  const n = h > 24 ? 3 : 2, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-  let y = 0, sx = x1 - x0, sz = z1 - z0;
+  const n = h > 24 ? 3 : 2, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, r = w.rand;
+  let y = 0, sx = x1 - x0, sz = z1 - z0, ox = 0, oz = 0;
   for (let k = 0; k < n; k++) {
-    const hh = k < n - 1 ? h * 0.42 : h - y;
-    w.box(cx, TOP + y, cz, sx, hh, sz, STRATA[(i + k) % 5], { mat: "std:rock", tile: 10, col: false, ao: false });
-    if (col) surfSolid(w, cx - sx / 2, cx + sx / 2, cz - sz / 2, cz + sz / 2, y - 2, y + hh);
-    y += hh; sx *= 0.82; sz *= 0.82;
+    const hh = k < n - 1 ? h * (0.36 + r() * 0.12) : h - y, c = STRATA[(i + k) % 5], d = 0.68 * (sx + sz) / 2, X = cx + ox, Z = cz + oz;
+    w.box(X, TOP + y - (k ? 0 : 2), Z, sx, hh + (k ? 0 : 2), sz, c, { mat: "std:rock", tile: 10, ao: false, col });
+    w.box(X, TOP + y - (k ? 0 : 2), Z, d, hh + (k ? 0 : 2) - 0.3, d, mix(c, 0x8a4a2a, 0.15), { ry: 45, mat: "std:rock", tile: 10, ao: false, col });
+    y += hh; sx *= 0.76 + r() * 0.08; sz *= 0.76 + r() * 0.08; ox += (r() - 0.5) * sx * 0.12; oz += (r() - 0.5) * sz * 0.12;
   }
 }
 function minehouse(w, x0, x1, z0, z1, h, i) {
@@ -383,8 +391,16 @@ function surface(w) {
   BLOCKS.forEach(([x0, x1, z0, z1, h, k], i) => (k === "r" ? mesaBlock(w, x0, x1, z0, z1, h, i) : minehouse(w, x0, x1, z0, z1, h, i)));
   // 둘레 절벽(보이지 않는 벽 바로 바깥 — 충돌 없음, 열린 하늘에 벽이 드러나지 않게)
   const [S0, S1, S2, S3] = SURF;
-  for (let x = S0 - 10, i = 0; x < S1 + 10; x += 24, i++) { mesaBlock(w, x, x + 26, S2 - 30, S2 - 1, 60 + (i % 3) * 18, i, false); mesaBlock(w, x, x + 26, S3 + 1, S3 + 30, 56 + ((i + 1) % 3) * 16, i + 2, false); }
-  for (let z = S2 - 10, i = 0; z < S3 + 10; z += 24, i++) { mesaBlock(w, S0 - 30, S0 - 1, z, z + 26, 54 + (i % 3) * 18, i + 1, false); mesaBlock(w, S1 + 1, S1 + 30, z, z + 26, 62 + ((i + 2) % 3) * 16, i + 3, false); }
+  for (let x = S0 - 14, i = 0; x < S1 + 14; x += 22, i++) {
+    const d1 = 6 + r() * 14, d2 = 6 + r() * 14, w1 = 24 + r() * 14, w2 = 24 + r() * 14;
+    mesaBlock(w, x, x + w1, S2 - 4 - d1 - 22, S2 - 4 - d1 + 4, 50 + r() * 40, i, false);
+    mesaBlock(w, x, x + w2, S3 + 4 + d2 - 4, S3 + 4 + d2 + 22, 46 + r() * 40, i + 2, false);
+  }
+  for (let z = S2 - 14, i = 0; z < S3 + 14; z += 22, i++) {
+    const d1 = 6 + r() * 14, d2 = 6 + r() * 14, w1 = 24 + r() * 14, w2 = 24 + r() * 14;
+    mesaBlock(w, S0 - 4 - d1 - 22, S0 - 4 - d1 + 4, z, z + w1, 48 + r() * 40, i + 1, false);
+    mesaBlock(w, S1 + 4 + d2 - 4, S1 + 4 + d2 + 22, z, z + w2, 52 + r() * 40, i + 3, false);
+  }
   // 먼 메사(충돌 없음)와 바깥 바닥
   for (const [x, z, sx, sz] of [[108, -330, 900, 520], [108, 550, 900, 620], [-330, 90, 600, 440], [550, 90, 640, 440]]) w.box(x, Y - 0.6, z, sx, 0.4, sz, 0xa8784a, { col: false, ao: false, mat: "std:dirt", tile: 30 });
   for (let i = 0; i < 18; i++) { const a = (i / 18) * 6.28, d = 420 + r() * 220, x = 108 + Math.cos(a) * d, z = 90 + Math.sin(a) * d, rr = 50 + r() * 70, h = 60 + r() * 90; w.cyl(x, Y - 1, z, rr, h, STRATA[i % 5], { rt: rr * 0.78, col: false, mat: "std:rock", tile: 30 }); }
