@@ -4,6 +4,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import { ITEMS, ITEM_SLOTS, TEAM_CSS, DODGE } from "./combat.js";
 import { clamp, settings } from "./config.js";
 import { HC, INK } from "./hud.js";
+import { drawWallThreat } from "./wallthreat.js";
 
 const _a = new THREE.Vector3(), _cf = new THREE.Vector3();
 const _s = {};
@@ -125,7 +126,7 @@ export function drawCombatHud(c, h, o = {}) {
   }
 
   if (_edgeN) edgeArrows(h);
-  if (P.E) { vigUpdate(); threatArcs(c, h); }
+  if (P.E) { vigUpdate(); threatArcs(c, h); drawWallThreat(c, h, _dt); }   // 벽 뒤에서 나를 노리는 가까운 적 (wallthreat.js)
 
   // 아이템 표지: 가까운 아이템에 아이콘·이름·거리 (칸이 가득 차 못 집는 것은 흐리게)
   if (p.alive) for (const pk of c.pickups) {

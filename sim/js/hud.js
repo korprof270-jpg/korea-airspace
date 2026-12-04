@@ -473,6 +473,7 @@ export class Hud {
     if (this.vis("battery") || this.vis("mode")) this._padChip();
     this._console(session, dt);
     if (this.obj && this.obj.pill !== false && this.vis("distance")) this._distance(this.obj, this.objDist);
+    if (session.world.def.hudHint) session.world.def.hudHint(this, session);   // 맵별 고정 안내 (네온 시티 지하: 가까운 지상 출구)
     this._warnings(session);
   }
 

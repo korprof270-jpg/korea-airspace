@@ -23,6 +23,7 @@ import { ZONES, zoneGoal } from "./strikezones.js";
 import { LANES } from "./strikelanes.js";
 import { StrikeRoute } from "./strikeroute.js";
 import { installMissions, MT_DEV, DEV_KINDS } from "./strikemissions.js";
+import { installGuide } from "./strikeguide.js";   // 길 안내선·실내 목표 표시 (update·hud·_pillar 를 감싼다)
 import * as GP from "../garage.js";
 import { SUP, S_KEYS, S_MAX, S_COST, S_MS, SV, StrikePerks } from "./strikeperks.js";
 import { baseOf } from "../maps/stagevar.js";
@@ -67,7 +68,7 @@ const MT = {
   seize: { name: "거점 방어", icon: "🛡", css: "#ffd24a", col: 0xffd24a, desc: "몰려오는 적 반격을 막아라 · 버티거나 처치 점수 달성", sites: ["fuel", "mine", "dock", "power", "armory"] },
   final: { name: "결전", icon: "☠", css: "#ff3d4d", col: 0xff3d4d },
   siege: { name: "공성", icon: "🏰", css: "#ff3d4d", col: 0xff3d4d },
-  ...MT_DEV,   // 장치 전용 임무: 파괴 · 연쇄 폭파 · 장치 사수 · 화물 운반 (strikemissions.js)
+  ...MT_DEV,   // 장치 전용 임무: 파괴 · 연쇄 폭파 · 장치 사수 (strikemissions.js) · 방화문 돌파 · 붕괴 터널 탈출 · 장갑 열차 추격 (strikeindoor.js)
 };
 const DEV = new Set(DEV_KINDS);
 const CHOICES = ["infil", "fight", "seize"], RADIO_WHO = "작전 사령부";
@@ -322,6 +323,8 @@ export class StrikeMode extends CombatMode {
   }
   _spawn(a) {
     const w = this.s.world, inZone = (this.phase === "fight" || this.phase === "rest") && this.target;
+    const xs = !a.isPlayer || !this.mx || !this.mx.xk || this.phase !== "fight" ? null : this._xSpawn();   // 붕괴 탈출 중: 전선 앞 중간 지점에서
+    if (xs) return xs;
     const base = inZone && this.sp ? this.sp.pos.clone() : inZone ? this.target.clone().addScaledVector(this.axis, this.st && this.st.type === "siege" ? -110 : -45) : this.cur || this.home;   // sp: 이번 스테이지 출발점
     const p = base.clone(); p.y = w.h(p.x, p.z) + (a.isPlayer ? 4 : 12);
     if (!a.isPlayer) { p.x += (Math.random() - 0.5) * 20; p.z += (Math.random() - 0.5) * 20; }
@@ -422,7 +425,7 @@ export class StrikeMode extends CombatMode {
     const prevZi = this.st && this.st.zi !== undefined ? this.st.zi : -1;
     this.si = si; this.st = this._stageOf(si); this.picks[si] = this.st.type; this.mx = null;
     this.s.world.def._surf = !!this.st.surf;   // 지상 광장 최종전: 지상 자리 고르기(def.land)가 광장 바닥만 고른다
-    this._clearGfx();
+    this._clearGfx(); this._mxFree();
     this.target = this.st.pos.clone();
     this.used.push(this.target.clone());
     if (this.st.site && !this.zones) this.siteGone.push(buildSite(this.s.world, this.target.clone().addScaledVector(_v.set(this.target.x, 0, this.target.z).normalize(), 18), this.st.site, Math.atan2(this.target.x, this.target.z)));
@@ -590,8 +593,8 @@ export class StrikeMode extends CombatMode {
     if (this.perks) this.perks.newStage();   // 장갑 15: 최후의 버팀은 스테이지마다 1번
     if (this.sub && !this.sub.done) { for (const it of this.sub.items) if (it.a && it.a.alive) this.combat.removeActor(it.a); this.sub.done = true; }
     const T = this.st.type;
-    const line = { destroy: `파괴 개시 — ${(this.st.dev && this.st.dev.n) || "약점"}(빛나는 표적)을 모두 부숴라`, chain: `연쇄 폭파 — ${(this.st.dev && this.st.dev.n) || "표적"}을 1번부터 차례로! 다음 표적까지 시간 제한`, hold: `장치 사수 — ${(this.st.dev && this.st.dev.n) || "장치"} 가동 동안 버티거나, 적을 처치해 점수를 채워라`, carry: `화물 운반 — ${(this.st.dev && this.st.dev.n) || "화물"}에 닿아 매달고 초록 원으로`, infil: "침투 개시 — 붉은 기둥(레이더 탐지권) 안에서는 낮게! 데이터 노드를 모두 파괴", seize: "거점 방어 — 몰려오는 적을 막아라! 버티거나, 처치 점수를 채워라", fight: `${this.st.name} — 교전 개시`, final: "⚠ 적 본진 성문 앞 — 최종 결전", siege: "⚠ 공성전 개시 — 외곽 방공 포대부터 부숴라" }[T];
-    this.s.hud.toast(line, MT[T].css, 3, 26);
+    const line = { destroy: `파괴 개시 — ${(this.st.dev && this.st.dev.n) || "약점"}(빛나는 표적)을 모두 부숴라`, chain: `연쇄 폭파 — ${(this.st.dev && this.st.dev.n) || "표적"}을 1번부터 차례로! 다음 표적까지 시간 제한`, hold: `장치 사수 — ${(this.st.dev && this.st.dev.n) || "장치"} 가동 동안 버티거나, 적을 처치해 점수를 채워라`, breach: `방화문 돌파 — ${(this.st.dev && this.st.dev.n) || "방화문"}을 차례로 열고 안쪽 목표를 부숴라`, collapse: `붕괴 터널 탈출 — ${(this.st.dev && this.st.dev.n) || "표적"}을 부수고 무너지는 터널을 빠져나와라`, train: `장갑 열차 추격 — ${(this.st.dev && this.st.dev.n) || "장갑 열차"}를 맨 뒤 차량부터 부숴라`, infil: "침투 개시 — 붉은 기둥(레이더 탐지권) 안에서는 낮게! 데이터 노드를 모두 파괴", seize: "거점 방어 — 몰려오는 적을 막아라! 버티거나, 처치 점수를 채워라", fight: `${this.st.name} — 교전 개시`, final: "⚠ 적 본진 성문 앞 — 최종 결전", siege: "⚠ 공성전 개시 — 외곽 방공 포대부터 부숴라" }[T];
+    this.s.hud.toast(line || `${MT[T].name} 개시`, MT[T].css, 3, 26);
     this.s.game.sound.play("warn");
     this._spawnWave(this.st.waves[0]);
   }
@@ -762,17 +765,18 @@ export class StrikeMode extends CombatMode {
   _reinforce() {
     const k = this.rfN++, T = this.st.type, cnt = (n) => Math.max(1, Math.round(n * this.op.cnt));
     this._rng(500 + k);
-    const far = (T === "carry" && this.mx && this.mx.cargo ? this.mx.cargo.pos.clone().setY(this.target.y) : this.target.clone()).addScaledVector(this.axis, 60);
+    const far = this.target.clone().addScaledVector(this.axis, 60);
     if (this.mx && this.mx.def && k === 3 && (T === "seize" || this.op.t >= 3)) { this._push(this._spawnBoss(MIDS[clamp(Math.round(this.op.k) - 1 + this.si, 0, MIDS.length - 1)], false, false)); return; }
     if (this.mx && this.mx.def) return this._defWave();   // 방어 임무: 구역 둘레 사방에서 (strikemissions.js)
-    const spec = T === "carry" ? ["ace", 1, "drone", cnt(2)] : T === "infil" ? ["ace", this.op.t >= 3 ? 2 : 1, "drone", cnt(2)] : T === "siege" ? (k % 2 ? ["ace", cnt(2), "drone", cnt(2)] : ["robot", cnt(1), "tank", cnt(1), "drone", cnt(3)]) : this.rp([["drone", cnt(3)], ["tank", cnt(1), "drone", cnt(2)], ["robot", cnt(1), "drone", cnt(2)], ["jet", 1, "drone", cnt(2)]]);
+    if (this.mx && this.mx.xk) return this._xWave(k);     // 방화문·붕괴·열차: 순번마다 정해진 무리 (strikeindoor.js)
+    const spec = T === "infil" ? ["ace", this.op.t >= 3 ? 2 : 1, "drone", cnt(2)] : T === "siege" ? (k % 2 ? ["ace", cnt(2), "drone", cnt(2)] : ["robot", cnt(1), "tank", cnt(1), "drone", cnt(3)]) : this.rp([["drone", cnt(3)], ["tank", cnt(1), "drone", cnt(2)], ["robot", cnt(1), "drone", cnt(2)], ["jet", 1, "drone", cnt(2)]]);
     this._push(this._group(spec, far, 40, 90));
     this.s.hud.toast(T === "infil" ? "⚠ 경보! 적 증원 출격" : "적 증원 접근", "#ff8a3a", 1.4, 22);
   }
 
   // ── 침투: 레이더 탐지권 + 데이터 노드 ──
   _setupInfil() {
-    const c = this.combat, w = this.s.world, C = this.target, lvl = this.lvl, n = 3 + (this.op.t >= 3 ? 1 : 0);
+    const c = this.combat, w = this.s.world, C = this.target, lvl = this.lvl, n = 3 + (this.op.t >= 3 ? 1 : 0) + (this.tight ? 2 : 0);   // 실내: 노드 둘 더 (2~4분)
     for (let i = 0; i < n; i++) {
       const a0 = (i / n) * Math.PI * 2 + this.R(), r = 16 + this.R() * 22, g = this._gs(C.x + Math.cos(a0) * r, C.z + Math.sin(a0) * r, 18, 3);
       const t = c.spawnTurret(g.x, g.z, 1, { name: "데이터 노드", hp: Math.round(110 * lvl), range: 55 });
@@ -877,7 +881,7 @@ export class StrikeMode extends CombatMode {
     for (const b of this.extras) if (b.alive) this.combat.kill(b, null);
     for (const a of this.list) if (a.alive) { a.remoteKill = true; this.combat.kill(a, null); }
     this.extras.length = 0; for (const b of this.brains) b._cleanup(); this.brains = [];
-    this._dispose(this.gfx); this.sent = null; this.zoneM = null;
+    this._dispose(this.gfx); this._mxFree(); this.sent = null; this.zoneM = null;
     this.phase = "rest"; this.restAge = 0; this.cur = this.target.clone();
     if (this.shop && !this.out) this.shop.show();
     this.s.game.sound.play("lap");
@@ -1004,8 +1008,8 @@ export class StrikeMode extends CombatMode {
     if (pg.ph === "fight" && this.phase === "rest") this._launch();
     if (this.phase === "fight") {
       while (pg.w > this.wave && this.wave < this.st.waves.length && guard++ < 10) this._spawnWave(this.st.waves[this.wave]);
+      if (this.mx && pg.mx) this._mxApply(pg.mx);   // 증원보다 먼저: 순번마다 낼 무리(rk)를 받아 둔다
       while ((+pg.rf || 0) > this.rfN && guard++ < 20) this._reinforce();
-      if (this.mx && pg.mx) this._mxApply(pg.mx);
       if (this.st.type === "infil" && (+pg.al || 0) > this.alN) { this.alN = +pg.al; this.stealth = 0; }
     }
     if (pg.ph === "rest" && this.phase === "fight") this._cleared();
@@ -1130,7 +1134,7 @@ export class StrikeMode extends CombatMode {
   dispose() {
     if (this.siteGone) for (const f of this.siteGone) f();
     if (this.revBtn) { this.revBtn.remove(); this.revBtn = null; }
-    this._clearGfx();
+    this._clearGfx(); this._mxFree();
     if (this.arena) for (const m of this.arena) this.s.world.scene.remove(m);
     if (this.fog0 && this.s.world.scene.fog) this.s.world.scene.fog.color.copy(this.fog0);
     for (const b of this.brains) b._cleanup();
@@ -1142,4 +1146,5 @@ export class StrikeMode extends CombatMode {
 }
 
 installMissions(StrikeMode.prototype);
+installGuide(StrikeMode.prototype);
 registerMode("strike", StrikeMode);

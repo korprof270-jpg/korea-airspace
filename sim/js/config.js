@@ -69,6 +69,7 @@ export const HUD_ITEMS = [
   ["radar", "레이더", "전투 모드의 주변 적·아군·아이템"],
   ["gateArrow", "게이트 방향 안내", "다음 게이트 쪽을 가리키는 화살표"],
   ["guideLine", "코스 안내선", "다음 게이트까지 흐르는 화살표와 표지 빛기둥"],
+  ["pathGuide", "길 안내선", "돌파 작전: 다음 구역·목표까지 실제 길(터널·수직구)을 따라 흐르는 빛 화살표와 다음 꺾임·층 안내"],
   ["enemyGlow", "적 윤곽선 빛", "적 기체·병기 둘레의 붉은 테두리 (배경과 구분)"],
   ["enemyMark", "적 위치 표시 강화", "모든 거리의 적 표식·거리 숫자, 화면 밖 화살표 10개·근접 가장자리 빛, 미사일·사격 위협 방향, 레이더 강조"],
 ];
@@ -122,11 +123,12 @@ export const DEFAULTS = {
   // HUD 표시 항목 (설정에서 켜고 끔). density: full | minimal | off, opacity 0.3~1, scale 0.8~1.3
   hud: {
     sticks: true, speed: true, altitude: true, distance: true, mode: true, horizon: true, compass: true, radar: true, gateArrow: true,
-    throttle: true, guideLine: true, enemyGlow: true, enemyMark: true, density: "full", opacity: 1, scale: 1,
+    throttle: true, guideLine: true, pathGuide: true, enemyGlow: true, enemyMark: true, density: "full", opacity: 1, scale: 1,
   },
   // 화면 효과: 흔들림 세기(0~1.5), 색 번쩍임 세기(0~1), 진동(게임패드·모바일)
   // reduceMotion: 슬로모션·히트스톱·보스 등장 카메라 회전을 끄고 흔들림을 크게 줄인다 (기기의 '동작 줄이기' 설정이 기본값)
-  fx: { shake: 1, flash: 1, rumble: true, rumbleK: 1, rumbleEngine: true, cockpit: true, fleet: true, reduceMotion: typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches },
+  // hitShake: 피격 흔들림(맞은 반대쪽으로 밀림·휘청임·짧은 화면 떨림) 0~1 · dmgFx: 손상 표시(기체 불꽃·연기, 빈사 붉은 테두리, 조종석 불씨)
+  fx: { shake: 1, flash: 1, hitShake: 0.7, dmgFx: true, rumble: true, rumbleK: 1, rumbleEngine: true, cockpit: true, fleet: true, reduceMotion: typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches },
   autoFire: "touch",        // 자동 사격: off | touch(터치·패드 조작일 때) | on
   crashAssist: true,        // 가벼운 접촉은 튕겨내고 계속 비행
   // 조준 보조 (aimassist.js): gimbal 수평 안정 조준(ACRO 제외) · gimbalPitch 카메라 기울기를 따르는 비율 · assist 보조 세기 weak|mid|strong(ACRO 는 늘 weak)

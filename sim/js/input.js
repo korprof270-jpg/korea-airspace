@@ -228,6 +228,44 @@ export class Input {
     return false;
   }
 
+  // 진동 패턴 (피격 등): pat = [[강, 약, ms, 다음까지 쉼 ms], …], k = 세기 배율
+  // 게임패드는 단계마다 이어서 울리고, 휴대폰은 navigator.vibrate([울림, 쉼, …]) 한 번으로 보낸다. 반환: 패턴 전체 길이(ms), 보내지 않았으면 0
+  rumblePattern(pat, k = 1) {
+    if (!pat || !settings.fx || !settings.fx.rumble) return 0;
+    const K = (settings.fx.rumbleK ?? 1) * k;
+    if (K <= 0) return 0;
+    let total = 0;
+    for (const st of pat) total += st[2] + st[3];
+    try {
+      if (this.device === "gamepad") {
+        if (!this.canRumble()) return 0;
+        let t = 0;
+        for (const st of pat) {
+          const s = st[0] * k, w = st[1] * k, ms = st[2];   // rumble() 이 진동 세기 설정을 곱한다
+          if (t <= 0) this.rumble(s, w, ms); else setTimeout(() => this.rumble(s, w, ms), t);
+          t += ms + st[3];
+        }
+        this.patN = (this.patN || 0) + 1;
+        return total;
+      }
+      if (this.device === "touch" && navigator.vibrate) {
+        const seq = [];
+        let any = false;
+        for (const st of pat) {
+          const m = clamp(Math.max(st[0], st[1]) * K, 0, 1);
+          seq.push(m < 0.12 ? 0 : Math.round(clamp(st[2] * (0.35 + 0.65 * m), 8, 400)), st[3]);
+          if (m >= 0.12) any = true;
+        }
+        if (!any) return 0;
+        while (seq.length && !seq[seq.length - 1]) seq.pop();
+        navigator.vibrate(seq);
+        this.patN = (this.patN || 0) + 1;
+        return total;
+      }
+    } catch (_) { /* 진동 미지원 환경 무시 */ }
+    return 0;
+  }
+
   update(dt) {
     const k = this.keys, kb = this.kb;
     const scale = k.has("ShiftLeft") || k.has("ShiftRight") ? 0.5 : 1;

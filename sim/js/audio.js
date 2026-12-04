@@ -2,7 +2,7 @@
 import { settings } from "./config.js";
 
 // 같은 소리가 한꺼번에 몰리지 않도록 이름별 최소 간격(초)
-const GAP = { click: 0.04, vtick: 0.05, vblip: 0.06, chover: 0.045, hover: 0.04, elaser: 0.03, laser: 0.04, hit: 0.03, hitc: 0.035, explode: 0.04, zip: 0.07, scrape: 0.09, shield: 0.05, hurt: 0.05, whoosh: 0.12, lockbeep: 0.03 };
+const GAP = { click: 0.04, vtick: 0.05, vblip: 0.06, chover: 0.045, hover: 0.04, elaser: 0.03, laser: 0.04, hit: 0.03, hitc: 0.035, explode: 0.04, zip: 0.07, scrape: 0.09, shield: 0.05, hurt: 0.05, hitlaser: 0.035, hitboom: 0.06, hitcrash: 0.08, hitglass: 0.06, hitping: 0.05, whoosh: 0.12, lockbeep: 0.03 };
 const MAX_VOICES = 44;   // 동시에 울리는 소리 상한 (넘으면 작은 소리부터 생략)
 // 대사 음량을 따르는 소리 (대화 넘김·화자 바뀜). 나머지는 효과음 음량
 const VOICE = new Set(["vtick", "vblip", "vblipr", "vblipm"]);
@@ -144,7 +144,10 @@ export class Sound {
     if (on && this._mt !== undefined && t - this._mt < 0.033 && Math.abs(thrust - this._mth) < 0.08) return;
     this._mt = t; this._mth = thrust;
     // 날개 통과 주파수: 공회전 ~125Hz → 전개 ~520Hz. 올릴 때는 빠르게, 내릴 때는 조금 느리게 따라간다
-    const f = 125 + Math.pow(Math.max(0, thrust), 0.75) * 395, tc = f > this.mf ? 0.035 : 0.09;
+    let f = 125 + Math.pow(Math.max(0, thrust), 0.75) * 395;
+    const dk = this.dmgK || 0;
+    if (dk > 0) f *= 1 + dk * (0.022 * Math.sin(t * 7.3) + 0.014 * Math.sin(t * 17.9 + 1.3)) - (dk > 0.6 && Math.sin(t * 2.1) > 0.93 ? 0.06 * dk : 0);   // 손상: 회전이 고르지 않고 가끔 걸린다
+    const tc = f > this.mf ? 0.035 : 0.09;
     this.mf = f;
     this.osc.forEach((o, i) => o.frequency.setTargetAtTime(f * this.DET[i], t, tc));
     this.mFilter.frequency.setTargetAtTime(900 + thrust * 3800, t, 0.06);
@@ -157,6 +160,9 @@ export class Sound {
     this.wGain.gain.setTargetAtTime(on ? Math.min(0.3, sp * 0.004 + sp * sp * 0.00009) : 0, t, 0.1);
     if (!on) this.layers(0, 0);
   }
+
+  // 기체 손상(0..1): 프로펠러 소리가 떨린다 (motor 가 반영)
+  motorDamage(k) { this.dmgK = k > 0 ? Math.min(1, k) : 0; }
 
   // 화면 효과와 맞물리는 지속 레이어: 신호 잡음 세기(0..1), 먹먹함(0..1 — 격추·EMP·빈사 상태)
   layers(staticLevel, muffle) {
@@ -396,7 +402,7 @@ export class Sound {
   }
 
   // ── 빈사 상태 ──
-  // k: 0(정상)..1(빈사). 프레임마다 부른다 — 부르지 않으면 박동이 저절로 멈춘다. 심장 박동은 k 에 따라 빨라지고 커지며,
+  // k: 0(정상)..1(빈사). 프레임마다 부른다 — 부르지 않으면 박동이 저절로 멈춘다. 심장 박동은 k 에 따라 조금 빨라지고(1.5→1.2초) 커지며,
   // k > 0.6 이면 조용한 경보음이 섞인다. 먹먹함 필터를 거치지 않고 귀 바로 앞에서 들린다
   lowHp(k) {
     const H = this._hb;
@@ -405,9 +411,9 @@ export class Sound {
     const now = this.ctx.currentTime;
     if (H.next < now - 0.5) H.next = now + 0.05;
     if (H.next > now + 0.15) return;
-    const t = Math.max(H.next, now + 0.01), k2 = H.k, v = 0.1 + 0.22 * k2;
+    const t = Math.max(H.next, now + 0.01), k2 = H.k, v = 0.08 + 0.12 * k2;
     this._thump(t, 66, 42, 0.13, v); this._thump(t + 0.19 - k2 * 0.04, 58, 38, 0.15, v * 0.7);
-    H.next = t + 60 / (58 + 62 * k2);
+    H.next = t + 1.5 - 0.3 * k2;   // 1.5초 → 1.2초 간격 (느리고 낮게)
     if (k2 > 0.6 && t >= H.alarm) {   // 2음 경보: 아주 작게, 박동 2~3번에 한 번
       const av = 0.018 + (k2 - 0.6) * 0.06;
       this._beep(t + 0.32, 1240, 0.09, av); this._beep(t + 0.44, 930, 0.11, av);
@@ -456,6 +462,17 @@ export class Sound {
       // ── 피해 ──
       case "hit": N(0.07, 0.2, 3600, 900); T("triangle", 220, 90, 0.07, 0.11); break;
       case "hurt": N(0.17, 0.3, 1900, 170); T("square", 190, 70, 0.16, 0.095); T("sawtooth", 96, 44, 0.2, 0.11); break;
+      // 내 기체 피격 (hitfeel.js): 레이저 — 선체에 '틱' 하고 튀는 날카로운 지직 / 미사일·폭발 — 낮은 쿵 + 파편이 드르륵
+      // 충돌 — 금속이 긁히며 우그러지는 소리 / 실드 흡수 — 유리처럼 맑게 울리는 웅 / 장갑 — 금속성 '팅'
+      case "hitlaser": N(0.03, 0.13, 9500, 4200, 0, "highpass"); T("square", 2700, 850, 0.04, 0.07); T("triangle", 1500, 520, 0.07, 0.07, 0.005); break;
+      case "hitboom": {
+        T("sine", 95, 32, 0.5, 0.42); N(0.4, 0.3, 1100, 110); T("triangle", 160, 60, 0.22, 0.12, 0.01);
+        for (let i = 0; i < 6; i++) N(0.022 + Math.random() * 0.02, 0.07 - i * 0.008, 4600 - i * 300, 2400, 0.07 + i * 0.045 + Math.random() * 0.02, "bandpass", 3);
+        break;
+      }
+      case "hitcrash": N(0.26, 0.26, 2800, 520, 0, "bandpass", 1.6); T("sawtooth", 220, 70, 0.2, 0.09); T("square", 1650, 1170, 0.13, 0.03, 0.02); N(0.2, 0.11, 6200, 2600, 0.05, "bandpass", 4); T("square", 2480, 2350, 0.08, 0.018, 0.06); break;
+      case "hitglass": T("sine", 1320, 1255, 0.38, 0.07, 0, 0.01); T("sine", 1985, 1890, 0.32, 0.04, 0, 0.01); T("sine", 660, 645, 0.42, 0.05, 0, 0.02); N(0.06, 0.03, 9000, 6000, 0, "highpass"); break;
+      case "hitping": T("sine", 3150, 3100, 0.3, 0.07); T("sine", 4620, 4570, 0.2, 0.035); T("triangle", 1580, 1490, 0.12, 0.05); break;
       case "shield": T("sine", 1900, 1380, 0.13, 0.12); T("sine", 2850, 2050, 0.09, 0.055); N(0.05, 0.05, 9000, 5000, 0, "highpass"); break;
       case "shieldbreak": N(0.38, 0.2, 9500, 1500, 0, "highpass"); T("sine", 2400, 600, 0.3, 0.1); T("sine", 1800, 420, 0.34, 0.08, 0.03); T("sine", 3100, 900, 0.22, 0.06, 0.05); break;
       case "shieldup": T("sine", 500, 1500, 0.3, 0.1, 0, 0.03); T("sine", 750, 2250, 0.3, 0.05, 0.04, 0.03); break;

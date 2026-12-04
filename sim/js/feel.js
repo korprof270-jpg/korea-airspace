@@ -18,6 +18,8 @@ const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return
 // 부드러운 1차원 노이즈 (-1..1)
 const noise = (x) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); const a = hash(i), b = hash(i + 1); return (a + (b - a) * u) * 2 - 1; };
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// 피격 흔들림 설정(기본 70%)에 대한 배율: 기본값이면 1
+const hitK = () => clamp((settings.fx ? settings.fx.hitShake ?? 0.7 : 0.7) / 0.7, 0, 1 / 0.7);
 const hexRgb = (h) => `${(h >> 16) & 255},${(h >> 8) & 255},${h & 255}`;
 
 export class Feel {
@@ -41,7 +43,9 @@ export class Feel {
 
     // ── 색 효과 ──
     this.hurtA = 0; this.hurtAng = 0; this.hurtBias = 0;         // 피격: 붉은 비네트 (+방향)
-    this.lowK = 0; this.beatA = 0; this.beatT = 0;               // 빈사: 심장 박동에 맞춘 붉은 테두리
+    this.lowK = 0;                                               // 빈사: 체력 구간마다 일정한 세기의 붉은 테두리 (맥박치지 않는다)
+    this.hs = { a: 0, t: 1, dur: 0.3 }; this.hitShakeDeg = 0;   // 피격 흔들림 (hitfeel.js): 세기(°)·경과·길이
+    this.patHold = 0;                                            // 진동 패턴(피격)이 울리는 동안 다른 효과 진동을 덮어쓰지 않는다
     this.warnA = 0; this.warnPh = 0;                             // 미사일 접근: 깜빡이는 테두리
     this.breakup = 0;                                            // 영상 신호 끊김(잡음·탈색) 0..1
     this.deadA = 0; this.stunA = 0; this.heatA = 0;
@@ -74,6 +78,12 @@ export class Feel {
   kickRot(p, y = 0, r = 0) { this.rot[0] += p; this.rot[1] += y; this.rot[2] += r; }
   kickPos(x, y, z) { this.pos[0] += x; this.pos[1] += y; this.pos[2] += z; }
   cue(name, vol = 1, pan = 0, pitch = 1) { if (this.snd && this.snd.cue) this.snd.cue(name, vol, pan, pitch); }
+  // 피격 흔들림: amp(°) 크기로 dur 초 동안 매끄럽게 잦아드는 짧은 떨림 (더 센 것이 들어오면 교체)
+  hitShake(amp, dur) {
+    const h = this.hs, cur = h.t < h.dur ? h.a * (1 - h.t / h.dur) : 0;
+    if (amp < cur) return;
+    h.a = amp; h.t = 0; h.dur = Math.max(0.08, dur);
+  }
   rumble(strong, weak, ms) { if (strong > this.rS) this.rS = strong; if (weak > this.rW) this.rW = weak; if (ms > this.rMs) this.rMs = ms; }
 
   // 테두리 번쩍임. shape: frame(가장자리 띠) | thin(얇은 띠) | vig(둥근 비네트)
@@ -182,26 +192,24 @@ export class Feel {
       // ── 피해 ──
       case "hurt": {                     // k: 피해량, data: 공격이 온 위치(Vector3). 세기는 내 최대 체력 대비 피해 비율로
         const c = this.s.mode && this.s.mode.combat, mh = (c && c.player && c.player.maxHp) || 120;
-        const a = clamp(k / (mh * 0.22), 0.1, 1);
-        this.addTrauma(0.08 + a * 0.62);
-        if (a > 0.7) this.fullFlash("255,60,50", 0.12 + (a - 0.7) * 0.3, 5);   // 아주 큰 한 방은 화면 전체가 붉게 번쩍
+        const a = clamp(k / (mh * 0.22), 0.1, 1), hk = hitK();
+        this.addTrauma((0.08 + a * 0.62) * hk);                  // 화면 전체 번쩍임은 쓰지 않는다 (사용자 요청)
         this._dirFrom(data);
         this.hurtA = Math.min(1, Math.max(this.hurtA, 0.25 + a * 0.75));
         this.hurtAng = Math.atan2(this._dy, this._dx); this.hurtBias = this._bias;
-        this._kickAway((0.5 + a * 1.5) * DEG);
+        this._kickAway((0.5 + a * 1.5) * DEG * hk);
         this.rumble(0.35 + a * 0.6, 0.3 + a * 0.4, 90 + a * 170);
         break;
       }
       case "shield":                     // 실드가 막음. k: 흡수량
-        this.addTrauma(0.05 + Math.min(0.12, k / 150));
-        this._dirFrom(data); this._kickAway(0.35 * DEG);
+        this.addTrauma((0.05 + Math.min(0.12, k / 150)) * hitK());
+        this._dirFrom(data); this._kickAway(0.35 * DEG * hitK());
         this.flash(CYAN, 0.34 + Math.min(0.26, k / 60), 5);
         this.rumble(0.15, 0.4, 60);
         break;
       case "shieldBreak":
         this.addTrauma(0.3);
         this.flash(CYAN, 0.7, 2.4, "vig");
-        this.fullFlash("190,240,255", 0.18, 4);
         this.cue("shieldbreak");
         this.rumble(0.6, 0.7, 230);
         break;
@@ -210,7 +218,6 @@ export class Feel {
       case "stun":                       // EMP 피격
         this.addTrauma(0.6);
         this.breakup = Math.max(this.breakup, 0.85);
-        this.fullFlash("200,222,255", 0.3, 3);
         this.cue("stun");
         this.rumble(0.9, 0.9, 400);
         break;
@@ -222,7 +229,7 @@ export class Feel {
         break;
       case "respawn":
         if (this.s.time <= 0) break;     // 판 시작 때의 첫 배치는 제외
-        this.trauma = 0; this.hurtA = 0; this.deadA = 0;
+        this.trauma = 0; this.hurtA = 0; this.deadA = 0; this.lowK = 0; this.hs.t = this.hs.dur;
         this.breakup = Math.min(this.breakup, 0.5);
         this.flash(WHITE, 0.36, 3, "vig");
         this.fullFlash("220,240,255", 0.16, 5);
@@ -248,7 +255,6 @@ export class Feel {
         if (data && data.hard) {
           this.addTrauma(0.3);
           this.breakup = Math.max(this.breakup, 0.62);
-          this.fullFlash(WHITE, 0.12, 6);
           this.cue("static", 0.7);
         }
         this.rumble(0.3 + a * 0.7, 0.2 + a * 0.5, 60 + a * 210);
@@ -268,7 +274,6 @@ export class Feel {
       case "blast":                      // 가까운 폭발. k: 세기 0..1, data: 위치
         this.addTrauma(k * 0.7);
         this._dirFrom(data); this._kickAway(k * 1.4 * DEG);
-        if (k > 0.45) this.fullFlash("255,226,180", k * 0.22, 4);
         this.rumble(k, k * 0.7, 120 + k * 260);
         break;
       case "zip": this.addTrauma(0.035); this.rumble(0, 0.15, 30); break;   // 적탄이 스쳐 지나감
@@ -327,9 +332,9 @@ export class Feel {
     if (p && run) {
       dead = !p.alive; stun = p.alive && p.stunT > 0;
       if (p.alive) {
-        // 빈사: 체력 30% 아래부터 심장 박동
+        // 빈사: 체력 30% 아래부터 붉은 테두리 — 구간(30·20·10%)마다 일정한 세기, 맥박치지 않는다. 박동음은 hitfeel.js
         const f = p.hp / p.maxHp;
-        if (f < 0.3) low = 1 - f / 0.3;
+        if (f < 0.3) low = f < 0.1 ? 1 : f < 0.2 ? 0.75 : 0.55;
         heat = p.overheated ? 1 : smooth(0.72, 1, p.heat) * 0.6;
         boost = p.boostT > 0 ? Math.min(1, p.boostT * 2) : 0;
         over = p.overT > 0 ? Math.min(1, p.overT * 2) : 0;
@@ -352,18 +357,10 @@ export class Feel {
       } else this.prevAim = null;
     } else this.prevAim = null;
 
-    // 심장 박동
-    this.lowK += (low - this.lowK) * Math.min(1, dt * 6);
-    if (low > 0) {
-      if ((this.beatT -= dt) <= 0) {
-        this.beatT = 0.95 - 0.4 * low;
-        this.beatA = 1;
-        if (!(settings.fx && settings.fx.reduceMotion)) this.fovPunch -= 0.5 + 0.6 * low;   // 박동마다 시야가 살짝 조여든다
-        this.cue("heart", 0.45 + 0.55 * low);
-        this.rumble(0.12 + 0.22 * low, 0, 70);
-      }
-    } else this.beatT = 0.2;
-    this.beatA *= Math.exp(-dt * 5.5);
+    // 빈사 테두리: 천천히(약 0.6초) 짙어지고 옅어진다
+    if (settings.fx && settings.fx.dmgFx === false) low = 0;
+    this.lowK += (low - this.lowK) * Math.min(1, dt * 1.6);
+    if (this.lowK < 0.003 && low === 0) this.lowK = 0;
 
     // 미사일 경보: 가까울수록 빨리 깜빡인다 (초당 3회 이하)
     if (warn) {
@@ -411,6 +408,7 @@ export class Feel {
 
     // 감쇠
     this.trauma = Math.max(0, this.trauma - dt * (1.3 + this.trauma * 1.3));
+    if (this.hs.t < this.hs.dur) this.hs.t += dt;
     this.hurtA = Math.max(0, this.hurtA - dt * 1.9);
     this.muzzleA = Math.max(0, this.muzzleA - dt * 14);
     this.fullA *= Math.exp(-dt * this.fullDecay); if (this.fullA < 0.004) this.fullA = 0;
@@ -451,6 +449,14 @@ export class Feel {
       px += noise(t * 17.9 + 5.7) * 0.05 * sh; py += noise(t * 18.7 + 29.3) * 0.05 * sh;
       this.shakeDeg = Math.hypot(sx, sy, sz) / DEG;
     }
+    this.hitShakeDeg = 0;
+    const hs = this.hs;
+    if (hs.t < hs.dur && hs.a > 0) {                             // 피격 흔들림: (1-t/길이)² 로 매끄럽게 잦아드는 18~21Hz 떨림
+      const e = 1 - hs.t / hs.dur, k = hs.a * e * e * DEG * SH * view * (fpv ? 0.8 : 1);
+      const hx = noise(t * 19 + 3.1) * k, hy = noise(t * 21 + 17.7) * k * 0.8, hz = noise(t * 18 + 41.3) * k * 1.2;
+      rx += hx; ry += hy; rz += hz;
+      this.hitShakeDeg = Math.hypot(hx, hy, hz) / DEG;
+    }
     if (fpv) { px *= 0.25; py *= 0.25; pz *= 0.25; }                // FPV 는 카메라가 기체 안에 있으므로 이동은 아주 작게
     const fv = (los ? this.fovPunch * 0.25 : this.fovSpeed + this.fovPunch) * Math.min(1, SH);
     const rm = Math.abs(rx) + Math.abs(ry) + Math.abs(rz), pm = Math.abs(px) + Math.abs(py) + Math.abs(pz);
@@ -465,7 +471,8 @@ export class Feel {
 
   _flushRumble(dt) {
     this.rCool -= dt;
-    if (this.rMs > 0 && settings.fx && settings.fx.rumble && (this.rCool <= 0 || this.rS > this.lastRS + 0.25)) {
+    if (this.patHold > 0) { this.patHold -= dt; this.evT = Math.max(this.evT || 0, this.patHold); }   // 피격 진동 패턴이 울리는 중
+    else if (this.rMs > 0 && settings.fx && settings.fx.rumble && (this.rCool <= 0 || this.rS > this.lastRS + 0.25)) {
       this.lastRS = this.rS; this.lastRW = this.rW; this.lastRMs = this.rMs;
       this.rumbleN++;
       this.rCool = 0.045;
@@ -574,7 +581,12 @@ export class Feel {
   draw(hud) {
     this.drawn = 0;
     const F = clamp(settings.fx ? +settings.fx.flash || 0 : 1, 0, 1) * this.fade;
-    if (F <= 0.002) { this._filter(0); return; }
+    const lowA = this.lowK * 0.42 * this.fade;                  // 빈사 붉은 테두리 (손상 표시 — 색 번쩍임 설정과 따로)
+    if (F <= 0.002) {
+      this._filter(0);
+      if (lowA > 0.004) { const g = hud.g; g.save(); this._layer(g, (this.im || this._ensure()).vigRed, lowA, hud.W, hud.H); g.restore(); }
+      return;
+    }
     const g = hud.g, W = hud.W, H = hud.H, u = hud.u, t = this.t;
     const fpv = this.s.player.camMode === "fpv", im = this.im || this._ensure();
     g.save();
@@ -607,7 +619,7 @@ export class Feel {
 
     // 3) 상태 비네트: 빈사(심장 박동) · 피격(방향) · EMP · 과열
     if (this.lowK > 0.01) {
-      this._layer(g, im.vigRed, Math.sqrt(this.lowK) * (0.2 + 0.4 * this.beatA) * F, W, H);
+      this._layer(g, im.vigRed, lowA, W, H);
       if (!this.lowDesat) this._layer(g, im.vigBlack, this.lowK * 0.22 * F, W, H);   // '낮음': 탈색 대신 어두운 테두리
     }
     if (this.hurtA > 0.01) {

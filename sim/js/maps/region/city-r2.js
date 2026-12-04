@@ -16,6 +16,7 @@ import { decorate } from "./city-r2-rooms.js";
 import { surface, SURF, INNER, SHAFT, SURF_FIN, SURF_GATE, SURF_SP } from "./city-r2-surface.js";
 
 export const WATER_Y = -1.5;
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
 // 테마 번호 (격자 칸마다 바닥·벽 마감·천장 재질)
 export const TH = { tunnel: 0, metro: 1, sewer: 2, cistern: 3, depot: 4, mall: 5, power: 6, dig: 7, shelter: 8, old: 9, vent: 10, bed: 11, chan: 12 };
 const THEMES = [
@@ -168,6 +169,19 @@ const DEF = {
     const f = cv.floorAt(x, z), c = cv.ceilAt(x, z) >= TOP ? DEF.ceiling : cv.ceilAt(x, z);
     const run = (dx, dz) => { let d = 0; while (d < 160 && cv.open(x + dx * (d + 2), z + dz * (d + 2))) d += 2; return d; };
     return { floor: f, ceil: c, w: Math.min(run(1, 0) + run(-1, 0), run(0, 1) + run(0, -1)) + 2 };
+  },
+  // HUD 고정 안내(hud.js): 지하에서 비상 수직구(지상 출구)가 120m 안이면 작은 초록 표지 (화면 밖이면 가장자리 화살표)
+  //  돌파 작전 길 안내선이 이미 수직구로 이끄는 중이면 겹치지 않게 뺀다
+  hudHint(h, s) {
+    const S = DEF.surface, sh = S.shaft, p = s.player.body.pos, m = s.mode;
+    if (p.y > S.y - 4 || (m.guide && m.guide.viaShaft && m.guide.P && m.guide.on)) return;
+    const d = Math.hypot(p.x - sh.x, p.z - sh.z);
+    if (d > 120) return;
+    const q = DEF._hintP || (DEF._hintP = p.clone());
+    q.set(sh.x, sh.y0 + 10, sh.z);
+    h.fade(clamp01((120 - d) / 20));
+    h.marker(q, s.camera, "#5dff8a", "지상 출구 ▲", d);
+    h.fade(1);
   },
   env: {
     night: true, noStars: true, noWind: true, noShadow: true, cloud: 0, sky: { top: 0x0c1016, horizon: 0x18202a, bottom: 0x080a0e }, sunDir: [0.3, 1, 0.22], sunColor: 0xffe8cc, sun: 1.15, sunDisc: 0,

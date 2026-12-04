@@ -43,7 +43,8 @@ const Z = new THREE.Vector3(0, 0, 1);
 
 // 고정 크기 파티클 풀 (Points 한 개 = 드로우 콜 한 번)
 class Particles {
-  constructor(scene, max, additive, order) {
+  // nearFade: 카메라 가까이(0.5~2.2m) 온 입자는 옅어진다 (바로 뒤 추적 카메라 앞을 크게 가리지 않게 — 손상 연기 꼬리용)
+  constructor(scene, max, additive, order, nearFade = false) {
     this.max = max;
     this.pos = new Float32Array(max * 3);
     this.col = new Float32Array(max * 4);
@@ -65,7 +66,7 @@ class Particles {
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
       uniforms: { scale: { value: 600 } },
       vertexShader: `attribute vec4 pcolor; attribute float psize; varying vec4 vC; uniform float scale;
-        void main(){ vC = pcolor; vec4 mv = modelViewMatrix * vec4(position,1.0);
+        void main(){ vC = pcolor; vec4 mv = modelViewMatrix * vec4(position,1.0);${nearFade ? " vC.a *= smoothstep(0.5, 2.2, -mv.z);" : ""}
           gl_PointSize = psize * scale / max(0.1, -mv.z); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: additive
         ? `varying vec4 vC; void main(){ float d = length(gl_PointCoord - 0.5);
@@ -274,6 +275,12 @@ export class FX {
       t, t, t * 1.08, life * (0.7 + Math.random() * 0.6), size * (0.7 + Math.random() * 0.6), -0.7, 1.9);
   }
 
+  // 손상 연기 꼬리 한 덩이 (내 기체용, 가까운 입자는 옅어지는 별도 풀 — 처음 쓸 때 만든다). tone: 밝기
+  trail(x, y, z, vx, vy, vz, tone, life, size) {
+    const P = this.trailP || (this.trailP = new Particles(this.scene, 160, false, 19, true));
+    P.spawn(x, y, z, vx, vy, vz, tone, tone, tone * 1.08, life, size, 0.4, 1.4);
+  }
+
   explosion(pos, scale = 1) {
     this.burst(pos, 0xffb040, Math.round(46 * scale), 14 * scale, 0.7, 0.9 * scale, 4);
     this.burst(pos, 0xff4a1a, Math.round(30 * scale), 7 * scale, 1.0, 1.3 * scale, 1);
@@ -372,6 +379,7 @@ export class FX {
     const scale = viewH / (2 * Math.tan((camera.fov * Math.PI) / 360));
     this.glow.update(dt, scale);
     this.smokeP.update(dt, scale);
+    if (this.trailP) this.trailP.update(dt, scale);
     if (this.lastBlast) this.lastBlast.t += dt;
     if (this.later && this.later.length) { for (const e of this.later) e.t -= dt; const due = this.later.filter((e) => e.t <= 0); this.later = this.later.filter((e) => e.t > 0); for (const e of due) e.f(); }
 
@@ -515,6 +523,7 @@ export class FX {
 
   dispose() {
     this.glow.dispose(); this.smokeP.dispose();
+    if (this.trailP) { this.trailP.dispose(); this.scene.remove(this.trailP.points); }
     this.scene.remove(this.glow.points, this.smokeP.points, this.bolts);
     this.boltGeo.dispose(); this.boltMat.dispose(); this.bolts.dispose();
     for (const f of this.flashes) { this.scene.remove(f.m); f.m.material.dispose(); }

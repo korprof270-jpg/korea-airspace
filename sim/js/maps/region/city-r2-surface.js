@@ -5,7 +5,8 @@
 //    지상 유닛은 그 칸을 피해 선다(def.land 의 지상 모드). 덮개 바닥판은 모양만 같게 이어 깐다
 //  좌표: 수직구 x 26..44, z 76..94 · 요새 자리(fin) (92, 50) · 둘레 빌딩 띠 14m
 import * as THREE from "../../../vendor/three.module.min.js";
-import { MAG, CYA, YEL, GRN, ORG, VIO, WARM } from "../city-kit.js";
+import { MAG, CYA, YEL, GRN, ORG, VIO, WARM, neonText, hangulOK } from "../city-kit.js";
+import { lane } from "../lanes.js";
 import { solid, TOP } from "./city-r2-cave.js";
 
 export const SURF = [12, 168, -4, 148];            // 지상 광장 사각형 (둘레 빌딩 포함)
@@ -80,5 +81,60 @@ export function surface(w, K) {
   w.shaft(cx, Y - 1, cz, 1, 8, Y + 2, 0xbfd8ff, 0.06);
   w.pool(cx, -2.55, cz, 10, 0xbfd8ff, 0.5);
   glow(w, cx, -2.58, cz, hx1 - hx0 - 1, 0.03, hz1 - hz0 - 1, dim(GRN, 0.35));
+  exitWay(w);
   void ORG; void VIO;
+}
+
+// ── 지상 출구 안내 (사용자 피드백 "실내맵 지상가는길이 없는데?") — 모두 고정 빛(깜빡임 없음) ──
+//  · 수직구 밑(저류조 동쪽 끝): 큰 "지상 출구 ▲" 간판 둘 · 수직구 벽을 타고 오르는 초록 띠와 ▲ 표지 · 위에서 떨어지는 부드러운 낮빛 기둥
+//  · 저류조로 들어오는 터널 입구마다 "지상 출구" 방향 간판 · 저류조 바닥에 수직구로 가는 초록 유도등
+//  간판 아틀라스(city-kit Signs)는 칸이 다 차서 따로 작은 캔버스 셋(▲·▶·◀)을 쓴다
+const EXIT_COL = 0x5dff8a;
+function exitTex(w, arrow) {
+  const cv = document.createElement("canvas"); cv.width = 512; cv.height = 192;
+  const g = cv.getContext("2d"), ko = hangulOK();
+  g.fillStyle = "#06140c"; g.fillRect(0, 0, 512, 192);
+  g.strokeStyle = "#5dff8a"; g.lineWidth = 10; g.strokeRect(8, 8, 496, 176);
+  const ax = arrow === "◀" ? 86 : 426, tx = arrow === "◀" ? 300 : 212;
+  neonText(g, arrow, ax, 98, 120, "#ffffff", 150);
+  neonText(g, ko ? "지상 출구" : "EXIT UP", tx, 82, ko ? 64 : 58, "#5dff8a", 300);
+  neonText(g, "SURFACE EXIT", tx, 146, 30, "#c8ffd8", 300);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  w.disposables.push(t);
+  const m = new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide, fog: false });
+  m.color.setScalar(1.25);
+  return m;
+}
+function exitWay(w) {
+  const [hx0, hx1, hz0, hz1] = SHAFT, cx = (hx0 + hx1) / 2, cz = (hz0 + hz1) / 2, F = -2.6;
+  const M = { "▲": exitTex(w, "▲"), "▶": exitTex(w, "▶"), "◀": exitTex(w, "◀") }, G = new THREE.PlaneGeometry(1, 0.375);
+  w.disposables.push(G);
+  // ry: 간판 면이 향하는 쪽(0 = +z, 90 = +x)
+  const sign = (a, x, y, z, wd, ry) => { const s = new THREE.Mesh(G, M[a]); s.position.set(x, y, z); s.scale.setScalar(wd); s.rotation.y = (ry * Math.PI) / 180; s.userData.keep = true; w.scene.add(s); };
+  sign("▲", cx - 2, 16, hz0 - 0.2, 16, 180);       // 수직구 밑: 저류조(북쪽)에서 보이게
+  sign("▲", hx0 - 0.2, 16, 80, 12, -90);           // 수직구 밑: 저류조 서쪽에서 보이게
+  // 저류조 터널 입구마다 (터널 안쪽을 보며, 들어오는 쪽에서 본 방향 화살표)
+  sign("▶", 3, 12, 85.5, 10, 0);                   // 차량기지 터널(남쪽)에서 → 동쪽
+  sign("◀", 41.5, 12, 14, 10, 90);                 // 공동구(동쪽)에서 → 남쪽
+  sign("▶", -81.5, 11, -21, 9, -90);               // 펌프 터널(서쪽)에서 → 남동쪽
+  sign("◀", -23, 12, -73.5, 10, 180);              // 수직구 터널(북쪽)에서 → 동쪽
+  sign("▲", -81.5, 10, 70, 8, -90);                // 유령역 터널(서쪽)에서 → 앞으로
+  sign("◀", 41.5, 18, -42, 12, 90);                // 굴착 돌파구(북동쪽)에서 → 남쪽
+  // 저류조 바닥 유도등 → 수직구 입구
+  for (const pts of [[[3, 76], [18, 80], [30, 80]], [[36, 20], [32, 50], [32, 74]], [[-40, -6], [0, 40], [20, 72]]]) lane(w, pts, { color: EXIT_COL, width: 8, step: 10, minY: -1.25, up: 0.12 });
+  // 수직구 벽을 타고 오르는 초록 띠(동·남 벽, 네 모서리) + 10m 마다 ▲ 표지
+  const gl = (x, y, z, sx, sy, sz, k = 0.75, o) => glow(w, x, y, z, sx, sy, sz, dim(EXIT_COL, k), o);   // y = 밑면
+  const H = Y - F;
+  for (const [x, z] of [[hx1 - 0.15, hz0 + 1], [hx1 - 0.15, hz1 - 1], [hx0 + 0.15, hz1 - 1]]) gl(x, F, z, 0.3, H, 0.3, 0.6);
+  gl(hx1 - 0.1, F, cz, 0.12, H, 0.6, 0.85);
+  gl(cx, F, hz1 - 0.1, 0.6, H, 0.12, 0.85);
+  for (let y = F + 6; y < Y - 2; y += 10) {
+    for (const s of [-1, 1]) {
+      gl(hx1 - 0.15, y, cz + s * 1.1, 0.12, 0.35, 2.8, 0.95, { rx: s * 32 });    // 동쪽 벽 ▲ (기울인 두 획)
+      gl(cx + s * 1.1, y, hz1 - 0.15, 2.8, 0.35, 0.12, 0.95, { rz: -s * 32 });   // 남쪽 벽 ▲
+    }
+  }
+  // 부드러운 낮빛 기둥 (위에서 떨어지는 빛, 고정) + 바닥 빛 웅덩이
+  w.shaft(cx, Y + 2, cz, 1, 7.5, Y - F + 2, 0xd8ecff, 0.16);
+  w.pool(cx, F + 0.03, cz, 9, 0xd8ecff, 0.45);
 }
