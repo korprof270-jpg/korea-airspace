@@ -27,11 +27,11 @@
 .hg-nav::-webkit-scrollbar { height: 4px; } .hg-nav::-webkit-scrollbar-thumb { background: rgba(95, 240, 255, 0.35); border-radius: 2px; }
 .hg-g { display: flex; flex: none; gap: 4px; align-items: stretch; }
 .hg-g + .hg-g { padding-left: 6px; margin-left: 2px; border-left: 1px solid var(--hl); }
-.hg-c { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 52px; padding: 5px 7px 4px; border: 1px solid transparent; border-radius: 9px;
+.hg-c { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 54px; padding: 7px 8px 4px; border: 1px solid transparent; border-radius: 9px;
   background: rgba(255, 255, 255, 0.03); font-size: 11.5px; font-weight: 700; color: #cfdaeb; position: relative; line-height: 1.15; }
 .hg-c .ic { flex: none; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; font-size: 13px; background: rgba(255, 255, 255, 0.05); color: #9fc4ff; }
 .hg-c .nm { white-space: nowrap; }
-.hg-c small { position: absolute; top: 1px; right: 2px; font-size: 9px; font-weight: 800; color: var(--muted); line-height: 1.2; }
+.hg-c small { position: absolute; top: 2px; right: 3px; font-size: 8.5px; font-weight: 800; color: var(--muted); line-height: 1.2; }
 .hg-c small.lv { color: var(--gc); }
 .hg-c small.nb { background: #ff3d5a; color: #fff; border-radius: 999px; padding: 0 5px; }
 .hg-c:hover { background: rgba(255, 255, 255, 0.07); }
@@ -259,6 +259,7 @@
 .hg.lo .hg-side.sk .hg-lh { display: none; }
 .hg.lo .hg-side.sk .hg-list { padding-top: 6px; }
 .hg.lo .hg-side.sk .hg-skh { top: -6px; }
+.hg.lo .hg-stage.sk .hg-ds { display: none; }   /* 낮은 화면 스킬 카드: 긴 설명은 접고 노드 설명·수치표만 */
 .hg.nar .hg-skt { gap: 3px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .hg.nar .hg-spbar small { display: none; }
 .hg.nar .hg-tr { grid-template-columns: 38px minmax(0, 1fr); gap: 4px; } .hg.nar .hg-tree::before { left: 18px; }
@@ -298,7 +299,7 @@
 .hg.lo .hg-stage::after { inset: 6px; }
 .hg.lo .hg-vc { right: 8px; top: 8px; gap: 4px; }
 .hg.lo .hg-vb { width: 28px; height: 28px; font-size: 13px; border-radius: 7px; }
-.hg.lo .hg-rate { left: 8px; right: 44px; top: 8px; padding: 4px 8px; gap: 2px 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 8px; }
+.hg.lo .hg-rate { left: 8px; right: 44px; top: 8px; padding: 4px 8px; gap: 2px 7px; border-radius: 8px; }   /* 높이를 아끼려 한 줄 4칸 그대로 */
 .hg.lo .hg-r { font-size: 10px; gap: 1px 5px; } .hg.lo .hg-r em { font-size: 9.5px; } .hg.lo .hg-r .bar { height: 4px; }
 .hg.lo .hg-tip { display: none; }
 .hg.lo .hg-card { left: 8px; right: 8px; bottom: 8px; max-height: 62%; border-radius: 9px; }

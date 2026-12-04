@@ -48,13 +48,18 @@ function tower(w, x0, x1, z0, z1, h, body, win, col = true) {
       glow(w, cx + (along ? o : nx * (sx / 2 + 0.06)), y, cz + (along ? nz * (sz / 2 + 0.06) : o), along ? 2.4 : 0.1, 1.6, along ? 0.1 : 2.4, dim(win, 0.24 + hsh * 0.08));
     }
   }
-  glow(w, cx, Y + h - 0.4, cz, sx + 0.3, 0.4, sz + 0.3, dim(win, 0.5));
+  rim(w, cx, Y + h - 0.4, cz, sx + 0.3, sz + 0.3, 0.4, dim(win, 0.5));
+}
+// 옥상 테두리 빛: 네 변만 가는 띠로 (지붕 전체를 덮는 빛 판은 위에서 보면 색 판처럼 보인다)
+function rim(w, cx, y, cz, sx, sz, t, c) {
+  glow(w, cx, y, cz - sz / 2, sx, t, t, c); glow(w, cx, y, cz + sz / 2, sx, t, t, c);
+  glow(w, cx - sx / 2, y, cz, t, t, sz, c); glow(w, cx + sx / 2, y, cz, t, t, sz, c);
 }
 
 export function surface(w, K) {
   const [hx0, hx1, hz0, hz1] = SHAFT, [S0, S1, S2, S3] = SURF;
-  // ── 바닥: 젖은 아스팔트 (수직구 구멍만 빼고) ──
-  for (const [x0, x1, z0, z1] of [[S0, S1, S2, hz0], [S0, S1, hz1, S3], [S0, hx0, hz0, hz1], [hx1, S1, hz0, hz1]]) w.box((x0 + x1) / 2, Y - 0.3, (z0 + z1) / 2, x1 - x0, 0.3, z1 - z0, 0x34363c, { mat: "std:wetasphalt", tile: 8, col: false, ao: false });
+  // ── 바닥: 젖은 아스팔트 (수직구 구멍만 빼고). 윗면을 암반·천장 판 윗면(TOP)보다 6cm 높여 겹쳐 깜빡이지 않게 ──
+  for (const [x0, x1, z0, z1] of [[S0, S1, S2, hz0], [S0, S1, hz1, S3], [S0, hx0, hz0, hz1], [hx1, S1, hz0, hz1]]) w.box((x0 + x1) / 2, Y - 0.24, (z0 + z1) / 2, x1 - x0, 0.3, z1 - z0, 0x34363c, { mat: "std:wetasphalt", tile: 8, col: false, ao: false });
   // ── 도심 블록: 보도 판 + 빌딩 ──
   const BODY = [0x2a2e3a, 0x343848, 0x262a34, 0x30343e], WIN = [WARM, CYA, MAG, 0xd6e8ff, YEL];
   BLOCKS.forEach(([x0, x1, z0, z1, h], n) => {
@@ -62,10 +67,10 @@ export function surface(w, K) {
     tower(w, x0, x1, z0, z1, h, BODY[n % 4], WIN[n % 5]);
   });
   // 차선(바닥 빛, 고정): 남쪽 동서 거리 · 남북 거리들 · 횡단보도
-  for (let x = 4; x < 214; x += 12) glow(w, x, Y + 0.02, 165, 6, 0.04, 0.4, dim(YEL, 0.5));
-  for (const x of [37, 87, 135, 181]) for (let z = 118; z < 214; z += 12) if (z < 158 || z > 172) glow(w, x, Y + 0.02, z, 0.4, 0.04, 6, dim(YEL, 0.45));
-  for (let z = -30; z < 126; z += 12) glow(w, 189, Y + 0.02, z, 0.4, 0.04, 6, dim(YEL, 0.4));
-  for (let k = 0; k < 7; k++) { w.box(30 + k * 2.4, Y + 0.02, 165, 1.3, 0.04, 8, 0xd8d8d8, { col: false, ao: false }); w.box(128 + k * 2.4, Y + 0.02, 165, 1.3, 0.04, 8, 0xd8d8d8, { col: false, ao: false }); }
+  for (let x = 4; x < 214; x += 12) glow(w, x, Y + 0.08, 165, 6, 0.04, 0.4, dim(YEL, 0.5));
+  for (const x of [37, 87, 135, 181]) for (let z = 118; z < 214; z += 12) if (z < 158 || z > 172) glow(w, x, Y + 0.08, z, 0.4, 0.04, 6, dim(YEL, 0.45));
+  for (let z = -30; z < 126; z += 12) glow(w, 189, Y + 0.08, z, 0.4, 0.04, 6, dim(YEL, 0.4));
+  for (let k = 0; k < 7; k++) { w.box(30 + k * 2.4, Y + 0.08, 165, 1.3, 0.04, 8, 0xd8d8d8, { col: false, ao: false }); w.box(128 + k * 2.4, Y + 0.08, 165, 1.3, 0.04, 8, 0xd8d8d8, { col: false, ao: false }); }
   // ── 가장자리: 보이지 않는 벽 (하늘 천장 170m + 40m 위까지) — 지붕·하늘 뚜껑은 없다 ──
   const WT = Y + 150;
   solid(w, S0 - 2, S0, Y - 1, WT, S2 - 2, S3 + 2); solid(w, S1, S1 + 2, Y - 1, WT, S2 - 2, S3 + 2);
@@ -74,7 +79,7 @@ export function surface(w, K) {
   // ── 비상 수직구 꼭대기: 낮은 난간 + 노란 테두리 빛 + 출구 간판 ──
   const cx = (hx0 + hx1) / 2, cz = (hz0 + hz1) / 2;
   for (const [x, z, sx, sz] of [[cx, hz0 - 0.4, hx1 - hx0 + 0.8, 0.8], [cx, hz1 + 0.4, hx1 - hx0 + 0.8, 0.8]]) { w.box(x, Y, z, sx, 1.2, sz, 0x5a5e66, { mat: "metal", col: false }); glow(w, x, Y + 1.2, z, sx, 0.12, sz + 0.05, dim(YEL, 0.8)); }
-  glow(w, hx1 + 0.4, Y + 0.02, cz, 0.6, 0.06, hz1 - hz0, dim(YEL, 0.8));
+  glow(w, hx1 + 0.4, Y + 0.08, cz, 0.6, 0.06, hz1 - hz0, dim(YEL, 0.8));
   K.add("exit", 16.4, Y + 12, cz, 9, { ry: 90 });
   K.add("plaza", 111, Y + 11, 129.6, 24, { ry: 180 });
   K.add("t1", 195.6, Y + 22, 23, 6, { ry: -90 }); K.add("t2", 195.6, Y + 22, 69, 6, { ry: -90 }); K.add("t5", 16.4, Y + 16, 52, 6, { ry: 90 });
@@ -83,7 +88,7 @@ export function surface(w, K) {
   for (const [x, z] of [[37, 120], [87, 165], [135, 165], [181, 165], [37, 165], [189, 120], [189, 0], [189, 92], [34, -16], [80, -16], [152, -16], [22, 30], [22, 110], [60, 64]]) {
     w.cyl(x, Y, z, 0.25, 9, 0x2a2e34, { mat: "metal" });
     glow(w, x, Y + 9, z, 1.6, 0.35, 0.6, WARM);
-    w.pool(x, Y + 0.05, z, 8, WARM, 0.35);
+    w.pool(x, Y + 0.12, z, 8, WARM, 0.35);
   }
   // 수직구 아래로 떨어지는 밤빛 (저류조에서 올려다보면 출구가 보인다)
   w.shaft(cx, Y - 1, cz, 1, 8, Y + 2, 0xbfd8ff, 0.06);
@@ -102,7 +107,7 @@ function skyline(w, BODY, WIN) {
     const c = BODY[n % 4], wc = WIN[(n * 3) % 5];
     w.box(x, Y - 4, z, sx, h + 4, sz, c, { mat: "std:panel", tile: 6, col: false, ao: false });
     for (let y = Y + 10 + (n % 3) * 4, f = 0; y < Y + h - 6; y += 13, f++) if ((n + f) % 3 !== 1) glow(w, x, y, z, sx + 0.2, 1.4, sz + 0.2, dim(wc, 0.22 + ((n + f) % 4) * 0.05));
-    glow(w, x, Y + h - 0.5, z, sx + 0.4, 0.5, sz + 0.4, dim(wc, 0.5));
+    rim(w, x, Y + h - 0.5, z, sx + 0.4, sz + 0.4, 0.5, dim(wc, 0.5));
     n++;
   };
   const H = (i) => 50 + ((i * 37) % 9) * 11;

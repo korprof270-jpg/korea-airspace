@@ -6,6 +6,8 @@
 //  작전 15단계(V1.85~): 기본맵 id 는 기본맵에서 하는 작전 13~15로, 지역 맵 id(city_r1 등)는 그 묶음의 작전으로 시험한다 (OPN)
 const { chromium } = require("playwright");
 const args = process.argv.slice(2), SHOTS = args.includes("--shots"), maps = args.filter((a) => !a.startsWith("--"));
+// --only=구역1,구역2 : 그 장치 구역 임무만 (뒤의 폴백·시작 흐름·작전 경로 검사는 건너뜀) — 같은 시험을 여러 번 돌릴 때
+const ONLY = ((args.find((a) => a.startsWith("--only=")) || "").slice(7) || "").split(",").filter(Boolean);
 const OUT = process.env.SHOT_DIR || ".";
 const XK = ["breach", "collapse", "train"];   // 실내 장치 임무(strikeindoor.js): 진행 도중 장면을 찍는다
 // 맵 id → 그 맵이 실제로 불려 오는 작전 묶음 (maps/stagevar.js OP_GROUPS 와 같게). k: 1 = 묶음 첫 작전 · 3 = 셋째(없으면 끝) · 8 = 묶음 마지막(최종전)
@@ -38,6 +40,7 @@ const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[
       return (ZONES[id] || []).filter((z) => z.dev).map((z) => z.name);
     }, id);
     for (const zn of kinds) {
+      if (ONLY.length && !ONLY.includes(zn)) continue;
       const r = await page.evaluate(async ([id, zn, shots]) => {
         const g = window.__game, { Session } = await import("/js/session.js"), { zoneGoal } = await import("/js/modes/strikezones.js"), THREE = await import("/vendor/three.module.min.js");
         // 본진·출발 자리(작전마다 다름)에 따라 빠지는 구역이 있으니, 셋째 작전에서 빠지면 첫 작전으로 다시
@@ -166,6 +169,7 @@ const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[
           const moved = cars[0].pos.clone();
           for (let i = cars.length - 1; i >= 0; i--) {
             const a = cars[i];
+            if (!a.alive) { log.push(`${a.name}: 윙맨이 먼저 부숨`); continue; }
             if (i > 0) { const b = cars[0], h = b.hp; m.combat.damage(b, 1e6, me, b.pos); if (b.hp !== h || !b.alive) return { err: "장갑 닫힌 기관차가 맞았다", log, k }; }
             tp(a.pos, 10); keep(); step(1);
             if (a.invulnerable) return { err: `맨 뒤 차량 ${a.name} 장갑이 안 열림`, log, k };
@@ -214,6 +218,7 @@ const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[
         await page.screenshot({ path: `${OUT}/strike_${id}_${r.k}_${kinds.indexOf(zn)}.png` });
       }
     }
+    if (ONLY.length) continue;
     // 1b) 거점 방어(seize): seize 가 붙은 첫 구역에서 시간 승리 · 점수 승리
     {
       const zn = await page.evaluate(async (id) => { const { ZONES } = await import("/js/modes/strikezones.js"); const z = (ZONES[id] || []).find((z) => z.t.includes("seize")); return z && z.name; }, id);
