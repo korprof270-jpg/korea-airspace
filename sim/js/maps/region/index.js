@@ -8,6 +8,11 @@ import canyonR1 from "./canyon-r1.js";
 import canyonR2 from "./canyon-r2.js";
 import canyonR3 from "./canyon-r3.js";
 import airbaseR1 from "./airbase-r1.js";
+import airbaseR2 from "./airbase-r2.js";
+import airbaseR3 from "./airbase-r3.js";
+import islandR1 from "./island-r1.js";
+import islandR2 from "./island-r2.js";
+import islandR3 from "./island-r3.js";
 
 export const REGION_MAPS = {
   [cityR1.id]: cityR1,
@@ -17,6 +22,11 @@ export const REGION_MAPS = {
   [canyonR2.id]: canyonR2,
   [canyonR3.id]: canyonR3,
   [airbaseR1.id]: airbaseR1,
+  [airbaseR2.id]: airbaseR2,
+  [airbaseR3.id]: airbaseR3,
+  [islandR1.id]: islandR1,
+  [islandR2.id]: islandR2,
+  [islandR3.id]: islandR3,
 };
 // id 로 지역 맵 찾기 (없으면 null)
 export const regionMap = (id) => REGION_MAPS[id] || null;

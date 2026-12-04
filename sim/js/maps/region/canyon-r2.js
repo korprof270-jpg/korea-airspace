@@ -11,7 +11,7 @@
 import * as THREE from "../../../vendor/three.module.min.js";
 import { Cave, TOP } from "./city-r2-cave.js";
 import { beam, boulder, fallSheet } from "../canyon-kit.js";
-import { glow, P, dim, mix, lanes, wallLights, ribs, exitWay, surfFloor, surfEdge, surfSolid, shaftRim, indoorApi, rails, wire, DEG } from "./rkit.js";
+import { glow, P, dim, mix, lanes, wallLights, ribs, exitWay, surfFloor, surfEdge, surfSolid, shaftRim, indoorApi, rails, wire, DEG, R2, r2Skeleton } from "./rkit.js";
 import { rng } from "../../config.js";
 
 export const WATER_Y = -1.5, HALL_F = -1;
@@ -33,79 +33,17 @@ const THEMES = [
 ];
 
 // ── 지상 출구 분지 (선광장 남동 끝 수직갱 위) — 좌표 뼈대는 city_r2 지상 광장과 같다 ──
-export const SURF = [-4, 220, -40, 220], INNER = [-2, 218, -38, 218], SHAFT = [26, 44, 76, 94];
-export const SURF_FIN = [122, 44], SURF_GATE = [112, 54], SURF_SP = [54, 98], SURF_K = 0.8;
-// 분지 안 바위 덩어리·광산 건물 [x0, x1, z0, z1, 높이, 종류 r 바위 | b 건물] — 요새(반지름 약 68m)·수직갱·다시 나오는 자리는 비운다
-const BLOCKS = [
-  [0, 28, 130, 156, 18, "r"], [46, 78, 130, 156, 26, "r"], [96, 126, 132, 154, 14, "r"], [144, 172, 130, 156, 22, "r"], [190, 216, 130, 156, 30, "r"],
-  [0, 28, 174, 216, 40, "r"], [46, 78, 174, 216, 32, "r"], [96, 126, 174, 216, 46, "r"], [144, 172, 174, 216, 36, "r"], [190, 216, 174, 216, 52, "r"],
-  [196, 216, -36, -8, 44, "r"], [196, 216, 10, 36, 34, "r"], [196, 216, 54, 84, 42, "r"], [196, 216, 100, 114, 26, "r"],
-  [-2, 24, -38, -24, 36, "r"], [42, 70, -38, -24, 28, "r"], [88, 108, -38, -28, 24, "r"], [136, 150, -38, -28, 32, "r"], [158, 184, -38, -24, 40, "r"],
-  [-2, 16, -6, 22, 14, "b"], [-2, 16, 40, 64, 12, "b"], [-2, 16, 76, 94, 18, "b"], [-2, 16, 104, 116, 10, "b"],
-  [66, 84, 112, 122, 7, "b"], [20, 34, 24, 40, 9, "b"],
-];
+export const { SURF, INNER, SHAFT, FIN: SURF_FIN, GATE: SURF_GATE, SP: SURF_SP, K: SURF_K } = R2;
+// 분지 안 바위 덩어리·광산 건물 [x0, x1, z0, z1, 높이, 종류 r 바위 | b 건물] (자리는 rkit R2.BLOCKS)
+const BLOCKS = R2.BLOCKS.map((b, i) => [...b, i >= 19 ? "b" : "r"]);
 const onBlock = (x, z, m = 0) => BLOCKS.some((b) => x >= b[0] - m && x <= b[1] + m && z >= b[2] - m && z <= b[3] + m);
 
-// ── 방 배치 (x0, x1, z0, z1, 천장, 바닥, 테마). 북 = -z ──
-function layout(cv) {
-  const R = (n, x0, x1, z0, z1, c, f, th, o) => cv.room(n, x0, x1, z0, z1, c, f, th, o);
-  R("camp", -206, -128, 128, 206, 22, 0, TH.camp);
-  R("aditS", -128, -46, 148, 176, 18, 0, TH.adit, { axis: "x" });
-  R("yard", -46, 114, 118, 206, 28, 0, TH.yard);
-  R("aditW", -184, -156, 26, 128, 18, 0, TH.adit, { axis: "z" });
-  R("cavern", -206, -96, -72, 30, 34, 0, TH.cavern);
-  R("culvert", -176, -148, -114, -72, 16, 0, TH.adit, { axis: "z" });
-  R("lake", -206, -108, -206, -114, 24, -3.6, TH.chan);
-  R("drain", -108, -56, -178, -152, 16, 0, TH.adit, { axis: "x" });
-  R("hoist", -56, 14, -206, -118, 34, 0, TH.hoist);
-  R("aditVF", 14, 40, -178, -152, 18, 0, TH.adit, { axis: "x" });
-  R("aditVC", -36, -10, -118, -72, 18, 0, TH.adit, { axis: "z" });
-  R("hall", -80, 40, -72, 84, 38, HALL_F, TH.hall);
-  R("breach", 20, 64, -64, -20, 40, 0, TH.dig);
-  R("fort", 40, 204, -204, -40, 46, 0, TH.dig);
-  R("aditP", -96, -80, -34, -8, 18, 0, TH.adit, { axis: "x" });
-  R("aditCD", -10, 16, 84, 118, 18, 0, TH.adit, { axis: "z" });
-  R("aditE", 40, 130, 0, 28, 20, 0, TH.powder, { axis: "x" });
-  R("powder", 130, 206, -22, 84, 28, 0, TH.powder);
-  R("aditSF", 150, 176, -40, -22, 18, 0, TH.adit, { axis: "z" });
-  R("aditSM", 156, 182, 84, 112, 18, 0, TH.adit, { axis: "z" });
-  R("geode", 118, 206, 112, 206, 24, 0, TH.crystal);
-  R("aditDM", 110, 122, 150, 176, 20, 0, TH.yard);
-  R("bunk", -150, -90, 36, 108, 20, 0, TH.bunk);
-  R("aditGW", -156, -150, 56, 84, 16, 0, TH.adit);
-  R("aditGC", -90, -80, 56, 84, 16, 0, TH.adit);
-  // 하늘로 뚫린 옛 수직갱 셋(권양장) + 수정 동굴 천장 틈
-  R("shaftA", -48, -32, -200, -184, 78, 0, TH.hoist);
-  R("shaftB", -14, 2, -200, -184, 78, 0, TH.hoist);
-  R("shaftC", -30, -14, -152, -136, 78, 0, TH.hoist);
-  R("crack", 154, 170, 152, 168, 48, 0, TH.crystal);
-  R("shaftUp", SHAFT[0], SHAFT[1], SHAFT[2], SHAFT[3], TOP, HALL_F, TH.hoist);
-  // 바닥만 다른 곳: 지하 호수의 나무 보도 · 물길
-  for (const r of [[-206, -108, -206, -200], [-206, -168, -120, -114], [-156, -108, -120, -114], [-206, -200, -206, -114], [-114, -108, -206, -168], [-114, -108, -162, -114], [-160, -156, -206, -114], [-206, -108, -162, -158]])
-    R("walk", r[0], r[1], r[2], r[3], 0, 0, TH.walk, { sub: true });
-  R("chan", -168, -156, -114, -72, 0, -3.6, TH.chan, { sub: true });
-  R("chan", -108, -56, -168, -162, 0, -3.6, TH.chan, { sub: true });
-}
+function layout(cv) { r2Skeleton(cv, TH, HALL_F); }
 
 // ── 주 비행로 — strikelanes.js canyon_r2 와 같은 값 ──
-export const LANES = [
-  { pts: [[-150, 162], [-128, 162], [-46, 162], [10, 162]], color: 0x5ff0ff, width: 20 },          // 남부 본갱: 대피소 ↔ 적재장
-  { pts: [[-170, 140], [-170, 28], [-166, -20]], color: 0x5ff0ff, width: 20 },                     // 서부 본갱: 대피소 ↔ 종유 동굴
-  { pts: [[-162, -30], [-162, -72], [-162, -114], [-158, -140]], color: 0xffb347, width: 18 },     // 수로 갱도: 동굴 ↔ 지하 호수
-  { pts: [[-140, -165], [-108, -165], [-56, -165], [-30, -165]], color: 0xffb347, width: 18 },     // 북부 배수갱: 호수 ↔ 권양장
-  { pts: [[-23, -140], [-23, -118], [-23, -72], [-23, -40]], color: 0x9fe8ff, width: 18 },         // 권양장 ↔ 선광장
-  { pts: [[-130, -21], [-96, -21], [-80, -21], [-40, -10]], color: 0x9fe8ff, width: 18 },          // 펌프 갱도: 동굴 ↔ 선광장
-  { pts: [[3, 50], [3, 84], [3, 118], [10, 150]], color: 0x9fe8ff, width: 18 },                    // 선광장 ↔ 적재장
-  { pts: [[20, 14], [40, 14], [130, 14], [160, 20]], color: 0xffe14a, width: 20 },                 // 화약고 갱도: 선광장 ↔ 화약고
-  { pts: [[169, 50], [169, 84], [169, 112], [160, 140]], color: 0xff7ad6, width: 18 },             // 화약고 ↔ 수정 동굴
-  { pts: [[80, 163], [116, 163], [140, 160]], color: 0xff7ad6, width: 18 },                        // 적재장 ↔ 수정 동굴
-  { pts: [[-170, 70], [-150, 70], [-90, 70], [-80, 70], [-50, 56]], color: 0x7dffa0, width: 18 },  // 광부 숙소: 서부 본갱 ↔ 선광장
-  { pts: [[-10, -165], [14, -165], [40, -165], [50, -160]], color: 0xff5a5a, width: 18 },          // 권양장 ↔ 굴착 공동(적 요새)
-  { pts: [[163, 0], [163, -22], [163, -40], [160, -50]], color: 0xff5a5a, width: 18 },             // 화약고 ↔ 굴착 공동
-  { pts: [[0, -4], [20, -24], [42, -42], [50, -50]], color: 0xff5a5a, width: 22 },                 // 선광장 ↔ 굴착 돌파구 ↔ 굴착 공동
-];
+export const LANES = R2.LANES;
 // 광차 선로(적재장 → 수정 동굴 → 화약고 → 굴착 공동) — strikezones.js "광석 적재장" train track 과 같은 값
-export const TRACK = [[-46, 163], [116, 163], [146, 161], [169, 140], [169, -22], [164, -40], [162, -64]];
+export const TRACK = R2.TRACK;
 
 const WOOD = 0x7a5a3a, WOOD2 = 0x5a3e26, IRON = 0x4a4e56, RUST = 0x8a4a2a, LAMP = 0xffc070, SODIUM = 0xffb050, ENEMY = 0x6a2a24, EGLOW = 0xff4a2a, BLUE = 0x5ab0ff;
 const lane2 = (x, z) => { let d = 1e9; for (const L of LANES) for (let i = 1; i < L.pts.length; i++) { const [ax, az] = L.pts[i - 1], [bx, bz] = L.pts[i], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return d; };
@@ -236,12 +174,12 @@ function hoist(w, r) {
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     w.shaft(cx, 79, cz, 1, 6.5, 79, 0xffd8a8, 0.14); w.pool(cx, 0.04, cz, 9, 0xffd8a8, 0.45);
     for (let y = 40; y < 76; y += 12) { for (const z of [z0 + 0.4, z1 - 0.4]) w.box(cx, y, z, x1 - x0, 0.6, 0.6, WOOD2, { col: false, mat: "std:wood" }); }
-    w.cyl(cx, 60, z0 + 1.2, 3, 0.6, IRON, { rx: 90, col: false, mat: "metal" });
+    w.pipe(cx, 60, z0 + 0.9, cx, 60, z0 + 1.5, 3, IRON, { col: false, mat: "metal" });
     wire(w, [cx, 60, z0 + 1.2], [cx, 20, z0 + 1.4], 0.2);
   }
   // 권양 드럼 셋(북쪽 벽, 붕괴 장치 바로 뒤): 가로 드럼 + 받침 + 모터
   for (const x of [-42, -18, 6]) {
-    w.cyl(x, 5, -197, 4, 7, 0x6a5a4a, { rx: 90, rz: 90, mat: "metal" });
+    w.pipe(x - 3.6, 6, -197, x + 3.6, 6, -197, 4, 0x6a5a4a, { mat: "metal", col: false }); w.col.addBox(new THREE.Vector3(x, 6, -197), new THREE.Vector3(3.6, 3.6, 3.6));   // 가로 드럼(충돌은 드럼 안 상자)
     for (const s of [-1, 1]) w.box(x + s * 4.2, 0, -197, 0.9, 6, 4, 0x5a5048, { mat: "std:concrete" });
     w.box(x, 0, -203, 5, 3, 4, 0x4a4e56, { mat: "metal" }); glow(w, x, 3.05, -203, 1.2, 0.08, 0.4, SODIUM);
   }
@@ -259,7 +197,7 @@ function hall(w, r) {
   // 조 분쇄기(북서 모서리)
   w.box(-62, F, -66, 18, 12, 12, 0x6a6458, { mat: "std:concrete", tile: 3 });
   w.box(-62, F + 12, -64, 14, 6, 10, 0x8a6a3a, { mat: "paint" }); w.box(-62, F + 18, -64, 16, 1, 12, 0x5a4a3a, { col: false });
-  for (const s of [-1, 1]) w.cyl(-62 + s * 9.6, F + 6, -62, 4, 1.2, IRON, { rz: 90, col: false, mat: "metal" });
+  for (const s of [-1, 1]) w.pipe(-62 + s * 9.6 - 0.6, F + 6, -62, -62 + s * 9.6 + 0.6, F + 6, -62, 4, IRON, { col: false, mat: "metal" });
   glow(w, -62, F + 12.1, -59.9, 10, 0.3, 0.1, dim(0xffc040, 0.7));
   // 높은 컨베이어(z -64, 분쇄기 → 동쪽) + 받침(벽가)
   w.box(-12, F + 23, -64, 56, 1.2, 3, 0x5a5048, { mat: "metal" }); P(w, -12, F + 24.2, -64, 56, 0.3, 2.2, 0x2a2420);
@@ -299,9 +237,10 @@ function dig(w, r) {
   for (const x of [24, 60]) for (const z of [-60, -24]) w.box(x, 0, z, 1.2, 40, 1.2, 0x5a3a2a, { mat: "metal" });
   w.box(42, 38, -24, 40, 1.2, 1.2, 0x5a3a2a, { col: false }); glow(w, 42, 37.5, -24.8, 36, 0.3, 0.1, dim(EGLOW, 0.6));
   // 굴착기 머리(동쪽 벽에 박힌 지름 36m 원판)
-  w.cyl(202, 23, -122, 18, 4, 0x6a5a3a, { rz: 90, mat: "metal" });
+  w.pipe(200, 23, -122, 204, 23, -122, 18, 0x6a5a3a, { mat: "metal", col: false });
+  for (const a of [0, 45]) w.col.addBox(new THREE.Vector3(202, 23, -122), new THREE.Vector3(2, 16.6, 16.6), new THREE.Quaternion().setFromEuler(new THREE.Euler(a * DEG, 0, 0)));   // 원판 충돌: 팔각
   for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.28; w.box(199.6, 23 + Math.sin(a) * 12, -122 + Math.cos(a) * 12, 1.2, 3, 3, 0x9a9aa0, { col: false, rx: a / DEG, mat: "metal" }); }
-  w.cyl(199.8, 23, -122, 3, 1, ENEMY, { rz: 90, col: false, mat: "paint" }); glow(w, 199.2, 23, -122, 0.2, 2.4, 2.4, dim(EGLOW, 0.8));
+  w.pipe(199.4, 23, -122, 200, 23, -122, 3, ENEMY, { col: false, mat: "paint" }); glow(w, 199.2, 23, -122, 0.2, 2.4, 2.4, dim(EGLOW, 0.8));
   // 점보 드릴 둘(벽가) · 버력 더미 · 투광 기둥
   for (const [x, z] of [[60, -196], [190, -60]]) { w.box(x, 0, z, 6, 3, 10, 0xd0a020, { mat: "paint" }); beam(w, [x, 3, z], [x, 9, z + 8], 0.6, 0x8a8a8a, { mat: "metal" }); }
   for (const [x, z, s] of [[110, -198, 9], [150, -196, 7], [196, -168, 8], [46, -100, 6]]) boulder(w, x, s * 0.3, z, s, s * 0.6, s * 0.8, 0x7a5a42, {});
@@ -391,15 +330,18 @@ function surface(w) {
   BLOCKS.forEach(([x0, x1, z0, z1, h, k], i) => (k === "r" ? mesaBlock(w, x0, x1, z0, z1, h, i) : minehouse(w, x0, x1, z0, z1, h, i)));
   // 둘레 절벽(보이지 않는 벽 바로 바깥 — 충돌 없음, 열린 하늘에 벽이 드러나지 않게)
   const [S0, S1, S2, S3] = SURF;
-  for (let x = S0 - 14, i = 0; x < S1 + 14; x += 22, i++) {
-    const d1 = 6 + r() * 14, d2 = 6 + r() * 14, w1 = 24 + r() * 14, w2 = 24 + r() * 14;
-    mesaBlock(w, x, x + w1, S2 - 4 - d1 - 22, S2 - 4 - d1 + 4, 50 + r() * 40, i, false);
-    mesaBlock(w, x, x + w2, S3 + 4 + d2 - 4, S3 + 4 + d2 + 22, 46 + r() * 40, i + 2, false);
-  }
-  for (let z = S2 - 14, i = 0; z < S3 + 14; z += 22, i++) {
-    const d1 = 6 + r() * 14, d2 = 6 + r() * 14, w1 = 24 + r() * 14, w2 = 24 + r() * 14;
-    mesaBlock(w, S0 - 4 - d1 - 22, S0 - 4 - d1 + 4, z, z + w1, 48 + r() * 40, i + 1, false);
-    mesaBlock(w, S1 + 4 + d2 - 4, S1 + 4 + d2 + 22, z, z + w2, 52 + r() * 40, i + 3, false);
+  // 둘레: 지층 띠가 진 원뿔대 메사(충돌 없음)를 엇갈려 — 분지를 두른 협곡 벽
+  const butte = (x, z, rr, h, i) => {
+    let y = TOP - 2, R = rr;
+    for (let k = 0; k < 3; k++) { const hh = h * (k < 2 ? 0.34 + r() * 0.1 : 0.3); w.cyl(x, y, z, R, hh, STRATA[(i + k) % 5], { rt: R * (0.82 + r() * 0.08), col: false, mat: "std:rock", tile: 12 }); y += hh; R *= 0.78; }
+  };
+  for (let x = S0 - 20, i = 0; x < S1 + 20; x += 20, i++) { butte(x, S2 - 18 - r() * 22, 16 + r() * 10, 50 + r() * 50, i); butte(x + 10, S3 + 18 + r() * 22, 16 + r() * 10, 46 + r() * 50, i + 2); }
+  for (let z = S2 - 20, i = 0; z < S3 + 20; z += 20, i++) { butte(S0 - 18 - r() * 22, z, 16 + r() * 10, 48 + r() * 50, i + 1); butte(S1 + 18 + r() * 22, z + 10, 16 + r() * 10, 52 + r() * 50, i + 3); }
+  // 안쪽 메사 발치의 너덜(낮은 바위 — 충돌 없음)
+  for (const [x0, x1, z0, z1, h, k] of BLOCKS) if (k === "r") for (let j = 0; j < 7; j++) {
+    const t = r(), side = j % 4, x = side < 2 ? x0 + t * (x1 - x0) : side === 2 ? x0 - 1.5 : x1 + 1.5, z = side >= 2 ? z0 + t * (z1 - z0) : side === 0 ? z0 - 1.5 : z1 + 1.5;
+    if (x < S0 + 2 || x > S1 - 2 || z < S2 + 2 || z > S3 - 2) continue;
+    const q = 1 + r() * 1.6; w.blob(x, TOP + q * 0.2, z, q * 1.4, q * 0.6, q * 1.2, STRATA[j % 5], { mat: "std:rock", col: false }); void h;
   }
   // 먼 메사(충돌 없음)와 바깥 바닥
   for (const [x, z, sx, sz] of [[108, -330, 900, 520], [108, 550, 900, 620], [-330, 90, 600, 440], [550, 90, 640, 440]]) w.box(x, Y - 0.6, z, sx, 0.4, sz, 0xa8784a, { col: false, ao: false, mat: "std:dirt", tile: 30 });
@@ -407,7 +349,7 @@ function surface(w) {
   // 권양탑(수직갱 위): 네 다리 + 위 틀 + 도르래 둘(옆으로 비켜 — 수직갱 위는 비운다)
   for (const [x, z] of [[hx0 - 2, hz0 - 2], [hx1 + 2, hz0 - 2], [hx0 - 2, hz1 + 2], [hx1 + 2, hz1 + 2]]) beam(w, [x, Y, z], [x + Math.sign(cx - x) * 3, Y + 30, z + Math.sign(cz - z) * 3], 0.6, 0x6a4a2a, { mat: "std:wood" });
   for (const z of [hz0 + 1, hz1 - 1]) w.box(cx, Y + 30, z, hx1 - hx0 - 2, 1, 1, 0x6a4a2a, { col: false, mat: "std:wood" });
-  for (const x of [hx0 + 1, hx1 - 1]) { w.box(x, Y + 30, cz, 1, 1, hz1 - hz0 - 2, 0x6a4a2a, { col: false, mat: "std:wood" }); w.cyl(x, Y + 33, cz, 3, 0.5, IRON, { rz: 90, col: false, mat: "metal" }); }
+  for (const x of [hx0 + 1, hx1 - 1]) { w.box(x, Y + 30, cz, 1, 1, hz1 - hz0 - 2, 0x6a4a2a, { col: false, mat: "std:wood" }); w.pipe(x - 0.25, Y + 33, cz, x + 0.25, Y + 33, cz, 3, IRON, { col: false, mat: "metal" }); }
   shaftRim(w, SHAFT, 0x6a5a4a);
   // 광산 소품: 광석 통 탑, 광차 선로, 물탱크, 등불
   rails(w, [[18, 85], [18, 120], [40, 128], [90, 128]], { y: Y, tie: 0x4a3828, bed: 0x8a6a48 });
@@ -416,8 +358,7 @@ function surface(w) {
   for (const [x, z] of [[60, 14], [180, 120]]) { for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) beam(w, [x + u * 2.2, Y, z + v * 2.2], [x + u * 1.6, Y + 9, z + v * 1.6], 0.3, WOOD2, { mat: "std:wood" }); w.cyl(x, Y + 9, z, 3, 4, 0x8a6a48, { mat: "std:wood" }); }
   for (let i = 0; i < 26; i++) { const x = r() * 214, z = -36 + r() * 252; if (onBlock(x, z, 4) || Math.hypot(x - SURF_FIN[0], z - SURF_FIN[1]) < 74 || Math.hypot(x - cx, z - cz) < 16 || Math.hypot(x - SURF_SP[0], z - SURF_SP[1]) < 12) continue; const s = 0.8 + r() * 1.6; w.blob(x, Y + s * 0.3, z, s, s * 0.6, s, 0xa86a42, { mat: "std:rock", col: false }); }
   // 수직갱 밑: 지상 출구 안내 (간판 · 벽 초록 띠 · 바닥 유도등)
-  const sg = [["▲", cx - 2, 16, hz0 - 0.2, 16, 180], ["▲", hx0 - 0.2, 16, 80, 12, -90], ["▶", 3, 12, 85.5, 10, 0], ["◀", 41.5, 12, 14, 10, 90], ["▶", -81.5, 11, -21, 9, -90], ["◀", -23, 12, -73.5, 10, 180], ["▲", -81.5, 10, 70, 8, -90], ["◀", 41.5, 18, -42, 12, 90]];
-  exitWay(w, SHAFT, HALL_F, sg, [[[3, 76], [18, 80], [30, 80]], [[36, 20], [32, 50], [32, 74]], [[-40, -6], [0, 40], [20, 72]]], { minY: HALL_F + 0.25, sky: 0xffd8a8 });
+  exitWay(w, SHAFT, HALL_F, R2.SIGNS, R2.FLOOR, { minY: HALL_F + 0.25, sky: 0xffd8a8 });
 }
 
 let api = null;   // indoorApi — DEF 를 만든 뒤 채운다 (맨 아래)

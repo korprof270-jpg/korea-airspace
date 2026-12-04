@@ -79,7 +79,8 @@ void main() {
     for ( int i = 0; i < 10; i++ ) sh += step( 0.99999, texture2D( tDepth, uv + dl * ( ( float( i ) + 0.5 ) / 10.0 ) ).x );
     sh = sh / 10.0 * sunUV.z * ( 1.0 - smoothstep( 0.05, 0.75, length( dl * vec2( tanXY.x / tanXY.y, 1.0 ) ) ) );
   }
-  gl_FragColor = dc < 0.99999 ? vec4( lookAt( uv, dc, zc ), zc, sh ) : vec4( 0.0, 0.0, 6.0e4, sh );
+  // 하늘 픽셀에는 얹지 않는다(넓은 하늘이 통째로 밝아지지 않게). 물체 앞 공기가 두꺼울수록(멀수록) 빛줄기가 짙다
+  gl_FragColor = dc < 0.99999 ? vec4( lookAt( uv, dc, zc ), zc, sh * ( 1.0 - exp( - zc / 180.0 ) ) ) : vec4( 0.0, 0.0, 6.0e4, 0.0 );
 }`;
 // 절반 해상도 화면 공간 반사(젖은 바닥): 장면 버퍼 알파 < 1 인 픽셀(gfx.js 가 적은 반사 세기)에서 위로 꺾인 시선을 깊이 버퍼 위로 걸어
 // 처음 부딪힌 화면 색(네온·창 불빛·건물)을 가져온다. 세로로 살짝 번지게 읽어 젖은 길의 길쭉한 반사를 흉내 낸다.
@@ -104,10 +105,10 @@ void main() {
   vec3 nw = normalize( vec3( ( rnoise( rp ) - 0.5 ) * 0.06, 1.0, ( rnoise( rp + 7.3 ) - 0.5 ) * 0.06 ) );
   vec3 N = nw * camRot;
   vec3 V = normalize( P ), R = reflect( V, N );
-  float fr = 0.1 + 0.9 * pow( 1.0 - clamp( dot( - V, N ), 0.0, 1.0 ), 3.0 );
+  float fr = 0.18 + 0.82 * pow( 1.0 - clamp( dot( - V, N ), 0.0, 1.0 ), 3.0 );
   float t = 0.35, pt = 0.0, hit = 0.0; vec2 huv = vec2( 0.0 );
-  for ( int i = 0; i < 22; i++ ) {
-    t = t * 1.24 + 0.15;
+  for ( int i = 0; i < 16; i++ ) {
+    t = t * 1.33 + 0.2;
     vec3 Q = P + R * t;
     if ( - Q.z < 0.1 ) break;
     vec2 q = ( Q.xy / - Q.z ) / tanXY * 0.5 + 0.5;
@@ -179,7 +180,7 @@ void main() {
       c += sunCol.rgb * lk.y;
     }
     #ifdef LOOK_HALF
-      c += sunCol.rgb * texture2D( tLook, vUv ).w * 0.55;   // 빛줄기 (하늘 픽셀 포함, 부드러운 저주파라 그대로 올린다)
+      c += sunCol.rgb * texture2D( tLook, vUv ).w * 0.6;   // 빛줄기 (부드러운 저주파라 쌍선형으로 그대로 올린다)
     #endif
   }
   #endif
@@ -211,7 +212,11 @@ void main() {
     e *= 1.0 - 0.85 * smoothstep( 1.1, 2.2, max( c.r, max( c.g, c.b ) ) );   // 네온·발광체의 밝은 심은 선으로 덮지 않는다
     c = mix( c, c * inkMul + ink, e );
   #endif
-  c += texture2D( tBloom, vUv ).rgb;
+  // 안전망: 어떤 재질이 NaN·무한대를 내도 화면이 하얗게 번쩍이지 않게 (비교가 거짓이면 버린다)
+  vec3 bl = texture2D( tBloom, vUv ).rgb;
+  if ( !( bl.r + bl.g + bl.b < 1.0e5 ) ) bl = vec3( 0.0 );
+  if ( !( c.r + c.g + c.b < 1.0e5 ) ) c = vec3( 0.0 );
+  c += bl;
   c = toonToneMap( c * exposure );
   #ifdef LOOKFX
     c = mix( c, c * c * ( 3.0 - 2.0 * c ), look.w );

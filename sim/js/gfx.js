@@ -9,7 +9,7 @@ import * as THREE from "../vendor/three.module.min.js";
 
 // ── 조절값 ──
 export const GFX = {
-  haze: 0.2,        // 모든 높이에 깔리는 옅은 대기 (먼 곳 기준 최대)
+  haze: 0.17,       // 모든 높이에 깔리는 옅은 대기 (먼 곳 기준 최대)
   groundHaze: 0.3,  // 땅 가까이 더 짙어지는 대기
   hazeH: 34,        // 땅 대기가 옅어지는 높이(m)
 };
@@ -26,7 +26,7 @@ export const GFX = {
     C.fog_fragment = C.fog_fragment
       .replace("float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );",
         `float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
-  float gfxD = 1.0 - exp( - vFogDepth / max( fogFar, 1.0 ) * 1.7 );
+  float gfxD = 1.0 - exp( - vFogDepth / max( fogFar, 1.0 ) * 2.8 );
   fogFactor = max( fogFactor, gfxD * ( ${GFX.haze.toFixed(3)} + ${GFX.groundHaze.toFixed(3)} * exp( - max( vFogWY, 0.0 ) / ${GFX.hazeH.toFixed(1)} ) ) );`)
       .replace("float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );",
         `float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
@@ -40,6 +40,7 @@ export const U = {
   env: { value: null },         // 반사용 하늘 큐브맵(밉맵)
   envK: { value: 1 },           // 반사 세기(맵 envIntensity · 밤)
   noise: { value: null },
+  wet: { value: 0 },            // 맵 전체 젖음(비 온 뒤·비 오는 단계): 위를 향한 모든 면에 웅덩이와 반사 (0..1)
 };
 
 // 타일링되는 잡티 텍스처 (256², RGBA 각 채널이 다른 크기의 값 노이즈). 밉맵으로 먼 곳은 자연히 평평해진다
@@ -96,7 +97,7 @@ export const SURF = {
   facade: { rough: 0.3, refl: 0.5, bump: 0.25, tone: 0.08, scale: 0.6, soft: 0.6, sheen: 0.12, glassMask: 1 },
   facadelit: { rough: 0.3, refl: 0.5, bump: 0.25, tone: 0.08, scale: 0.6, soft: 0.6, sheen: 0.12, glassMask: 1 },
   rock: { rough: 0.9, refl: 0.06, bump: 1.0, tone: 0.18, scale: 0.55, soft: 0.55, sheen: 0.04 },
-  grass: { rough: 1.0, refl: 0.03, bump: 0.6, tone: 0.2, scale: 0.7, soft: 0.55, sheen: 0.0 },
+  grass: { rough: 1.0, refl: 0.03, bump: 0.6, tone: 0.2, scale: 0.7, soft: 0.55, sheen: 0.0, dry: 1 },
   dirt: { rough: 0.95, refl: 0.04, bump: 0.9, tone: 0.18, scale: 0.9, soft: 0.55, sheen: 0.02 },
   panel: { rough: 0.38, refl: 0.32, bump: 0.3, tone: 0.1, scale: 0.8, soft: 0.72, sheen: 0.35, metal: 0.6 },
   brick: { rough: 0.85, refl: 0.08, bump: 0.8, tone: 0.16, scale: 1.2, soft: 0.6, sheen: 0.04 },
@@ -106,7 +107,8 @@ export const SURF = {
   // 재질 종류(world.js _material kind)별 기본값 — 텍스처가 없을 때
   "k:metal": { rough: 0.32, refl: 0.42, bump: 0.25, tone: 0.08, scale: 0.8, soft: 0.75, sheen: 0.4, metal: 0.8 },
   "k:paint": { rough: 0.42, refl: 0.24, bump: 0.2, tone: 0.07, scale: 0.8, soft: 0.65, sheen: 0.25 },
-  "k:leaf": { rough: 0.9, refl: 0.03, bump: 0.5, tone: 0.16, scale: 0.9, soft: 0.45, sheen: 0.0 },
+  "k:leaf": { rough: 0.9, refl: 0.03, bump: 0.5, tone: 0.16, scale: 0.9, soft: 0.45, sheen: 0.0, dry: 1 },
+  "k:foliage": { rough: 0.9, refl: 0.03, bump: 0.5, tone: 0.16, scale: 0.9, soft: 0.45, sheen: 0.0, dry: 1 },
   "k:glass": { rough: 0.05, refl: 0.9, bump: 0.0, tone: 0.0, scale: 0.5, soft: 0.6, sheen: 0.0 },
 };
 export function surfOf(kind, tex) {
@@ -115,14 +117,18 @@ export function surfOf(kind, tex) {
 
 // 범프용 법선 꺾기 (three.js perturbNormalArb 와 같은 식, 이름만 따로)
 const PARS_F = /* glsl */ `
-uniform sampler2D tGfxNoise; uniform samplerCube tGfxEnv; uniform float uGfxEnvK;
+uniform sampler2D tGfxNoise; uniform samplerCube tGfxEnv; uniform float uGfxEnvK; uniform float uGfxWet;
 varying vec3 vGfxPos; varying vec3 vGfxNrm;
+// 0 길이 벡터를 정규화하면 NaN 이 나와 블룸이 화면 전체로 번진다 → 모든 정규화에 하한
 vec3 gfxPerturb( vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDirection ) {
-  vec3 vSigmaX = normalize( dFdx( surf_pos.xyz ) ), vSigmaY = normalize( dFdy( surf_pos.xyz ) );
+  vec3 vSigmaX = dFdx( surf_pos.xyz ), vSigmaY = dFdy( surf_pos.xyz );
+  vSigmaX /= max( length( vSigmaX ), 1.0e-7 ); vSigmaY /= max( length( vSigmaY ), 1.0e-7 );
   vec3 R1 = cross( vSigmaY, surf_norm ), R2 = cross( surf_norm, vSigmaX );
   float fDet = dot( vSigmaX, R1 ) * faceDirection;
   vec3 vGrad = sign( fDet ) * ( dHdxy.x * R1 + dHdxy.y * R2 );
-  return normalize( abs( fDet ) * surf_norm - vGrad );
+  vec3 r = abs( fDet ) * surf_norm - vGrad;
+  float l = length( r );
+  return l > 1.0e-5 ? r / l : surf_norm;
 }
 vec3 gfxEnv( vec3 r, float lod ) {
   #if __VERSION__ >= 300
@@ -137,7 +143,7 @@ const f3 = (v) => (+v).toFixed(3);
 // 툰 재질 셰이더에 표면 세부·반사를 덧붙인다. p = surfOf(...) 결과. opaque: 불투명(젖은 바닥 알파를 써도 됨)
 export function surfaceExtend(sh, p, opaque = true) {
   noiseTex();
-  sh.uniforms.tGfxNoise = U.noise; sh.uniforms.tGfxEnv = U.env; sh.uniforms.uGfxEnvK = U.envK;
+  sh.uniforms.tGfxNoise = U.noise; sh.uniforms.tGfxEnv = U.env; sh.uniforms.uGfxEnvK = U.envK; sh.uniforms.uGfxWet = U.wet;
   sh.vertexShader = sh.vertexShader
     .replace("#include <common>", "#include <common>\nvarying vec3 vGfxPos; varying vec3 vGfxNrm;")
     .replace("#include <project_vertex>", `#include <project_vertex>
@@ -153,18 +159,23 @@ export function surfaceExtend(sh, p, opaque = true) {
     .replace("#include <common>", "#include <common>\n" + PARS_F)
     // 잡티: 법선이 가장 많이 향한 축의 평면으로 투영 (상자형 건물·바닥에 늘어짐 없음)
     .replace("#include <color_fragment>", `#include <color_fragment>
-      vec3 gN = normalize( vGfxNrm ), gA = abs( gN );
+      vec3 gN = vGfxNrm / max( length( vGfxNrm ), 1.0e-6 ), gA = abs( gN );
       vec2 gUV = gA.y > max( gA.x, gA.z ) ? vGfxPos.xz : ( gA.x > gA.z ? vGfxPos.zy : vGfxPos.xy );
       vec4 gT = texture2D( tGfxNoise, gUV * ${f3(p.scale * 0.25)} );
       vec4 gC = texture2D( tGfxNoise, gUV * ${f3(p.scale * 0.031)} + 0.37 );
       float gDist = length( vViewPosition );
       diffuseColor.rgb *= 1.0 + ( gT.g - 0.5 ) * ${f3(p.tone)} + ( gC.b - 0.5 ) * ${f3(p.tone * 1.6)} - ( gT.r - 0.5 ) * ${f3(p.tone * 0.5)};
-      float gWet = 0.0;
-      #if ${wet}
-        // 젖은 바닥: 위를 향한 면에 웅덩이(큰 얼룩) — 웅덩이는 더 어둡고 매끈하다
-        gWet = smoothstep( 0.5, 0.56, gC.a + ( gT.g - 0.5 ) * 0.12 ) * smoothstep( 0.6, 0.9, gN.y );
-        diffuseColor.rgb *= 1.0 - gWet * 0.42;
-      #endif
+      // 벽면의 세로 물때 줄무늬(비바람 자국): 세로로 늘인 잡티로 어둡게 — 위를 향한 면에는 없다
+      {
+        float gVert = 1.0 - smoothstep( 0.45, 0.8, gA.y );
+        vec2 sUV = vec2( ( gA.x > gA.z ? vGfxPos.z : vGfxPos.x ) * 0.11, vGfxPos.y * 0.012 );
+        float gSt = texture2D( tGfxNoise, sUV ).g * 0.7 + gC.b * 0.3;
+        diffuseColor.rgb *= 1.0 - gVert * smoothstep( 0.42, 0.78, gSt ) * ${f3(p.tone * 1.5)};
+      }
+      // 젖은 바닥: 위를 향한 면에 웅덩이(큰 얼룩) — 웅덩이는 더 어둡고 매끈하다. 젖은 재질(wet)은 늘, 그 밖의 면은 맵 젖음(uGfxWet)만큼
+      float gWetK = max( ${f3(p.wet ? 1 : 0)}, uGfxWet * ${f3(p.dry ? 0 : 1)} );
+      float gWet = gWetK * smoothstep( 0.62 - gWetK * 0.12, 0.68 - gWetK * 0.12, gC.a + ( gT.g - 0.5 ) * 0.12 ) * smoothstep( 0.6, 0.9, gN.y );
+      diffuseColor.rgb *= 1.0 - gWet * 0.42 - gWetK * smoothstep( 0.6, 0.9, gN.y ) * ${f3(p.wet ? 0 : 0.18)};
       float gGlass = 0.0;
       #if ${p.glassMask ? 1 : 0}
         // 외벽 텍스처의 유리 칸(어둡고 푸른 칸)만 반사 — 창틀·벽은 무광
@@ -181,7 +192,7 @@ export function surfaceExtend(sh, p, opaque = true) {
     // 반사: 거칠기만큼 흐린 하늘 큐브맵 × 프레넬. 접지 음영(정점 색 밝기)이 어두운 곳은 덜 비친다
     .replace("#include <aomap_fragment>", `#include <aomap_fragment>
       {
-        vec3 gV = normalize( vViewPosition );
+        vec3 gV = vViewPosition / max( length( vViewPosition ), 1.0e-6 );
         float gNdV = clamp( dot( normal, gV ), 0.0, 1.0 );
         float gR = mix( ${f3(p.rough)}, 0.06, max( gWet, gGlass ) );
         float gK = ${f3(p.refl)} + gWet * 0.3 + gGlass * 0.45;
@@ -197,11 +208,11 @@ export function surfaceExtend(sh, p, opaque = true) {
         #endif
         totalEmissiveRadiance += gE * gTint * gF * gK * gOcc * uGfxEnvK;
       }`);
-  if (opaque && (p.wet || p.refl >= 0.3)) {
+  if (opaque) {
     // 장면 버퍼 알파 = 1 - 화면 공간 반사 세기 (위를 향한 젖은·매끈한 면만, 안개에 묻힌 만큼 줄인다). 후처리가 읽는다
     sh.fragmentShader = sh.fragmentShader.replace("#include <fog_fragment>", `#include <fog_fragment>
       {
-        float gS = ( ${f3(p.wet ? 0.2 : p.refl * 0.35)} + gWet * 0.6 ) * smoothstep( 0.8, 0.95, gN.y );
+        float gS = ( ${f3(p.wet ? 0.2 : p.refl >= 0.3 ? p.refl * 0.35 : 0)} + uGfxWet * ${f3(p.dry ? 0 : 0.14)} + gWet * 0.6 ) * smoothstep( 0.8, 0.95, gN.y );
         #ifdef USE_FOG
           gS *= 1.0 - fogFactor;
         #endif
@@ -211,4 +222,6 @@ export function surfaceExtend(sh, p, opaque = true) {
 }
 
 // 월드가 만들어질 때: 반사용 하늘 큐브맵·세기를 연결한다
-export function bindWorld(envTex, k) { U.env.value = envTex || null; U.envK.value = k; noiseTex(); }
+export function bindWorld(envTex, k, wet = 0) { U.env.value = envTex || null; U.envK.value = k; U.wet.value = wet; noiseTex(); }
+// 맵 전체 젖음 (비 오는 작전 단계 등에서 나중에 바꿀 수 있다)
+export function setWet(v) { U.wet.value = Math.max(0, Math.min(1, v)); }

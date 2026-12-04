@@ -162,7 +162,7 @@ function radarHill(w) {
   w.cyl(dx, Y, dz, 6, 6, CONC, { mat: "std:concrete" }); w.sph(dx, Y + 5, dz, 7, 0xf2f0ea, { mat: "paint" });
   w.box(dx, Y + 12.2, dz, 1.4, 0.8, 1.4, ENEMY, { mat: "paint" }); glow(w, dx, Y + 13.05, dz, 0.3, 0.3, 0.3, EGLOW);
   lattice(w, tx, Y, tz, 18, 3, GREY);
-  w.box(tx, Y + 18, tz, 3, 1, 3, DARK, { col: false }); w.cyl(tx, Y + 19, tz, 3.2, 0.6, 0xe0e0d8, { rx: 70, col: false, mat: "paint" });
+  w.box(tx, Y + 18, tz, 3, 1, 3, DARK, { col: false }); w.pipe(tx, Y + 19.2 - 0.1, tz - 0.28, tx, Y + 19.2 + 0.1, tz + 0.28, 3.2, 0xe0e0d8, { col: false, mat: "paint" });
   w.box(tx, Y + 20.5, tz, 1.2, 0.8, 1.2, ENEMY, { mat: "paint", col: false }); glow(w, tx, Y + 21.35, tz, 0.3, 0.3, 0.3, EGLOW);
   w.box(ax, Y, az, 2, 6, 2, GREY2, { mat: "metal" }); w.box(ax, Y + 6, az, 11, 4, 0.8, 0x4a5a4a, { ry: 20, mat: "std:panel", tile: 2 });
   w.box(ax, Y + 10.2, az, 1.2, 0.8, 1.2, ENEMY, { mat: "paint" }); glow(w, ax, Y + 11.05, az, 0.3, 0.3, 0.3, EGLOW);
@@ -241,7 +241,7 @@ function boneyard(w) {
   const spots = [[200, 0, fighter], [216, 0, fighter], [232, 0, trainer], [248, 0, fighter], [264, 0, uav], [200, 40, transport], [262, 46, fighter], [200, 80, trainer], [216, 82, fighter], [248, 82, uav], [264, 82, fighter]];
   spots.forEach(([x, z, f], i) => f(G[i % 4]).place(w, x, Y, z, i % 2 ? 180 : 0));
   for (const [x, z] of BENCHES) { w.box(x, Y, z, 4, 1.6, 4, 0x5a5e66, { mat: "metal" }); w.box(x, Y + 1.6, z, 2.2, 1.6, 2.2, ENEMY, { mat: "paint" }); glow(w, x, Y + 3.25, z, 0.4, 0.4, 0.4, EGLOW); w.box(x, Y + 3.2, z + 1.6, 0.2, 2, 0.2, DARK, { col: false }); }
-  for (const [x, z] of [[184, 24], [184, 56], [280, 24], [280, 64]]) { w.box(x, Y, z, 3, 1.2, 2, GREY2, { mat: "metal" }); w.cyl(x, Y + 1.2, z, 0.9, 2.6, 0x5a5e66, { rz: 90, col: false, mat: "metal" }); }
+  for (const [x, z] of [[184, 24], [184, 56], [280, 24], [280, 64]]) { w.box(x, Y, z, 3, 1.2, 2, GREY2, { mat: "metal" }); w.pipe(x - 1.3, Y + 2.1, z, x + 1.3, Y + 2.1, z, 0.9, 0x5a5e66, { col: false, mat: "metal" }); }
   for (let x = 186; x <= 282; x += 16) P(w, x, Y + 0.02, 40, 8, 0.04, 0.5, YEL);
   fence(w, 180, -16, 280, -16, 3); fence(w, 180, 98, 280, 98, 3, (x) => Math.abs(x - 230) < 8);
 }
@@ -285,7 +285,7 @@ function build(w) {
       if (k < 0.32) { if (!sp.free(x, z, 4)) return 0; const n = 3 + ((r() * 4) | 0); for (let i = 0; i < n; i++) F.round(x + (r() - 0.5) * 12, z + (r() - 0.5) * 12, 0.8 + r() * 0.5, 0.25 + r() * 0.05, 0.55); return 8; }
       if (k < 0.5) { if (!sp.free(x, z, 3)) return 0; for (let i = 0; i < 3; i++) F.pine(x + (r() - 0.5) * 8, z + (r() - 0.5) * 8, 0.9 + r() * 0.5); return 6; }
       if (k < 0.62 && !far) { if (!sp.free(x, z, 9)) return 0; house(w, x, z, 8 + r() * 4, 6 + r() * 2, ((r() * 4) | 0) * 90, pick(w, [CREAM, 0xd8c8a8, 0xe8d8c0]), pick(w, [ROOF, ROOF2, 0x4a5a6a])); if (r() < 0.6) w.box(x + 8, w.h(x + 8, z) - 0.2, z + 2, 6, 3.4, 5, 0x8a8478, { mat: "std:corrug", tile: 2 }); return 13; }
-      if (k < 0.74 && !far) { if (!sp.free(x, z, 4)) return 0; for (let i = 0; i < 4; i++) { const bx = x + (r() - 0.5) * 10, bz = z + (r() - 0.5) * 10; w.cyl(bx, w.h(bx, bz), bz, 0.9, 1.2, 0xf0ece0, { rz: 90, col: false }); } return 5; }
+      if (k < 0.74 && !far) { if (!sp.free(x, z, 4)) return 0; for (let i = 0; i < 4; i++) { const bx = x + (r() - 0.5) * 10, bz = z + (r() - 0.5) * 10; { const by = w.h(bx, bz) + 0.8; w.pipe(bx - 0.6, by, bz, bx + 0.6, by, bz, 0.9, 0xf0ece0, { col: false, mat: "std" }); } } return 5; }
       if (k < 0.82 && !far) { if (!sp.free(x, z, 4)) return 0; wreck(w, x, z, r() * 360, pick(w, [0x6a7a5a, 0x8a8a8a, 0x3a5a7a]), { pickup: r() < 0.5 }); return 5; }
       if (k < 0.9 && !far) { if (!sp.free(x, z, 3)) return 0; w.cyl(x, w.h(x, z) - 0.3, z, 2.4, 5, 0xa8a8a0, { mat: "metal" }); w.cone(x, w.h(x, z) + 4.7, z, 2.6, 1.4, 0x8a8a8a, { col: false }); return 4; }
       if (!sp.free(x, z, 3)) return 0; F.bush(x, z, 1 + r() * 0.6, mix(0x6a8a3a, 0x5a7a34, r())); return 3;

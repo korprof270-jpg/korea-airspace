@@ -5,7 +5,7 @@ import { rng } from "./config.js";
 import { texSet, patternSet, hasTex } from "./textures.js";
 import { makeSky, bakeSky, makeWater, linkWaterShore, makeTerrainMaterial, HeightField } from "./env.js";
 import { toonMat, toonify } from "./toon.js";
-import { surfOf, surfaceExtend, bindWorld } from "./gfx.js";
+import { surfOf, surfaceExtend, bindWorld, setWet } from "./gfx.js";
 
 const DEG = Math.PI / 180;
 const _m = new THREE.Matrix4();
@@ -105,6 +105,8 @@ export class World {
     const sc = this.scene, add = sc.add.bind(sc);
     sc.add = (...objs) => { this._toonDirty = true; return add(...objs); };
     def.build(this);
+    // 맵 전체 젖음(gfx.js): env.wet, 없으면 젖은 아스팔트를 깐 밤 맵(네온 도시)은 비 갠 뒤처럼 위를 향한 면마다 웅덩이·반사
+    this.setWet(Math.max(this.wet || 0, this.env.wet ?? (this.night && this._usesWet ? 0.55 : 0)));   // 빌드 중에 정한 값(비 오는 단계)이 있으면 그보다 낮추지 않는다
     this._finalize();
     this._lodInit();
   }
@@ -232,6 +234,9 @@ export class World {
     }
   }
 
+  // 맵 전체 젖음 0..1 (비 오는 작전 단계 등). 젖으면 후처리 화면 공간 반사를 켠다
+  setWet(v) { this.wet = v; setWet(v); if (v > 0) this.bloom.refl = true; }
+
   // 장면에 새로 들어온 물체(포탑·화물·차량 등)의 PBR/램버트 재질을 툰 재질로 교체
   _toonify() {
     this._toonDirty = false;
@@ -249,7 +254,8 @@ export class World {
     const sp = surfOf(kind, tex);
     const std = (o) => {
       const ext = o.extend, opaque = !o.transparent;
-      if (opaque && (sp.wet || sp.refl >= 0.3)) this.bloom.refl = true;   // 후처리의 화면 공간 반사를 켠다 (post.js)
+      if (opaque && (sp.wet || sp.refl >= 0.3)) this.bloom.refl = true;
+      if (sp.wet) this._usesWet = true;   // 후처리의 화면 공간 반사를 켠다 (post.js)
       const so = { soft: sp.soft, sheen: sp.sheen, spec: Math.max(o.spec || 0, sp.sheen > 0.05 ? 0.14 : 0), shine: o.shine || 10 + (1 - sp.rough) * 90,
         key: "surf:" + key + ":" + (o.key || ""), extend(sh, r) { if (ext) ext.call(this, sh, r); surfaceExtend(sh, sp, opaque); } };
       return toonMat(Object.assign({ vertexColors: true }, t ? { map: t.map } : null, o, so));
@@ -511,6 +517,7 @@ export class World {
     const B = o.bounds || [-S / 2, S / 2, -S / 2, S / 2];   // [x0, x1, z0, z1]
     const t = texSet(tex), sp = surfOf("std", tex);
     if (sp.wet || sp.refl >= 0.3) this.bloom.refl = true;
+    if (sp.wet) this._usesWet = true;
     const mat = toonMat({ vertexColors: true, map: t.map, soft: sp.soft, sheen: sp.sheen, spec: sp.sheen > 0.05 ? 0.14 : 0, shine: 10 + (1 - sp.rough) * 90, key: "ground:" + tex, extend(sh) { surfaceExtend(sh, sp, true); } });
     const g = new THREE.PlaneGeometry(B[1] - B[0], B[3] - B[2], seg, seg);
     g.rotateX(-Math.PI / 2);
