@@ -193,6 +193,13 @@ export function onResult(cfg, r) {
   if (stars) lines.push({ label: `별 ${stars}개`, value: `+${stars * (cfg.mode === "training" ? 10 : 15)}P` });
   if (r.win && cfg.mode !== "training") lines.push({ label: "승리", value: "+25P" });
   if (r.story && r.story.passed && r.story.first) { pts += 100; lines.push({ label: "스토리 첫 클리어", value: "+100P" }); }
+  // 돌파 작전: 단계가 오를수록 보상 포인트도 오른다 (작전 1 승리 +50 → 작전 15 승리 +1,500, 첫 승리는 그 절반을 더, 실패해도 단계 비례 약간)
+  if (cfg.mode === "strike" && r.strikeOp) {
+    const n = r.strikeOp, k = Math.round(50 + (n - 1) * 100 + (n >= 13 ? 50 : 0));
+    const sw = !!r.strikeWin, add = sw ? k : Math.round(k * 0.2);
+    pts += add; lines.push({ label: `돌파 작전 ${n} ${sw ? "승리" : "참가"}`, value: `+${add}P` });
+    if (sw && r.strikeFirst) { const f = Math.round(k * 0.5); pts += f; lines.push({ label: "작전 첫 승리", value: `+${f}P` }); }
+  }
   addPoints(pts);
   ev("finish");
   if (win) ev("win");

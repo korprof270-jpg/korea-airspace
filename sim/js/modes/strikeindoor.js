@@ -71,7 +71,7 @@ export function installIndoor(P) {
     _xPlace(c, p, n, vel) { c.c.copy(p); yawQ(n); c.q.copy(_q); c.qi.copy(_q).invert(); if (vel) c.vel.copy(vel); else c.vel.set(0, 0, 0); },
     // 적 무리를 C 둘레 R m 안에 (실내: 열린 바닥만, 공중은 천장 아래). 무리의 home 은 C
     _xGroup(spec, C, R = 10, home = null) {
-      const c = this.combat, w = this.s.world, rnd = this.rr, pick = this.rp, lvl = this.lvl, out = [], H = home || C.clone();
+      const c = this.combat, w = this.s.world, rnd = this.rr, pick = this.rp, lvl = this.lvl, out = [], H = home || C.clone(), S = this._inState(C);   // S: 조종사 코앞·눈앞에는 나타나지 않게 (strike.js _okSpot · _inbound)
       const INSW = { ship: "drone", carrier: "robot", mech: "robot" }, KND = { tank: ["tank", "lighttank", "missiletank"], robot: ["aa", "sniperbot", "shieldbot", "mortarbot"] };
       for (let i = 0; i < spec.length; i += 2) {
         const kind = this.tight && INSW[spec[i]] ? INSW[spec[i]] : spec[i], n = spec[i + 1];
@@ -80,13 +80,14 @@ export function installIndoor(P) {
           if (w.def.land && !w.def.land(x, z)) { x = C.x + rnd(-2, 2); z = C.z + rnd(-2, 2); }
           let a = null;
           if (KND[kind]) {
-            const type = pick(KND[kind]), g = this._gs(x, z, Math.max(8, R), 6).clone();
+            const type = pick(KND[kind]), g = this._inGround(this._gs(x, z, Math.max(8, R), 6).clone(), S);
             a = c.units.spawn(type, { pos: g, near: true, home: H.clone(), hp: lvl, scale: this._fit(type, 1, g) });
             if (a) this._lift(a.unit.group);
           } else {
-            const p = new V3(x, this._airY(x, z, rnd(8, 16)), z), bk = kind === "drone" ? pick(["grunt", "grunt", "kamikaze"]) : kind;
+            const p = new V3(x, this._airY(x, z, rnd(8, 16)), z), bk = kind === "drone" ? pick(["grunt", "grunt", "kamikaze"]) : kind, path = this._inAir(p, S);
             a = c.spawnBot({ kind: bk, team: 1, pos: p, temp: true, hpScale: lvl });
             if (a && a.ai) a.ai.home = H;
+            if (a && path) a.inPath = path;
           }
           if (a) out.push(a);
         }
