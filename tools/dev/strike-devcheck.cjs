@@ -16,9 +16,12 @@ const ALL = ["city", "city_r1", "city_r2", "city_r3", "canyon", "factory", "snow
       const { ZONES } = await import("/js/modes/strikezones.js");
       const { MAPS } = await import("/js/maps/index.js");
       if (g.session) { g.session.dispose(); g.session = null; }
-      const { Session } = await import("/js/session.js");
-      const s = (g.session = new Session(g, { mode: "strike", map: id, op: 1, difficulty: "normal" })); g.state = "play";
-      const m = s.mode, w = s.world, lim = w.size - 2, out = [];
+      const { Session } = await import("/js/session.js"); const out = [];
+      // 맵 id 가 실제로 불려 오는 작전(지역 맵은 그 묶음 첫 작전, 기본맵은 13) — op 1 이면 기본·다른 지역 맵이 지역 맵 city_r1 로 바뀐다
+      const op = { r1: 1, r2: 6, r3: 8 }[(/_(r\d+)$/.exec(id) || [])[1]] || 13;
+      const s = (g.session = new Session(g, { mode: "strike", map: id, op, difficulty: "normal" })); g.state = "play";
+      if (s.world.def && s.world.def.id && s.world.def.id !== id) out.push(`  (주의) 작전 ${op} 에서 ${id} 대신 ${s.world.def.id} 맵이 열림`);
+      const m = s.mode, w = s.world, lim = w.size - 2;
       const chk = (zn, tag, q) => {
         const p = m._devP(q), gh = w.h(p.x, p.z), r = Math.max(Math.abs(p.x), Math.abs(p.z));   // 비행 한계: 축마다 ±(size-2)
         const prob = [];
@@ -38,18 +41,18 @@ const ALL = ["city", "city_r1", "city_r2", "city_r3", "canyon", "factory", "snow
         const floor = (x, z) => { const sp = m._space && m._space(x, z); return sp && sp.floor !== undefined ? sp.floor : w.h(x, z); };
         const along = (P, step, f) => { for (let i = 0; i + 1 < P.length; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / step)); for (let k = i ? 1 : 0; k <= n; k++) f(ax + (bx - ax) * k / n, az + (bz - az) * k / n, i); } };
         if (d.k === "breach") {
-          d.doors.forEach((o, i) => { nb += chk(z.name, `문${i + 1} 제어반(${o.how})`, o.panel); if (w.col.blocked({ x: o.room[0], y: floor(o.room[0], o.room[1]) + 6, z: o.room[1] }, 2)) { out.push(`✗ ${z.name} 문${i + 1} 방 자리가 구조물 속`); nb++; } });
+          d.doors.forEach((o, i) => { nb += chk(z.name, `문${i + 1} 제어반(${o.how})`, o.panel); if (w.col.blocked(m._devP([o.room[0], floor(o.room[0], o.room[1]) + 6, o.room[1]]), 2)) { out.push(`✗ ${z.name} 문${i + 1} 방 자리가 구조물 속`); nb++; } });
           const c = d.core, cy = (c[3] ? w.h(c[0], c[2]) : c[1]);
-          if (w.col.blocked({ x: c[0], y: Math.max(cy, floor(c[0], c[2])) + 4, z: c[2] }, 2)) { out.push(`✗ ${z.name} 코어 자리가 구조물 속`); nb++; } else out.push(`✓ ${z.name} 코어 (${c[0]},${c[2]}) · 문 ${d.doors.length}개`);
+          if (w.col.blocked(m._devP([c[0], Math.max(cy, floor(c[0], c[2])) + 4, c[2]]), 2)) { out.push(`✗ ${z.name} 코어 자리가 구조물 속`); nb++; } else out.push(`✓ ${z.name} 코어 (${c[0]},${c[2]}) · 문 ${d.doors.length}개`);
         }
         if (d.k === "collapse") {
           let hit = [], n = 0;
-          along(d.route, 4, (x, zz) => { n++; const p = { x, y: floor(x, zz) + (d.ry || 7), z: zz }; if (w.col.blocked(p, 2)) hit.push(`(${x.toFixed(0)},${zz.toFixed(0)})`); });
+          along(d.route, 4, (x, zz) => { n++; const p = m._devP([x, floor(x, zz) + (d.ry || 7), zz]); if (w.col.blocked(p, 2)) hit.push(`(${x.toFixed(0)},${zz.toFixed(0)})`); });
           out.push(`${hit.length ? "✗" : "✓"} ${z.name} 탈출로 표본 ${n}개${hit.length ? " 막힘 " + hit.slice(0, 6).join(" ") : ""}`); nb += hit.length ? 1 : 0;
         }
         if (d.k === "train") {
           let hit = [], n = 0;
-          along(d.track, 3, (x, zz) => { n++; const y = d.ty !== undefined ? d.ty : floor(x, zz); for (const h of [1.6, 4.4]) if (w.col.blocked({ x, y: y + h, z: zz }, 1.5)) { hit.push(`(${x.toFixed(0)},${zz.toFixed(0)},+${h})`); break; } });
+          along(d.track, 3, (x, zz) => { n++; const y = d.ty !== undefined ? d.ty : floor(x, zz); for (const h of [1.6, 4.4]) if (w.col.blocked(m._devP([x, y + h, zz]), 1.5)) { hit.push(`(${x.toFixed(0)},${zz.toFixed(0)},+${h})`); break; } });
           out.push(`${hit.length ? "✗" : "✓"} ${z.name} 선로 표본 ${n}개(차체 높이 1.6·4.4, 반경 1.5)${hit.length ? " 막힘 " + hit.slice(0, 6).join(" ") : ""}`); nb += hit.length ? 1 : 0;
         }
         if (m.zones && !m.zones.includes(z)) out.push(`  (참고) ${z.name}: 이 맵 돌파 작전에서 빠진 구역(본진·출발 근처)`);
