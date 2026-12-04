@@ -1,10 +1,14 @@
 // 깃발뺏기 (Capture the Flag): 8팀 × 2기 = 16기. 내 팀은 나 + AI 윙맨, 나머지 7팀은 AI 2인조
-//  · 맵마다 어렵게 들어가는 장소 2~4곳(ctfsites.js) 중 한 곳에 깃발 1개가 무작위로 생긴다
-//  · 깃발을 들고 우리 진영(맵 가장자리 8곳 중 한 곳)에 닿으면 즉시 승리
-//  · 시간(5분 고정)이 끝나는 순간 깃발을 들고 있는 팀이 승리 (그때 아무도 안 들고 있으면 승리 팀 없이 보유 시간·격추로 순위만)
+//  · 맵마다 어렵게 들어가는 장소 7~9곳(ctfsites.js) 중 한 곳에 깃발 1개가 무작위로 생긴다
+//  · 깃발을 들고 우리 진영(맵 가장자리 8곳 중 한 곳)에 닿으면 득점. 3초 뒤 다른 장소(방금 곳은 빼고, 되도록 먼 곳)에 새 깃발
+//  · 깃발 값은 갈수록 오른다: 경기 전체에서 1번째로 귀환한 깃발 1점, 2번째 2점, 3번째 3점 … (모든 팀 공통) → 뒤집기가 가능하다
+//  · 시간(5분 고정)이 끝나면 점수가 가장 높은 팀이 승리. 같으면 깃발 보유 시간 → 격추 → 적게 격추당한 팀 순 (보유 시간: 깃발을 두고 더 오래 버틴 팀)
+//    시간 종료 순간 깃발을 들고 있어도 점수는 없다 (연장 없음). 아무도 득점하지 못했으면 승리 팀 없이 순위만
 //  · 깃발 운반 기체가 격추되면 깃발은 떨어지지 않고 무작위 장소에 다시 생긴다
 //  · 운반 기체는 속도가 조금 느려지고(85%) 모두에게 위치가 드러난다. 격추되면 몇 초 뒤 자기 진영에서 재출격
 //  AI: 상황마다 할 일을 고른다(효용) — 깃발 장소로 · 운반 기체 요격 · 우리 운반 기체 호위 · 진영 길목 지키기 · 가까운 적과 교전
+//   깃발 값이 크거나(3점 이상) 경기 끝이 가까우면(70초): 지원 기체도 깃발로 달려가고, 그 깃발로 우리를 앞지를 수 있는 운반 기체는 거리와 상관없이 쫓는다
+//   깃발이 사라진 사이(다음 깃발 대기 3초)에는 미리 알린 다음 장소 쪽으로 날아간다
 //   길 찾기는 하늘길 내비(ctfnav.js) + 장소 진입로. 오래 막히면 경로 다시 찾기 → 그래도 안 되면 진영으로 순간 복귀
 import * as THREE from "../../vendor/three.module.min.js";
 import { CombatMode } from "./combatmode.js";
@@ -14,7 +18,7 @@ import { submitRecord, records, save, fmtTime, clamp } from "../config.js";
 import { drawCombatHud } from "../combathud.js";
 import { buildFlag } from "../flagmodel.js";
 import { SkyNav } from "./ctfnav.js";
-import { resolveSites } from "./ctfsites.js";
+import { resolveSites, pickSite } from "./ctfsites.js";
 import * as GP from "../garage.js";
 
 export const CTF_TEAMS = ["청팀", "홍팀", "자팀", "주팀", "녹팀", "황팀", "청록팀", "분홍팀"];
@@ -27,6 +31,8 @@ export const CTF = {
   slow: 0.85,        // 운반 기체 속도 배율
   time: 300,        // 경기 시간(초) — 5분 고정
   respawnFlag: 2.5,  // 운반 기체 격추 뒤 깃발이 다른 장소에 다시 나타나기까지(초)
+  nextFlag: 3,       // 득점 뒤 새 깃발이 나타나기까지(초) — 다음 장소는 그 전에 미리 알린다
+  late: 70,          // 남은 시간이 이만큼(초) 아래면 AI 가 '막판'으로 본다
 };
 const NAV_N = 40;    // 경로 점 최대 수
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3();
@@ -43,9 +49,10 @@ export class CtfMode extends CombatMode {
     this.hard = cfg.difficulty === "hard";
     this.title = "깃발뺏기";
     this.recKey = `ctf:${session.map.id}`;
-    this.teams = CTF_TEAMS.map((name, id) => ({ id, name, short: SHORT[id], css: TEAM_CSS[id], color: TEAM_COLOR[id], held: 0, grabs: 0, kills: 0, deaths: 0, base: null, home: new THREE.Vector3(), air: new THREE.Vector3(), bots: [] }));
+    this.teams = CTF_TEAMS.map((name, id) => ({ id, name, short: SHORT[id], css: TEAM_CSS[id], color: TEAM_COLOR[id], held: 0, grabs: 0, pts: 0, caps: 0, kills: 0, deaths: 0, base: null, home: new THREE.Vector3(), air: new THREE.Vector3(), bots: [] }));
     this.flag = null;
     this.endT = -1;
+    this.capN = 0;       // 경기 전체에서 귀환한 깃발 수 (다음 깃발 값 = capN + 1)
     this._planLeft = 2;
     this.stats = { pickups: 0, drops: 0, respawns: 0, teleports: 0, replans: 0, captures: 0, events: [] };
   }
@@ -86,7 +93,7 @@ export class CtfMode extends CombatMode {
     }
     c.scatterPickups(10);
     // 깃발 모형: 장소에 꽂힌 큰 깃발(받침·빛기둥) + 운반 중 기체 위의 작은 깃발
-    const F = (this.flag = { state: "site", site: null, carrier: null, pos: new THREE.Vector3(), lastTeam: -1, t: 0, hold0: 0, wait: 0, model: buildFlag({ base: true, beam: true }), mini: buildFlag({ base: false, beam: true, scale: 0.42 }) });
+    const F = (this.flag = { state: "site", site: null, next: null, carrier: null, pos: new THREE.Vector3(), lastTeam: -1, t: 0, hold0: 0, wait: 0, model: buildFlag({ base: true, beam: true }), mini: buildFlag({ base: false, beam: true, scale: 0.42 }) });
     w.scene.add(F.model.group); w.scene.add(F.mini.group); F.mini.group.visible = false;
     this._placeFlag(null, true);
   }
@@ -173,11 +180,23 @@ export class CtfMode extends CombatMode {
   }
 
   // ── 깃발 ──
-  // 무작위 장소에 깃발을 세운다 (방금 있던 곳은 되도록 피한다)
+  // 이번 깃발 값: 경기 전체에서 몇 번째로 귀환할 깃발인지 (1, 2, 3 …점)
+  flagValue() { return this.capN + 1; }
+
+  // 깃발이 사라지는 순간(득점·운반 기체 격추) 다음 장소를 미리 정해 알린다: 방금 곳은 빼고 먼 쪽에서
+  _queueFlag(wait) {
+    const F = this.flag;
+    F.state = "wait"; F.carrier = null; F.wait = wait; F.mini.group.visible = false; F.model.group.visible = false;
+    F.next = pickSite(this.sites, F.site);
+    for (const t of this.teams) for (const b of t.bots) if (b.ctf) b.ctf.key = "";
+  }
+
+  // 깃발을 세운다: 미리 정한 다음 장소(없으면 방금 곳은 빼고 먼 쪽에서 고른다)
   _placeFlag(prev, first = false) {
     const F = this.flag, L = this.sites;
-    let st = L[(Math.random() * L.length) | 0];
-    if (L.length > 1) for (let i = 0; i < 6 && st === prev; i++) st = L[(Math.random() * L.length) | 0];
+    let st = F.next && F.next !== prev ? F.next : pickSite(L, first ? null : prev);
+    if (L.length > 1 && st === prev) st = pickSite(L, prev);
+    F.next = null;
     F.state = "site"; F.site = st; F.carrier = null; F.pos.copy(st.pos); F.wait = 0;
     F.model.group.position.set(st.pos.x, st.pos.y - 2.3, st.pos.z);
     F.model.group.visible = true; F.mini.group.visible = false;
@@ -185,8 +204,8 @@ export class CtfMode extends CombatMode {
     if (!first) {
       this.stats.respawns++;
       this._ev(`respawn ${st.name}`);
-      this.s.hud.toast(`깃발이 「${st.name}」에 다시 나타났습니다`, "#ffd24a", 2.2, 22);
-      this.s.hud.feed(`깃발 재등장 ▸ ${st.name}`, "#ffd24a");
+      this.s.hud.toast(`${this.flagValue()}점 깃발이 「${st.name}」에 나타났습니다`, "#ffd24a", 2.2, 22);
+      this.s.hud.feed(`깃발 등장 (${this.flagValue()}점) ▸ ${st.name}`, "#ffd24a");
     } else this._ev(`spawn ${st.name}`);
   }
 
@@ -196,7 +215,7 @@ export class CtfMode extends CombatMode {
     t.grabs++; this.stats.pickups++;
     F.model.group.visible = false;
     this._ev(`pickup ${a.name} (${t.name}) @ ${F.site.name}`);
-    if (a.isPlayer) { h.toast("깃발 확보! 우리 진영으로 귀환하세요", "#ffd24a", 2.4, 26); this.s.game.sound.play("pickup"); GP.ev("capture"); }
+    if (a.isPlayer) { h.toast(`깃발 확보 (${this.flagValue()}점)! 우리 진영으로 귀환하세요`, "#ffd24a", 2.4, 26); this.s.game.sound.play("pickup"); GP.ev("capture"); }
     else if (a.team === 0) { h.toast(`${a.name} 깃발 확보 — 엄호하세요`, TEAM_CSS[0], 2, 22); this.s.game.sound.play("lock"); }
     else { h.toast(`${t.name}이 깃발을 가져갔습니다`, t.css, 1.8, 22); this.s.game.sound.play("warn"); }
     h.feed(`${a.name} ▸ 깃발 확보`, t.css);
@@ -211,19 +230,25 @@ export class CtfMode extends CombatMode {
     this.stats.drops++;
     this._ev(`drop ${a.name}${k ? " by " + k.name : ""}`);
     if (a.ctfK0) { a.K = a.ctfK0; a.ctfK0 = null; }
-    F.state = "wait"; F.carrier = null; F.wait = CTF.respawnFlag; F.mini.group.visible = false;
-    h.toast(a.isPlayer ? "격추! 깃발을 잃었습니다" : `깃발 운반 기체 격추 — 깃발이 다른 곳에 다시 나타납니다`, a.isPlayer ? "#ff6b5a" : "#ffd24a", 2, 22);
+    this._queueFlag(CTF.respawnFlag);
+    h.toast(a.isPlayer ? "격추! 깃발을 잃었습니다" : `깃발 운반 기체 격추 — 깃발이 「${this.flag.next.name}」에 다시 나타납니다`, a.isPlayer ? "#ff6b5a" : "#ffd24a", 2, 22);
   }
 
+  // 득점: 이번 깃발 값만큼 점수, 3초 뒤 다른 장소에 값이 1 오른 새 깃발
   _capture(a) {
-    const t = this.teams[a.team];
+    const t = this.teams[a.team], h = this.s.hud, v = this.flagValue();
+    t.pts += v; t.caps++; this.capN++;
     this.stats.captures++;
-    this._ev(`capture ${a.name} (${t.name})`);
-    this.winTeam = a.team; this.winHow = "capture";
-    this.s.hud.toast(a.team === 0 ? "깃발 귀환 — 승리!" : `${t.name}이 깃발을 진영으로 가져갔습니다`, a.team === 0 ? "#35ff7a" : t.css, 2.6, 30);
-    this.s.game.sound.play(a.team === 0 ? "lap" : "fail");
-    this.endT = 2.2;
-    this.flag.state = "done";
+    this._ev(`capture ${a.name} (${t.name}) +${v} → ${t.pts}`);
+    if (a.team === 0 && t.caps === 1) submitRecord(`ctf:fast:${this.s.map.id}`, Math.round(this.time * 10) / 10, true);   // 이 판 우리 팀 첫 귀환 시간
+    if (a.ctfK0) { a.K = a.ctfK0; a.ctfK0 = null; }
+    this._queueFlag(CTF.nextFlag);
+    const nx = this.flag.next;
+    h.toast(a.team === 0 ? `깃발 귀환 +${v}점!` : `${t.name} 깃발 귀환 +${v}점`, a.team === 0 ? "#35ff7a" : t.css, 2.6, 30);
+    h.feed(`${a.name} ▸ 깃발 귀환 +${v} (${t.name} ${t.pts}점)`, t.css);
+    this._annT = 1.4;   // 득점 알림이 먼저 보이고, 조금 뒤 다음 깃발 안내
+    this._ann = `다음 깃발 ${this.flagValue()}점 — 3초 뒤 「${nx.name}」`;
+    this.s.game.sound.play(a.team === 0 ? "lap" : "warn");
   }
 
   _ev(s) { const E = this.stats.events; if (E.length < 400) E.push(`${this.time.toFixed(1)}s ${s}`); }
@@ -253,6 +278,7 @@ export class CtfMode extends CombatMode {
       const t = this.teams[a.team];
       if (Math.hypot(a.pos.x - t.home.x, a.pos.z - t.home.z) < CTF.baseR + a.radius && a.pos.y - t.home.y < 32) this._capture(a);
     } else if (F.state === "wait") {
+      if (this._annT > 0 && (this._annT -= dt) <= 0 && this._ann) { this.s.hud.toast(this._ann, "#ffd24a", 1.6, 22); this._ann = ""; }
       if ((F.wait -= dt) <= 0) this._placeFlag(F.site);
     }
     // 진영 깃발 천 (가까운 것만)
@@ -433,32 +459,36 @@ export class CtfMode extends CombatMode {
     this._planLeft = 2;
     if (this.endT > 0 && (this.endT -= dt) <= 0) return this._end();
     if (this.endT < 0 && this.time >= this.duration) {
-      const lt = F.state === "carried" && F.carrier && F.carrier.alive ? F.carrier.team : -1;   // 시간 종료 순간 깃발을 지금 들고 있는 팀만 승리 (예전에 들었던 팀은 아님)
-      this.winTeam = lt; this.winHow = "time";
-      this._ev(`timeout winner ${lt >= 0 ? this.teams[lt].name : "없음"}`);
+      // 시간 종료: 점수 1위 팀이 승리 (지금 깃발을 들고 있어도 점수는 없다). 아무도 득점 못 했으면 승리 팀 없음
+      const top = this.ranking()[0];
+      this.winTeam = top.pts > 0 ? top.id : -1; this.winHow = "time";
+      this._ev(`timeout winner ${this.winTeam >= 0 ? top.name + " " + top.pts : "없음"}`);
       this._end();
     }
   }
 
-  // 순위: 승리 팀 → 깃발 보유 시간 → 격추 → 적게 격추당한 팀
+  // 순위: 점수 → 깃발 보유 시간(운반한 시간 합) → 격추 → 적게 격추당한 팀
+  //  같은 점수면 깃발을 더 오래 들고 버틴 팀이 앞선다 (깃발을 두고 더 많이 다툰 팀. 격추 수보다 이 모드의 목적에 가깝다)
   ranking() {
-    const W = this.winTeam ?? (this.flag && this.flag.carrier ? this.flag.carrier.team : -1);
-    return [...this.teams].sort((a, b) => (a.id === W) !== (b.id === W) ? (a.id === W ? -1 : 1) : b.held - a.held || b.kills - a.kills || a.deaths - b.deaths);
+    return [...this.teams].sort((a, b) => b.pts - a.pts || b.held - a.held || b.kills - a.kills || a.deaths - b.deaths || a.id - b.id);
   }
 
   _end() {
     if (this.state === "done") return;
     const rk = this.ranking(), mine = rk.indexOf(this.teams[0]) + 1, me = this.me, T0 = this.teams[0];
+    if (this.winTeam === undefined) this.winTeam = rk[0].pts > 0 ? rk[0].id : -1;
     const win = this.winTeam === 0, map = this.s.map.id;
     const rec = submitRecord(`ctf:rank:${map}`, mine, true);
+    const recP = T0.pts > 0 && submitRecord(`ctf:pts:${map}`, T0.pts);   // 최고 점수 (우리 팀)
     if (win) { records[`ctf:wins:${map}`] = (records[`ctf:wins:${map}`] | 0) + 1; save(); }
-    if (win && this.winHow === "capture") submitRecord(`ctf:fast:${map}`, Math.round(this.time * 10) / 10, true);
-    const how = this.winHow === "capture" ? `${this.teams[this.winTeam].name} 깃발 귀환` : this.winTeam >= 0 ? `시간 종료 · 깃발 보유 ${this.teams[this.winTeam].name}` : "시간 종료 · 깃발 보유 팀 없음";
+    const W = this.teams[this.winTeam];
+    const how = W ? `${W.name} ${W.pts}점 승리` : "득점 팀 없음";
     this.finish({
-      title: win ? "승리!" : `${mine}위`, sub: `깃발뺏기 · ${this.s.map.name} · ${how}`, win, record: rec, stars: win ? 3 : mine <= 3 ? 2 : mine <= 5 ? 1 : 0,
-      board: { cols: ["보유", "획득", "격추"], rows: rk.map((t) => ({ name: t.name + (t.id === 0 ? " (우리)" : ""), me: t.id === 0, vals: [mmss(t.held), t.grabs, t.kills] })) },
-      lines: [{ label: "우리 팀 순위", value: `${mine} / ${CTF.teams}` }, { label: "깃발 보유", value: mmss(T0.held) }, { label: "내 격추", value: `${me.kills}` },
-        { label: "최고 순위", value: `${records[`ctf:rank:${map}`]}위` }, ...(records[`ctf:fast:${map}`] ? [{ label: "최단 귀환", value: fmtTime(records[`ctf:fast:${map}`]) }] : [])],
+      title: win ? "승리!" : `${mine}위`, sub: `깃발뺏기 · ${this.s.map.name} · 시간 종료 · ${how} · 깃발 ${this.capN}개 귀환`, win, record: rec || recP, stars: win ? 3 : mine <= 3 ? 2 : mine <= 5 ? 1 : 0,
+      board: { cols: ["점수", "귀환", "보유", "격추"], rows: rk.map((t) => ({ name: t.name + (t.id === 0 ? " (우리)" : ""), me: t.id === 0, vals: [`${t.pts}점`, t.caps, mmss(t.held), t.kills] })) },
+      lines: [{ label: "우리 팀 순위", value: `${mine} / ${CTF.teams}` }, { label: "우리 팀 점수", value: `${T0.pts}점 (귀환 ${T0.caps})` }, { label: "깃발 보유", value: mmss(T0.held) }, { label: "내 격추", value: `${me.kills}` },
+        { label: "최고 순위", value: `${records[`ctf:rank:${map}`]}위` }, ...(records[`ctf:pts:${map}`] ? [{ label: "최고 점수", value: `${records[`ctf:pts:${map}`]}점` }] : []),
+        ...(records[`ctf:fast:${map}`] ? [{ label: "최단 첫 귀환", value: fmtTime(records[`ctf:fast:${map}`]) }] : [])],
     });
   }
 
@@ -468,7 +498,7 @@ export class CtfMode extends CombatMode {
     const F = this.flag, me = this.me;
     if (!F || F.state === "done") return null;
     if (F.carrier === me) { o.pos = this.teams[0].air; o.label = "우리 진영"; o.color = TEAM_CSS[0]; return o; }
-    if (F.state === "wait") return null;
+    if (F.state === "wait") { if (!F.next) return null; o.pos = F.next.pos; o.label = `다음 깃발 · ${this.flagValue()}점`; o.color = "#ffd24a"; return o; }
     o.pos = F.pos; o.label = F.carrier ? `깃발 · ${this.teams[F.carrier.team].name}` : "깃발"; o.color = F.carrier ? TEAM_CSS[F.carrier.team] : "#ffd24a";
     return o;
   }
