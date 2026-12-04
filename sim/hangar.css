@@ -337,7 +337,8 @@
 .hg.nar .hg-vb { width: 28px; height: 28px; font-size: 13px; border-radius: 7px; }
 .hg.nar .hg-rate { left: 6px; right: 40px; top: 6px; padding: 4px 7px; gap: 2px 7px; grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 8px; }
 .hg.nar .hg-r { font-size: 9.5px; gap: 1px 4px; } .hg.nar .hg-r em { font-size: 9px; } .hg.nar .hg-r .bar { height: 4px; }
-.hg.nar .hg-card { left: 6px; right: 6px; bottom: 6px; max-height: 60%; border-radius: 9px; }
+.hg.nar .hg-card { left: 6px; right: 6px; bottom: 6px; max-height: 52%; border-radius: 9px; }
+.hg.nar .hg-stage.sk .hg-ds { display: none; }
 .hg.nar .hg-dx { right: 4px; top: 4px; width: 24px; height: 22px; }
 .hg.nar .hg-dh { padding: 7px 10px 5px; }
 .hg.nar .hg-card .hg-dh { padding-right: 32px; }
