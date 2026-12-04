@@ -10,6 +10,7 @@ import { SkillSys } from "./skills.js";
 import { makeItemModel } from "./itemmodels.js";
 import { rollRank, rankStats, baseLevel, clampRank } from "./ranks.js";
 import { EnemyGlow } from "./enemyglow.js";
+import { AimAssist } from "./aimassist.js";
 
 export const ITEMS = {
   repair: { name: "수리 키트", color: 0x35ff7a, instant: true, icon: "✚" },
@@ -504,7 +505,9 @@ export class Combat {
   _playerWeapons(dt) {
     const p = this.player, pl = this.s.player, inp = this.s.game.input;
     this._dodge(dt, p, pl, inp);
-    if (!p.alive || p.stunT > 0 || this.s.mode.state !== "run" || this.s.game.state === "pause") { this.lock = null; this.lockT = 0; this.aim = null; return; }
+    if (!p.alive || p.stunT > 0 || this.s.mode.state !== "run" || this.s.game.state === "pause") { this.lock = null; this.lockT = 0; this.aim = null; if (this.aimA) this.aimA.reset(); return; }
+    const AA = this.aimA || (this.aimA = new AimAssist(this));   // 조준 보조(수평 안정 조준·보조 세기·예상 위치·자동 조준) — aimassist.js
+    AA.update(dt, inp);
     const over = p.overT > 0;
     p.fireT -= dt; p.missileT -= dt;
     // 자동 사격: 조준선에 적이 걸리면 레이저, 락온되면 미사일을 알아서 쏜다 (조종에만 집중)
@@ -515,17 +518,13 @@ export class Combat {
       const hotShot = p.overheated;
       p.fireT = 0.105 / Math.max(0.4, 1 + this.L.rate) * (hotShot ? 2 : 1);   // 레이저 포 부품: 연사 속도
       _d.copy(pl.aimDir);
-      // 조준 보정: 조준선 근처의 적에게는 예상 위치로 살짝 끌어당김
-      const t = this._aimTarget(0.075 * 1.1, this.aimRange);
-      if (t && this._vis(pl.aimPos, t)) {
-        this._lead(pl.aimPos, t, LASER_SPEED, _a).sub(pl.aimPos).normalize();
-        _d.lerp(_a, 0.8).normalize();
-      }
+      // 조준 보정: 조준선 근처의 적에게는 예상 위치로 끌어당김 (세기·자동 조준은 aimassist.js, '약' = 예전 그대로)
+      const aimK = AA.steer(_d, _a);
       p.side = -(p.side || 1);
       _x.set(1, 0, 0).applyQuaternion(pl.body.quat);
       _b.copy(pl.aimPos).addScaledVector(_x, p.side * 0.12).addScaledVector(_d, 0.5);
       const L = this.L, crit = L.crit && Math.random() < L.crit;
-      const ldmg = (over ? 18 : 9) * Math.max(0.2, 1 + L.laserDmg) * this._amp(p);   // 부스터 증폭(돌파 작전)
+      const ldmg = (over ? 18 : 9) * Math.max(0.2, 1 + L.laserDmg) * this._amp(p) * aimK;   // 부스터 증폭(돌파 작전)
       this.fireLaser(p, _b, _d, ldmg * (crit ? 2 + L.critK : 1), over ? 0xff4ad6 : crit ? 0xffffff : L.fx.laser);
       const sh = this.shots[this.shots.length - 1]; sh.wk = L.fx.beam.wk; sh.sk = L.fx.beam.spark * (crit ? 1.6 : 1);
       if (this.perk) this.perk.laserShot(sh, p);   // 돌파 작전 특수 효과: 관통 · 오버로드 · 열기 모드
@@ -545,8 +544,8 @@ export class Combat {
       if ((p.dryT = (p.dryT || 0) - dt) <= 0) { p.dryT = 0.3; this.feel.emit("dry"); }
     }
     // 조준선에 걸린 적 (HUD 색·조준 효과용)
-    const on = this._aimTarget(0.06 * 1.1, this.aimRange);
-    this.aim = on && this._vis(pl.aimPos, on) ? on : null;
+    const on = AA.autoT || this._aimTarget(AA.P.aim, this.aimRange);   // 자동 조준 중이면 그 표적
+    this.aim = on && (on === AA.autoT || this._vis(pl.aimPos, on)) ? on : null;
     // 락온
     const cand = this._aimTarget(0.17 * 1.15, this.lockRange);
     if (cand && cand === this.lock && this._vis(pl.aimPos, cand)) {
