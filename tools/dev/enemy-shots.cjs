@@ -53,6 +53,7 @@ const PERF = !ONLY.length || ONLY.includes("perf");
       else if (kind === "unit") {
         const a = c.units.spawn(arg, { pos: C.clone(), near: true, home: C.clone(), rank: 6 });
         const u = a.unit; obj = u.group; if (u.yaw !== undefined && !/frig|destr|cruis|carr|flag/.test(arg)) { u.yaw = 0; obj.rotation.y = 0; }
+        if (/frig|destr|cruis|carr|flag/.test(arg)) { u.home.y = C.y + 60; u.alt = u.altWant = C.y + 60; u.altT = 1e9; u.ang = 0; }   // 함선: 공중에 띄워 놓고 찍는다
         E.step(2);
         const bx = new THREE.Box3().setFromObject(obj), sz = bx.getSize(new THREE.Vector3());
         R = Math.max(sz.x, sz.z) * 0.5; H = sz.y; pos = bx.getCenter(new THREE.Vector3()); pos.y = bx.min.y;
