@@ -202,10 +202,10 @@ function samSite(w) {
 }
 
 // ── 활주로 접근등 들판(z 130): 20m 마다 등 막대(고정 빛), 결심 막대 넷에 적 교란 장치(연쇄 장치), 동쪽 끝 방위각 안테나 ──
-export const JAMMERS = [70, 130, 190, 250];
+export const JAMMERS = [120, 140, 160, 180];
 function approachLights(w) {
   for (let x = 40; x <= 260; x += 20) {
-    const y = w.h(x, 130), big = JAMMERS.includes(x - 10) || JAMMERS.includes(x);
+    const y = w.h(x, 130), big = JAMMERS.includes(x);
     w.cyl(x, y - 0.4, 130, 0.22, 6.4, 0xe0a020, { mat: "paint" });
     w.box(x, y + 6, 130, 0.5, 0.4, big ? 22 : 12, 0xe0a020, { col: false, mat: "paint" });
     for (let k = -(big ? 5 : 2); k <= (big ? 5 : 2); k++) glow(w, x, y + 6.4, 130 + k * 2, 0.6, 0.4, 0.6, k === 0 ? 0xff5a4a : 0xfff4e0);
@@ -270,7 +270,7 @@ function build(w) {
     const wet = (x, z) => lineD(CANAL, x, z) < 13;
     ribbon(w, LANES[0].pts, 10, ASPH, { line: 0xe8c040 });
     for (const i of [2, 3, 5, 7, 8]) ribbon(w, LANES[i].pts, 6, 0x9a8a6a, { mat: "std:dirt", tile: 4, skip: wet });
-    rails(w, [[-330, RAIL_Z], [180, RAIL_Z]], { y: RAIL_Y, skip: (x) => x > -132 && x < -68 && false });
+    rails(w, [[-330, RAIL_Z], [180, RAIL_Z]], { y: RAIL_Y });
     w.box(186, RAIL_Y, RAIL_Z, 2.4, 1.6, 1.4, RED, { mat: "paint" });
     // 배수로 다리(국도·마을길)
     for (const [x, z, ry] of [[-6, 98, 0], [-114, 90, 0], [150, 86, 0]]) { w.box(x, 2.6, z, 12, 1, 18, CONC, { ry, mat: "std:concrete" }); for (const s of [-1, 1]) w.box(x + s * 6, 3.6, z, 0.4, 1, 18, GREY, { ry, col: false }); }
