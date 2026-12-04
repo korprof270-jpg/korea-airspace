@@ -17,11 +17,11 @@ export class SkillSys {
   constructor(c) {
     this.c = c; this.s = c.s; this.w = c.w; this.fx = c.fx; this.snd = c.snd;
     this.id = GP.skillEquipped();
-    // 강화 레벨: 수치(st)와 연출 배율(vk). m3·m5 = Lv.3·Lv.5 에 이르면 발동 고리가 늘어나는 연출
-    // 스킬 트리 분기(br): op[효과 이름] = true 면 그 갈래를 고른 것 (skilldefs.js 의 BR)
+    // 강화 레벨: 수치(st)와 연출 배율(vk). m3·m5 = Lv.3·Lv.5 에 이르면 발동 고리가 늘어나는 연출 (vk 는 Lv.8 에서 멈춘다 — Lv.20 까지 키우면 고리가 너무 커진다)
+    // 스킬 트리 분기(br): op[효과 이름] = true 면 그 갈래를 고른 것 (skilldefs.js 의 BR). Lv.10·15·20 이정표 효과도 op 로 (skilldefs.js 의 MS)
     this.lv = GP.skillLvEff(this.id); this.br = GP.skillBr(this.id); this.st = skillStat(this.id, this.lv, this.br); this.op = skillOpts(this.id, this.lv, this.br);
     this.def = { ...SKILLS[this.id], cost: this.st.cost, dur: this.st.dur ?? SKILLS[this.id].dur, lv: this.lv };
-    this.vk = 1 + (this.lv - 1) * 0.12; this.m3 = this.lv >= 3; this.m5 = this.lv >= 5;
+    this.vk = 1 + (Math.min(this.lv, 8) - 1) * 0.12; this.m3 = this.lv >= 3; this.m5 = this.lv >= 5;
     this.acc = this.m5 ? 0xfff0b0 : 0xffffff;   // Lv.5: 금빛 강조색
     this.gauge = Math.min(100, 20 + ((c.L && c.L.gaugeStart) || 0));   // 시작할 때 조금 차 있다
     this.active = null;               // { id, t, dur, ... }
@@ -32,6 +32,8 @@ export class SkillSys {
     this.readyT = 0; this.wasReady = this.ready();
     this.denyT = 0;
     this.trk = [];                    // 집속 탄두: 지켜보는 내 미사일 (사라진 자리에서 터진다)
+    this.afterT = 0;                  // 오버드라이브 Lv.15 가속 잔류: 끝난 뒤 남은 시간
+    this.msN = {};                    // 이정표 효과가 실제로 터진 횟수 (점검용)
   }
 
   get cost() { return this.def.cost; }
@@ -60,6 +62,7 @@ export class SkillSys {
     }
     if (this.banner) { this.banner.t += dt / Math.max(0.2, this.s.timeK || 1); if (this.banner.t >= this.banner.dur) this.banner = null; }   // 배너는 실제 시간으로
     this.boostMul = 1; this.dmgMul = 1; this.marks.length = 0;
+    if (this.afterT > 0) { this.afterT -= dt; if (!this.active) this.boostMul = 1.25; }   // 가속 잔류 (오버드라이브 Lv.15)
     if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - dt * 1.6);
     if (this.glitchT > 0) this.glitchT = Math.max(0, this.glitchT - dt);
     if (this.hitPulse > 0) this.hitPulse = Math.max(0, this.hitPulse - dt * 4);
@@ -274,6 +277,13 @@ export class SkillSys {
   // Lv.5 마무리: 조준 중이던 적 모두에게 유도탄 한 발씩
   e_lockon(A) {
     const c = this.c, p = c.player, pl = this.s.player;
+    if (this.op.purge && p.alive && A.list) {   // 섬멸 프로토콜 (Lv.20): 조준 중이던 적마다 폭발 + 게이지 환급
+      const tg = A.list.filter((o) => o.alive);
+      c._sk++; try { for (const o of tg) { const at = o.pos.clone(); c.splash(at, 10, 90, p, null); this.fx.explosion(at, 1.2); this.fx.ring(at, this.acc, 10, 0.4); } } finally { c._sk--; }
+      this.gauge = Math.min(this.cap, this.gauge + 25);
+      this.msN.purge = (this.msN.purge || 0) + 1;
+      this.s.hud.toast(`섬멸 프로토콜${tg.length ? ` · ${tg.length}기` : ""} · 게이지 +25%`, css(this.def.color), 1, 20);
+    }
     if (!this.op.finisher || !p.alive || !A.list) return;
     const list = A.list.filter((o) => o.alive);
     if (!list.length) return;
@@ -312,9 +322,20 @@ export class SkillSys {
     _x.set(1, 0, 0).applyQuaternion(pl.body.quat);
     _b.copy(pl.aimPos).addScaledVector(_x, p.side * 0.3).addScaledVector(pl.aimDir, 0.6);
     c._lead(_b, t, LASER_SPEED, _a).sub(_b).normalize();
-    const lc = heat > 0.55 && A.k % 2 ? 0xfff4e0 : this.m5 && A.k % 3 === 0 ? this.acc : A.col; A.k++;
-    c.fireLaser(p, _b, _a, this.st.dmg * (1 + L.laserDmg), lc);
-    const sh = c.shots[c.shots.length - 1], wk = this.op.focus ? 2.1 : 1.3; sh.wk = wk * this.vk * (1 + heat * 0.4); sh.sk = wk * this.vk;
+    const crit = this.op.crit && Math.random() < 0.25;   // 약점 사격 (Lv.10): 25% 피해 ×2, 금빛 광선
+    const lc = crit ? 0xffd24a : heat > 0.55 && A.k % 2 ? 0xfff4e0 : this.m5 && A.k % 3 === 0 ? this.acc : A.col; A.k++;
+    if (crit) this.msN.crit = (this.msN.crit || 0) + 1;
+    c.fireLaser(p, _b, _a, this.st.dmg * (1 + L.laserDmg) * (crit ? 2 : 1), lc);
+    const sh = c.shots[c.shots.length - 1], wk = this.op.focus ? 2.1 : 1.3; sh.wk = wk * this.vk * (1 + heat * 0.4) * (crit ? 1.3 : 1); sh.sk = wk * this.vk;
+    if (this.op.twin) {   // 쌍열 사격 (Lv.15): 다음 표적에게 한 줄기 더 (표적이 하나면 같은 적에게 피해 60%)
+      const t2 = A.list.length > 1 ? A.list[(A.list.indexOf(t) + 1) % A.list.length] : t, k2 = t2 === t ? 0.6 : 1;
+      _c.copy(pl.aimPos).addScaledVector(_x, -p.side * 0.3).addScaledVector(pl.aimDir, 0.6);
+      c._lead(_c, t2, LASER_SPEED, _x).sub(_c).normalize();
+      c.fireLaser(p, _c, _x, this.st.dmg * (1 + L.laserDmg) * k2, A.col);
+      const s2 = c.shots[c.shots.length - 1]; s2.wk = wk * this.vk * 0.8; s2.sk = wk * this.vk * 0.8;
+      if (t2 !== t) A.last.set(t2, this.s.time);
+      this.msN.twin = (this.msN.twin || 0) + 1;
+    }
     this.snd.play("laser", 0.75, p.side * 0.3, 1.25);
     this.s.feel.emit("fire", 0.8, p.side);
     this.s.feel.kickRot(0.0025, (Math.random() - 0.5) * 0.002, p.side * 0.002);
@@ -329,6 +350,7 @@ export class SkillSys {
     A.col = this.op.ram ? 0xff4a2a : this.op.sprint ? 0xbfe8ff : this.def.color;
     const pl = this.s.player, col = A.col;
     this.snd.play("boost"); this.snd.play("whoosh");
+    if (this.op.guard) { const p = this.c.player; p.shield = Math.max(p.shield || 0, 0) + 90; p.shieldT = Math.max(p.shieldT || 0, A.dur); this.fx.ring(p.pos, 0xffe08a, 6, 0.35); this.msN.guard = (this.msN.guard || 0) + 1; }   // 충격 흡수막 (Lv.10)
     // 뒤로 터지는 음속 고리
     _a.copy(pl.aimDir).multiplyScalar(-1);
     this.fx.cone(pl.body.pos, _a, col, 40, 26, 0.5, 0.5, 0.4);
@@ -370,6 +392,7 @@ export class SkillSys {
       if (this.s.time - l < 0.6) continue;
       A.hit.set(o, this.s.time);
       c.damage(o, this.st.ram, p, o.pos);
+      if (this.op.meteor) { const at = o.pos.clone(); c._sk++; try { c.splash(at, 8, this.st.ram * 0.5, p, o); } finally { c._sk--; } this.fx.ring(at, 0xffb060, 8, 0.35); this.fx.burst(at, 0xffb060, 24, 18, 0.5, 0.35, 0); this.msN.meteor = (this.msN.meteor || 0) + 1; }   // 유성 돌격 (Lv.20)
       if (o.vel && !o.static) o.vel.addScaledVector(_a.copy(o.pos).sub(p.pos).normalize(), this.op.ram ? 34 : 18);
       this.fx.explosion(o.pos, this.op.ram ? 1.2 : 0.8); this.fx.ring(o.pos, A.col, 6, 0.35);
       if (this.op.leech) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.08); this.gauge = Math.min(this.cap, this.gauge + 4); this.fx.ring(p.pos, 0x7dffb0, 5, 0.3); }   // 흡수 충돌
@@ -379,6 +402,7 @@ export class SkillSys {
   }
   e_overdrive() {
     this.snd.play("shielddown");
+    if (this.op.after && this.c.player.alive) { this.afterT = 2.5; this.msN.after = (this.msN.after || 0) + 1; }   // 가속 잔류 (Lv.15)
     if (this.op.nova && this.c.player.alive) this._nova(this.c.player.pos.clone(), 22, this.st.ram * 1.6, this.def.color);   // 종료 충격파
   }
 
@@ -418,6 +442,27 @@ export class SkillSys {
     }
     for (let rep = this.op.volley ? 3 : this.m3 ? 2 : 1; rep > 0 && A.k < A.n; rep--) this._swarmOne(A);   // Lv.3 부터 2발씩, 일제 발사는 3발씩
   }
+  // 끝날 때: 재충전 회로 (Lv.15) · 종말의 비 (Lv.20)
+  e_swarm(A) {
+    const c = this.c, p = c.player, pl = this.s.player;
+    if (!p.alive) return;
+    if (this.op.refund) { this.gauge = Math.min(this.cap, this.gauge + 20); this.msN.refund = (this.msN.refund || 0) + 1; }
+    if (this.op.rain && A.k > 0) {   // 표적마다 하늘 높이 쏘아 올린 대형탄 한 발 (표적이 없으면 앞쪽 적을 다시 찾는다)
+      let list = (A.list || []).filter((o) => o.alive);
+      if (!list.length) list = this._swarmPick();
+      _c.set(0, 1, 0);
+      list.slice(0, 8).forEach((t, i) => {
+        _x.set(1, 0, 0).applyQuaternion(pl.body.quat);
+        _b.copy(pl.aimPos).addScaledVector(_x, (i % 2 ? 1 : -1) * (0.4 + (i >> 1) * 0.3)).addScaledVector(_c, 0.6);
+        _a.copy(_c).addScaledVector(pl.aimDir, 0.25).normalize();   // 거의 위로 쏘아 올려 내리꽂힌다
+        c.fireMissile(p, _b, _a, t, this.st.dmg * 2.5, true);
+        const mm = c.missiles[c.missiles.length - 1]; if (mm && mm.owner === p && mm.mesh) mm.mesh.scale.multiplyScalar(1.8);
+      });
+      this.fx.ring(p.pos, this.acc, 10, 0.4); this.snd.play("missile", 1, 0, 0.55); this.s.feel.addTrauma(0.15);
+      this.msN.rain = (this.msN.rain || 0) + 1;
+      this.s.hud.toast("종말의 비", css(this.def.color), 1, 20);
+    }
+  }
   // 표적 고르기: 집중 포화면 조준선에 가장 가까운 적 하나
   _swarmPick() {
     if (this.op.focus) { const b = this._best(230, Math.cos(1.0), false); return b ? [b] : []; }
@@ -449,6 +494,7 @@ export class SkillSys {
   s_emp(A) {
     A.dur = Math.max(this.st.stun, this.op.implode ? 2 : 0); A.boom = false; A.wave = 0;   // 충격파 뒤에도 마비된 적 위로 전기 불꽃이 튄다
     A.waves = (this.op.echo ? 1 : 0) + (this.op.storm ? 1 : 0);                               // 추가 파동 수 (2차 파동 · 연쇄 폭풍)
+    A.curT = 1;                                                                              // 잔류 전류 (Lv.10): 1초마다
     const col = this.def.color, g = new THREE.SphereGeometry(1, 28, 18);
     // 충전: 빛 구가 기체로 빨려 들어온다
     const m = new THREE.Mesh(g, glowMat(col, 0.35, THREE.BackSide));
@@ -457,6 +503,11 @@ export class SkillSys {
   }
   u_emp(A, dt) {
     const c = this.c, p = c.player, col = this.def.color;
+    if (this.op.current && A.boom && A.stunned && (A.curT -= dt) <= 0) {   // 잔류 전류 (Lv.10): 마비된 적에게 1초마다 피해
+      A.curT = 1; let n = 0;
+      for (const o of A.stunned) if (o.alive && o.targetable && o.stunT > 0) { c.damage(o, this.st.dmg * 0.15, p, o.pos); this.fx.spark(o.pos, 0xd8e8ff, 8); n++; }
+      if (n) this.msN.current = (this.msN.current || 0) + 1;
+    }
     if (A.stunned) for (const o of A.stunned) if (o.alive && Math.random() < dt * 10) { this.fx.spark(o.pos, col, 3); if (Math.random() < (this.op.lock ? 0.7 : 0.3)) this._zap(o.pos, _c.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(this.op.lock ? 12 : 8).add(o.pos), this.op.lock ? 0xffffff : col); }
     // 붕괴장: 충격파 뒤 0.9초 동안 적을 가운데로 끌어당기고 터진다
     if (A.boom && this.op.implode && !A.imp) {
@@ -515,6 +566,7 @@ export class SkillSys {
         for (const o of A.stunned.slice(0, 6)) this._zap(o.pos, p.pos, 0x7dffd8);
         this.fx.ring(p.pos, 0x7dffd8, 8, 0.4); this.s.hud.toast(`에너지 흡수 · 실드 +${add}`, "#7dffd8", 1, 18); this.snd.play("shieldup");
       }
+      if (this.op.barrier) { p.shield = Math.max(p.shield || 0, 0) + 120; p.shieldT = Math.max(p.shieldT || 0, 6); this.fx.ring(p.pos, 0xbfe0ff, 7, 0.4); this.msN.barrier = (this.msN.barrier || 0) + 1; }   // 전자 방벽 (Lv.15)
       for (let i = c.missiles.length - 1; i >= 0; i--) {
         const m = c.missiles[i];
         if (m.owner === p || m.pos.distanceTo(at) > R) continue;
@@ -538,6 +590,16 @@ export class SkillSys {
       });
     }
   }
+  // 끝날 때: 과부하 폭발 (Lv.20) — 마비됐던 적이 저마다 터진다
+  e_emp(A) {
+    const c = this.c, p = c.player;
+    if (!this.op.overload || !p.alive || !A.stunned) return;
+    const live = A.stunned.filter((o) => o.alive && o.targetable).slice(0, 12);
+    if (!live.length) return;
+    c._sk++; try { for (const o of live) { const at = o.pos.clone(); c.splash(at, 8, this.st.dmg * 0.8, p, null); this.fx.explosion(at, 1.1); this.fx.ring(at, this.acc, 8, 0.35); } } finally { c._sk--; }
+    this.snd.play("explode", 0.8, 0, 0.9); this.s.feel.addTrauma(0.2);
+    this.msN.overload = (this.msN.overload || 0) + 1;
+  }
   // 번개 줄기 (충격파가 닿은 적까지)
   _zap(a, b, col) {
     const pts = [], n = 8;
@@ -555,7 +617,8 @@ export class SkillSys {
     // 요새 방벽 = 금빛 테 · 거울 방벽 = 크고 매끈한 은빛 막
     const g = new THREE.IcosahedronGeometry(3.4 * (this.st.reach / 5.5), this.op.mirror ? 3 : 1);
     const shell = new THREE.Mesh(g, glowMat(this.op.mirror ? 0xe8f4ff : col, this.op.mirror ? 0.2 : 0.12, THREE.DoubleSide));
-    A.max = p.shield; A.zapT = 0;
+    A.max = p.shield; A.zapT = 0; A.rc = 0;
+    if (this.op.mend) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.15); this.fx.ring(p.pos, 0x7dffb0, 6, 0.35); this.msN.mend = (this.msN.mend || 0) + 1; }   // 응급 수리 (Lv.10)
     const wire = new THREE.LineSegments(new THREE.WireframeGeometry(g), new THREE.LineBasicMaterial({ color: new THREE.Color(this.op.fortress ? 0xffd25a : col).multiplyScalar(1.6), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     shell.add(wire);
     // Lv.3: 반대로 도는 바깥 방벽, Lv.5: 금빛 적도 고리
@@ -576,6 +639,11 @@ export class SkillSys {
   u_aegis(A, dt) {
     const c = this.c, p = c.player, col = this.def.color;
     if (A.hitT > 0) A.hitT -= dt * 3;
+    if (!(p.shield > 0) && this.op.revive && !A.rv && p.alive) {   // 불멸의 방벽 (Lv.20): 한 번 내구 50% 로 되살아난다
+      A.rv = true; p.shield = A.max * 0.5; p.shieldT = Math.max(p.shieldT || 0, A.dur - A.t);
+      this.fx.ring(p.pos, this.acc, 9, 0.45); this.fx.ring(p.pos, col, 6, 0.35); this.snd.play("shieldup");
+      this.s.hud.toast("불멸의 방벽 · 재생", css(col), 1, 20); this.msN.revive = (this.msN.revive || 0) + 1;
+    }
     if (!(p.shield > 0)) { A.done = true; return; }
     if (this.op.regen) { p.shield = Math.min(A.max, p.shield + A.max * 0.1 * dt); p.shieldT = Math.max(p.shieldT || 0, A.dur - A.t); }   // 재생 방벽
     const R2 = this.st.reach + 6;
@@ -605,6 +673,7 @@ export class SkillSys {
       this.fx.ring(s.pos, col, 3, 0.25); this.fx.flash(s.pos, 0xffffff, 1.5, 0.08);
       A.hitT = 1; this.hitPulse = 1; this.s.feel.addTrauma(0.04);
       this.snd.play("shield", 0.6, 0, 1.3);
+      if (this.op.recharge && A.rc < 20) { A.rc += 2; this.gauge = Math.min(this.cap, this.gauge + 2); this.msN.recharge = (this.msN.recharge || 0) + 1; }   // 반사 회로 (Lv.15): 반사마다 게이지 2% (최대 20%)
     }
   }
   e_aegis(A) {
@@ -616,7 +685,7 @@ export class SkillSys {
   s_orbital(A) {
     const c = this.c, pl = this.s.player, w = this.w;
     A.dl = this.st.delay;   // 조준 시간 (정밀 포격은 짧다)
-    A.dur = A.dl + 0.3 + this.st.burn + (this.op.sub ? 1.2 : 0) + (this.op.sweep ? 2.4 : 0); A.fired = false; A.tick = 0; A.beep = 0; A.sub = 0; A.subT = 0.35;
+    A.dur = Math.max(A.dl + 0.3 + this.st.burn + (this.op.sub ? 1.2 : 0) + (this.op.sweep ? 2.4 : 0), this.op.second ? A.dl + 1.4 : 0); A.fired = false; A.tick = 0; A.beep = 0; A.sub = 0; A.subT = 0.35;
     A.bc = this.op.pin ? 0xffe8f0 : this.def.color;   // 빔 색: 정밀 포격은 하얗다
     // 표적 지점: 조준선 근처 적, 없으면 조준선 방향의 지형·건물
     const t = c._aimTarget(0.2, 260);
@@ -685,11 +754,17 @@ export class SkillSys {
       for (let i = 0; i < 3; i++) this.fx.ring(at, i ? col : 0xffffff, 30 + i * 18, 0.6 + i * 0.15);
       this.fx.burst(at, 0xffd0a0, 90, 40, 1, 0.6, 10);
       c.splash(at, A.R, this.st.dmg, p, null);
+      if (this.op.shock) {   // 열압력 탄두 (Lv.10): 맞은 적 1.5초 마비
+        for (const o of c.actors) if (o.alive && c.hostile(p, o) && o.kind !== "core" && o.kind !== "prop" && o.pos.distanceTo(at) < A.R + (o.radius || 1)) { o.stunT = Math.max(o.stunT || 0, 1.5); this.fx.spark(o.pos, 0xffe0e8, 8); }
+        this.msN.shock = (this.msN.shock || 0) + 1;
+      }
       A.tick = 0.15;
     } else {
       if (A.t < A.dl + this.st.burn && (A.tick -= dt) <= 0) { A.tick = 0.15; c.splash(at, A.R * 0.6, this.st.tick, p, null); _a.set((Math.random() - 0.5) * A.R * 0.8, 0, (Math.random() - 0.5) * A.R * 0.8).add(at); this.fx.explosion(_a, 1.4 * this.vk); if (this.m3) this.fx.cone(_a, _up, 0xffa050, 8, 26, 0.5, 0.5, 0.4); }
       // 궤도 쓸기: 빔이 남아 가까운 적을 쫓아가며 태운다
       if (this.op.sweep) this._sweep(A, dt);
+      // 이중 포격 (Lv.15): 1.2초 뒤 같은 자리에 한 번 더
+      if (this.op.second && !A.dbl && A.t >= A.dl + 1.2) { A.dbl = true; this._beam(at, A.R * 0.85, A.bc, 8); c.splash(at, A.R, this.st.dmg * 0.5, p, null); this.fx.explosion(at, 3.5); this.fx.ring(at, this.acc, A.R, 0.5); this.snd.play("orbital", 0.8, 0, 1.15); this.s.feel.addTrauma(0.35); this.msN.second = (this.msN.second || 0) + 1; }
       // 보조 빔: 둘레에 3발이 잇따라 꽂힌다
       if (this.op.sub && A.sub < 3 && (A.subT -= dt) <= 0) {
         A.subT = 0.3;
@@ -703,6 +778,21 @@ export class SkillSys {
         this.snd.play("orbital", 0.7, 0, 1.3); this.s.feel.addTrauma(0.3); this.s.slowMo(0.5, 0.04, 0.08);
       }
     }
+  }
+  // 하늘에서 꽂히는 빔 연출만 (피해는 부른 쪽에서)
+  _beam(at, R, col, w) {
+    const sg = new THREE.CylinderGeometry(1, 1, 420, 16, 1, true), sb = new THREE.Mesh(sg, glowMat(col, 0.8, THREE.DoubleSide)), p0 = at.clone(), bw = w * (R / 24);
+    this._add(sb, 0.6, (o, k) => { sb.position.copy(p0).y += 210; const s = k < 0.15 ? k / 0.15 : 1 - Math.max(0, (k - 0.5) / 0.5); sb.scale.set(bw * s + 0.01, 1, bw * s + 0.01); sb.material.opacity = 0.8 * s; }, [sg]);
+  }
+  // 끝날 때: 궤도 창 (Lv.20) — 포격 지점 둘레의 가까운 적 3기에 정밀 빔
+  e_orbital(A) {
+    const c = this.c, p = c.player;
+    if (!this.op.lance || !p.alive || !A.at) return;
+    const tg = c.actors.filter((o) => o.alive && o.targetable && c.hostile(p, o) && o.pos.distanceTo(A.at) < 90).sort((a, b) => a.pos.distanceTo(A.at) - b.pos.distanceTo(A.at)).slice(0, 3);
+    if (!tg.length) return;
+    c._sk++; try { for (const o of tg) { const at = o.pos.clone(); this._beam(at, 8, 0xffe8f0, 9); c.splash(at, 6, this.st.dmg * 0.4, p, null); this.fx.explosion(at, 2); this.fx.ring(at, this.acc, 7, 0.4); } } finally { c._sk--; }
+    this.snd.play("orbital", 0.7, 0, 1.4); this.s.feel.addTrauma(0.25);
+    this.msN.lance = (this.msN.lance || 0) + 1;
   }
   _sweep(A, dt) {
     const c = this.c, p = c.player, w = this.w;

@@ -327,7 +327,7 @@ function vSkill(id, lv = 1, br = null) {
   const D = SKILLS[id] || SKILLS.lockon, g = new THREE.Group(), P = 3.4;
   const op = skillOpts(id, lv, br);   // 스킬 트리 분기: 고른 갈래에 따라 색·모양·표적 수가 조금씩 다르다
   const col = (id === "overdrive" && op.ram) ? 0xff4a2a : (id === "overdrive" && op.sprint) ? 0xbfe8ff : (id === "lockon" && op.focus) || (id === "orbital" && op.pin) ? 0xe8f6ff : (id === "aegis" && op.fortress) ? 0xffd25a : (id === "emp" && op.implode) ? 0xc8a0ff : D.color;
-  const vk = 1 + (lv - 1) * 0.12, acc = lv >= 5 ? 0xfff0b0 : 0xffffff;   // 강화 레벨: 발동 고리가 늘고 커진다 (Lv.3 · Lv.5)
+  const vk = 1 + (Math.min(lv, 8) - 1) * 0.12, acc = lv >= 5 ? 0xfff0b0 : 0xffffff;   // 강화 레벨: 발동 고리가 늘고 커진다 (Lv.3 · Lv.5, 크기는 Lv.8 에서 멈춘다)
   const me = playerDrone(1.35); g.add(me);
   const home = new V3(0, 0.36, 0);
   const foes = [0, 1, 2].map((i) => { const m = botDrone("grunt", 1, 1.0); g.add(m); return { m, a: i * 2.094 + 0.5, h: 0.32 + i * 0.1, shake: 0, stun: 0, fall: 0 }; });

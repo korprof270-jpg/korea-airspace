@@ -7,7 +7,7 @@
 //    거점 방어: 몰려오는 적을 막으며 정해진 시간 버티기, 또는 처치 점수 달성 (strikemissions.js 방어 임무) · 마지막: 본진 앞 결전(최종 보스), 작전 7·12·15 는 요새 공성전(포대 → 실드 발생기 → 핵심, 12·15는 그 뒤 최종 보스)
 //  · 스테이지 시작: 순간 이동 없음. 확보(정비·업그레이드) 뒤 사령부 무전 + 빛 기둥 + 화면 화살표(비행로 따라)로 다음 구역을 알리고,
 //    직접 날아가 구역 반경(장소 반경 ×1.2, 높이 무관) 안에 들어서는 순간 시작 (첫 스테이지도 출발 기지(w.stage.home)에서 날아가 첫 구역에 들어서면). 협동은 아무나 먼저 들어가면 모두 시작
-//  · 작전 3 이상 승리 → 훈장(🎖, OPS.medal — 묶음 최종전 5·7·12·15 는 더 많이, 첫 승리 +1): 격납고에서 최대 단계 파츠·스킬 한계 돌파
+//  · 작전 3 이상 승리 → 훈장(🎖, OPS.medal — 묶음 최종전 5·7·12·15 는 더 많이, 첫 승리 +1): 격납고에서 파츠·스킬 Lv.11~20 강화 (포인트와 함께)
 //  · ⓟ로 8가지 업그레이드(레이저·미사일·장갑·실드 발생기·자가 수리·부스터 증폭·스킬·냉각) 최대 15단계, 5·10·15단계 특수 효과(strikeperks.js), 다음 작전으로 이어 가면 ⓟ·업그레이드 유지 · 목숨 7개(작전 7부터 6개, 500ⓟ로 하나 더) · 1~4인 협동(방장 기준 진행) · 혼자면 AI 윙맨 3기
 import * as THREE from "../../vendor/three.module.min.js";
 import { CombatMode } from "./combatmode.js";
@@ -1178,7 +1178,7 @@ export class StrikeMode extends CombatMode {
       stars: win ? (this.lives >= 3 ? 3 : this.lives >= 2 ? 2 : 1) : 0,
       lines: [{ label: "점수", value: `${sc}${win ? ` (남은 목숨 +${this.lives * 1000})` : ""}` }, { label: "임무", value: this.picks.slice(0, this.si + 1).map((x) => MT[x].name).join(" → ") },
         { label: "격추", value: `${this.kills}` }, { label: "남은 목숨", value: `${this.lives}` },
-        ...(win && this.op.medal ? [{ label: "훈장", value: `🎖 +${medal}${first ? " (첫 승리 +1)" : ""} · 보유 ${GP.medals()} — 격납고 파츠·스킬 한계 돌파` }] : win ? [{ label: "훈장", value: "작전 3부터 승리하면 훈장 🎖 (격납고 한계 돌파)" }] : []),
+        ...(win && this.op.medal ? [{ label: "훈장", value: `🎖 +${medal}${first ? " (첫 승리 +1)" : ""} · 보유 ${GP.medals()} — 격납고 파츠·스킬 Lv.11~20 강화` }] : win ? [{ label: "훈장", value: "작전 3부터 승리하면 훈장 🎖 (격납고 파츠·스킬 Lv.11~20 강화)" }] : []),
         { label: "업그레이드", value: UP_KEYS.filter((k) => me.aos.up[k]).map((k) => `${UP[k].name} ${me.aos.up[k]}`).join(" · ") || "없음" }, ...(win && this.op.n < OPS.length ? [{ label: "이어 가기", value: `다음 작전으로 남은 ${Math.floor(me.aos.pts)}ⓟ와 업그레이드를 그대로 가져갑니다` }] : []),
         { label: "걸린 시간", value: fmtTime(this.time) }, { label: "최고 기록", value: `${records[this.recKey] || sc}` }],
     });
