@@ -42,7 +42,7 @@ export class StrikeAmbush {
   plan(si) {
     this.clear();
     const m = this.m, st = m.st;
-    this.leg = null;
+    this.leg = null; this.spd = 0; this.lp = null;   // 속도는 새로 잰다 (앞 구간 비행 속도로 곧장 터지지 않게)
     if (!st || st.surf || !m.wps || !m.wps.length || !m.wpFrom) return;
     this.leg = { si, ready: false, key: `${si}|${m.target.x.toFixed(0)},${m.target.z.toFixed(0)}` };
   }
@@ -63,9 +63,9 @@ export class StrikeAmbush {
     const L = S[S.length - 1]; leg.P = P; leg.S = S; leg.L = L;
     const R = mul32((m.seed ^ Math.imul(91000 + leg.si * 131 + Math.round(L), 2654435761)) >>> 0);
     const tier = tierOf(m, leg.si);
-    // 구역 교전은 미리 놓인 적에게 교전 거리(m.agR) 안으로 다가가면 시작된다 → 매복은 그보다 먼저 터질 수 있는 자리에 (길 짧으면 없음)
-    const sDet = Math.max(0, L - (m.agR || 160)), s0 = Math.max(70, L * 0.2), s1 = Math.min(L - ((m.enterR || 50) + 40), sDet - 20 + (tight ? TRIG_IN : TRIG) * 0.8);
-    if (L < 180 || s1 - s0 < 30) return;
+    // 출발 60m 뒤 ~ 구역 반경 40m 앞 (길이 짧으면 없음). 구역 교전이 먼저 시작돼도(교전 거리 m.agR) 구역 안에 들어서기 전까지는 터질 수 있다
+    const s0 = Math.max(60, L * 0.2), s1 = L - ((m.enterR || 50) + 40);
+    if (L < 160 || s1 - s0 < 30) return;
     let n = 1;
     const pTwo = Math.min(0.7, 0.1 + 0.04 * ((m.op.n || 1) - 1) + 0.1 * (leg.si / Math.max(1, m.N - 1))), pNone = Math.max(0, 0.3 - 0.03 * ((m.op.n || 1) - 1) - 0.1 * (leg.si / Math.max(1, m.N - 1)));
     const r0 = R(); if (r0 < pNone) n = 0; else if (r0 > 1 - pTwo && s1 - s0 > 150) n = 2;
@@ -144,7 +144,8 @@ export class StrikeAmbush {
     let live = -1;
     for (const ab of this.A) {
       if (ab.st === "plan") {
-        if (m.phase !== "rest") { ab.st = "gone"; continue; }   // 구역에 들어섰다: 아직 안 터진 매복은 없던 일로
+        // 구역 안에 들어섰거나(교전 거리에서 먼저 시작돼도 구역 반경 밖이면 아직 길 위) 이동이 끝났으면: 아직 안 터진 매복은 없던 일로
+        if ((m.phase !== "rest" && m.phase !== "fight") || m.si !== this.leg.si || (alive && m._dz(q) < (m.enterR || 50) + 10)) { ab.st = "gone"; continue; }
         if (!alive || hold || this.spd < 6 || !pr) continue;
         if (pr.s > ab.s + 40) { ab.st = "gone"; continue; }   // 이미 지나쳤다
         const tr = ab.kind === "turret" ? TRIG_TUR : m.tight ? TRIG_IN : TRIG, dA = q.distanceTo(ab.at);

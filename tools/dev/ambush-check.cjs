@@ -1,6 +1,7 @@
 // 돌파 작전 · 이동 중 매복 + 적 역할 섞기 점검 (modes/strikeambush.js)
 //  맵·작전마다 작전 하나를 처음부터 끝까지: 각 이동 구간을 비행로를 따라 40m/s 로 날아가며
 //   · 구간마다 정해진 매복(종류·길 위 자리), 실제로 터진 매복, 나타난 적이 길(꺾은선)에서 얼마나 떨어졌는지, 지형·벽 속(충돌체)·실내 격자 밖에 나타났는지
+//   · (교전 거리에서 구역 교전이 먼저 시작돼도 구역 반경 안까지는 길을 따라 계속 난다 — 매복은 그때까지 터질 수 있다)
 //   · 터질 때 조종사까지 거리 · 구간 동안 맞은 피해(참고) · 정지 상태 5초 동안 매복이 터지지 않는지(멈춰 있으면 안 터진다)
 //  + 작전 첫/마지막 쪽 스테이지마다 교전 파(_fightWaves)의 적 수·역할 구성 (실제로 _group 으로 놓아 세고 지운다)
 //  사용: node tools/dev/ambush-check.cjs [맵:작전 ...]   (기본: city_r1:1 city_r1:5 city_r2:6 island_r3:10 city:15 canyon:13)
@@ -37,7 +38,7 @@ const RUNS = (args.length ? args : ["city_r1:1", "city_r1:5", "city_r2:6", "isla
         const P = leg && leg.P ? leg.P : [m.wpFrom || me.pos.clone()].concat(m.wps || [m.target]);
         let hurt = 0, peak = 0, k = 1, pos = P[0].clone(), stuck = 0;
         const sp = 40 / 30;
-        while (m.phase === "rest" && k < P.length && stuck++ < 30 * 120) {
+        while ((m.phase === "rest" || m._dz(me.pos) > m.enterR) && k < P.length && stuck++ < 30 * 120) {   // 교전 거리에서 먼저 시작돼도 구역 안까지 길을 따라
           const t = P[k], dx = t.x - pos.x, dz = t.z - pos.z, d = Math.hypot(dx, dz);
           if (d <= sp) { pos.set(t.x, 0, t.z); k++; } else { pos.x += (dx / d) * sp; pos.z += (dz / d) * sp; }
           const y = m._airY(pos.x, pos.z, m.tight ? 5 : 24); const q = pos.clone().setY(y);
@@ -50,7 +51,7 @@ const RUNS = (args.length ? args : ["city_r1:1", "city_r1:5", "city_r2:6", "isla
         const got = A.log.filter((e) => e.si === si).map((e) => {
           const pr = leg && leg.P ? A._proj(e.at) : { d: 0 };
           const ds = e.pos.map((p) => Math.round(leg && leg.P ? A._proj(p).d : 0));
-          const inside = e.pos.filter((p) => col.blocked(p, 0.6) || (w.def.land && !w.def.land(p.x, p.z)) || (leg && leg.nav && !A._navOk(p.x, p.z))).length;
+          const inside = e.pos.filter((p, i) => (e.kind === "turret" && i === 0 ? col.blocked(p.clone().setY(p.y + 5.5), 1.0) : col.blocked(p, 0.6)) || (w.def.land && !w.def.land(p.x, p.z)) || (leg && leg.nav && !A._navOk(p.x, p.z))).length;
           const under = e.pos.filter((p) => p.y < w.h(p.x, p.z) - 0.5).length;
           if (inside || under) out.issues.push(`스테이지 ${si + 1}: ${e.kind} 매복 ${inside + under}기가 지형·벽 속`);
           return `${e.kind}×${e.n}(자리-길 ${Math.round(pr.d)}m · 적-길 ${ds.join("/")}m${inside ? ` · 벽속 ${inside}` : ""})`;
