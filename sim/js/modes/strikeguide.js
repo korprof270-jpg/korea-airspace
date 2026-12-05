@@ -436,7 +436,7 @@ export function installGuide(P) {
     if (!cp) { hud.call(this, h); if (G) G.hud(h); return; }
     // 이동 안내 화면 화살표(cue)가 벽을 뚫은 직선 대신 길 따라 앞쪽을 가리키게, 거리는 길 따라 남은 거리
     const c0 = h.cue, me = this;
-    h.cue = function (p, cam, o = {}) { if (p === me.target) return c0.call(this, cp, cam, Object.assign({}, o, { dist: G.left })); return c0.call(this, p, cam, o); };
+    h.cue = function (p, cam, o = {}) { if (p === me.target) return c0.call(this, cp, cam, G.indoor ? Object.assign({}, o, { dist: G.left }) : o);   // 거리: 실내만 길 따라 남은 거리 (목표 한 줄·거리 표시와 같은 값) return c0.call(this, p, cam, o); };
     try { hud.call(this, h); } finally { h.cue = c0; }
     G.hud(h);
   };

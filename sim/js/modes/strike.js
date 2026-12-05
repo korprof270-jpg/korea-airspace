@@ -1449,7 +1449,7 @@ export class StrikeMode extends CombatMode {
   _objText() {
     const st = this.st, M = MT[st.type] || {};
     if (this.phase === "rest") {
-      const left = this._left(this.me.pos), d = left >= 1000 ? `${(left / 1000).toFixed(1)}km` : `${Math.round(left)}m`;
+      const G = this.guide, left = G && G.indoor && G.P && G.goal && G.goal.zone ? G.left : this._left(this.me.pos), d = left >= 1000 ? `${(left / 1000).toFixed(1)}km` : `${Math.round(left)}m`;
       return st.surfB && this.me.pos.y < this.surfDef.y - 4 ? `수직구 ${d}` : `다음 구역 ${d}`;
     }
     if (this.phase !== "fight") return "";

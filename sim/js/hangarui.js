@@ -229,7 +229,7 @@ const H = {
       this.game.thumbs.want("part", ids.map((v) => `${slot}.${v}.${GP.partLv(slot, v)}`));
       for (const v of ids) {
         const V = Pt.variants[v], lv = GP.partLv(slot, v), key = `${slot}.${v}.${lv}`, url = this.game.thumbs.part[key];
-        out.push({ kind: cat, v, name: V.name, g: GP.gradeOf(cat, v), own: GP.variantOwns(slot, v), on: cur === v, price: V.price, sub: `${V.tag} · Lv.${lv}`, stars: V.price > 0 ? GP.partStars(slot, v) : -1,
+        out.push({ kind: cat, v, name: V.name, g: GP.gradeOf(cat, v), own: GP.variantOwns(slot, v), on: cur === v, price: V.price, sub: `${V.tag} · Lv.${lv}`, stars: V.price > 0 && GP.variantOwns(slot, v) ? GP.partStars(slot, v) : -1,
           thumb: `<span class="ith shot pt" data-thumb="part:${key}">${url ? `<img src="${url}" alt="">` : `<i class="ph"></i>`}</span>` });
       }
     } else if (cat === "fx") {

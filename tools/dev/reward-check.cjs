@@ -149,7 +149,11 @@ const FAKE = `({
       GP.points();
       g.state = "menu"; g.ui._hc = "part.laser"; g.ui._hsel = null; g.ui.show("hangar");
     });
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { [...document.querySelectorAll("button")].filter((x) => /건너뛰기/.test(x.textContent)).forEach((x) => x.click()); });
+    await page.waitForTimeout(1000);
+    await page.evaluate(() => { const s = document.querySelector(".hg-star"); if (s) s.scrollIntoView({ block: "end" }); });
+    await page.waitForTimeout(300);
     const star = await page.evaluate(() => { const s = document.querySelector(".hg-star"); const bt = s && s.querySelector("button.star"); return s ? { txt: s.textContent.replace(/\s+/g, " ").trim(), en: bt ? !bt.disabled : null, cards: document.querySelectorAll(".hg-it .hg-stars").length } : null; });
     ok(star && star.en === true && /재료 3\/3/.test(star.txt), `${name} ★ 패널: ${star && star.txt} · 버튼 ${star && star.en ? "켜짐" : "꺼짐"} · 카드 ★ ${star && star.cards}`);
     await page.screenshot({ path: path.join(SHOTS, `reward-garage-${name}.png`) });
