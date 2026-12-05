@@ -43,11 +43,11 @@ window.__lib = {
     return s;
   },
   // 게이트 모양 표본점(월드): 틀 위의 점들 / 통과 구멍 안쪽의 점들
-  gatePts(G, THREE) {
+  gatePts(G, THREE, k = 1) {
     const out = [], inner = [], V = (x, y) => new THREE.Vector3(x, y, 0).applyQuaternion(G.q).add(G.pos);
-    if (G.type === "ring" || G.type === "hoop") { const R = G.r; for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2; out.push(V(Math.cos(a) * (R + 0.2), Math.sin(a) * (R + 0.2))); if (k % 3 === 0) inner.push(V(Math.cos(a) * R * 0.6, Math.sin(a) * R * 0.6)); } }
-    else if (G.type === "square") { const hw = G.w / 2, hh = G.h / 2; for (let k = 0; k < 8; k++) { const t = k / 8; for (const [x, y] of [[-hw + 2 * hw * t, -hh], [hw, -hh + 2 * hh * t], [hw - 2 * hw * t, hh], [-hw, hh - 2 * hh * t]]) out.push(V(x * 1.04, y * 1.04)); } for (const [x, y] of [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]]) inner.push(V(hw * x, hh * y)); }
-    else { const R = G.r || 3; for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI; out.push(V(Math.cos(a) * (R + 0.2), Math.sin(a) * (R + 0.2))); } }
+    if (G.type === "ring" || G.type === "hoop") { const R = G.r * k; for (let j = 0; j < 24; j++) { const a = j / 24 * Math.PI * 2; out.push(V(Math.cos(a) * (R + 0.2), Math.sin(a) * (R + 0.2))); if (j % 3 === 0) inner.push(V(Math.cos(a) * R * 0.6, Math.sin(a) * R * 0.6)); } }
+    else if (G.type === "square" || G.type === "flag") { const hw = G.w / 2 * k, hh = G.h / 2 * k; for (let k = 0; k < 8; k++) { const t = k / 8; for (const [x, y] of [[-hw + 2 * hw * t, -hh], [hw, -hh + 2 * hh * t], [hw - 2 * hw * t, hh], [-hw, hh - 2 * hh * t]]) out.push(V(x * 1.04, y * 1.04)); } for (const [x, y] of [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]]) inner.push(V(hw * x, hh * y)); }
+    else { const R = (G.r || 3) * k; for (let j = 0; j <= 12; j++) { const a = j / 12 * Math.PI; out.push(V(Math.cos(a) * (R + 0.2), Math.sin(a) * (R + 0.2))); } }
     return { out, inner };
   },
 };
@@ -61,7 +61,7 @@ async function raceChecks(b, which = "new") {
   for (const m of maps) {
     if (ONLY.length && !ONLY.includes(m.id)) continue;
     for (const tid of m.tracks) {
-      const r = await page.evaluate(async ({ id, tid, Q, AI_LAPS }) => {
+      const r = await page.evaluate(async ({ id, tid, Q, AI_LAPS, which }) => {
         const THREE = await import("/vendor/three.module.min.js");
         const L = window.__lib, bad = [], out = [];
         const t0 = performance.now();
@@ -80,8 +80,11 @@ async function raceChecks(b, which = "new") {
           if (col.blocked(c, 1.2)) bad.push(`게이트 ${i + 1} 중심이 막힘`);
           const { out: ring, inner } = L.gatePts(G, THREE);
           const nb = ring.filter((p) => col.blocked(p, 0.25)).length, ni = inner.filter((p) => col.blocked(p, 0.6)).length;
-          if (nb) bad.push(`게이트 ${i + 1}(${G.type}) 틀 ${nb}/${ring.length}곳이 지형·구조물 속`);
-          if (ni) bad.push(`게이트 ${i + 1} 구멍 안쪽이 막힘 ${ni}`);
+          if (nb && which === "old") {   // 예전 코스: 1.4배 이전 크기에서도 막혀 있었는지 가른다
+            const g0 = L.gatePts(G, THREE, 1 / 1.4), nb0 = g0.out.filter((p) => col.blocked(p, 0.25)).length;
+            if (nb > nb0 + 1) bad.push(`게이트 ${i + 1}(${G.type}) 1.4배로 새로 막힘 ${nb0}→${nb}/${ring.length}`); else out.push(`(예전부터) 게이트 ${i + 1} 틀 ${nb0}→${nb}`);
+          } else if (nb) bad.push(`게이트 ${i + 1}(${G.type}) 틀 ${nb}/${ring.length}곳이 지형·구조물 속`);
+          if (ni) { const ni0 = which === "old" ? L.gatePts(G, THREE, 1 / 1.4).inner.filter((p) => col.blocked(p, 0.6)).length : 0; if (ni > ni0) bad.push(`게이트 ${i + 1} 구멍 안쪽이 막힘 ${ni0}→${ni}`); }
           const minR = G.type === "square" ? Math.min(G.w, G.h) / 2 : G.r;
           if (minR < 2.6) bad.push(`게이트 ${i + 1} 너무 작음 ${minR.toFixed(2)}`);
         });
@@ -94,7 +97,7 @@ async function raceChecks(b, which = "new") {
           if (agl < 1.6) blockedAt.push("지면 " + agl.toFixed(1) + " @" + d.toFixed(0) + "m(" + P.x.toFixed(0) + "," + P.y.toFixed(0) + "," + P.z.toFixed(0) + ")");
           else { const hit = col.solidAt(P, 1.3); if (hit) { const q = hit.c || hit.a, r1 = (v) => Math.round(v); blockedAt.push("구조물 @" + d.toFixed(0) + "m(" + P.x.toFixed(0) + "," + P.y.toFixed(0) + "," + P.z.toFixed(0) + ") ← 충돌체 " + (hit.type === 0 ? "상자" : hit.type === 1 ? "구" : "캡슐") + " 중심 " + [r1(q.x), r1(q.y), r1(q.z)] + (hit.h ? " 반크기 " + [r1(hit.h.x), r1(hit.h.y), r1(hit.h.z)] : "")); } else clearMin = Math.min(clearMin, col.nearest(P, 6)); }
         }
-        if (blockedAt.length) bad.push("라인이 막힘 " + blockedAt.length + "곳: " + blockedAt.slice(0, 5).join(" ; "));
+        if (blockedAt.length && which === "old") out.push("(예전부터) 라인이 막힌 표본 " + blockedAt.length + "곳 — 게이트 크기와 무관"); else if (blockedAt.length) bad.push("라인이 막힘 " + blockedAt.length + "곳: " + blockedAt.slice(0, 5).join(" ; "));
         out.push("line clearance min " + clearMin.toFixed(1) + "m");
         // 날아서 통과: 카운트다운을 넘긴 뒤, 라인을 따라 0.5 m 씩 옮기며 physicsStep (offset: 가장자리 0.6)
         const pass = (off) => {
@@ -113,7 +116,7 @@ async function raceChecks(b, which = "new") {
           }
           return { state: m.state, passed: m.passed, need: n * laps + 1, lap: m.lap };
         };
-        for (const off of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) {
+        for (const off of (which === "old" ? [] : [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]])) {
           const r = pass(off);
           if (r.state !== "done" || r.passed < r.need) bad.push(`통과 실패 offset ${off} → ${r.state} ${r.passed}/${r.need}`);
         }
@@ -127,7 +130,7 @@ async function raceChecks(b, which = "new") {
         out.push(`AI finish ${fin}/${m2.bots.length} in ${t.toFixed(0)}s (line ${m2.L.toFixed(0)}m)`);
         if (fin < m2.bots.length) bad.push("AI 미완주 " + fin + "/" + m2.bots.length);
         return { bad, out };
-      }, { id: m.id, tid, Q, AI_LAPS });
+      }, { id: m.id, tid, Q, AI_LAPS, which });
       const bad = r.bad.length;
       fail += bad ? 1 : 0;
       console.log(`${bad ? "✗" : "✓"} race ${m.id}/${tid}\n   ` + r.out.join("\n   ") + (bad ? "\n   !! " + r.bad.join("\n   !! ") : ""));

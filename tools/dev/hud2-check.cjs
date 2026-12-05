@@ -33,7 +33,6 @@ const PORT = process.env.PORT || 8770;
   };
 
   await page.goto(`http://localhost:${PORT}/index.html`);
-  await page.evaluate(() => { try { const k = Object.keys(localStorage).find((x) => /settings|fpv/.test(x)); void k; } catch (_) {} });
   await start();
   await page.evaluate(async () => { const T = await import("/js/touchlayout.js"); T.resetTouchPos(); });
 
@@ -41,7 +40,7 @@ const PORT = process.env.PORT || 8770;
   const d0 = await center("#touch .b-dodge");
   const n0 = await page.evaluate(() => { const p = window.__game.session.mode.combat.player; window.__step(2); return p.dodgeN; });
   await press(d0, 750, { x: 420, y: 120 });
-  const r1 = await page.evaluate(() => { window.__step(3); const C = window.__game.session.mode.combat; return { n: C.player.dodgeN, pos: (window.__game.ui && 0) || JSON.parse(JSON.stringify((window.__set || null))), q: window.__game.input.queue.slice() }; });
+  const r1 = await page.evaluate(() => { window.__step(3); const C = window.__game.session.mode.combat; return { n: C.player.dodgeN }; });
   const d1 = await center("#touch .b-dodge");
   const saved = await page.evaluate(async () => { const C = await import("/js/config.js"); return C.settings.touchPos && C.settings.touchPos.dodge; });
   chk(Math.abs(d1.x - 420) < 4 && Math.abs(d1.y - 120) < 4 && saved && Math.abs(saved.x - 420 / 844) < 0.01, `길게 눌러 옮김: 회피 버튼 (${Math.round(d0.x)},${Math.round(d0.y)}) → (${Math.round(d1.x)},${Math.round(d1.y)}) · 저장 ${JSON.stringify(saved)}`);

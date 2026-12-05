@@ -5,7 +5,7 @@
 //  --sheet : 모든 인물을 1280x720 무대에 하나씩 세운 모음 사진 tools/dev/shots/vn-<tag>.png
 //  --rep   : 대표 장면 사진 tools/dev/shots/vn-<tag>-<이름>.png
 //  규격(STD): 화면 높이 vh 기준. 스프라이트 높이 0.30~0.84 vh, 머리 위가 0.10 vh 아래, 머리(위 35%)가 대사창·상단 버튼과 안 겹침,
-//   두 스프라이트 가로 겹침은 좁은 쪽의 45% 이하, 화면 밖으로 안 나감, 화자는 항상 1명(밝게)이고 나머지는 어둡게, 같은 자리에 둘 금지
+//   두 스프라이트 몸통(가운데 70%) 가로 겹침은 좁은 쪽의 45% 이하, 화면 밖으로 안 나감, 화자는 항상 1명(밝게)이고 나머지는 어둡게, 같은 자리에 둘 금지
 const { chromium } = require("playwright");
 const path = require("path");
 const fs = require("fs");
@@ -100,7 +100,7 @@ const STD = { hMin: 0.30, hMax: 0.84, topMin: 0.10, overlapMax: 0.45 };
       if (ov(head, m.btn) > 0 || (m.ttl && ov(head, m.ttl) > 0)) bad.push(`${s.who} 머리가 상단 버튼과 겹침`);
     }
     if (!portrait) for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length; j++) {
-      const a = vis[i], q = vis[j], w = Math.min(a.r, q.r) - Math.max(a.l, q.l), nw = Math.min(a.w, q.w);
+      const a = vis[i], q = vis[j], core = (x) => ({ l: x.l + x.w * 0.15, r: x.r - x.w * 0.15, w: x.w * 0.7 }), ca = core(a), cq = core(q), w = Math.min(ca.r, cq.r) - Math.max(ca.l, cq.l), nw = Math.min(ca.w, cq.w);   // 팔·무기·드론이 뻗은 가장자리는 빼고 몸통(가운데 70%)끼리 잰다
       if (w > 0 && w / nw > STD.overlapMax) bad.push(`${a.who}·${q.who} 가로 겹침 ${(w / nw * 100).toFixed(0)}%`);
       if (Math.abs((a.l + a.r) / 2 - (q.l + q.r) / 2) < 8) bad.push(`${a.who}·${q.who} 같은 자리`);
     }
