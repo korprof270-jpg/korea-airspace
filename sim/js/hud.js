@@ -35,6 +35,8 @@ export class Hud {
     if (!this.g.roundRect) this.g.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); }; // 구형 브라우저 대비
     this.toasts = [];
     this.feedLines = [];
+    this.quiet = false;                          // true: 가운데 알림(toast)을 받지 않는다 (전투 모드)
+    this._say = null;                            // 그때그때 길 안내 한 줄 { text, color, t, dur }
     this.W = 1; this.H = 1; this.u = 1; this.u0 = 1; this.dpr = 1;
     this.safe = { l: 0, r: 0, t: 0, b: 0 };     // 노치·둥근 모서리 여백(px)
     this.lvl = "full";                           // 표시 수준: full | minimal | off
@@ -259,7 +261,8 @@ export class Hud {
     }
   }
 
-  toast(text, color = "#fff", dur = 1.6, size = 30) { this.toasts.push({ text, color, t: 0, dur, size }); if (this.toasts.length > 3) this.toasts.shift(); }
+  // 화면 가운데 알림 글자. 전투 모드에서는 쓰지 않는다(사용자 결정: 가운데 안내 글자 없음 — this.quiet) — 비전투(레이스·비행훈련 등)만 표시
+  toast(text, color = "#fff", dur = 1.6, size = 30) { if (this.quiet) return; this.toasts.push({ text, color, t: 0, dur, size }); if (this.toasts.length > 3) this.toasts.shift(); }
   feed(text, color = "#fff") { this.feedLines.push({ text, color, t: 0 }); if (this.feedLines.length > 6) this.feedLines.shift(); }
 
   // 월드 좌표 → 화면 좌표. 뒤쪽이면 front=false. (vx, vy, vz: 카메라 기준 방향)
@@ -385,6 +388,7 @@ export class Hud {
       this.chevron(cx + ca * r, cy + sa * r, a, (15 + pulse * 2) * u * big, i === 1 ? "#ffffff" : color, 3);
     }
     this.fade(1);
+    if (o.bare) return s;                                // 글자 표지 없이 화살표만 (돌파 작전: 길 안내는 그때그때 한 줄로)
     // 방향·거리 표지
     const showDist = o.dist !== undefined && settings.hud.distance !== false;
     const txt = `${o.label ? o.label + " · " : ""}${word}${showDist ? ` · ${o.dist.toFixed(0)}m` : ""}`;
@@ -441,6 +445,9 @@ export class Hud {
     const pl = session.player, b = pl.body, cam = session.camera, inp = session.game.input;
     this.inp = inp;
     this.t += dt;
+    this.quiet = !!session.mode.combat;
+    if (this.quiet && this.toasts.length) this.toasts.length = 0;
+    if (this._sayS !== session) { this._sayS = session; this._say = this._sayQ = null; }
     // HUD 표시 수준 전환 요청 (H 키·터치 버튼)
     let cyc = false;
     while (inp.take("hud")) cyc = true;
@@ -473,6 +480,7 @@ export class Hud {
     if (this.vis("battery") || this.vis("mode")) this._padChip();
     this._console(session, dt);
     if (this.obj && this.obj.pill !== false && this.vis("distance")) this._distance(this.obj, this.objDist);
+    if (this._say) this._sayDraw(dt);
     if (session.world.def.hudHint) session.world.def.hudHint(this, session);   // 맵별 고정 안내 (네온 시티 지하: 가까운 지상 출구)
     this._warnings(session);
   }
@@ -497,7 +505,7 @@ export class Hud {
     const g = this.g, u = this.u, L = this.L, k = clamp(pl.battery ?? 1, 0, 1);
     const x = L.l, y = L.t - L.batH, w = 54 * u, h = 15 * u;
     const col = k > 0.4 ? HC.ok : k > 0.18 ? HC.gold : HC.warn;
-    if (k <= 0.18 && Math.floor(this.t * 3) % 2) return;       // 부족하면 깜빡임
+    // 부족해도 깜빡이지 않는다 (빨간색으로만 알림 — 깜빡임에 민감한 사용자)
     g.beginPath(); g.roundRect(x, y, w, h, 3 * u); g.roundRect(x + w, y + h * 0.28, 4 * u, h * 0.44, 1.5 * u);
     g.fillStyle = PLATE; g.fill(); g.lineWidth = 2.5 * u; g.strokeStyle = INK; g.stroke();
     g.fillStyle = col; g.fillRect(x + 3 * u, y + 3 * u, (w - 6 * u) * k, h - 6 * u);
@@ -513,83 +521,105 @@ export class Hud {
     if (this.lvl === "full") this.text(`MODE ${settings.stickMode} · ${CAM_SHORT[pl.camMode] || ""}`, x + w + 8 * u, y + h / 2 + 0.5 * u, { size: 10, base: "middle", color: HC.dim });
   }
 
-  // 나침반 띠 + 목표 방위
+  // 나침반 띠 + 목표 방위: 바탕 판 없이 가는 눈금과 동서남북 글자만, 반투명 (밝은 하늘 위에서도 읽히게 옅은 그림자)
   _compass(b) {
-    const g = this.g, u = this.u, L = this.L, w = 236 * u, h = 20 * u, x0 = L.cx - w / 2, y0 = L.compassY, ym = y0 + h / 2;
+    const g = this.g, u = this.u, L = this.L, w = 220 * u, h = 16 * u, x0 = L.cx - w / 2, y0 = L.compassY, ym = y0 + h / 2;
     const deg = ((-b.heading / DEG) % 360 + 360) % 360, span = 120, ppd = w / span;
-    g.beginPath(); g.roundRect(x0, y0, w, h, 6 * u);
-    g.fillStyle = PLATE; g.fill();
-    g.save(); g.clip();
-    g.lineCap = "butt"; g.lineWidth = 2 * u; g.strokeStyle = "rgba(255,255,255,0.7)";
+    const a0g = g.globalAlpha;
+    g.save();
+    g.beginPath(); g.rect(x0, y0 - 8 * u, w, h + 16 * u); g.clip();
+    // 양끝으로 갈수록 흐려지게: 가운데 0.45 → 끝 0
     g.beginPath();
     const a0 = Math.ceil((deg - span / 2) / 15) * 15;
     for (let a = a0; a <= deg + span / 2; a += 15) {
       const aa = ((a % 360) + 360) % 360;
-      if (aa % 45 === 0) continue;
-      const x = L.cx + (a - deg) * ppd;
-      g.moveTo(x, y0 + h); g.lineTo(x, y0 + h - 6 * u);
+      if (aa % 90 === 0) continue;
+      const x = L.cx + (a - deg) * ppd, hh = aa % 45 === 0 ? 5 : 3;
+      g.moveTo(x, y0 + h); g.lineTo(x, y0 + h - hh * u);
     }
-    g.stroke();
-    for (let a = Math.ceil((deg - span / 2) / 45) * 45; a <= deg + span / 2; a += 45) {
-      const aa = ((a % 360) + 360) % 360, x = L.cx + (a - deg) * ppd, c = COMPASS[aa];
-      this.text(c || String(aa), x, ym + 1 * u, { size: c ? 13 : 10, align: "center", base: "middle", color: aa === 0 ? "#ff7a6a" : c ? "#fff" : "#aab8cc", shadow: false, mono: !c });
+    this.thin("rgba(255,255,255,0.9)", 1.1 * u, 0.42);
+    for (let a = Math.ceil((deg - span / 2) / 90) * 90; a <= deg + span / 2; a += 90) {
+      const aa = ((a % 360) + 360) % 360, x = L.cx + (a - deg) * ppd, c = COMPASS[aa], e = 1 - Math.min(1, Math.abs(a - deg) / (span / 2));
+      g.globalAlpha = a0g * (0.25 + 0.3 * e);
+      this.softText(c, x, ym + 1 * u, { size: 11, align: "center", base: "middle", color: aa === 0 ? "#ffb0a6" : "#fff" });
     }
     g.restore();
-    g.beginPath(); g.roundRect(x0, y0, w, h, 6 * u);
-    g.lineJoin = "round"; g.lineWidth = 2.5 * u; g.strokeStyle = INK; g.stroke();
-    // 기수 표시(가운데 쐐기)
-    g.beginPath(); g.moveTo(L.cx - 6 * u, y0 - 4 * u); g.lineTo(L.cx + 6 * u, y0 - 4 * u); g.lineTo(L.cx, y0 + 5 * u); g.closePath();
-    this.fill2(HC.gold, 2);
-    // 목표 방위 표시
+    g.globalAlpha = a0g;
+    // 기수 표시: 가는 세로 눈금
+    g.beginPath(); g.moveTo(L.cx, y0 - 3 * u); g.lineTo(L.cx, y0 + h + 1 * u);
+    this.thin(HC.gold, 1.4 * u, 0.6);
+    // 목표 방위 표시 (작은 삼각)
     const ob = this.obj;
     if (ob) {
       const brg = Math.atan2(ob.pos.x - b.pos.x, -(ob.pos.z - b.pos.z)) / DEG;
       let rel = ((brg - deg) % 360 + 540) % 360 - 180;
       const edge = Math.abs(rel) > span / 2 - 4;
       rel = clamp(rel, -span / 2 + 4, span / 2 - 4);
-      const x = L.cx + rel * ppd, y = y0 + h + 2 * u, s = 6 * u;
+      const x = L.cx + rel * ppd, y = y0 + h + 3 * u, s = 4.5 * u;
       g.beginPath();
       if (edge) { const d = Math.sign(rel); g.moveTo(x + d * s, y + s * 0.2); g.lineTo(x - d * s * 0.6, y - s * 0.8); g.lineTo(x - d * s * 0.6, y + s * 1.2); }
       else { g.moveTo(x, y - s); g.lineTo(x + s * 0.85, y + s * 0.5); g.lineTo(x - s * 0.85, y + s * 0.5); }
       g.closePath();
-      this.fill2(ob.color || HC.ok, 2);
+      g.globalAlpha = a0g * 0.7; g.fillStyle = ob.color || HC.ok; g.fill();
+      g.globalAlpha = a0g;
     }
   }
 
-  // FPV: 수평선 + 피치 사다리 + 기울기 눈금
+  // 가는 선: 옅은 어두운 테두리(밝은 하늘 대비) + 색선, 불투명도 a (HUD 전체 불투명도에 곱해짐)
+  thin(color, lw, a = 0.45) {
+    const g = this.g, a0 = g.globalAlpha;
+    g.lineJoin = "round"; g.lineCap = "round";
+    g.globalAlpha = a0 * a * 0.55; g.lineWidth = lw + 1.6 * this.u; g.strokeStyle = "rgba(0,0,0,0.6)"; g.stroke();
+    g.globalAlpha = a0 * a; g.lineWidth = lw; g.strokeStyle = color; g.stroke();
+    g.globalAlpha = a0;
+  }
+  // 가벼운 글자: 굵은 먹선 대신 옅은 그림자
+  softText(s, x, y, o = {}) {
+    const g = this.g, px = Math.max((o.size || 12) * this.u, 8.5);
+    g.font = `${o.weight || 700} ${px}px ${o.mono ? MONO : FONT}`;
+    g.textAlign = o.align || "left"; g.textBaseline = o.base || "alphabetic";
+    g.shadowColor = "rgba(0,0,0,0.75)"; g.shadowBlur = 3 * this.u; g.shadowOffsetY = 0.5 * this.u;
+    g.fillStyle = o.color || "#fff"; g.fillText(s, x, y);
+    g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetY = 0;
+  }
+
+  // FPV: 수평선 + 피치 사다리 + 기울기 눈금 — 가는 선·반투명(~0.4), 숫자는 20° 간격만 작게
   _ladder(cam) {
     const g = this.g, u = this.u, L = this.L;
     _e.setFromQuaternion(cam.quaternion, "YXZ");
     const ppr = (this.H / 2) / Math.tan((cam.fov * Math.PI) / 360), pitch = _e.x, roll = _e.z;
     const R = Math.min(L.tapeX - 62 * u, 122 * u);
+    const a0 = g.globalAlpha;
     g.save();
     g.translate(L.cx, L.cy);
     g.beginPath(); g.arc(0, 0, R, 0, 7); g.clip();
     g.rotate(-roll);
     const yAt = (a) => Math.tan(clamp(pitch - a, -1.4, 1.4)) * ppr;
-    // 사다리(10° 간격)
+    // 사다리(10° 간격, 짧은 가로선 + 끝 눈금)
     g.beginPath();
     const kc = Math.round(pitch / DEG / 10);
     for (let k = kc - 2; k <= kc + 2; k++) {
       if (k === 0 || Math.abs(k) > 8) continue;
       const y = yAt(k * 10 * DEG);
       if (Math.abs(y) > R - 6 * u) continue;
-      const tick = (k > 0 ? 6 : -6) * u;
-      g.moveTo(-58 * u, y + tick); g.lineTo(-58 * u, y); g.lineTo(-26 * u, y);
-      g.moveTo(58 * u, y + tick); g.lineTo(58 * u, y); g.lineTo(26 * u, y);
+      const tick = (k > 0 ? 4 : -4) * u;
+      g.moveTo(-50 * u, y + tick); g.lineTo(-50 * u, y); g.lineTo(-30 * u, y);
+      g.moveTo(50 * u, y + tick); g.lineTo(50 * u, y); g.lineTo(30 * u, y);
     }
-    this.stroke2("rgba(255,255,255,0.85)", 1.8 * u);
+    this.thin("#ffffff", 1.1 * u, 0.38);
     for (let k = kc - 2; k <= kc + 2; k++) {
-      if (k === 0 || Math.abs(k) > 8) continue;
+      if (k === 0 || k % 2 || Math.abs(k) > 8) continue;
       const y = yAt(k * 10 * DEG);
-      if (Math.hypot(84 * u, y) > R) continue;
-      this.text(String(Math.abs(k * 10)), 64 * u, y, { size: 10, base: "middle", mono: true, color: k > 0 ? "#dff3ff" : "#ffd9b0" });
+      if (Math.hypot(70 * u, y) > R) continue;
+      g.globalAlpha = a0 * 0.4;
+      this.softText(String(Math.abs(k * 10)), 55 * u, y, { size: 9, base: "middle", mono: true, weight: 600, color: "#e8f4ff" });
     }
+    g.globalAlpha = a0;
     // 수평선
     const y0 = yAt(0);
     if (Math.abs(y0) < R) {
       g.beginPath(); g.moveTo(-R, y0); g.lineTo(-30 * u, y0); g.moveTo(30 * u, y0); g.lineTo(R, y0);
-      this.stroke2(HC.cyan, 2.5 * u);
+      this.thin(HC.cyan, 1.4 * u, 0.5);
     }
     g.restore();
     // 기울기 눈금(고정) + 하늘 지시 삼각형
@@ -598,13 +628,14 @@ export class Hud {
     const Rb = R + 8 * u;
     g.beginPath();
     for (let i = -3; i <= 3; i++) {
-      const a = -Math.PI / 2 + i * 15 * DEG, r1 = Rb, r2 = Rb + (i % 2 === 0 ? 9 : 5) * u;
+      const a = -Math.PI / 2 + i * 15 * DEG, r1 = Rb, r2 = Rb + (i % 2 === 0 ? 6 : 3.5) * u;
       g.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); g.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
     }
-    this.stroke2("rgba(255,255,255,0.9)", 2 * u);
+    this.thin("#ffffff", 1.1 * u, 0.38);
     g.rotate(-clamp(roll, -Math.PI / 4 - 0.1, Math.PI / 4 + 0.1));
-    g.beginPath(); g.moveTo(0, -Rb + 2 * u); g.lineTo(-6 * u, -Rb + 13 * u); g.lineTo(6 * u, -Rb + 13 * u); g.closePath();
-    this.fill2(Math.abs(roll) > 50 * DEG ? HC.orange : HC.gold, 2);
+    g.beginPath(); g.moveTo(0, -Rb + 2 * u); g.lineTo(-4 * u, -Rb + 9 * u); g.lineTo(4 * u, -Rb + 9 * u); g.closePath();
+    g.globalAlpha = a0 * 0.55; g.fillStyle = Math.abs(roll) > 50 * DEG ? HC.orange : HC.gold; g.fill();
+    g.globalAlpha = a0;
     g.restore();
   }
 
@@ -639,7 +670,7 @@ export class Hud {
     g.moveTo(L.cx + 9 * u, L.cy); g.lineTo(L.cx + 22 * u, L.cy);
     g.moveTo(L.cx, L.cy - 9 * u); g.lineTo(L.cx, L.cy - 15 * u);
     g.moveTo(L.cx + 5 * u, L.cy); g.arc(L.cx, L.cy, 5 * u, 0, Math.PI * 2);
-    this.stroke2(HC.gold, 2.2 * u);
+    this.thin(HC.gold, 1.4 * u, 0.6);
   }
 
   // 스킬 게이지 바: 체력바 바로 아래. 채워진 양 = 게이지, 눈금 = 발동에 필요한 양, 발동 중엔 남은 시간이 흰 띠로 줄어든다
@@ -656,7 +687,7 @@ export class Hud {
     // 채움: 준비되면 스킬 색으로 빛나며 물결, 아니면 회청색
     if (k > 0) {
       g.fillStyle = ready ? col : A ? "rgba(150,165,190,0.45)" : "#7f93b8"; g.fillRect(bx, by, bw * k, bh);
-      if (ready) { const sx = bx + ((t * 0.9) % 1) * bw * k; const gr = g.createLinearGradient(sx - 30 * u, 0, sx + 30 * u, 0); gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(0.5, "rgba(255,255,255,0.7)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(bx, by, bw * k, bh); }
+      if (ready) { g.fillStyle = "rgba(255,255,255,0.22)"; g.fillRect(bx, by, bw * k, bh * 0.4); }   // 준비: 고정 밝은 띠 (흐르는 반짝임 없음)
     }
     if (A && A.dur) { g.fillStyle = "#ffffff"; g.fillRect(bx, by + bh * 0.25, bw * clamp(1 - A.t / A.dur, 0, 1), bh * 0.5); }
     // 필요량 눈금
@@ -666,7 +697,7 @@ export class Hud {
     // 스킬 강화 레벨: 게이지 왼쪽 끝의 작은 표
     if (sk.lv) { const lw = 30 * u; g.fillStyle = INK; g.fillRect(bx, by, lw, bh); g.fillStyle = sk.lv >= 5 ? "#ffe9a0" : sk.lv >= 3 ? col : "#c9d3e2"; g.fillRect(bx, by + bh - 2 * u, lw, 2 * u); this.text(`Lv${sk.lv}`, bx + lw / 2, by + bh / 2, { size: 10.5, align: "center", base: "middle", color: sk.lv >= 5 ? "#ffe9a0" : "#fff", shadow: false }); }
     const lab = A ? "발동 중" : ready ? `${session.game.input.glyph ? session.game.input.glyph("skill") : "X"} 발동!` : `${Math.floor(sk.gauge)}%`;
-    this.text(lab, x + w - 14 * u, y + h / 2 + 1 * u, { size: ready ? 14 + Math.sin(t * 7) : 13, align: "right", base: "middle", color: ready ? col : A ? "#fff" : "#c9d3e2", shadow: false });
+    this.text(lab, x + w - 14 * u, y + h / 2 + 1 * u, { size: ready ? 14 : 13, align: "right", base: "middle", color: ready ? col : A ? "#fff" : "#c9d3e2", shadow: false });
   }
 
   // 아래 가운데 콘솔: 스틱 모니터 + 비행 모드 배지 + 스로틀 게이지
@@ -674,12 +705,12 @@ export class Hud {
     const g = this.g, u = this.u, L = this.L, pl = session.player, b = pl.body;
     const cb = session.mode.combat, me = cb && cb.player;
     if (me) {
-      // 체력바: 아래 가운데에 크게. 실드는 하늘색 띠로 겹치고, 25% 이하면 빨갛게 깜빡인다
+      // 체력바: 아래 가운데에 크게. 실드는 하늘색 띠로 겹치고, 25% 이하면 바탕이 붉어진다(깜빡임 없음)
       const k = clamp(me.hp / me.maxHp, 0, 1), low = k <= 0.25, col = k > 0.5 ? "#3dff8c" : k > 0.25 ? "#ffd24a" : "#ff4a3a";
-      const sk = cb.skill, skH = sk ? 28 * u : 0;
+      const sk = L.touch ? null : cb.skill, skH = sk ? 28 * u : 0;   // 터치: 스킬은 오른쪽 화면 버튼이 게이지까지 보여 준다
       const w = L.conM, h = 40 * u, x = L.cx - w / 2, y = L.b - h - (sk ? skH + 4 * u : 0);
       if (sk) this._skillBar(sk, x, L.b - skH, w, skH, session);
-      this.plate(x, y, w, h, { fill: low && Math.floor(this.t * 5) % 2 ? "rgba(90,12,12,0.92)" : "rgba(10,14,28,0.94)", accent: col, skew: 0.18, lw: 3 });
+      this.plate(x, y, w, h, { fill: low ? "rgba(70,12,14,0.92)" : "rgba(10,14,28,0.94)", accent: col, skew: 0.18, lw: 3 });
       this.text("HP", x + 22 * u, y + h / 2 + 1 * u, { size: 14, align: "center", base: "middle", color: col, shadow: false });
       const bx = x + 40 * u, bw = w - 100 * u, bh = 18 * u, by = y + (h - bh) / 2;
       this.segbar(bx, by, bw, bh, k, 12, col);
@@ -711,20 +742,41 @@ export class Hud {
     }
   }
 
-  // 조준선 아래 목표 거리
+  // 조준선 아래 목표 거리: 판 없이 짧은 이름 + 거리 한 줄, 반투명 (조준선·사다리와 같은 가벼운 모양)
   _distance(ob, d) {
     const g = this.g, u = this.u, L = this.L, color = ob.color || HC.ok;
-    const num = d >= 1000 ? `${(d / 1000).toFixed(2)}` : d >= 100 ? d.toFixed(0) : d.toFixed(1), unit = d >= 1000 ? "km" : "m";
-    const label = ob.label || "목표";
-    g.font = `800 ${Math.max(11 * u, 8.5)}px ${FONT}`;
-    const lw = g.measureText(label).width;
-    g.font = `800 ${Math.max(19 * u, 8.5)}px ${MONO}`;
-    const nw = g.measureText(num).width;
-    const w = lw + nw + 52 * u, h = 26 * u, x = L.cx - w / 2, y = L.cy + (L.touch ? 62 : 80) * u;
-    this.plate(x, y, w, h, { fill: PLATE_HI, accent: color, skew: 0.3 });
-    this.text(label, x + 18 * u, y + h / 2 + 1 * u, { size: 11, base: "middle", color, shadow: false });
-    this.text(num, x + w - 26 * u, y + h / 2 + 1 * u, { size: 19, align: "right", base: "middle", mono: true, shadow: false });
-    this.text(unit, x + w - 23 * u, y + h / 2 + 3 * u, { size: 10, base: "middle", color: HC.dim, shadow: false });
+    const num = d >= 1000 ? `${(d / 1000).toFixed(1)}km` : `${d.toFixed(0)}m`;
+    const label = (ob.label || "").split(" · ")[0];
+    const y = this._distY();
+    const a0 = g.globalAlpha;
+    g.font = `700 ${Math.max(11 * u, 8.5)}px ${FONT}`;
+    const lw = label ? g.measureText(label).width + 6 * u : 0;
+    g.font = `700 ${Math.max(13 * u, 8.5)}px ${MONO}`;
+    const nw = g.measureText(num).width, x = L.cx - (lw + nw) / 2;
+    g.globalAlpha = a0 * 0.62;
+    if (label) this.softText(label, x, y, { size: 11, base: "middle", color });
+    this.softText(num, x + lw, y, { size: 13, base: "middle", mono: true, color: "#ffffff" });
+    g.globalAlpha = a0;
+  }
+  _distY() { return this.L.cy + (this.L.touch ? 70 : 90) * this.u; }
+
+  // 그때그때 길 안내: 짧은 한 줄을 거리 표시 바로 아래에 ~2.6초 (부드럽게 나타났다 사라짐 — 번쩍임 없음). 같은 글이면 다시 띄우지 않는다
+  //  앞 줄이 아직 떠 있으면 그 줄이 끝난 뒤에 이어서 (대기는 하나 — 가장 새 것만)
+  say(text, color = "#bff8ff", dur = 2.6) {
+    if (!text) return;
+    const o = this._say, n = { text, color, t: 0, dur };
+    if (o && o.text === text) return;
+    if (o && o.t < o.dur) { if (!this._sayQ || this._sayQ.text !== text) this._sayQ = n; return; }
+    this._say = n;
+  }
+  _sayDraw(dt) {
+    const o = this._say;
+    o.t += dt;
+    if (o.t >= o.dur) { this._say = this._sayQ || null; this._sayQ = null; return; }
+    const k = Math.min(1, o.t / 0.35, (o.dur - o.t) / 0.5), g = this.g, a0 = g.globalAlpha;
+    g.globalAlpha = a0 * 0.75 * k * k * (3 - 2 * k);
+    this.softText(o.text, this.L.cx, this._distY() + 19 * this.u, { size: 13, align: "center", base: "middle", color: o.color });
+    g.globalAlpha = a0;
   }
 
   // 경고 띠(추락·뒤집힘·구역 이탈)

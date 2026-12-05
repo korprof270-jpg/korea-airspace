@@ -144,6 +144,7 @@ const f3 = (v) => (+v).toFixed(3);
 export function surfaceExtend(sh, p, opaque = true) {
   noiseTex();
   sh.uniforms.tGfxNoise = U.noise; sh.uniforms.tGfxEnv = U.env; sh.uniforms.uGfxEnvK = U.envK; sh.uniforms.uGfxWet = U.wet;
+  if (p.hmap) sh.uniforms.tGfxH = { value: p.hmap };   // 반실사 텍스처의 높이 맵(R)·때 마스크(G) — textures.js realize
   sh.vertexShader = sh.vertexShader
     .replace("#include <common>", "#include <common>\nvarying vec3 vGfxPos; varying vec3 vGfxNrm;")
     .replace("#include <project_vertex>", `#include <project_vertex>
@@ -156,7 +157,7 @@ export function surfaceExtend(sh, p, opaque = true) {
       }`);
   const wet = p.wet ? 1 : 0;
   sh.fragmentShader = sh.fragmentShader
-    .replace("#include <common>", "#include <common>\n" + PARS_F)
+    .replace("#include <common>", "#include <common>\n" + PARS_F + ( p.hmap ? "\nuniform sampler2D tGfxH;" : "" ))
     // 잡티: 법선이 가장 많이 향한 축의 평면으로 투영 (상자형 건물·바닥에 늘어짐 없음)
     .replace("#include <color_fragment>", `#include <color_fragment>
       vec3 gN = vGfxNrm / max( length( vGfxNrm ), 1.0e-6 ), gA = abs( gN );
@@ -194,6 +195,11 @@ export function surfaceExtend(sh, p, opaque = true) {
     .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
       {
         float gH = gT.r * 0.55 + gT.g * 0.35 + gC.g * 0.25;
+        #if ${p.hmap ? 1 : 0}
+          #ifdef USE_MAP
+            gH += ( texture2D( tGfxH, vMapUv ).r - 0.5 ) * 0.9;   // 벽돌 줄눈·패널 이음매·나뭇결이 법선에 요철로 반영
+          #endif
+        #endif
         // (미분은 분기 밖에서 — 픽셀마다 다른 조건 안의 dFdx 는 정의되지 않는다) 화면 픽셀 크기로 나눠 월드 기울기(1/m)로 바꾼다 → 거리와 상관없이 같은 굵기의 요철 (먼 곳은 밉맵·거리 감쇠로 평평)
         float gPx = max( length( dFdx( vViewPosition ) ) + length( dFdy( vViewPosition ) ), 1.0e-4 ) * 0.5;
         float gFade = ( 1.0 - smoothstep( 30.0, 140.0, gDist ) ) * ${f3(p.bump * 0.028)} * ( 1.0 - gWet * 0.85 ) * ( 1.0 - gGlass );
@@ -235,3 +241,43 @@ export function surfaceExtend(sh, p, opaque = true) {
 export function bindWorld(envTex, k, wet = 0) { U.env.value = envTex || null; U.envK.value = k; U.wet.value = wet; noiseTex(); }
 // 맵 전체 젖음 (비 오는 작전 단계 등에서 나중에 바꿀 수 있다)
 export function setWet(v) { U.wet.value = Math.max(0, Math.min(1, v)); }
+
+// ── 반실사 발광 재질(world.js 'glow'·'shaft', '높음' 품질 · world.real 일 때만) ──
+//  · 네온·발광체: 면이 시선과 비스듬할수록(가장자리) 조금 어둡고, 정면 가운데는 색이 하얗게 달아오른다(뜨거운 심 + 번진 색 후광 — 블룸이 후광을 만든다).
+//    평평한 단색 대신 둥근 관·유리 발광면 같은 감쇠. 정적인 값이라 깜박임 없음
+//  · 빛줄기(shaft): 원뿔 가장자리가 투명하게 스러져 모서리가 보이지 않는다
+function nvPatch(sh, frag) {
+  sh.vertexShader = sh.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 vNvN; varying vec3 vNvV;")
+    .replace("#include <project_vertex>", "#include <project_vertex>\nvNvN = normalMatrix * normal; vNvV = - mvPosition.xyz;");
+  sh.fragmentShader = sh.fragmentShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 vNvN; varying vec3 vNvV;")
+    .replace("#include <color_fragment>", "#include <color_fragment>\n" + frag);
+}
+export function neonMatReal(k, map) {
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(k, k, k), map: map || null });
+  m.onBeforeCompile = (sh) => nvPatch(sh, `
+    float nvK = abs( dot( normalize( vNvN ), normalize( vNvV ) ) );
+    float nvMx = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) );
+    diffuseColor.rgb *= mix( 0.6, 1.0, smoothstep( 0.05, 0.75, nvK ) );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( nvMx ) * 1.04, pow( nvK, 5.0 ) * 0.34 );`);
+  m.customProgramCacheKey = () => "neonreal";
+  return m;
+}
+export function shaftMatReal() {
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => nvPatch(sh, `
+    float nvK = abs( dot( normalize( vNvN ), normalize( vNvV ) ) );
+    diffuseColor.rgb *= pow( nvK, 1.5 );`);
+  m.customProgramCacheKey = () => "shaftreal";
+  return m;
+}
+
+// 반실사: 맵이 직접 만든 MeshBasic 빛기둥·빛줄기(법선 속성이 있는 원통·원뿔)의 옆면 가장자리를 투명하게 — 모서리 또렷한 막대 대신 안개 속 빛 기둥.
+// 재질 하나에 셰이더 조각만 덧붙인다(드로우 콜·삼각형 수 변화 없음). 정점 법선이 있어야 한다
+export function edgeFade(m, k = 1.4) {
+  m.onBeforeCompile = (sh) => nvPatch(sh, `diffuseColor.rgb *= pow( abs( dot( normalize( vNvN ), normalize( vNvV ) ) ), ${k.toFixed(2)} );`);
+  m.customProgramCacheKey = () => "edgefade" + k;
+  m.needsUpdate = true;
+  return m;
+}

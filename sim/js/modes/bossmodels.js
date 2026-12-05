@@ -949,6 +949,9 @@ function weather(M, deco) {
 }
 
 const ARCH = { strider, crawler, warden, raptor, spider, borer, hive };
+// 원형 추가 등록 (bossbodies.js — 3차 보스 원형 16종). hero: 2차 세부(선택)
+export function registerArch(name, fn, hero) { ARCH[name] = fn; if (hero) HERO[name] = hero; }
+export const hasArch = (name) => !!ARCH[name];
 
 // 최종 보스 옷(FinalDress, bossdefs.js)용: 테마 장갑판(세부를 구운 덩어리) · 약점 받침 · 빛무리 재질
 export function dressKit(skin) {
@@ -961,7 +964,7 @@ export function dressKit(skin) {
 }
 
 // arch: 원형 이름, skin: { body, dark, trim, glow, rim?, org? }, deco: 장식 이름, s: 크기
-export function buildBossModel(arch, skin, deco, s = 1) {
+export function buildBossModel(arch, skin, deco, s = 1, q = "med") {
   const m0 = mats(skin);
   const glowC = new THREE.Color(skin.glow);
   const org = !!skin.org, hotC = new THREE.Color(skin.hot || (org ? skin.rim || skin.glow : 0xff6a20));
@@ -973,6 +976,8 @@ export function buildBossModel(arch, skin, deco, s = 1) {
     hotM: new THREE.MeshBasicMaterial({ color: hotC.clone().multiplyScalar(0.8) }), haloM: add(new THREE.Color(skin.weak || 0xffe066), 0.22),
     flameM: add(org ? glowC.clone() : new THREE.Color(0xff8a3a).lerp(glowC, 0.35), 0.5), flameM2: add(new THREE.Color(0xfff0d0).lerp(glowC, 0.25), 0.7), chgM: add(glowC.clone().multiplyScalar(1.3), 0),
     fans: [], dish: [], flames: [], smk: [], dmgShow: [], rods: [], breath: [], spinZ: [], fxMesh: [], hotBase: hotC,
+    // 3차: q 품질(low·med·high) · parts 부술 수 있는 부위 · actWeak 공격 중에만 열리는 약점 · tick 원형 전용 매 프레임 움직임 · segs 마디(열차·지네)
+    q, parts: [], actWeak: [], tick: null, segs: null,
   };
   M.glowBase = glowC;
   M.m = Object.assign({}, m0, { glow: M.glowM, ice: m0.trim });
@@ -1055,3 +1060,6 @@ export function lifeTick(M, dt, o) {
     if (s.kind === "dmg" && dm > s.th + 0.15 && Math.random() < 0.06) fx.burst(_wp, 0xffc070, 4, 4, 0.45, 0.12, 9);   // 작은 불티 몇 개
   }
 }
+
+// 3차 원형(bossbodies.js)이 쓰는 도구 묶음 — 같은 재질·장갑판·약점·합치기 규칙을 그대로 쓴다
+export const BMK = { plate, weakPt, st, heroKit, bake, put, grp, kit, track, latheGeo, sphG, torG, cylG, boxG, conG, octG, dodG, HP };

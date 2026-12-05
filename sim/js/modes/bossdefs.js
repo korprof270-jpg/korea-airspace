@@ -8,6 +8,9 @@
 //    테마 표의 indoor(없으면 테마 색으로 만든 기본 실내 테마)로 갈아입는다 — 다른 테마의 실내 맵에도 그대로 쓸 수 있다
 import * as THREE from "../../vendor/three.module.min.js";
 import { buildBossModel, glowTick, lifeTick, dressKit } from "./bossmodels.js";
+import "./bossbodies.js";   // 3차 보스 원형 16종 등록
+import { BossParts } from "./bossparts.js";
+import { PAT_COMPAT } from "./bosspatterns.js";
 import { seen } from "../fairfire.js";
 
 const V3 = THREE.Vector3, _v = new V3(), _w = new V3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -100,6 +103,37 @@ export const DEFS = {
   // 방어망 코어: 벽면 포탑 여럿 + 가운데 코어 (포탑이 살아 있는 동안 코어 무적, 연결선으로 보인다). 모델 없이 strike.js 가 짓는다
   i_grid: { grid: true, type: "grid", indoor: true, noun: "방어망 코어", p1: ["sweep", "mines"], p2: ["fan", "web", "mines", "summon"], p3: ["fan", "web", "column", "mines", "summon"] },
 };
+// ── 3차 보스 16종 (bossbodies.js 원형): 실루엣·움직임·부위·패턴이 모두 다르다 ──
+//  tier 복잡도 1~3 (뒤 작전일수록 높은 쪽을 고른다) · fac 진영별 어울림 가중치 · roles mid(중간 보스로도: ms 크기) / stage
+//  form: 형태 변화 단계 → 움직임 (bossparts.js) · 부위·약점은 원형이 정한다
+const T3 = {
+  n_serpent: { arch: "serpent", type: "ground", noun: "사슬 열차", tier: 3, fac: { earth: 1, machine: 1.2, ail: 0.6 }, roles: ["stage"], s: 1.25, p1: ["charge", "barrage", "mines"], p2: ["split", "barrage", "mines", "rain"], p3: ["split", "charge", "barrage", "mines", "sweep"], form: { 3: { spd: 1.4 } } },
+  n_centipede: { arch: "centipede", type: "ground", noun: "강철 지네", tier: 2, fac: { earth: 0.5, machine: 0.7, ail: 1.7 }, roles: ["mid", "stage"], s: 1.25, ms: 0.85, p1: ["grab", "cloud"], p2: ["grab", "split", "tail", "cloud"], p3: ["grab", "split", "tail", "fissure", "mines"], form: { 2: { spd: 1.25 } } },
+  n_walker: { arch: "walker", type: "ground", noun: "보행 요새", tier: 3, fac: { earth: 1, machine: 1.3, ail: 0.3 }, roles: ["stage"], s: 1.1, p1: ["barrage", "rain", "slam"], p2: ["barrage", "rain", "wave", "lob"], p3: ["slam", "wave", "rain", "barrage", "column"], form: { 3: { float: true, spd: 0.8 } } },
+  n_brawler: { arch: "brawler", type: "ground", noun: "격투 기갑", tier: 1, fac: { earth: 1.2, machine: 1, ail: 0.5 }, roles: ["mid", "stage"], s: 1.15, ms: 0.82, p1: ["grab", "slam"], p2: ["grab", "slam", "charge", "wave"], p3: ["grab", "charge", "wave", "slam", "fissure"], form: { 3: { spd: 1.5 } } },
+  n_sniper: { arch: "sniper", type: "ground", noun: "저격 기갑", tier: 2, fac: { earth: 1.2, machine: 1.1, ail: 0.4 }, roles: ["mid", "stage"], s: 1.1, ms: 0.8, p1: ["rail", "barrage"], p2: ["rail", "mines", "barrage", "blink"], p3: ["rail", "blink", "mines", "cage"], form: { 2: { spd: 0.55 } } },
+  n_knight: { arch: "knight", type: "ground", noun: "방패 기사", tier: 2, fac: { earth: 0.9, machine: 1.4, ail: 0.4 }, roles: ["mid", "stage"], s: 1.1, ms: 0.8, p1: ["wall", "charge"], p2: ["wall", "charge", "grab", "sweep"], p3: ["charge", "grab", "sweep", "fan", "cage"], form: { 3: { spd: 1.35, drop: "shield" } } },
+  n_hound: { arch: "hound", type: "ground", noun: "사냥개 기갑", tier: 1, fac: { earth: 1, machine: 1, ail: 0.8 }, roles: ["mid", "stage"], s: 1.15, ms: 0.85, p1: ["grab", "barrage"], p2: ["grab", "charge", "mines", "barrage"], p3: ["grab", "charge", "mines", "wave"], form: { 2: { spd: 1.3 } } },
+  n_tripod: { arch: "tripod", type: "ground", noun: "포격 삼각대", tier: 2, fac: { earth: 1, machine: 1.1, ail: 0.5 }, roles: ["mid", "stage"], s: 1.0, ms: 0.75, p1: ["lob", "rail"], p2: ["lob", "rail", "rain", "column"], p3: ["rail", "rain", "column", "lob", "fan"], form: { 2: { spd: 0.7 } } },
+  n_scorpion: { arch: "scorpion", type: "ground", noun: "전갈 기갑", tier: 2, fac: { earth: 0.8, machine: 0.9, ail: 1.5 }, roles: ["mid", "stage"], s: 1.15, ms: 0.8, p1: ["tail", "grab"], p2: ["tail", "grab", "lob", "fissure"], p3: ["tail", "grab", "fissure", "cloud", "lob"] },
+  n_gyro: { arch: "gyro", type: "ship", noun: "자이로 링", tier: 2, fac: { earth: 0.8, machine: 1.4, ail: 0.7 }, roles: ["mid", "stage"], s: 1.1, ms: 0.75, p1: ["ringsaw", "fan"], p2: ["ringsaw", "fan", "sweep", "gravity"], p3: ["ringsaw", "fan", "gravity", "column", "sweep"] },
+  n_blimp: { arch: "blimp", type: "ship", noun: "모함 비행선", tier: 3, fac: { earth: 1.2, machine: 1, ail: 0.5 }, roles: ["stage"], s: 1.1, p1: ["carrier", "carpet"], p2: ["carrier", "carpet", "mines", "rain"], p3: ["carpet", "carrier", "mines", "barrage", "column"] },
+  n_swarm: { arch: "swarm", type: "ship", noun: "군체 구체", tier: 3, fac: { earth: 0.4, machine: 0.7, ail: 1.8 }, roles: ["mid", "stage"], s: 1.1, ms: 0.75, p1: ["pods", "mines"], p2: ["pods", "cloud", "mines", "fan"], p3: ["pods", "cloud", "fan", "gravity", "ringsaw"] },
+  n_heli: { arch: "heli", type: "air", noun: "공격 헬기", tier: 1, fac: { earth: 1.4, machine: 0.9, ail: 0.3 }, roles: ["mid", "stage"], s: 1.15, ms: 0.8, p1: ["downdraft", "barrage"], p2: ["downdraft", "barrage", "sweep", "rain"], p3: ["downdraft", "barrage", "sweep", "mines", "dive"] },
+  n_tilt: { arch: "tilt", type: "air", noun: "틸트로터", tier: 2, fac: { earth: 1.2, machine: 1, ail: 0.4 }, roles: ["mid", "stage"], s: 1.1, ms: 0.8, p1: ["carpet", "mines"], p2: ["carpet", "tdash", "mines", "dive"], p3: ["tdash", "carpet", "dive", "mines", "fan"], form: { 2: { orbit: 1.6 } } },
+  n_wing: { arch: "wing", type: "air", noun: "전익 폭격기", tier: 3, fac: { earth: 1, machine: 1.2, ail: 0.6 }, roles: ["stage"], s: 1.1, p1: ["carpet", "dive"], p2: ["carpet", "dive", "barrage", "sweep"], p3: ["carpet", "dive", "barrage", "column", "fan"] },
+  n_morph: { arch: "morph", type: "air", noun: "변신 기갑", tier: 3, fac: { earth: 0.9, machine: 1.4, ail: 0.4 }, roles: ["mid", "stage"], s: 1.25, ms: 0.9, p1: ["blink", "barrage", "fan"], p2: ["tdash", "barrage", "fan", "dive"], p3: ["tdash", "dive", "clones", "fan", "barrage"], form: { 2: { orbit: 1.8 } } },
+};
+// 기존 정의의 복잡도 (고르기용)
+for (const k of ["m_stalker", "m_hound", "m_bastion", "m_skiff", "m_wisp"]) DEFS[k].tier = 1;
+for (const k of ["b_colossus", "b_forge", "b_halo", "b_manta", "b_hive"]) DEFS[k].tier = 2;
+// 3차 정의 등록: 스테이지용(key) + 중간 보스용(key_m: 작게, 패턴 하나씩 덜)
+for (const k in T3) {
+  const d = T3[k];
+  if (d.roles.includes("stage")) DEFS[k] = Object.assign({}, d, { base: k });
+  if (d.roles.includes("mid")) DEFS[k + "_m"] = Object.assign({}, d, { base: k, mid: true, s: d.s * (d.ms || 0.8), p2: d.p2.slice(0, 3), p3: d.p3.slice(0, 4) });
+}
+export const NEW_DEFS = Object.keys(T3);
 // 실내 보스 목록 (중간 보스 · 스테이지/최종 보스)
 export const INDOOR = { mid: ["i_crawler", "i_digger", "i_swarm"], stage: ["i_spider", "i_borer", "i_hive", "i_grid"] };
 // 실내 보스 고르기: 씨앗 난수 R (협동에서 모두 같게). 테마 실내 표의 pref 는 세 배로 자주. 개발 검사용 mode._bossForce 가 실내 보스면 그것
@@ -125,12 +159,45 @@ export function indoorSpace(w, x, z) {
 // 차체 종류 → 고를 수 있는 정의
 const POOL = { "mid:ground": ["m_stalker", "m_hound"], "mid:air": ["m_skiff", "m_wisp"], "mid:ship": ["m_bastion"], "stage:ground": ["b_colossus", "b_forge"], "stage:air": ["b_manta"], "stage:ship": ["b_halo", "b_hive"] };
 // 패턴마다 쓸 수 있는 차체 (테마 보스 전용 표시 T: 갈아입힌 보스만)
-export const COMPAT = { charge: ["ground"], dive: ["airT", "shipT"], blink: ["groundT", "airT", "shipT"], clones: ["groundT", "airT", "shipT"] };
+export const COMPAT = { charge: ["ground"], dive: ["airT", "shipT"], blink: ["groundT", "airT", "shipT"], clones: ["groundT", "airT", "shipT"], ...PAT_COMPAT };
 export function compatible(k, type, themed) { const L = COMPAT[k]; return !L || L.includes(type) || (themed && L.includes(type + "T")); }
 
 const hash = (...xs) => { let h = 2166136261; for (const x of xs) { const s = String(x); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } } return ((h >>> 0) % 100000) / 100000; };
 
-// 이 차체를 테마 보스로 바꿀지 · 무엇으로 바꿀지 (씨앗으로 정해 협동에서 모두 같게)
+// ── 보스 고르기 (돌파 작전): 같은 보스가 잘 겹치지 않게 ──
+//  흐름(stream) = 맵 · 차체 종류(ground·ship·air) · 역할(mid·stage·escort). 칸(slot) = (작전-1)×6 + 스테이지
+//  칸마다 정해진 씨앗으로 고르되, 같은 흐름의 앞 3칸과 같은 원형(arch)은 거의 고르지 않고, 스테이지 보스는 같은 칸·앞 칸의 중간 보스와도 다르게
+//  뒤 작전일수록 복잡한 몸(tier 3)을, 진영(earth·machine·ail)에 어울리는 몸을, 테마 pref 를 자주 — 결과는 협동에서도 모두 같다(순수 함수)
+const _pick = new Map();
+const tierWant = (op) => (op <= 2 ? 1 : op <= 5 ? 1.7 : op <= 9 ? 2.3 : 2.9);
+function candidates(type, role) {
+  const out = [];
+  for (const k in DEFS) { const d = DEFS[k]; if (d.indoor || d.grid || d.type !== type) continue; if (role === "stage" ? d.mid : !d.mid) continue; out.push(k); }
+  return out;
+}
+export function pickSlot(map, type, role, slot) {
+  const key = `${map}|${type}|${role}|${slot}`;
+  if (_pick.has(key)) return _pick.get(key);
+  const L = candidates(type, role === "escort" ? "mid" : role);
+  if (!L.length) { _pick.set(key, null); return null; }
+  const op = Math.floor(slot / 6) + 1, th = themeFor(map), fac = th.fac || "machine", want = tierWant(op);
+  const avoid = new Set();
+  for (let d = 1; d <= 3; d++) if (slot - d >= 0) { const q = pickSlot(map, type, role, slot - d); if (q) avoid.add(DEFS[q].arch); }
+  if (role === "stage") for (const sl of [slot, slot - 1]) if (sl >= 0) { const q = pickSlot(map, type, "mid", sl); if (q) avoid.add(DEFS[q].arch); }
+  if (role === "escort") { const q = pickSlot(map, type, "mid", slot); if (q) avoid.add(DEFS[q].arch); }
+  const W = L.map((k) => {
+    const d = DEFS[k], t = d.tier || 1, f = (d.fac && d.fac[fac]) || 1;
+    const pref = (th.pref || []).includes(k) || (th.pref || []).includes(d.base) ? 1.5 : 1;
+    const tw = 0.12 + Math.exp(-((t - want) * (t - want)) / 0.8);   // 복잡도: 맞는 쪽을 자주, 그래도 겹침 피하기보다 세지 않게
+    return f * f * pref * tw * (avoid.has(d.arch) ? 0.004 : 1) * (0.55 + 0.9 * hash(map, type, role, slot, k));
+  });
+  const tot = W.reduce((x, y) => x + y, 0);
+  let x = hash(map, type, role, slot, "x") * tot, r = L[L.length - 1];
+  for (let i = 0; i < L.length; i++) { if ((x -= W[i]) < 0) { r = L[i]; break; } }
+  _pick.set(key, r);
+  return r;
+}
+// 이 차체를 테마 보스로 바꿀지 · 무엇으로 바꿀지
 export function chooseDef(mode, a, type) {
   if (a.indoorDef) return a.indoorDef;                               // 실내 맵: strike.js 가 고른 실내 보스 (최종 보스도)
   if (a.stBoss) return null;                                         // 최종 보스는 원래 모습 (패턴·대사·장갑만 테마)
@@ -138,15 +205,12 @@ export function chooseDef(mode, a, type) {
   if (/ \d+$/.test(a.name)) return null;                              // 여러 마리 나오는 보스(방패·포격 대장, 붉은 에이스)는 그대로
   if (a.botKind && a.botKind !== "gunship") return null;
   if (u && u.type === "mech" && a.isMidBoss && big > 2) return null; // 쌍포 거인(결전의 중간 보스)은 그대로
-  const key = `${a.isStageBoss ? "stage" : "mid"}:${type}`, L = POOL[key];
-  if (!L) return null;
-  if (mode._bossForce !== undefined) return L.includes(mode._bossForce) ? mode._bossForce : null;   // 개발 검사용: 정의 고정
-  const sd = mode.seed || 0, r = hash(sd, mode.si, mode.wave, a.name);
-  if (r > 0.85) return null;                                          // 가끔은 원래 보스도 나온다
-  const th = themeFor(mode.s.map.id), w = L.map((k) => ((th.pref || []).includes(k) ? 3 : 1)), tot = w.reduce((x, y) => x + y, 0);
-  let x = hash(sd, mode.si, a.name, "d") * tot;
-  for (let i = 0; i < L.length; i++) { if ((x -= w[i]) < 0) return L[i]; }
-  return L[0];
+  if (type !== "ground" && type !== "ship" && type !== "air") return null;
+  if (mode._bossForce !== undefined) { const d = DEFS[mode._bossForce]; return d && !d.indoor && d.type === type ? mode._bossForce : null; }   // 개발 검사용: 정의 고정
+  const op = (mode.op && mode.op.n) || 1, si = Math.max(0, mode.si | 0), sd = mode.seed || 0;
+  if (op <= 4 && hash(sd, si, mode.wave, a.name) > 0.9) return null;  // 앞 작전에서는 가끔 원래 보스도 나온다
+  const role = a.isStageBoss ? "stage" : /호위/.test(a.name) ? "escort" : "mid";
+  return pickSlot(String(mode.s.map.id).replace(/_r\d+$/, ""), type, role, (op - 1) * 6 + si);
 }
 
 // ── 테마 보스 조종기: 모델·움직임·형태 변화·약점·기본 사격 ──
@@ -161,13 +225,14 @@ export class ThemedBoss {
     const mo = this.th.motion || {};
     this.float = !!mo.float; this.sea = !!mo.sea;
     let S = this.def.s;
-    this.M = buildBossModel(this.def.arch, this.th.skin, this.th.deco, S);
+    const Q = this.w.quality || "med";
+    this.M = buildBossModel(this.def.arch, this.th.skin, this.th.deco, S, Q);
     // 실내: 그 방의 천장 높이 40% · 좁은 쪽 폭 30% 안에 들게 줄인다 (작아지면 한 번 더 짓는다)
     if (this.indoor) {
       const p0 = this._gpos(), sp = (this.sp = indoorSpace(this.w, p0.x, p0.z));
       if (sp) {
         const k = Math.min(1, (0.4 * (sp.ceil - sp.floor)) / this.M.H, (0.3 * sp.w) / (2 * this.M.R));
-        if (k < 0.98) { S *= Math.max(0.3, k); this.M = buildBossModel(this.def.arch, this.th.skin, this.th.deco, S); }
+        if (k < 0.98) { S *= Math.max(0.3, k); this.M = buildBossModel(this.def.arch, this.th.skin, this.th.deco, S, Q); }
       }
     }
     this.S = S;
@@ -182,6 +247,8 @@ export class ThemedBoss {
     this.climb = 0; this.climbT = 0; this.cH = this.sp ? this.sp.ceil - this.sp.floor : 30; this.spT = 0;   // 천장 거미: 0 바닥 · 1 천장에 거꾸로
     this.orR = 30; this.orHome = null; this.drillSp = 1;
     this.last = this._gpos().clone(); this.yaw = 0; this.bank = 0; this.orbitA = Math.random() * 6.28;
+    this.spdK = 1; this.orbK = 1; this.spd = 0;   // 형태 변화 움직임 (bossparts.js def.form)
+    this.P = new BossParts(this);                 // 부술 수 있는 부위 · 공격 중 약점 · 마디 충돌
   }
   _gpos() { return this.a.unit ? this.a.unit.group.position : this.a.pos; }
 
@@ -234,6 +301,7 @@ export class ThemedBoss {
     glowTick(M, this.ph, this.t, hpF, this.chg);
     lifeTick(M, dt, { t: this.t, ph: this.ph, hp: hpF, gait: this.gait, charge: this.chg, fx: this.c.fx, drill: this.drillSp });
     for (const s of M.spin) s.obj.rotation.y += s.sp * (this.ph === 3 ? 1.8 : this.ph === 2 ? 1.35 : 1) * dt;
+    if (M.tick) M.tick(dt, this);   // 원형 전용 움직임 (마디·팔·꼬리·고리)
     // 형태 변화: 펼쳐질 부품을 부드럽게 (1.6초, 부드러운 가감속)
     for (const x of this.unf) if (x.on && x.k < 1) {
       x.k = Math.min(1, x.k + dt / 1.6); const e = x.k * x.k * (3 - 2 * x.k), f = x.f;
@@ -246,6 +314,7 @@ export class ThemedBoss {
     else if (this.type === "ship") this._ship(dt, tgt);
     else this._air(dt, tgt);
     this._weakTick(dt);
+    this.P.tick(dt);
     if (!m.cut && !this.b.act && tgt) this._gun(dt, tgt);
   }
 
@@ -253,7 +322,7 @@ export class ThemedBoss {
   _ground(dt, tgt) {
     const a = this.a, u = a.unit, g = u.group, M = this.M, S = this.S;
     const d = Math.hypot(g.position.x - this.last.x, g.position.z - this.last.z);
-    this.last.copy(g.position);
+    this.last.copy(g.position); this.spd += (d / Math.max(1e-3, dt) - this.spd) * Math.min(1, dt * 4);
     this.gait += d * (this.float ? 0.22 : 0.45) / S;
     const fl = this.float ? 2.2 : 1;
     for (const L of M.legs) { const s = Math.sin(this.gait + L.ph); L.hip.rotation.x = s * 0.32; L.hip.rotation.z = Math.max(0, -s) * 0.05; }
@@ -297,13 +366,13 @@ export class ThemedBoss {
   // 비행형: 집 둘레를 활처럼 휘어 돌며(기총 사격 궤도) 날개를 천천히 젓는다
   _air(dt, tgt) {
     const a = this.a, M = this.M, H = (a.ai && a.ai.home) || this.home;
-    this.orbitA += dt * (this.ph === 3 ? 0.42 : 0.3) * (this.orDir || 1);
+    this.orbitA += dt * (this.ph === 3 ? 0.42 : 0.3) * (this.orDir || 1) * this.orbK;
     if (this.indoor && this.orHome !== H) { this.orHome = H; this.orR = this._clearR(H); }   // 실내: 둘레 벽까지 남는 거리 안에서만 돈다
     const R = this.indoor ? this.orR * (0.75 + 0.25 * Math.sin(this.t * 0.31)) : 30 + Math.sin(this.t * 0.31) * 12;
     let gx = H.x + Math.cos(this.orbitA) * R, gz = H.z + Math.sin(this.orbitA) * R;
     let gy = this.w.h(gx, gz) + this.alt + Math.sin(this.t * (this.float ? 0.6 : 1.0)) * (this.float ? 4 : 2);
     if (this.indoor && this.sp) gy = Math.min(gy, this.w.h(gx, gz) + (this.sp.ceil - this.sp.floor) - this.M.H * 0.6 - 1.5);
-    let sp = 14;
+    let sp = 14 * this.orbK;
     if (this.goto) { gx = this.goto.x; gy = this.goto.y; gz = this.goto.z; sp = this.gotoSp; }
     _v.set(gx - a.pos.x, gy - a.pos.y, gz - a.pos.z);
     const L = _v.length(), step = Math.min(L, sp * dt);
@@ -365,6 +434,7 @@ export class ThemedBoss {
     }
     for (const x of this.unf) if (x.f.ph <= ph) x.on = true;
     for (const wp of this.M.weak) if (wp.ph <= ph && !wp.open) this._openWeak(wp);
+    this.P.phase(ph);
   }
   _openWeak(wp) {
     const c = this.c, a = this.a;
@@ -391,6 +461,7 @@ export class ThemedBoss {
   _death() {
     const c = this.c, M = this.M;
     for (const wp of this.weak) if (wp.act.alive) c.removeActor(wp.act);
+    this.P.cleanup();
     if (M.turret) { M.turret.getWorldPosition(_v); c.units.chunk(M.turret, _w.set((Math.random() - 0.5) * 8, 14, (Math.random() - 0.5) * 8), 2.6); }
     for (const o of M.fxMesh || []) o.visible = false;   // 화염·빛무리·충전 구는 꺼진다
     const burnt = DARK || (DARK = new THREE.MeshLambertMaterial({ color: 0x1c1c1c }));
@@ -398,7 +469,7 @@ export class ThemedBoss {
   }
   cleanup() {
     for (const wp of this.weak) if (wp.act && wp.act.alive) this.c.removeActor(wp.act);
-    this.weak = [];
+    this.weak = []; this.P.cleanup();
   }
   // 분신: 모델 복제 (지오메트리·재질 공유)
   cloneModel() { const r = this.M.root.clone(); r.scale.setScalar(1); return r; }

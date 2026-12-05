@@ -2,7 +2,7 @@
 const KEY = "haneulgil-fpv-v1";
 
 // 게임 버전: 업데이트할 때마다 올린다 (첫 화면 왼쪽 아래에 표시)
-export const VERSION = "V1.93";
+export const VERSION = "V1.94";
 
 export const FLIGHT_MODES = ["ACRO", "HORIZON", "ANGLE", "ALTHOLD", "LOITER"];
 export const FLIGHT_MODE_INFO = {
@@ -68,10 +68,10 @@ export const HUD_ITEMS = [
   ["compass", "나침반", "기수 방위와 목표 방향"],
   ["radar", "레이더", "전투 모드의 주변 적·아군·아이템"],
   ["gateArrow", "게이트 방향 안내", "다음 게이트 쪽을 가리키는 화살표"],
-  ["guideLine", "코스 안내선", "다음 게이트까지 흐르는 화살표와 표지 빛기둥"],
-  ["pathGuide", "길 안내선", "돌파 작전: 다음 구역·목표까지 실제 길(터널·수직구)을 따라 흐르는 빛 화살표와 다음 꺾임·층 안내"],
-  ["enemyOutline", "적 윤곽선 빛", "적 기체·병기 둘레의 붉은 테두리 (배경과 구분)"],
-  ["enemyMark", "적 위치 표시 강화", "모든 거리의 적 표식·거리 숫자, 화면 밖 화살표 10개·근접 가장자리 빛, 미사일·사격 위협 방향, 레이더 강조"],
+  ["guideLine", "코스 안내선", "다음 게이트 화살표·빛기둥"],
+  ["pathGuide", "길 안내선", "돌파 작전의 길 안내 화살표"],
+  ["enemyOutline", "적 윤곽선 빛", "적 둘레의 붉은 테두리"],
+  ["enemyMark", "적 위치 표시 강화", "적 표식·화면 밖 화살표·위협 방향"],
 ];
 // 한 번에 바꾸는 HUD 프리셋
 export const HUD_PRESETS = {
@@ -132,7 +132,7 @@ export const DEFAULTS = {
   autoFire: "touch",        // 자동 사격: off | touch(터치·패드 조작일 때) | on
   crashAssist: true,        // 가벼운 접촉은 튕겨내고 계속 비행
   // 조준 보조 (aimassist.js): gimbal 수평 안정 조준(ACRO 제외) · gimbalPitch 카메라 기울기를 따르는 비율 · assist 보조 세기 weak|mid|strong(ACRO 는 늘 weak)
-  //   lead 예상 위치 고리 · autoBtn 자동 조준 버튼(G·마우스 오른쪽·패드 십자키 위·터치 '자동' — 누르는 동안, 피해 ×0.85)
+  //   lead 예상 위치 고리 · autoBtn 자동 조준 버튼(G·마우스 오른쪽·패드 십자키 위 — 누르는 동안, 피해 ×0.85)
   aim: { gimbal: true, gimbalPitch: 0.2, assist: "mid", lead: true, autoBtn: true },
   drone: {
     cls: "freestyle",

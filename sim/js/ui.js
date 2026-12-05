@@ -4,7 +4,8 @@ import {
   HUD_DENSITY, HUD_DENSITY_NAMES, HUD_ITEMS, HUD_PRESETS, applyHudPreset, QUALITY_NAMES, VERSION,
 } from "./config.js";
 import { MAPS, MAP_LIST } from "./maps/index.js";
-import { OP_GROUPS, opGroup, groupRegion, strikeMapId } from "./maps/stagevar.js";   // 돌파 작전 작전 묶음 → 지역 맵
+import { opGroup, groupRegion, strikeMapId } from "./maps/stagevar.js";   // 돌파 작전 미션 묶음 → 지역 맵
+import { loadRun, wipeRun, RUN_DIFF, CAMPS, campOf, campOpen, campMap, campDone } from "./modes/strikerun.js";   // 돌파 작전: 캠페인(지구 → 기계제국 → 에일)마다 미션 1→15 진행 저장
 import { FRAMES, CANOPIES, SKINS, LED_MODES, COLOR_PRESETS, skinSwatch } from "./dronemodel.js";
 import { VARIANTS } from "./modes/survival.js";
 // 서바이벌 미션 종류: 맵 크기(반경 m)로 어울리는 맵을 고른다
@@ -12,7 +13,7 @@ import { VARIANTS } from "./modes/survival.js";
 const TF_MAPS = new Set(["city", "orbit", "empire", "outpost", "foundry", "spaceport", "ailsea", "ailwood", "ailsky"]);
 const SV_TYPES = {
   tf: { name: "팀 파이트", icon: "⚔️", variant: "tdm", size: "작은 맵", fit: (mp) => mp.size < 240 || TF_MAPS.has(mp.id), desc: "좁은 전장에서 아군 편대와 적 편대가 정면으로 맞붙는 5분 팀전. 격추·피해로 쌓은 팀 점수가 높은 쪽이 승리" },
-  strike: { name: "돌파 작전", icon: "✈️", variant: "strike", size: "보통 크기 이상 맵", fit: (mp) => mp.size >= 230 && mp.size < 460, desc: "맵마다 작전 1~15를 차례로(1~5 외곽 · 6~7 지하·내부 · 8~12 경계는 그 테마의 지역 맵, 13~15 심장부는 이 맵 — 작전마다 시간대·날씨·전황이 바뀜). 스테이지마다 사령부 무전으로 침투·교전·거점 방어 중 다음 임무가 무작위로 내려져 다른 구역으로, 마지막은 본진 결전·요새 공성전. 작전 3부터 승리하면 훈장으로 파츠·스킬 Lv.11~20 강화" },
+  strike: { name: "돌파 작전", icon: "✈️", variant: "strike", size: "보통 크기 이상 맵", fit: (mp) => mp.size >= 230 && mp.size < 460, desc: "캠페인마다 미션 1→15. 목숨 7개" },
   // 공방전은 메뉴에서 뺐다 (사용자 요청)
   // 기지전(AOS)은 메뉴에서 뺐다 (사용자 요청). 업그레이드 창 등 코드는 레이드가 함께 쓴다
 };
@@ -53,22 +54,21 @@ const STRIKE_OPS = [
   ["적 본진 강습", "지옥", 5, 2, "심장부 · 요새 앞. 적 본진 방어를 강습하고 '골리앗 Mk.II'와 호위 순양함을 쓰러뜨린다."],
   ["최종 병기 저지", "★ 최종 결전", 5, 4, "심장부 최종전. 요새를 함락한 뒤 깨어나는 최종 병기 '오메가'를 저지한다 — 가장 어려운 전투."],
 ];
-const STRIKE_DIFF = ["easy", "easy", "easy", "normal", "normal", "normal", "normal", "normal", "normal", "hard", "hard", "hard", "hard", "hard", "hard"];
-const STRIKE_FIN = new Set([5, 7, 12, 15]);
+const STRIKE_DIFF = RUN_DIFF;
 const STRIKE_N = STRIKE_OPS.length;
 
 const MODE_META = {
-  training: { name: "비행훈련", en: "TRAINING", icon: "🎓", c: "#ffd24a", desc: "ACRO 수동 비행을 이륙부터 곡예까지 단계별 과제로 배웁니다.",
+  training: { name: "비행훈련", en: "TRAINING", icon: "🎓", c: "#ffd24a", desc: "ACRO 비행을 단계별로 배웁니다.",
     long: "스틱을 놓아도 수평으로 돌아오지 않는 ACRO(수동) 모드를 처음부터 배웁니다. 과목마다 주어진 과제를 순서대로 해내면 다음 과목이 열립니다.", tags: ["3개 과정 · 17개 과목", "과제별 요령 안내", "ACRO 전용"] },
-  race: { name: "레이싱", en: "RACE", icon: "🏁", c: "#ff5a1f", desc: "게이트를 순서대로 통과하며 기록과 순위를 다툽니다.",
+  race: { name: "레이싱", en: "RACE", icon: "🏁", c: "#ff5a1f", desc: "게이트를 통과하며 기록을 다툽니다.",
     long: "네온 게이트와 공중 링을 순서대로 통과하세요. 통과할 때마다 다음 게이트로 가는 길이 화면과 공중에 표시됩니다.", tags: ["코스 13개", "AI 라이벌 최대 5기", "랩·구간 기록"] },
-  tracking: { name: "트래킹", en: "TRACK", icon: "🎥", c: "#21d4fd", desc: "달리는 차·보트·드론을 화면 가운데에 두고 끝까지 따라가며 촬영합니다.",
+  tracking: { name: "트래킹", en: "TRACK", icon: "🎥", c: "#21d4fd", desc: "움직이는 피사체를 따라가며 촬영합니다.",
     long: "달리는 차, 강을 내려가는 보트, 곡예 드론을 화면 가운데에 담아 끝까지 따라가면 추적 점수가 오릅니다.", tags: ["피사체 17종", "프레이밍 점수", "시네 비행 연습"] },
-  freestyle: { name: "프리스타일", en: "FREESTYLE", icon: "🌀", c: "#b44cff", desc: "플립·롤·다이브·틈새 통과를 이어 콤보 점수를 쌓습니다.",
+  freestyle: { name: "프리스타일", en: "FREESTYLE", icon: "🌀", c: "#b44cff", desc: "묘기를 이어 콤보 점수를 쌓습니다.",
     long: "파워 루프, 배럴 롤, 다이브, 다리 밑과 건물 틈 통과를 끊기지 않게 이어 콤보 배율을 올리세요.", tags: ["통과 지점 190곳+", "콤보 최대 ×5", "자유 비행"] },
-  survival: { name: "서바이벌", en: "SURVIVAL", icon: "⚔️", c: "#ff3d5a", desc: "레이저·미사일·아이템으로 AI 드론과 싸우는 점수제 전투입니다.",
+  survival: { name: "서바이벌", en: "SURVIVAL", icon: "⚔️", c: "#ff3d5a", desc: "AI 드론과 싸우는 점수제 전투",
     long: "레이저와 유도 미사일, 실드·부스터·EMP 아이템으로 AI 드론과 점수를 겨룹니다. 격추되면 5초 뒤 다시 출격합니다.", tags: ["데스매치·팀전·4팀 점령전", "아이템 6종", "5초 재출격"] },
-  challenge: { name: "스토리", en: "STORY", icon: "📖", c: "#3dd68c", desc: "챕터마다 이어지는 이야기를 따라 임무를 하나씩 깨 나갑니다.",
+  challenge: { name: "스토리", en: "STORY", icon: "📖", c: "#3dd68c", desc: "이야기를 따라 임무를 깹니다.",
     long: "입단 시험부터 마지막 결전까지. 맵마다 이어지는 이야기를 따라 레이싱·추적·호위·방어·보스전을 한 단계씩 깨 나가세요.", tags: ["단계별 잠금 해제", "윙맨 편대", "별 3개 평가"] },
   ctf: CTF_META,   // 깃발뺏기 (ctfui.js)
 };
@@ -81,21 +81,21 @@ const TITLE_SLIDES = [["1-race", "레이싱 · 석양의 항만"], ["2-combat", 
   ["12-frost", "스토리 · 설원 통신기지"]];
 // 메인 메뉴의 세 갈래와 하위 메뉴 카드 (이미지 = sim/img/title)
 const HUB = {
-  practice: { name: "연습 모드", en: "PRACTICE", c: "#ffd24a", img: "7-training", desc: "부담 없이 조작을 익히는 곳. 단계별 비행훈련과 시간 제한 없는 자유 비행.", items: ["training", "trick", "free"] },
-  story: { name: "스토리 모드", en: "STORY", c: "#3dd68c", img: "4-story", desc: "휴마 연합의 신입 파일럿이 되어 버려진 기체 ‘노을’과 함께 에이아 제국에 맞섭니다. 갈림길마다 작전을 골라 다른 임무를 겪습니다." },
-  game: { name: "게임 모드", en: "GAME", c: "#ff5a1f", img: "2-combat", desc: "레이싱과 공중전으로 기록과 점수를 겨룹니다.", items: ["race", "survival", "tag", "ctf"] },   // 트래킹·프리스타일은 메뉴에서 숨김 (코드는 남겨 둠) //   // 레이드는 메뉴에서 뺐다 (사용자 요청)
+  practice: { name: "연습 모드", en: "PRACTICE", c: "#ffd24a", img: "7-training", desc: "조작을 익히는 곳", items: ["training", "trick", "free"] },
+  story: { name: "스토리 모드", en: "STORY", c: "#3dd68c", img: "4-story", desc: "노을의 날개 · 갈림길마다 작전 선택" },
+  game: { name: "게임 모드", en: "GAME", c: "#ff5a1f", img: "2-combat", desc: "레이싱·공중전으로 겨루기", items: ["race", "survival", "tag", "ctf"] },   // 트래킹·프리스타일은 메뉴에서 숨김 (코드는 남겨 둠) //   // 레이드는 메뉴에서 뺐다 (사용자 요청)
   survival: { name: "서바이벌", en: "SURVIVAL", c: "#ff3d5a", img: "2-combat", items: ["pve"], back: "game", hidden: true },   // PVP 메뉴 제외
 };
 const SUB = {
   training: { img: "7-training" },
-  trick: { name: "트릭 연습", en: "TRICKS", c: "#ff5ad6", img: "3-freestyle", desc: "롤·플립·스핀·루프를 시범으로 보고 스틱 타이밍대로 따라 해 봅니다." },
-  free: { name: "자유 비행", en: "FREE FLIGHT", c: "#21d4fd", img: "8-snow", desc: "원하는 맵을 시간 제한 없이 마음껏 날아다니며 연습합니다." },
-  raid: { name: "레이드", en: "RAID · 우주 전쟁", c: "#b44cff", img: "4-story", desc: "매시 정각부터 1시간 동안 열리는 공동 보스전. 초거대 함대·초거대 로봇에 맞서 언제든 참가하거나 관전하세요." },
+  trick: { name: "트릭 연습", en: "TRICKS", c: "#ff5ad6", img: "3-freestyle", desc: "시범을 보고 묘기를 따라 합니다." },
+  free: { name: "자유 비행", en: "FREE FLIGHT", c: "#21d4fd", img: "8-snow", desc: "시간 제한 없는 자유 비행" },
+  raid: { name: "레이드", en: "RAID · 우주 전쟁", c: "#b44cff", img: "4-story", desc: "매시 정각부터 1시간 열리는 공동 보스전" },
   race: { img: "1-race" }, tracking: { img: "5-tracking" }, freestyle: { img: "3-freestyle" }, survival: { img: "2-combat" },
-  pve: { name: "PVE", en: "PVE · AI 대전", c: "#ff3d5a", img: "2-combat", desc: "AI 드론과 싸우는 서바이벌. 데스매치·팀전·4팀 점령전, 격납고 파츠 능력치가 그대로 적용됩니다." },
-  tag: { name: "드론 태그", en: "DRONE TAG", c: "#ffc23a", img: "11-ail", desc: "코인을 모으는 두 가지 놀이: 5대5 팀 코인 쟁탈과 추격 드론을 피하는 팩맨식 코인 수집. 방식마다 15단계." },
+  pve: { name: "PVE", en: "PVE · AI 대전", c: "#ff3d5a", img: "2-combat", desc: "AI 드론과 싸우는 서바이벌" },
+  tag: { name: "드론 태그", en: "DRONE TAG", c: "#ffc23a", img: "11-ail", desc: "코인 쟁탈 · 코인 수집" },
   ctf: CTF_META,
-  pvp: { name: "PVP", en: "PVP · 대인전", c: "#21d4fd", img: "9-empire", desc: "다른 플레이어와 실시간 대전. 배틀넷 랜덤 매칭 또는 커스텀 방. 파츠 능력치 미적용 · 스킬 피해 60%." },
+  pvp: { name: "PVP", en: "PVP · 대인전", c: "#21d4fd", img: "9-empire", desc: "실시간 대인전 (파츠 능력치 미적용)" },
 };
 const TRAILS = [["off", "끄기"], ["#ffffff", "흰색"], ["#ff5a1f", "주황"], ["#21d4fd", "하늘"], ["#ff2bd6", "분홍"], ["#3dff7c", "초록"]];
 // 격납고 외형: 카테고리 · LED 모드 설명 · 미리보기용 설정 조각
@@ -384,12 +384,12 @@ export class UI {
   // ── 하위 메뉴: 연습(비행훈련·자유 비행) / 게임(레이싱·트래킹·프리스타일·서바이벌) ──
   // ── 돌파 작전 협동 대기실: 같은 맵 방에 모여 방장이 시작 (최대 4인) ──
   s_coop() {
-    const map = MAPS[this.sel.map];
+    const camp = campOf(this.sel.camp);
     setTimeout(() => this._coopJoin(), 0);
     return `<div class="screen hub group" style="--c:#35ff7a">
       <header class="hhead"><button class="back" data-a="coopleave">← 나가기</button><h2><span class="en">CO-OP · 돌파 작전</span>협동 대기실</h2></header>
       <div style="margin:0 24px;max-width:560px">
-        <p class="hint2">맵: <b>${esc(map.name)}</b> · 작전 ${this.sel.op || 1} · ${STRIKE_OPS[(this.sel.op || 1) - 1][0]} · 최대 4인 · 먼저 들어온 사람이 방장입니다. 방장이 시작하면 모두 같은 스테이지로 출격합니다.</p>
+        <p class="hint2"><b>${camp.name}</b> · ${this._msLabel(this.sel.op || 1)} · 최대 4인</p>
         <div data-coopst class="hint2">연결 중…</div>
         <ol data-cooplist style="font:600 15px 'Noto Sans KR',sans-serif;line-height:1.9;margin:10px 0 14px 18px"></ol>
         <button class="primary" data-a="coopgo" data-coopgo disabled>출격 시작 →</button>
@@ -397,7 +397,8 @@ export class UI {
     </div>`;
   }
   async _coopJoin() {
-    const room = `fpv-strike-${this.sel.map}`.toLowerCase().replace(/[^a-z0-9_.-]/g, "");
+    this.sel.op = (loadRun(campOf(this.sel.camp).id) || { m: 1 }).m;   // 방은 캠페인 + 미션마다: 같은 미션을 할 사람끼리 모인다 (저마다 자기 진행으로)
+    const room = `fpv-strike-${campOf(this.sel.camp).id}-m${this.sel.op}`.toLowerCase().replace(/[^a-z0-9_.-]/g, "");
     this._coopName = (getNick && getNick()) || "파일럿";
     let t = null; try { t = await connect(); } catch (_) { t = null; }
     const st = () => this.root.querySelector("[data-coopst]");
@@ -441,8 +442,9 @@ export class UI {
     const C = this._coop;
     this._coopStarted = g.t; clearInterval(this._coopIv);
     const s = this.sel;
-    const op = Math.max(1, Math.min(STRIKE_N, g.op | 0 || 1)), carry = this._carry && this._carry.op === op && this._carry.map === s.map ? this._carry : null; this._carry = null;
-    this.game.startSession({ mode: "strike", map: s.map, difficulty: STRIKE_DIFF[op - 1], op, carry,
+    // 모두 같은 캠페인·미션(방 이름) — 저마다 자기 진행(ⓟ·업그레이드·목숨)으로 출격하고 자기 진행을 저장한다
+    const op = Math.max(1, Math.min(STRIKE_N, g.op | 0 || s.op || 1)), camp = campOf(s.camp).id;
+    this.game.startSession({ mode: "strike", variant: "strike", camp, run: true, map: campMap(camp, op), difficulty: STRIKE_DIFF[op - 1], op, dda: false,
       coop: { ids: g.ids.slice(0, 4), host: hostId, seed: g.sd, name: this._coopName },
       net: { room: C.r, me: C.me, mid: `strike-${g.t}`, host: hostId === C.me, client: null, elapsed: 0 } });
   }
@@ -458,7 +460,7 @@ export class UI {
     setTimeout(() => this._raidStatus(), 0);
     return `<div class="screen hub group" style="--c:#b44cff">
       <header class="hhead"><button class="back" data-a="back">← 뒤로</button><h2><span class="en">RAID · 우주 전쟁</span>레이드</h2></header>
-      <p class="hint2" style="margin:0 24px 10px">이번 레이드: 웨이브 ${wv}/6 진행 중 · 정각까지 ${Math.floor(left / 60)}분 ${left % 60}초 · 10분마다 보스 교대(초거대 함대 ↔ 초거대 로봇 → 합동 공세 → 최종 병기)<br><span data-raidst>온라인 방 확인 중…</span></p>
+      <p class="hint2" style="margin:0 24px 10px">이번 레이드: 웨이브 ${wv}/6 · 정각까지 ${Math.floor(left / 60)}분 ${left % 60}초<br><span data-raidst>온라인 방 확인 중…</span></p>
       <nav class="hcards wide n2" aria-label="레이드">${cards}</nav>
     </div>`;
   }
@@ -578,13 +580,13 @@ export class UI {
     const rtCards = ch.routes ? `<div class="routes">${ch.routes.map((r) => {
       const done = r.stages.filter(SY.cleared).length, chosen = SY.routeOf(ch) === r.id;
       return `<button class="card route ${r === rt ? "sel" : ""} ${SY.chapterOpen(ch) ? "" : "locked"}" data-a="sel" data-k="route" data-v="${r.id}">
-        <div class="rk">작전안 ${r.id.toUpperCase()}${chosen ? ` <i>처음 고른 길</i>` : ""}</div><div class="nm">${r.name}</div><div class="ds">${esc(r.desc)}</div>
+        <div class="rk">작전안 ${r.id.toUpperCase()}${chosen ? ` <i>처음 고른 길</i>` : ""}</div><div class="nm">${r.name}</div>
         <div class="who">동행 · ${esc(r.who)} <span>${done}/${r.stages.length}</span></div></button>`;
     }).join("")}</div>` : "";
     const stCards = list.map((x) => {
       const open = unlocked(x), cl = SY.cleared(x);
       return `<button class="card stage ${x.id === st.id ? "sel" : ""} ${open ? "" : "locked"} ${cl ? "cleared" : ""}" data-a="sel" data-k="stage" data-v="${x.id}">
-        <span class="sno">${open ? x.no : "🔒"}</span><span class="stx"><b>${x.title}${x.boss ? (SY.isBoss(x) ? ` <i class="bosstag">BOSS</i>` : ` <i class="bosstag mid">중간 보스</i>`) : ""}</b><small>${SY.stageMap(x).id !== ch.map ? `📍 ${esc(SY.stageMap(x).name)} · ` : ""}${KIND[x.kind]} · 목표 ${SY.objectivesOf(x).list.length}개 중 ${SY.objectivesOf(x).need}개${SY.missionMod(x) ? " · ⚑ 작전 변경" : ""}</small></span>
+        <span class="sno">${open ? x.no : "🔒"}</span><span class="stx"><b>${x.no}단계 · ${x.title} <span style="font-weight:500;opacity:.75">(${KIND[x.kind]})</span>${x.boss ? (SY.isBoss(x) ? ` <i class="bosstag">BOSS</i>` : ` <i class="bosstag mid">중간 보스</i>`) : ""}</b>${SY.missionMod(x) ? `<small>⚑ 작전 변경</small>` : ""}</span>
         <span class="stars">${cl ? starStr(stageStars(x)) : open ? "도전" : ""}</span></button>`;
     }).join("");
     const open = unlocked(st);
@@ -623,7 +625,7 @@ export class UI {
     return `<div class="bonds">${BONDS.map((n) => {
       const v = Math.max(0, rel(n)), lv = Math.min(5, Math.floor(v / 2)), known = this._met(n);
       return `<div class="bond ${known ? "" : "unk"}" style="--nc:${SY.CAST[n]}">${portrait(n) ? `<i class="face${hasArt(n) ? " art" : ""}" style="background-image:url('${portrait(n, v >= 4 ? "smile" : "normal")}')"></i>` : `<i class="face ini">${known ? n.replace(/^강 /, "").slice(0, 1) : "?"}</i>`}<div><b>${known ? n : "???"}</b><small>${known ? esc(SY.CAST_ROLE[n] || "") : "아직 만나지 않았다"}</small><span class="hearts">${"♥".repeat(lv)}${"♡".repeat(5 - lv)}</span></div></div>`;
-    }).join("")}</div><p class="hint2">장면 속 선택에 따라 관계가 깊어집니다. 관계가 깊은 동료가 윙맨으로 함께 날고, 마지막 장면과 엔딩이 달라집니다.</p>`;
+    }).join("")}</div><p class="hint2">장면 속 선택으로 관계가 깊어집니다.</p>`;
   }
 
   // 스토리 화면 위쪽 탭: 본편 · 인연 · 엔딩
@@ -677,7 +679,7 @@ export class UI {
     if (avail && seen && ep.stage) info += `<button class="ghost scenebtn" data-a="bondplay" data-v="${ep.id}">▶ 출격 전 이야기 다시 보기</button>`;
     if (done && BD.bondScene(ep, "post")) info += `<button class="ghost scenebtn" data-a="bondpostplay" data-v="${ep.id}">▶ 임무 뒤 이야기 다시 보기</button>`;
     info += `</div>`;
-    const body = `<p class="hint2 intro">편대 동료 한 사람 한 사람의 이야기. 장면 속 선택으로 관계가 깊어지고 본편이 진행되면 열립니다. 마지막 편은 그 동료가 윙맨으로 함께 나는 전용 임무입니다. 인연 이야기를 끝까지 함께한 동료가 많을수록 마지막 하늘이 달라집니다.</p>`
+    const body = `<p class="hint2 intro">동료별 이야기. 장면 속 선택으로 관계가 깊어집니다.</p>`
       + this._step(1, "동료", `${known ? who : "???"} · 관계 ${rel(who)}`, `<div class="bonds bpick">${cards}</div>`)
       + this._step(2, "이야기", `${ep.no}편 ${avail ? ep.title : "🔒"}`, `<div class="stages">${rows}</div>`)
       + this._step(3, "정보", "", info);
@@ -723,8 +725,8 @@ export class UI {
       ${ck(st.keys >= 2, `노을과 나눈 결정적인 순간 ${st.keys}/3 <small>(2개 이상)</small>`)}
       ${ck(st.fin >= 3, `인연 이야기를 끝까지 함께한 동료 ${st.fin}명 <small>(3명 이상)</small>`)}
       ${ck(st.team >= 15, `노을 밖의 편대 동료들과의 관계 합 ${st.team} <small>(15 이상)</small>`)}</ul>
-      <p class="hint2">${fin ? `지금 관계로 마지막 장면을 보면 <b>「${esc(now.title)}」</b>에 닿습니다. 8장 「거신 오메가」의 마지막 단계를 다시 깨면 엔딩을 다시 맞이할 수 있습니다.` : "본편 8장을 끝내면 그때까지의 관계와 선택에 따라 세 엔딩 중 하나에 닿습니다. 노을과 멀어진 채 마지막 비행에 오르면, 노을은 돌아오지 못할지도 모릅니다."}</p></div>`;
-    const body = `<p class="hint2 intro">「노을의 날개」의 결말은 하나가 아닙니다. 장면 속 선택과 동료들과 쌓은 인연이 마지막 하늘을 바꿉니다. 어느 엔딩으로 끝내도 숨겨진 이야기는 열립니다.</p>`
+      <p class="hint2">${fin ? `지금 관계로 마지막 장면을 보면 <b>「${esc(now.title)}」</b>에 닿습니다.` : "본편 8장을 끝내면 관계와 선택에 따라 엔딩이 정해집니다."}</p></div>`;
+    const body = `<p class="hint2 intro">결말은 선택과 인연에 따라 달라집니다.</p>`
       + this._step(1, "엔딩 목록", `${got}/${BD.ENDINGS.length} 수집`, `<div class="ecards">${cards}</div>`)
       + this._step(2, "엔딩 조건", "", status);
     return this._storyShell("ENDINGS", "엔딩 목록", body, `<div class="startbar"><span class="sum">엔딩 ${got}/${BD.ENDINGS.length} 수집</span><button class="primary" data-a="stab" data-v="main">본편으로 <span aria-hidden="true">→</span></button></div>`);
@@ -780,8 +782,8 @@ export class UI {
     if (!open) brief += `<p class="hint2">앞 과목을 먼저 통과해야 열립니다.</p>`;
     brief += `<div class="opt"><label>훈련장</label>${this.seg("tmap", TR_MAPS.map((id) => [id, MAPS[id].name]), s.tmap)}</div>`;
     brief += `<div class="opt"><label>시점</label>${this.seg("camera", Object.entries(CAMERA_NAMES), settings.camera, "set")}</div>`;
-    if (cur.demo) brief += `<p class="hint2">🎬 먼저 시범 비행을 보여 줍니다. 단계마다 스틱을 어떻게, 언제 움직이는지 화면 아래 두 스틱으로 보여 준 뒤 직접 따라 합니다. 훈련 중 E 키로 시범을 다시 볼 수 있습니다.</p>`;
-    brief += `<p class="hint2">훈련은 ACRO 모드로만 진행합니다. 추락하면 출발 지점에서 다시 시작하고, 하던 과제부터 이어집니다.</p>`;
+    if (cur.demo) brief += `<p class="hint2">🎬 시범 비행 후 따라 합니다. 훈련 중 E 키로 다시 봅니다.</p>`;
+    brief += `<p class="hint2">ACRO 전용 · 추락하면 출발 지점부터 다시</p>`;
     const body = this._step(1, "과정 선택", co.name, `<div class="grid c4">${coCards}</div>`)
       + this._step(2, "과목 선택", `${cur.no}. ${cur.name}`, `<div class="stages">${lCards}</div>`)
       + this._step(3, "브리핑", "", brief);
@@ -809,6 +811,8 @@ export class UI {
       const ok = MAP_LIST.filter((mp) => mp.combat && svT.fit(mp));
       if (!ok.find((mp) => mp.id === s.map)) s.map = (ok.find((mp) => mp.id === s["svMap_" + s.svType]) || ok[0]).id;
       s["svMap_" + s.svType] = s.map;
+      // 돌파 작전: 맵은 고르지 않는다 — 캠페인의 다음 미션이 맵을 정한다
+      if (s.variant === "strike") { if (!campOpen(s.camp)) s.camp = CAMPS[0].id; s.camp = campOf(s.camp).id; s.op = (loadRun(s.camp) || { m: 1 }).m; s.map = campMap(s.camp, s.op); }
     }
     const map = MAPS[s.map];
     const card = (k, v, on, inner, cls = "") => `<button class="card ${cls} ${on ? "sel" : ""}" data-a="sel" data-k="${k}" data-v="${v}">${inner}</button>`;
@@ -837,13 +841,13 @@ export class UI {
         return card("subject", t.id, s.subject === t.id, `${this._route(t.path.map((q) => [q[0], q[2]]), t.closed !== false)}<div class="tag">${best ? "최고 " + best + "점" : ""}</div>
           <div class="nm">${t.name}</div><div class="stars">${starStr(t.level)}</div><div class="ds">${t.desc}</div>`, "routecard");
       }).join("");
-      opts += `<p class="hint2">피사체를 화면 가운데, 적당한 거리(3~14m)에 두고 놓치지 않을수록 점수가 오릅니다. 시네우프 기체와 ANGLE·LOITER 모드가 쉽습니다.</p>`;
+      opts += `<p class="hint2">피사체를 화면 가운데, 3~14m 거리에 두세요.</p>`;
     } else if (s.mode === "freestyle") {
       const best = records[`freestyle:${map.id}`];
       t2 = "진행 방식"; p2 = s.fs === "timed" ? "2분 점수 도전" : "자유 비행";
       step2 = card("fs", "timed", s.fs === "timed", `<div class="ic">⏱</div><div class="tag">${best ? "최고 " + best + "점" : ""}</div><div class="nm">2분 점수 도전</div><div class="ds">제한 시간 안에 묘기와 통과 지점으로 최고 점수에 도전합니다.</div>`)
         + card("fs", "free", s.fs === "free", `<div class="ic">🕊</div><div class="nm">자유 비행</div><div class="ds">시간 제한 없이 맵을 돌아다니며 연습합니다. Esc 로 끝냅니다.</div>`);
-      opts += `<p class="hint2">플립·롤·스핀·다이브·근접 비행·갭 통과를 끊기지 않게 이어 콤보 배율을 올리세요. ACRO 모드에서 모든 묘기를 할 수 있습니다.</p>`;
+      opts += `<p class="hint2">묘기를 끊기지 않게 이어 콤보 배율을 올리세요.</p>`;
     } else if (s.mode === "survival") {
       t2 = "미션 종류"; p2 = svT.name;
       step2 = Object.entries(SV_TYPES).map(([id, v]) => {
@@ -851,25 +855,21 @@ export class UI {
         return card("svType", id, s.svType === id, `<div class="ic">${v.icon}</div><div class="tag">${v.size} · 맵 ${n}</div><div class="nm">${v.name}</div><div class="ds">${v.desc}</div>`);
       }).join("");
       if (s.variant === "aos") {
-        opts += `<div class="opt"><label>팀 인원</label>${this.seg("teamSize", [[1, "1:1"], [3, "3:3"], [5, "5:5"]], s.teamSize || 5)}<div class="hint">내 팀은 나 + AI, 상대 팀은 모두 AI. 맵은 드론 리그 스타디움으로 고정됩니다.</div></div>`;
-        opts += `<div class="opt"><label>목표 점수</label>${this.seg("aosGoal", [[40, "40"], [60, "60"], [80, "80"]], s.aosGoal || 60)}<div class="hint">승리 조건 (셋 중 하나): ① 적 본진(코어) 파괴 ② 팀 전장 점수 목표 먼저 달성 ③ 시간 종료 때 점수 우세.<br>전장 점수: 격추 +1 · 타워 +5 · 방어 포탑 +3 · 중앙 보스 +5 · 감시자 캠프 +2<br>감시자: 시간이 지나면 전차형 → 비행형 → 함대형으로 강해지고, 감시자를 많이 잡은 진영을 찾아가 공격합니다.</div></div>`;
+        opts += `<div class="opt"><label>팀 인원</label>${this.seg("teamSize", [[1, "1:1"], [3, "3:3"], [5, "5:5"]], s.teamSize || 5)}<div class="hint">내 팀은 나 + AI, 상대는 AI</div></div>`;
+        opts += `<div class="opt"><label>목표 점수</label>${this.seg("aosGoal", [[40, "40"], [60, "60"], [80, "80"]], s.aosGoal || 60)}<div class="hint">본진 파괴 · 목표 점수 선취 · 시간 종료 시 점수 우세</div></div>`;
         opts += `<div class="opt"><label>제한 시간</label>${this.seg("aosTime", [[480, "8분"], [720, "12분"], [900, "15분"]], s.aosTime || 720)}</div>` + this._diff();
       } else if (s.variant === "fleet") {
-        opts += `<div class="opt"><label>함대 규모</label>${this.seg("fleetSize", [[0.7, "소규모"], [1, "보통"], [1.3, "대규모"]], s.fleetSize || 1)}<div class="hint">양쪽 드론 함대의 크기. 그래픽 품질이 낮거나 휴대폰이면 자동으로 줄어듭니다. 난이도가 높을수록 적 함대와 증원이 커집니다.</div></div>`;
-        opts += `<div class="opt"><label>제한 시간</label>${this.seg("fleetTime", [[180, "3분"], [300, "5분"], [420, "7분"]], s.fleetTime || 300)}<div class="hint">적 함대 전력(남은 드론 + 증원)을 0으로 만들면 즉시 승리. 시간이 끝나면 함대 전력이 높은 쪽이 이깁니다.</div></div>` + this._diff();
+        opts += `<div class="opt"><label>함대 규모</label>${this.seg("fleetSize", [[0.7, "소규모"], [1, "보통"], [1.3, "대규모"]], s.fleetSize || 1)}<div class="hint">양쪽 함대의 크기</div></div>`;
+        opts += `<div class="opt"><label>제한 시간</label>${this.seg("fleetTime", [[180, "3분"], [300, "5분"], [420, "7분"]], s.fleetTime || 300)}<div class="hint">적 함대 전력을 0으로 만들면 승리</div></div>` + this._diff();
       } else if (s.variant === "strike") {
-        opts += `<div class="opt"><label>인원</label>${this.seg("party", [["solo", "혼자 (AI 윙맨 3기)"], ["coop", "협동 (최대 4인)"]], s.party || "solo")}<div class="hint">협동: 같은 맵 협동 방에 모인 사람과 한 스테이지를 같이 시작합니다. 온라인 협동은 claude.ai 링크에서 됩니다.</div></div>`;
-        const done = Math.max(0, Math.min(STRIKE_N, records[`strikeOp:${s.map}`] | 0)), op = Math.min(Math.max(1, s.op | 0 || done + 1), done + 1, STRIKE_N); s.op = op;   // 옛 기록(작전 5·8까지)도 그대로: 8을 깼으면 9가 열린다
-        // 작전 15개를 묶음별 줄로: 왼쪽 칸 = 묶음 이름 + 그 묶음이 쓰는 맵(지역 맵 이름, 없으면 기본 맵), 오른쪽 = 작전 버튼 (★ 묶음 최종전)
-        const opBtn = (n) => { const o = STRIKE_OPS[n - 1], lock = n > done + 1; return `<button data-a="sel" data-k="op" data-v="${n}" class="${op === n ? "on" : ""}${STRIKE_FIN.has(n) ? " fin" : ""}" ${lock ? "disabled" : ""}><b>${lock ? "🔒" : n <= done ? "✔" : ""}${n}${STRIKE_FIN.has(n) ? "★" : ""}</b>${o[0]}</button>`; };
-        const grpRow = (g) => { const R = groupRegion(s.map, g); return `<span class="opg${R ? " reg" : ""}"><i>${g.from}~${g.to} ${g.name}</i>${R ? esc(R.name) : "기본 맵"}</span>` + Array.from({ length: g.to - g.from + 1 }, (_, i) => opBtn(g.from + i)).join(""); };
-        const og = opGroup(op), oR = groupRegion(s.map, og), oMap = MAPS[strikeMapId(s.map, op)];
-        opts += `<div class="opt"><label>작전 (차례로 열림)</label><div class="seg opgrid">${OP_GROUPS.map(grpRow).join("")}</div><div class="hint">작전 ${op} · ${STRIKE_OPS[op - 1][0]} — ${STRIKE_FIN.has(op) ? "묶음 최종전 · " : ""}난이도 ${STRIKE_OPS[op - 1][1].replace("★ ", "")} · 스테이지 ${STRIKE_OPS[op - 1][2]}개${STRIKE_OPS[op - 1][3] ? ` · 승리하면 훈장 🎖${STRIKE_OPS[op - 1][3]} (처음 이기면 +1)` : ""} · 보유 훈장 🎖${GP.medals()}<br>맵: ${oR ? `지역 맵 <b>${esc(oR.name)}</b>` : og.tag ? `기본 맵 <b>${esc(oMap ? oMap.name : map.name)}</b> (이 묶음의 지역 맵은 준비 중)` : `기본 맵 <b>${esc(oMap ? oMap.name : map.name)}</b>`}<br>${STRIKE_OPS[op - 1][4]}</div></div>`;
-        opts += `<p class="hint2">맵마다 작전 1~15가 있고, 앞 작전을 이기면 다음 작전이 열립니다. 작전은 네 묶음으로 적진 깊숙이 들어갑니다 — <b>1~5 외곽</b>(교외 도로·물류단지) → <b>6~7 지하·내부</b>(좁은 실내형) → <b>8~12 경계</b>(밤·폐허) → <b>13~15 심장부</b>(이 맵). 앞의 세 묶음은 같은 테마의 지역 맵에서 날고, 지역 맵이 아직 없는 묶음은 이 맵에서 합니다. 묶음 안에서도 작전마다 시간대·날씨·전황(점령 구조물·폐허·요새화)과 출발 구역이 바뀝니다. <b>5·7·12·15</b>는 묶음 최종전(★ 큰 보스·요새 공성)이고, 15는 가장 어려운 최종 병기전입니다. 작전 브리핑으로 시작해 한 맵 안의 여러 구역을 옮겨 가며 적 본진 요새까지 갑니다. 스테이지를 끝내면 사령부가 무전으로 다음 임무를 무작위로 내립니다. 정비(업그레이드)를 마치고 화면 화살표를 따라 다음 구역으로 날아가, 구역 안에 들어서는 순간 스테이지가 시작됩니다(첫 스테이지도 출발 기지에서 날아가 첫 구역에 들어서면 시작 · 협동은 누구든 먼저 들어가면 모두 시작). 다음 구역은 지금 구역과 유도등 비행로로 이어진 이웃 중에서 고르고, 빛 기둥으로 미리 보여 줍니다. 같은 곳은 다시 쓰지 않습니다.<br>침투 🥷: 붉은 레이더 기둥 안에서는 14m 아래로 낮게 날아 데이터 노드 파괴(들키면 증원) · 교전 ⚔: 적 2파 + 중간 보스 + 스테이지 보스 · 거점 방어 🛡: 몰려오는 적 반격을 막아 정해진 시간(62~90초) 버티거나, 적을 처치해 점수를 채우면 확보(점수로 먼저 채우면 보너스 · 방어 구역을 오래 비우면 시간이 멈춤).<br>구역마다 있는 고유 장치(댐 수문·크레인·송신탑·변압기·열차 등)에는 전용 임무가 붙습니다 — 파괴 💥: 장치의 빛나는 약점을 모두 부수기 · 연쇄 폭파 ⛓: 번호 붙은 표적을 1번부터 순서대로, 제한 시간 안에 연달아(끊기면 증원) · 장치 사수 ⚙: 장치가 가동되는 동안 버티거나 처치 점수 채우기(거점 방어와 같은 규칙) · 방화문 돌파 🚪: 내려온 방화문 3~4개를 차례로 열고(제어반 파괴·해킹·개방 사수, 문 사이 방의 적 소탕) 맨 안쪽 목표 파괴 · 붕괴 터널 탈출 🪨: 깊숙한 표적을 부수면 터널이 무너지기 시작 — 잔해 벽을 뚫고 붕괴를 앞질러 출구까지(잡히면 크게 다치고 중간 지점으로 밀려남) · 장갑 열차 추격 🚂: 달아나는 열차를 맨 뒤 차량부터 하나씩 끊고 기관차까지(포탑 화차 주의 · 종점에 닿으면 수비대가 붙은 채 멈춤). 지하·실내 장치 임무는 2~4분짜리로 길고, 파괴·연쇄·돌파·탈출·추격은 오래 걸리면 사령부 지원으로 끝납니다(보너스 없음). 작전 7·12·15 마지막은 요새 공성전(방공 포대 → 실드 발생기 → 요새 핵심, 12·15는 그 뒤 최종 보스).<br>작전 3부터 이기면 훈장 🎖(1~2개, 묶음 최종전 2~4개 · 처음 이기면 +1)을 받아 격납고에서 파츠·스킬을 <b>Lv.11~20</b>으로 올릴 때 포인트와 함께 씁니다(단계마다 🎖1~3). 돌파 작전 안에서는 격납고 능력치 없이 시작해 ⓟ로 8가지(레이저·미사일·장갑·실드 발생기·자가 수리·부스터 증폭·스킬·냉각)를 <b>최대 15단계</b>까지 업그레이드합니다 — 단계가 오를수록 비용이 커지고(1~5 완만 · 6~15 점점 가파르게), <b>5·10·15단계</b>마다 특수 효과가 열립니다(예: 레이저 관통 → 연쇄 번개 → 오버로드 · 미사일 분열탄 → 유도 강화 → 집중 포화 · 장갑 15 최후의 버팀 · 냉각 5 냉각 폭발). 업그레이드 창에서 카드를 고르면 세 가지 특수 효과를 볼 수 있습니다. 다음 작전으로 이어서 하면 남은 ⓟ와 업그레이드를 그대로 가져갑니다(다음 묶음의 다른 맵으로 넘어가도 그대로). 이어받은 업그레이드 없이 작전 2~15를 시작하면 대신 출발 ⓟ(350에서 6300까지, 작전마다 늘어남)를 받습니다 · 목숨 7개(작전 7부터 6개 · 500ⓟ로 하나 더, 목숨이 다하면 200ⓟ로 부활 · 협동은 200ⓟ로 팀원 구조).</p>`;
+        opts += `<div class="opt"><label>인원</label>${this.seg("party", [["solo", "혼자 (AI 윙맨 3기)"], ["coop", "협동 (최대 4인)"]], s.party || "solo")}<div class="hint">협동: 같은 방 사람과 함께 출격</div></div>`;
+        const run = loadRun(s.camp), op = s.op;   // 미션은 고르지 않는다: 저장된 진행을 잇거나 미션 1부터
+        const oR = groupRegion(s.map, opGroup(op)), oMap = MAPS[strikeMapId(s.map, op)];
+        opts += `<div class="opt"><label>미션</label><b>${this._msLabel(op)}</b><div class="hint">${esc(oR ? oR.name : oMap ? oMap.name : map.name)}${run ? ` · ❤ ${run.lives} · ⓟ ${run.pts}` : ""}</div></div>`;
       } else if (s.variant === "tdm") {
-        opts += `<p class="hint2">아군 편대와 함께 적 편대와 맞붙는 5분 팀전. 끝날 때 팀 점수(격추·피해)가 높은 쪽이 승리 · 적 실력은 조종 실력에 맞춰 자동 조절됩니다.</p>`;
+        opts += `<p class="hint2">5분 팀전. 팀 점수가 높은 쪽이 승리합니다.</p>`;
       } else {
-        opts += `<p class="hint2">공격 임무와 수비 임무가 항상 하나씩 동시에 진행됩니다. 공격 성공 → 전선 전진, 수비 실패 → 전선 후퇴. 전선을 끝까지 밀면 적 본진 방어막이 꺼집니다 · 적 수와 난이도는 실력에 맞춰 자동 조절됩니다.</p>`;
+        opts += `<p class="hint2">공격 성공 시 전선 전진, 수비 실패 시 후퇴. 끝까지 밀면 승리.</p>`;
       }
     } else {
       const list = cmMissions(s.map);
@@ -877,15 +877,18 @@ export class UI {
       t2 = "임무 선택"; p2 = MISSIONS.find((x) => x.id === s.mission).name;
       step2 = list.map((ms) => card("mission", ms.id, s.mission === ms.id, `<div class="ic">${ms.icon}</div><div class="tag stars">${starStr(records[`challenge:${ms.id}`] || 0)}</div>
           <div class="nm">${ms.name}</div><div class="ds">${ms.desc} · 난이도 ${"●".repeat(ms.level)}</div>`)).join("");
-      opts += `<div class="opt"><label>팀 구성</label>${this.seg("team", [[0, "혼자"], [1, "2기 편대"], [3, "4기 편대"]], s.team)}<div class="hint">편대를 고르면 AI 윙맨이 함께 싸웁니다. 인원이 늘면 적도 강해집니다.</div></div>` + this._diff();
+      opts += `<div class="opt"><label>팀 구성</label>${this.seg("team", [[0, "혼자"], [1, "2기 편대"], [3, "4기 편대"]], s.team)}<div class="hint">윙맨이 늘면 적도 강해집니다</div></div>` + this._diff();
     }
     // ③ 옵션: 모드별 옵션 + 공통 비행 설정
     opts += `<div class="opt"><label>비행 모드</label>${this.seg("flightMode", FLIGHT_MODES.map((k) => [k, FLIGHT_MODE_INFO[k].label]), settings.flightMode, "set")}</div>`;
     opts += `<div class="opt"><label>시점</label>${this.seg("camera", Object.entries(CAMERA_NAMES), settings.camera, "set")}</div>`;
     opts += `<div class="opt"><label>기체</label><button class="ghost" data-a="go" data-v="hangar">🛠 ${esc(DRONE_CLASSES[settings.drone.cls].name)} — 정비소에서 바꾸기</button></div>`;
-    const summary = [map.name, p2].filter(Boolean).join(" · ");
+    const summary = svT && s.variant === "strike" ? `${campOf(s.camp).name} · ${this._msLabel(s.op)}` : [map.name, p2].filter(Boolean).join(" · ");
+    // 돌파 작전: 맵 대신 캠페인 카드 셋 (앞 캠페인의 미션 15를 깨면 다음이 열린다)
+    const camps = svT && s.variant === "strike" ? CAMPS.map((c) => { const open = campOpen(c.id), r = open && loadRun(c.id), dn = campDone(c.id);
+      return `<button class="card mapcard ${s.camp === c.id ? "sel" : ""}" data-a="sel" data-k="camp" data-v="${c.id}" ${open ? "" : "disabled"}>${this._thumb("map", campMap(c.id, r ? r.m : 1))}<div class="nm">${open ? c.icon : "🔒"} ${c.name}</div><div class="ds">${!open ? `${campOf(c.need).name} 미션 15 완료 시` : r ? `미션 ${r.m} / 15` : dn >= 15 ? "완료 ✔" : "미션 1 / 15"}</div></button>`; }).join("") : "";
     const body = svT
-      ? this._step(1, t2, p2, `<div class="grid wide">${step2}</div>`) + this._step(2, `맵 선택 · ${svT.size}`, map.name, `<div class="grid maps">${maps}</div>`) + this._step(3, "옵션", "", opts)
+      ? this._step(1, t2, p2, `<div class="grid wide">${step2}</div>`) + (camps ? this._step(2, "캠페인", campOf(s.camp).name, `<div class="grid maps">${camps}</div>`) : this._step(2, `맵 선택 · ${svT.size}`, map.name, `<div class="grid maps">${maps}</div>`)) + this._step(3, "옵션", "", opts)
       : this._step(1, "맵 선택", map.name, `<div class="grid maps">${maps}</div>`)
       + this._step(2, t2, p2, `<div class="grid wide">${step2}</div>`)
       + this._step(3, "옵션", "", opts);
@@ -894,10 +897,31 @@ export class UI {
         <div class="head"><button class="back" data-a="back">← 뒤로</button><h2><span class="en">${m.en}</span>${m.name}</h2></div>
         ${body}
         <div class="startbar"><span class="sum">${esc(summary)} · ${esc(DRONE_CLASSES[settings.drone.cls].name)} · ${FLIGHT_MODE_INFO[settings.flightMode].label}</span>
-          <button class="primary" data-a="start">비행 시작 <span aria-hidden="true">→</span></button></div>
+          ${this._startBtns()}</div>
       </div>
       <div class="rcol"><div class="stage" data-stage></div></div>
     </div>`;
+  }
+  // 돌파 작전 미션 이름표 · 출격 단추 (저장된 진행이 있으면 이어하기 / 처음부터, 없으면 시작 하나)
+  _msLabel(n) { return `미션 ${n} · ${STRIKE_OPS[n - 1][0]}`; }
+  _startBtns() {
+    const s = this.sel, run = s.mode === "survival" && s.variant === "strike" ? loadRun(s.camp) : null;
+    if (!run) { this._newArm = null; return `<button class="primary" data-a="start">${s.mode === "survival" && s.variant === "strike" ? "미션 1 시작" : "비행 시작"} <span aria-hidden="true">→</span></button>`; }
+    return `<button class="ghost" data-a="strikenew">${this._newArm === s.camp ? "지우고 처음부터?" : "처음부터"}</button><button class="primary" data-a="start">이어하기 (미션 ${run.m}) <span aria-hidden="true">→</span></button>`;
+  }
+  // 처음부터: 한 번 더 누르면 그 캠페인의 진행을 지우고 미션 1로
+  a_strikenew() {
+    const last = this.game.lastCfg || {}, inMenu = this.screen === "setup", camp = campOf(inMenu ? this.sel.camp : last.camp || this.sel.camp).id;
+    if (inMenu && loadRun(camp) && this._newArm !== camp) { this._newArm = camp; return this.redraw(); }
+    this._newArm = null; wipeRun(camp); this._strikeGo(camp, inMenu ? this.sel.party === "coop" : last.coop);
+  }
+  a_strikecont() { const last = this.game.lastCfg || {}; this._strikeGo(last.camp || this.sel.camp, last.coop); }
+  // 저장된 진행(없으면 미션 1)으로 출격 — 미션 번호·맵·난이도는 session 이 진행에서 읽는다 (strikerun.js runCfg). 협동은 대기실로
+  _strikeGo(camp, coop) {
+    camp = campOf(camp).id; const op = (loadRun(camp) || { m: 1 }).m;
+    Object.assign(this.sel, { mode: "survival", svType: "strike", variant: "strike", camp, op, map: campMap(camp, op) }); this.sel.party = coop ? "coop" : "solo"; this._persist();
+    if (coop) { if (this.game.session) this.game.quit(); return this.show("coop"); }
+    this.game.startSession({ mode: "strike", variant: "strike", camp, run: true, map: this.sel.map, op, difficulty: STRIKE_DIFF[op - 1], dda: false });
   }
   _diff() { return `<div class="opt"><label>난이도</label><button class="ghost diffbtn" data-a="diffopen">${DIFFICULTY[settings.difficulty].name} <span aria-hidden="true">▸</span></button></div>`; }
 
@@ -913,7 +937,7 @@ export class UI {
     this._persist();
     this.redraw();
     // 고른 다음 단계가 보이게 내린다 (맵 → 2단계, 2단계 → 옵션)
-    const next = k === "svType" ? 2 : k === "map" && this.sel.mode === "survival" ? 3 : k === "map" || k === "chapter" || k === "course" ? 2 : ["track", "subject", "fs", "variant", "mission", "stage", "lesson"].includes(k) ? 3 : 0;
+    const next = k === "svType" ? 2 : (k === "map" && this.sel.mode === "survival") || k === "camp" ? 3 : k === "map" || k === "chapter" || k === "course" ? 2 : ["track", "subject", "fs", "variant", "mission", "stage", "lesson"].includes(k) ? 3 : 0;
     const stepEl = next && this.root.querySelector(`[data-step="${next}"]`);
     if (stepEl) stepEl.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
@@ -924,7 +948,7 @@ export class UI {
     if (s.mode === "race" && s.rivals > 0 && !this._diffOk) return this._openDiff(true);   // 서바이벌은 난이도 자동 조절이라 묻지 않는다
     this._diffOk = false;
     const cfg = { mode: s.mode, map: s.map, difficulty: settings.difficulty };
-    if (s.mode === "survival" && s.variant === "strike") this._carry = null;   // 메뉴에서 새로 시작: 이어받기 없음 (출발 ⓟ 보급)
+    if (s.mode === "survival" && s.variant === "strike") { this._newArm = null; return this._strikeGo(s.camp, s.party === "coop"); }   // 돌파 작전: 저장된 진행을 잇는다 (없으면 미션 1)
     if (s.mode === "race") Object.assign(cfg, { track: s.track, laps: s.laps, rivals: s.rivals });
     else if (s.mode === "tracking") cfg.subject = s.subject;
     else if (s.mode === "freestyle") cfg.session = s.fs;
@@ -1086,7 +1110,7 @@ export class UI {
       const color = (key, label) => `<div class="opt"><label>${label}</label>${paint ? `<input type="color" value="${d[key]}" data-set="drone.${key}">` : `<span class="hint">커스텀 페인트 필요</span>`}</div>`;
       const ids = this._lids(cat);
       body = `<div class="lcats" role="tablist">${LOOK_CATS.map(([k, l]) => `<button class="${cat === k ? "on" : ""}" data-a="glcat" data-v="${k}">${l}${k === "paint" || k === "cls" ? "" : `<small>${this._lids(k).filter((v) => this._lown(k, v)).length}/${this._lids(k).length}</small>`}</button>`).join("")}</div>
-        <p class="hint2">카드를 누르면 <b>왼쪽 기체에 바로 입혀 봅니다</b>. 마음에 들면 아래에서 구매·적용하세요. 그냥 나가면 원래 외형으로 돌아갑니다.</p>`;
+        <p class="hint2">카드를 누르면 왼쪽 기체에 입혀 봅니다.</p>`;
       if (cat === "paint") {
         body += `<div class="icards">${this._icard("paint", "on")}</div>
           <h3>커스텀 색</h3>${color("frameColor", "프레임")}${color("accentColor", "포인트")}${color("propColor", "프로펠러")}${color("ledColor", "LED")}`;
@@ -1097,7 +1121,7 @@ export class UI {
       }
       body += this._gdetLook(cat);
     } else if (tab === "theme") {
-      body = `<p class="hint2">테마는 외형(프레임·캐노피·스킨·색)과 효과(레이저·미사일·부스트·아이템)를 한 번에 바꾸는 세트입니다. 카드를 누르면 기체에 미리 입혀 봅니다.</p><div class="themes">${Object.entries(GP.THEMES).map(([id, t]) => {
+      body = `<p class="hint2">외형과 효과를 한 번에 바꾸는 세트. 카드를 누르면 미리 입혀 봅니다.</p><div class="themes">${Object.entries(GP.THEMES).map(([id, t]) => {
         const own = GP.themeOwns(id), lockStory = t.need && !SY.chapterDone(story().chapters.find((c) => c.id === t.need) || { stages: [] }), pv = this._lpv && this._lpv.kind === "theme" && this._lpv.v === id;
         return `<button class="card theme ${own ? "" : "locked"} ${pv ? "pv" : ""}" data-a="glpv" data-kind="theme" data-v="${id}" ${lockStory && !own ? "disabled" : ""}>
           <span class="sw"><i style="background:${t.look.frameColor}"></i><i style="background:${t.look.accentColor}"></i><i style="background:${t.look.propColor}"></i></span>
@@ -1108,11 +1132,11 @@ export class UI {
       body = Object.entries(GP.FX).map(([slot, F]) => `<h3>${F.name}</h3><div class="chips">${Object.entries(F.items).map(([k, it]) => {
         const own = GP.fxOwns(slot, k), on = GP.fxEquipped(slot) === k, c = it.color ? "#" + it.color.toString(16).padStart(6, "0") : it.rainbow ? "conic-gradient(#f55,#fd5,#5f8,#5df,#a5f,#f55)" : "";
         return `<button class="chip fxc ${on ? "on" : ""} ${own ? "" : "lock"}" data-a="gfx" data-slot="${slot}" data-v="${k}">${c ? `<b class="dot" style="background:${c}"></b>` : ""}${own ? "" : "🔒 "}${it.name}${own ? "" : ` <em>${P(it.price)}</em>`}</button>`;
-      }).join("")}</div>`).join("") + `<p class="hint2">레이저 형태: 헤비 빔은 굵고 화려한 명중 불꽃, 니들은 가늘고 날카롭게, 노바는 명중 순간 큰 섬광. 부스트 효과는 부스터 아이템을 쓰는 동안 기체 뒤에 꼬리를 남깁니다.</p>`;
+      }).join("")}</div>`).join("") + `<p class="hint2">레이저 형태와 부스트 꼬리 효과를 고릅니다.</p>`;
     } else if (tab === "parts") {
       const slot = GP.PARTS[this._pslot] ? this._pslot : (this._pslot = GP.SLOTS[0]), Pt = GP.PARTS[slot], cur = GP.partOf(slot), pv = this._ppv && this._ppv.slot === slot ? this._ppv.v : null;
       const chipsOf = (e) => Object.entries(e || {}).map(([k, v]) => `<i class="${GP.statGood(k, v) ? "up" : "dn"}">${esc(GP.statText(k, v))}</i>`).join("");
-      body = `<p class="hint2">슬롯마다 부품 하나를 <b>장착</b>합니다. 부품은 저마다 장단점이 있고, 부품마다 따로 <b>0~20단계</b> 업그레이드합니다(3·5·10단계에서 추가 효과). 11~20단계는 포인트와 함께 <b>훈장 🎖</b>(돌파 작전 3 이상 승리)이 듭니다 · 보유 훈장 🎖${GP.medals()}. 부품을 누르면 왼쪽 기체와 성능 막대로 <b>미리 볼 수</b> 있습니다. 효과는 전투 모드에 적용되고, 추력은 모든 비행에 적용됩니다(비행훈련 제외).</p>
+      body = `<p class="hint2">슬롯마다 부품 하나를 <b>장착</b>합니다. 부품별 0~20단계 업그레이드 · 11단계부터 훈장 🎖 필요 · 보유 🎖${GP.medals()}</p>
         <div class="pslots">${GP.SLOTS.map((k) => { const c = GP.partOf(k); return `<button class="${k === slot ? "on" : ""}" data-a="gslot" data-v="${k}"><span class="ic">${GP.PARTS[k].icon}</span><b>${GP.PARTS[k].short}</b><small>Lv.${c.lv}</small></button>`; }).join("")}</div>
         <h3 class="psh">${Pt.icon} ${Pt.name} <small>${Object.keys(Pt.variants).length}종 · 하나 장착</small></h3>`
         + Object.entries(Pt.variants).map(([k, V]) => {
@@ -1135,7 +1159,7 @@ export class UI {
         }).join("") + this._gdetPart(slot);
     } else if (tab === "skill") {
       const eq = GP.skillEquipped(), pv = this._skPv || eq, ck = (c) => "#" + c.toString(16).padStart(6, "0");
-      body = `<p class="hint2">전투 중 적을 맞히거나 격추하면 <b>스킬 게이지</b>가 찹니다. 게이지가 스킬마다 정해진 양 이상이면 <b>스킬 키(키보드 X · 패드 스틱 누름 · 터치 스킬 버튼)</b>로 발동합니다. 스킬은 하나만 장착할 수 있고, 포인트로 산 <b>스킬 포인트(SP)</b>로 <b>스킬 트리</b>를 Lv.20 까지 올립니다. Lv.2·Lv.3·Lv.5 에서는 두 갈래 중 하나를 골라 스킬이 다르게 움직이고, 고른 갈래는 포인트를 내고 바꿀 수 있습니다. Lv.10·15·20 은 특수 효과가 붙는 이정표, Lv.11~20 은 SP 에 포인트와 <b>훈장 🎖</b>(돌파 작전 3 이상 승리)도 듭니다 · 보유 훈장 🎖${GP.medals()}. 카드를 누르면 왼쪽에서 효과를 미리 볼 수 있습니다.</p>
+      body = `<p class="hint2">적을 맞히면 스킬 게이지가 차고, 스킬 키(X · 패드 스틱 누름)로 발동합니다. 스킬 하나 장착 · Lv.11부터 훈장 🎖 필요 · 보유 🎖${GP.medals()}</p>
         <div class="skills">${Object.entries(GP.SKILLS).map(([id, k]) => {
           const own = GP.skillOwns(id), on = eq === id, c = ck(k.color), lv = GP.skillLv(id), st = GP.skillStat(id, GP.skillLvEff(id)), nx = lv < GP.SKILL_MAX ? GP.skillStat(id, lv + 1) : null, ms = GP.skillMilestone(id), cost = (GP.SKILL_TIER_SP || {})[lv + 1] || 0;
           const rows = GP.skillRows(id).map(([key, nm, un]) => `<span class="${nx && nx[key] !== st[key] ? "ch" : ""}"><small>${nm}</small><b>${st[key]}${un}</b>${nx && nx[key] !== st[key] ? `<em>→ ${nx[key]}${un}</em>` : ""}</span>`).join("");
@@ -1158,7 +1182,7 @@ export class UI {
       body = `<h3 style="margin-top:0">일일 퀘스트 <small>초기화까지 ${hm(rin.daily)}</small></h3>${q.daily.map(qrow).join("")}<div class="qb ${q.dailyBonus ? "done" : ""}">모두 달성 보너스 +${GP.DAILY_BONUS}P ${q.dailyBonus ? "✔" : ""}</div>
         <h3>주간 퀘스트 <small>초기화까지 ${hm(rin.weekly)}</small></h3>${q.weekly.map(qrow).join("")}<div class="qb ${q.weeklyBonus ? "done" : ""}">모두 달성 보너스 +${GP.WEEKLY_BONUS}P ${q.weeklyBonus ? "✔" : ""}</div>
         <h3>업적 (인게임 과제)</h3><div class="achs">${GP.ACH.map((a) => { const st = GP.achState(a), dv = a.div || 1; return `<div class="ach ${st.max ? "done" : ""}"><b>${a.name}</b><small>${st.max ? "모든 단계 달성" : `${Math.floor(st.v / dv)} / ${a.tiers[st.got] / dv}${a.unit} · 다음 +${a.pts[st.got]}P`}</small><span class="tiers">${a.tiers.map((_, n) => `<i class="${n < st.got ? "on" : ""}"></i>`).join("")}</span></div>`; }).join("")}</div>
-        <p class="hint2">게임을 마치면 기본 보상과 별·승리 보상이 들어오고, 퀘스트와 업적은 달성하는 순간 자동으로 포인트가 지급됩니다.</p>`;
+        <p class="hint2">퀘스트·업적은 달성 즉시 포인트가 지급됩니다.</p>`;
     }
     return `<div class="screen hangar">
       <div class="view"><button class="back" data-a="back">← 뒤로</button><div class="stg" data-stage><div class="tip">드래그해서 돌려 보기</div></div>${this._gsum()}</div>
@@ -1442,24 +1466,24 @@ export class UI {
       const sm = STICK_MODES[settings.stickMode];
       body = `
         <div class="opt"><label>처음 안내</label><button class="ghost" data-a="tutreplay">📘 안내 다시 보기</button>
-          <div class="hint">메뉴·조작법·스토리 목표·격납고·퀘스트 안내와 첫 비행 코치를 처음부터 다시 봅니다.</div></div>
+          <div class="hint">안내와 첫 비행 코치를 다시 봅니다.</div></div>
         <div class="opt"><label>스틱 모드</label>${this.seg("stickMode", [[1, "MODE 1"], [2, "MODE 2"], [3, "MODE 3"], [4, "MODE 4"]], settings.stickMode, "set")}
-          <div class="hint">${sm.desc}. 키보드는 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> = 왼쪽 스틱, 방향키 = 오른쪽 스틱입니다.</div></div>
+          <div class="hint">${sm.desc}. 키보드: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 왼쪽 · 방향키 오른쪽 스틱</div></div>
         <div class="opt"><label>비행 모드</label>${this.seg("flightMode", FLIGHT_MODES.map((m) => [m, FLIGHT_MODE_INFO[m].label]), settings.flightMode, "set")}
-          <div class="hint"><b>${FLIGHT_MODE_INFO[settings.flightMode].ko}</b> — ${FLIGHT_MODE_INFO[settings.flightMode].desc}. 비행 중 <kbd>1</kbd>~<kbd>5</kbd> 또는 <kbd>M</kbd> 으로 전환.</div></div>
-        ${this.pct("gravityFeel", "중력 반영", 0, 1, 0.05, "높일수록 중력이 세지고, 기울여 전진할 때 고도가 처져 스로틀을 더 올려야 합니다(실제 비행에 가깝게). 0%는 예전처럼 쉬운 조작")}
-        ${this.toggle("hoverThrottle", "스로틀 중앙 = 호버", "켜면 스틱 중앙에서 제자리 비행 추력이 됩니다(키보드·게임패드용). 스로틀이 고정되는 실제 RC 조종기는 끄세요.")}
+          <div class="hint"><b>${FLIGHT_MODE_INFO[settings.flightMode].ko}</b> — ${FLIGHT_MODE_INFO[settings.flightMode].desc}. 비행 중 <kbd>1</kbd>~<kbd>5</kbd> · <kbd>M</kbd></div></div>
+        ${this.pct("gravityFeel", "중력 반영", 0, 1, 0.05, "높일수록 중력이 세져 스로틀이 더 필요합니다")}
+        ${this.toggle("hoverThrottle", "스로틀 중앙 = 호버", "스틱 중앙에서 제자리 비행 (RC 조종기는 끄기)")}
         ${this.toggle("invertPitch", "피치 반전")}
         <div class="opt"><label>자동 사격</label>${this.seg("autoFire", [["off", "끄기"], ["touch", "터치·패드일 때"], ["on", "항상"]], settings.autoFire, "set")}
-          <div class="hint">조준선에 적이 걸리면 레이저를, 락온되면 미사일을 자동으로 쏩니다. 조종에만 집중할 수 있습니다.</div></div>
-        ${this.toggle("crashAssist", "충돌 보정", "켜면 가벼운 접촉은 튕겨내고 계속 비행합니다. 끄면 실제처럼 쉽게 추락합니다.")}
+          <div class="hint">조준선에 적이 걸리면 자동 발사</div></div>
+        ${this.toggle("crashAssist", "충돌 보정", "가벼운 접촉은 튕겨내고 계속 비행")}
         <h3>조준</h3>
-        ${this.toggle("aim.gimbal", "수평 안정 조준", "ACRO 가 아닌 모드에서 총구가 기체 기울기를 무시하고 기수 방향·수평을 따릅니다. 조준선은 총구가 향한 곳에 그려집니다(보이는 곳 = 맞는 곳). ACRO 는 늘 기체 고정")}
-        ${this.pct("aim.gimbalPitch", "기울기 따라가기", 0, 0.6, 0.05, "수평 안정 조준이 카메라 위아래 기울기를 따르는 비율. 높이면 기체를 숙이거나 들어 위아래를 노릴 수 있습니다")}
+        ${this.toggle("aim.gimbal", "수평 안정 조준", "ACRO 외 모드에서 총구가 기울기를 무시하고 수평을 따름")}
+        ${this.pct("aim.gimbalPitch", "기울기 따라가기", 0, 0.6, 0.05, "카메라 위아래 기울기를 따르는 비율")}
         <div class="opt"><label>조준 보조</label>${this.seg("aim.assist", [["weak", "약"], ["mid", "중"], ["strong", "강"]], settings.aim.assist, "set")}
-          <div class="hint">ACRO 가 아닌 모드에서 조준선 근처 적에게 탄을 모아 주는 세기. <b>약</b>: 예전과 같음(약 5°) · <b>중</b>: 10° · <b>강</b>: 15°, 완전히 끌어당김. ACRO 는 늘 ‘약’</div></div>
-        ${this.toggle("aim.lead", "예상 위치 표시", "움직이는 적을 맞히려면 쏴야 할 곳에 작은 고리를 표시합니다(보조 중인 적 + 앞쪽 가까운 적 2대)")}
-        ${this.toggle("aim.autoBtn", "자동 조준 버튼", "누르고 있는 동안 조준선 근처(25°) 가장 가까운 적을 따라가며 탄이 그쪽으로 꺾입니다. 대신 레이저 피해 ×0.85. 키보드 <kbd>G</kbd> 또는 마우스 오른쪽 · 패드 십자키 ▲ · 터치 ‘자동조준’ 버튼")}
+          <div class="hint">조준선 근처 적에게 탄을 모아 주는 세기 (약 5° · 중 10° · 강 15°)</div></div>
+        ${this.toggle("aim.lead", "예상 위치 표시", "쏴야 할 곳에 작은 고리 표시")}
+        ${this.toggle("aim.autoBtn", "자동 조준 버튼", "누르는 동안 가까운 적 추적, 레이저 피해 ×0.85 · <kbd>G</kbd> · 마우스 오른쪽 · 패드 ▲")}
         <h3>레이트 (ACRO 감도)</h3>
         <div class="opt"><label>프리셋</label>${this.seg("ratePreset", Object.entries(RATE_PRESETS).map(([k, v]) => [k, v.name]), settings.ratePreset, "rate")}</div>
         ${this.range("rates.rp.center", "롤·피치 중앙 감도", 30, 400, 10, "°/s")}
@@ -1469,20 +1493,20 @@ export class UI {
         ${this.range("rates.yaw.max", "요 최대 각속도", 100, 1000, 10, "°/s")}
         ${this.range("rates.yaw.expo", "요 엑스포", 0, 1, 0.05)}
         <h3>자동 수평 모드</h3>
-        ${this.range("angleLimit", "최대 기울기", 20, 75, 1, "°", "ANGLE·HORIZON·ALT HOLD 에서 스틱을 끝까지 밀었을 때의 기울기")}
+        ${this.range("angleLimit", "최대 기울기", 20, 75, 1, "°", "ANGLE·HORIZON·ALT HOLD 최대 기울기")}
         ${this.range("loiterSpeed", "LOITER 최대 속도", 4, 25, 1, "m/s")}`;
     } else if (t === "camera") {
       body = `
         <div class="opt"><label>기본 시점</label>${this.seg("camera", Object.entries(CAMERA_NAMES), settings.camera, "set")}
-          <div class="hint">비행 중 <kbd>C</kbd> 키로 1인칭 ↔ 3인칭 ↔ 지상 시점을 바로 전환할 수 있습니다.</div></div>
-        ${this.range("camTilt", "FPV 카메라 각도", 0, 60, 1, "°", "빠르게 전진할수록 각도를 높이면 앞이 잘 보입니다. 레이싱 30~45°, 촬영 10~20° 추천")}
+          <div class="hint">비행 중 <kbd>C</kbd> 키로 전환</div></div>
+        ${this.range("camTilt", "FPV 카메라 각도", 0, 60, 1, "°", "레이싱 30~45°, 촬영 10~20° 추천")}
         ${this.range("fov", "시야각 (FOV)", 60, 130, 1, "°")}
         <div class="opt"><label>계기 표시</label><button class="ghost" data-a="tab" data-v="hud">HUD 설정 열기 →</button></div>`;
     } else if (t === "hud") {
       const h = settings.hud;
       body = `
         <div class="opt"><label>표시 수준</label>${this.seg("hud.density", HUD_DENSITY.map((k) => [k, HUD_DENSITY_NAMES[k]]), h.density, "set")}
-          <div class="hint"><b>전체</b>: 아래에서 켠 계기를 모두 표시 · <b>최소</b>: 시계·점수·조준선·목표 안내만 · <b>끄기</b>: 화면을 비움. 비행 중 <kbd>H</kbd> 키(터치: HUD 버튼)로 바로 전환됩니다.</div></div>
+          <div class="hint">전체 · 최소(핵심만) · 끄기. 비행 중 <kbd>H</kbd> 키</div></div>
         <div class="opt"><label>한 번에 설정</label><div class="chips">${Object.entries(HUD_PRESETS).map(([k, v]) => `<button class="chip" data-a="hudpreset" data-v="${k}">${v.name}</button>`).join("")}</div></div>
         <h3>계기별 표시</h3>
         <div class="switches">${HUD_ITEMS.map(([k, label, hint]) => this.sw(`hud.${k}`, label, hint)).join("")}</div>
@@ -1490,15 +1514,15 @@ export class UI {
         ${this.pct("hud.scale", "HUD 크기", 0.8, 1.3, 0.05)}
         ${this.pct("hud.opacity", "HUD 불투명도", 0.3, 1, 0.05)}
         <h3>화면 효과</h3>
-        ${this.pct("fx.shake", "화면 흔들림", 0, 1.5, 0.05, "충돌·피격·발사 때 화면이 흔들리는 세기. 0% 는 끄기")}
-        ${this.pct("fx.hitShake", "피격 흔들림", 0, 1, 0.05, "맞았을 때 기체가 맞은 반대쪽으로 밀리고 휘청이며 화면이 짧게 떨리는 세기. 0% 는 끄기 (화면 떨림은 ‘화면 흔들림’ 설정도 따릅니다)")}
-        ${this.toggle("fx.dmgFx", "손상 표시", "체력이 줄면 기체에서 불꽃이 튀고 연기가 나며, 30% 아래에서는 화면 가장자리가 은은하게 붉어집니다. 1인칭에서는 큰 피해 때 캐노피에 불씨가 떨어집니다")}
-        ${this.pct("fx.flash", "색 번쩍임", 0, 1, 0.05, "피격·명중·부스트 때 화면 색 효과의 세기. 번쩍임에 민감하면 낮추세요")}
-        ${this.toggle("fx.rumble", "진동", "게임패드·모바일 기기의 진동 (지원 기기만)")}
-        ${this.toggle("fx.cockpit", "조종석 효과", "1인칭 시점에서 캐노피 틀(기동에 따라 쏠림)·유리 반사·속도선·G 포스 시야 흐림·피격 불티·폭발 열기·경고등을 보여 줍니다")}
-        ${this.toggle("perfHud", "성능 표시", "왼쪽 위에 FPS·프레임 시간·그리기 호출을 표시합니다(F3). 비행 중 ‘측정 시작’을 누르면 약 25초 동안 병목을 재고 결과를 복사할 수 있습니다")}
-        ${this.toggle("fx.fleet", "대규모 전투 함대", "대규모 전투(스토리 대형 임무·거점 공략전·점령전 등)에서 하늘 높이 아군·적 기함이 서로 포격전을 벌이고, 일부 스토리 결전에서는 양쪽 드론 함대가 하늘에서 맞붙습니다. 느린 기기에서는 끄세요")}
-        ${this.toggle("fx.reduceMotion", "움직임 줄이기", "격파 때의 순간 멈춤·슬로모션과 보스 등장 카메라 회전을 끄고, 화면 흔들림을 크게 줄입니다. 멀미가 나면 켜세요")}`;
+        ${this.pct("fx.shake", "화면 흔들림", 0, 1.5, 0.05, "충돌·피격·발사 때 흔들림 세기")}
+        ${this.pct("fx.hitShake", "피격 흔들림", 0, 1, 0.05, "맞았을 때 휘청이는 세기")}
+        ${this.toggle("fx.dmgFx", "손상 표시", "체력이 줄면 불꽃·연기, 화면 가장자리가 붉어짐")}
+        ${this.pct("fx.flash", "색 번쩍임", 0, 1, 0.05, "피격·명중·부스트 때 색 효과 세기")}
+        ${this.toggle("fx.rumble", "진동", "게임패드·휴대폰 진동")}
+        ${this.toggle("fx.cockpit", "조종석 효과", "1인칭 캐노피 틀·반사·속도선 등")}
+        ${this.toggle("perfHud", "성능 표시", "FPS·프레임 시간 표시 (F3)")}
+        ${this.toggle("fx.fleet", "대규모 전투 함대", "대규모 전투의 하늘 함대 (느리면 끄기)")}
+        ${this.toggle("fx.reduceMotion", "움직임 줄이기", "슬로모션·카메라 회전·흔들림 줄임 (멀미 시)")}`;
     } else if (t === "input") {
       const inp = this.game.input, info = inp.padInfo, custom = settings.gamepad.layout === "custom";
       const ax = custom || !info ? settings.gamepad.axes : info.axes;
@@ -1511,36 +1535,35 @@ export class UI {
         <h3 style="margin-top:0">게임패드 / RC 조종기 (USB·블루투스)</h3>
         <div id="padlive" class="panel" style="padding:12px 14px"></div>
         <div class="opt"><label>캘리브레이션</label><button class="primary" data-a="calib" ${info ? "" : "disabled"}>🎯 조종기 캘리브레이션</button>${settings.gamepad.calib && info && settings.gamepad.calib.id === info.id ? ` <button data-a="calibreset">초기화</button>` : ""}
-          <div class="hint">스틱의 중앙·끝 값과 축 배치를 직접 재서 맞춥니다. RC 조종기나 오래된 게임패드처럼 끝까지 밀어도 100%가 안 나오거나 중앙이 틀어질 때 쓰세요.${settings.gamepad.calib && info && settings.gamepad.calib.id === info.id ? " <b>지금 이 조종기의 캘리브레이션이 적용되어 있습니다.</b>" : ""}</div></div>
+          <div class="hint">스틱 중앙·끝 값을 직접 맞춥니다.${settings.gamepad.calib && info && settings.gamepad.calib.id === info.id ? " <b>지금 이 조종기의 캘리브레이션이 적용되어 있습니다.</b>" : ""}</div></div>
         <div id="calibwiz"></div>
         <div class="opt"><label>축 배치</label>${this.seg("gamepad.layout", [["auto", "자동 (종류별)"], ["custom", "직접 지정"]], settings.gamepad.layout, "set")}
-          <div class="hint">자동은 Xbox·PlayStation·Switch Pro·일반 게임패드·RC 조종기를 알아보고 맞는 배치를 씁니다. 축이 엉뚱하게 움직이면 ‘직접 지정’으로 바꿔 맞추세요.</div></div>
-        <p class="muted" style="font-size:13px">${custom ? "스틱을 움직였을 때 반응하는 축 번호를 아래에 지정하세요. 위·오른쪽으로 밀었을 때 값이 +가 되도록 반전을 맞춥니다." : "지금 쓰는 배치입니다 (자동). 바꾸려면 위에서 ‘직접 지정’을 고르세요."}</p>
+          <div class="hint">축이 엉뚱하면 ‘직접 지정’으로 바꾸세요.</div></div>
+        <p class="muted" style="font-size:13px">${custom ? "반응하는 축 번호와 반전을 지정하세요." : "자동 배치 사용 중"}</p>
         ${row("lx", "왼쪽 스틱 가로")}${row("ly", "왼쪽 스틱 세로")}${row("rx", "오른쪽 스틱 가로")}${row("ry", "오른쪽 스틱 세로")}
         ${this.range("gamepad.deadzone", "데드존", 0, 0.3, 0.01)}
         <h3>진동</h3>
-        ${this.toggle("fx.rumble", "진동", "게임패드·조종기(지원 기기)와 휴대폰의 진동. 명중·피격·격파·폭발·부스터·회피·게이트 통과 등에서 울립니다")}
+        ${this.toggle("fx.rumble", "진동", "명중·피격·폭발 등에서 진동")}
         ${this.range("fx.rumbleK", "진동 세기", 0, 1.5, 0.05)}
-        ${this.toggle("fx.rumbleEngine", "엔진 진동", "비행 중 스로틀과 속도에 맞춰 약하게 계속 떨립니다 (게임패드)")}
+        ${this.toggle("fx.rumbleEngine", "엔진 진동", "비행 중 엔진 떨림 (게임패드)")}
         <div class="opt"><label>진동 테스트</label><button data-a="rumbletest" ${info ? "" : "disabled"}>📳 진동 시험</button>
-          <div class="hint">${info ? (inp.canRumble() ? "이 조종기는 진동을 지원합니다." : "이 조종기(또는 브라우저)는 진동 신호를 받지 못합니다. 크롬·엣지에서 Xbox·PlayStation 패드는 대부분 지원하고, RC 조종기는 진동 모터가 없습니다.") : "연결된 게임패드가 없습니다."}</div></div>
+          <div class="hint">${info ? (inp.canRumble() ? "진동을 지원합니다." : "이 조종기는 진동을 지원하지 않습니다.") : "연결된 게임패드가 없습니다."}</div></div>
         ${G ? `<h3>버튼 (${esc(info.name)})</h3>
-          <div class="hint" style="margin:-4px 0 8px">‘변경’을 누른 뒤 쓰고 싶은 버튼을 누르세요. 다른 동작에 쓰던 버튼이면 그 동작과 자리를 바꿉니다. (Esc: 취소)</div>
+          <div class="hint" style="margin:-4px 0 8px">‘변경’ 후 버튼을 누르세요 (Esc 취소)</div>
           <table class="keys btnmap">${PAD_ACTS.map(([k, label]) => `<tr><td>${kb(G[k] || "—")}</td><td>${label}</td><td><button data-a="rebind" data-v="${k}" class="${this._rebind === k ? "on" : ""}">${this._rebind === k ? "버튼을 누르세요…" : "변경"}</button></td></tr>`).join("")}
           <tr><td>${info.type === "rc" ? "오른쪽 스틱" : "십자키 / 왼쪽 스틱"} · ${kb(G.ok)} ${kb(G.back)}</td><td>메뉴 이동 · 확인 · 뒤로</td><td></td></tr></table>
           ${(settings.gamepad.btn || {})[info.id] ? `<button data-a="rebindreset">버튼 기본값으로</button>` : ""}` : ""}
         <h3>터치</h3>
-        <div class="opt"><label>화면 가상 스틱</label>${this.seg("touchSticks", [["auto", "자동"], ["on", "항상"], ["off", "끄기"]], settings.touchSticks, "set")}<div class="hint">자동: 터치 화면에서 보이고, 게임패드·조종기를 연결하면 사라집니다. 연결을 끊으면 다시 나타납니다.</div></div>`;
+        <div class="opt"><label>화면 가상 스틱</label>${this.seg("touchSticks", [["auto", "자동"], ["on", "항상"], ["off", "끄기"]], settings.touchSticks, "set")}<div class="hint">자동: 패드 연결 시 숨김</div></div>`;
     } else {
       body = `
         <div class="opt"><label>그래픽</label>${this.seg("quality", ["auto", "low", "med", "high"].map((k) => [k, QUALITY_NAMES[k]]), settings.quality, "set")}
-          <div class="hint">해상도·그림자·후처리(외곽선·빛 번짐)·파티클 양·시야 거리가 바뀝니다. 맵 세부 묘사는 다음 비행부터 적용됩니다.
-          <b>자동</b>은 화면이 끊기지 않도록 프레임 시간을 계속 재며 해상도부터 낮추고, 그래도 느리면 단계를 내립니다.${this._qnow()}</div></div>
+          <div class="hint">자동은 프레임에 맞춰 조절합니다. 다음 비행부터 적용.${this._qnow()}</div></div>
         <h3>소리</h3>
-        ${this.toggle("mute", "음소거", "모든 소리를 끕니다. 대화 장면 오른쪽 위 🔊 단추로도 바꿀 수 있습니다")}
-        ${this.pct("musicVolume", "음악", 0, 1, 0.05, "메뉴·비행 곡과 대화 장면 분위기 곡")}
-        ${this.pct("volume", "효과음", 0, 1, 0.05, "비행·전투·메뉴·장면 효과음")}
-        ${this.pct("voiceVolume", "대사", 0, 1, 0.05, "대화를 넘기는 소리와 화자가 바뀔 때 나는 소리")}
+        ${this.toggle("mute", "음소거", "모든 소리 끄기")}
+        ${this.pct("musicVolume", "음악", 0, 1, 0.05, "메뉴·비행·장면 곡")}
+        ${this.pct("volume", "효과음", 0, 1, 0.05, "비행·전투·메뉴 효과음")}
+        ${this.pct("voiceVolume", "대사", 0, 1, 0.05, "대화 넘김 소리")}
         ${this._diff()}
         <div class="opt"><label>초기화</label><button class="ghost" data-a="reset">설정을 기본값으로</button></div>`;
     }
@@ -1658,10 +1681,10 @@ export class UI {
       ${r.training ? `<div class="sres ${r.training.passed ? "ok" : "no"}"><b>${r.training.passed ? (r.training.done ? "전 과정 수료!" : "과목 통과") : "과목 실패"}</b><span>${esc(r.training.lesson.name)}</span></div>` : ""}
       ${r.pvp ? `<div class="list">${r.pvp.auto ? `<button class="primary" data-a="pvrequeue">다시 매칭</button>` : `<button class="primary" data-a="pvlobby">대기실로</button>`}<button data-a="pvexit">PVP 메뉴로</button></div>` : `<div class="list">
         ${r.training && r.training.next ? `<button class="primary" data-a="nextlesson" data-v="${r.training.next.id}">다음 과목: ${esc(r.training.next.name)} →</button>` : ""}
-        ${(this._lastStrike = r.strike || null, "")}${r.strike && r.strike.next ? `<button class="primary" data-a="nextop" data-v="${r.strike.next}">다음 작전: 작전 ${r.strike.next} · ${esc(r.strike.name)} →</button>` : ""}
+        ${(this._lastStrike = r.strike || null, "")}${r.strike && r.strike.next ? `<button class="primary" data-a="nextop" data-v="${r.strike.next}">다음: ${this._msLabel(r.strike.next)} →</button>` : ""}${r.strike && r.strike.cont ? `<button class="primary" data-a="${r.strike.cont === "over" ? "strikenew" : "strikecont"}">${r.strike.cont === "cont" ? "이어하기 (1회)" : r.strike.cont === "over" ? "미션 1부터" : "다시 하기"}</button>` : ""}
         ${r.story && r.story.post ? `<button class="primary" data-a="storypost" data-v="${r.story.stage.id}">이야기 계속 →</button>` : ""}
         ${r.story && r.story.next && !r.story.post ? `<button class="primary" data-a="nextstage" data-v="${r.story.next.id}">다음 단계: ${esc(r.story.next.title)} →</button>` : ""}
-        <button class="${(r.story && (r.story.next || r.story.post)) || (r.training && r.training.next) || (r.strike && r.strike.next) ? "" : "primary"}" data-a="restart">${(r.story && !r.story.passed) || (r.training && !r.training.passed) ? "다시 도전" : "다시 하기"}</button>
+        ${r.strike && r.strike.run ? "" : `<button class="${(r.story && (r.story.next || r.story.post)) || (r.training && r.training.next) || (r.strike && r.strike.next) ? "" : "primary"}" data-a="restart">${(r.story && !r.story.passed) || (r.training && !r.training.passed) ? "다시 도전" : "다시 하기"}</button>`}
         ${r.story ? `<button class="${r.story.choose && !r.story.post ? "primary" : ""}" data-a="tostory">${r.story.choose && !r.story.post ? "다음 장: 작전 선택 →" : r.story.bond ? "인연 목록으로" : "단계 목록으로"}</button>` : ""}
         ${r.training ? `<button data-a="totraining">과목 목록으로</button>` : ""}
         <button data-a="quit">메인 메뉴로</button>
@@ -1669,10 +1692,9 @@ export class UI {
   }
   // 돌파 작전 승리 → 같은 맵의 다음 작전으로 바로 (협동은 협동 방으로)
   a_nextop(v) {
-    const n = Math.max(1, Math.min(STRIKE_N, v | 0)), last = this.game.lastCfg || {}, carry = this._lastStrike && this._lastStrike.carry && this._lastStrike.carry.op === n ? this._lastStrike.carry : null;
-    this._carry = carry;   // 협동은 협동 방에서 출격할 때 넘긴다
-    Object.assign(this.sel, { mode: "survival", svType: "strike", variant: "strike", op: n, map: last.map || this.sel.map }); this._persist();
-    if (last.coop) { this.sel.party = "coop"; this.game.quit(); return this.show("coop"); }
+    const n = Math.max(1, Math.min(STRIKE_N, v | 0)), last = this.game.lastCfg || {};
+    if (last.run && last.camp) return this._strikeGo(last.camp, last.coop);   // 캠페인 진행: 저장된 다음 미션으로
+    const carry = this._lastStrike && this._lastStrike.carry && this._lastStrike.carry.op === n ? this._lastStrike.carry : null;   // 시험·개발용 (op 지정 출격)
     this.game.startSession({ ...last, op: n, difficulty: STRIKE_DIFF[n - 1], dda: false, carry });
   }
   a_nextlesson(v) {

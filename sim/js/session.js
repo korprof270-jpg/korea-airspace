@@ -7,6 +7,7 @@ import { FX } from "./fx.js";
 import { Feel } from "./feel.js";
 import { MAPS } from "./maps/index.js";
 import { stageDef, strikeMapId } from "./maps/stagevar.js";
+import { runCfg } from "./modes/strikerun.js";   // 돌파 작전 진행: 미션 번호는 저장된 진행에서
 import { RaceMode } from "./modes/race.js";
 import { TrackingMode } from "./modes/tracking.js";
 import { FreestyleMode } from "./modes/freestyle.js";
@@ -33,6 +34,7 @@ export class Session {
     this.hud = game.hud;
     // 돌파 작전: cfg.map 은 작전을 고른 기본맵(캠페인). 작전 묶음의 지역 맵이 있으면 그 맵을 불러온다 (없으면 기본맵, maps/stagevar.js strikeMapId)
     //  campaign = 기록·이어 가기·협동 방 기준 맵 id, map = 실제로 나는 맵
+    runCfg(cfg);
     this.campaign = cfg.map;
     this.map = (cfg.mode === "strike" && MAPS[strikeMapId(cfg.map, cfg.op || 1)]) || MAPS[cfg.map];
     this.world = new World(stageDef(this.map, cfg), game.q || "med", game.renderer);   // 돌파 작전: 작전 단계별 변형 맵 (그 밖의 모드는 기본맵 그대로)

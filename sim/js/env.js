@@ -268,7 +268,7 @@ export function makeTerrainMaterial(o = {}) {
   // 반실사 표면(gfx.js): 평지 텍스처의 성질에 바위 범프를 조금 더 — 매끈한 음영을 섞는다
   const sp = Object.assign(surfOf("std", o.flat || "grass"), { bump: 0.85, scale: 0.6 });
   // 반실사(o.real = 생물군계 이름): 매끈한 음영 + 생물군계별 평지 묘사(모래 물결·고운 눈·풀 얼룩), 절벽은 얇은 지층과 세로 균열
-  const real = o.real || "", RB = real === "desert" ? "sand" : real === "snow" ? "snow" : real === "space" ? "dust" : real === "volcanic" || real === "indoor" ? "rock" : "grass";
+  const real = o.real || "", RB = real === "desert" ? "sand" : real === "snow" ? "snow" : real === "space" ? "dust" : real === "volcanic" || real === "indoor" ? "rock" : real === "alien" ? "alien" : "grass";
   if (real) Object.assign(sp, { soft: 1, real: 1 }, RB === "snow" ? { bump: 0.22, tone: 0.05, sheen: 0.1, rough: 0.9, dry: 1 } : RB === "sand" ? { bump: 0.45, tone: 0.09, sheen: 0.03, dry: 1 } : RB === "dust" ? { bump: 0.7, tone: 0.1, dry: 1 } : null);
   const lo = o.rockLo ?? 0.22, hi = o.rockHi ?? 0.42, mid = (lo + hi) / 2;
   const key = ["terrain", o.flat || "grass", o.flatTint || "", o.rockTint || "", lo, hi, real].join("|");
@@ -299,7 +299,15 @@ export function makeTerrainMaterial(o = {}) {
           vec2 cs = vec2(0.075, 0.017);
           float cn = texture2D(tGfxNoise, vWPos.zy * cs).g * bw.x + texture2D(tGfxNoise, vWPos.xy * cs).g * bw.y;
           rk *= 1.0 - ( 1.0 - smoothstep(0.0, 0.1, abs(cn - 0.5)) ) * 0.24;
-          ${RB === "sand" ? `
+          ${RB === "alien" ? `
+          // 외계 지면: 넓은 얼룩(보랏빛·청록 기운) + 갈라진 결정질 지각의 어두운 균열선(가까이서만 — 멀면 자글거리지 않게 사라진다), 균열 둘레는 살짝 밝게 말라 있다
+          fl = mix(fl, texture2D(tFlat, fuv, 4.0).rgb, 0.5);
+          fl *= 1.0 + ( nB.g - 0.5 ) * 0.36 + ( nA.b - 0.5 ) * 0.34;
+          fl.r *= 1.0 + ( nA.g - 0.5 ) * 0.14; fl.b *= 1.0 + ( nB.b - 0.5 ) * 0.18;
+          float vwd = fwidth( nB.g ) + 1.0e-4, brk = smoothstep( 0.42, 0.62, nA.g + ( nB.r - 0.5 ) * 0.5 );   // 균열이 닫힌 고리가 되지 않게 큰 잡티로 끊어 군데군데만 남긴다
+          float vein = ( 1.0 - smoothstep( 0.0, 0.022 + vwd * 2.0, abs( nB.g - 0.5 ) ) ) * brk * nearK * ( 1.0 - smoothstep( 0.006, 0.03, vwd ) );
+          float rim = ( 1.0 - smoothstep( 0.022, 0.07, abs( nB.g - 0.5 ) ) ) * brk * nearK;
+          fl = fl * ( 1.0 - vein * 0.4 ) + fl * rim * 0.07;` : RB === "sand" ? `
           // 모래: 텍스처 잡티를 고르게 누르고 바람결 물결(파장 약 3m, 큰 잡티로 휘어진다). 줄이 픽셀에 가까워지면 사라진다
           fl = mix(fl, texture2D(tFlat, fuv, 6.0).rgb, 0.65);
           float rp = dot(vWPos.xz, vec2(0.83, 0.56)) * 2.0 + ( nB.g - 0.5 ) * 5.0 + ( nA.b - 0.5 ) * 7.0, rw = fwidth(rp);

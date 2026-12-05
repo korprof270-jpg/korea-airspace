@@ -5,7 +5,7 @@ import { rng } from "./config.js";
 import { texSet, patternSet, hasTex } from "./textures.js";
 import { makeSky, bakeSky, makeWater, linkWaterShore, makeTerrainMaterial, HeightField } from "./env.js";
 import { toonMat, toonify, setToon } from "./toon.js";
-import { surfOf, surfaceExtend, bindWorld, setWet } from "./gfx.js";
+import { surfOf, surfaceExtend, bindWorld, setWet, neonMatReal, shaftMatReal } from "./gfx.js";
 import { realEnv, bindReal, facadeExtend } from "./realfx.js";
 import { kitBegin, kitFinish } from "./maps/real-kit.js";
 import { archRecord, cityArch } from "./maps/city-arch.js";
@@ -286,10 +286,10 @@ export class World {
 
   _material(key) {
     const [kind, tex] = key.split(":");
-    const t = tex ? (hasTex(tex) ? texSet(tex) : patternSet(tex)) : null;
+    const t = tex ? (hasTex(tex) ? texSet(tex, this.real) : patternSet(tex)) : null;
     // 반실사 표면(gfx.js): 텍스처·재질 종류에 맞는 거칠기·반사·잡티 범프를 툰 재질에 덧붙인다 (매끈한 음영을 섞고 넓은 광택)
     const sp = surfOf(kind, tex);
-    if (this.real) { sp.soft = 1; sp.real = 1; }   // 반실사: 툰 밴드 대신 매끈한 음영, 젖은 바닥 웅덩이·반사 강화(gfx.js)
+    if (this.real) { sp.soft = 1; sp.real = 1; if (t && t.hmap) sp.hmap = t.hmap; if (this.realBiome === "indoor") { if (tex === "panel") Object.assign(sp, { rough: 0.2, refl: 0.5 }); else if (tex === "concrete") Object.assign(sp, { rough: 0.45, refl: 0.24 }); } }   // (실내: 광택 코팅 바닥·판)  반실사: 툰 밴드 대신 매끈한 음영, 젖은 바닥 웅덩이·반사 강화(gfx.js), 텍스처 높이 맵 범프
     // 반실사 외벽: 텍스처 대신 절차적 창문(움푹한 창·창틀·실내) — realfx.js
     if (this.real && (tex === "facadelit" || tex === "facade")) {
       this.bloom.refl = true;
@@ -321,11 +321,11 @@ export class World {
       case "flat": return std({ flat: true });
       case "metal": return std({ spec: 0.7, shine: 40, metal: true });
       case "paint": return std({ spec: 0.35, shine: 70 });
-      case "glow": { const k = this.env.glow ?? 2.4; return new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(k, k, k), map: t ? t.map : null }); }
+      case "glow": { const k = this.env.glow ?? 2.4; if (this.real) return neonMatReal(k, t ? t.map : null); return new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(k, k, k), map: t ? t.map : null }); }
       case "glass": return std({ transparent: true, opacity: 0.42, depthWrite: false, spec: 1, shine: 120 });
       case "lit": return std({ emissiveMap: t.emissiveMap, emissive: new THREE.Color().setScalar(this.env.windowGlow ?? 0.95) });
-      case "pool": return new THREE.MeshBasicMaterial({ vertexColors: true, map: patternSet("radial").map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-      case "shaft": return new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      case "pool": return new THREE.MeshBasicMaterial({ vertexColors: true, map: patternSet(this.real ? "radialsoft" : "radial").map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      case "shaft": if (this.real) return shaftMatReal(); return new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
       default: return std({});
     }
   }
@@ -560,8 +560,8 @@ export class World {
   ground(color = 0x5c8a3c, tex = "grass", tile = 8, o = {}) {
     const S = this.size * 2 + 1400, seg = 90;
     const B = o.bounds || [-S / 2, S / 2, -S / 2, S / 2];   // [x0, x1, z0, z1]
-    const t = texSet(tex), sp = surfOf("std", tex);
-    if (this.real) { sp.soft = 1; sp.real = 1; }
+    const t = texSet(tex, this.real), sp = surfOf("std", tex);
+    if (this.real) { sp.soft = 1; sp.real = 1; if (t.hmap) sp.hmap = t.hmap; if (this.realBiome === "indoor" && tex === "panel") Object.assign(sp, { rough: 0.2, refl: 0.5 }); }   // 실내 바닥: 광택 코팅 — 하늘 대신 조명·네온이 비친다(후처리 화면 공간 반사)
     if (sp.wet || sp.refl >= 0.3) this.bloom.refl = true;
     if (sp.wet) this._usesWet = true;
     const mat = toonMat({ vertexColors: true, map: t.map, soft: sp.soft, sheen: sp.sheen, spec: sp.sheen > 0.05 ? 0.14 : 0, shine: 10 + (1 - sp.rough) * 90, key: (sp.real ? "rground:" : "ground:") + tex, extend(sh) { surfaceExtend(sh, sp, true); } });

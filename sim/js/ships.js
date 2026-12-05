@@ -135,11 +135,10 @@ export function makeTransportShip(color = 0x2f6fb0) {
   let t = 0;
   g.userData.tick = (dt, speed = 7) => {
     t += dt;
-    const k = 0.9 + Math.sin(t * 31) * 0.06 + Math.sin(t * 17) * 0.04, pw = Math.min(1.3, 0.55 + speed * 0.07);
+    const k = 0.92 + Math.sin(t * 2.3) * 0.03 + Math.sin(t * 1.3) * 0.02, pw = Math.min(1.3, 0.55 + speed * 0.07);   // 불꽃은 느리게만 일렁인다 (빛 번쩍임 없음)
     for (const p of pods) p.scale.setScalar(k);
-    for (const f of flames) f.scale.set(k, k, pw * (0.9 + Math.sin(t * 43 + f.position.x) * 0.1));
-    strobe.visible = t % 1.4 < 0.09 || (t % 1.4 > 0.22 && t % 1.4 < 0.3);
-    beacon.visible = t % 1.4 > 0.7 && t % 1.4 < 0.85;
+    for (const f of flames) f.scale.set(k, k, pw * (0.95 + Math.sin(t * 2.7 + f.position.x) * 0.04));
+    strobe.visible = true; beacon.visible = true;   // 섬광등·항법등은 켜진 채 그대로 (깜박임·번쩍임 없음)
     radar.rotation.y = t * 1.6;
   };
   g.userData.radius = 7;

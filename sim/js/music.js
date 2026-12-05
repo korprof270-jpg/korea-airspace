@@ -94,7 +94,7 @@ const BGM = {
 
 export class Music {
   constructor(sound) {
-    this.sound = sound;
+    this.sound = sound; sound.music = this;   // 효과음 쪽에서 덕킹을 걸 수 있게
     this.theme = null; this.want = "menu";
     this.step = 0; this.next = 0;
     this.amb = [];
@@ -116,12 +116,21 @@ export class Music {
   setMood(k) { this.mood = k == null ? null : k === "-" || MOODS[k] ? k : null; }
   get moodPlaying() { return this.theme && this.theme.startsWith("m:") ? this.theme.slice(2) : null; }
   _target() { return this.mood == null ? this.want : this.mood === "-" ? "" : "m:" + this.mood; }
+  // 큰 효과음이 날 때 음악을 잠깐 낮춘다: depth(0..0.5 만큼 내림), 0.04초에 내려가 hold 초 유지 뒤 ~0.5초에 걸쳐 돌아온다 (밝기·화면과 무관, 소리만)
+  duckMusic(depth, hold = 0.12) {
+    if (!this.duckG) return;
+    const ctx = this.sound.ctx, t = ctx.currentTime, g = this.duckG.gain, tgt = 1 - Math.min(0.5, depth);
+    if (this._duckUntil > t && tgt >= (this._duckTgt ?? 1) - 0.02) { this._duckUntil = Math.max(this._duckUntil, t + hold); return; }   // 이미 더 깊게 눌려 있으면 시간만 늘린다
+    this._duckTgt = tgt; this._duckUntil = t + hold;
+    g.cancelScheduledValues(t); g.setTargetAtTime(tgt, t, 0.02); g.setTargetAtTime(1, t + hold, 0.18);
+  }
   setVolume() { if (this.out) this.out.gain.setTargetAtTime(settings.musicVolume * 0.66, this.sound.ctx.currentTime, 0.05); }
 
   _init() {
     const ctx = this.sound.ctx;
     this.out = ctx.createGain(); this.out.gain.value = settings.musicVolume * 0.66;   // 효과음 음량과 따로 (예전 master 0.6 배와 같은 크기)
-    this.out.connect(this.sound.master);
+    this.duckG = ctx.createGain(); this.duckG.gain.value = 1;   // 큰 소리(폭발·피격) 때 잠깐 낮추는 덕킹 단계
+    this.out.connect(this.duckG); this.duckG.connect(this.sound.master);
     this.comp = ctx.createDynamicsCompressor();
     this.comp.threshold.value = -18; this.comp.ratio.value = 3; this.comp.attack.value = 0.006; this.comp.release.value = 0.15;
     this.comp.connect(this.out);

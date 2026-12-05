@@ -1,5 +1,6 @@
 // 거신 공창의 하늘과 원경: 골짜기를 두른 먼 설산 봉우리 · 낮게 깔린 눈구름 · 산자락의 눈안개 · 먼 골짜기의 연기 · 구름 사이에 뜬 제국 함대
 import * as THREE from "../../vendor/three.module.min.js";
+import { softCloudMat } from "./planet-real.js";
 import { M, prop, merged, plume, hash, BLK, BLK2, IRON, RED, ORG, SNOW, SNOW2 } from "./foundry-kit.js";
 
 const BOXG = new THREE.BoxGeometry(1, 1, 1);
@@ -28,14 +29,14 @@ export function sky(w, K) {
     const a = r() * 6.283, d = 200 + r() * 950, s = 70 + r() * 130;
     cl.push([ico, M(Math.cos(a) * d, 320 + r() * 110, Math.sin(a) * d, s * 1.7, s * 0.26, s, 0, r() * 360, 0), r() < 0.5 ? 0x8f9db2 : 0xa9b6c8]);
   }
-  const cm = new THREE.Mesh(merged(cl), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, fog: true }));
+  const cm = new THREE.Mesh(merged(cl), w.real ? softCloudMat(0.85, 0xff6a30, 0.3) : new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, fog: true }));
   cm.renderOrder = -2; cm.frustumCulled = false; w.scene.add(cm); w.disposables.push(cm.geometry, cm.material);
   const mist = [];
   for (let i = 0; i < 44; i++) {
     const a = (i / 44) * 6.283 + r() * 0.1, d = 400 + r() * 170, s = 50 + r() * 60;
     mist.push([ico, M(Math.cos(a) * d, 30 + r() * 40, Math.sin(a) * d, s * 1.6, s * 0.16, s, 0, r() * 360, 0), 0xe4ebf4]);
   }
-  const mm = new THREE.Mesh(merged(mist), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.24, depthWrite: false, fog: true }));
+  const mm = new THREE.Mesh(merged(mist), w.real ? softCloudMat(0.3, 0x000000, 0) : new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.24, depthWrite: false, fog: true }));
   mm.renderOrder = 3; mm.frustumCulled = false; w.scene.add(mm); w.disposables.push(mm.geometry, mm.material);
   w.updaters.push((dt) => { cm.rotation.y += dt * 0.003; mm.rotation.y -= dt * 0.0016; });
 

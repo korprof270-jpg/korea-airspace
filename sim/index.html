@@ -31,13 +31,9 @@
     <div class="tbtns fire combat" hidden>
       <button data-act="fire" class="b-fire">레이저</button>
     </div>
-    <div class="tbtns aux combat" hidden>
-      <button data-act="dodge" class="b-dodge">회피</button>
-      <button data-act="missile" class="b-missile">미사일</button>
-      <button data-act="item" class="b-item">아이템</button>
-      <button data-act="itemNext" class="b-swap" hidden>⇄ 교체</button>
-      <button data-act="skill" class="b-skill">스킬</button>
-      <button data-act="autoAim" class="b-auto">자동조준</button>
+    <!-- 스킬 버튼: 오른쪽 조종석 위 (아이콘 + 아래에서 차오르는 게이지, 준비되면 고정 빛 테두리) -->
+    <div class="tbtns skill combat" hidden>
+      <button data-act="skill" class="b-skill" aria-label="스킬"><span class="skic">◎</span><small class="sklv"></small><i></i></button>
     </div>
   </div>
 

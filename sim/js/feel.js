@@ -4,6 +4,7 @@
 // 설정: settings.fx.shake(흔들림 배율 0~1.5) · settings.fx.flash(색 효과 0~1, 0 이면 아무것도 안 그림) · settings.fx.rumble(진동)
 import * as THREE from "../vendor/three.module.min.js";
 import { settings, clamp } from "./config.js";
+import { biomeOf } from "./audio.js";
 
 const DEG = Math.PI / 180;
 const GL_FILTER = true;      // 신호 끊김 때 3D 캔버스의 채도를 CSS 필터로 낮춘다 (문제가 되면 false)
@@ -40,6 +41,10 @@ export class Feel {
     this.clean = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), fov: 0, dirty: false };
     this.shakeDeg = 0;                                           // 이번 프레임에 실제로 더한 회전 크기(°) — 점검용
     this.offDeg = 0; this.offPos = 0; this.offFov = 0;
+    // 비행 감각 레이어(전부 느리게 변하는 아주 작은 값): 선회 기울임·관성 지연·숨쉬기·프롭워시 떨림·가속 FOV
+    this.fl = { lean: 0, omx: 0, omy: 0, hx: 0, hy: 0, vib: 0, acc: 0, k: 0, fov: 0, deg: 0, lv: null };
+    this._pr = [0, 0, 0]; this._pf = 0;                          // 지난 프레임에 실제로 적용한 회전(rad)·FOV 변화(°) — 프레임 간 변화량 제한용
+    this.flightDeg = 0;                                          // 이번 프레임 비행 감각 레이어가 더한 회전 크기(°) — 점검용
 
     // ── 색 효과 ──
     this.hurtA = 0; this.hurtAng = 0; this.hurtBias = 0;         // 피격: 붉은 비네트 (+방향)
@@ -70,6 +75,8 @@ export class Feel {
     this.rS = 0; this.rW = 0; this.rMs = 0; this.rCool = 0;      // 이번 프레임 진동 요청(최댓값)
     this.rumbleN = 0; this.lastRS = 0; this.lastRW = 0; this.lastRMs = 0;
     this.gl = session.game.renderer ? session.game.renderer.domElement : null;
+    // 맵 분위기 바닥소리 (소리만)
+    this._amb = false;
   }
 
   // ── 기본 동작 ──
@@ -99,6 +106,14 @@ export class Feel {
   fullFlash(col, a, decay = 4) {
     if (this.fullCool > 0 && a <= Math.max(this.fullA, this.fullTg)) return;
     this.fullTg = Math.min(0.32, Math.max(this.fullA, this.fullTg, a)); this.fullImg = this._sprite("vig", col); this.fullDecay = Math.min(decay, 4); this.fullCool = 0.4;
+  }
+
+  // 긁힐 때 진행 반대쪽으로 흩날리는 불똥 줄기 (낮음 품질에서는 생략)
+  _scrapeSparks(k) {
+    const fx = this.s.fx, b = this.s.player.body;
+    if (!fx || !fx.cone || this.s.game.q === "low" || b.vel.lengthSq() < 1) return;
+    _v.copy(b.vel).normalize().negate(); _v.y = Math.max(_v.y, 0) * 0.5 + 0.35; _v.normalize();
+    fx.cone(b.pos, _v, 0xffb866, 2 + ((k * 4) | 0), 3 + 5 * k, 0.45, 0.28, 0.12, 9);
   }
 
   // 월드 좌표의 한 점이 화면에서 어느 쪽인지 (플레이어 기준, 카메라 좌표). 결과: this._dx, _dy(화면 아래가 +), _bias(0=정면, 1=옆)
@@ -254,6 +269,10 @@ export class Feel {
           this.kickRot(_v.y * (0.3 + a * 1.3) * DEG, -_v.x * (0.3 + a * 1.3) * DEG, -_v.x * a * 0.9 * DEG);
         }
         if (a > 0.3) this.flash(WHITE, 0.1 + a * 0.22, 6, "thin");
+        if (a > 0.35 && data && data.n && this.s.fx && this.s.fx.debrisBurst && this.s.game.q !== "low") {   // 부딪힌 면에서 작은 파편이 튄다
+          _v.copy(this.s.player.body.pos).addScaledVector(data.n, -0.12);
+          this.s.fx.debrisBurst(_v, 0x8a8f99, 3 + ((a * 5) | 0), 3 + a * 5, 0.12);
+        }
         if (data && data.hard) {
           this.addTrauma(0.3);
           this.breakup = Math.max(this.breakup, 0.62);
@@ -264,6 +283,7 @@ export class Feel {
       }
       case "scrape":                     // 표면을 긁으며 미끄러짐. k: 0..1
         this.addTrauma(0.025 + 0.03 * k);
+        this._scrapeSparks(k);
         this.cue("scrape", 0.4 + 0.6 * k);
         this.rumble(0.1, 0.2 + 0.2 * k, 60);
         break;
@@ -393,6 +413,23 @@ export class Feel {
     const fs = fly ? smooth(9, 46, sp) * 7 + this.boostK * 5 + this.dodgeK * 6 * rm : 0;
     this.fovSpeed += (fs - this.fovSpeed) * Math.min(1, dt * 3);
 
+    // 비행 감각: 기체 각속도·추력·속도에서 나오는 부드러운 카메라 보정값 (적용은 update). 날지 않는 동안은 0 으로 풀린다
+    {
+      const F = this.fl, om = b.omega, on = fly && !b.onGround ? 1 : 0, lk = Math.min(1, dt * 4), hk = Math.min(1, dt * 8);
+      const yaw = on ? clamp(om.y, -4.5, 4.5) : 0, pit = on ? clamp(om.x, -4.5, 4.5) : 0;
+      F.lean += (yaw * 0.2 - F.lean) * lk;                                 // 선회 쪽으로 최대 ~0.9° 기울어 보인다 (꼬리가 따라오는 무게감)
+      F.omx += (pit - F.omx) * hk; F.omy += (yaw - F.omy) * hk;            // 각속도의 느린 평균 → 차이가 관성 지연
+      F.hx = clamp((pit - F.omx) * 0.14, -0.8, 0.8); F.hy = clamp((yaw - F.omy) * 0.14, -0.8, 0.8);
+      const thr = clamp(b.thrust, 0, 1);
+      F.vib += ((on ? smooth(0.6, 1, thr) * 0.075 + smooth(28, 58, sp) * 0.055 : 0) - F.vib) * Math.min(1, dt * 3);   // 프롭워시·바람 떨림 진폭(°)
+      F.k += ((on ? 0.35 + 0.65 * smooth(4, 40, sp) : 0) - F.k) * Math.min(1, dt * 2);                          // 숨쉬기 세기
+      // 앞뒤 가속 → FOV: 밟으면 살짝 넓어지고 놓으면 좁아진다 (±0.9°)
+      let af = 0;
+      if (F.lv && on && dt > 0) { _v.set(0, 0, -1).applyQuaternion(b.quat); af = clamp(((b.vel.x - F.lv.x) * _v.x + (b.vel.y - F.lv.y) * _v.y + (b.vel.z - F.lv.z) * _v.z) / dt / 22, -1, 1); }
+      (F.lv || (F.lv = new THREE.Vector3())).copy(b.vel);
+      F.acc += (af * 0.9 - F.acc) * Math.min(1, dt * 2.5);
+    }
+
     // 소리 레이어: 신호 잡음, 먹먹함
     if (this.snd && this.snd.layers) this.snd.layers(this.breakup * this.fade, Math.max(this.deadA * 0.75, this.stunA * 0.5, this.lowK * 0.22, pl.crashed ? 0.45 : 0) * this.fade);
   }
@@ -407,6 +444,10 @@ export class Feel {
     if (this.over) this.trauma = 0;
 
     this._poll(dt);
+    if (!this._amb && this.snd && this.snd.ok) {                 // 오디오가 열린 뒤(첫 입력 이후) 한 번 켠다
+      this._amb = true;
+      try { this.snd.ambient(biomeOf(s.map && s.map.id)); } catch (_) { /* 소리 없음 */ }
+    }
 
     // 감쇠
     this.trauma = Math.max(0, this.trauma - dt * (1.3 + this.trauma * 1.3));
@@ -442,7 +483,7 @@ export class Feel {
     this.shakeDeg = 0; this.offDeg = 0; this.offPos = 0; this.offFov = 0;
     // '움직임 줄이기'면 흔들림·킥·FOV 변화를 크게 줄인다
     const SH = shown ? 0 : clamp(settings.fx ? +settings.fx.shake || 0 : 1, 0, 1.5) * (settings.fx && settings.fx.reduceMotion ? 0.35 : 1);
-    if (SH <= 0) return;
+    if (SH <= 0) { this._pr[0] = this._pr[1] = this._pr[2] = 0; this._pf = 0; return; }
     const fpv = s.player.camMode === "fpv", los = s.player.camMode === "los";
     const view = clamp(cam.fov / 90, 0.1, 1.1);                  // 망원(LOS)일수록 같은 각도가 크게 보이므로 줄인다
     const sh = this.trauma * this.trauma * SH * view * (fpv ? 0.8 : 1);
@@ -458,13 +499,36 @@ export class Feel {
     this.hitShakeDeg = 0;
     const hs = this.hs;
     if (hs.t < hs.dur && hs.a > 0) {                             // 피격 흔들림: (1-t/길이)² 로 매끄럽게 잦아드는 18~21Hz 떨림
-      const e = 1 - hs.t / hs.dur, k = hs.a * e * e * DEG * SH * view * (fpv ? 0.8 : 1);
+      const e = (1 - hs.t / hs.dur) * smooth(0, 0.05, hs.t), k = hs.a * e * e * DEG * SH * view * (fpv ? 0.8 : 1);   // 시작 0.05초에 걸쳐 차오른다 (한 프레임에 튀지 않게)
       const hx = noise(t * 19 + 3.1) * k, hy = noise(t * 21 + 17.7) * k * 0.8, hz = noise(t * 18 + 41.3) * k * 1.2;
       rx += hx; ry += hy; rz += hz;
       this.hitShakeDeg = Math.hypot(hx, hy, hz) / DEG;
     }
     if (fpv) { px *= 0.25; py *= 0.25; pz *= 0.25; }                // FPV 는 카메라가 기체 안에 있으므로 이동은 아주 작게
-    const fv = (los ? this.fovPunch * 0.25 : this.fovSpeed + this.fovPunch) * Math.min(1, SH);
+    // 비행 감각 레이어: 모두 부드러운 노이즈·1차 지연이고 최대 ~1.5° 안. '움직임 줄이기'면 떨림은 끄고 기울임은 줄인다
+    this.flightDeg = 0; let fvF = 0;
+    if (!los) {
+      const F = this.fl, rmk = settings.fx && settings.fx.reduceMotion ? 0 : 1, w = (fpv ? 1 : 0.6) * view * Math.min(1, SH);
+      const vib = F.vib * rmk, br = F.k * (rmk ? 1 : 0.4);
+      const fx_ = (-F.hx * DEG + noise(t * 12.7 + 71.3) * vib * DEG + noise(t * 0.37 + 5.1) * 0.1 * DEG * br) * w;
+      const fy_ = (-F.hy * DEG + noise(t * 10.9 + 13.9) * vib * 0.6 * DEG + noise(t * 0.31 + 29.7) * 0.07 * DEG * br) * w;
+      const fz_ = (F.lean * (rmk ? 1 : 0.4) * DEG + noise(t * 9.3 + 3.7) * vib * 1.1 * DEG + noise(t * 0.29 + 9.2) * 0.14 * DEG * br) * w;
+      rx += fx_; ry += fy_; rz += fz_;
+      this.flightDeg = Math.hypot(fx_, fy_, fz_) / DEG;
+      fvF = (F.acc + Math.sin(t * 0.45) * 0.2 * F.k) * rmk * Math.min(1, SH);
+    }
+    let fv = (los ? this.fovPunch * 0.25 : this.fovSpeed + this.fovPunch + fvF) * Math.min(1, SH);
+    {
+      // 부드러움 보장: ① 합친 회전이 2.1° 를 넘으면 3° 를 향해 부드럽게 눌러 담는다(소프트 상한) ② 프레임당 회전 변화는 1°, FOV 변화는 0.8° 이하로 제한
+      // (킥·떨림·피격이 한 프레임에 겹쳐도 화면이 '툭' 튀지 않는다. 60fps 기준, 프레임이 길면 비례해서 늘어난다)
+      const mag = Math.hypot(rx, ry, rz) / DEG, K0 = 2.1, CAP = 3;
+      if (mag > K0) { const sc = (K0 + (CAP - K0) * Math.tanh((mag - K0) / (CAP - K0))) / mag; rx *= sc; ry *= sc; rz *= sc; }
+      const P = this._pr, fr = Math.min(3, Math.max(0.5, dt * 60)), st = 1.0 * DEG * fr;
+      const dx = rx - P[0], dy = ry - P[1], dz = rz - P[2], dl = Math.hypot(dx, dy, dz);
+      if (dl > st) { const k = st / dl; rx = P[0] + dx * k; ry = P[1] + dy * k; rz = P[2] + dz * k; }
+      P[0] = rx; P[1] = ry; P[2] = rz;
+      const fs = 0.8 * fr; fv = this._pf + clamp(fv - this._pf, -fs, fs); this._pf = fv;
+    }
     const rm = Math.abs(rx) + Math.abs(ry) + Math.abs(rz), pm = Math.abs(px) + Math.abs(py) + Math.abs(pz);
     if (rm < 1e-6 && pm < 1e-6 && Math.abs(fv) < 1e-3) return;
     _q.setFromEuler(_e.set(rx, ry, rz, "YXZ"));
@@ -629,7 +693,7 @@ export class Feel {
       if (!this.lowDesat) this._layer(g, im.vigBlack, this.lowK * 0.22 * F, W, H);   // '낮음': 탈색 대신 어두운 테두리
     }
     if (this.hurtA > 0.01) {
-      const a = this.hurtA * 0.62 * F, b = this.hurtBias;
+      const a = this.hurtA * 0.5 * F, b = this.hurtBias;
       this._layer(g, im.vigRed, a * (1 - 0.5 * b), W, H);
       if (b > 0.05) this._side(g, im.sideRed, a * b, this.hurtAng, W, H);
     }
@@ -645,9 +709,9 @@ export class Feel {
     // 5) 속도선: 화면 가장자리 타원 띠에서 바깥으로 흐른다
     const st = Math.min(1, this.streak + this.streakPulse), dk = this.dodgeK;
     if (st > 0.04) {
-      g.globalAlpha = Math.min(0.5 + 0.15 * dk, st * (0.4 + 0.2 * dk)) * F;
+      g.globalAlpha = Math.min(0.36 + 0.14 * dk, st * (0.3 + 0.2 * dk)) * F * (settings.fx && settings.fx.reduceMotion ? 0.6 : 1);
       g.strokeStyle = dk > 0.3 ? "#bfe6ff" : this.boostK > 0.3 ? "#fff3b0" : "#ffffff";
-      g.lineWidth = (1.7 + dk) * u; g.lineCap = "round";
+      g.lineWidth = (1.4 + dk) * u; g.lineCap = "round";
       g.beginPath();
       const nl = 30 + ((dk * 18) | 0);                          // 회피 중에는 선이 더 많고 길다
       for (let i = 0; i < nl; i++) {
@@ -678,6 +742,7 @@ export class Feel {
     if (this.gl && this.filterStep) this.gl.style.filter = "";
     this.filterStep = 0;
     if (this.snd && this.snd.layers) this.snd.layers(0, 0);
+    try { if (this.snd && this.snd.ambient) this.snd.ambient(null); } catch (_) { /* 소리 없음 */ }
     if (this.inp && this.inp.rumble) this.inp.rumble(0, 0, 0);
     this.sprites.clear(); this.im = null; this.pat = null;
   }

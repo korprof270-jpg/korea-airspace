@@ -14,6 +14,7 @@ import { BossFx } from "./bossfx.js";
 import { chooseDef, ThemedBoss, FinalDress, themeFor, compatible, DEFS, indoorTheme, indoorSpace } from "./bossdefs.js";
 import { seen } from "../fairfire.js";
 import { linesFor, sayLine, clearLines } from "./bosslines.js";
+import { PATTERNS, PAT_BASE, PAT_HOLD, OVERLAY } from "./bosspatterns.js";
 
 const V3 = THREE.Vector3, _v = new V3(), _w = new V3(), _u = new V3(), _p = new V3();
 const SETS = {
@@ -35,6 +36,7 @@ const BASE = {
   cloud: { name: "독성 구름 — 구름 밖으로!", col: 0x9aff6a, puff: 0x8aa070 },
   web: { name: "그물 격자 — 틈으로 빠져나가라!", col: 0x5af0ff }, drop: { name: "천장 낙하 — 빛 원 밖으로!", col: 0xffb030 }, bore: { name: "굴착 돌진 — 옆으로 비켜라!", col: 0xffb030, puff: 0x8a7a68 },
 };
+Object.assign(BASE, PAT_BASE);   // 3차 패턴 10종 (bosspatterns.js): rail · tail · downdraft · split · wall · grab · pods · tdash · carpet · ringsaw
 const FREE = new Set(["summon", "carrier"]);   // 표적이 안 보여도 시작하는 패턴 (부하 소환)
 const G_LOB = 30;
 
@@ -203,20 +205,51 @@ export class BossBrain {
     this._shellTick(dt);
     this._decoyTick(dt);
     this._cloudTick(dt);
+    this._regrowTick(dt);
+    // 겹친 가벼운 패턴 (높은 작전·어려움)
+    if (this.act2) { this.act2.t += dt; if (this.act2.step(dt) === false) this._endAct2(); }
     // 진행 중인 패턴
     if (this.act) { this.act.t += dt; if (this.act.step(dt) === false) this._endAct(); return; }
     if ((this.patT -= dt) > 0) return;
-    const list = this.seq, k = list[this.pi % list.length];
+    const k = this._next();
     if (!FREE.has(k) && !this._sees(this._target())) { this.patT = 0.6; return; }   // 공정한 사선: 보이지 않으면 기다린다 (그동안 거점을 옮긴다)
     this.pi++;
-    this.patT = (ph === 3 ? 3.2 : ph === 2 ? 4.6 : 6.2) * (this.stage ? 1 : 1.25);
+    const opN = (this.m.op && this.m.op.n) || 1;
+    this.patT = (ph === 3 ? 3.2 : ph === 2 ? 4.6 : 6.2) * (this.stage ? 1 : 1.25) * (1 - Math.min(0.2, (opN - 1) * 0.015));   // 뒤 작전일수록 조금 잦게
     this._start(k);
+    this._combo(k);
   }
+  // 다음 패턴: 부서진 부위에 묶인 패턴은 건너뛴다 (모두 막히면 기본 사격 휩쓸기)
+  _next() {
+    const L = this.seq, P = this.T && this.T.P;
+    for (let i = 0; i < L.length; i++) { const k = L[(this.pi + i) % L.length]; if (!P || P.has(k)) { this.pi += i; return k; } }
+    return "sweep";
+  }
+  // 패턴 겹치기: 작전 4부터, 뒤 작전·어려움·3단계일수록 자주 — 큰 패턴과 함께 가벼운 패턴 하나(보스를 옮기지 않는 것)를 동시에
+  _comboK() {
+    const op = this.m.op || {}, n = op.n || 1, hard = op.diff === "hard" || ((this.m.s.cfg || {}).difficulty === "hard");
+    if (n <= 3 || !this.T) return 0;
+    let k = ((n - 3) / 12) * 0.5 + (hard ? 0.12 : 0) + (this.ph === 3 ? 0.18 : this.ph === 2 ? 0.06 : 0);
+    if (!this.stage) k *= 0.5;
+    return Math.min(0.7, k);
+  }
+  _combo(k) {
+    if (this.act2 || !this.act || Math.random() >= this._comboK()) return;
+    const all = new Set(this.sets.flat()), P = this.T && this.T.P;
+    const L = OVERLAY.filter((q) => q !== k && all.has(q) && (!P || P.has(q)) && compatible(q, this.type, !!this.T));
+    if (!L.length) return;
+    const k2 = L[Math.floor(Math.random() * L.length)], keep = this.act, w0 = this.warn, wt = this.warnT;
+    this.act = null;
+    this._start(k2);
+    this.act2 = this.act; this.act = keep; this.warn = w0; this.warnT = wt;
+  }
+  _endAct2() { const A = this.act2; this.act2 = null; if (A && A.end) A.end(); }
   _endAct() { const A = this.act; this.act = null; if (A && A.end) A.end(); if (this.T) { this.T.liftT = 0; this.T.goto = null; this.T.snap = false; } }
 
   // 형태 변화: 잠깐 공격을 멈추고(1.8초) 장갑을 떨구고 부품을 펼친다. 증기가 피어오른다
   _morph(ph) {
     if (this.act) this._endAct();
+    if (this.act2) this._endAct2();
     if (this.T) this.T.phase(ph); if (this.D) this.D.phase(ph);
     this._line(ph === 3 ? "ph3" : "ph2");
     const c = this.c, a = this.a, self = this, col = this.th.skin.glow;
@@ -232,10 +265,10 @@ export class BossBrain {
     const a = this.a, u = a.unit;
     if ((this.moveT -= dt) <= 0) { this.moveT = this.ph === 3 ? 6 : 9; this.ai = (this.ai + 1 + Math.floor(Math.random() * 2)) % this.anchors.length; }
     const goal = this.anchors[this.ai];
-    if (this.act && (this.act.k === "charge" || this.act.k === "blink" || this.act.k === "dive" || this.act.k === "morph" || this.act.k === "drop" || this.act.k === "bore")) return;
+    if (this.act && (this.act.k === "charge" || this.act.k === "blink" || this.act.k === "dive" || this.act.k === "morph" || this.act.k === "drop" || this.act.k === "bore" || PAT_HOLD.has(this.act.k))) return;
     if (this.type === "ground" && u) {
       const g = u.group; _v.copy(goal).sub(g.position).setY(0);
-      const big = this.T ? 1 + this.T.S : g.scale.x, L = _v.length(), sp = (u.type === "titan" ? 4 + big * 0.6 : this.T && this.T.float ? 4.2 : 6.5) * dt;   // 초거대일수록 보폭이 크다
+      const big = this.T ? 1 + this.T.S : g.scale.x, L = _v.length(), sp = (u.type === "titan" ? 4 + big * 0.6 : this.T && this.T.float ? 4.2 : 6.5) * (this.T ? this.T.spdK : 1) * dt;   // 초거대일수록 보폭이 크다
       if (L > 2) {
         // 한 걸음 앞이 턱(높이 차 3m 넘게)이거나 벽·건물이면 서서 다음 거점으로 (벽·지하 방 위 칸을 뚫고 걷지 않게)
         _v.normalize(); const nx = g.position.x + _v.x * Math.min(sp, L), nz = g.position.z + _v.z * Math.min(sp, L), ny = this.w.h(nx, nz);
@@ -357,6 +390,7 @@ export class BossBrain {
     else if (k === "web") this._cage(t, fl, mid, true);
     else if (k === "drop") this._drop(t, fl, mid);
     else if (k === "bore") this._bore(t, fl, mid);
+    else if (this["_p_" + k]) this["_p_" + k](t, fl, mid);   // 3차 패턴 (bosspatterns.js)
     void ph;
   }
 
@@ -817,6 +851,8 @@ export class BossBrain {
     if (this.links) { for (const tr of this.links) if (tr.alive) this.c.kill(tr, null); this.links = null; }
     for (const d of this.decoys) { this.c.removeActor(d.a); this.w.scene.remove(d.m); }
     this.decoys = []; this.clouds = [];
+    if (this.act2) this._endAct2();
+    if (this.act) { const A = this.act; this.act = null; if (A.end) try { A.end(); } catch (e) { /* 정리 중 */ } }
     if (this.T) this.T.cleanup(); if (this.D) this.D.cleanup();
     this.fx.releaseAll(this);
     this.gens = []; this.shells = []; this.act = null;
@@ -827,4 +863,5 @@ export class BossBrain {
 function segDist(p, o, d, L) { _u.copy(p).sub(o); const t = Math.max(0, Math.min(L, _u.dot(d))); return _u.addScaledVector(d, -t).length(); }
 function segDist2D(p, a, b) { const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1; const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / L2)); return Math.hypot(p.x - (a.x + dx * t), p.z - (a.z + dz * t)); }
 function turnTo(cur, want, max) { let d = want - cur; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return cur + Math.max(-max, Math.min(max, d)); }
+Object.assign(BossBrain.prototype, PATTERNS);
 export { DEFS };

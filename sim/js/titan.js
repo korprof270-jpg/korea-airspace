@@ -8,6 +8,7 @@ import { clamp } from "./config.js";
 import { armorMat, chamferBox } from "./unitskin.js";
 import { mergeStatic } from "./mergemodel.js";
 import { TitanFX } from "./titanfx.js";
+import { modelHigh } from "./modeltier.js";
 
 const V3 = THREE.Vector3;
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _e = new V3(), _m = new THREE.Matrix4(), _mi = new THREE.Matrix4(), _q = new THREE.Quaternion(), _eu = new THREE.Euler(), _col = new THREE.Color();
@@ -248,6 +249,30 @@ export function makeMech(U, o) {
     crack(fore, 0.2, -0.6, -2.5, 1.4, sx < 0 ? 0 : 0);
     return { sx, sh, pd, fore, gun, coilAt, pitch: 0, spin: 0 };
   });
+
+  // 높음: 판 이음·볼트 줄·굵은 배선·정비 해치·안테나 (같은 노드·같은 재질 칸에 합쳐져 그리기 호출은 늘지 않는다)
+  if (modelHigh()) {
+    for (const l of legs) {
+      const sx = l.sx;
+      for (let i = 0; i < 6; i++) C(l.th, 0.1, 0.1, 0.1, COL.metal, sx * 1.02, -0.6 - i * 0.7, 1.22, XR, 0, 0, 6);
+      B(l.th, 0.06, 4.2, 0.1, COL.dark, sx * 0.3, -2.9, 1.28); B(l.th, 0.06, 4.2, 0.1, COL.dark, sx * -0.3, -2.9, 1.28);
+      hose(l.th, [[sx * 1.0, -0.6, 1.3], [sx * 1.15, -2.6, 1.5], [sx * 0.9, -4.6, 1.3]], 0.1);
+      B(l.kn, 1.3, 0.9, 0.12, COL.steel, 0, -1.4, 1.62); for (const k of [-1, 1]) C(l.kn, 0.09, 0.09, 0.1, COL.metal, k * 0.5, -1.4, 1.7, XR, 0, 0, 6);
+      hose(l.kn, [[sx * -0.7, -0.8, 1.3], [sx * -1.0, -2.2, 1.5], [sx * -0.7, -3.8, 1.2]], 0.09);
+      for (let i = 0; i < 5; i++) B(l.kn, 0.8, 0.06, 0.1, COL.dark, 0, -1.8 - i * 0.28, -1.25);
+      for (let i = 0; i < 4; i++) C(l.ft, 0.1, 0.1, 0.1, COL.metal, -0.9 + i * 0.6, -0.1, -0.2, 0, 0, 0, 6);
+    }
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; C(pelvis, 0.1, 0.1, 0.12, COL.metal, 3.8 * Math.cos(a) * 0.0 + (i % 2 ? 0.6 : -0.6), -0.2 + Math.sin(a) * 0.8, -1.74, XR, 0, 0, 6); }
+    for (const sx of [-1, 1]) {
+      B(waist, 0.08, 3.0, 3.0, COL.dark, sx * 3.88, 4.9, 0); B(waist, 1.6, 0.08, 0.08, COL.dark, sx * 2.3, 6.7, -2.72);
+      B(waist, 1.6, 1.4, 0.12, COL.steel, sx * 2.0, 4.6, 4.5); for (const k of [-1, 1]) for (const j of [-1, 1]) C(waist, 0.09, 0.09, 0.1, COL.metal, sx * 2.0 + k * 0.7, 4.6 + j * 0.6, 4.58, XR, 0, 0, 6);
+      for (let i = 0; i < 5; i++) C(waist, 0.1, 0.1, 0.1, COL.metal, sx * (0.6 + i * 0.5), 8.05, -1.9, 0, 0, 0, 6);
+    }
+    B(waist, 4.4, 0.08, 0.08, COL.dark, 0, 5.3, -2.5); B(waist, 4.4, 0.08, 0.08, COL.dark, 0, 7.4, -2.5);
+    C(waist, 0.04, 0.05, 3.4, COL.steel, -2.8, 10.2, 3.0, 0, 0, 0, 5); C(waist, 0.12, 0.12, 0.12, COL.metal, -2.8, 11.9, 3.0, 0, 0, 0, 6);
+    hose(waist, [[-1.2, 5.0, 4.3], [-2.2, 4.0, 4.5], [-3.2, 4.6, 4.2]], 0.12);
+    hose(waist, [[1.2, 5.0, 4.3], [2.2, 3.6, 4.5], [3.2, 4.2, 4.2]], 0.12);
+  }
 
   // ── 개별 재질 (기체마다): 외피(피해 발광) · 눈 · 코어 · 레이저 충전 코일 · 미사일 관 ──
   const solid = armorMat(0xffffff, 0.05, true); solid.vertexColors = true; solid.emissive = new THREE.Color(0);

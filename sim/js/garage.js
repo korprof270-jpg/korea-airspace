@@ -197,8 +197,8 @@ export function onResult(cfg, r) {
   if (cfg.mode === "strike" && r.strikeOp) {
     const n = r.strikeOp, k = Math.round(50 + (n - 1) * 100 + (n >= 13 ? 50 : 0));
     const sw = !!r.strikeWin, add = sw ? k : Math.round(k * 0.2);
-    pts += add; lines.push({ label: `돌파 작전 ${n} ${sw ? "승리" : "참가"}`, value: `+${add}P` });
-    if (sw && r.strikeFirst) { const f = Math.round(k * 0.5); pts += f; lines.push({ label: "작전 첫 승리", value: `+${f}P` }); }
+    pts += add; lines.push({ label: `미션 ${n} ${sw ? "승리" : "참가"}`, value: `+${add}P` });
+    if (sw && r.strikeFirst) { const f = Math.round(k * 0.5); pts += f; lines.push({ label: "미션 첫 승리", value: `+${f}P` }); }
   }
   addPoints(pts);
   ev("finish");

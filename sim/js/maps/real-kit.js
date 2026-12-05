@@ -265,12 +265,13 @@ function greenish(color) { _c.set(color); return _c.g > _c.r * 1.12 && _c.g > _c
 // ── 설치 / 마무리 (World 가 부른다) ──
 export function kitBegin(w) {
   if (w._rp) return;
-  const rp = (w._rp = { mute: 0, P: [], N: [], C: [], U: [], I: [], r: rng(5521), biome: w.realBiome || "city", w, proxy: w.def.id !== "city" });
+  const rp = (w._rp = { mute: 0, P: [], N: [], C: [], U: [], I: [], r: rng(5521), biome: w.realBiome || "city", w, proxy: w.def.id !== "city", ao: [], aoSeen: new Set() });
   const add0 = w._add, lamp0 = w.lamp;
   rp.restore = () => { w._add = add0; w.lamp = lamp0; };
   const city = w.def.id === "city";   // 네온 시티는 예전 규칙 그대로 (모습이 달라지지 않게)
   w._add = function (key, geo, m, color, uvs, grad) {
     if (rp.mute) return;
+    if (!rp.mute) contactAO(rp, key, geo, m);   // 건물·구조물 발치의 접지 음영(한 장의 부드러운 어두운 판 묶음)
     if (key === "foliage" && geo.type === "IcosahedronGeometry") { foliage(rp, m, color); return; }
     if (!city) {
       if (key === "foliage" && geo.type === "ConeGeometry") { conifer(rp, m, color); return; }
@@ -301,9 +302,70 @@ export function kitBegin(w) {
   w.lamp = function (x, z, h = 7, color = 0xffe2a8, ry = 0, arm = 1.6) { realLamp(this, x, z, h, color, ry, arm); };
 }
 
+// ── 접지 음영(콘택트 AO) ──
+// 지면에 서 있는 구조물(높이 1.2m 이상, 바닥이 지면에서 0.45m 안, 한 변 1~70m)마다 발치에 사각에 가까운 부드러운 어두운 판을 깐다. 전부 한 메시 한 드로우 콜(삼각형 2개씩).
+// 맵 난수·충돌체는 건드리지 않는다. 경사가 센 곳(판이 땅에 파묻힘)·물 위는 건너뛴다. 정적이라 깜박임 없음
+const _aoB = new THREE.Box3();
+const AO_MAX = 2200;
+function contactAO(rp, key, geo, m) {
+  const k = key.split(":")[0];
+  if (k === "glow" || k === "pool" || k === "shaft" || k === "glass" || k === "foliage" || k === "leaf" || k === "lit" || k === "shell" || rp.ao.length >= AO_MAX * 6) return;
+  const w = rp.w;
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  _aoB.copy(geo.boundingBox).applyMatrix4(m);
+  const ex = _aoB.max.x - _aoB.min.x, ez = _aoB.max.z - _aoB.min.z, eh = _aoB.max.y - _aoB.min.y;
+  if (eh < 1.2 || ex < 1 || ez < 1 || ex > 70 || ez > 70 || !isFinite(eh)) return;
+  const cx = (_aoB.max.x + _aoB.min.x) / 2, cz = (_aoB.max.z + _aoB.min.z) / 2;
+  let gy;
+  try { gy = w.h(cx, cz); } catch (_) { return; }
+  const dy = _aoB.min.y - gy;
+  if (!(dy < 0.45 && dy > -3)) return;
+  const hx = ex / 2, hz = ez / 2;
+  if (Math.abs(w.h(cx + hx, cz) - w.h(cx - hx, cz)) > 0.5 || Math.abs(w.h(cx, cz + hz) - w.h(cx, cz - hz)) > 0.5) return;
+  const id = Math.round(cx * 2) + "," + Math.round(cz * 2) + "," + Math.round(ex) + "," + Math.round(ez);
+  if (rp.aoSeen.has(id)) return;
+  rp.aoSeen.add(id);
+  const pad = Math.min(2.4, 0.5 + Math.min(ex, ez) * 0.1 + Math.min(eh, 12) * 0.05);
+  rp.ao.push(cx, gy, cz, hx + pad, hz + pad, Math.min(1, 0.55 + eh * 0.04));
+}
+let _aoTex = null;
+function aoTexture() {
+  if (_aoTex) return _aoTex;
+  const S = 64, d = new Uint8Array(S * S * 4);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = (x + 0.5) / S * 2 - 1, v = (y + 0.5) / S * 2 - 1, r = Math.pow(Math.pow(Math.abs(u), 4) + Math.pow(Math.abs(v), 4), 0.25);   // 모서리가 둥근 사각 거리
+    const t = Math.max(0, Math.min(1, (1 - r) / 0.7)), a = t * t * (3 - 2 * t);
+    const i = (y * S + x) * 4; d[i] = d[i + 1] = d[i + 2] = 0; d[i + 3] = a * 255;
+  }
+  _aoTex = new THREE.DataTexture(d, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
+  _aoTex.magFilter = THREE.LinearFilter; _aoTex.minFilter = THREE.LinearMipmapLinearFilter; _aoTex.generateMipmaps = true; _aoTex.needsUpdate = true;
+  return _aoTex;
+}
+function buildAO(w, list) {
+  const n = list.length / 6;
+  if (!n) return;
+  const P = new Float32Array(n * 12), U = new Float32Array(n * 8), N = new Float32Array(n * 12), I = new Uint32Array(n * 6);
+  for (let q = 0; q < n; q++) {
+    const [cx, gy, cz, hx, hz] = [list[q * 6], list[q * 6 + 1], list[q * 6 + 2], list[q * 6 + 3], list[q * 6 + 4]], y = gy + 0.06, o = q * 12, u = q * 8, v = q * 4;
+    P.set([cx - hx, y, cz - hz, cx + hx, y, cz - hz, cx + hx, y, cz + hz, cx - hx, y, cz + hz], o);
+    U.set([0, 0, 1, 0, 1, 1, 0, 1], u);
+    for (let k = 0; k < 4; k++) N[o + k * 3 + 1] = 1;
+    I.set([v, v + 2, v + 1, v, v + 3, v + 2], q * 6);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
+  g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere();
+  const mat = new THREE.MeshBasicMaterial({ map: aoTexture(), color: w.night ? 0x000000 : 0x0a0c14, transparent: true, opacity: w.night ? 0.3 : 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, fog: true });
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.renderOrder = 1; mesh.frustumCulled = false; mesh.userData.lod = false; mesh.userData.toonDone = true;
+  w.scene.add(mesh);
+  w.disposables.push(g, mat);
+}
+
 export function kitFinish(w) {
   const rp = w._rp; if (!rp) return;
   rp.restore();
+  if (rp.ao.length) buildAO(w, rp.ao);
   if (rp.I.length) {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(rp.P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(rp.N, 3));
@@ -333,5 +395,5 @@ function realLamp(w, x, z, h, color, ry, arm) {
   const hx = x + dx * L, hz = z + dz * L;
   w.box(hx, y + h + 0.06, hz, 0.34, 0.12, 0.78, 0x2a2e34, { mat: "metal", col: false, ry });
   w.box(hx, y + h + 0.035, hz, 0.24, 0.025, 0.6, new THREE.Color(lc).multiplyScalar(w.night ? 1.0 : 0.22).getHex(), { mat: "glow", col: false, ry });
-  if (w.night || w.env.lamps) w.pool(hx, y, hz, h * 1.25, lc, cool ? 0.42 : 0.55);
+  if (w.night || w.env.lamps) w.pool(hx, y, hz, h * (w.night ? 1.7 : 1.25), lc, w.night ? (cool ? 0.5 : 0.65) : (cool ? 0.42 : 0.55));   // 밤: 가로등 아래 부드러운 빛 웅덩이를 넓게(방향 가로등 길이 읽히게)
 }

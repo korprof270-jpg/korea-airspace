@@ -1,5 +1,6 @@
 // 붉은 협곡 전초기지 하늘·원경: 먼 제국 감시탑과 봉화 불빛, 연기 기둥, 떠도는 먼지 회오리, 하늘에 뜬 제국 순양함 둘, 독수리, 바람에 날리는 모래
 import * as THREE from "../../vendor/three.module.min.js";
+import { roundPoints } from "./planet-real.js";
 import { M, merged, plume, dustDevils, birds, hash, BOXG, BLK, BLK2, IRON, STEEL, RED, RED2, DRED, ORG } from "./outpost-kit.js";
 import { height } from "./outpost-terrain.js";
 
@@ -34,7 +35,7 @@ export function sky(w, K) {
   const N = 800, pos = new Float32Array(N * 3), base = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) base.set([(hash(i, 21) * 2 - 1) * 350, 2 + hash(i, 22) * 110, (hash(i, 23) * 2 - 1) * 350], i * 3);
   const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xffc890, size: 0.3, transparent: true, opacity: 0.6, depthWrite: false }));
+  const pts = new THREE.Points(pg, w.real ? roundPoints(new THREE.PointsMaterial({ color: 0xffc890, size: 0.45, transparent: true, opacity: 0.6, depthWrite: false })) : new THREE.PointsMaterial({ color: 0xffc890, size: 0.3, transparent: true, opacity: 0.6, depthWrite: false }));
   pts.frustumCulled = false; w.scene.add(pts); w.disposables.push(pg, pts.material);
   w.updaters.push((dt, t) => {
     for (let i = 0; i < N; i++) {

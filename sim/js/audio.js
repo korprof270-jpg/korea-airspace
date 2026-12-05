@@ -11,6 +11,24 @@ const UI_NOW = new Set(["click", "confirm", "back"]);
 
 // ElevenLabs 로 만든 녹음 효과음 (sim/audio/sfx/*.mp3). 없으면 합성음
 const SAMPLE_NAMES = ["explode", "bigkill", "hurt", "shieldup", "pickup", "boost", "whoosh", "warn", "click", "beep", "emp", "gate"];   // 레이저·미사일·락온은 합성음이 더 낫다(사용자 의견)
+// 큰 소리가 나면 음악을 잠깐 낮춘다 [내림 깊이(0..0.5), 유지 초] — 소리가 크고 가까울수록(vol) 깊다
+const DUCK = { explode: [0.3, 0.14], bigkill: [0.34, 0.2], hitboom: [0.3, 0.14], hurt: [0.16, 0.1], hitcrash: [0.2, 0.12], shieldbreak: [0.2, 0.14], crash: [0.3, 0.2], missile: [0.12, 0.1] };
+// 맵 분위기 바닥소리(biome): [필터 종류, 중심 Hz, Q, 음량, 일렁임 Hz, 일렁임 깊이(0..1)] — 아주 낮게 깔리는 노이즈
+const AMB = {
+  urban: ["bandpass", 170, 0.5, 0.034, 0.07, 0.25], forest: ["bandpass", 1900, 0.35, 0.02, 0.13, 0.45], sea: ["lowpass", 720, 0.4, 0.05, 0.11, 0.6],
+  desert: ["bandpass", 360, 0.4, 0.04, 0.05, 0.5], snow: ["bandpass", 620, 1.2, 0.042, 0.07, 0.5], indoor: ["lowpass", 230, 0.5, 0.04, 0.03, 0.15], wind: ["bandpass", 450, 0.5, 0.03, 0.06, 0.4],
+};
+export function biomeOf(id = "") {
+  id = String(id);
+  if (/moon|orbit|space/.test(id)) return null;
+  if (/sea|island|harbor|haerim|port|coral|lagoon|dock/.test(id)) return "sea";
+  if (/dune|desert|canyon|ash/.test(id)) return "desert";
+  if (/snow|frost|ice|bukseol/.test(id)) return "snow";
+  if (/wood|forest|jungle/.test(id)) return "forest";
+  if (/vault|factory|foundry|armory|bunker|hall|stadium|arena|sewer|tunnel|cavern/.test(id)) return "indoor";
+  if (/city|mine|palace|empire|seori|hanul|base|outpost|lighthouse|monolith|ironwall|hq/.test(id)) return "urban";
+  return "wind";
+}
 const SAMPLE_VOL = { laser: 0.45, click: 0.6, beep: 0.7, hurt: 0.85, explode: 0.9, bigkill: 1, warn: 0.6, lock: 0.6 };
 
 export class Sound {
@@ -161,6 +179,30 @@ export class Sound {
     if (!on) this.layers(0, 0);
   }
 
+  // 맵 분위기 바닥소리: kind 는 AMB 의 이름, null 이면 서서히 끈다. 효과음 음량·음소거·먹먹함 필터를 그대로 따른다
+  ambient(kind) {
+    if (!this.ok) return;
+    const A = AMB[kind], t = this.ctx.currentTime;
+    if (!this.ab) {
+      if (!A) return;
+      const ctx = this.ctx, src = ctx.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true; src.playbackRate.value = 0.8;
+      const f = ctx.createBiquadFilter(), mod = ctx.createGain(), g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+      mod.gain.value = 1; g.gain.value = 0; lfo.connect(lg); lg.connect(mod.gain);
+      src.connect(f); f.connect(mod); mod.connect(g); lfo.start(); src.start();
+      this.ab = { f, g, lfo, lg, on: false };
+    }
+    const B = this.ab; clearTimeout(this._abT);
+    if (!A) {
+      B.g.gain.setTargetAtTime(0, t, 0.4);
+      this._abT = setTimeout(() => { if (B.on) { B.on = false; try { B.g.disconnect(); } catch (_) { /* 이미 떨어짐 */ } } }, 2500);
+      return;
+    }
+    if (!B.on) { B.on = true; B.g.connect(this.bus); }
+    B.f.type = A[0]; B.f.frequency.setTargetAtTime(A[1], t, 0.3); B.f.Q.value = A[2];
+    B.lfo.frequency.setTargetAtTime(A[4], t, 0.3); B.lg.gain.setTargetAtTime(A[5], t, 0.3);
+    B.g.gain.setTargetAtTime(A[3], t, 1.2);
+  }
+
   // 기체 손상(0..1): 프로펠러 소리가 떨린다 (motor 가 반영)
   motorDamage(k) { this.dmgK = k > 0 ? Math.min(1, k) : 0; }
 
@@ -258,6 +300,7 @@ export class Sound {
     // 컨텍스트가 멈춰 있는 동안 쌓인 소리가 한꺼번에 터지지 않게 건너뛴다 (메뉴 클릭음만 예외)
     if (!this.ok || vol <= 0.02 || settings.mute || (this.ctx.state !== "running" && !UI_NOW.has(name))) return;
     const voice = VOICE.has(name);
+    const dk = DUCK[name]; if (dk && this.music && vol > 0.25) this.music.duckMusic(dk[0] * Math.min(1, vol), dk[1]);
     if ((voice ? settings.voiceVolume ?? 0.7 : settings.volume) <= 0.01) return;   // 들리지 않을 소리는 만들지 않는다
     const now = this.ctx.currentTime, gap = GAP[name];
     if (gap) { if (now - (this.last[name] || -1) < gap) return; this.last[name] = now; }
@@ -298,7 +341,12 @@ export class Sound {
     out.pan = Math.max(-1, Math.min(1, side)) * 0.85;
     out.behind = front < 0 ? -front : 0;
     out.cut = 20000 * Math.pow(0.16, out.behind);   // 정면 20k → 바로 뒤 ~3.2kHz
-    if (range > 0) out.vol *= 1 - out.behind * 0.2;   // 뒤쪽은 조금 작게
+    if (range > 0) {
+      out.vol *= 1 - out.behind * 0.2;   // 뒤쪽은 조금 작게
+      // 공기 흡수: 멀수록 고음이 먼저 사라진다 — 가까우면 20kHz, 범위 끝에서 ~2.4kHz
+      const k = Math.min(1, d / range);
+      out.cut = Math.min(out.cut, 20000 * Math.pow(0.12, k * k));
+    }
     return out;
   }
 
@@ -308,6 +356,11 @@ export class Sound {
     const sp = this.spatial(pos, camera, range), v = vol * sp.vol;
     if (this.onPlay) this.onPlay(name, v, sp.pan);
     this._synth(name, v, sp.pan, pitch, sp.cut);
+    // 먼 폭발은 소리가 늦게 도착하는 낮은 울림을 덧댄다 (음속 느낌): 60m 밖, 최대 1.1초 뒤
+    if (name === "explode" && range > 0 && sp.d > 60 && v > 0.04 && this.ctx && this.ctx.state === "running") {
+      const pan = sp.pan, fv = Math.min(0.7, v * 0.9 + 0.1);
+      setTimeout(() => this._synth("farboom", fv, pan, pitch, 2200), Math.min(1100, (sp.d - 60) * 3.2));
+    }
   }
 
   // 귀(카메라) 속도: 프레임마다 위치 차분으로 추정한다

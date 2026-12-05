@@ -87,7 +87,7 @@ export class Mode {
   // HUD 에 알려 줄 현재 목표(거리계·나침반·레이더가 사용): { pos: Vector3, label, color, dist?, pill? } 또는 null
   hudObjective() { return null; }
 
-  // 카운트다운 숫자 (숫자가 바뀔 때마다 튀어나오듯)
+  // 카운트다운 숫자 3·2·1 (숫자가 바뀔 때마다 튀어나오듯)
   hudCountdown(h) {
     if (this.state !== "countdown") return;
     const n = Math.ceil(this.count), g = h.g;
@@ -96,7 +96,7 @@ export class Mode {
       g.save(); g.translate(h.W / 2, h.H * 0.4); g.scale(sc, sc);
       h.text(String(n), 0, 0, { size: 104, align: "center", base: "middle", color: n === 1 ? "#ff8a2a" : "#ffd24a" });
       g.restore();
-    } else if (n > 3) h.text("준비", h.W / 2, h.H * 0.4, { size: 46, align: "center", base: "middle", color: "#fff" });
+    }   // 숫자 앞 '준비' 글자는 없앴다 (가운데 안내 글자 없음 — 숫자만)
   }
 
   hud() {}

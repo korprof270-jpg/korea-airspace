@@ -1,6 +1,7 @@
 // 달 기지 제작 도구: 고리·돔·격자탑·전파 접시·깜박이등·지구
 import * as THREE from "../../vendor/three.module.min.js";
 import { M, beam, prop, merged } from "./canyon-kit.js";
+import { earthMatReal, glowShell } from "./planet-real.js";
 
 export { M, beam, prop, merged };
 
@@ -135,7 +136,7 @@ function earthTexture() {
 export function earth(w, dir, dist = 1500, R = 210) {
   const p = V3(...dir).normalize().multiplyScalar(dist), sun = w.sunDir.clone();
   const tex = earthTexture();
-  const body = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 28), new THREE.MeshBasicMaterial({ map: tex, fog: false }));
+  const body = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 28), w.real ? earthMatReal(sun, R) : new THREE.MeshBasicMaterial({ map: tex, fog: false }));
   body.position.copy(p); body.rotation.z = 0.41;
   // 그림자 껍질: 해 반대쪽이 어둡다(경계는 두 단으로 끊는다)
   const sg = new THREE.SphereGeometry(R * 1.004, 48, 28), P = sg.attributes.position, col = new Float32Array(P.count * 4), v = new THREE.Vector3();
@@ -144,8 +145,9 @@ export function earth(w, dir, dist = 1500, R = 210) {
   const shade = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, fog: false, depthWrite: false }));
   shade.position.copy(p); shade.renderOrder = 1;
   // 대기 후광
-  const halo = new THREE.Mesh(new THREE.SphereGeometry(R * 1.05, 40, 20), new THREE.MeshBasicMaterial({ color: 0x3f8cff, transparent: true, opacity: 0.32, side: THREE.BackSide, fog: false, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(R * 1.05, 40, 20), w.real ? glowShell(R, R * 1.05, 0x4f9dff, 1.3, sun) : new THREE.MeshBasicMaterial({ color: 0x3f8cff, transparent: true, opacity: 0.32, side: THREE.BackSide, fog: false, depthWrite: false, blending: THREE.AdditiveBlending }));
   halo.position.copy(p);
+  if (w.real) shade.visible = false;   // 반실사: 지구 셰이더가 명암경계를 직접 그린다(그림자 껍질 불필요)
   for (const m of [halo, body, shade]) { m.frustumCulled = false; w.scene.add(m); }
   w.disposables.push(tex);
   w.updaters.push((dt) => { body.rotation.y += dt * 0.012; });

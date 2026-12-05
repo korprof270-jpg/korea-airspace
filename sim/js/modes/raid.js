@@ -309,7 +309,7 @@ export class RaidMode extends CombatMode {
     // 레이드 시계 · 웨이브 · 보스 체력
     const wv = this.waveI >= 0 ? this.waveI % WAVES.length + 1 : 1, left = Math.max(0, this.duration - this.time);
     h.plate(cx - 200 * u, y0, 400 * u, 56 * u, { skew: 0.06, fill: "rgba(8,12,26,0.85)", accent: "#ff3d4d" });
-    h.text(`RAID · 웨이브 ${wv}/${WAVES.length} · 남은 시간 ${fmtTime(left).replace(/\.\d+$/, "")}${this.online ? ` · 참가 ${this.peak}명` : " · 오프라인(AI 윙맨)"}`, cx, y0 + 13 * u, { size: 11.5, align: "center", base: "middle", bold: true, color: "#ffb4a8", shadow: false });
+    h.text(`RAID · 웨이브 ${wv}/${WAVES.length} · 남은 시간 ${fmtTime(left).replace(/\.\d+$/, "")}`, cx, y0 + 13 * u, { size: 11.5, align: "center", base: "middle", bold: true, color: "#ffb4a8", shadow: false });   // 참가 인원·AI 윙맨 구성은 표시하지 않는다
     const { h: bh, m: bm } = this._bossHp();
     if (this.boss && bm > 0 && !this.bossDown) {
       h.text(`${this.boss.name}${this.enraged ? " · 격노" : ""}`, cx, y0 + 29 * u, { size: 12.5, align: "center", base: "middle", bold: true, color: this.enraged ? "#ff3d4d" : "#fff", shadow: false });

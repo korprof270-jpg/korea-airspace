@@ -23,7 +23,8 @@ function flightLines(def) {
 }
 
 const _p = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Vector3();
-const FL = 3.6, CELL = 3, TILE = 24;          // 층 기준선(1층 상가 높이)·창 칸(3m)·외벽 UV 배율(칸 = uv × 8)
+const FL = 3.6, CELL = 3, TILE = 24;
+let FLB = FL;   // 지금 만드는 빌딩의 층 기준선: 지상(y=0)은 FL, 경사지·옥상 위에 선 건물은 그 바닥 높이 + FL (창 줄·층간 띠가 바닥과 어긋나지 않게)          // 층 기준선(1층 상가 높이)·창 칸(3m)·외벽 UV 배율(칸 = uv × 8)
 const near0 = (a, b, e = 0.02) => Math.abs(a - b) < e;
 const mul = (c, k) => { const o = new THREE.Color(c).multiplyScalar(k); return o.getHex(); };
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
@@ -94,7 +95,7 @@ class Skin {
     const tx = (bx - ax) / l, tz = (bz - az) / l, nx = -tz, nz = tx, i = this.P.length / 3;
     this.P.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y1, az);
     for (let k = 0; k < 4; k++) this.N.push(nx, 0, nz);
-    const v0 = (y0 - FL) / TILE, v1 = (y1 - FL) / TILE;
+    const v0 = (y0 - FLB) / TILE, v1 = (y1 - FLB) / TILE;
     this.U.push(u0 / TILE, v0, u1 / TILE, v0, u1 / TILE, v1, u0 / TILE, v1);
     this.I.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
@@ -185,6 +186,7 @@ export function cityArch(w, K, def, opt = {}) {
 
   for (const b of L) {
     const top = b.y + b.sy, ground = b.y === 0;
+    FLB = ground ? FL : FL + b.y;
     const above = L.some((o) => o !== b && Math.abs(o.y - top) < 1 && over(o, b));
     const below = !ground && L.some((o) => o !== b && Math.abs(o.y + o.sy - b.y) < 1 && over(o, b));
     const isT = towers.find((t) => near0(t.x, b.x) && near0(t.z, b.z) && near0(t.y0, b.y) && near0(t.wd, b.sx) && near0(t.dp, b.sz));
@@ -218,14 +220,14 @@ export function cityArch(w, K, def, opt = {}) {
     const notch = nP && Math.min(b.sx, b.sz) >= nP[0] && b.sy >= 15 && r2 < nP[1] ? 1.5 + ((r2 * 1000) % 1) * 0.6 : 0;
     // 후퇴층: 높은 커튼월·격자동(홈 없는 것)의 위쪽 1/4~1/3
     let step = 0;
-    if ((kind === "curtain" || kind === "grid") && !notch && b.sy >= 40 && Math.min(b.sx, b.sz) >= 20 && r3 < 0.7) step = FL + CELL * Math.round((b.y + b.sy * (0.62 + r3 * 0.15) - FL) / CELL);
+    if ((kind === "curtain" || kind === "grid") && !notch && b.sy >= 40 && Math.min(b.sx, b.sz) >= 20 && r3 < 0.7) step = FLB + CELL * Math.round((b.y + b.sy * (0.62 + r3 * 0.15) - FLB) / CELL);
     // 구간 목록: [y0, y1, 유형, 안쪽 깊이, 모서리 홈]
     const secs = [];
     let y = b.y;
     if (store) { secs.push([0, FL, "store", 0.7, 0]); y = FL; }
     if (podium) { secs.push([y, podium, "stone", 0.3, 0]); y = podium; }
     // 왕관층: 높은 빌딩 맨 위 한 층을 더 들여 테라스와 난간을 둔다
-    const crown = !step && !above && kind !== "apt" && kind !== "lite" && b.sy >= 28 && r4 < 0.6 ? FL + CELL * Math.floor((top - 3.4 - FL) / CELL) : 0;
+    const crown = !step && !above && kind !== "apt" && kind !== "lite" && b.sy >= 28 && r4 < 0.6 ? FLB + CELL * Math.floor((top - 3.4 - FLB) / CELL) : 0;
     if (step && step > y + 6 && step < top - 6) { secs.push([y, step, kind, inset, notch]); secs.push([step, top, kind, inset + 1.6, notch]); }
     else if (crown && crown > y + 6) { secs.push([y, crown, kind, inset, notch]); secs.push([crown, top, kind, inset + 1.2, notch]); }
     else secs.push([y, top, kind, inset, notch]);
@@ -234,7 +236,7 @@ export function cityArch(w, K, def, opt = {}) {
     for (let si = 0; si < secs.length; si++) {
       const [y0, y1, k, ins, nt] = secs[si];
       const lines = [];
-      for (let j = Math.ceil((y0 + 0.25 - FL) / CELL); FL + j * CELL < y1 - 0.25; j++) if (FL + j * CELL > 2) lines.push(FL + j * CELL);
+      for (let j = Math.ceil((y0 + 0.25 - FLB) / CELL); FLB + j * CELL < y1 - 0.25; j++) if (FLB + j * CELL > b.y + 2) lines.push(FLB + j * CELL);
       for (const F of F4) {
         const longF = F.W >= F.D;
         const kk = k === "apt" ? (longF ? "apt" : "aptend") : k;

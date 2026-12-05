@@ -3,6 +3,7 @@ import * as THREE from "../../vendor/three.module.min.js";
 import { M, beam, prop, merged, mat, frame } from "./canyon-kit.js";
 import { ring, octa, ball, lattice, Blinkers, lane, V3, yawAcross } from "./moon-kit.js";
 import { monolith, hash, local, BLK, BLK2, IRON, STEEL, GUN, RUST, RED, RED2, DRED, HAZ } from "./empire-kit.js";
+import { edgeFade } from "../gfx.js";
 
 export { M, beam, prop, merged, mat, frame, ring, octa, ball, lattice, Blinkers, lane, V3, yawAcross, monolith, hash, local };
 export { BLK, BLK2, IRON, STEEL, GUN, RUST, RED, RED2, DRED, HAZ };
@@ -152,13 +153,14 @@ export function band(w, cx, cz, r, y, h, depth, color, o = {}) {
 
 // ── 빛기둥 모음: 저장고·사일로에서 하늘로 솟는 청록 기둥. 하나의 가산 메시로 합치고 천천히 맥동한다 ──
 export class Beams {
-  constructor(w) { this.w = w; this.pos = []; this.col = []; this.idx = []; this.n = 0; }
+  constructor(w) { this.w = w; this.pos = []; this.nor = []; this.col = []; this.idx = []; this.n = 0; }
   // 바닥 (x, y, z), 반경 r(위로 갈수록 rt 로), 높이 h, 세기 k
   add(x, y, z, r, h, color = CYA, k = 0.5, rt = r) {
     const g = new THREE.CylinderGeometry(rt, r, h, 14, 8, true), P = g.attributes.position, I = g.index, c = new THREE.Color(color);
     for (let i = 0; i < P.count; i++) {
       const f = P.getY(i) / h + 0.5, e = k * 1.5 * Math.pow(1 - f, 1.6) * Math.min(1, f * 14 + 0.25);
       this.pos.push(x + P.getX(i), y + f * h, z + P.getZ(i)); this.col.push(c.r * e, c.g * e, c.b * e);
+      this.nor.push(g.attributes.normal.getX(i), g.attributes.normal.getY(i), g.attributes.normal.getZ(i));
     }
     for (let i = 0; i < I.count; i++) this.idx.push(this.n + I.getX(i));
     this.n += P.count; g.dispose();
@@ -168,8 +170,10 @@ export class Beams {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute("color", new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
     g.setIndex(this.idx);
-    const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide, fog: false });   // 바깥 면만: 기둥 안으로 들어가도 화면이 빛에 묻히지 않는다
+    const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide, fog: false });
+    if (this.w.real) edgeFade(m, 1.1);   // 반실사: 기둥 옆면 가장자리가 투명하게 스러진다(gfx.js)   // 바깥 면만: 기둥 안으로 들어가도 화면이 빛에 묻히지 않는다
     const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6;
     this.w.scene.add(mesh); this.w.disposables.push(g, m);
     this.w.updaters.push((dt, t) => { m.opacity = 0.84 + Math.sin(t * 0.9) * 0.08; });   // V1.71: 빠른 떨림을 빼고 느린 숨결만

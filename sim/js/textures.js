@@ -53,6 +53,42 @@ function neutralMaps() {
   return neutral;
 }
 
+// ── 반실사 후처리('높음' 품질 · texSet(name, true) 에서만) ──
+// 손으로 그린 굵은 무늬를 사진 쪽으로 끌어온다: ① 1픽셀 번짐으로 줄눈·획의 칼 같은 경계를 풀고 ② 세로 빗물 자국·큰 얼룩의 때(어둡고 갈색 기운)를 입히고
+// ③ 윤곽(고주파)이 센 곳에 모서리 마모(밝고 어두운 잔 점)를 흩뿌린다. 그리고 ④ 명도에서 높이 맵(R)과 때 마스크(G)를 뽑아 gfx.js 가 법선 범프에 쓴다.
+let REALTEX = false, realSeed = 100;
+function realize(col, size) {
+  const n = size * size, lum = new Float32Array(n), lb = new Float32Array(n), out = new Uint8ClampedArray(n * 4), hm = new Uint8ClampedArray(n * 4);
+  for (let i = 0; i < n; i++) lum[i] = (col[i * 4] * 0.3 + col[i * 4 + 1] * 0.59 + col[i * 4 + 2] * 0.11) / 255;
+  const wrap = (v) => (v + size) % size;
+  // 3×3 상자 번짐 (타일이 이어지게 순환)
+  const blur = new Uint8ClampedArray(n * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    let r = 0, g = 0, b = 0, l = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = wrap(y + dy) * size + wrap(x + dx); r += col[j * 4]; g += col[j * 4 + 1]; b += col[j * 4 + 2]; l += lum[j]; }
+    const i = y * size + x; blur[i * 4] = r / 9; blur[i * 4 + 1] = g / 9; blur[i * 4 + 2] = b / 9; lb[i] = l / 9;
+  }
+  const seed = (realSeed += 7);
+  const g1 = field(size, 5, 4, seed), g2 = field(size, 6, 3, seed + 1, 3, 0.34), f1 = field(size, 38, 2, seed + 2), f2 = field(size, 11, 3, seed + 3);
+  for (let i = 0; i < n; i++) {
+    const k = i * 4, hp = lum[i] - lb[i];
+    let r = col[k] * 0.45 + blur[k] * 0.55, g = col[k + 1] * 0.45 + blur[k + 1] * 0.55, b = col[k + 2] * 0.45 + blur[k + 2] * 0.55;
+    // 때: 큰 얼룩 + 세로 줄무늬(가로로 가늘고 세로로 긴 잡티의 어두운 쪽)
+    const dirt = Math.max(0, Math.min(1, (g1[i] * 0.55 + g2[i] * 0.75 - 0.62) * 2.2));
+    const m = 1 - dirt * 0.38;
+    r *= m * (1 + dirt * 0.04); g *= m * (1 - dirt * 0.02); b *= m * (1 - dirt * 0.12);
+    // 모서리 마모: 윤곽 둘레에 잔 점
+    const wear = Math.min(1, Math.abs(hp) * 7) * (f1[i] - 0.5) * 70;
+    // 미세 입자(물질감): 작은 밝고 어두운 점
+    const grain = (f1[i] - 0.5) * 14 + (f2[i] - 0.5) * 10;
+    r += wear + grain; g += wear + grain; b += wear + grain;
+    out[k] = r; out[k + 1] = g; out[k + 2] = b; out[k + 3] = 255;
+    const h = Math.max(0, Math.min(1, lb[i] * 0.55 + f1[i] * 0.3 + f2[i] * 0.15 + hp * 0.9));
+    hm[k] = h * 255; hm[k + 1] = dirt * 255; hm[k + 2] = 0; hm[k + 3] = 255;
+  }
+  return { col: out, hm };
+}
+
 // fn(x, y, i, P) 가 P.c(색 0..1 ×3, 선형), P.e(발광 ×3) 를 채운다
 function build(size, fn, emissive = false) {
   const col = new Uint8ClampedArray(size * size * 4);
@@ -65,6 +101,10 @@ function build(size, fn, emissive = false) {
     // 선형 → sRGB 근사
     col[k] = Math.pow(Math.max(0, P.c[0]), 0.4545) * 255; col[k + 1] = Math.pow(Math.max(0, P.c[1]), 0.4545) * 255; col[k + 2] = Math.pow(Math.max(0, P.c[2]), 0.4545) * 255; col[k + 3] = 255;
     if (em) { em[k] = Math.pow(P.e[0], 0.4545) * 255; em[k + 1] = Math.pow(P.e[1], 0.4545) * 255; em[k + 2] = Math.pow(P.e[2], 0.4545) * 255; em[k + 3] = 255; }
+  }
+  if (REALTEX && !em) {
+    const r = realize(col, size);
+    return { map: toTexture(r.col, size, true), hmap: toTexture(r.hm, size, false), ...neutralMaps() };
   }
   const set = { map: toTexture(col, size, true), ...neutralMaps() };
   if (em) set.emissiveMap = toTexture(em, size, true);
@@ -284,9 +324,14 @@ const DEFS = {
 };
 
 // 이름 → { map, emissiveMap?, normalMap(중립), ormMap(중립) } (캐시)
-export function texSet(name) {
-  if (!cache.has(name)) cache.set(name, DEFS[name]());
-  return cache.get(name);
+export function texSet(name, real = false) {
+  // real: 반실사 변형(높음 품질) — 번진 줄눈·때·모서리 마모 + 높이 맵(hmap). 보통·낮음은 예전 텍스처 그대로
+  const key = real && name !== "facade" && name !== "facadelit" ? name + "|real" : name;
+  if (!cache.has(key)) {
+    REALTEX = key !== name;
+    try { cache.set(key, DEFS[name]()); } finally { REALTEX = false; }
+  }
+  return cache.get(key);
 }
 
 function simple(name, size, draw) {
@@ -305,6 +350,12 @@ export function patternSet(name) {
   if (name === "hazard") return simple("hazard", 64, (g, s) => {
     g.fillStyle = "#f5c518"; g.fillRect(0, 0, s, s); g.fillStyle = "#1a1a1a";
     for (let i = -s; i < s * 2; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 16, 0); g.lineTo(i + 16 - s, s); g.lineTo(i - s, s); g.fill(); }
+  });
+  // 반실사(높음): 바닥 빛 웅덩이는 단계 없이 가우시안처럼 부드럽게 스러진다 (거리 제곱 감쇠에 가까운 곡선)
+  if (name === "radialsoft") return simple("radialsoft", 128, (g, s) => {
+    const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    for (let i = 0; i <= 12; i++) { const r = i / 12, a = Math.exp(-r * r * 5.2) * (1 - r * r * r * 0.0) * Math.max(0, 1 - Math.pow(r, 6) * 0.04); gr.addColorStop(r, `rgba(255,255,255,${(i === 12 ? 0 : a).toFixed(4)})`); }
+    g.fillStyle = "#000"; g.fillRect(0, 0, s, s); g.fillStyle = gr; g.fillRect(0, 0, s, s);
   });
   // 바닥 조명 웅덩이·광선용 방사형 그라디언트(만화풍으로 두 단계 테두리)
   return simple("radial", 128, (g, s) => {

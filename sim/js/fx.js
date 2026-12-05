@@ -97,14 +97,16 @@ class Particles {
     if (vol) {
       this.misc = new Float32Array(max * 4);   // 회전각 · 텍스처 칸 · 열 · 회전 속도
       g.setAttribute("pmisc", new THREE.BufferAttribute(this.misc, 4).setUsage(THREE.DynamicDrawUsage));
-      Object.assign(uniforms, { map: { value: puffTex() }, lightV: { value: new THREE.Vector3(0.3, 0.8, 0.5) }, fogColor: { value: new THREE.Color(0x808890) }, fogNear: { value: 1e5 }, fogFar: { value: 2e5 }, lightK: { value: 1 } });
+      Object.assign(uniforms, { uSoft: { value: 0 }, map: { value: puffTex() }, lightV: { value: new THREE.Vector3(0.3, 0.8, 0.5) }, fogColor: { value: new THREE.Color(0x808890) }, fogNear: { value: 1e5 }, fogFar: { value: 2e5 }, lightK: { value: 1 } });
     }
     this.mat = new THREE.ShaderMaterial(vol ? {
       transparent: true, depthWrite: false, ...PREMULT, uniforms,
       vertexShader: `attribute vec4 pcolor; attribute float psize; attribute vec4 pmisc; varying vec4 vC; varying vec4 vM; varying float vFog;
-        uniform float scale; uniform float viewH; uniform float fogNear; uniform float fogFar;
+        uniform float scale; uniform float viewH; uniform float fogNear; uniform float fogFar; uniform float uSoft;
         void main(){ vC = pcolor; vec4 mv = modelViewMatrix * vec4(position,1.0);
           float ps = psize * scale / max(0.1, -mv.z);
+          // 높음: 입자 반지름 안으로 카메라가 파고들수록 서서히 옅어진다(깊이 읽기 없는 부드러운 입자 근사) — 큰 연기 속을 지날 때 덩어리가 툭 튀지 않는다
+          vC.a *= mix(1.0, smoothstep(0.1 * psize, 0.75 * psize + 0.4, -mv.z), uSoft);
           // 카메라 코앞(0.5~2.4m)·화면 절반보다 커진 입자는 옅게: 연기 속을 지나가도 화면이 덮이지 않는다
           vC.a *= smoothstep(0.5, 2.4, -mv.z) * (1.0 - 0.85 * smoothstep(0.3, 0.85, ps / viewH));
           vM = vec4(cos(pmisc.x), sin(pmisc.x), pmisc.y, pmisc.z);
@@ -162,9 +164,10 @@ class Particles {
     this.misc[k] = Math.random() * 6.283; this.misc[k + 1] = (Math.random() * 4) | 0; this.misc[k + 2] = heat; this.misc[k + 3] = (Math.random() - 0.5) * 1.1;
   }
 
-  update(dt, scale, viewH, wind) {
+  update(dt, scale, viewH, wind, gfn) {
     const U = this.mat.uniforms;
     U.scale.value = scale; U.viewH.value = viewH;
+    if (U.uSoft) U.uSoft.value = gfn ? 1 : 0;
     if (this.live <= 0) { this.points.visible = false; return; }   // 살아 있는 파티클이 없으면 그리지도, 버퍼를 갱신하지도 않는다
     const P = this.pos, C = this.col, S = this.size, V = this.vel, L = this.life, B = this.base, M = this.misc, vol = this.vol;
     const drag = 1 - (vol ? 1.5 : 1.8) * dt, wk = vol && wind ? Math.min(1, 0.5 * dt) : 0, wx = wk ? wind.x : 0, wz = wk ? wind.z : 0;
@@ -181,6 +184,10 @@ class Particles {
       if (vol) {
         const o = k < 0.55 ? k / 0.55 : 1;                                    // 수명 끝 55% 동안 천천히 사라진다
         C[c] = B[c]; C[c + 1] = B[c + 1]; C[c + 2] = B[c + 2]; C[c + 3] = B[c + 3] * rise * rise * (3 - 2 * rise) * o * o * (3 - 2 * o);
+        if (gfn) {   // 높음: 지면에 파묻힌 부분이 딱딱하게 잘리지 않게 — 지면 가까운 연기는 높이에 따라 서서히 나타난다 (뜨거운 불덩이는 그대로)
+          const hh = P[j + 1] - gfn(P[j], P[j + 2]), gk = hh <= -0.3 ? 0 : Math.min(1, (hh + 0.3) / (S[i] * 0.3 + 0.5));
+          C[c + 3] *= (gk * gk * (3 - 2 * gk)) * (1 - Math.min(1, M[c + 2] * 2)) + Math.min(1, M[c + 2] * 2);
+        }
         S[i] = this.size0[i] * (1 + this.grow[i] * e * (2 - e));               // 처음에 빨리 부풀고 차츰 느려진다
         const h = M[c + 2] * (1 - this.cool[i] * dt); M[c + 2] = h > 0.003 ? h : 0;
         M[c] += M[c + 3] * dt;
@@ -562,6 +569,13 @@ export class FX {
       V.spawnVol(x + Math.cos(a) * 0.6 * s, y + (Math.random() - 0.3) * 0.8 * s, z + Math.sin(a) * 0.6 * s, Math.cos(a) * v, 0.7 + Math.random() * 1.2, Math.sin(a) * v,
         t, t, t * 1.05, (2.8 + Math.random() * 1.8) * (0.55 + 0.45 * this.density), (1.1 + Math.random() * 0.6) * s, -0.6, 2.2, 0.22, 1.6, 0.25, 0.78);
     }
+    if (this.density >= 1) {            // 높음: 회갈색 중간 톤 연기 덩이를 한 겹 더 — 검은 덩어리만 있을 때보다 부피와 층(밝은 윗면·어두운 밑면)이 생긴다. 천천히 나타나고 천천히 스러진다
+      for (let i = 0, n = Math.round(Math.min(6, 2 + 1.5 * s)); i < n; i++) {
+        const a = Math.random() * 6.283, v = (0.3 + Math.random() * 0.9) * s, t = 0.27 + Math.random() * 0.12;
+        V.spawnVol(x + Math.cos(a) * 0.9 * s, y + (Math.random() - 0.2) * s, z + Math.sin(a) * 0.9 * s, Math.cos(a) * v, 0.5 + Math.random() * 0.9, Math.sin(a) * v,
+          t * 1.08, t * 0.98, t * 0.86, 3.2 + Math.random() * 1.6, (1.5 + Math.random() * 0.8) * s, -0.45, 2.3, 0.1, 1.6, 0.4, 0.58);
+      }
+    }
     const nk = Math.round((14 + 10 * sm) * q), ks = 0.6 + 0.4 * s;
     for (let i = 0; i < nk; i++) {      // 불똥 줄기
       const a = Math.random() * 6.283, u = Math.random() * 1.7 - 0.7, c = Math.sqrt(1 - Math.min(1, u * u)), v = (6 + Math.random() * 17) * ks, w = Math.random();
@@ -699,7 +713,7 @@ export class FX {
     if (this._sunT > 0) this._sunT--;
     if (this._sun) VU.lightV.value.copy(this._sun.position).sub(this._sun.target.position).normalize().transformDirection(camera.matrixWorldInverse);
     this.glow.update(dt, scale, viewH);
-    this.vol.update(dt, scale, viewH, this.wind);
+    this.vol.update(dt, scale, viewH, this.wind, this.density >= 1 && this.col && this.col.heightFn ? (this._gfn || (this._gfn = (x, z) => this.col.height(x, z))) : null);
     this.streak.update(dt, scale);
     if (this.lastBlast) this.lastBlast.t += dt;
     const L = this.later;
