@@ -21,7 +21,7 @@ const STD = { hMin: 0.30, hMax: 0.84, topMin: 0.10, overlapMax: 0.45 };
   const errs = []; page.on("pageerror", (e) => errs.push("PAGEERROR " + e.message));
   await page.goto(`http://localhost:${PORT}/index.html`);
   await page.waitForFunction(() => !!window.__game && !!window.__game.ui && !!window.__game.ui.vn, null, { timeout: 30000 });
-  await page.evaluate(() => { const g = document.getElementById("gl"); if (g) g.style.display = "none"; window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 400); });   // 3D 화면은 가려 두어 사진이 막히지 않게
+  await page.evaluate(() => { const g = document.getElementById("gl"); if (g) g.style.display = "none"; window.requestAnimationFrame = () => 0; });   // 게임 루프를 멈춰 사진이 빨리 찍히게   // 3D 화면은 가려 두어 사진이 막히지 않게
 
   // 대본에서 실제로 같이 서는 조합을 뽑는다 (최근 10줄 안에 말한 인물)
   const cfg = await page.evaluate(async () => {
@@ -56,9 +56,10 @@ const STD = { hMin: 0.30, hMax: 0.84, topMin: 0.10, overlapMax: 0.45 };
 
   const run = async (c) => {
     const lines = linesOf(c);
-    await page.evaluate((lines) => { const vn = window.__game.ui.vn; if (vn.el) vn.close(false); vn.play(lines, {}); }, lines);
+    await page.evaluate((lines) => { const vn = window.__game.ui.vn; if (vn.el) vn.close(false); vn.play(lines, {}); vn.el.classList.add("in"); }, lines);
     const n = lines.filter((l) => l[0] !== "@").length;
     for (let i = 1; i < n; i++) { await page.evaluate(() => { const vn = window.__game.ui.vn; vn._advance(); vn._advance(); }); await page.waitForTimeout(60); }
+    await page.waitForFunction(() => [...document.querySelectorAll(".vn-ch")].every((e) => !e.dataset.src || (e.complete && e.style.visibility !== "hidden")), null, { timeout: 20000 }).catch(() => {});
     await page.waitForTimeout(700);
     return page.evaluate(() => {
       const vw = innerWidth, vh = innerHeight, R = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
