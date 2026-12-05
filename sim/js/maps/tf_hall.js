@@ -133,10 +133,10 @@ function build(w) {
 }
 
 const PAD_LIST = [
-  { p: [66, 4, 11], t: "repair" },
-  { p: [34, 4, 34], t: "shield" },
-  { p: [48, 27.5, 22], t: "overcharge" },
-  { p: [0, 4, 38], t: "ping" },
+  { p: [66, 3.4, 11], t: "repair" },
+  { p: [34, 3.4, 34], t: "shield" },
+  { p: [48, 28.1, 22], t: "overcharge" },
+  { p: [0, 3.4, 38], t: "ping" },
 ];
 const SPAWN = (s) => { const out = []; for (const x of [64, 70]) for (const z of [-7, 0, 7]) out.push([s * x, 3, z]); return out; };
 
@@ -151,9 +151,9 @@ export default {
   indoor: true,
   seed: 5101,
   env: {
-    night: true, noStars: true, noWind: true, cloud: 0, sky: { top: 0x1a2250, horizon: 0x303a7a, bottom: 0x0c1020 }, sunDir: [0.2, 1, 0.12], sunColor: 0xd0dcff, sun: 1.5, sunDisc: 0,
-    hemi: 1.2, hemiSky: 0xa4b0ff, hemiGround: 0x4a4c88, fog: { color: 0x0e1226, near: 90, far: 440 }, envIntensity: 0.8,
-    glow: 1.5, bloom: { strength: 0.4, radius: 0.5, threshold: 0.95 }, exposure: 1.25,
+    night: true, noStars: true, noWind: true, cloud: 0, sky: { top: 0x1a2250, horizon: 0x303a7a, bottom: 0x0c1020 }, sunDir: [0.2, 1, 0.12], sunColor: 0xd0dcff, sun: 2.4, sunDisc: 0,
+    hemi: 2.0, hemiSky: 0xa4b0ff, hemiGround: 0x4a4c88, fog: { color: 0x0e1226, near: 90, far: 440 }, envIntensity: 0.8,
+    glow: 1.5, bloom: { strength: 0.4, radius: 0.5, threshold: 0.95 }, exposure: 1.45,
   },
   spawn: { pos: [-68, 1, 0], yaw: -90 },
   thumb: { pos: [-70, 30, -36], look: [14, 8, 6] },

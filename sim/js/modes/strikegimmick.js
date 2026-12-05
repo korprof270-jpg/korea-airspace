@@ -522,8 +522,8 @@ export class StrikeGimmicks {
   // 어디까지 눕나: 기둥 길이를 따라 땅에 먼저 닿는 곳에서 멈춘다 (비탈 아래로는 더 눕고, 둔덕에는 걸친다)
   _tipMax(g) {
     const d = g.d, p = g.pos; let th = Math.PI * 0.75;
-    for (let i = 2; i <= 8; i++) { const L = (i / 8) * d.H, dy = this.w.h(p.x + g.dir.x * L, p.z + g.dir.z * L) - p.y; th = Math.min(th, Math.PI / 2 - Math.asin(clamp((dy + d.W * 0.4) / L, -0.7, 0.95))); }
-    g.thMax = Math.max(th, 0.35);
+    for (let i = 2; i <= 8; i++) { const L = (i / 8) * d.H, dy = this.w.h(p.x + g.dir.x * L, p.z + g.dir.z * L) - p.y; th = Math.min(th, Math.PI / 2 - Math.asin(clamp(dy / L, -0.7, 0.95))); }
+    g.thMax = Math.max(th - Math.asin(clamp((d.W * 0.4) / d.H, 0, 0.5)), 0.35);   // 제 굵기만큼 덜 눕는다
   }
   _crash(g) {
     const d = g.d, c = this.c, p = g.pos, me = this.me, D = GIM_DMG.fall, dir = g.dir;

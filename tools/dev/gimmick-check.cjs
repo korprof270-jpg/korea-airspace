@@ -330,13 +330,17 @@ const OPN = (id) => { const m = /_(r\d+)$/.exec(id); return GROUPS[(m && m[1]) |
         log.push(`침투 구역 "${zn}" (새로) — 경보 초기화: 단계 +${m.alertTier} · ×${m.alertCnt} · 미터 ${I.det.toFixed(2)}`);
         if (m.alertTier || m.alertCnt !== 1) fail.push("전면 경보가 다음 스테이지에 남았다");
         // 원뿔 바닥 원 한가운데 낮게 (기둥에서 보이는 자리)
-        const cn = I.cones.find((q) => { I._pose(s.time); const p = new V3(q.G.x, q.G.y + 4, q.G.z); return s.world.col.visible(q.A, p, 1.5); });
-        if (cn) {
+        // 원뿔 바닥 원 한가운데 낮게 (기둥에서 보이는 원뿔을 차례로 — 지형·구조물에 가려진 원뿔은 보지 못하는 것이 맞다)
+        let seen = null, tried = 0;
+        for (const cn of I.cones) {
+          if (seen) break; tried++;
           T.each = () => { for (const a of m.list) if (a.node && a.alive) a.stunT = 99; I._pose(s.time); T.hold.set(cn.G.x, cn.G.y + 4, cn.G.z); };
-          T.tp(new V3(cn.G.x, cn.G.y + 4, cn.G.z)); const d0 = I.det; T.step(0.5); const d1 = I.det;
-          log.push(`  원뿔 안 낮게 0.5초: 미터 ${d0.toFixed(2)} → ${d1.toFixed(2)} (초당 ${I0.rCone}) · 걸린 까닭 ${I.why}`);
-          if (!(d1 - d0 > 0.2)) fail.push("원뿔이 보지 못한다");
-        } else log.push("  (기둥에서 보이는 원뿔 자리가 없어 원뿔 시험은 건너뜀)");
+          I.det = 0; T.tp(new V3(cn.G.x, cn.G.y + 4, cn.G.z)); const d0 = I.det; T.step(0.5); const d1 = I.det;
+          if (d1 - d0 > 0.2) seen = [d0, d1, I.why];
+        }
+        if (seen) log.push(`  원뿔 안 낮게 0.5초: 미터 ${seen[0].toFixed(2)} → ${seen[1].toFixed(2)} (초당 ${I0.rCone}) · 걸린 까닭 ${seen[2]} (원뿔 ${tried}번째)`);
+        else { log.push(`  원뿔 ${tried}개 모두에서 미터가 오르지 않음`); fail.push("원뿔이 보지 못한다"); }
+        I.det = 0;
         T.each = () => { for (const a of m.list) if (a.node && a.alive) a.stunT = 99; };
         if (I.tight && I.beams.length) {
           const b = I.beams[0], mid = b.A.clone().lerp(b.B, 0.5); T.tp(window.__inf.low); T.step(I0.grace + 0.2);

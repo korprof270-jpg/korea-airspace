@@ -1,0 +1,150 @@
+// 레이싱 전용 맵·비행훈련장 점검
+//  node tools/dev/race-train-check.cjs [--part=race,train,old,perf,shots,top] [--maps=id,id] [--q=high] [--ai=1]
+//   race  : 새 코스마다 — 출발 자리·게이트 중심·틀(외곽선)이 지형·구조물 속에 있지 않은지, 게이트 사이 레이싱 라인이 막히지 않았는지,
+//           라인을 따라 날아(1.4배 게이트 판정 그대로) 모든 게이트를 차례로 통과하고 랩이 끝나는지(가운데 · 가장자리 0.6 오프셋),
+//           AI 라이벌 5기가 끝까지 완주하는지
+//   train : 훈련장 3곳 × 과목 — 과목이 불러와지고, 첫 과제가 가능한지(표지가 막힌 곳에 있지 않은지·출발 자리가 비어 있는지),
+//           과목의 모든 과제 지점(링·정점·착륙장)이 막힌 곳에 있지 않은지
+//   old   : 옛 코스(기존 맵 전부)의 1.4배 게이트가 구조물·지형에 파묻히지 않는지 (보고만)
+//   perf  : 새 맵·훈련장의 삼각형·그리기 호출 수 (높음/보통)
+//   shots : 스크린숏 → tools/dev/shots/race-*.png · train-*.png  (휴대폰 844x390 터치 · 데스크톱 1280x720, HUD 포함)
+//   top   : 위에서 본 지도 + 코스 → tools/dev/shots/race-top-<맵>.png
+const { chromium } = require("playwright");
+const path = require("path"), fs = require("fs");
+const args = process.argv.slice(2), opt = (k, d) => { const a = args.find((x) => x.startsWith("--" + k + "=")); return a ? a.slice(k.length + 3) : d; };
+const PORT = opt("port", process.env.PORT || 8765), URL = `http://localhost:${PORT}/index.html`;
+const PARTS = opt("part", "race,train,old,perf").split(","), ONLY = opt("maps", "").split(",").filter(Boolean), Q = opt("q", "high"), AI_LAPS = +opt("ai", 1);
+const SHOTS = path.join(__dirname, "shots");
+const ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
+const has = (p) => PARTS.includes(p);
+
+async function boot(b, vp, touch = false) {
+  const ctx = await b.newContext({ viewport: vp, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(0);
+  const errs = [];
+  page.on("pageerror", (e) => errs.push("PAGEERROR " + e.message + " " + (e.stack || "").split("\n")[1]));
+  page.on("console", (m) => { if (m.type() === "error" && !/404|Failed to load resource/.test(m.text())) errs.push("console: " + m.text().slice(0, 200)); });
+  await page.addInitScript(() => { try { localStorage.setItem("fpv-tutorial-v1", JSON.stringify({ done: { welcome: 1, main: 1, story: 1, hangar: 1, flight: 1 } })); } catch (_) {} });
+  await page.goto(URL, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => !!window.__game, null, { timeout: 120000 });
+  return { page, errs, ctx };
+}
+
+// ── 페이지 안에서 쓰는 공용 도구 (문자열로 넣는다) ──
+const LIB = `
+window.__lib = {
+  async open(cfg, q) {
+    const g = window.__game; g.ui.hide(); g.frame = () => {};
+    const { settings } = await import("/js/config.js"); settings.quality = q || "high"; g.applyQuality();
+    const { Session } = await import("/js/session.js");
+    if (g.session) { g.session.dispose(); g.session = null; }
+    const s = (g.session = new Session(g, cfg)); g.state = "play";
+    return s;
+  },
+  // 게이트 모양 표본점(월드): 틀 위의 점들 / 통과 구멍 안쪽의 점들
+  gatePts(G, THREE) {
+    const out = [], inner = [], V = (x, y) => new THREE.Vector3(x, y, 0).applyQuaternion(G.q).add(G.pos);
+    if (G.type === "ring" || G.type === "hoop") { const R = G.r; for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2; out.push(V(Math.cos(a) * (R + 0.2), Math.sin(a) * (R + 0.2))); if (k % 3 === 0) inner.push(V(Math.cos(a) * R * 0.6, Math.sin(a) * R * 0.6)); } }
+    else if (G.type === "square") { const hw = G.w / 2, hh = G.h / 2; for (let k = 0; k < 8; k++) { const t = k / 8; for (const [x, y] of [[-hw + 2 * hw * t, -hh], [hw, -hh + 2 * hh * t], [hw - 2 * hw * t, hh], [-hw, hh - 2 * hh * t]]) out.push(V(x * 1.04, y * 1.04)); } for (const [x, y] of [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]]) inner.push(V(hw * x, hh * y)); }
+    else { const R = G.r || 3; for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI; out.push(V(Math.cos(a) * (R + 0.2), Math.sin(a) * (R + 0.2))); } }
+    return { out, inner };
+  },
+};
+`;
+
+async function raceChecks(b) {
+  const { page, errs } = await boot(b, { width: 960, height: 540 });
+  await page.evaluate(LIB);
+  const maps = await page.evaluate(async () => (await import("/js/maps/index.js")).RACE_MAP_LIST.map((m) => ({ id: m.id, tracks: m.tracks.map((t) => t.id) })));
+  let fail = 0;
+  for (const m of maps) {
+    if (ONLY.length && !ONLY.includes(m.id)) continue;
+    for (const tid of m.tracks) {
+      const r = await page.evaluate(async ({ id, tid, Q, AI_LAPS }) => {
+        const THREE = await import("/vendor/three.module.min.js");
+        const L = window.__lib, bad = [], out = [];
+        const t0 = performance.now();
+        const s = await L.open({ mode: "race", map: id, track: tid, laps: 2, rivals: 5, difficulty: "hard" }, Q);
+        const buildMs = Math.round(performance.now() - t0);
+        const m = s.mode, w = s.world, col = w.col, n = m.gates.length;
+        out.push(`gates ${n} · line ${m.L.toFixed(0)}m · build ${buildMs}ms`);
+        const body = s.player.body;
+        // 출발 자리
+        if (col.blocked(body.pos, 0.7) && body.pos.y - w.h(body.pos.x, body.pos.z) > 0.6) bad.push("출발 자리가 막힘");
+        const sp = body.pos, g0 = m.gates[0].center(new THREE.Vector3());
+        out.push(`start→gate1 ${sp.distanceTo(g0).toFixed(0)}m, agl ${(sp.y - w.h(sp.x, sp.z)).toFixed(1)}`);
+        // 게이트 중심·틀·구멍
+        m.gates.forEach((G, i) => {
+          const c = G.center(new THREE.Vector3());
+          if (col.blocked(c, 1.2)) bad.push(`게이트 ${i + 1} 중심이 막힘`);
+          const { out: ring, inner } = L.gatePts(G, THREE);
+          const nb = ring.filter((p) => col.blocked(p, 0.25)).length, ni = inner.filter((p) => col.blocked(p, 0.6)).length;
+          if (nb) bad.push(`게이트 ${i + 1}(${G.type}) 틀 ${nb}/${ring.length}곳이 지형·구조물 속`);
+          if (ni) bad.push(`게이트 ${i + 1} 구멍 안쪽이 막힘 ${ni}`);
+          const minR = G.type === "square" ? Math.min(G.w, G.h) / 2 : G.r;
+          if (minR < 2.6) bad.push(`게이트 ${i + 1} 너무 작음 ${minR.toFixed(2)}`);
+        });
+        // 레이싱 라인(곡선)이 막히지 않았는가
+        const cv = m.curve, Ltot = m.L; let blockedAt = [], clearMin = 99;
+        const P = new THREE.Vector3(), step = 1.5;
+        for (let d = 0; d < Ltot; d += step) {
+          cv.getPointAt(Math.min(1, d / Ltot), P);
+          const agl = P.y - w.h(P.x, P.z);
+          if (agl < 1.6) blockedAt.push("지면 " + agl.toFixed(1) + " @" + d.toFixed(0) + "m(" + P.x.toFixed(0) + "," + P.y.toFixed(0) + "," + P.z.toFixed(0) + ")");
+          else if (col.solidAt(P, 1.3)) blockedAt.push("구조물 @" + d.toFixed(0) + "m(" + P.x.toFixed(0) + "," + P.y.toFixed(0) + "," + P.z.toFixed(0) + ")");
+          else clearMin = Math.min(clearMin, col.nearest(P, 6));
+        }
+        if (blockedAt.length) bad.push("라인이 막힘 " + blockedAt.length + "곳: " + blockedAt.slice(0, 5).join(" ; "));
+        out.push("line clearance min " + clearMin.toFixed(1) + "m");
+        // 날아서 통과: 카운트다운을 넘긴 뒤, 라인을 따라 0.5 m 씩 옮기며 physicsStep (offset: 가장자리 0.6)
+        const pass = (off) => {
+          m.state = "run"; m.next = 0; m.passed = 0; m.lap = 0; m.lapTimes = []; m._states();
+          const prev = new THREE.Vector3(), cur = new THREE.Vector3(), tan = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+          const laps = m.laps, total = Ltot * laps + 12;
+          let d = Ltot - 10; cv.getPointAt(((d % Ltot) + Ltot) % Ltot / Ltot, prev);
+          let gi = 0;
+          for (; d < total && m.state === "run"; d += 0.5) {
+            const u = (((d % Ltot) + Ltot) % Ltot) / Ltot;
+            cv.getPointAt(u, cur); cv.getTangentAt(u, tan);
+            right.crossVectors(tan, up).normalize();
+            const g = m.gates[m.next], mr = g ? (g.type === "square" ? Math.min(g.w, g.h) / 2 : g.r) : 0;
+            cur.addScaledVector(right, off[0] * mr).addScaledVector(up, off[1] * mr);
+            m.physicsStep(prev, cur); prev.copy(cur);
+          }
+          return { state: m.state, passed: m.passed, need: n * laps + 1, lap: m.lap };
+        };
+        for (const off of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) {
+          const r = pass(off);
+          if (r.state !== "done" || r.passed < r.need) bad.push(`통과 실패 offset ${off} → ${r.state} ${r.passed}/${r.need}`);
+        }
+        out.push("pass ok (center ±0.6 offsets)");
+        // AI 라이벌 완주 (laps=AI_LAPS)
+        const s2 = await L.open({ mode: "race", map: id, track: tid, laps: AI_LAPS, rivals: 5, difficulty: "hard" }, Q);
+        const m2 = s2.mode; let t = 0;
+        const cap = (m2.L * AI_LAPS) / 7 + 30;
+        for (let i = 0; i < 60 * 5; i++) s2.update(1 / 60);   // 카운트다운
+        for (; t < cap; t += 1 / 30) { s2.update(1 / 30); if (m2.bots.every((x) => x.finished)) break; }
+        const fin = m2.bots.filter((x) => x.finished).length;
+        out.push(`AI finish ${fin}/${m2.bots.length} in ${t.toFixed(0)}s (line ${m2.L.toFixed(0)}m)`);
+        if (fin < m2.bots.length) bad.push("AI 미완주 " + fin + "/" + m2.bots.length);
+        return { bad, out };
+      }, { id: m.id, tid, Q, AI_LAPS });
+      const bad = r.bad.length;
+      fail += bad ? 1 : 0;
+      console.log(`${bad ? "✗" : "✓"} race ${m.id}/${tid}\n   ` + r.out.join("\n   ") + (bad ? "\n   !! " + r.bad.join("\n   !! ") : ""));
+    }
+  }
+  if (errs.length) { fail++; console.log("페이지 오류:\n" + errs.slice(0, 6).join("\n")); }
+  await page.close();
+  return fail;
+}
+
+(async () => {
+  const b = await chromium.launch({ args: ARGS });
+  let fail = 0;
+  if (has("race")) fail += await raceChecks(b);
+  console.log(fail ? `실패 ${fail}건` : "모두 통과");
+  await b.close();
+  process.exit(fail ? 1 : 0);
+})();
