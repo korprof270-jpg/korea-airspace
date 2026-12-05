@@ -186,5 +186,6 @@ export default {
   spawn: { pos: [-58, 0.3, 172], yaw: 0 },
   thumb: { pos: [-190, 120, 260], look: [0, 50, 0] },
   build,
+  nameOnly: true,
   tracks: TRACKS, tracking: [],
 };

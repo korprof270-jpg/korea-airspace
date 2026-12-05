@@ -71,7 +71,7 @@ async function raceChecks(b, which = "new") {
         out.push(`gates ${n} · line ${m.L.toFixed(0)}m · build ${buildMs}ms`);
         const body = s.player.body;
         // 출발 자리
-        if (col.blocked(body.pos, 0.7) && body.pos.y - w.h(body.pos.x, body.pos.z) > 0.6) bad.push("출발 자리가 막힘");
+        if (col.blocked(body.pos, 0.7) && body.pos.y - w.h(body.pos.x, body.pos.z) > 0.6 && col.blocked(body.pos, 0.2)) bad.push("출발 자리가 막힘");   // 출발대(기둥 위 발판)에 서 있는 것은 막힘이 아니다
         const sp = body.pos, g0 = m.gates[0].center(new THREE.Vector3());
         out.push(`start→gate1 ${sp.distanceTo(g0).toFixed(0)}m, agl ${(sp.y - w.h(sp.x, sp.z)).toFixed(1)}`);
         // 게이트 중심·틀·구멍

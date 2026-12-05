@@ -2,6 +2,7 @@
 //  · 서쪽은 높이 60 m 의 풀밭 고원, 동쪽은 바다. 해안선은 굽이치고, 바다에는 바위 기둥과 자연 아치, 북동쪽에 등대섬
 //  · 고원을 가르는 좁은 협곡(바다에서 안쪽으로 파고든 후미)에 현수교. 협곡 속을 날아 다리 밑을 지나고, 탑 사이로 다리 위를 달려 내리꽂는다
 //  · 코스 둘레(corridor)에는 나무·바위를 두지 않고, 구조물은 코스 게이트 위치에 맞춰 세웠다
+import { modelHigh } from "../modeltier.js";
 import { fbm, sm, mix, frame, glow, course, corridor, stack, rockArch, beam, wire, cableSpan, DEG } from "./racekit.js";
 
 export const SIZE = 280;
@@ -60,7 +61,7 @@ function build(w) {
     if (slope > 0.3 || y < -1) return y < 1.5 ? 0x7a7468 : (fbm(x * 0.08, y * 0.12 + z * 0.08, 2) > 0.5 ? rock[0] : rock[1]);
     if (y < 3) return 0xd2c7a2;
     return fbm(x * 0.02 + 9, z * 0.02, 3) > 0.52 ? c0[0] : c0[1];
-  }, { seg: w.quality === "low" ? 150 : 250, flat: "grass", flatTint: "1.0, 1.05, 0.9", rockTint: "1.05, 0.95, 0.85", rockLo: 0.28, rockHi: 0.5 });
+  }, { seg: modelHigh() ? 250 : 190, flat: "grass", flatTint: "1.0, 1.05, 0.9", rockTint: "1.05, 0.95, 0.85", rockLo: 0.28, rockHi: 0.5 });
   w.water(0, 0x1f7aa6);
 
   // ── 협곡 위 현수교 (갑판은 z 방향) ──
@@ -156,5 +157,6 @@ export default {
   spawn: A_START,
   thumb: { pos: [230, 70, 150], look: [-40, 40, -20] },
   build,
+  nameOnly: true,
   tracks: TRACKS, tracking: [],
 };

@@ -45,7 +45,7 @@ export function loftGeo(secs, o = {}) {
     for (let j = 0; j <= seg; j++) { if (j) u += Math.hypot(rg[j][0] - rg[j - 1][0], rg[j][1] - rg[j - 1][1]); pos.push(rg[j][0], rg[j][1], s.z); uv.push(u, s.z); }
   }
   const W = seg + 1;
-  for (let i = 0; i < R - 1; i++) for (let j = 0; j < seg; j++) { const a = i * W + j, b = a + 1, c = a + W, d = c + 1; idx.push(a, c, b, b, c, d); }
+  for (let i = 0; i < R - 1; i++) for (let j = 0; j < seg; j++) { const a = i * W + j, b = a + 1, c = a + W, d = c + 1; idx.push(a, b, c, b, d, c); }   // 바깥을 보는 면 (단면이 z 가 커지는 쪽으로 이어질 때)
   let g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
   if (flat) { const q = g.toNonIndexed(); g.dispose(); g = q; g.computeVertexNormals(); }
@@ -61,7 +61,7 @@ export function loftGeo(secs, o = {}) {
     const rg = ring(s), p = [s.x, s.y + (s.t - s.b) * 0.5, s.z], P = [], U = [], I = [];
     P.push(...p); U.push(0, 0);
     for (let j = 0; j <= seg; j++) { P.push(rg[j][0], rg[j][1], s.z); U.push(rg[j][0] - p[0], rg[j][1] - p[1]); }
-    for (let j = 1; j <= seg; j++) front ? I.push(0, j, j + 1) : I.push(0, j + 1, j);
+    for (let j = 1; j <= seg; j++) front ? I.push(0, j + 1, j) : I.push(0, j, j + 1);
     const c = new THREE.BufferGeometry(); c.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); c.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); c.setIndex(I); c.computeVertexNormals();
     caps.push(flat ? c.toNonIndexed() : c);
   };
@@ -104,7 +104,7 @@ export function archGeo(r, t, a0, a1, len, seg = 8, r1 = r, flat = false) {
   // 고리 네 줄: 바깥 앞·뒤, 안쪽 앞·뒤
   const rows = [[r, -len / 2, 1], [r1, len / 2, 1], [r1 - t, len / 2, 0], [r - t, -len / 2, 0]];
   for (const [rr, z] of rows) for (let j = 0; j <= seg; j++) { const a = a0 + ((a1 - a0) * j) / seg; pos.push(Math.cos(a) * rr, Math.sin(a) * rr, z); uv.push(a * rr, z); }
-  const quad = (a, b, c, d) => idx.push(a, b, c, a, c, d);
+  const quad = (a, b, c, d) => idx.push(a, c, b, a, d, c);
   for (let j = 0; j < seg; j++) {
     quad(j + 1, j, W + j, W + j + 1);                       // 바깥면
     quad(2 * W + j + 1, 2 * W + j, 3 * W + j, 3 * W + j + 1);     // 안쪽면
@@ -131,11 +131,11 @@ export function foilGeo(span, c0, c1, sweep = 0, t0 = 0.4, t1 = 0.12, dih = 0, d
       pos.push(x, yy, zz); uv.push(zz, x);
     }
   }
-  for (let i = 0; i < st; i++) for (let j = 0; j < seg; j++) { const a = i * W + j, b = a + 1, c = a + W, d = c + 1; if (dir > 0) idx.push(a, c, b, b, c, d); else idx.push(a, b, c, b, d, c); }
+  for (let i = 0; i < st; i++) for (let j = 0; j < seg; j++) { const a = i * W + j, b = a + 1, c = a + W, d = c + 1; if (dir > 0) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); }
   // 끝 막기
   const tip = pos.length / 3, i0 = st * W; let cx = 0, cy = 0, cz = 0; for (let j = 0; j < seg; j++) { cx += pos[(i0 + j) * 3]; cy += pos[(i0 + j) * 3 + 1]; cz += pos[(i0 + j) * 3 + 2]; }
   pos.push(cx / seg, cy / seg, cz / seg); uv.push(0, 0);
-  for (let j = 0; j < seg; j++) dir > 0 ? idx.push(tip, i0 + j + 1, i0 + j) : idx.push(tip, i0 + j, i0 + j + 1);
+  for (let j = 0; j < seg; j++) dir > 0 ? idx.push(tip, i0 + j, i0 + j + 1) : idx.push(tip, i0 + j + 1, i0 + j);
   let g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
   if (flat) { const q = g.toNonIndexed(); g.dispose(); g = q; }
   g.computeVertexNormals(); g.computeBoundingSphere();
@@ -159,7 +159,7 @@ export function taperTubeGeo(pts, r0, r1 = r0, seg = 6, steps = 0, o = {}) {
       if (r < 0.02) continue;
       const Pp = [], I = []; cv.getPointAt(i / N, c); Pp.push(c.x, c.y, c.z);
       for (let j = 0; j <= seg; j++) { v.fromBufferAttribute(P, i * (seg + 1) + j); Pp.push(v.x, v.y, v.z); }
-      for (let j = 1; j <= seg; j++) fl ? I.push(0, j + 1, j) : I.push(0, j, j + 1);
+      for (let j = 1; j <= seg; j++) fl ? I.push(0, j, j + 1) : I.push(0, j + 1, j);
       const cg = new THREE.BufferGeometry(); cg.setAttribute("position", new THREE.Float32BufferAttribute(Pp, 3)); cg.setAttribute("uv", new THREE.Float32BufferAttribute(new Array((seg + 2) * 2).fill(0), 2)); cg.setIndex(I); cg.computeVertexNormals(); caps.push(cg);
     }
     g.computeVertexNormals();
@@ -215,7 +215,7 @@ const f3 = (v) => v.toFixed(3);
 export function roundBoxGeo(w, h, d, fac = "earth") {
   return kc(`rb${f3(w)}|${f3(h)}|${f3(d)}|${fac}`, () => {
     if (fac === "ail") return shellGeo(w, h, d, 2.7, 12, 6);
-    const mn = Math.min(w, h, d), fl = fac === "machine", r = fl ? Math.min(0.5, mn * 0.24) : Math.min(0.6, mn * 0.26);
+    const mn = Math.min(w, h, d), fl = fac === "machine", r = fl ? Math.min(0.5, mn * 0.24) : Math.min(0.42, mn * 0.17);
     const ax = d >= w && d >= h ? "z" : h >= w ? "y" : "x";
     const [A, Bh, L] = ax === "z" ? [w, h, d] : ax === "y" ? [w, d, h] : [d, h, w];   // 단면 폭 · 단면 높이 · 길이
     const sec = (z, k, rr) => [z, A - 2 * r * k, Bh * 0.5 - r * k, Bh * 0.5 - r * k, 0, 0, 0, rr];
@@ -227,7 +227,7 @@ export function roundBoxGeo(w, h, d, fac = "earth") {
 // 둥근 쐐기: 아래 w0×d0 → 위 w1×d1, 높이 h, 위판을 뒤(+z)로 zo 만큼 (taperGeo 와 같은 자리). ail 은 타원 단면의 매끈한 마디
 export function roundTaperGeo(w0, d0, w1, d1, h, zo = 0, fac = "earth") {
   return kc(`rt${f3(w0)}|${f3(d0)}|${f3(w1)}|${f3(d1)}|${f3(h)}|${f3(zo)}|${fac}`, () => {
-    const org = fac === "ail", mn = Math.min(Math.max(w0, w1), Math.max(d0, d1), h), r = Math.min(0.5, mn * 0.24);
+    const org = fac === "ail", mn = Math.min(Math.max(w0, w1), Math.max(d0, d1), h), r = Math.min(0.42, mn * 0.18);
     const at = (t, k, rr) => { const w = w0 + (w1 - w0) * t, dd = d0 + (d1 - d0) * t, bow = org ? 1 + 0.16 * Math.sin(t * Math.PI) : 1; return [-h / 2 + h * t, Math.max(0.02, (w - 2 * r * k) * bow), Math.max(0.01, (dd * 0.5 - r * k) * bow), Math.max(0.01, (dd * 0.5 - r * k) * bow), -zo * t, org ? 2.1 : 0, 0, org ? undefined : Math.min(rr, w * 0.5, dd * 0.5)]; };
     const e = Math.min(0.3, (r / h) * 1.0);
     const secs = org ? [at(0, 1.6), at(e, 0.3), at(0.33, 0), at(0.66, 0), at(1 - e, 0.3), at(1, 1.6)] : [at(0, 1, r * 0.35), at(e * 0.29, 0.29, r * 0.8), at(e, 0, r), at(1 - e, 0, r), at(1 - e * 0.29, 0.29, r * 0.8), at(1, 1, r * 0.35)];
@@ -256,7 +256,7 @@ export function profileLoft(pts, w, fac = "earth") {
   return kc(`pl${pts.map((p) => f3(p[0]) + "," + f3(p[1])).join(";")}|${f3(w)}|${fac}`, () => {
     const st = stations(pts), fl = fac === "machine", org = fac === "ail";
     let hm = 0; for (const [, sp] of st) hm = Math.max(hm, sp[1] - sp[0]);
-    const r = Math.min(w, hm) * (fl ? 0.2 : 0.26), secs = [];
+    const r = Math.min(w, hm) * (fl ? 0.2 : 0.2), secs = [];
     const mk = (z, sp, k) => { const hh = (sp[1] - sp[0]) * 0.5; return [z, Math.max(0.02, w - 2 * r * k), Math.max(0.01, hh - r * k * 0.8), Math.max(0.01, hh - r * k * 0.8), (sp[0] + sp[1]) * 0.5, org ? 2.3 : 0, 0, org ? undefined : Math.max(0.01, Math.min(r * (1 - k * 0.6), hh - r * k * 0.8))]; };
     for (let i = 0; i < st.length; i++) {
       const [z, sp] = st[i], hh = sp[1] - sp[0], end = i === 0 ? 1 : i === st.length - 1 ? -1 : 0;
@@ -334,9 +334,9 @@ function grain(g, R, amt) { const img = g.getImageData(0, 0, TN, TN), d = img.da
 function texOf(cv, srgb) { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }
 
 function drawEarth(g, h, e, R) {
-  g.fillStyle = "#e4e6e2"; g.fillRect(0, 0, TN, TN); h.fillStyle = "#fff"; h.fillRect(0, 0, TN, TN);
+  g.fillStyle = "#f4f5f1"; g.fillRect(0, 0, TN, TN); h.fillStyle = "#fff"; h.fillRect(0, 0, TN, TN);
   // 위장 얼룩(아주 옅게): 넓고 부드러운 어두운 반점
-  for (let i = 0; i < 9; i++) { const x = R() * TN, y = R() * TN, r = 60 + R() * 90; wrap((ox, oy) => { const gr = g.createRadialGradient(x + ox, y + oy, r * 0.3, x + ox, y + oy, r); gr.addColorStop(0, "rgba(120,126,112,0.16)"); gr.addColorStop(1, "rgba(120,126,112,0)"); g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2); }); }
+  for (let i = 0; i < 9; i++) { const x = R() * TN, y = R() * TN, r = 60 + R() * 90; wrap((ox, oy) => { const gr = g.createRadialGradient(x + ox, y + oy, r * 0.3, x + ox, y + oy, r); gr.addColorStop(0, "rgba(120,126,112,0.1)"); gr.addColorStop(1, "rgba(120,126,112,0)"); g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2); }); }
   const panels = [];
   const split = (x, y, w, hh, d) => { if (d > 3 || (d > 1 && R() < 0.35) || w < 96 || hh < 96) { panels.push([x, y, w, hh]); return; } if (w > hh ? R() < 0.8 : R() < 0.2) { const k = Math.round(w * (0.35 + R() * 0.3)); split(x, y, k, hh, d + 1); split(x + k, y, w - k, hh, d + 1); } else { const k = Math.round(hh * (0.35 + R() * 0.3)); split(x, y, w, k, d + 1); split(x, y + k, w, hh - k, d + 1); } };
   split(0, 0, TN, TN, 0);
@@ -344,7 +344,7 @@ function drawEarth(g, h, e, R) {
     const v = Math.round((R() - 0.5) * 20);
     g.fillStyle = v > 0 ? `rgba(255,255,255,${v / 90})` : `rgba(40,44,40,${-v / 90})`; g.fillRect(x + 2, y + 2, w - 4, hh - 4);
     // 이음 둘레 그늘 (넓고 옅게) → 이음 홈 (가늘고 진하게) → 빛 받는 모서리
-    g.save(); g.beginPath(); g.rect(x, y, w, hh); g.clip(); g.shadowColor = "rgba(20,22,20,0.55)"; g.shadowBlur = 10; g.strokeStyle = "rgba(30,34,30,0.5)"; g.lineWidth = 3; g.strokeRect(x, y, w, hh); g.restore();
+    g.save(); g.beginPath(); g.rect(x, y, w, hh); g.clip(); g.shadowColor = "rgba(20,22,20,0.4)"; g.shadowBlur = 8; g.strokeStyle = "rgba(30,34,30,0.35)"; g.lineWidth = 3; g.strokeRect(x, y, w, hh); g.restore();
     g.strokeStyle = "rgba(24,26,24,0.75)"; g.lineWidth = 1.6; g.strokeRect(x + 0.8, y + 0.8, w - 1.6, hh - 1.6);
     g.strokeStyle = "rgba(255,255,255,0.4)"; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x + 3.2, y + hh - 3.5); g.lineTo(x + 3.2, y + 3.2); g.lineTo(x + w - 3.5, y + 3.2); g.stroke();
     h.strokeStyle = "#000"; h.lineWidth = 4; h.strokeRect(x + 1, y + 1, w - 2, hh - 2);
@@ -370,7 +370,7 @@ function drawEarth(g, h, e, R) {
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r); g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h); g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r); g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath(); }
 
 function drawMachine(g, h, e, R) {
-  g.fillStyle = "#d9d9dd"; g.fillRect(0, 0, TN, TN); h.fillStyle = "#fff"; h.fillRect(0, 0, TN, TN);
+  g.fillStyle = "#ececf0"; g.fillRect(0, 0, TN, TN); h.fillStyle = "#fff"; h.fillRect(0, 0, TN, TN);
   // 솔질 자국: 가로로 긴 아주 가는 줄 (단조 뒤 연마한 쇠)
   for (let i = 0; i < 900; i++) { const y = R() * TN, x = R() * TN, l = 30 + R() * 160, v = R() < 0.5 ? 255 : 0; g.strokeStyle = `rgba(${v},${v},${v},${0.03 + R() * 0.05})`; g.lineWidth = 0.7; wrap((ox, oy) => { g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + l, y + oy); g.stroke(); }); }
   // 큰 판: 4×3 어긋난 격자 + 모서리를 비스듬히 자른 판 (어두운 판·밝은 판이 번갈아)

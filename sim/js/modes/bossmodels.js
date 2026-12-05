@@ -44,13 +44,50 @@ function kitQ(M, s) {
   return k;
 }
 
+// ── 곡면 덧옷 도구 (높음 품질 전용): 진영마다 다른 곡면 장갑·볏·지느러미를 원형 위에 덧입힌다. 숫자는 크기 1 기준 ──
+//  guard 휘어진 덧장갑 (earth 도장 철판 + 테두리 띠 · machine 검은 곡면 장갑 + 붉은 능선 · ail 껍질 잎 + 빛줄)
+//  crest 등 볏 (earth 낮은 보호대 · machine 붉은 날 선 칼날 볏 · ail 지느러미 + 빛줄)   · horn 뿔·촉수
+//  모두 정점 색 외피라 움직이는 마디의 외피 덩어리에 합쳐진다 → 그리기 호출이 늘지 않는다
+function curv(M, s) {
+  const m = M.m, fac = M.fac, F = FAC[fac] || FAC.machine, gl = M.glowM;
+  const at = (p, g, pm, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, ord) => put(p, g, pm, x * s, y * s, z * s, rx, ry, rz, ord);
+  const D = {
+    fac, m, s,
+    loft: (p, secs, pm, x, y, z, rx, ry, rz, o = {}) => at(p, loftGeo(secs.map((q) => [q[0] * s, q[1] * s, q[2] * s, (q[3] ?? q[2]) * s, (q[4] || 0) * s, q[5], (q[6] || 0) * s, q[7] === undefined ? undefined : q[7] * s]), { seg: F.seg, n: F.n, flat: F.flat, ...o }), pm, x, y, z, rx, ry, rz),
+    shell: (p, w, h, d, pm, x, y, z, rx, ry, rz, n = 2.6, flat = false) => at(p, shellGeo(w * s, h * s, d * s, n, flat ? 8 : 12, flat ? 5 : 6, flat), pm, x, y, z, rx, ry, rz),
+    arch: (p, r, th, a0, a1, len, pm, x, y, z, rx, ry, rz, r1 = r, seg = 8) => at(p, archGeo(r * s, th * s, a0, a1, len * s, seg, r1 * s), pm, x, y, z, rx, ry, rz),
+    tube: (p, pts, r0, r1, pm, o = {}, seg = 6) => put(p, taperTubeGeo(pts.map((q) => [q[0] * s, q[1] * s, q[2] * s]), r0 * s, r1 * s, seg, 0, o), pm),
+    blade: (p, pts, th, pm, x, y, z, rx, ry, rz) => at(p, bladeGeo(pts.map((q) => [q[0] * s, q[1] * s]), th * s), pm, x, y, z, rx, ry, rz),
+    dome: (p, r, k, pm, x, y, z, rx, ry, rz, seg = 14) => at(p, domeGeo(r * s, k, seg, false), pm, x, y, z, rx, ry, rz),
+    bell: (p, r0, r1, len, pm, x, y, z, rx, ry, rz) => at(p, bellGeo(r0 * s, r1 * s, len * s, 12), pm, x, y, z, rx, ry, rz),
+    foil: (p, span, c0, c1, sweep, t0, t1, dih, dir, pm, x, y, z, rx, ry, rz, o) => at(p, foilGeo(span * s, c0 * s, c1 * s, sweep * s, t0 * s, t1 * s, dih * s, dir, o), pm, x, y, z, rx, ry, rz),
+    crystal: (p, r, h, pm, x, y, z, rx, ry, rz) => at(p, crystalGeo(r * s, h * s), pm, x, y, z, rx, ry, rz),
+    arc: (p, R, r, a, pm, x, y, z, rx, ry, rz) => at(p, arcGeo(R * s, r * s, a, 14, 6), pm, x, y, z, rx, ry, rz),
+    // 휘어진 덧장갑: 축이 z(길이 len), 각도 a0..a1 (0 = +X, π/2 = 위). r1: 뒤쪽 반지름(나팔꼴)
+    guard(p, r, a0, a1, len, x, y, z, rx, ry, rz, pm, r1 = r) {
+      const th = Math.max(0.1, r * 0.11), am = (a0 + a1) / 2, w = (a1 - a0);
+      D.arch(p, r, th, a0, a1, len, pm || (fac === "machine" ? m.dark : fac === "ail" ? m.trim : m.body), x, y, z, rx, ry, rz, r1, 9);
+      if (fac === "machine") D.arch(p, r * 1.025, th * 0.5, am - w * 0.07, am + w * 0.07, len * 0.94, m.acc, x, y, z, rx, ry, rz, r1 * 1.025, 2);               // 붉은 능선
+      else if (fac === "ail") D.arch(p, r * 1.02, th * 0.4, am - w * 0.035, am + w * 0.035, len * 0.8, gl, x, y, z, rx, ry, rz, r1 * 1.02, 2);                 // 빛줄
+      else { for (const e of [-1, 1]) D.arch(p, r * 1.02, th * 0.6, a0, a1, len * 0.07, m.steel, x, y, z, rx, ry, rz, r1 * 1.02, 9).translateZ(e * len * 0.45 * s); }   // 테두리 띠
+    },
+    // 등 볏: 옆모습 길이 len(z), 높이 h. 뿌리가 y=0
+    crest(p, len, h, x, y, z, rx, ry, rz, k = 1) {
+      if (fac === "machine") { D.blade(p, [[-len * 0.5, 0], [len * 0.5, 0], [len * 0.62, h], [len * 0.2, h * 0.42], [-len * 0.3, h * 0.2]], 0.2 * k, m.dark, x, y, z, rx, ry, rz); D.blade(p, [[len * 0.3, h * 0.5], [len * 0.62, h], [len * 0.5, h * 0.2]], 0.24 * k, m.acc, x, y, z, rx, ry, rz); }
+      else if (fac === "ail") { D.blade(p, [[-len * 0.5, 0], [len * 0.45, 0], [len * 0.7, h * 0.7], [len * 0.35, h], [-len * 0.05, h * 0.7]], 0.16 * k, m.trim, x, y, z, rx, ry, rz); D.blade(p, [[-len * 0.3, h * 0.08], [len * 0.3, h * 0.1], [len * 0.5, h * 0.62]], 0.2 * k, gl, x, y, z, rx, ry, rz); }
+      else { D.blade(p, [[-len * 0.5, 0], [len * 0.5, 0], [len * 0.42, h * 0.5], [-len * 0.3, h * 0.5]], 0.18 * k, m.body, x, y, z, rx, ry, rz); }
+    },
+  };
+  return D;
+}
+
 // 테마 재질 (테마마다 공유). 빛나는 재질·약점 재질은 보스마다 따로 (단계별 밝기)
 //  skin: 정점 색 외피 하나 — 기계 진영은 패널 무늬 + 금속 음영(하늘 반사·넓은 광택), 에일(org)은 매끈한 생체 껍질 + 테두리 빛
 const MATS = new Map();
 // 진영 재질 감각 (툰 셰이더의 광택·하늘 반사·넓은 광택으로 흉내 낸 거칠기·금속성)
 //  earth  무광 도장: 반사가 약하고 넓게 퍼진 둔한 광택   · machine 연마한 흑철: 반사가 세고 광택이 또렷하다   · ail 진주 껍질: 테두리 빛 + 부드러운 광택
 const FMAT = {
-  earth: { spec: 0.4, shine: 34, metal: true, env: 0.6, soft: 0.62, sheen: 0.2, envEdge: 0.14, ns: 0.95 },
+  earth: { spec: 0.45, shine: 36, metal: true, env: 0.85, soft: 0.62, sheen: 0.2, envEdge: 0.14, ns: 0.95 },
   machine: { spec: 0.78, shine: 72, metal: true, env: 1.3, soft: 0.6, sheen: 0.34, envEdge: 0.09, ns: 0.85 },
   ail: { spec: 0.62, shine: 84, metal: false, env: 0.5, soft: 0.5, sheen: 0.3, envEdge: 0.16, ns: 0.6 },
 };
@@ -222,7 +259,16 @@ function strider(M, s) {
     for (const tz of [-0.75, 0, 0.75]) B(ft, 0.9, 0.34, 0.5, m.steel, x * 0.9, -0.12, tz);
     B(ft, 0.7, 0.3, 0.9, m.steel, -x * 0.85, -0.12, 0);
     M.legs.push({ hip, ph: (x * z > 0 ? 0 : Math.PI), up, lo, x, lz0: lo.rotation.z });
+    if (M.hi && !M.org) {   // 엉덩이 둥근 덮개 · 허벅지·정강이를 감싼 곡면 장갑 · 선체 모서리 곡면 장갑
+      const D = curv(M, s), o = x > 0 ? 0 : Math.PI;
+      D.shell(hip, 2.1, 1.9, 2.2, m.dark, x * 0.3, 0.15, 0, 0, 0, 0, 2.5);
+      D.guard(up, 1.0, o - 1.15, o + 1.15, 2.7, x * 0.05, -1.65, 0, HP, 0, 0, null, 0.82);
+      D.guard(lo, 0.78, o + Math.PI - 1.0, o + Math.PI + 1.0, 2.6, -x * 0.05, -1.9, 0, HP, 0, 0, m.trim, 0.6);
+      const a = Math.atan2(z, x);
+      D.guard(body, 1.7, a - 0.72, a + 0.72, 1.9, x * 2.35, 0.1, z * 3.15, HP, 0, 0);
+    }
   }
+  if (M.hi) { const D = curv(M, s); if (M.org) { D.crest(body, 5, 2.2, 0, 1.4, 1.2); for (const x of [-1, 1]) D.tube(body, [[x * 2.6, 0.6, 2.6], [x * 3.4, 1.4, 5.0], [x * 2.6, 0.4, 7.4]], 0.3, 0.05, m.trim); } else { D.shell(head, 3.5, 1.3, 2.9, m.trim, 0, 1.05, -0.2, 0, 0, 0, 2.6); D.crest(head, 2.0, 0.9, 0, 1.5, 0.5); } }
   plate(M, body, 7.4 * s, 0.6 * s, 3.4 * s, 0, 1.6 * s, -1.6 * s); plate(M, body, 0.6 * s, 2.4 * s, 6 * s, -3.8 * s, 0, 0.6 * s); plate(M, body, 0.6 * s, 2.4 * s, 6 * s, 3.8 * s, 0, 0.6 * s); plate(M, body, 5 * s, 0.5 * s, 2.6 * s, 0, 1.6 * s, 2.6 * s - 0 * s);
   weakPt(M, body, 1.15 * s, 0, 1.5 * s, 0.6 * s, 2);
   weakPt(M, head, 0.8 * s, 0, 1.2 * s, 0.2 * s, 3);
@@ -253,7 +299,9 @@ function crawler(M, s) {
     for (let i = 0; i < 5; i++) B(base, 4.6, 0.1, 0.26, m.dark, 0, 4.24, 2.9 + i * 0.44);                        // 엔진 덮개 살 (뒤 장갑판이 떨어지면 드러난다)
     B(base, 5.0, 0.16, 2.6, m.steel, 0, 4.14, 3.8);
   }
+  if (M.hi && !M.org) { const D = curv(M, s); for (const x of [-1, 1]) { D.guard(base, 1.75, 0.15, 1.5, 2.5, x * 4.25, 1.15, -4.25, 0, HP, 0, m.body); D.guard(base, 1.75, Math.PI - 1.5, Math.PI - 0.15, 2.5, x * 4.25, 1.15, 4.25, 0, HP, 0, m.body); } }
   const tur = (M.turret = grp(base, 0, 4.4 * s, 0));
+  if (M.hi && !M.org) { const D = curv(M, s); D.guard(tur, 3.0, -HP - 1.25, -HP + 1.25, 1.7, 0, 0.95, 0.25, HP, 0, 0, null, 2.5); for (const x of [-1, 1]) D.shell(tur, 1.4, 1.5, 3.4, m.body, x * 2.55, 0.9, 0.6, 0, 0, 0, 2.7); }
   // 포탑: 받침 고리 + 쐐기꼴 몸 + 발광 조준 띠 + 옆 적재함·연막탄 + 뒤 바구니·안테나
   C(tur, 2.9, 3.1, 0.5, m.steel, 0, -0.2, 0, 0, 0, 0, 16);
   T(tur, 5.2, 5.4, 4.2, 3.8, 2.0, m.body, 0, 0.98, 0, 0, 0, 0, 0.35);
@@ -268,6 +316,7 @@ function crawler(M, s) {
   T(arm, 3.0, 1.2, 2.4, 1.0, 1.5, m.trim, 0, 0, -0.5, HP, 0, 0);       // 포 방순
   for (const x of [-0.8, 0.8]) { k.gun(arm, 0.42, 5.6, m.rub, x, 0, -1.0, gl); C(arm, 0.2, 0.2, 2.2, m.steel, x, 0.62, -1.9, HP, 0, 0, 8); }
   B(arm, 2.4, 0.3, 0.6, m.steel, 0, 0.62, -1.0);
+  if (M.hi) curv(M, s).shell(arm, 3.3, 1.5, 2.0, m.trim, 0, 0, -0.3, 0, 0, 0, 2.6);
   M.muzzle = grp(arm, 0, 0, -6.6 * s);
   M.unfold.push({ obj: arm, key: "rotation", axis: "x", from: 0.35, to: -0.15, ph: 2 });
   for (const x of [-1, 1]) { const hatch = grp(base, x * 3.55 * s, 2.9 * s, 0); M.unfold.push({ obj: hatch, key: "position", axis: "y", from: 2.9 * s, to: 4.4 * s, ph: 3 }); B(hatch, 0.3, 1.4, 4, m.trim, 0, 0, 0); B(hatch, 0.36, 0.2, 4.1, m.steel, 0, 0.6, 0); B(hatch, 0.1, 0.16, 3.2, gl, x * 0.2, -0.3, 0); }
@@ -309,6 +358,7 @@ function warden(M, s) {
     B(ring, 0.5, 1.2, 1.2, m.dark, c * 7.75, 0, sn * 7.75, 0, -a, 0);
     B(ring, 0.16, 2.3, 0.2, gl, c * 9.05, 0.1, sn * 9.05, 0, -a, 0.06);
     B(ring, 0.3, 0.3, 2.5, m.steel, c * 8.6, 1.55, sn * 8.6, 0, -a, 0);
+    if (M.hi) curv(M, s).guard(ring, 9.0, a - 0.2, a + 0.2, 3.5, 0, 0, 0, HP, 0, 0);   // 휘어진 방패 겉판
   }
   put(ring2, torG(7.2 * s, 0.35 * s), gl, 0, 0, 0, HP);
   M.spin.push({ obj: ring, sp: 0.5 }, { obj: ring2, sp: -0.8 });
@@ -386,6 +436,7 @@ function spider(M, s) {
     B(lo, 0.36, 0.3, 0.36, gl, 0, 4.2, 0);
     M.legs.push({ hip, ph: (i + (x > 0 ? 1 : 0)) % 2 ? 0 : Math.PI, up, lo, x });
   }
+  if (M.hi) { const D = curv(M, s); if (M.org) D.crest(body, 3.2, 1.3, 0, 1.3, 1.8); else { for (let i = 0; i < 3; i++) D.guard(body, 2.5 - i * 0.22, 0.75, Math.PI - 0.75, 0.85, 0, -0.55 - i * 0.05, 2.9 + i * 0.75); D.shell(head, 2.2, 0.9, 1.6, m.trim, 0, 0.35, 0.15, 0, 0, 0, 2.5); D.crest(head, 1.2, 0.6, 0, 0.7, 0.3); } }
   const sac = grp(body, 0, 1.0 * s, 2.2 * s);   // 배 위 알주머니 포대: 2단계에 솟는다
   for (const x of [-0.6, 0.6]) { C(sac, 0.3, 0.36, 1.4, m.trim, x, 0.5, 0, 0.3, 0, 0, 8); C(sac, 0.4, 0.4, 0.25, m.steel, x, 1.05, 0.17, 0.3, 0, 0, 8); C(sac, 0.2, 0.2, 0.06, gl, x, 1.2, 0.22, 0.3, 0, 0, 8); }
   M.unfold.push({ obj: sac, key: "position", axis: "y", from: 1.0 * s, to: 1.9 * s, ph: 2 });
@@ -408,6 +459,7 @@ function borer(M, s) {
   C(base, 3.05, 3.05, 0.5, m.steel, 0, 2.8, -4.1, HP, 0, 0, 16);
   C(base, 1.35, 1.35, 0.4, m.steel, 0, 3.4, 5.75, HP, 0, 0, 14);                                    // 뒤 엔진 코어 테
   for (const x of [-1, 1]) V(base, 1.2, 1.6, 5, m.dark, m.steel, x * 1.65, 3.2, 5.84);
+  if (M.hi && !M.org) { const D = curv(M, s); for (const x of [-1, 1]) { D.guard(base, 1.5, 0.15, 1.5, 2.0, x * 3.05, 0.95, -3.4, 0, HP, 0, m.body); D.guard(base, 1.5, Math.PI - 1.5, Math.PI - 0.15, 2.0, x * 3.05, 0.95, 4.9, 0, HP, 0, m.body); } D.guard(base, 3.3, 0.5, Math.PI - 0.5, 1.6, 0, 2.8, -3.3, 0, 0, 0, null, 3.0); }
   const dr = grp(base, 0, 2.8 * s, -4.6 * s); M.drill = [dr];   // 드릴 머리: 축이 앞(-Z)으로, rotation.z 로 돈다
   C(dr, 2.6, 2.9, 1.0, m.dark, 0, 0, 0, HP, 0, 0, 14);
   C(dr, 2.78, 2.78, 0.16, gl, 0, 0, 0.25, HP, 0, 0, 14);
@@ -443,6 +495,7 @@ function hive(M, s) {
     B(body, 0.2, 1.2, 2.2, m.dark, c * 3.88, -0.1, sn * 3.88, 0, -a, 0); B(body, 0.12, 0.14, 1.9, gl, c * 3.96, 0.72, sn * 3.96, 0, -a, 0);   // 격납 문 + 발광선
     if (i % 2) { R(body, [c * 2.8, -1.7, sn * 2.8], [c * 3.3, -3.5, sn * 3.3], 0.07, m.rub, 5); R(body, [c2 * 2.2, 2.3, s2 * 2.2], [c2 * 2.5, 4.3, s2 * 2.5], 0.05, m.rub, 5); }
   }
+  if (M.hi) { const D = curv(M, s); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.52 + 0.524; D.guard(body, 4.95, a - 0.3, a + 0.3, 2.5, 0, 0.1, 0, HP, 0, 0, null, 4.5); } D.dome(body, 1.75, 0.55, m.dark, 0, 2.45, 0); }
   const eye = (M.turret = grp(body, 0, 0.1 * s, 0));
   T(eye, 2.0, 1.1, 1.4, 0.7, 1.2, m.dark, 0, 0, -4.4, -HP, 0, 0); B(eye, 1.3, 0.28, 0.1, gl, 0, 0.1, -5.02);
   for (const x of [-1, 1]) k.gun(eye, 0.13, 1.4, m.rub, x * 0.85, -0.15, -4.0);
@@ -1091,4 +1144,4 @@ export function lifeTick(M, dt, o) {
 }
 
 // 3차 원형(bossbodies.js)이 쓰는 도구 묶음 — 같은 재질·장갑판·약점·합치기 규칙을 그대로 쓴다
-export const BMK = { plate, weakPt, st, heroKit, bake, put, grp, kit, kitQ, track, latheGeo, sphG, torG, cylG, boxG, conG, octG, dodG, HP };
+export const BMK = { plate, weakPt, st, heroKit, bake, put, grp, kit, kitQ, curv, track, latheGeo, sphG, torG, cylG, boxG, conG, octG, dodG, HP };

@@ -1,6 +1,7 @@
 // 레이싱 전용 맵: 빙하 계곡 — 양쪽에 얼음벽이 선 긴 빙하 계곡, 얼음 아치와 얼음 동굴
 //  · 코스 1 '빙하 능선': 계곡 바닥을 따라 내려가 끝에서 얼음벽 비탈을 타고 올라 능선 위로 되돌아오는 시원한 풍경 코스
 //  · 코스 2 '얼음 동굴': 얼음 기둥 숲을 누비고 얼음 동굴(터널) 둘을 통과하는 좁은 코스
+import { modelHigh } from "../modeltier.js";
 import { fbm, sm, mix, frame, glow, course, corridor, stack, rockArch, DEG } from "./racekit.js";
 
 export const SIZE = 280;
@@ -53,7 +54,7 @@ function build(w) {
     if (slope > 0.55) return fbm(x * 0.1, z * 0.1 + y * 0.1, 2) > 0.5 ? 0x7d8a96 : 0x69747f;           // 드러난 바위벽
     if (d < 36 && y < 40) return fbm(x * 0.08, z * 0.02, 3) > 0.55 ? 0xa4c6da : 0xc2dcea;               // 푸른 빙하 얼음
     return y > 60 ? 0xeef4f8 : 0xdde8ef;
-  }, { seg: w.quality === "low" ? 150 : 250, flat: "dirt", flatTint: "0.95, 0.98, 1.0", rockTint: "0.8, 0.85, 0.9", rockLo: 0.4, rockHi: 0.62 });
+  }, { seg: modelHigh() ? 250 : 190, flat: "dirt", flatTint: "0.95, 0.98, 1.0", rockTint: "0.8, 0.85, 0.9", rockLo: 0.4, rockHi: 0.62 });
   const placed = [];
   const put = (x, z, r, h) => { if (!near(x, z, 13)) return; stack(w, x, H(x, z) - 1, z, r, h, ICE); placed.push([x, z, r]); };
   for (const q of FX) {
@@ -103,5 +104,6 @@ export default {
   spawn: TRACKS[0].start,
   thumb: { pos: [-170, 120, -110], look: [20, 25, 10] },
   build,
+  nameOnly: true,
   tracks: TRACKS, tracking: [],
 };

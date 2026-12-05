@@ -189,7 +189,7 @@ export class Studio {
       // 카본 복합재 외피: 반광 수지 코팅
       frame: hi ? new THREE.MeshPhysicalMaterial({ color: 0x3a3f49, metalness: 0, roughness: 0.55, clearcoat: 0.7, clearcoatRoughness: 0.22, ...use(T.carbon, 1.4), normalScale: new THREE.Vector2(0.5, 0.5) }) : S({ color: 0x2b2f37, metalness: 0, roughness: 0.5 }),
       // 무광 검정 수지·고무
-      dark: S({ color: 0x1b1d22, metalness: 0, roughness: 0.78, ...(hi ? { ...use(T.grain, 3), normalScale: new THREE.Vector2(0.35, 0.35) } : {}) }),
+      dark: S({ color: hi ? 0x1b1d22 : 0x2c3038, metalness: 0, roughness: 0.78, ...(hi ? { ...use(T.grain, 3), normalScale: new THREE.Vector2(0.35, 0.35) } : {}) }),
       // 헤어라인 스테인리스·알루미늄
       metal: S({ color: 0x8e959f, metalness: 1, roughness: hi ? 0.5 : 0.34, ...(hi ? { ...use(T.brushed, 1), normalScale: new THREE.Vector2(0.25, 0.25) } : {}) }),
       // 아노다이징 알루미늄 (등급 색조)

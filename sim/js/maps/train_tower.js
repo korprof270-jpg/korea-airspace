@@ -2,7 +2,7 @@
 //  · 훈련 구역(좌우 ±30 m · 앞 0~50 m · 높이 55 m)은 완전히 비워 둔다 — 높이가 곧 안전
 //  · 그 앞(f 70 이상)에 트릭 타워: 철골 탑, 수직 루프 고리, 철골 아치, 탑 사이 다리, 높이가 다른 기둥들, 프리스타일 발판
 import * as THREE from "../../vendor/three.module.min.js";
-import { arenaTerrain, glow, line, ring, hoverPad, post, homePad, pool, X, Z, SITE, DEG } from "./trainkit.js";
+import { arenaTerrain, glow, line, ring, hoverPad, post, homePad, pool, trainSeg, X, Z, SITE, DEG } from "./trainkit.js";
 import { beam } from "./racekit.js";
 import { fbm } from "./racekit.js";
 
@@ -31,6 +31,7 @@ function loopRing(w, r, f, y, R, c = RED) {
   }
   glow(w, cx, y - R + 0.05, cz, 0.5, 0.2, 2, CYAN);
   w.box(cx, 0, cz, 1.6, y - R + 0.6, 1.6, STEEL, { mat: "std:metal" });   // 받침 기둥
+  w.gap("고리", cx, y, cz, 0, R * 1.5, R * 1.5, 300);
 }
 // 철골 아치 (면이 앞뒤를 향함): 폭 span, 높이 rise
 function portal(w, r, f, span, rise, c = STEEL) {
@@ -41,10 +42,11 @@ function portal(w, r, f, span, rise, c = STEEL) {
   }
   for (const s of [-1, 1]) w.box(cx + s * span / 2, 0, cz, 1.4, rise * 0.45 + 0.4, 1.4, c, { mat: "std:metal" });
   glow(w, cx, rise + 0.9, cz, 1.4, 0.3, 1.4, CYAN);
+  w.gap("아치", cx, rise * 0.45, cz, 0, span - 4, rise * 0.8, 220);
 }
 
 function build(w) {
-  arenaTerrain(w, S, { c0: 0x7e8696, c1: 0x5e6678, flat: "concrete", flatTint: "0.85, 0.88, 1.0", rockTint: "0.8, 0.82, 0.9", hill: 0.9 });
+  arenaTerrain(w, S, { c0: 0x7e8696, c1: 0x5e6678, flat: "concrete", flatTint: "0.85, 0.88, 1.0", rockTint: "0.8, 0.82, 0.9", hill: 0.9, seg: trainSeg() });
   homePad(w, RED);
   // 바닥 표시: 중앙 안전 구역 테두리와 높이 눈금 기둥(구역 밖)
   line(w, -31, -6, 31, -6, 0.5, WH); line(w, -31, 56, 31, 56, 0.5, WH); line(w, -31, -6, -31, 56, 0.5, WH); line(w, 31, -6, 31, 56, 0.5, WH);
@@ -59,6 +61,7 @@ function build(w) {
   // 탑 사이 다리 (아래로 지나갈 수 있다)
   for (const s of [-1, 1]) {
     w.box(X(s * 23), 20, Z(84), 28, 1.4, 6, 0x59606e, { mat: "std:metal" });
+    w.gap("다리 밑", X(s * 23), 10, Z(84), 0, 22, 16, 240);
     glow(w, X(s * 23), 21.5, Z(84) + 2.8, 28, 0.15, 0.2, CYAN); glow(w, X(s * 23), 21.5, Z(84) - 2.8, 28, 0.15, 0.2, CYAN);
   }
   // 높이가 다른 기둥 (수직 구조물)
@@ -89,5 +92,6 @@ export default {
   spawn: SITE,
   thumb: { pos: [-90, 50, 120], look: [0, 25, 40] },
   build,
+  nameOnly: true,
   tracks: [], tracking: [],
 };

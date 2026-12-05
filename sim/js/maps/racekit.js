@@ -2,6 +2,7 @@
 //  · 코스를 먼저 정하고 맵이 그 둘레에 지어지도록: 경로 점(course) → 게이트(진행 방향·기울기 자동), 경로 근처 비우기(corridor)
 //  · 바위 기둥·자연 아치·현수교·스카이브리지·탑 같은 구조물은 모두 w.box/cyl/pipe (충돌체 포함, 불빛은 발광 소재 — 깜박임 없음)
 import * as THREE from "../../vendor/three.module.min.js";
+import { modelHigh } from "../modeltier.js";
 
 export const DEG = Math.PI / 180;
 
@@ -129,6 +130,12 @@ export function tower(w, x, y, z, sx, sz, h, c = 0x9aa3b2, o = {}) {
     const F = frame(x, z, o.ry || 0);
     glow(w, x, y + h + 0.95, z, sx + 1, 0.16, 0.2, o.rim, { ry: o.ry || 0 });
     glow(w, F.X(0, sz / 2 + 0.5), y + h + 0.95, F.Z(0, sz / 2 + 0.5), sx + 1, 0.16, 0.2, o.rim, { ry: o.ry || 0 });
+  }
+  if (modelHigh()) {   // 높음에서만: 옥상 설비함·안테나 (충돌 없음)
+    const F = frame(x, z, o.ry || 0), k = Math.round(x * 1.3 + z * 0.7);
+    w.box(F.X(sx * 0.18, -sz * 0.15), y + h + 0.9, F.Z(sx * 0.18, -sz * 0.15), sx * 0.3, 2.2, sz * 0.26, 0x4a505c, { ry: o.ry || 0, col: false });
+    w.box(F.X(-sx * 0.25, sz * 0.2), y + h + 0.9, F.Z(-sx * 0.25, sz * 0.2), sx * 0.16, 1.4, sz * 0.16, 0x5a606c, { ry: o.ry || 0, col: false });
+    if (k % 3 === 0) w.cyl(F.X(-sx * 0.3, -sz * 0.3), y + h + 0.9, F.Z(-sx * 0.3, -sz * 0.3), 0.18, 9, 0x2c313c, { col: false });
   }
 }
 

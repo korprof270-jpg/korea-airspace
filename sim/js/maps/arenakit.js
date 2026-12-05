@@ -20,7 +20,7 @@ export function hillFn(S, k = 1) {
 // 지형 깔기 (seg 는 품질에 따라)
 export function arenaTerrain(w, S, o = {}) {
   const hf = hillFn(S, o.hill ?? 1), c0 = new THREE.Color(o.c0 ?? 0xcaa57c), c1 = new THREE.Color(o.c1 ?? 0x8a6a4c), c = new THREE.Color();
-  const seg = w.quality === "low" ? 96 : w.quality === "high" ? 170 : 130;
+  const seg = o.seg ? o.seg : w.quality === "low" ? 96 : w.quality === "high" ? 170 : 130;
   w.terrain(hf, (x, y) => { c.copy(c0).lerp(c1, Math.min(1, y / 38)); return c.getHex(); }, { seg, flat: o.flat || "dirt", flatTint: o.flatTint || "1.1, 1.05, 0.95", rockTint: o.rockTint || "1.1, 0.85, 0.65", rockLo: o.rockLo ?? 0.3, rockHi: o.rockHi ?? 0.55 });
 }
 

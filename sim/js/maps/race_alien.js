@@ -2,6 +2,7 @@
 //  · 코스 1 '빛의 바다': 빛나는 바다 위를 낮게 스치며 섬과 뿌리 아치를 지나고, 북쪽 언덕을 넘는 시원한 풍경 코스
 //  · 코스 2 '포자 숲': 바깥 숲을 한 바퀴 — 거대 버섯 기둥 사이를 꿰고, 속 빈 뿌리 굴 둘과 큰 아치를 지나는 코스
 //  · 모든 빛은 멈춰 있다 (깜빡임 없음)
+import { modelHigh } from "../modeltier.js";
 import { fbm, sm, mix, frame, glow, course, corridor, stack, rockArch, DEG } from "./racekit.js";
 
 export const SIZE = 280;
@@ -56,7 +57,7 @@ function build(w) {
     if (y < SEA + 1.2) return 0x2a6a76;
     if (slope > 0.6) return 0x5a4a78;
     return fbm(x * 0.04, z * 0.04, 3) > 0.52 ? 0x4f9288 : 0x6a66a8;
-  }, { seg: w.quality === "low" ? 150 : 250, flat: "dirt", flatTint: "0.8, 0.85, 0.95", rockTint: "0.7, 0.65, 0.85", rockLo: 0.45, rockHi: 0.68 });
+  }, { seg: modelHigh() ? 250 : 190, flat: "dirt", flatTint: "0.8, 0.85, 0.95", rockTint: "0.7, 0.65, 0.85", rockLo: 0.45, rockHi: 0.68 });
   w.water(SEA, 0x1a8aa0);
   // 발광 바다: 바다 위 얇은 빛 면 (늘 같은 밝기)
   w.cyl(0, SEA + 0.15, 0, 118, 0.1, 0x1a98b0, { mat: "glow", col: false, ao: false });
@@ -114,5 +115,6 @@ export default {
   spawn: TRACKS[0].start,
   thumb: { pos: [-200, 110, -120], look: [0, 10, 0] },
   build,
+  nameOnly: true,
   tracks: TRACKS, tracking: [],
 };

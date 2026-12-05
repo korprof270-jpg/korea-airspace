@@ -2,6 +2,7 @@
 //  · 가운데 화산(높이 118 m, 분화구에 용암 호수), 동북쪽 분화구 터진 곳에서 바다까지 흘러내리는 용암 강, 주변 위성 화산 둘
 //  · 코스 1 '분화구 순환': 산허리를 나선으로 오르고 분화구로 뛰어들어 용암 호수를 돈 뒤 용암 강을 타고 해안으로 내려온다
 //  · 코스 2 '화산 일주': 섬 둘레 해안을 한 바퀴 — 바위 아치·용암 동굴·위성 화산 능선을 넘나드는 낮은 고속 코스
+import { modelHigh } from "../modeltier.js";
 import { fbm, sm, mix, frame, glow, course, corridor, stack, rockArch, beam, DEG } from "./racekit.js";
 
 export const SIZE = 280;
@@ -92,7 +93,7 @@ function build(w) {
     if (slope > 0.42) return fbm(x * 0.1, z * 0.1 + y * 0.1, 2) > 0.5 ? 0x3a3330 : 0x2e2926;
     if (y < 34 && x < 40 && fbm(x * 0.02 + 3, z * 0.02, 3) > 0.5) return 0x435a38;            // 서쪽 낮은 비탈은 짙은 녹색
     return y > 60 ? 0x5a4c46 : 0x453a35;
-  }, { seg: w.quality === "low" ? 150 : 250, flat: "dirt", flatTint: "0.75, 0.7, 0.68", rockTint: "0.7, 0.62, 0.58", rockLo: 0.3, rockHi: 0.55 });
+  }, { seg: modelHigh() ? 250 : 190, flat: "dirt", flatTint: "0.75, 0.7, 0.68", rockTint: "0.7, 0.62, 0.58", rockLo: 0.3, rockHi: 0.55 });
   w.water(0, 0x16506a);
 
   // ── 용암: 호수 · 강 (발광면, 늘 같은 밝기) ──
@@ -165,5 +166,6 @@ export default {
   spawn: TRACKS[0].start,
   thumb: { pos: [240, 150, 240], look: [0, 60, 0] },
   build,
+  nameOnly: true,
   tracks: TRACKS, tracking: [],
 };

@@ -2,6 +2,7 @@
 //  · 코스 1 '운하 다리': 운하를 따라 다리 셋 밑을 지나 동쪽 끝에서 올라와, 남쪽 부지의 격납고와 굴뚝 사이로 돌아온다
 //  · 코스 2 '폐공장': 북쪽 부지를 타원으로 돌며 격납고 둘, 배관 선반, 굴뚝 쌍, 사일로 숲을 꿴다
 //  · 불빛은 모두 멈춰 있다 (깜빡임 없음)
+import { modelHigh } from "../modeltier.js";
 import { fbm, sm, mix, frame, glow, course, corridor, tower, DEG } from "./racekit.js";
 
 export const SIZE = 280;
@@ -58,7 +59,7 @@ function build(w) {
   w.terrain(H, (x, y, z) => {
     if (y < WATER + 1) return 0x3a403e;
     return fbm(x * 0.06, z * 0.06, 3) > 0.55 ? 0x6a6a64 : 0x7a7a74;
-  }, { seg: w.quality === "low" ? 150 : 250, flat: "dirt", flatTint: "0.85, 0.85, 0.85", rockTint: "0.7, 0.7, 0.7", rockLo: 0.5, rockHi: 0.75 });
+  }, { seg: modelHigh() ? 250 : 190, flat: "dirt", flatTint: "0.85, 0.85, 0.85", rockTint: "0.7, 0.7, 0.7", rockLo: 0.5, rockHi: 0.75 });
   w.water(WATER, 0x3a5a62);
   const placed = [];
   const stk = (x, z, r, h) => { if (!near(x, z, r + 10)) return; const g = Math.max(H(x, z), WATER); w.cyl(x, g - 1, z, r, h + 1, RUST, { mat: "std:concrete", tile: 8, rt: r * 0.75 }); glow(w, x, g + h + 0.4, z, r * 1.2, 0.5, r * 1.2, 0xff5a38); placed.push([x, z, r]); };
@@ -120,5 +121,6 @@ export default {
   spawn: TRACKS[0].start,
   thumb: { pos: [-150, 90, -140], look: [20, 10, 0] },
   build,
+  nameOnly: true,
   tracks: TRACKS, tracking: [],
 };
