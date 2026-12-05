@@ -66,9 +66,10 @@ export class BossFx {
   }
   _slot(L) { for (const s of L) if (!s.on) return s; let b = L[0]; for (const s of L) if (s.t > b.t) b = s; return b; }
   // 경고 원 (지면 원판 + 낮은 벽). r 반경, h 벽 높이
-  circle(owner, pos, r, color, warn, hold = 0, h = 5, op = 0.5) {
+  // band: 바닥 원판 없이 테두리 띠만 (공중 고리 칼날처럼 하늘 높이에 그리는 경고)
+  circle(owner, pos, r, color, warn, hold = 0, h = 5, op = 0.5, band = false) {
     const s = this._arm(this._slot(this.circles), owner, color, warn, hold, op);
-    s.g.position.copy(pos); s.g.scale.set(r, 1, r); s.wall.scale.y = h; s.r = r;
+    s.g.position.copy(pos); s.g.scale.set(r, 1, r); s.wall.scale.y = h; s.r = r; s.g.children[0].visible = !band;
     return s;
   }
   resizeCircle(s, r, h) { s.g.scale.set(r, 1, r); if (h !== undefined) s.wall.scale.y = h; s.r = r; }

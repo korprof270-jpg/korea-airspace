@@ -1,5 +1,6 @@
 // 설원 통신기지의 하늘: 북쪽 하늘의 오로라 커튼, 서북풍에 날리는 눈발, 하늘을 훑는 탐조등, 능선 너머 포격 섬광
 import * as THREE from "../../vendor/three.module.min.js";
+import { softBeamMat } from "./planet-real.js";
 import { DEG, hash } from "./frost-kit.js";
 
 // 오로라: 휘어진 띠 세 장(가산 혼합). 세로 빛줄기가 천천히 흐른다
@@ -72,7 +73,7 @@ export function blizzard(w, count = 1500, box = 84) {
 // 하늘을 훑는 탐조등: [x, y, z, 위상, 속도, 기울기(도)]
 export function searchlights(w, list) {
   const L = 240, cone = new THREE.CylinderGeometry(7, 0.5, L, 14, 1, true); cone.translate(0, L / 2, 0);
-  const cm = new THREE.MeshBasicMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const cm = w.real ? softBeamMat(0xbfe0ff, 0.075, 0) : new THREE.MeshBasicMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
   const hm = new THREE.MeshBasicMaterial({ color: 0xe8f4ff }), hg = new THREE.CylinderGeometry(1.2, 0.9, 1.4, 10);
   const items = list.map(([x, y, z, ph, sp, tilt]) => {
     const pivot = new THREE.Group(); pivot.position.set(x, y, z);

@@ -1,5 +1,6 @@
 // 기계제국 수도의 하늘과 원경: 연기 낀 주황빛 하늘 아래 끝없이 이어지는 검은 탑의 지평선, 먼 거대 첨탑들, 하늘로 솟는 연기 기둥, 떠도는 재
 import * as THREE from "../../vendor/three.module.min.js";
+import { softCloudMat, roundPoints } from "./planet-real.js";
 import { M, prop, merged, plume, hash, BLK, BLK2, IRON, RED, RED2, ORG } from "./empire-kit.js";
 
 const BOXG = new THREE.BoxGeometry(1, 1, 1), CONEG = (() => { const g = new THREE.ConeGeometry(1, 1, 8, 1); g.translate(0, 0.5, 0); return g; })();
@@ -40,14 +41,14 @@ export function sky(w) {
     const a = r() * Math.PI * 2, d = 340 + r() * 900, s = 60 + r() * 120;
     cl.push([ico, M(Math.cos(a) * d, 230 + r() * 120, Math.sin(a) * d, s * 1.6, s * 0.3, s, 0, r() * 360, 0), r() < 0.5 ? 0x3a1a14 : 0x4a2216]);
   }
-  const cm = new THREE.Mesh(merged(cl), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, fog: true }));
+  const cm = new THREE.Mesh(merged(cl), w.real ? softCloudMat(0.85, 0xff5a1c, 0.55) : new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, fog: true }));
   cm.renderOrder = -2; cm.frustumCulled = false; w.scene.add(cm); w.disposables.push(cm.geometry, cm.material);
   w.updaters.push((dt) => { cm.rotation.y += dt * 0.0025; });
   // 떠도는 재: 카메라 둘레 큰 상자 안의 점들이 천천히 떠오른다
   const N = 900, pos = new Float32Array(N * 3), base = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) base.set([(hash(i, 11) * 2 - 1) * 260, hash(i, 12) * 160, (hash(i, 13) * 2 - 1) * 260], i * 3);
   const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xff7a40, size: 0.35, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const pts = new THREE.Points(pg, w.real ? roundPoints(new THREE.PointsMaterial({ color: 0xff7a40, size: 0.5, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })) : new THREE.PointsMaterial({ color: 0xff7a40, size: 0.35, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
   pts.frustumCulled = false; w.scene.add(pts); w.disposables.push(pg, pts.material);
   w.updaters.push((dt, t) => {
     for (let i = 0; i < N; i++) {

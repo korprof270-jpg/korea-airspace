@@ -1,6 +1,7 @@
 // 제국 코어 저장고의 하늘과 원경: 남색 밤하늘 아래 끝없이 이어지는 제국 탑의 지평선(붉은 창과 드문 청록 창), 먼 다른 저장고들의 청록 빛기둥,
 // 지평선을 막는 검은 능선, 연기 기둥, 낮게 깔린 밤구름, 하늘을 천천히 도는 제국 순찰함 넷과 그 탐조 불빛
 import * as THREE from "../../vendor/three.module.min.js";
+import { softCloudMat, softBeamMat, roundPoints } from "./planet-real.js";
 import { M, prop, merged, mat, hash, Steam, BLK, BLK2, IRON, STEEL, GUN, RED, RED2, CYA, CYA2, CYA3, DEG } from "./vault-kit.js";
 
 const BOXG = new THREE.BoxGeometry(1, 1, 1);
@@ -59,13 +60,13 @@ export function sky(w, K) {
     const a = r() * Math.PI * 2, d = 300 + r() * 900, s = 70 + r() * 130;
     cl.push([ico, M(Math.cos(a) * d, 260 + r() * 140, Math.sin(a) * d, s * 1.7, s * 0.26, s, 0, r() * 360, 0), r() < 0.5 ? 0x0b1620 : 0x10222e]);
   }
-  const cm = new THREE.Mesh(merged(cl), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false, fog: true }));
+  const cm = new THREE.Mesh(merged(cl), w.real ? softCloudMat(0.8, 0x2a8ca8, 0.4) : new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false, fog: true }));
   cm.renderOrder = -2; cm.frustumCulled = false; w.scene.add(cm); w.disposables.push(cm.geometry, cm.material, ico);
   w.updaters.push((dt) => { cm.rotation.y += dt * 0.002; });
 
   // 순찰함 넷: 저마다 다른 반경·높이로 기지 둘레를 천천히 돈다. 배 밑에서 붉은 탐조 빛줄기가 내려온다
   const coneG = new THREE.CylinderGeometry(1.5, 20, 1, 14, 1, true); coneG.translate(0, -0.5, 0);
-  const coneM = new THREE.MeshBasicMaterial({ color: 0xff3a30, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const coneM = w.real ? softBeamMat(0xff3a30, 0.1) : new THREE.MeshBasicMaterial({ color: 0xff3a30, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
   w.disposables.push(coneG, coneM);
   const ships = [[340, 236, 150, 0.4, 0.016, 1], [520, 250, 210, 2.3, -0.011, -1], [700, 300, 260, 4.2, 0.008, 1], [440, 170, 120, 5.4, -0.02, -1]].map(([R, y, L, ph, sp, dir]) => {
     const [b, g] = shipParts(L), pivot = new THREE.Group(), hull = new THREE.Mesh(merged(b), mat(w, "paint")), lit = new THREE.Mesh(merged(g), mat(w, "glow"));
@@ -82,7 +83,7 @@ export function sky(w, K) {
   const N = 700, pos = new Float32Array(N * 3), base = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) base.set([(hash(i, 21) * 2 - 1) * 250, hash(i, 22) * 170, (hash(i, 23) * 2 - 1) * 250], i * 3);
   const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0x48dcf4, size: 0.34, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const pts = new THREE.Points(pg, w.real ? roundPoints(new THREE.PointsMaterial({ color: 0x48dcf4, size: 0.5, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false })) : new THREE.PointsMaterial({ color: 0x48dcf4, size: 0.34, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
   pts.frustumCulled = false; w.scene.add(pts); w.disposables.push(pg, pts.material);
   w.updaters.push((dt, t) => {
     for (let i = 0; i < N; i++) {

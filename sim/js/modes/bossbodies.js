@@ -64,7 +64,7 @@ function chain(M, list, gap, o = {}) {
       const hx = -(b.z - a.z) / d, hz = (b.x - a.x) / d, wg = Math.sin(t * 1.6 - i * 0.7) * seg.wig * s0(M) * (1 - moving * 0.6);
       _v.x += hx * wg; _v.z += hz * wg;
       _v.y = T ? T.w.h(_v.x, _v.z) : gp.y;
-      const g = list[i]; if (seg.off.has(i)) continue;
+      const g = list[i]; if (seg.off.has(i) || g.parent !== root) continue;   // 분리된 마디·떨어져 나간 마디는 건드리지 않는다
       _w.copy(_v); root.worldToLocal(_w); g.position.copy(_w);
       g.rotation.y = Math.atan2(a.x - b.x, a.z - b.z) - yaw + Math.PI;
       if (seg.legs) seg.legs(g, i, t, moving);
@@ -128,14 +128,12 @@ function centipede(M, s) {
   if (O) { ell(head, 2.2, 1.3, 2.6, m.body, 0, 1.8, 0); ell(head, 1.6, 0.9, 1.4, m.trim, 0, 2.6, -0.6); }
   else { Tp(head, 4.0, 4.6, 3.0, 3.4, 1.8, m.body, 0, 1.8, 0, 0, 0, 0, 0.3); B(head, 3.2, 0.3, 2.0, m.trim, 0, 2.8, -0.4); t.riv(head, [-1.4, 2.95, -1.2], [1.4, 2.95, -1.2], 6, "+y"); }
   for (const x of [-1, 1]) { t.Sp(head, 0.32, gl, x * 0.9, 2.2, -2.2, 8); t.Sp(head, 0.2, gl, x * 1.4, 2.0, -1.9, 8); C(head, 0.06, 0.04, 3.2, m.steel, x * 0.7, 3.4, -2.6, -0.9, 0, x * 0.3, 5); }
-  const jaw = [];
+  const jp = grp(head, 0, 1.4 * s, -2.6 * s); part(M, "jaw", "큰턱", jp, 1.9 * s, 0.1, ["grab"]);
   for (const x of [-1, 1]) {
-    const j = grp(head, x * 1.0 * s, 1.4 * s, -2.0 * s); j.rotation.y = x * 0.2; jaw.push(j);
+    const j = grp(jp, x * 1.0 * s, 0, 0.6 * s); j.rotation.y = x * 0.2;
     Tp(j, 0.7, 0.8, 0.2, 0.3, 2.6, m.trim, x * 0.4, 0, -1.0, -HP + 0.2, 0, 0); t.Sp(j, 0.35, m.dark, 0, 0, 0, 8);
     uf(M, j, "rotation", "y", x * 0.75, 2);   // 2단계: 큰턱을 벌린다
   }
-  const jp = grp(head, 0, 1.4 * s, -2.6 * s); part(M, "jaw", "큰턱", jp, 1.9 * s, 0.1, ["grab"]);
-  jaw.forEach((j) => { j.removeFromParent(); jp.add(j); j.position.x = (j.position.x > 0 ? 1 : -1) * 1.0 * s; j.position.y = 0; j.position.z = 0.6 * s; });
   M.turret = grp(head, 0, 2.0 * s, 0); M.muzzle = grp(M.turret, 0, 0.2 * s, -3.2 * s);
   const segs = [], legsOf = [];
   for (let i = 0; i < 9; i++) {
@@ -181,7 +179,7 @@ function walker(M, s) {
   const tl = grp(body, -4.2 * s, 2.8 * s, -1.6 * s), tr = grp(body, 4.2 * s, 2.8 * s, -1.6 * s);
   for (const [g, x] of [[tl, -1], [tr, 1]]) { C(g, 1.5, 1.7, 0.8, m.steel, 0, 0, 0, 0, 0, 0, t.seg(10)); Tp(g, 2.6, 2.8, 2.0, 2.0, 1.4, m.trim, 0, 1.0, 0); }
   for (let j = 0; j < 6; j++) C(tl, 0.22, 0.22, 0.24, gl, -0.7 + (j % 3) * 0.7, 1.2 + Math.floor(j / 3) * 0.5, -1.05, HP, 0, 0, 8);
-  t.gex(tr, 0, 1.1, -0.8, 0.4, 4.2); t.gex(tr, 0, 1.1, -0.8, 0.0001, 0.1);
+  t.gex(tr, 0, 1.1, -0.8, 0.4, 4.2);
   M.spin.push({ obj: tl, sp: 0.25 }, { obj: tr, sp: -0.25 });
   part(M, "tl", "미사일 성루", tl, 2.0 * s, 0.09, ["barrage"], [0, 1.0 * s, 0]);
   part(M, "tr", "곡사 성루", tr, 2.0 * s, 0.09, ["rain", "lob"], [0, 1.0 * s, 0]);
@@ -193,9 +191,9 @@ function walker(M, s) {
     t.Sp(leg, 1.0, m.steel, 0, 0, 0, 10);
     const th = st(grp(leg, 0, 0, 0)); th.rotation.z = -0.9;
     Tp(th, 1.2, 1.4, 0.9, 1.0, 5.6, m.body, 0, 2.6, 0); B(th, 0.24, 4.0, 1.0, m.trim, 0.6, 2.4, 0);
-    const kn = st(grp(th, 0, 5.4 * s, 0)); kn.rotation.z = 0.9 + 1.55;
+    const kn = st(grp(th, 0, 5.4 * s, 0)); kn.rotation.z = -1.99;   // 정강이: 무릎에서 바깥 아래로 (발이 땅에 닿게)
     t.Sp(kn, 0.75, m.dark, 0, 0, 0, 8);
-    Tp(kn, 0.9, 1.0, 0.5, 0.6, 11.5, m.trim, 0, 5.6, 0); C(kn, 1.3, 1.6, 0.6, m.dark, 0, 11.4, 0, 0, 0, 0, 8);
+    Tp(kn, 0.9, 1.0, 0.5, 0.6, 14.2, m.trim, 0, 7.1, 0); C(kn, 1.3, 1.6, 0.6, m.dark, 0, 14.0, 0, 0, 0, 0, 8);
     M.legs.push({ hip: leg, ph: i % 2 ? 0 : Math.PI, x: c > 0 ? 1 : -1 });
     uf(M, leg, "rotation", "z", 1.25, 3);   // 3단계: 다리를 몸 쪽으로 접는다
   }
@@ -289,7 +287,7 @@ function brawler(M, s) {
   plate(M, tor, 3.0 * s, 1.8 * s, 0.5 * s, 0, TH * 0.5 * s, -1.4 * s);
   weakPt(M, tor, 0.8 * s, 0, TH * 0.5 * s, -1.3 * s, 2); weakPt(M, tor, 0.7 * s, 0, TH * 0.75 * s, 1.4 * s, 3);
   armTick(M, arms, (A, act) => act === "grab" ? [-1.5, -0.1] : act === "slam" ? [-2.6, -0.3] : act === "charge" ? [-1.2, -0.9] : null);
-  M.top = 4.6 * s + 5.9 * s; M.decoP = tor; M.top = TH * 1.0 * s; M.R = 6.5 * s; M.H = 11.5 * s; M.cy = 7.4 * s;
+  M.decoP = tor; M.top = TH * 1.0 * s; M.R = 6.5 * s; M.H = 11.5 * s; M.cy = 7.4 * s;
   M.boxes = [[0, 8.0 * s, 0, 3.0 * s, 2.6 * s, 1.6 * s]];
 }
 
@@ -316,7 +314,7 @@ function sniper(M, s) {
   plate(M, tor, 2.6 * s, 1.4 * s, 0.4 * s, 0, TH * 0.45 * s, -1.25 * s);
   weakPt(M, tor, 0.65 * s, 0, TH * 0.55 * s, 1.3 * s, 2); weakPt(M, hd, 0.45 * s, 0, 1.2 * s, 0.3 * s, 3);
   armTick(M, arms, (A, act) => act === "rail" ? (A.x > 0 ? [-1.2, -0.6] : [-0.8, -1.0]) : null);
-  M.decoP = tor; M.top = TH * s; M.R = 7 * s; M.H = 13 * s; M.cy = 9 * s; M.kneel = 1.8 * s;
+  M.decoP = tor; M.top = TH * s; M.R = 7 * s; M.H = 13 * s; M.cy = 9 * s;
   M.boxes = [[0, 9.2 * s, 0, 2.2 * s, 2.2 * s, 1.3 * s]];
 }
 
@@ -324,15 +322,15 @@ function sniper(M, s) {
 function knight(M, s) {
   const B0 = biped(M, s, { w: 1.05, lw: 1.1, hip: 6.4, torso: 4.4, sw: 1.2, aw: 1.0 }), { t, tor, hd, arms, TH } = B0, { m, gl, O, ell, B, C, P, L } = t;
   // 방패
-  const sh = grp(arms[0].el, -0.8 * s, -1.6 * s, -1.0 * s);
+  const sh = grp(arms[0].el, -0.8 * s, -1.6 * s, -1.0 * s); sh.rotation.x = 1.7;   // 기본 자세(팔꿈치를 굽힘)에서 방패면이 앞을 보게
   if (O) { ell(sh, 0.5, 4.2, 2.4, m.trim, 0, 0, 0); ell(sh, 0.3, 2.6, 1.4, gl, -0.3, 0, 0); }
   else { P(sh, [[-2.2, 4.2], [2.2, 4.2], [2.4, 0], [0, -5.0], [-2.4, 0]], 0.6, m.trim, 0, 0, 0, 0, HP, 0, 0.12); B(sh, 0.5, 6.0, 0.24, gl, -0.36, -0.2, 0); B(sh, 0.5, 0.24, 3.4, gl, -0.36, 1.6, 0); B(sh, 0.7, 1.2, 1.2, m.steel, 0.4, 0, 0); }
   part(M, "shield", "탑 방패", sh, 2.6 * s, 0.12, ["wall"], [0, 0, 0]);
   M.shieldObj = sh;
   // 창
-  const ln = grp(arms[1].el, 0, -2.8 * s, 0); ln.rotation.x = HP;
-  L(ln, [[0.3, -3.0], [0.34, 0], [0.8, 1.0], [0.9, 1.4], [0.5, 1.6], [0.25, 9.0], [0.01, 11.0]], m.steel, 0, 0, 0, -HP, 0, 0, t.seg(10)); C(ln, 0.36, 0.36, 2.6, gl, 0, 6.0, 0, 0, 0, 0, 8);
-  part(M, "lance", "창", ln, 1.2 * s, 0.07, ["charge", "grab"], [0, 8 * s, 0]);
+  const ln = grp(arms[1].el, 0, -2.8 * s, 0);   // 창: 팔뚝 방향(아래)으로 — 팔을 앞으로 들면 창끝이 앞을 본다
+  L(ln, [[0.3, -3.0], [0.34, 0], [0.8, 1.0], [0.9, 1.4], [0.5, 1.6], [0.25, 9.0], [0.01, 11.0]], m.steel, 0, 0, 0, -HP, 0, 0, t.seg(10)); C(ln, 0.36, 0.36, 2.6, gl, 0, -6.0, 0, 0, 0, 0, 8);
+  part(M, "lance", "창", ln, 1.2 * s, 0.07, ["charge", "grab"], [0, -7 * s, 0]);
   // 투구 깃
   if (!O) { P(hd, [[0.6, 0.9], [-0.4, 0.9], [-1.6, 2.6], [1.4, 1.4]], 0.18, gl, 0, 0.3, 0, 0, 0, 0, 0.04); B(hd, 1.3, 0.1, 0.1, m.hz, 0, 0.95, -0.7); }
   else t.Sp(hd, 0.4, gl, 0, 1.4, 0.2, 8);
@@ -356,7 +354,7 @@ function hound(M, s) {
   const hd = grp(neck, 0, 0.8 * s, -2.0 * s);
   if (O) ell(hd, 0.9, 0.8, 1.9, m.trim, 0, 0, -1.0); else { Tp(hd, 1.8, 3.6, 1.0, 2.8, 1.2, m.trim, 0, 0.1, -1.2, 0, 0, 0, -0.3); for (const x of [-1, 1]) { B(hd, 0.36, 0.14, 0.6, gl, x * 0.56, 0.42, -1.9); B(hd, 0.3, 1.0, 0.5, m.steel, x * 0.8, 0.9, -0.2, -0.3); } }
   const jaw = grp(hd, 0, -0.5 * s, -0.4 * s);
-  if (O) ell(jaw, 0.7, 0.35, 1.6, m.dark, 0, 0, -1.2); else { Tp(jaw, 1.4, 3.0, 0.9, 2.6, 0.5, m.dark, 0, 0, -1.4); for (let i = 0; i < 4; i++) for (const x of [-1, 1]) t.cone ? 0 : B(jaw, 0.12, 0.3, 0.12, m.lite, x * 0.5, 0.36, -0.6 - i * 0.6); }
+  if (O) ell(jaw, 0.7, 0.35, 1.6, m.dark, 0, 0, -1.2); else { Tp(jaw, 1.4, 3.0, 0.9, 2.6, 0.5, m.dark, 0, 0, -1.4); for (let i = 0; i < 4; i++) for (const x of [-1, 1]) B(jaw, 0.12, 0.3, 0.12, m.lite, x * 0.5, 0.36, -0.6 - i * 0.6); }
   uf(M, jaw, "rotation", "x", 0.55, 2);
   part(M, "jaw", "강철 턱", jaw, 1.3 * s, 0.08, ["grab"], [0, 0, -1.3 * s]);
   M.muzzle = grp(hd, 0, 0.1 * s, -3.0 * s);
@@ -400,10 +398,10 @@ function tripod(M, s) {
     const a = (i / 3) * Math.PI * 2 + Math.PI / 2, c = Math.cos(a), sn = Math.sin(a);
     const hip = grp(body, c * 3.0 * s, -0.8 * s, sn * 3.0 * s); hip.rotation.y = -a;
     const leg = grp(hip, 0, 0, 0); t.Sp(leg, 0.8, m.steel, 0, 0, 0, 8);
-    const th = st(grp(leg, 0, 0, 0)); th.rotation.z = -0.55;
-    Tp(th, 0.9, 1.0, 0.6, 0.7, 8.4, m.trim, 0, 4.1, 0);
-    const kn = st(grp(th, 0, 8.2 * s, 0)); kn.rotation.z = 0.55 + 2.0;
-    t.Sp(kn, 0.6, m.dark, 0, 0, 0, 8); Tp(kn, 0.7, 0.8, 0.35, 0.4, 13.5, m.body, 0, 6.6, 0); C(kn, 1.0, 1.4, 0.5, m.dark, 0, 13.4, 0, 0, 0, 0, 8);
+    const th = st(grp(leg, 0, 0, 0)); th.rotation.z = -0.7;
+    Tp(th, 0.9, 1.0, 0.6, 0.7, 6.2, m.trim, 0, 3.0, 0);
+    const kn = st(grp(th, 0, 6.0 * s, 0)); kn.rotation.z = -2.09;   // 정강이: 바깥 아래로 길게 (발이 땅에 닿게)
+    t.Sp(kn, 0.6, m.dark, 0, 0, 0, 8); Tp(kn, 0.7, 0.8, 0.35, 0.4, 18.9, m.body, 0, 9.45, 0); C(kn, 1.0, 1.4, 0.5, m.dark, 0, 18.7, 0, 0, 0, 0, 8);
     M.legs.push({ hip: leg, ph: (i / 3) * Math.PI * 2, x: c > 0 ? 1 : -1 });
   }
   uf(M, body, "position", "y", 18 * s, 2);   // 2단계: 더 높이 선다
@@ -502,8 +500,8 @@ function blimp(M, s) {
   const body = (M.body = grp(M.root, 0, 0, 0));
   L(body, [[0.01, -12], [2.4, -10.6], [3.8, -7], [4.3, -2], [4.3, 3], [3.6, 7.5], [2.0, 11], [0.6, 12.6], [0.01, 13]], O ? m.body : m.lite, 0, 1.6, 0, 0, 0, 0, t.seg(18));
   for (let i = 0; i < 7; i++) C(body, 4.36 - Math.abs(i - 3) * 0.25, 4.36 - Math.abs(i - 3) * 0.25, 0.22, i === 3 ? gl : m.steel, 0, 1.6, -6 + i * 2, HP, 0, 0, t.seg(18));   // 갈비 띠
-  for (const x of [-1, 1]) { P(body, [[8.5, 0], [12, 0], [12.6, 3.4], [10.5, 3.4]], 0.3, m.trim, x * 0.0001, 0, 0, 0, 0, x * HP * 1.0, 0.06); }
-  P(body, [[8.5, 0], [12, 0], [12.6, 4.2], [10.2, 4.2]], 0.3, m.trim, 0, 5.2, 0, 0, 0, 0, 0.06); P(body, [[8.5, 0], [12, 0], [12.6, -3.6], [10.2, -3.6]], 0.3, m.trim, 0, -1.8, 0, 0, 0, 0, 0.06);
+  for (const x of [-1, 1]) P(body, [[8.5, 0], [12, 0], [12.6, 4.4], [10.5, 4.4]], 0.3, m.trim, 0, 1.6, 0, 0, 0, x * HP, 0.06);   // 꼬리 날개 넷
+  P(body, [[8.5, 0], [12, 0], [12.6, 4.6], [10.2, 4.6]], 0.3, m.trim, 0, 1.6, 0, 0, 0, 0, 0.06); P(body, [[8.5, 0], [12, 0], [12.6, -4.0], [10.2, -4.0]], 0.3, m.trim, 0, 1.6, 0, 0, 0, 0, 0.06);
   const gond = grp(body, 0, -2.8 * s, -1.0 * s);
   B(gond, 3.2, 1.8, 9.0, m.dark, 0, 0, 0); B(gond, 3.3, 0.3, 9.1, m.steel, 0, 0.9, 0); for (const x of [-1, 1]) B(gond, 0.1, 0.4, 6.0, gl, x * 1.62, 0.1, -0.6);
   M.turret = grp(gond, 0, -0.9 * s, -3.4 * s); t.Sp(M.turret, 0.6, m.steel, 0, 0, 0, 10); t.gex(M.turret, 0, -0.1, 0, 0.18, 2.0); M.muzzle = grp(M.turret, 0, -0.1 * s, -2.1 * s);
@@ -649,7 +647,6 @@ function wing(M, s) {
   const tur = (M.turret = grp(body, 0, 0.9 * s, 1.0 * s)); t.Sp(tur, 0.6, m.steel, 0, 0, 0, 10); t.gex(tur, -0.25, 0.2, -0.2, 0.12, 1.6); t.gex(tur, 0.25, 0.2, -0.2, 0.12, 1.6);
   M.muzzle = grp(tur, 0, 0.2 * s, -1.9 * s);
   part(M, "tur", "등 포탑", tur, 0.9 * s, 0.05, ["sweep", "fan"]);
-  for (const x of [-1, 1]) M.wings.push({ obj: grp(body, x * 9 * s, 0, 2 * s), x });
   plate(M, body, 3.4 * s, 0.4 * s, 3.0 * s, 0, 0.9 * s, -1.2 * s); plate(M, body, 3.6 * s, 0.4 * s, 2.2 * s, -6 * s, 0.6 * s, 1.2 * s, 0, -0.5, 0); plate(M, body, 3.6 * s, 0.4 * s, 2.2 * s, 6 * s, 0.6 * s, 1.2 * s, 0, 0.5, 0);
   weakPt(M, body, 0.8 * s, 0, 0.6 * s, 3.2 * s, 2); weakPt(M, body, 0.7 * s, 0, -0.6 * s, -2.2 * s, 3);
   M.top = 1.0 * s; M.R = 11 * s; M.H = 3 * s; M.cy = 0;
@@ -691,7 +688,6 @@ function morph(M, s) {
   M.turret = grp(body, 0, 0.8 * s, -1.2 * s); M.muzzle = grp(M.turret, 0, 0, -1.0 * s);
   plate(M, body, 2.6 * s, 1.4 * s, 0.4 * s, 0, 0.4 * s, -1.25 * s); plate(M, body, 0.4 * s, 2.0 * s, 1.6 * s, -1.5 * s, 0.6 * s, 0); plate(M, body, 0.4 * s, 2.0 * s, 1.6 * s, 1.5 * s, 0.6 * s, 0);
   weakPt(M, body, 0.6 * s, 0, 0.6 * s, 1.2 * s, 2); weakPt(M, body, 0.55 * s, 0, 2.2 * s, -0.8 * s, 3);
-  for (const x of [-1, 1]) M.wings.push({ obj: grp(body, 0, 0, 0), x });
   M.top = 2.2 * s; M.R = 6 * s; M.H = 6 * s; M.cy = 0;
   M.boxes = [[0, 0.4 * s, 0, 1.4 * s, 2.0 * s, 1.2 * s]];
 }

@@ -1,6 +1,7 @@
 // 궤도 요새의 하늘: 발아래를 가득 채운 지구(구름·대기 테), 보랏빛 고리 행성 에일, 햇빛 번짐, 사방의 별
 // 행성 표면은 셰이더에서 3D 잡음으로 그린다 → 가까이서도 경계가 또렷한 셀 화풍
 import * as THREE from "../../vendor/three.module.min.js";
+import { PLANET_GLSL, SOFT_BAND, glowShell, gasGiantMat, ringMatReal, moonMatReal, roundPoints } from "./planet-real.js";
 
 const NOISE3 = `
   float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -17,7 +18,55 @@ const TAIL = `#include <tonemapping_fragment>
 // 툰 밴드: 해를 받는 정도를 네 단으로
 const BAND = `float band(float l){ return l > 0.32 ? 1.0 : l > 0.08 ? 0.78 : l > -0.06 ? 0.42 : 0.07; }`;
 
+let REAL = false;   // 반실사(높음): 부드러운 명암경계·대기 산란·번진 구름 (planet-real.js)
+// 반실사 지구: 바다 깊이가 연속으로 변하고(얕은 바다 → 짙은 바다), 대륙은 숲·사막·설원이 번지며, 구름은 가장자리가 풀린 얇은 층.
+// 햇빛 반사(바다 하이라이트), 밤 쪽 도시 불빛, 푸른 대기 산란 테 + 명암경계의 붉은 띠
+function earthMatReal(sun, R) {
+  return new THREE.ShaderMaterial({
+    uniforms: { sunDir: { value: sun }, spin: { value: 0 }, R: { value: R } }, fog: false,
+    vertexShader: VERT,
+    fragmentShader: `varying vec3 vN; varying vec3 vW; varying vec3 vL; uniform vec3 sunDir; uniform float spin, R;
+      ${NOISE3} ${SOFT_BAND} ${PLANET_GLSL}
+      void main(){
+        vec3 n = normalize(vN), q = normalize(vL), v = normalize(cameraPosition - vW);
+        float lat = abs(q.y);
+        float land = fb3(q * 4.3 + 4.0) + 0.07 * n3(q * 30.0) - lat * lat * 0.05;
+        float shelf = smoothstep(0.38, 0.58, land);
+        vec3 ocean = mix(vec3(0.02, 0.1, 0.32), vec3(0.06, 0.42, 0.62), shelf * shelf);
+        float lm = smoothstep(0.55, 0.585, land);
+        float dry = smoothstep(0.42, 0.62, fb3(q * 9.0 + 9.0)), rockK = smoothstep(0.55, 0.7, fb3(q * 16.0 + 2.0));
+        vec3 ground = mix(vec3(0.16, 0.34, 0.15), vec3(0.62, 0.5, 0.32), dry);
+        ground = mix(ground, vec3(0.34, 0.31, 0.27), rockK * smoothstep(0.6, 0.7, land));
+        ground *= 0.85 + 0.3 * fb3(q * 50.0);
+        vec3 c = mix(ocean, ground, lm);
+        c = mix(c, vec3(0.88, 0.92, 0.96), smoothstep(0.84 + (land - 0.5) * 0.4, 0.92 + (land - 0.5) * 0.4, lat));
+        float l = dot(n, sunDir), nv = max(dot(n, v), 0.0);
+        // 바다 햇빛 반사(넓은 하이라이트)
+        vec3 hv = normalize(sunDir + v);
+        float spec = pow(max(dot(n, hv), 0.0), 60.0) * (1.0 - lm) * smoothstep(0.0, 0.3, l);
+        // 구름: 천천히 도는 얇은 층 — 가장자리가 부드럽게 풀리고 짙은 곳은 하얗다
+        float a = spin; mat2 rot = mat2(cos(a), -sin(a), sin(a), cos(a));
+        vec3 cq = q; cq.xz = rot * cq.xz;
+        float cl = fb3(cq * vec3(6.0, 10.0, 6.0) + vec3(11.0, 3.0, 5.0)) + 0.08 * sin(cq.y * 26.0 + fb3(cq * 5.0) * 6.0) + 0.1 * (fb3(cq * 22.0) - 0.5);
+        float ck = smoothstep(0.5, 0.68, cl);
+        vec3 cc = vec3(0.9, 0.93, 0.96);
+        vec3 col = mix(c * band(l), cc * (0.1 + 0.9 * band(l)), ck * 0.9) + vec3(1.0, 0.95, 0.85) * spec * 0.5;
+        // 명암경계의 붉은 산란과 밤 쪽 도시 불빛
+        col += mix(c, cc, ck) * terminator(l, vec3(1.0, 0.45, 0.2)) * 0.25;
+        float city = smoothstep(0.8, 0.9, n3(q * 90.0)) * smoothstep(0.55, 0.585, land) * (1.0 - ck) * smoothstep(0.0, -0.2, l);
+        col += vec3(1.0, 0.72, 0.36) * city * 0.55;
+        col *= limbDark(nv, 0.25);
+        // 대기 산란 테(푸른 빛이 가장자리에서 짙다)
+        col += atmoRim(nv, l, vec3(0.28, 0.55, 1.0), 3.0) * 0.9;
+        col = mix(col, vec3(0.3, 0.55, 0.95) * (0.25 + 0.7 * smoothstep(-0.25, 0.4, l)), smoothstep(0.78, 0.99, 1.0 - nv) * 0.55);
+        gl_FragColor = vec4(col, 1.0);
+        ${TAIL}
+      }`,
+  });
+}
+
 function earthMat(sun, R) {
+  if (REAL) return earthMatReal(sun, R);
   return new THREE.ShaderMaterial({
     uniforms: { sunDir: { value: sun }, spin: { value: 0 }, R: { value: R } }, fog: false,
     vertexShader: VERT,
@@ -55,6 +104,7 @@ function earthMat(sun, R) {
 
 // 대기 테: 행성보다 조금 큰 껍질의 안쪽 면만, 가장자리에서 가장 밝다
 function haloMat(sun, color, R, Rs, power = 1) {
+  if (REAL) return glowShell(R, Rs, color, power * 1.1, sun);
   const edge = Math.sqrt(1 - (R / Rs) * (R / Rs));
   return new THREE.ShaderMaterial({
     uniforms: { sunDir: { value: sun }, col: { value: new THREE.Color(color) }, edge: { value: edge }, pw: { value: power } },
@@ -74,6 +124,7 @@ function haloMat(sun, color, R, Rs, power = 1) {
 }
 
 function ailMat(sun) {
+  if (REAL) return gasGiantMat(sun, { pal: [[0.36, 0.17, 0.62], [0.62, 0.36, 0.86], [0.83, 0.58, 0.95], [0.48, 0.24, 0.72], [0.7, 0.44, 0.9]], bands: 9, eyes: [{ at: [0.6, -0.25, 0.75], sq: [1, 2.2, 1], r: 0.16, c: [[1.0, 0.55, 0.85], [0.95, 0.75, 0.98], [0.7, 0.5, 0.9]] }], term: [0.9, 0.35, 0.6], atmo: [0.8, 0.45, 1.0], haze: [0.5, 0.4, 0.8, 0.08], dim: 1 });
   return new THREE.ShaderMaterial({
     uniforms: { sunDir: { value: sun }, ringN: { value: new THREE.Vector3(0, 1, 0) } }, fog: false,
     vertexShader: VERT,
@@ -101,6 +152,7 @@ function ailMat(sun) {
 }
 
 function ringMat(sun, center, R) {
+  if (REAL) return ringMatReal(sun, center, R, { r0: 1.35, r1: 2.45, gap: 0.58, c0: [0.55, 0.38, 0.8], c1: [0.95, 0.82, 1.0], a: 0.9 });
   return new THREE.ShaderMaterial({
     uniforms: { sunDir: { value: sun }, ctr: { value: center }, R: { value: R } }, fog: false,
     side: THREE.DoubleSide, transparent: true, depthWrite: false,
@@ -146,6 +198,7 @@ export const EARTH = { dir: [0.1, -0.74, 0.66], dist: 2900, R: 2300 };
 export const AIL = { dir: [-0.72, 0.3, -0.62], dist: 3100, R: 300 };
 
 export function sky(w) {
+  REAL = !!w.real;
   const sun = w.sunDir.clone(), add = [];
   // ── 지구 ──
   const ep = new THREE.Vector3(...EARTH.dir).normalize().multiplyScalar(EARTH.dist);
@@ -168,7 +221,7 @@ export function sky(w) {
   rng.scale.setScalar(AIL.R); rng.position.copy(ap); rng.rotation.set(-1.18, 0.32, 0.5);
   add.push(ail, ahalo, rng);
   // 에일의 작은 위성
-  const moon = new THREE.Mesh(new THREE.SphereGeometry(40, 24, 16), new THREE.MeshBasicMaterial({ color: 0x8a7aa8, fog: false }));
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(40, 24, 16), REAL ? moonMatReal(sun, 0xa896c8, 0x6c5c8c) : new THREE.MeshBasicMaterial({ color: 0x8a7aa8, fog: false }));
   moon.position.copy(ap).add(new THREE.Vector3(520, -160, 300));
   add.push(moon);
 
@@ -192,7 +245,7 @@ export function sky(w) {
   }
   const sg = new THREE.BufferGeometry();
   sg.setAttribute("position", new THREE.BufferAttribute(pos, 3)); sg.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  const stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false }));
+  const stars = new THREE.Points(sg, REAL ? roundPoints(new THREE.PointsMaterial({ size: 3.4, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false })) : new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false }));
   stars.renderOrder = -5;
   add.push(stars);
 

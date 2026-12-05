@@ -235,3 +235,34 @@ export function surfaceExtend(sh, p, opaque = true) {
 export function bindWorld(envTex, k, wet = 0) { U.env.value = envTex || null; U.envK.value = k; U.wet.value = wet; noiseTex(); }
 // 맵 전체 젖음 (비 오는 작전 단계 등에서 나중에 바꿀 수 있다)
 export function setWet(v) { U.wet.value = Math.max(0, Math.min(1, v)); }
+
+// ── 반실사 발광 재질(world.js 'glow'·'shaft', '높음' 품질 · world.real 일 때만) ──
+//  · 네온·발광체: 면이 시선과 비스듬할수록(가장자리) 조금 어둡고, 정면 가운데는 색이 하얗게 달아오른다(뜨거운 심 + 번진 색 후광 — 블룸이 후광을 만든다).
+//    평평한 단색 대신 둥근 관·유리 발광면 같은 감쇠. 정적인 값이라 깜박임 없음
+//  · 빛줄기(shaft): 원뿔 가장자리가 투명하게 스러져 모서리가 보이지 않는다
+function nvPatch(sh, frag) {
+  sh.vertexShader = sh.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 vNvN; varying vec3 vNvV;")
+    .replace("#include <project_vertex>", "#include <project_vertex>\nvNvN = normalMatrix * normal; vNvV = - mvPosition.xyz;");
+  sh.fragmentShader = sh.fragmentShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 vNvN; varying vec3 vNvV;")
+    .replace("#include <color_fragment>", "#include <color_fragment>\n" + frag);
+}
+export function neonMatReal(k, map) {
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(k, k, k), map: map || null });
+  m.onBeforeCompile = (sh) => nvPatch(sh, `
+    float nvK = abs( dot( normalize( vNvN ), normalize( vNvV ) ) );
+    float nvMx = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) );
+    diffuseColor.rgb *= mix( 0.6, 1.0, smoothstep( 0.05, 0.75, nvK ) );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( nvMx ) * 1.04, pow( nvK, 5.0 ) * 0.34 );`);
+  m.customProgramCacheKey = () => "neonreal";
+  return m;
+}
+export function shaftMatReal() {
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => nvPatch(sh, `
+    float nvK = abs( dot( normalize( vNvN ), normalize( vNvV ) ) );
+    diffuseColor.rgb *= pow( nvK, 1.5 );`);
+  m.customProgramCacheKey = () => "shaftreal";
+  return m;
+}

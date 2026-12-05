@@ -5,7 +5,7 @@ import { rng } from "./config.js";
 import { texSet, patternSet, hasTex } from "./textures.js";
 import { makeSky, bakeSky, makeWater, linkWaterShore, makeTerrainMaterial, HeightField } from "./env.js";
 import { toonMat, toonify, setToon } from "./toon.js";
-import { surfOf, surfaceExtend, bindWorld, setWet } from "./gfx.js";
+import { surfOf, surfaceExtend, bindWorld, setWet, neonMatReal, shaftMatReal } from "./gfx.js";
 import { realEnv, bindReal, facadeExtend } from "./realfx.js";
 import { kitBegin, kitFinish } from "./maps/real-kit.js";
 import { archRecord, cityArch } from "./maps/city-arch.js";
@@ -321,11 +321,11 @@ export class World {
       case "flat": return std({ flat: true });
       case "metal": return std({ spec: 0.7, shine: 40, metal: true });
       case "paint": return std({ spec: 0.35, shine: 70 });
-      case "glow": { const k = this.env.glow ?? 2.4; return new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(k, k, k), map: t ? t.map : null }); }
+      case "glow": { const k = this.env.glow ?? 2.4; if (this.real) return neonMatReal(k, t ? t.map : null); return new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(k, k, k), map: t ? t.map : null }); }
       case "glass": return std({ transparent: true, opacity: 0.42, depthWrite: false, spec: 1, shine: 120 });
       case "lit": return std({ emissiveMap: t.emissiveMap, emissive: new THREE.Color().setScalar(this.env.windowGlow ?? 0.95) });
-      case "pool": return new THREE.MeshBasicMaterial({ vertexColors: true, map: patternSet("radial").map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-      case "shaft": return new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      case "pool": return new THREE.MeshBasicMaterial({ vertexColors: true, map: patternSet(this.real ? "radialsoft" : "radial").map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      case "shaft": if (this.real) return shaftMatReal(); return new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
       default: return std({});
     }
   }

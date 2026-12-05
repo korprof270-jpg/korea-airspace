@@ -277,7 +277,8 @@ export class Input {
     };
     let kbActive = false;
     for (const a of ["lx", "ly", "rx", "ry"]) {
-      const rate = (Math.abs(tgt[a]) > Math.abs(kb[a]) ? 5.5 : 9) * dt;
+      // 키보드 스틱 가속 곡선: 처음엔 살짝 느리게(톡 건드리면 미세 조정), 갈수록 빠르게 — 끝까지 가는 시간은 거의 같다(0.18초 → 0.17초). 놓을 때는 중앙 근처에서 부드럽게 멎는다
+      const ak = Math.abs(kb[a]), rate = (Math.abs(tgt[a]) > ak ? 3.6 + 5.2 * ak : 5.5 + 6 * ak) * dt;
       kb[a] += clamp(tgt[a] - kb[a], -rate, rate);
       if (tgt[a] !== 0) kbActive = true;
     }

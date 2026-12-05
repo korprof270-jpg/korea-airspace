@@ -4,6 +4,7 @@
 //  · 하늘 높이 일렁이는 노래 띠(옅은 오로라)와, 지평선의 유리 모래 먼지 장막
 //  · 원경: 경계 밖 사구 바다 위로 솟은 거대한 유리 첨탑 무리·탁자 바위·반쯤 묻힌 고대 함선의 뼈대
 import * as THREE from "../../vendor/three.module.min.js";
+import { SOFT_BAND, glowShell, gasGiantMat, ringMatReal, moonMatReal } from "./planet-real.js";
 import { M, shard, shardG, hexG, hexTaperG, hexBeam, CT, CV, CA, CP, TEAL, AMBER, PINK, VIO2, ICE, BONE, BONE2 } from "./aildune-kit.js";
 
 const NOISE3 = `
@@ -18,9 +19,11 @@ const VERT = `varying vec3 vN; varying vec3 vW; varying vec3 vL;
 const TAIL = `#include <tonemapping_fragment>
   #include <colorspace_fragment>`;
 const BAND = `float band(float l){ return l > 0.3 ? 1.0 : l > 0.06 ? 0.8 : l > -0.08 ? 0.52 : 0.26; }`;
+let REAL = false;   // 반실사(높음): 부드러운 명암경계·대기 테·띠 번짐 (planet-real.js)
 
 // 가스 행성: 호박·장밋빛·남보라 띠, 청록 폭풍 눈 하나
 function giantMat(sun) {
+  if (REAL) return gasGiantMat(sun, { pal: [[0.86, 0.5, 0.26], [0.72, 0.28, 0.42], [0.3, 0.22, 0.6], [0.95, 0.72, 0.46], [0.5, 0.36, 0.72]], bands: 11, eyes: [{ at: [-0.4, -0.25, 0.88], sq: [1, 2.3, 1], r: 0.2, c: [[0.4, 0.95, 0.9], [0.7, 0.98, 0.92], [0.95, 0.75, 0.7]] }], term: [0.95, 0.4, 0.3], atmo: [1.0, 0.6, 0.5], haze: [0.62, 0.42, 0.7, 0.12], dim: 0.86 });
   return new THREE.ShaderMaterial({
     uniforms: { sunDir: { value: sun }, t: { value: 0 } }, fog: false,
     vertexShader: VERT,
@@ -47,6 +50,7 @@ function giantMat(sun) {
   });
 }
 function ringMat(sun, center, R) {
+  if (REAL) return ringMatReal(sun, center, R, { r0: 1.35, r1: 2.25, gap: 0.58, c0: [0.55, 0.95, 0.88], c1: [1.0, 0.82, 0.6], a: 0.8 });
   return new THREE.ShaderMaterial({
     uniforms: { sunDir: { value: sun }, ctr: { value: center }, R: { value: R } }, fog: false,
     side: THREE.DoubleSide, transparent: true, depthWrite: false,
@@ -66,6 +70,7 @@ function ringMat(sun, center, R) {
   });
 }
 function moonMat(sun, c1, c2) {
+  if (REAL) return moonMatReal(sun, c1, c2, { sea: 3.0 });
   return new THREE.ShaderMaterial({
     uniforms: { sunDir: { value: sun }, c1: { value: new THREE.Color(c1) }, c2: { value: new THREE.Color(c2) } }, fog: false,
     vertexShader: VERT,
@@ -94,7 +99,7 @@ function songMat() {
         float curtain = n(x * 2.6 + wav * 3.0 + t * 0.1);
         float zone = smoothstep(0.45, 0.7, n(vU.x * 6.0 + 11.0 + t * 0.008));
         float v = vU.y, bot = 0.2 + 0.12 * n(x * 0.7 + 4.0) + 0.04 * sin(vU.x * 140.0 + t * 1.2);
-        float k = smoothstep(bot, bot + 0.05, v) * (1.0 - smoothstep(0.35, 0.9, v)) * zone * (0.3 + 0.7 * curtain);
+        ${REAL ? `float k = smoothstep(bot - 0.03, bot + 0.1, v) * pow(1.0 - smoothstep(0.08, 0.9, v), 1.5) * zone * (0.3 + 0.7 * curtain) * (0.6 + 0.4 * n(x * 8.0 + wav * 4.0 + t * 0.09)) * (1.0 + 1.2 * exp(-(v - bot) * 14.0));` : "float k = smoothstep(bot, bot + 0.05, v) * (1.0 - smoothstep(0.35, 0.9, v)) * zone * (0.3 + 0.7 * curtain);"}
         vec3 c = mix(vec3(1.0, 0.7, 0.4), vec3(0.6, 0.45, 1.0), smoothstep(0.2, 0.7, v));
         gl_FragColor = vec4(c * k * 0.3, 1.0);
         ${TAIL}
@@ -123,12 +128,13 @@ function dustMat() {
 export const GIANT = { dir: [0.52, 0.42, -0.74], dist: 2500, R: 520 };
 
 export function sky(w) {
+  REAL = !!w.real;
   const sun = w.sunDir.clone(), add = [];
   const gp = new THREE.Vector3(...GIANT.dir).normalize().multiplyScalar(GIANT.dist);
   const gm = giantMat(sun);
   const giant = new THREE.Mesh(new THREE.SphereGeometry(GIANT.R, 96, 56), gm);
   giant.position.copy(gp); giant.rotation.set(-0.4, 0.3, -0.5);
-  const halo = new THREE.Mesh(new THREE.SphereGeometry(GIANT.R * 1.05, 64, 32), new THREE.MeshBasicMaterial({ color: 0xff9a7a, transparent: true, opacity: 0.14, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  const halo = REAL ? new THREE.Mesh(new THREE.SphereGeometry(GIANT.R * 1.12, 64, 32), glowShell(GIANT.R, GIANT.R * 1.12, 0xff9a7a, 0.8, sun)) : new THREE.Mesh(new THREE.SphereGeometry(GIANT.R * 1.05, 64, 32), new THREE.MeshBasicMaterial({ color: 0xff9a7a, transparent: true, opacity: 0.14, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   halo.position.copy(gp);
   const rng = new THREE.Mesh(new THREE.RingGeometry(1.35, 2.25, 180, 1), ringMat(sun, gp, GIANT.R));
   rng.scale.setScalar(GIANT.R); rng.position.copy(gp); rng.rotation.set(-1.05, -0.5, -0.62);

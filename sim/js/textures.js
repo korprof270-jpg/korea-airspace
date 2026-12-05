@@ -306,6 +306,12 @@ export function patternSet(name) {
     g.fillStyle = "#f5c518"; g.fillRect(0, 0, s, s); g.fillStyle = "#1a1a1a";
     for (let i = -s; i < s * 2; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 16, 0); g.lineTo(i + 16 - s, s); g.lineTo(i - s, s); g.fill(); }
   });
+  // 반실사(높음): 바닥 빛 웅덩이는 단계 없이 가우시안처럼 부드럽게 스러진다 (거리 제곱 감쇠에 가까운 곡선)
+  if (name === "radialsoft") return simple("radialsoft", 128, (g, s) => {
+    const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    for (let i = 0; i <= 12; i++) { const r = i / 12, a = Math.exp(-r * r * 5.2) * (1 - r * r * r * 0.0) * Math.max(0, 1 - Math.pow(r, 6) * 0.04); gr.addColorStop(r, `rgba(255,255,255,${(i === 12 ? 0 : a).toFixed(4)})`); }
+    g.fillStyle = "#000"; g.fillRect(0, 0, s, s); g.fillStyle = gr; g.fillRect(0, 0, s, s);
+  });
   // 바닥 조명 웅덩이·광선용 방사형 그라디언트(만화풍으로 두 단계 테두리)
   return simple("radial", 128, (g, s) => {
     const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
