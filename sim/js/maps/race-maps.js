@@ -5,6 +5,9 @@ import raceVolcano from "./race_volcano.js";
 import raceGlacier from "./race_glacier.js";
 import raceAlien from "./race_alien.js";
 import raceIndustrial from "./race_industrial.js";
+import trainField from "./train_field.js";
+import trainTrack from "./train_track.js";
+import trainTower from "./train_tower.js";
 
 export const RACE_MAP_LIST = [raceCliff, raceCity, raceVolcano, raceGlacier, raceAlien, raceIndustrial];
-export const TRAIN_MAP_LIST = [];
+export const TRAIN_MAP_LIST = [trainField, trainTrack, trainTower];

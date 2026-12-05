@@ -302,18 +302,19 @@ export class Hud {
     if (this.lvl === "off") return s;
     const showDist = dist !== undefined && settings.hud.distance !== false;
     if (s.on) {
-      const r = 9 * u;
+      // 또렷하게: 먹선 테두리 + 굵은 색선, 거리 숫자는 크게 흰색 (고정 — 깜빡임 없음)
+      const r = 11 * u;
       g.beginPath(); g.moveTo(s.x, s.y - r); g.lineTo(s.x + r, s.y); g.lineTo(s.x, s.y + r); g.lineTo(s.x - r, s.y); g.closePath();
-      this.stroke2(color, 2.5 * u);
-      if (label) this.text(label, s.x, s.y - r - 7 * u, { size: 13, align: "center", color });
-      if (showDist) this.text(`${dist.toFixed(0)}m`, s.x, s.y + r + 16 * u, { size: 13, align: "center", color, mono: true });
+      this.stroke2(color, 3.5 * u);
+      if (label) this.text(label, s.x, s.y - r - 7 * u, { size: 14, align: "center", color });
+      if (showDist) this.text(`${dist.toFixed(0)}m`, s.x, s.y + r + 18 * u, { size: 16, align: "center", color: "#fff", mono: true });
     } else {
       const a = this._dirAngle(s), e = this.edgePt(a, this._e);
       const x = e.x, y = e.y, top = e.top, bot = e.bot;
-      this.chevron(x, y, a, 13 * u, color);
-      const tx = clamp(x - Math.cos(a) * 30 * u, 70 * u, this.W - 70 * u), ty = clamp(y - Math.sin(a) * 26 * u + 4 * u, top, this.H - bot);
+      this.chevron(x, y, a, 16 * u, color, 3);
+      const tx = clamp(x - Math.cos(a) * 34 * u, 70 * u, this.W - 70 * u), ty = clamp(y - Math.sin(a) * 28 * u + 4 * u, top, this.H - bot);
       const txt = label && showDist ? `${label} ${dist.toFixed(0)}m` : label || (showDist ? `${dist.toFixed(0)}m` : "");
-      if (txt) this.text(txt, tx, ty, { size: 12, align: "center", color });
+      if (txt) this.text(txt, tx, ty, { size: 14, align: "center", color });
     }
     return s;
   }
@@ -400,6 +401,24 @@ export class Hud {
     this.plate(lx - tw / 2, ly - th / 2, tw, th, { fill: PLATE_HI, accent: color, skew: 0.3 });
     this.text(txt, lx + 3 * u, ly + 1 * u, { size: 13, align: "center", base: "middle", color: "#fff", shadow: false });
     return s;
+  }
+
+  // 지금 목표 한 줄 (오른쪽 위, 작게): "거점 파괴 2/5" · "보스 격파" · "다음 구역 340m". 고정 색, 목표가 바뀌면 짧게 서서히 나타남
+  //  터치: 위 버튼 줄과 레이더 아래 · PC: 오른쪽 위(레이더는 오른쪽 아래)
+  objLine(text, color = "#e8f4ff") {
+    if (!text || this.lvl === "off") return;
+    const u = this.u, L = this.L, g = this.g;
+    const head = text.replace(/[\d.]+\s*(m|km|%|초)?/g, "#");   // 숫자만 바뀌면 다시 나타나게 하지 않는다
+    if (head !== this._olK) { this._olK = head; this._olT = this.t; }
+    const k = clamp((this.t - this._olT) / 0.3, 0, 1);
+    const y = L.touch ? L.radarY + L.radarR + 16 * u : L.trY + 10 * u;
+    g.font = `800 ${Math.max(13 * u, 9)}px ${FONT}`;
+    const tw = g.measureText(text).width + 22 * u, th = 22 * u, x = L.r - tw;
+    const a0 = g.globalAlpha;
+    g.globalAlpha = a0 * k;
+    this.plate(x, y - th / 2, tw, th, { fill: PLATE_HI, accent: color, skew: 0.15, side: "right", lw: 2 });
+    this.text(text, L.r - 10 * u, y + 1 * u, { size: 13, align: "right", base: "middle", color, shadow: false });
+    g.globalAlpha = a0;
   }
 
   // 큰 방향 화살표 (화면 밖·뒤에 있는 목표): 조준선 둘레에 굵은 화살표 하나 + 그 옆에 거리(숫자 m)만,
@@ -791,13 +810,13 @@ export class Hud {
     const label = (ob.label || "").split(" · ")[0];
     const y = this._distY();
     const a0 = g.globalAlpha;
-    g.font = `700 ${Math.max(11 * u, 8.5)}px ${FONT}`;
+    g.font = `800 ${Math.max(12 * u, 8.5)}px ${FONT}`;
     const lw = label ? g.measureText(label).width + 6 * u : 0;
-    g.font = `700 ${Math.max(13 * u, 8.5)}px ${MONO}`;
+    g.font = `800 ${Math.max(16 * u, 8.5)}px ${MONO}`;
     const nw = g.measureText(num).width, x = L.cx - (lw + nw) / 2;
-    g.globalAlpha = a0 * 0.62;
-    if (label) this.softText(label, x, y, { size: 11, base: "middle", color });
-    this.softText(num, x + lw, y, { size: 13, base: "middle", mono: true, color: "#ffffff" });
+    g.globalAlpha = a0 * 0.95;   // 또렷하게: 덜 투명하게, 먹선 외곽 글자, 거리 숫자는 크게
+    if (label) this.text(label, x, y, { size: 12, base: "middle", color });
+    this.text(num, x + lw, y, { size: 16, base: "middle", mono: true, color: "#ffffff" });
     g.globalAlpha = a0;
   }
   _distY() { return this.L.cy + (this.L.touch ? 70 : 90) * this.u; }

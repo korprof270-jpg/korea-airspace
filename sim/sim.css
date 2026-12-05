@@ -574,21 +574,21 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
 .vn-chars { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.4s; }
 /* 스토리 무대 규격 (인물 그림은 전부 머리끝~발끝 전신, 발이 그림 아래 끝에 닿는다)
    · 키: 화면 높이의 77% (머리끝 13vh, 발 기준선 90vh — 발과 정강이는 대사창 뒤). 키 작은 인물만 --sc(art.js) 로 줄이고 발 기준선은 그대로
-   · 자리 4개(바깥왼 lo · 안쪽왼 li · 안쪽오른 ri · 바깥오른 ro): 무대 폭(--sw = 화면 폭, 최대 높이의 1.8배) 기준 중심 -0.355 · -0.205 · +0.205 · +0.355
-   · 그림 폭은 무대 폭의 27%(바깥 자리 23%, 세로 화면 80vw) 이하, 인물 간 겹침은 좁은 쪽의 45% 이하. 셋 이상이면 바깥 인물은 0.94배
+   · 자리 4개(바깥왼 lo · 안쪽왼 li · 안쪽오른 ri · 바깥오른 ro): 무대 폭(--sw = 화면 폭, 최대 높이의 1.8배) 기준 중심 -0.36 · -0.205 · +0.205 · +0.36
+   · 그림 폭은 무대 폭의 27%(바깥 자리 26%, 세로 화면 80vw) 이하, 인물 간 겹침은 좁은 쪽의 45% 이하. 셋 이상이면 바깥 인물은 0.97배
    · 화자: 1.03배로 앞에 나오고 밝게, 나머지는 같은 밝기로 고정해 어둡게. 들고 날 때는 투명도만 천천히 */
 .vn-chars { --H: 77vh; --base: 10vh; --sw: min(calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right)), 180vh); --cx: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2); z-index: 0; }
 .vn-ch, .vn-sh { position: absolute; left: calc(var(--cx) + var(--ox) * var(--sw)); opacity: 0; transition: opacity 0.4s ease, filter 0.3s ease, transform 0.3s ease; }
-.vn-ch.lo, .vn-sh.lo { --ox: -0.355; } .vn-ch.li, .vn-sh.li { --ox: -0.205; } .vn-ch.ri, .vn-sh.ri { --ox: 0.205; } .vn-ch.ro, .vn-sh.ro { --ox: 0.355; }
+.vn-ch.lo, .vn-sh.lo { --ox: -0.36; } .vn-ch.li, .vn-sh.li { --ox: -0.205; } .vn-ch.ri, .vn-sh.ri { --ox: 0.205; } .vn-ch.ro, .vn-sh.ro { --ox: 0.36; }
 .vn-ch { --sc: 1; --dx: 0; --em: 1; bottom: var(--base); height: calc(var(--H) * var(--sc)); width: auto; max-width: calc(var(--sw) * 0.27); object-fit: contain; object-position: bottom; transform-origin: 50% 100%;
   transform: translateX(calc(-50% + 100% * var(--dx))) scale(var(--em)); filter: drop-shadow(0 0 22px rgba(0, 0, 0, 0.4)); z-index: 2; }
 .vn-ch.on { opacity: 1; }
 .vn-ch.on:not(.dim) { --em: 1.03; z-index: 4; }
 .vn-ch.dim { filter: brightness(0.6) saturate(0.85) drop-shadow(0 0 22px rgba(0, 0, 0, 0.4)); }
 .vn-ch.li, .vn-ch.ri { z-index: 3; }
-.vn-ch.lo, .vn-ch.ro { max-width: calc(var(--sw) * 0.23); }
-.vn-chars.crowd .vn-ch.lo, .vn-chars.crowd .vn-ch.ro { --em: 0.94; }
-.vn-chars.crowd .vn-ch.lo.on:not(.dim), .vn-chars.crowd .vn-ch.ro.on:not(.dim) { --em: 0.97; }
+.vn-ch.lo, .vn-ch.ro { max-width: calc(var(--sw) * 0.26); }
+.vn-chars.crowd .vn-ch.lo, .vn-chars.crowd .vn-ch.ro { --em: 0.97; }
+.vn-chars.crowd .vn-ch.lo.on:not(.dim), .vn-chars.crowd .vn-ch.ro.on:not(.dim) { --em: 1; }
 .vn-sh { --sc: 1; bottom: calc(var(--base) - 1.4vh); width: calc(var(--H) * var(--sc) * 0.36); max-width: calc(var(--sw) * 0.2); height: 2.8vh; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.55), transparent 70%); z-index: 1; }
 .vn-sh.on { opacity: 1; } .vn-sh.on.dim { opacity: 0.6; }
 @media (max-aspect-ratio: 1/1) {   /* 세로 화면: 화자 한 명만 가운데에 크게 */

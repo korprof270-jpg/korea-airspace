@@ -385,13 +385,14 @@ export class StrikeGuide {
     }
     const s = h.project(gp, cam, this._s || (this._s = {}));
     if (s.on) {
-      const r = 10 * u, x = s.x, y = s.y, gg = h.g;
+      // 또렷하게(사용자 요청): 더 큰 마름모·굵은 먹선, 거리 숫자는 크게 흰색 먹선 글자. 벽 뒤면 굵은 점선 (고정 — 깜빡임 없음)
+      const r = 13 * u, x = s.x, y = s.y, gg = h.g;
       gg.beginPath(); gg.moveTo(x, y - r * 1.2); gg.lineTo(x + r, y); gg.lineTo(x, y + r * 1.2); gg.lineTo(x - r, y); gg.closePath();
-      if (this.losV) h.fill2(css, 2.4);
-      else { h.fade(0.6); gg.setLineDash([4 * u, 3 * u]); h.stroke2(css, 2 * u); gg.setLineDash([]); }
-      const dTxt = this.indoor ? `길 ${Math.round(this.left)}m` : `${Math.round(me.pos.distanceTo(g.p))}m`;
-      h.g.globalAlpha *= 0.7; h.softText(dTxt, x, y + r * 1.2 + 13 * u, { size: 11, align: "center", base: "middle", color: css }); h.g.globalAlpha /= 0.7;   // 벽 뒤면 점선 마름모가 알려 준다 (글자 없이)
+      if (this.losV) h.fill2(css, 3.2);
+      else { h.fade(0.9); gg.setLineDash([5 * u, 3 * u]); h.stroke2(css, 3.2 * u); gg.setLineDash([]); }
       h.fade(1);
+      const dTxt = this.indoor ? `길 ${Math.round(this.left)}m` : `${Math.round(me.pos.distanceTo(g.p))}m`;
+      h.text(dTxt, x, y + r * 1.2 + 15 * u, { size: 16, align: "center", base: "middle", mono: true, color: "#fff" });
     }
     if (!this.on) return;
     // 다음 꺾임·층 안내: 늘 떠 있는 안내판 대신, 새 꺾임이 다음 안내가 될 때와 25m 앞으로 다가왔을 때 한 줄씩 (h.say — 거리 표시 아래 ~2.6초)

@@ -207,6 +207,82 @@ async function camShots(b) {
   await page.close();
 }
 
+
+// ── 비행훈련: 과목 17개를 새 훈련장에서 연다 → 훈련 구역이 비었는지, 과제를 순서대로 해낼 수 있는지 ──
+async function trainChecks(b) {
+  const { page, errs } = await boot(b, { width: 960, height: 540 });
+  await page.evaluate(LIB);
+  const ids = await page.evaluate(async () => (await import("/js/training.js")).LESSONS.map((l) => l.id));
+  let fail = 0;
+  for (const lid of ids) {
+    const r = await page.evaluate(async ({ lid, Q }) => {
+      const THREE = await import("/vendor/three.module.min.js");
+      const TR = await import("/js/training.js");
+      const l = TR.LESSONS.find((x) => x.id === lid), bad = [], out = [];
+      const s = await window.__lib.open(TR.lessonConfig(l), Q), m = s.mode, w = s.world, col = w.col, b = s.player.body;
+      out.push(`${s.map.id}`);
+      if (m.state === "demo") m.endDemo();
+      for (let i = 0; i < 60 * 5 && m.state !== "run"; i++) s.update(1 / 60);
+      if (m.state !== "run") bad.push("시작이 안 됨 state=" + m.state);
+      // 훈련 구역: 좌우 ±30 · 앞 -6~56 · 높이 1.5~46 에 충돌체가 없어야 하고 바닥은 평평
+      let nb = 0, nh = 0;
+      for (let r = -30; r <= 30; r += 5) for (let f = -6; f <= 56; f += 5) {
+        const p = m.P([r, 0, f]); if (Math.abs(w.h(p.x, p.z) - m.ground) > 0.3) nh++;
+        for (let y = 1.5; y <= 46; y += 4.5) { const q = m.P([r, y, f]); if (col.blocked(q, 1.0)) nb++; }
+      }
+      if (nb) bad.push("훈련 구역 안 충돌체 표본 " + nb + "곳"); if (nh) bad.push("훈련 구역 바닥이 평평하지 않음 " + nh + "곳");
+      if (col.blocked(b.pos, 0.6) && b.pos.y - w.h(b.pos.x, b.pos.z) > 0.6) bad.push("출발 자리가 막힘");
+      // 과제를 하나씩 해내기 (재현 가능한 종류는 직접 움직여 확인, 그 밖의 종류는 구역만 확인)
+      const done = [];
+      const hold = (pos, sec, vel) => { for (let t = 0; t < sec; t += 1 / 60) { b.pos.copy(pos); b.vel.copy(vel || new THREE.Vector3()); b.omega.set(0, 0, 0); b.quat.identity(); b.onGround = false; s.update(1 / 60); } };
+      for (let k = 0; k < l.tasks.length && m.state === "run"; k++) {
+        const t = m.task, ti = m.ti, g = m.ground;
+        if (!t) break;
+        if (t.type === "alt") { const y = (t.min + (t.max ?? t.min + 4)) / 2 + (t.max ? 0 : 1); hold(m.P([0, y, 8]), (t.hold || 0) + 1.5); }
+        else if (t.type === "hover") hold(t.w.clone(), t.hold + 1.2);
+        else if (t.type === "rings") { for (const q of t.w.slice()) { const n = t.n[t.w.indexOf(q)]; if (col.blocked(q, 1.0)) bad.push("링 자리가 막힘 " + [q.x, q.y, q.z].map((v) => v.toFixed(0))); const a = q.clone().addScaledVector(n, -2), c = q.clone().addScaledVector(n, 2); m.physicsStep(a, c); } }
+        else if (t.type === "speed") hold(m.P([0, 6, 10]), 1.0, m.fwd.clone().multiplyScalar(t.kmh / 3.6 + 4));
+        else { if (t.type === "land" && t.p && col.blocked(m.P([t.p[0], 0.6, t.p[2]]), 0.4)) bad.push("착륙장이 막힘"); done.push(t.type); m.done(); }
+        if (m.state === "run" && m.ti === ti) { bad.push(`과제 ${ti + 1}(${t.type}) 못 해냄`); break; }
+      }
+      out.push(`tasks ${l.tasks.length}` + (done.length ? ` (구역만 확인: ${done.join(",")})` : ""));
+      if (m.ti < l.tasks.length) bad.push("과목이 끝나지 않음 ti=" + m.ti);
+      return { bad, out };
+    }, { lid, Q });
+    fail += r.bad.length ? 1 : 0;
+    console.log(`${r.bad.length ? "✗" : "✓"} train ${lid}  ${r.out.join(" · ")}` + (r.bad.length ? "\n   !! " + r.bad.join("\n   !! ") : ""));
+  }
+  if (errs.length) { fail++; console.log("페이지 오류:\n" + errs.slice(0, 6).join("\n")); }
+  await page.close();
+  return fail;
+}
+
+// ── 성능: 맵마다 삼각형·드로콜 (HIGH/MED/LOW) ──
+async function perfChecks(b) {
+  const { page, errs } = await boot(b, { width: 960, height: 540 });
+  await page.evaluate(LIB);
+  const maps = await page.evaluate(async () => (await import("/js/maps/index.js")).RACE_MAP_LIST.concat((await import("/js/maps/index.js")).TRAIN_MAP_LIST).map((m) => ({ id: m.id, race: !!(m.tracks && m.tracks.length), t: m.tracks && m.tracks[0] && m.tracks[0].id })));
+  let fail = 0;
+  for (const m of maps) {
+    if (ONLY.length && !ONLY.includes(m.id)) continue;
+    const row = [];
+    for (const q of ["high", "med", "low"]) {
+      const r = await page.evaluate(async ({ id, t, race, q }) => {
+        const s = await window.__lib.open(race ? { mode: "race", map: id, track: t, laps: 1, rivals: 5 } : { mode: "freestyle", map: id, session: "free" }, q), g = window.__game;
+        for (let i = 0; i < 90; i++) s.update(1 / 60);
+        g.renderer.info.reset(); g.draw(s.world.scene, s.camera, s.world.bloom, s.world.exposure);
+        const inf = g.renderer.info.render; return { tris: inf.triangles, calls: inf.calls };
+      }, { id: m.id, t: m.t, race: m.race, q });
+      row.push(`${q} ${(r.tris / 1000).toFixed(0)}k tris / ${r.calls} calls`);
+      if (q === "high" && r.tris > 300000) { fail++; row.push("!! 삼각형 30만 초과"); }
+    }
+    console.log(`perf ${m.id}: ` + row.join(" · "));
+  }
+  if (errs.length) { fail++; console.log("페이지 오류:\n" + errs.slice(0, 6).join("\n")); }
+  await page.close();
+  return fail;
+}
+
 (async () => {
   const b = await chromium.launch({ args: ARGS });
   let fail = 0;
@@ -214,6 +290,8 @@ async function camShots(b) {
   if (args.some((a) => a.startsWith("--cam="))) await camShots(b);
   if (has("race")) fail += await raceChecks(b);
   if (has("old")) fail += await raceChecks(b, "old");
+  if (has("train")) fail += await trainChecks(b);
+  if (has("perf")) fail += await perfChecks(b);
   console.log(fail ? `실패 ${fail}건` : "모두 통과");
   await b.close();
   process.exit(fail ? 1 : 0);

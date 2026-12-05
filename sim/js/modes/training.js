@@ -9,14 +9,9 @@ const _up = new THREE.Vector3(), _v = new THREE.Vector3(), _z = new THREE.Vector
 const TRICK_NAME = { rollL: "왼쪽 롤", rollR: "오른쪽 롤", flipB: "백플립", flipF: "프론트 플립", loop: "파워 루프", spin: "요 스핀" };
 const C_NOW = 0x35ff7a, C_NEXT = 0xffb02e, C_ZONE = 0x3ad8ff;
 
-// 맵별 훈련장 위치(없으면 출발 지점): 앞쪽 50m·좌우 20m·높이 35m 가 비어 있는 곳
-export const SITES = {
-  factory: { pos: [-2, 0.3, 134], yaw: 0 },
-  arena: { pos: [-28, 0.4, -4], yaw: 270 },
-  moon: { pos: [0, 0.3, 80], yaw: 180 },
-  snow: { pos: [60, 0.5, 120], yaw: 0 },
-  airbase: { pos: [-170, 0.3, 100], yaw: 270 },
-};
+// 훈련장 위치(없으면 출발 지점): 앞쪽 50m·좌우 30m·높이 45m 가 비어 있는 곳. 전용 훈련장 셋(maps/train_*.js)은 모두 같은 자리 (trainkit.js 의 SITE)
+const SITE = { pos: [0, 0.3, 55], yaw: 0 };
+export const SITES = { train_field: SITE, train_track: SITE, train_tower: SITE };
 
 const basic = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false, side: THREE.DoubleSide });
 

@@ -1427,6 +1427,7 @@ export class StrikeMode extends CombatMode {
       if (this._sayK !== key && me.alive) { this._sayK = key; h.say(under ? `↑ 지상으로 · 수직구 ${left}m` : `→ ${st.name} ${left}m`, M.css); }
       if (me.alive && this.target) h.cue(this.target, s.camera, { color: M.css, dist: left, bare: true, big: true });   // 크고 고정된 화살표 + 거리 + 가장자리 표지 (hud._bigCue)
     }
+    if (this.state === "run" && !this.out && !s.cfg.objectives) h.objLine(this._objText(), M.css);   // 오른쪽 위 지금 목표 한 줄 (스토리 목표 체크리스트가 있으면 그쪽이 대신)
     if (this.phase === "fight" && st.type === "infil" && this.inf) this.inf.hud(h, cx, u);   // 탐지 막대 (글자 없음 — strikeinfil.js)
     if (this.phase === "fight" && this.mx && !this.mx.done) {   // 장치 임무 진행 막대
       const D = this._devHud(), bw = 260 * u, bx = cx - bw / 2, by = L.t + 70 * u;   // 나침반 바로 아래 (위 작전 판을 없앴다)
@@ -1442,6 +1443,26 @@ export class StrikeMode extends CombatMode {
     // 보스 공격 예고 글자 띠는 없앴다 (가운데 글자 없음 — 보스 예고 연출·위협 호가 대신)
     if (this.out) { h.text(`관전 중${this.specT ? ` · ${this.specT.name}` : ""} · [발사] 다른 팀원`, cx, h.H * 0.8, { size: 15, align: "center", bold: true, color: "#9fd8ff" }); h.text(me.aos.pts >= REVIVE_COST ? `내 ${REVIVE_COST}ⓟ로 부활하거나, 팀원이 살려 주면 다시 출격합니다` : `팀원이 ${REVIVE_COST}ⓟ로 살려 주면 다시 출격합니다 (내 ⓟ ${Math.floor(me.aos.pts)}/${REVIVE_COST})`, cx, h.H * 0.8 + 20 * u, { size: 12, align: "center", color: "#8cff4a" }); }
     else if (this.co && this.ng.online && (this.hudN % 2 === 0 ? (this._dmC = this._downMates().length) : this._dmC)) h.text(`🤝 관전 중인 팀원 ${this._dmC}명 — 업그레이드 창에서 ${REVIVE_COST}ⓟ로 살리기`, cx, h.H * 0.7, { size: 13, align: "center", bold: true, color: "#8cff4a" });
+  }
+
+  // 지금 목표 한 줄: 목표 이름 + 진행 (문장 없이)
+  _objText() {
+    const st = this.st, M = MT[st.type] || {};
+    if (this.phase === "rest") {
+      const left = this._left(this.me.pos), d = left >= 1000 ? `${(left / 1000).toFixed(1)}km` : `${Math.round(left)}m`;
+      return st.surfB && this.me.pos.y < this.surfDef.y - 4 ? `수직구 ${d}` : `다음 구역 ${d}`;
+    }
+    if (this.phase !== "fight") return "";
+    if (this.list.some((a) => a.alive && (a.isStageBoss || a.stBoss) && !a.core)) return "보스 격파";
+    if (this.mx && !this.mx.done) { const D = this._devHud(); return (D.sub || M.name || "").split(" · ")[0]; }
+    if (st.type === "infil") {
+      const n = this.list.filter((a) => a.node).length, dn = this.list.filter((a) => a.node && !a.alive).length;
+      return `데이터 노드 ${dn}/${n}`;
+    }
+    if (st.type === "siege" && this.wave === 1) return ["", "포대 파괴", "발전기 파괴", "요새 핵심 파괴"][this.sgPh] || "공성";
+    if (this.list.some((a) => a.alive && a.isMidBoss)) return "중간 보스 격파";
+    const W = (st.waves && st.waves.length) || 1, left = this.left ?? this.list.filter((a) => a.alive).length;
+    return `${M.name || "교전"} ${Math.min(this.wave, W)}/${W}파 · 적 ${left}`;
   }
 
   _end() {

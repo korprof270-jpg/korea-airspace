@@ -74,8 +74,6 @@ const MODE_META = {
     long: "입단 시험부터 마지막 결전까지. 맵마다 이어지는 이야기를 따라 레이싱·추적·호위·방어·보스전을 한 단계씩 깨 나가세요.", tags: ["단계별 잠금 해제", "윙맨 편대", "별 3개 평가"] },
   ctf: CTF_META,   // 깃발뺏기 (ctfui.js)
 };
-// 비행훈련장으로 쓸 수 있는 맵 (출발 지점 앞이 넓게 비어 있는 곳)
-const TR_MAPS = ["factory", "arena", "moon", "snow", "airbase"].filter((id) => MAPS[id]);
 // 타이틀 배경 장면 (sim/img/title): 파일 이름, 아래 작은 표시
 const TITLE_SLIDES = [["1-race", "레이싱 · 석양의 항만"], ["2-combat", "서바이벌 · 네온 아레나"], ["3-freestyle", "프리스타일 · 붉은 협곡"], ["4-story", "스토리 · 달 기지 최종전"],
   ["5-tracking", "트래킹 · 화산섬"], ["6-vault", "스토리 · 제국 코어 저장고"], ["7-training", "비행훈련 · 8자 비행"], ["8-snow", "프리스타일 · 설국 산장"],
@@ -764,7 +762,6 @@ export class UI {
     const list = TR.lessonsOf(co.id);
     if (!cur) cur = list.find((l) => TR.unlocked(l) && !TR.cleared(l)) || [...list].reverse().find((l) => TR.unlocked(l)) || list[0];
     s.course = co.id; s.lesson = cur.id;
-    if (!TR_MAPS.includes(s.tmap)) s.tmap = TR_MAPS[0];
     const coCards = TR.COURSES.map((c, i) => {
       const ls = TR.lessonsOf(c.id), done = ls.filter(TR.cleared).length, open = TR.unlocked(ls[0]);
       return `<button class="card ${c.id === co.id ? "sel" : ""} ${open ? "" : "locked"}" data-a="sel" data-k="course" data-v="${c.id}">
@@ -782,7 +779,7 @@ export class UI {
       <ol class="tasks">${cur.tasks.map((t) => `<li>${esc(t.text)}</li>`).join("")}</ol>
       <div class="goal">평가 <b>★★★ 추락 없이 ${cur.par}초 안에</b></div></div>`;
     if (!open) brief += `<p class="hint2">앞 과목을 먼저 통과해야 열립니다.</p>`;
-    brief += `<div class="opt"><label>훈련장</label>${this.seg("tmap", TR_MAPS.map((id) => [id, MAPS[id].name]), s.tmap)}</div>`;
+    brief += `<div class="opt"><label>훈련장</label><b>${esc(MAPS[TR.groundOf(cur)].name)}</b></div>`;
     brief += `<div class="opt"><label>시점</label>${this.seg("camera", Object.entries(CAMERA_NAMES), settings.camera, "set")}</div>`;
     if (cur.demo) brief += `<p class="hint2">🎬 시범 비행 후 따라 합니다. 훈련 중 E 키로 다시 봅니다.</p>`;
     brief += `<p class="hint2">ACRO 전용 · 추락하면 출발 지점부터 다시</p>`;
@@ -966,7 +963,7 @@ export class UI {
     else if (s.mode === "training") {
       const l = TR.LESSONS.find((x) => x.id === s.lesson);
       if (!l || !TR.unlocked(l)) return;
-      return this.game.startSession(TR.lessonConfig(l, s.tmap));
+      return this.game.startSession(TR.lessonConfig(l));
     }
     else if (s.mode === "challenge") {
       const st = story().flat.find((x) => x.id === s.stage);
@@ -1711,7 +1708,7 @@ export class UI {
     const l = TR.LESSONS.find((x) => x.id === v);
     if (!l) return;
     this.sel.course = l.course; this.sel.lesson = l.id; this._persist();
-    this.game.startSession(TR.lessonConfig(l, (this.game.lastCfg || {}).map || this.sel.tmap));
+    this.game.startSession(TR.lessonConfig(l));
   }
   a_totraining() {
     const cur = TR.LESSONS.find((x) => x.id === (this.game.lastCfg || {}).training), nx = cur && TR.LESSONS[cur.index + 1];
