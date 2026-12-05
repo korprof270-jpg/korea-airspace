@@ -3,7 +3,7 @@
 //  2) 경기 점검: 사람 대신 '길잡이 따라 목표로 가는 스크립트 플레이어' + AI 로 판 전체를 돌려 점수 진행·귀환/되찾기/링 뺏기·첫 교전 시간·격추·판 길이·
 //     페이지 오류, 목표 순환(깃발 훔침 → 되찾음 · 링 점령), 승패, 기록 저장을 확인
 //  3) --shots: 경기장 전경 · 플레이어 시점(arena-*.png), HUD 가 보이는 경기 화면(ctf-*.png · tag-*.png; 휴대폰 844×390 터치 · 데스크톱 1280×720)
-//  node tools/dev/ctf-tag-check.cjs [--maps] [--play] [--shots] [--only=맵id,..] [--sec=N(경기당 시뮬레이션 최대 초)]   (아무것도 안 주면 --maps --play)
+//  node tools/dev/ctf-tag-check.cjs [--vp=phone|desktop(스크린숏 크기만)] [--maps] [--play] [--shots] [--only=맵id,..] [--sec=N(경기당 시뮬레이션 최대 초)]   (아무것도 안 주면 --maps --play)
 const { chromium } = require("playwright");
 const path = require("path"), fs = require("fs");
 const args = process.argv.slice(2);
@@ -190,7 +190,7 @@ async function shots(b) {
   console.log(errs.slice(0, 4).join("\n") || "arena shots: 페이지 오류 없음");
   await page.close();
   // HUD 경기 화면 (실제 프레임 루프)
-  for (const vp of [{ width: 844, height: 390, tag: "phone", touch: true }, { width: 1280, height: 720, tag: "desktop", touch: false }]) {
+  for (const vp of [{ width: 844, height: 390, tag: "phone", touch: true }, { width: 1280, height: 720, tag: "desktop", touch: false }].filter((v) => !opt("vp", "") || v.tag === opt("vp", ""))) {
     for (const spec of [{ n: "ctf", mode: "ctf", map: "ctf_ridge", cfg: { difficulty: "normal", role: "scout", time: 240 } }, { n: "ctf-yard", mode: "ctf", map: "ctf_yard", cfg: { difficulty: "normal", role: "guard", time: 240 } },
       { n: "tag", mode: "dronetag", map: "tag_nexus", cfg: { tagVar: "team", tagLevel: 5 } }, { n: "tag-roofs", mode: "dronetag", map: "tag_roofs", cfg: { tagVar: "team", tagLevel: 8 } }]) {
       const { page: p, errs: e2 } = await boot(b, { width: vp.width, height: vp.height }, { touch: vp.touch });
@@ -202,9 +202,11 @@ async function shots(b) {
         await p.screenshot({ path: path.join(SHOT_DIR, `${spec.n}-menu-${vp.tag}.png`) });
       }
       await p.evaluate((sp) => { const g = window.__game; g.startSession({ mode: sp.mode, map: sp.map, ...sp.cfg }); }, spec);
-      await p.waitForFunction(() => { const s = window.__game.session; return !!(s && s.mode && s.mode.state === "run"); }, null, { timeout: 240000, polling: 500 });
+      await p.waitForFunction(() => { const s = window.__game.session; return !!(s && s.mode); }, null, { timeout: 240000, polling: 500 });
+      // 카운트다운은 실제 프레임이 느리면 오래 걸리니 직접 갱신해 넘긴다
+      await p.evaluate(() => { const s = window.__game.session; const b = s.player.body, y0 = b.pos.y; for (let i = 0; i < 900 && s.mode.state !== "run"; i++) { b.pos.y = y0; b.vel.set(0, 0, 0); s.update(1 / 30); } });
       // 소프트웨어 렌더링은 느리므로 몇십 초는 직접 갱신해 앞으로 보낸다 (경기 장면이 보이게)
-      await p.evaluate((sp) => { const s = window.__game.session, m = s.mode; const n = sp.mode === "ctf" ? 30 * 40 : 30 * 25; for (let i = 0; i < n && m.state === "run"; i++) s.update(1 / 30); }, spec);
+      await p.evaluate((sp) => { const s = window.__game.session, m = s.mode; const b = s.player.body, y0 = b.pos.y, n = sp.mode === "ctf" ? 30 * 40 : 30 * 25; for (let i = 0; i < n && m.state === "run"; i++) { if (m.me.alive) { b.pos.y = y0; b.vel.set(0, 0, 0); } s.update(1 / 30); } }, spec);
       await p.waitForTimeout(2500);
       await p.screenshot({ path: path.join(SHOT_DIR, `${spec.n}-${vp.tag}.png`) });
       console.log(`${spec.n}-${vp.tag}.png ${e2.slice(0, 2).join(" | ") || "ok"}`);

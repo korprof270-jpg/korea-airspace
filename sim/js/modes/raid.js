@@ -104,7 +104,7 @@ export class RaidMode extends CombatMode {
     const me = this.me, u = me.aos.up, L = this.combat.L, L0 = this.L0;
     L.laserDmg = L0.laserDmg + 0.15 * u.fire; L.mDmg = L0.mDmg + 0.15 * u.fire;
     L.thrust = (L0.thrust || 0) + 0.06 * u.move; L.gauge = (L0.gauge || 0) + 0.15 * u.skill; L.mCap = (L0.mCap || 0) + u.skill;
-    const mh = PLAYER_HP * (1 + (L0.hp || 0)) * (1 + 0.15 * u.armor), d = mh - me.maxHp;
+    const ak = this.combat._acro(), mh = PLAYER_HP * (1 + (L0.hp || 0)) * (1 + 0.15 * u.armor) * ak, d = mh - me.maxHp; me._acroK = ak;   // 아크로 보정 포함
     me.maxHp = mh; me.hp = clamp(me.hp + Math.max(0, d), 0, mh);
   }
   _give(n) { if (this.spec) return; this.me.aos.pts += n; this.pts += n; this.me.score += n; }

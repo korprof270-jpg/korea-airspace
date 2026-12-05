@@ -49,6 +49,7 @@ export const KINDS = {
 const SNIPE_T = 1.2, SNIPE_FREEZE = 0.9;   // 저격: 예고 시간 · 이 시각부터 조준선이 고정된다(옆으로 피하면 빗나간다)
 
 const HIT_T = 0.32;               // 조준선 명중 표시가 남는 시간(초)
+const ACRO_K = 1.1, SPEED_DMG = 0.3;   // 아크로 보정(체력·피해·연사 +10%) · 최고 속도에서 피해 +30%
 const LASER_SPEED = 170;         // 플레이어 레이저 탄속(m/s). 적 탄은 더 느려 보고 피할 수 있다
 export const PLAYER_HP = 150, BOT_HP = 1.5, SHIELD_HP = 120;
 const RESPAWN = 5, RESPAWN_ME = 3;
@@ -202,6 +203,7 @@ export class Combat {
   addPlayer(team = 0, name = "나") {
     const pl = this.s.player, b = pl.body;
     this.player = this._actor({ name, kind: "player", team, pos: b.pos, vel: b.vel, quat: b.quat, radius: Math.max(0.45, b.radius * 2), hp: PLAYER_HP * (1 + this.L.hp), maxHp: PLAYER_HP * (1 + this.L.hp), missiles: 4 + this.L.mStart, respawns: true, isPlayer: true });
+    this._acroHp();   // 아크로 보정은 출격 전(카운트다운)부터 적용
     const sm = new THREE.Mesh(new THREE.SphereGeometry(0.42 * pl.cls.scale + 0.12, 16, 12), new THREE.MeshBasicMaterial({ color: 0x21d4fd, transparent: true, opacity: 0.25, depthWrite: false }));
     sm.visible = false;
     pl.model.add(sm);
@@ -271,7 +273,24 @@ export class Combat {
 
   // 고정 포탑: 사거리 안의 적을 조준 사격
   // 부스터 증폭: boostAmp 가 켜진 모드(돌파 작전)에서는 부스터 아이템이 속도 대신 피해를 키운다 (boostAmp = 배율, 예 1.5)
-  _amp(a) { return this.boostAmp && a && a.boostT > 0 ? this.boostAmp : 1; }
+  _amp(a) { return (this.boostAmp && a && a.boostT > 0 ? this.boostAmp : 1) * (a && a.isPlayer ? this._acro() * this._spdAmp() : 1); }
+  // 아크로 보정: 조종이 어려운 만큼 기본 능력치(체력·피해·연사)를 10% 올린다
+  _acro() { const pl = this.s.player; return pl && pl.flightMode === "ACRO" ? ACRO_K : 1; }
+  // 속도 증폭: 빠르게 날면서 맞힐수록 피해가 커진다 (기체 최고 속도에서 +30%)
+  _spdAmp() {
+    const b = this.s.player && this.s.player.body;
+    if (!b || !b.spec) return 1;
+    const sp = b.spec, term = Math.sqrt((sp.twr * sp.mass * 9.81) / (0.6 * sp.cdaF));
+    const ref = 0.9 * Math.min(term, sp.pitchSpeed * 1.2);
+    return 1 + SPEED_DMG * clamp(b.vel.length() / ref, 0, 1);
+  }
+  // 비행 모드를 바꾸면 최대 체력도 비율대로 맞춘다
+  _acroHp() {
+    const p = this.player, k = this._acro();
+    if (!p || p._acroK === k) return;
+    const r = k / (p._acroK || 1); p._acroK = k;
+    p.maxHp *= r; p.hp = Math.min(p.maxHp, p.hp * r);
+  }
   // 구조물 안·지붕 밑이 아닌 가장 가까운 열린 자리 (포탑·발생기가 건물 아래 묻혀 공격할 수 없는 일을 막는다)
   openSpot(x, z) {
     const w = this.w, p = new THREE.Vector3(), lim = (w.size || 1e9) - 6, indoor = !!(w.def && w.def.indoor), DYS = indoor ? [4, 7] : [4, 8, 14, 22, 34];
@@ -522,7 +541,7 @@ export class Combat {
     const wantFire = inp.isHeld("fire") || (auto && !!this.aim && (p.heat < 0.8 || hot));
     if (wantFire && p.fireT <= 0 && (!p.overheated || hot)) {
       const hotShot = p.overheated;
-      p.fireT = 0.105 / Math.max(0.4, 1 + this.L.rate) * (hotShot ? 2 : 1);   // 레이저 포 부품: 연사 속도
+      p.fireT = 0.105 / Math.max(0.4, 1 + this.L.rate) / this._acro() * (hotShot ? 2 : 1);   // 레이저 포 부품: 연사 속도
       _d.copy(pl.aimDir);
       // 조준 보정: 조준선 근처의 적에게는 예상 위치로 끌어당김 (세기·자동 조준은 aimassist.js, '약' = 예전 그대로)
       const aimK = AA.steer(_d, _a);
@@ -893,6 +912,7 @@ export class Combat {
 
   // ── 매 프레임 ──
   update(dt) {
+    this._acroHp();
     const pl = this.s.player, p = this.player;
     this._playerWeapons(dt);
     if (p) { if (!this.skill) this.skill = new SkillSys(this); this.skill.update(dt); }

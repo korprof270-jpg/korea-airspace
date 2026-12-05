@@ -413,7 +413,7 @@ export class StrikeMode extends CombatMode {
     L.heat = (L0.heat || 0) - SV.heat(u.cool); L.cool = (L0.cool || 0) + SV.cool(u.cool);
     L.crash = (L0.crash || 0) - (u.armor >= 10 ? 0.5 : 0);   // 장갑 10: 충돌 내성 — 충돌 피해 절반 (combatmode.onImpact 가 L.crash 를 곱한다: 강한 충돌 40% → 20%)
     this.combat.lockNeed = (this.lockNeed0 || this.combat.lockNeed) * (u.missile >= 10 ? 0.75 : 1);   // 미사일 10: 락온 빨리
-    const mh = PLAYER_HP * (1 + (L0.hp || 0)) * (1 + SV.armor(u.armor)), d = mh - me.maxHp;
+    const ak = this.combat._acro(), mh = PLAYER_HP * (1 + (L0.hp || 0)) * (1 + SV.armor(u.armor)) * ak, d = mh - me.maxHp; me._acroK = ak;   // 아크로 보정 포함
     me.maxHp = mh; me.hp = init ? mh : clamp(me.hp + Math.max(0, d), 0, mh);
   }
   // 500ⓟ → 목숨 +1

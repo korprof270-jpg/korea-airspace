@@ -1,6 +1,7 @@
 // 스토리 대화 장면 인물 배치 검사: 인물 하나·둘·셋·무전 구성을 실제 VN 으로 틀어 스프라이트 상자를 재고 규격 위반을 표시한다
-//  사용: node tools/dev/vn-check.cjs [--tag before|after] [--quick] [--sheet] [--rep] [--port 8767]
-//   (dev 서버 필요: cd sim && python3 -m http.server 8767)
+//  사용: node tools/dev/vn-check.cjs [--tag before|after] [--quick] [--sheet] [--rep] [--sim <sim 폴더>]
+//   (무대 페이지를 스스로 띄운다. --sim <sim 폴더> 로 다른 사본도 검사 가능)
+//  --nocheck : 측정 없이 사진만
 //  --sheet : 모든 인물을 1280x720 무대에 하나씩 세운 모음 사진 tools/dev/shots/vn-<tag>.png
 //  --rep   : 대표 장면 사진 tools/dev/shots/vn-<tag>-<이름>.png
 //  규격(STD): 화면 높이 vh 기준. 스프라이트 높이 0.30~0.84 vh, 머리 위가 0.10 vh 아래, 머리(위 35%)가 대사창·상단 버튼과 안 겹침,
@@ -10,18 +11,30 @@ const path = require("path");
 const fs = require("fs");
 const A = process.argv.slice(2);
 const flag = (n) => A.includes("--" + n), val = (n, d) => { const i = A.indexOf("--" + n); return i >= 0 ? A[i + 1] : d; };
-const TAG = val("tag", "after"), PORT = val("port", "8767"), OUT = path.join(__dirname, "shots");
+const TAG = val("tag", "after"), OUT = path.join(__dirname, "shots");
 const VIEWS = [["844x390", 844, 390], ["1280x720", 1280, 720], ["390x844", 390, 844]];
 const STD = { hMin: 0.30, hMax: 0.84, topMin: 0.10, overlapMax: 0.45 };
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  // 게임 전체(3D)를 띄우지 않고, 대화 장면(VN)만 가벼운 무대 페이지에 올린다 — dev 서버 없이 이 스크립트가 직접 sim 폴더를 서빙한다
+  const SIM = path.resolve(val("sim", path.join(__dirname, "..", "..", "sim")));
+  const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml" };
+  const STAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/sim.css"><body style="margin:0;background:#000"><script type="module">import { VN } from "/js/vn.js"; window.__vn = new VN({}); window.__ready = true;</script>`;
+  const server = require("http").createServer((req, res) => {
+    const u = decodeURIComponent(req.url.split("?")[0]);
+    if (u === "/__stage.html") { res.setHeader("content-type", "text/html"); return res.end(STAGE); }
+    const f = path.join(SIM, u);
+    if (!f.startsWith(SIM) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.statusCode = 404; return res.end(); }
+    res.setHeader("content-type", MIME[path.extname(f)] || "application/octet-stream"); fs.createReadStream(f).pipe(res);
+  }).listen(0);
+  await new Promise((r) => server.once("listening", r));
+  const PORT_ = server.address().port;
+  const b = await chromium.launch();
   const page = await b.newPage({ viewport: { width: 1280, height: 720 } });
   const errs = []; page.on("pageerror", (e) => errs.push("PAGEERROR " + e.message));
-  await page.goto(`http://localhost:${PORT}/index.html`);
-  await page.waitForFunction(() => !!window.__game && !!window.__game.ui && !!window.__game.ui.vn, null, { timeout: 30000 });
-  await page.evaluate(() => { const g = document.getElementById("gl"); if (g) g.style.display = "none"; window.requestAnimationFrame = () => 0; });   // 게임 루프를 멈춰 사진이 빨리 찍히게   // 3D 화면은 가려 두어 사진이 막히지 않게
+  await page.goto(`http://localhost:${PORT_}/__stage.html`);
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
 
   // 대본에서 실제로 같이 서는 조합을 뽑는다 (최근 10줄 안에 말한 인물)
   const cfg = await page.evaluate(async () => {
@@ -56,9 +69,9 @@ const STD = { hMin: 0.30, hMax: 0.84, topMin: 0.10, overlapMax: 0.45 };
 
   const run = async (c) => {
     const lines = linesOf(c);
-    await page.evaluate((lines) => { const vn = window.__game.ui.vn; if (vn.el) vn.close(false); vn.play(lines, {}); vn.el.classList.add("in"); }, lines);
+    await page.evaluate((lines) => { const vn = window.__vn; if (vn.el) vn.close(false); vn.play(lines, {}); vn.el.classList.add("in"); }, lines);
     const n = lines.filter((l) => l[0] !== "@").length;
-    for (let i = 1; i < n; i++) { await page.evaluate(() => { const vn = window.__game.ui.vn; vn._advance(); vn._advance(); }); await page.waitForTimeout(60); }
+    for (let i = 1; i < n; i++) { await page.evaluate(() => { const vn = window.__vn; vn._advance(); vn._advance(); }); await page.waitForTimeout(60); }
     await page.waitForFunction(() => [...document.querySelectorAll(".vn-ch")].every((e) => !e.dataset.src || (e.complete && e.style.visibility !== "hidden")), null, { timeout: 20000 }).catch(() => {});
     await page.waitForTimeout(700);
     return page.evaluate(() => {
@@ -100,7 +113,7 @@ const STD = { hMin: 0.30, hMax: 0.84, topMin: 0.10, overlapMax: 0.45 };
   };
 
   const rows = []; let nbad = 0;
-  for (const [vname, w, h] of VIEWS) {
+  for (const [vname, w, h] of flag("nocheck") ? [] : VIEWS) {
     await page.setViewportSize({ width: w, height: h });
     for (const c of list) {
       const m = await run(c), r = check(c, m, vname);
@@ -125,7 +138,10 @@ const STD = { hMin: 0.30, hMax: 0.84, topMin: 0.10, overlapMax: 0.45 };
   // 사진
   if (flag("sheet") || flag("rep")) {
     await page.setViewportSize({ width: 1280, height: 720 });
-    const snap = async (c, name) => { await run(c); await page.screenshot({ path: path.join(OUT, name), timeout: 90000 }); };
+    const snap = async (c, name) => {
+      await run(c);
+      for (let t = 0; t < 3; t++) { try { await page.screenshot({ path: path.join(OUT, name), timeout: 60000 }); return; } catch (e) { console.log("사진 재시도", name); await page.waitForTimeout(1500); } }
+    };
     if (flag("sheet")) {
       const dir = path.join(OUT, `_vn-${TAG}`); fs.mkdirSync(dir, { recursive: true });
       for (const c of list.filter((x) => x.kind === "solo")) await snap(c, `_vn-${TAG}/${c.who[0]}.png`);
@@ -146,5 +162,5 @@ o.save(sys.argv[2])`, dir, path.join(OUT, `vn-${TAG}.png`)]);
     }
   }
   if (errs.length) console.log("페이지 오류:", errs.slice(0, 5));
-  await b.close();
+  await b.close(); server.close();
 })();

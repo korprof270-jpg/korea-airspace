@@ -63,7 +63,7 @@ function ring() {
     const x = R * Math.cos(th), z = R * Math.sin(th), g = H(x, z);
     const q = { p: [x, Math.max(Hmax(x, z) + 12, 12 + 7 * Math.sin(i * 0.9)), z] };
     if (i === 3 || i === 9 || i === 15 || i === 21) q.fx = "arch";
-    if (i === 12) { const Rt = 203, xt = Rt * Math.cos(th), zt = Rt * Math.sin(th); q.p = [xt, H(xt, zt) + 4.6, zt]; q.fx = "tube"; }
+    if (i === 12) q.fx = "arch";
     if (i === 6 || i === 18 || i === 25) q.fx = "stack";
     P.push(q);
   }
