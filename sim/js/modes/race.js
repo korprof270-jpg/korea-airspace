@@ -15,6 +15,37 @@ const _m = new THREE.Matrix4(), _x = new THREE.Vector3(), _y = new THREE.Vector3
 const UP = new THREE.Vector3(0, 1, 0);
 const GREEN = "#35ff7a";
 
+// 게이트를 1.4배로 키우면서, 예전 코스에서 틀이 벽·구조물에 닿게 된 게이트는 게이트 면 안에서 조금(최대 3 m) 옮겨 비킨다.
+// 틀 위 표본점이 막힌 수가 예전 크기 때보다 늘었을 때만 움직이고, 가장 덜 옮기면서 가장 덜 막히는 자리를 고른다.
+function nudgeGates(defs, w) {
+  const col = w.col, qa = new THREE.Quaternion(), ea = new THREE.Euler(), P = new THREE.Vector3(), C = new THREE.Vector3();
+  const local = (d, k) => {
+    const t = d.t || "square", out = [];
+    if (t === "ring" || t === "hoop") { const R = (d.r || (t === "hoop" ? 5 : 1.9)) * k + 0.2; for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; out.push([Math.cos(a) * R, Math.sin(a) * R]); } }
+    else if (t === "arch") { const R = (d.r || 3.2) * k + 0.2; for (let i = 0; i <= 12; i++) { const a = (i / 12) * Math.PI; out.push([Math.cos(a) * R, Math.sin(a) * R]); } }
+    else { const hw = (d.w || (t === "flag" ? 5 : 3.4)) * k / 2 * 1.04, hh = (d.h || (t === "flag" ? 6 : 3.0)) * k / 2 * 1.04; for (let i = 0; i < 8; i++) { const f = i / 8; out.push([-hw + 2 * hw * f, -hh], [hw, -hh + 2 * hh * f], [hw - 2 * hw * f, hh], [-hw, hh - 2 * hh * f]); } }
+    return out;
+  };
+  for (const d of defs) {
+    ea.set((d.pitch || 0) * Math.PI / 180, (d.yaw || 0) * Math.PI / 180, 0, "YXZ"); qa.setFromEuler(ea);
+    const rx = new THREE.Vector3(1, 0, 0).applyQuaternion(qa), ry = new THREE.Vector3(0, 1, 0).applyQuaternion(qa);
+    const count = (pts, dx, dy) => { let n = 0; for (const [x, y] of pts) { P.set(d.p[0] + rx.x * (x + dx) + ry.x * (y + dy), d.p[1] + rx.y * (x + dx) + ry.y * (y + dy), d.p[2] + rx.z * (x + dx) + ry.z * (y + dy)); if (col.blocked(P, 0.25)) n++; } return n; };
+    const big = local(d, GATE_SCALE), base = count(big, 0, 0);
+    if (base <= 1) continue;
+    const was = count(local(d, 1), 0, 0);
+    if (base <= was + 1) continue;
+    let best = null;
+    for (let dx = -3; dx <= 3.01; dx += 0.75) for (let dy = -3; dy <= 3.01; dy += 0.75) {
+      const n = count(big, dx, dy); if (n >= base) continue;
+      C.set(d.p[0] + rx.x * dx + ry.x * dy, d.p[1] + rx.y * dx + ry.y * dy, d.p[2] + rx.z * dx + ry.z * dy);
+      if (col.blocked(C, 1.2)) continue;
+      const dist = Math.hypot(dx, dy), score = n * 10 + dist;
+      if (!best || score < best.score) best = { score, x: C.x, y: C.y, z: C.z };
+    }
+    if (best) d.p = [+best.x.toFixed(1), +best.y.toFixed(1), +best.z.toFixed(1)];
+  }
+}
+
 export class RaceMode extends Mode {
   constructor(session, cfg) {
     super(session, cfg);
@@ -40,6 +71,7 @@ export class RaceMode extends Mode {
   start() {
     const s = this.s, w = s.world;
     const defs = orientGates(this.track.gates.map((g) => ({ ...g })), this.loop);
+    nudgeGates(defs, w);
     this.gates = defs.map((d, i) => new Gate(d, w, i));
     const n = this.gates.length;
     const g0 = this.gates[0];
