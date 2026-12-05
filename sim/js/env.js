@@ -89,18 +89,36 @@ const REAL_SKY = `varying vec3 vDir;
     c = mix(c, bot, smoothstep(0.0, -0.15, h));
     c += glow * exp(-max(h, 0.0) * 7.0) * 0.9;                 // 지평선의 도시 빛·스모그
     float s = max(dot(d, sunDir), 0.0);
-    c += sunCol * (pow(s, 8.0) * 0.12 + pow(s, 90.0) * 0.25) * (night > 0.0 ? 0.35 : 1.0);
+    c += sunCol * (pow(s, 8.0) * 0.12 + pow(s, 90.0) * 0.25) * (moon > 0.0 ? 0.35 : 1.0);
     float cov = 0.0;
-    if (cloud > 0.0 && h > -0.02) {
+    if (cloud > 0.0 && h > -0.02 && night > 0.0 || cloud > 0.0 && h > -0.02 && moon > 0.0) {
       vec2 uv = d.xz / (max(h, 0.0) + 0.1) * 0.55;
       float n = wfbm(uv) * 0.75 + fbm(uv * 3.1 + 7.0) * 0.25;
       float th = mix(0.72, 0.38, cloud);
       cov = smoothstep(th, th + 0.32, n) * smoothstep(-0.02, 0.18, h);
-      // 밑면은 어둡고 해(낮)·도시 불빛(밤, 아래쪽일수록) 쪽이 밝다
+      // 밑면은 어둡고 도시 불빛(밤, 아래쪽일수록) 쪽이 밝다
       float lit = clamp((n - th) * 1.4 + 0.35, 0.0, 1.0);
-      vec3 cc = mix(cloudDark, cloudLit, night > 0.0 ? mix(lit * 0.6, 1.0, exp(-max(h, 0.0) * 4.0)) : lit);
-      cc += sunCol * pow(s, 6.0) * (night > 0.0 ? 0.04 : 0.25);
+      vec3 cc = mix(cloudDark, cloudLit, mix(lit * 0.6, 1.0, exp(-max(h, 0.0) * 4.0)));
+      cc += sunCol * pow(s, 6.0) * 0.04;
       c = mix(c, cc, cov * 0.92);
+    } else if (cloud > 0.0 && h > -0.02) {
+      // 낮: 또렷한 뭉게구름(가장자리는 부드럽고 속은 짙다). 해 쪽으로 밀도가 줄어드는 면이 밝고(햇빛을 받는 윗면), 두꺼운 속·밑면은 푸른 회색.
+      // 높은 하늘엔 옅은 새털구름 한 겹. 한 번 굽는 정적인 하늘
+      vec2 uv = d.xz / (max(h, 0.0) + 0.12) * 0.62;
+      float n = wfbm(uv) * 0.68 + fbm(uv * 3.4 + 7.0) * 0.24 + fbm(uv * 9.0 + 3.0) * 0.08;
+      float th = mix(0.74, 0.42, cloud);
+      float m = smoothstep(th, th + 0.12, n) * smoothstep(-0.02, 0.12, h);
+      vec2 so = normalize(sunDir.xz + 1.0e-4) * 0.05;
+      float n2 = wfbm(uv + so) * 0.68 + fbm((uv + so) * 3.4 + 7.0) * 0.24 + fbm((uv + so) * 9.0 + 3.0) * 0.08;
+      float lit = clamp(0.62 + (n - n2) * 7.0 - smoothstep(th, th + 0.35, n) * 0.45, 0.0, 1.0);
+      vec3 cc = mix(cloudDark, cloudLit, lit);
+      cc += sunCol * pow(s, 5.0) * 0.35 * (1.0 - smoothstep(th, th + 0.25, n));     // 해 둘레 구름 가장자리의 은빛
+      cc = mix(cc, hor, 1.0 - smoothstep(0.0, 0.25, h));                            // 먼 구름은 대기 속으로
+      vec2 cu = d.xz / (max(h, 0.0) + 0.3) * vec2(2.4, 0.5);
+      float ci = smoothstep(0.55, 0.85, fbm(cu + 11.0)) * smoothstep(0.1, 0.4, h) * 0.35;
+      c = mix(c, mix(c, cloudLit, 0.8), ci * (1.0 - m));
+      cov = m;
+      c = mix(c, cc, m * 0.95);
     }
     if (night > 0.0 && h > 0.0) {
       vec2 g = d.xz / (h + 0.35) * 120.0; vec2 id = floor(g); float r = hash21(id);

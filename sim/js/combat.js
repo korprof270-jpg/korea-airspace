@@ -145,6 +145,7 @@ export class Combat {
     this.fair = new FairFire(this);   // 공정한 사선: 갇힌 적 옮기기 (fairfire.js)
     this.botN = 0;
     this.fx.col = this.w.col;      // 격추 잔해가 지형·건물에 튄다
+    this.fx.waterY = this.w.waterY ?? null;   // 물 위에는 그을음 자국을 남기지 않는다
     this.fx.onWreckHit = (p, size) => this.snd.play("explode", this.volAt(p) * (0.35 + size * 0.1), this.panAt(p), 1.3);
     this.radio = null;             // 적 무전 한 줄 { who, text, t } — combathud 가 그린다
     this.barkNext = 4 + Math.random() * 3;   // 다음 무전이 가능한 시각(전투 시작 직후 몇 초는 조용히)
@@ -464,7 +465,8 @@ export class Combat {
     // 불빛: 내가 쏜 것은 주황, 나를 노리는 것은 빨강
     if (a.isPlayer) dmg *= (1 + this.L.mDmg) * this._amp(a);
     const mcol = target && target.isPlayer ? 0xff2a2a : a.isPlayer ? this.L.fx.missile : this.hostile(a, this.player) ? 0xff5a3a : 0x5ab4ff;
-    const glow = new THREE.Mesh(this.mGlowGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(mcol).multiplyScalar(2.4), transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    const glow = new THREE.Mesh(this.mGlowGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(mcol).multiplyScalar(2.4), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    glow.scale.setScalar(0.6); glow.visible = false;   // 평평한 빛 공은 그리지 않는다 — 부드러운 분사 불꽃(fx.puff)이 대신 빛을 낸다
     glow.position.z = -0.9; mesh.add(glow); mesh.userData.glow = glow; mesh.userData.col = mcol;
     mesh.position.copy(origin);
     this.w.scene.add(mesh);
@@ -940,7 +942,7 @@ export class Combat {
         if (a.pos.distanceToSquared(this.s.camera.position) < 220 * 220) {
           _p1.set(0, 0, (a.radius || 1) * 0.9).applyQuaternion(a.model.quaternion).add(a.pos);
           this.fx.smoke(_p1, (0.4 + f * 1.0) * a.radius, 0.9 + f * 1.3, 0.42 - f * 0.26, 0.15);
-          if (f > 0.55 && Math.random() < 0.5) this.fx.puff(_p1, 0xff8a2a, 0.3 * a.radius, 0.25, 0.2);
+          if (f > 0.55 && Math.random() < 0.5) this.fx.flame(_p1, 0.42 * a.radius, 0.45, 0.12 * a.radius);   // 크게 손상되면 꼬리에 불길이 붙는다
         }
       }
       // 크게 손상된 기체·포탑은 연기를 뿜는다 (내 기체의 손상 연기·불꽃은 hitfeel.js 가 추적 카메라에 맞춰 따로 낸다)
@@ -950,6 +952,7 @@ export class Combat {
         if ((!a.isPlayer || pl.camMode !== "fpv") && a.pos.distanceToSquared(this.s.camera.position) < 62500) {
           this.fx.smoke(a.pos, 0.75 * a.radius, 1.3, 0.13, a.radius * 0.5);
           if (f < 0.45 && Math.random() < 0.25) this.fx.spark(a.pos, 0xff9a3a, 2);
+          if (f < 0.3 && Math.random() < 0.22) this.fx.flame(a.pos, 0.5 * a.radius, 0.5, a.radius * 0.35);   // 빈사: 불길이 샌다
         }
       }
       if (a.kind === "bot") this._bot(a, dt);
@@ -1021,7 +1024,7 @@ export class Combat {
         s.pierce--; (s.hit || (s.hit = [])).push(victim); s.dmg *= s.pk || 1;   // 돌파 작전 레이저 5·15: 관통 — 맞힌 적을 빼고 계속 날아간다
         if (wall >= 0) _b.copy(s.pos).addScaledVector(s.dir, wall);
       }
-      if (wall >= 0) { fx.hitSpark(_b, s.dir, 0xffd27a, 4, false, false); this.shots.splice(i, 1); continue; }
+      if (wall >= 0) { fx.impact(_b, s.dir); this.shots.splice(i, 1); continue; }   // 땅·벽: 불똥 + 먼지
       // 적탄이 나를 아슬아슬하게 스쳐 지나감
       if (!s.zip && me && me.alive && s.owner !== me && this.hostile(s.owner, me)) {
         _a.copy(me.pos).sub(s.pos);
@@ -1075,10 +1078,13 @@ export class Combat {
       m.pos.addScaledVector(m.vel, dt);
       m.mesh.position.copy(m.pos);
       m.mesh.quaternion.setFromUnitVectors(_z.set(0, 0, 1), _a);
-      m.mesh.userData.glow.scale.setScalar(1 + Math.sin(this.s.time * 40 + i) * 0.25);
-      this.fx.puff(m.pos, m.mesh.userData.col, 0.75, 0.6, 0.2);
-      this.fx.puff(m.pos, 0xffffff, 0.35, 0.25, 0.1);
-      if ((m.sm = (m.sm || 0) + 1) % 2 === 0) this.fx.smoke(m.pos, 0.9, 1.6, 0.34, 0.3);
+      m.mesh.userData.glow.scale.setScalar(0.6 + Math.sin(this.s.time * 5 + i) * 0.03);   // 분사 불빛: 거의 일정하게 (빠르게 떨리지 않는다)
+      // 분사 불꽃(작고 짧게) + 부피 있는 연기 띠: 분사구에서 뜨겁게 빛나다 희뿌연 연기로 남아 바람에 흘러간다
+      _b.copy(m.pos).addScaledVector(_a, -1.0);
+      this.fx.puff(_b, m.mesh.userData.col, atMe ? 0.95 : 0.62, 0.16, 0.1);   // 나를 노리는 미사일은 불빛을 조금 더 크게 (알아보기 쉽게)
+      this.fx.puff(_b, 0xffe8c8, 0.3, 0.09, 0.05);
+      this.fx.exhaust(_b, _a.x * 3, _a.y * 3, _a.z * 3, 0.8, 2.0);
+      if (this.fx.density >= 0.75) { _b.addScaledVector(m.vel, -dt * 0.5); this.fx.exhaust(_b, _a.x * 3, _a.y * 3, _a.z * 3, 0.85, 2.0); }   // 보통 이상: 사이를 메워 끊기지 않는 띠
       this.w.col.skip = (m.owner && m.owner.unit) || null;
       const hc = this.w.col.hitBy(m.pos, 0.12);
       this.w.col.skip = null;

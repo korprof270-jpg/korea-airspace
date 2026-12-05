@@ -4,6 +4,7 @@
 import * as THREE from "../../vendor/three.module.min.js";
 import { DEG, MAG, CYA, YEL, GRN, ORG, VIO, RED, WARM, NEON, TRS, G, ring, bar, hip, tree, people, Signs, icon, neonText } from "./city-kit.js";
 import { onLaneRoad } from "./city-outer.js";
+import { REAL_ITEM, mute } from "./city-realprops.js";
 
 const ROADS = [-150, -90, -30, 30, 90, 150];
 const GY = 0.18;                                   // 보도(패드) 윗면
@@ -140,7 +141,9 @@ function walks(w, K, near) {
         const lane = onLaneRoad(x, z, 11.5);                                   // 주 비행로 가장자리에는 키 큰 것을 두지 않는다
         if (shelter && Math.abs(t) < 12 && !near(x, z, 7, 9) && !lane) { kind = "shelter"; shelter = false; }
         else if (tall && (lane || near(x, z, 4.5, 8))) kind = "bollards";
-        ITEM[kind](w, ob(w, x, z, Math.atan2(dx, dz) / DEG), K);
+        const fo = ob(w, x, z, Math.atan2(dx, dz) / DEG);
+        if (w.real && REAL_ITEM[kind]) { mute(w, () => ITEM[kind](w, fo, K)); REAL_ITEM[kind](w, fo, GY, K); }   // 반실사 소품(원본은 난수만 같은 만큼 쓰고 화면에는 안 그린다)
+        else ITEM[kind](w, fo, K);
       }
     }
   }
@@ -195,9 +198,11 @@ function towers(w, K, near) {
   for (const t of K.towers || []) {
     const { x, z, wd, dp, y0, h, nc } = t, top = y0 + h, hx = wd / 2, hz = dp / 2;
     const frame = dim(0x3a404c, 0.9 + r() * 0.3);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) P(w, x + sx * (hx - 0.2), y0, z + sz * (hz - 0.2), 0.75, h, 0.75, frame, { ao: false });
-    for (let y = y0 + 12; y < top - 4; y += 12) P(w, x, y - 0.2, z, wd + 0.36, 0.4, dp + 0.36, frame);
-    if (h > 34 && r() < 0.55) { const sx = r() < 0.5 ? 1 : -1, sz = r() < 0.5 ? 1 : -1; glow(w, x + sx * (hx + 0.2), y0 + h * 0.3, z + sz * (hz + 0.2), 0.16, h * 0.66, 0.16, dim(nc, 0.7)); }
+    if (!w.arch) {   // 반실사 건물 외형(city-arch.js)이 모서리 기둥·층 띠를 대신한다 (난수 호출은 그대로)
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) P(w, x + sx * (hx - 0.2), y0, z + sz * (hz - 0.2), 0.75, h, 0.75, frame, { ao: false });
+      for (let y = y0 + 12; y < top - 4; y += 12) P(w, x, y - 0.2, z, wd + 0.36, 0.4, dp + 0.36, frame);
+    }
+    if (h > 34 && r() < 0.55) { const sx = r() < 0.5 ? 1 : -1, sz = r() < 0.5 ? 1 : -1; if (!w.arch) glow(w, x + sx * (hx + 0.2), y0 + h * 0.3, z + sz * (hz + 0.2), 0.16, h * 0.66, 0.16, dim(nc, 0.7)); }
     // 옥상: 난간 벽 + 밝은 바닥 + 가장자리 설비
     const ry = top + 0.7;
     for (const s of [-1, 1]) { P(w, x, ry, z + s * (hz + 0.1), wd + 0.5, 0.9, 0.3, 0x3d4350); P(w, x + s * (hx + 0.1), ry, z, 0.3, 0.9, dp + 0.5, 0x3d4350); }
@@ -260,7 +265,7 @@ function apts(w, K) {
   let n = 0;
   for (const a of K.apts || []) {
     const { x, z, wd, dp, h, ns } = a;
-    for (let y = 3; y < h - 1.5; y += 3) for (const s of [-1, 1]) {
+    if (!w.arch) for (let y = 3; y < h - 1.5; y += 3) for (const s of [-1, 1]) {   // 반실사(city-arch.js)는 진짜 발코니를 따로 짓는다
       // 긴 면에 붙는 발코니(난간 높이의 띠): 창문 아래쪽만 가린다
       if (ns) P(w, x + s * (wd / 2 + 0.45), y - 0.1, z, 0.9, 0.95, dp - 1.6, 0xc9c2b4, { ao: false });
       else P(w, x, y - 0.1, z + s * (dp / 2 + 0.45), wd - 1.6, 0.95, 0.9, 0xc9c2b4, { ao: false });
@@ -356,9 +361,9 @@ function parkPlus(w, K, cx, cz) {
     w.blob(cx + x, 0.3, cz + z, 2.4, 0.5, 1.7, 0x2f6a3c, { mat: "foliage", col: false });
     for (let k = 0; k < 7; k++) glow(w, cx + x + (r() - 0.5) * 3.6, 0.72 + r() * 0.1, cz + z + (r() - 0.5) * 2.4, 0.16, 0.14, 0.16, dim(c, 0.55));
   }
-  for (const [x, z, ry] of [[-13, -2.7, 0], [13, -2.7, 0], [-13, 2.7, 180], [13, 2.7, 180], [-19, 2.7, 180], [19, -2.7, 0]]) ITEM.bench(w, ob(w, cx + x, cz + z, ry));
-  // 길가 낮은 등(동서 산책로를 따라)
-  for (let x = -20; x <= 20; x += 8) for (const s of [-1, 1]) { if (Math.abs(x) < 9) continue; glow(w, cx + x, 0.2, cz + s * 2.0, 0.14, 0.5, 0.14, dim(0xd8ffd0, 0.8)); w.pool(cx + x, 0.25, cz + s * 2.0, 2.4, GRN, 0.18); }
+  for (const [x, z, ry] of [[-13, -2.7, 0], [13, -2.7, 0], [-13, 2.7, 180], [13, 2.7, 180], [-19, 2.7, 180], [19, -2.7, 0]]) (w.real ? (f) => REAL_ITEM.bench(w, f, GY) : (f) => ITEM.bench(w, f))(ob(w, cx + x, cz + z, ry));
+  // 길가 낮은 등(동서 산책로를 따라) — 반실사는 따뜻한 볼라드 등
+  for (let x = -20; x <= 20; x += 8) for (const s of [-1, 1]) { if (Math.abs(x) < 9) continue; glow(w, cx + x, 0.2, cz + s * 2.0, 0.14, 0.5, 0.14, dim(w.real ? 0xffe2b8 : 0xd8ffd0, w.real ? 0.6 : 0.8)); w.pool(cx + x, 0.25, cz + s * 2.0, 2.4, w.real ? WARM : GRN, 0.18); }
   K.signs2.add("park", cx - 22.6, 2.3, cz - 8, 5, { ry: -90, back: true }); for (const k of [-2, 2]) bar(w, cx - 22.6, GY, cz - 8 + k, cx - 22.6, 3.4, cz - 8 + k, 0.07, DARK);
   K.fountain = [cx, 0.74, cz, 6.6];
 }

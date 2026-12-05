@@ -8,6 +8,23 @@ const V3 = THREE.Vector3, _v = new V3(), _e = new V3(), _q = new THREE.Quaternio
 const NC = 28, NL = 26, NB = 12, NO = 10, NP = 56;
 // 땅 위 경고(원·선)는 보통 혼합 — 눈밭 같은 밝은 바닥에서도 보이게. 광선·충전 구는 가산 혼합(빛)
 const mat = (add = true) => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+// 빛 덩어리(광선·충전 구·투사체 후광)용 재질: 가운데가 밝은 심, 가장자리로 갈수록 스러지는 후광 (평평한 색 원통·공이 아니라 빛처럼 보인다)
+//  core > 0 이면 가운데에 흰빛이 도는 뜨거운 심이 생긴다. color·opacity 는 보통 재질처럼 쓴다
+function soft(core = 0) {
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: core > 0 ? THREE.DoubleSide : THREE.FrontSide, fog: false,
+    uniforms: { color: { value: new THREE.Color(0xffffff) }, op: { value: 0 }, core: { value: core } },
+    vertexShader: "varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }",
+    fragmentShader: `uniform vec3 color; uniform float op; uniform float core; varying vec3 vN; varying vec3 vV;
+      void main(){ float f = abs(dot(normalize(vN), normalize(vV))); float halo = f * f;
+        float c = core * smoothstep(0.72, 0.97, f);
+        float a = op * (halo * (core > 0.0 ? 0.6 : 1.0) + c);
+        gl_FragColor = vec4(mix(color, vec3(1.0), c * 0.7) * a, a); }`,
+  });
+  m.color = m.uniforms.color.value;
+  Object.defineProperty(m, "opacity", { get() { return this.uniforms.op.value; }, set(v) { this.uniforms.op.value = v; } });
+  return m;
+}
 
 export class BossFx {
   // 월드마다 하나 (여러 보스가 함께 쓴다)
@@ -28,13 +45,13 @@ export class BossFx {
       this.circles.push({ g, mats: [m1, m2], wall: wl, on: false });
     }
     for (let i = 0; i < NL; i++) { const m = mat(false), me = new THREE.Mesh(box, m); me.visible = false; me.renderOrder = 3; this.sc.add(me); this.lines.push({ g: me, mats: [m], on: false }); }
-    for (let i = 0; i < NB; i++) { const m = mat(), me = new THREE.Mesh(tube, m); me.visible = false; me.renderOrder = 3; this.sc.add(me); this.beams.push({ g: me, mats: [m], on: false, dir: new V3(), from: new V3(), len: 0, w: 1 }); }
-    for (let i = 0; i < NO; i++) { const m = mat(), me = new THREE.Mesh(ball, m); me.visible = false; me.renderOrder = 3; this.sc.add(me); this.orbs.push({ g: me, mats: [m], on: false, follow: null, off: new V3() }); }
+    for (let i = 0; i < NB; i++) { const m = soft(0.8), me = new THREE.Mesh(tube, m); me.visible = false; me.renderOrder = 3; this.sc.add(me); this.beams.push({ g: me, mats: [m], on: false, dir: new V3(), from: new V3(), len: 0, w: 1 }); }
+    for (let i = 0; i < NO; i++) { const m = soft(0.35), me = new THREE.Mesh(ball, m); me.visible = false; me.renderOrder = 3; this.sc.add(me); this.orbs.push({ g: me, mats: [m], on: false, follow: null, off: new V3() }); }
     // 투사체: 모양별 지오메트리 공유, 재질은 칸마다(색)
     this.pgeo = { orb: new THREE.SphereGeometry(1, 12, 9), shard: new THREE.OctahedronGeometry(1, 0), box: new THREE.BoxGeometry(1.4, 1, 1), spore: new THREE.IcosahedronGeometry(1, 0) };
     for (let i = 0; i < NP; i++) {
       const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, fog: false }), me = new THREE.Mesh(this.pgeo.orb, m);
-      const gm = mat(), halo = new THREE.Mesh(ball, gm); halo.scale.setScalar(1.9); me.add(halo);
+      const gm = soft(), halo = new THREE.Mesh(ball, gm); halo.scale.setScalar(1.9); me.add(halo);
       me.visible = false; this.sc.add(me);
       this.projs.push({ g: me, m, gm, on: false, pos: new V3(), vel: new V3(), t: 0 });
     }

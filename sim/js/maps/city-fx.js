@@ -20,7 +20,7 @@ const put = (im, i, x, y, z, sx, sy = sx, sz = sx) => im.setMatrixAt(i, _m.makeS
 
 // 고정 상향 조명(가산 혼합 원뿔 한 메시). [x0,y0,z0, x1,y1,z1, r0, r1, 색, 세기]
 function beams(w, list) {
-  if (!list.length) return;
+  if (!list.length || w.real) return;   // 반실사: 반투명 색 원뿔 빛기둥 없음
   const pos = [], col = [], idx = [], Y = new THREE.Vector3(0, 1, 0);
   let base = 0;
   for (const [x0, y0, z0, x1, y1, z1, r0, r1, c, k] of list) {
@@ -51,6 +51,10 @@ function blinkers(w, K) {
   const mk = (g, k) => { const mat = glowMat(w, k), m = new THREE.Mesh(g.build(), mat); m.frustumCulled = false; w.scene.add(m); return mat; };
   const ma = mk(A, 1), mb = mk(B, 1), mw = mk(W, 1.6), mt = mk(T, 0.5), k = w.env.glow ?? 2.4;
   oct.dispose(); box.dispose();
+  if (w.real) {   // 반실사: 깜박이지 않는 고정 밝기 (경고등은 은은하게 켜 둔 채, 용접 불빛 없음, TV 불빛 고정)
+    ma.color.setScalar(k * 0.55); mb.color.setScalar(k * 0.55); mw.color.setScalar(0); mt.color.setScalar(k * 0.3);
+    return;
+  }
   w.updaters.push((dt, t) => {
     const on = fract(t * 1.4) < 0.5;
     ma.color.setScalar(k * (on ? 1 : 0.12)); mb.color.setScalar(k * (on ? 0.12 : 1));
@@ -106,13 +110,13 @@ function motes(w, K) {
       put(im, o + i, F[0] + Math.cos(a) * b[0] + Math.sin(t * 0.6 + b[3]) * 1.2, 1.1 + Math.sin(t * 0.7 + b[3]) * 0.6, F[2] + Math.sin(a * 1.3) * b[0], 0.07 * on);
     }
     o += NB;
-    const burst = fract(t / 9) < 0.4;
+    const burst = !w.real && fract(t / 9) < 0.4;   // 반실사: 용접 불꽃 없음
     for (let i = 0; i < NW; i++) {
       const p = weld[i % weld.length], u = fract(t * 2.1 + i / NW), a = i * 2.4;
       put(im, o + i, p[0] + Math.cos(a) * u * 0.9, p[1] + u * 0.5 - u * u * 2.6, p[2] + Math.sin(a) * u * 0.9, burst ? 0.06 * (1 - u) : 0);
     }
     o += NW;
-    const a = t * 0.012 + 2, px = Math.cos(a) * 760, pz = Math.sin(a) * 760, st = fract(t * 0.8) < 0.12 ? 3.2 : 0;
+    const a = t * 0.012 + 2, px = Math.cos(a) * 760, pz = Math.sin(a) * 760, st = w.real ? 0 : fract(t * 0.8) < 0.12 ? 3.2 : 0;   // 반실사: 비행기 섬광등 없음
     put(im, o, px, 340, pz, st); put(im, o + 1, px - Math.sin(a) * 9, 340, pz + Math.cos(a) * 9, 1.6); put(im, o + 2, px + Math.sin(a) * 9, 340, pz - Math.cos(a) * 9, 1.6);
     im.instanceMatrix.needsUpdate = true;
   });
@@ -183,6 +187,7 @@ function lifts(w, list) {
 
 // 불꽃놀이: 공연장 너머 남동쪽 하늘(맵 밖)
 function fireworks(w) {
+  if (w.real) return;   // 반실사: 불꽃놀이 없음(반짝임)
   const SH = 3, PN = 40, k = w.env.glow ?? 2.4, mat = new THREE.MeshBasicMaterial({ fog: false }); mat.color.setScalar(k * 1.2);
   const im = swarm(w, new THREE.OctahedronGeometry(1, 0), mat, SH * PN), dirs = [];
   for (let i = 0; i < PN; i++) { const y = 1 - (2 * (i + 0.5)) / PN, rr = Math.sqrt(1 - y * y), a = i * 2.39996; dirs.push([Math.cos(a) * rr, y, Math.sin(a) * rr]); }
@@ -207,6 +212,7 @@ function fireworks(w) {
 
 // 무대 위에서 객석 하늘을 훑는 조명 4줄
 function stageLights(w) {
+  if (w.real) return;   // 반실사: 하늘을 훑는 색 원뿔 없음
   const g = new THREE.CylinderGeometry(3.4, 0.2, 60, 12, 1, true);
   g.translate(0, 30, 0);
   const P = g.attributes.position, col = new Float32Array(P.count * 3);

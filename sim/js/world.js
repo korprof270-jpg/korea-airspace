@@ -102,7 +102,7 @@ export class World {
     this.bloom = Object.assign({ strength: this.night ? 0.68 : 0.3, radius: 0.68, threshold: this.night ? 0.8 : 0.95 }, this.env.bloom || {});
     this.bloom.reflK = this.env.reflK ?? (this.night ? 1 : 0.6);   // 젖은 바닥 화면 공간 반사 세기 (낮에는 덜 젖어 보이게)
     this.bloom.outline = this.env.outline || (this.night ? { color: 0x1c2a66, mul: 0.4 } : null);
-    if (this.real) this.bloom.ink = false;   // 반실사: 월드 잉크 외곽선을 끈다 (post.js)
+    if (this.real) { this.bloom.ink = false; this.bloom.reflHQ = true; }   // 반실사: 월드 잉크 외곽선을 끄고, 젖은 바닥 반사를 또렷하게 (post.js)
     this.exposure = this.env.exposure ?? 1;
     this._env(this.env);
     // 화면 공간 음영·대기 산란 설정 (post.js LOOK). 밤 맵은 산란을 줄이고 음영을 남색으로
@@ -259,7 +259,7 @@ export class World {
     const t = tex ? (hasTex(tex) ? texSet(tex) : patternSet(tex)) : null;
     // 반실사 표면(gfx.js): 텍스처·재질 종류에 맞는 거칠기·반사·잡티 범프를 툰 재질에 덧붙인다 (매끈한 음영을 섞고 넓은 광택)
     const sp = surfOf(kind, tex);
-    if (this.real) sp.soft = 1;   // 반실사: 툰 밴드 대신 매끈한 음영
+    if (this.real) { sp.soft = 1; sp.real = 1; }   // 반실사: 툰 밴드 대신 매끈한 음영, 젖은 바닥 웅덩이·반사 강화(gfx.js)
     // 반실사 외벽: 텍스처 대신 절차적 창문(움푹한 창·창틀·실내) — realfx.js
     if (this.real && (tex === "facadelit" || tex === "facade")) {
       this.bloom.refl = true;
@@ -271,7 +271,7 @@ export class World {
       if (opaque && (sp.wet || sp.refl >= 0.3)) this.bloom.refl = true;
       if (sp.wet) this._usesWet = true;   // 후처리의 화면 공간 반사를 켠다 (post.js)
       const so = { soft: sp.soft, sheen: sp.sheen, spec: Math.max(o.spec || 0, sp.sheen > 0.05 ? 0.14 : 0), shine: o.shine || 10 + (1 - sp.rough) * 90,
-        key: "surf:" + key + ":" + (o.key || ""), extend(sh, r) { if (ext) ext.call(this, sh, r); surfaceExtend(sh, sp, opaque); } };
+        key: (sp.real ? "rsurf:" : "surf:") + key + ":" + (o.key || ""), extend(sh, r) { if (ext) ext.call(this, sh, r); surfaceExtend(sh, sp, opaque); } };
       return toonMat(Object.assign({ vertexColors: true }, t ? { map: t.map } : null, o, so));
     };
     switch (kind) {
@@ -530,10 +530,10 @@ export class World {
     const S = this.size * 2 + 1400, seg = 90;
     const B = o.bounds || [-S / 2, S / 2, -S / 2, S / 2];   // [x0, x1, z0, z1]
     const t = texSet(tex), sp = surfOf("std", tex);
-    if (this.real) sp.soft = 1;
+    if (this.real) { sp.soft = 1; sp.real = 1; }
     if (sp.wet || sp.refl >= 0.3) this.bloom.refl = true;
     if (sp.wet) this._usesWet = true;
-    const mat = toonMat({ vertexColors: true, map: t.map, soft: sp.soft, sheen: sp.sheen, spec: sp.sheen > 0.05 ? 0.14 : 0, shine: 10 + (1 - sp.rough) * 90, key: "ground:" + tex, extend(sh) { surfaceExtend(sh, sp, true); } });
+    const mat = toonMat({ vertexColors: true, map: t.map, soft: sp.soft, sheen: sp.sheen, spec: sp.sheen > 0.05 ? 0.14 : 0, shine: 10 + (1 - sp.rough) * 90, key: (sp.real ? "rground:" : "ground:") + tex, extend(sh) { surfaceExtend(sh, sp, true); } });
     const g = new THREE.PlaneGeometry(B[1] - B[0], B[3] - B[2], seg, seg);
     g.rotateX(-Math.PI / 2);
     g.translate((B[0] + B[1]) / 2, 0, (B[2] + B[3]) / 2);
