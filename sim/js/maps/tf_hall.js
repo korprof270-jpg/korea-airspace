@@ -135,7 +135,7 @@ function build(w) {
 const PAD_LIST = [
   { p: [66, 3.4, 11], t: "repair" },
   { p: [34, 3.4, 34], t: "shield" },
-  { p: [48, 28.1, 22], t: "overcharge" },
+  { p: [50, 28.1, 17], t: "overcharge" },
   { p: [0, 3.4, 38], t: "ping" },
 ];
 const SPAWN = (s) => { const out = []; for (const x of [64, 70]) for (const z of [-7, 0, 7]) out.push([s * x, 3, z]); return out; };

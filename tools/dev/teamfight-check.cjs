@@ -5,6 +5,7 @@ const { chromium } = require("playwright");
 const args = process.argv.slice(2), SHOTS = args.includes("--shots");
 const opt = (k, d) => ((args.find((a) => a.startsWith(`--${k}=`)) || "").split("=")[1]) || d;
 const maps = args.filter((a) => !a.startsWith("--")); const MAPS = maps.length ? maps : ["tf_hall", "tf_plaza"];
+const IDLE = args.includes("--idle");
 const SIZE = +opt("size", 4), DIFF = opt("diff", "normal");
 (async () => {
   const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
@@ -27,7 +28,7 @@ const SIZE = +opt("size", 4), DIFF = opt("diff", "normal");
       const inside = (p, r) => col.blocked({ x: p[0], y: p[1], z: p[2], clone() { return this; }, ...{} }, r);
       const V = (p) => new (m.bpos.constructor)(p[0], p[1], p[2]);
       tf.spawns.forEach((L, t) => L.forEach((p, i) => { if (col.blocked(V(p), 1.6)) out.badSp.push(`t${t}#${i}`); }));
-      tf.pads.forEach((d, i) => { if (col.blocked(V(d.p), 1.2)) out.badPad.push(`${d.t}#${i}`); });
+      tf.pads.forEach((d, i) => { const h = col.hitBy(V(d.p), 1.2); if (h) out.badPad.push(`${d.t}#${i}@${d.p}` + (h === true ? " terrain" : ` by c=(${h.c.x.toFixed(0)},${h.c.y.toFixed(0)},${h.c.z.toFixed(0)})`)); });
       out.beaconBlocked = col.blocked(V(tf.beacon), 1.5);
       // 연결: 한쪽 스폰 → 비콘 · 모든 아이템 · 반대 스폰
       const N = m.nav, key = (p) => N.nearest(V(p)), a0 = key(tf.spawns[0][0]);
@@ -44,7 +45,7 @@ const SIZE = +opt("size", 4), DIFF = opt("diff", "normal");
     if (st.badSp.length || st.badPad.length || st.beaconBlocked || !st.nav.beacon || !st.nav.enemyBase || st.nav.pads.length || st.nav.connected < 0.9) bad("구조 점검 실패");
 
     // 2) 전체 경기 (스크립트 플레이어: 비콘 쪽으로 길찾기로 이동, 교전 중이면 제자리)
-    const r = await page.evaluate(async ([id, size, diff, shots]) => {
+    const r = await page.evaluate(async ([id, size, diff, shots, IDLE]) => {
       const g = window.__game;
       const m = g.session.mode, s = g.session, me = m.me;
       const kills = [0, 0], t0 = performance.now(); let firstContact = null, t = 0, steps = 0, capEv = 0, ticketMin = [1e9, 1e9], maxPh = {};
@@ -52,7 +53,7 @@ const SIZE = +opt("size", 4), DIFF = opt("diff", "normal");
       const sp0 = s.player;
       while (m.state !== "done" && t < 900 && steps < 60000) {
         // 스크립트 플레이어
-        if (me.alive && m.phase === "play") {
+        if (!IDLE && me.alive && m.phase === "play") {
           const goal = m._steer ? m._steer(me, m.bpos) : null;
           const tgt = goal || m.bpos, B = sp0.body, d = tgt.clone().sub(B.pos), L = d.length();
           if (L > 3) { d.multiplyScalar(14 / L); B.vel.lerp(d, 0.1); B.pos.addScaledVector(B.vel, 1 / 30); }
@@ -62,7 +63,7 @@ const SIZE = +opt("size", 4), DIFF = opt("diff", "normal");
         ticketMin = ticketMin.map((v, i) => Math.min(v, m.tickets[i]));
       }
       return { done: m.state, t: +t.toFixed(0), wins: m.wins, log: m.log.map((l) => `R${m.log.indexOf(l) + 1}:${l.win === 0 ? "청" : l.win === 1 ? "홍" : "무"}(${l.why},${l.rt.toFixed(0)}s)`), score: Math.round(me.score), kills, firstContact: firstContact === null ? null : +firstContact.toFixed(1), ticketMin, wall: Math.round((performance.now() - t0) / 1000), tags: m.tags, teamWin: m.teamWin, phase: m.phase };
-    }, [id, SIZE, DIFF, SHOTS]);
+    }, [id, SIZE, DIFF, SHOTS, IDLE]);
     console.log(`  경기 ${r.done} · 시뮬 ${r.t}s(실제 ${r.wall}s) · 라운드 ${r.log.join(" ")} · 승수 청 ${r.wins[0]} : 홍 ${r.wins[1]} · 내 점수 ${r.score}`);
     console.log(`  격추 청 ${r.kills[0]} / 홍 ${r.kills[1]} · 첫 교전 ${r.firstContact}s · 최저 티켓 ${r.ticketMin} · 비콘 승 ${r.log.filter((x) => x.includes("beacon")).length}라운드`);
     if (r.done !== "done") bad(`경기가 끝나지 않음 (phase ${r.phase})`);

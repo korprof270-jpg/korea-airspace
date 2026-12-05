@@ -92,8 +92,7 @@ async function raceChecks(b) {
           cv.getPointAt(Math.min(1, d / Ltot), P);
           const agl = P.y - w.h(P.x, P.z);
           if (agl < 1.6) blockedAt.push("지면 " + agl.toFixed(1) + " @" + d.toFixed(0) + "m(" + P.x.toFixed(0) + "," + P.y.toFixed(0) + "," + P.z.toFixed(0) + ")");
-          else if (col.solidAt(P, 1.3)) blockedAt.push("구조물 @" + d.toFixed(0) + "m(" + P.x.toFixed(0) + "," + P.y.toFixed(0) + "," + P.z.toFixed(0) + ")");
-          else clearMin = Math.min(clearMin, col.nearest(P, 6));
+          else { const hit = col.solidAt(P, 1.3); if (hit) { const q = hit.c || hit.a, r1 = (v) => Math.round(v); blockedAt.push("구조물 @" + d.toFixed(0) + "m(" + P.x.toFixed(0) + "," + P.y.toFixed(0) + "," + P.z.toFixed(0) + ") ← 충돌체 " + (hit.type === 0 ? "상자" : hit.type === 1 ? "구" : "캡슐") + " 중심 " + [r1(q.x), r1(q.y), r1(q.z)] + (hit.h ? " 반크기 " + [r1(hit.h.x), r1(hit.h.y), r1(hit.h.z)] : "")); } else clearMin = Math.min(clearMin, col.nearest(P, 6)); }
         }
         if (blockedAt.length) bad.push("라인이 막힘 " + blockedAt.length + "곳: " + blockedAt.slice(0, 5).join(" ; "));
         out.push("line clearance min " + clearMin.toFixed(1) + "m");
@@ -139,9 +138,80 @@ async function raceChecks(b) {
   return fail;
 }
 
+
+// ── 위에서 본 지도 + 코스 (개발용) ──
+async function topShots(b) {
+  const { page } = await boot(b, { width: 1000, height: 1000 });
+  await page.evaluate(LIB);
+  const maps = await page.evaluate(async () => (await import("/js/maps/index.js")).RACE_MAP_LIST.map((m) => ({ id: m.id, tracks: m.tracks.map((t) => t.id) })));
+  for (const m of maps) {
+    if (ONLY.length && !ONLY.includes(m.id)) continue;
+    await page.evaluate(async ({ id, tid, Q }) => {
+      const THREE = await import("/vendor/three.module.min.js");
+      const s = await window.__lib.open({ mode: "race", map: id, track: tid, laps: 1, rivals: 0 }, Q), W = s.world, g = window.__game;
+      document.querySelectorAll("#hud, .hud, canvas.hud, #touch, .tutfly").forEach((e) => (e.style.display = "none"));
+      const S = W.size + 30, cam = new THREE.OrthographicCamera(-S, S, S, -S, 1, 3000);
+      cam.position.set(0, 1500, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
+      if (W.scene.fog) { W.scene.fog.near = 9000; W.scene.fog.far = 19000; }
+      const cols = [0xff3030, 0x30ffff];
+      const tracks = (await import("/js/maps/index.js")).MAPS[id].tracks;
+      tracks.forEach((t, k) => {
+        const mode = k === 0 ? s.mode : null;
+        const pts = t.gates.map((q) => new THREE.Vector3(q.p[0], 400, q.p[2]));
+        if (t.loop !== false) pts.push(pts[0].clone());
+        const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: cols[k % 2], depthTest: false }));
+        ln.renderOrder = 99; W.scene.add(ln);
+        t.gates.forEach((q, i) => { const sp = new THREE.Mesh(new THREE.SphereGeometry(i === 0 ? 7 : 4, 8, 6), new THREE.MeshBasicMaterial({ color: i === 0 ? 0xffffff : cols[k % 2], depthTest: false })); sp.position.set(q.p[0], 400, q.p[2]); sp.renderOrder = 100; W.scene.add(sp); });
+      });
+      g.state = "play"; s.hold = true; g.frame = () => {};
+      g.renderer.setRenderTarget(null); g.renderer.render(W.scene, cam);
+      window.__topRender = () => { g.renderer.setRenderTarget(null); g.renderer.render(W.scene, cam); };
+      const f = () => { window.__topRender(); requestAnimationFrame(f); }; f();
+    }, { id: m.id, tid: m.tracks[0], Q });
+    await page.waitForTimeout(800);
+    const out = path.join(SHOTS, `race-top-${m.id}.png`);
+    await page.screenshot({ path: out, timeout: 240000 });
+    console.log("top → " + path.relative(process.cwd(), out));
+  }
+  await page.close();
+}
+
+// ── 개발용 카메라 샷: --cam=맵,x,y,z,lx,ly,lz[,fov] (여러 번) ──
+async function camShots(b) {
+  const cams = args.filter((a) => a.startsWith("--cam=")).map((a) => a.slice(6).split(","));
+  if (!cams.length) return;
+  const { page, errs } = await boot(b, { width: 1280, height: 720 });
+  await page.evaluate(LIB);
+  let cur = "", idx = 0;
+  for (const c of cams) {
+    const id = c[0], v = c.slice(1).map(Number), tag = opt("tag", "dev");
+    if (cur !== id) {
+      await page.evaluate(async ({ id, Q }) => {
+        const M = (await import("/js/maps/index.js")).MAPS[id];
+        const s = await window.__lib.open(M.tracks && M.tracks.length ? { mode: "race", map: id, track: M.tracks[0].id, laps: 1, rivals: 0 } : { mode: "freestyle", map: id, session: "free" }, Q);
+        document.querySelectorAll("#hud, .hud, canvas.hud, #touch, .tutfly").forEach((e) => (e.style.display = "none"));
+        s.hold = true;
+      }, { id, Q });
+      cur = id;
+    }
+    await page.evaluate(async (v) => {
+      const g = window.__game, s = g.session; s.debugCam = { pos: v.slice(0, 3), look: v.slice(3, 6), fov: v[6] || 70 };
+      s.update(0.016); g.draw(s.world.scene, s.camera, s.world.bloom, s.world.exposure);
+      g.renderer.getContext().finish();
+    }, v);
+    const out = path.join(SHOTS, `race-${tag}-${id}-${idx++}.png`);
+    await page.screenshot({ path: out, timeout: 240000 });
+    console.log("cam → " + path.relative(process.cwd(), out));
+  }
+  if (errs.length) console.log("errors:", errs.slice(0, 4).join("\n"));
+  await page.close();
+}
+
 (async () => {
   const b = await chromium.launch({ args: ARGS });
   let fail = 0;
+  if (has("top")) await topShots(b);
+  if (args.some((a) => a.startsWith("--cam="))) await camShots(b);
   if (has("race")) fail += await raceChecks(b);
   console.log(fail ? `실패 ${fail}건` : "모두 통과");
   await b.close();

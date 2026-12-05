@@ -103,13 +103,13 @@ async function playOne(page, cfg, sec) {
     const steps = Math.round(sec * 30);
     for (let k = 0; k < steps && m.state === "run"; k++) {
       const a = performance.now(); s.update(1 / 30); worst = Math.max(worst, performance.now() - a);
-      // 스크립트 플레이어: 길잡이 경로를 따라 24 m/s 로 목표로 간다 (살아 있을 때만)
+      // 스크립트 플레이어: 길잡이 경로를 따라 28 m/s (속도는 직접 옮기고 body.vel 은 0) 로 목표로 간다 (살아 있을 때만)
       if (me.alive && !cfg.idle) {
         const goal = goalOf(), kk = goal.x.toFixed(0) + goal.z.toFixed(0);
         if (kk !== key || (rp -= 1 / 30) < 0) { key = kk; rp = 3; m.nav.find(body.pos, goal, path); pi = 0; }
         const wp = path[Math.min(pi, path.n - 1)], dx = wp.x - body.pos.x, dy = wp.y - body.pos.y, dz = wp.z - body.pos.z, d = Math.hypot(dx, dy, dz) || 1;
         if (d < 5 && pi < path.n - 1) pi++;
-        const sp = Math.min(24 / 30, d); body.pos.x += dx / d * sp; body.pos.y += dy / d * sp; body.pos.z += dz / d * sp; body.vel.set(dx / d * 24, dy / d * 24, dz / d * 24);
+        const sp = Math.min(28 / 30, d); body.pos.x += dx / d * sp; body.pos.y += dy / d * sp; body.pos.z += dz / d * sp; body.vel.set(0, 0, 0);
       }
       if (k % 450 === 449) log.push(ctf ? `${m.time.toFixed(0)}s ${m.teams[0].caps}:${m.teams[1].caps}` : `${m.time.toFixed(0)}s ${Math.round(m.score[0])}:${Math.round(m.score[1])}`);
     }

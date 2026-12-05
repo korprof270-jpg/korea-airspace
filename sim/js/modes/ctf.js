@@ -112,6 +112,19 @@ export class CtfMode extends CombatMode {
       use: () => this._playerSpecial(), alt: () => this._pass(this.me), altLabel: () => (this._carrying(this.me) ? "⇢ 넘기기" : ""),
     };
     this.tr = [new Ribbon(w.scene, TEAM_COLOR[0]), new Ribbon(w.scene, TEAM_COLOR[1])];
+    // 기지 포탑: 가드 둥지마다 하나 (부서지면 30초 뒤 다시 선다). 깃발을 쉽게 들고 뛰지 못하게 하는 기본 수비
+    this.sentries = [];
+    for (const B of this.bases) for (const p of B.nest) this.sentries.push({ B, p, t: null, rt: 2 });
+  }
+  _sentryTick(dt) {
+    const c = this.combat;
+    for (const q of this.sentries) {
+      if (q.t && q.t.alive) continue;
+      if (q.t) { c.removeActor(q.t); q.t = null; q.rt = 30; }
+      if ((q.rt -= dt) > 0) continue;
+      q.t = c.spawnTurret(q.p.x, q.p.z, q.B.t, { y: q.p.y, free: false, name: "기지 포탑", hp: 150, range: 80 });
+      this.s.fx.ring(q.t.pos, TEAM_COLOR[q.B.t], 7, 0.5);
+    }
   }
 
   _mkFlag(t) {
@@ -507,7 +520,7 @@ export class CtfMode extends CombatMode {
       pl.body.boost *= R.speed * (this._carrying(me) ? R.carry : 1);
     }
     if (this.spCd > 0) this.spCd -= dt;
-    this._flagTick(dt);
+    this._flagTick(dt); this._sentryTick(dt);
     this._navTick(dt);
     this._planLeft = 2;
     for (let i = this.turrets.length - 1; i >= 0; i--) { const q = this.turrets[i]; if ((q.life -= dt) <= 0 || !q.t.alive) { if (q.t.alive) { this.s.fx.ring(q.t.pos, 0xcfd8e3, 5, 0.4); } this.combat.removeActor(q.t); this.turrets.splice(i, 1); } }
