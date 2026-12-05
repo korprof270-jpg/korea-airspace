@@ -133,7 +133,7 @@ function build(w) {
 }
 
 const PAD_LIST = [
-  { p: [66, 3.4, 11], t: "repair" },
+  { p: [66, 3.4, 12.5], t: "repair" },
   { p: [34, 3.4, 34], t: "shield" },
   { p: [50, 28.1, 17], t: "overcharge" },
   { p: [0, 3.4, 38], t: "ping" },

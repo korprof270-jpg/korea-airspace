@@ -492,7 +492,8 @@ export class StrikeGimmicks {
   _isBoss(o) { return !!(o.isStageBoss || o.isMidBoss || o.stBoss || o.bossBar); }
   _brain(o) { return this.m.brains.find((b) => b.a === o) || null; }
   // 맞을 수 있는 적 (부위·약점·기믹은 빼고 몸통만)
-  *_foes() { for (const o of this.c.actors) if (o.alive && o.team === 1 && !o.gim && !o.part && !o.weakOf && !o.bossPart && !o.remoteKill) yield o; }
+  //  교전 전 미리 놓인 적(calm)은 건드리지 않는다 — 분출구가 혼자 터져 교전이 저절로 시작되지 않게
+  *_foes() { const calm = this.m.calmOn; for (const o of this.c.actors) if (o.alive && o.team === 1 && !o.gim && !o.part && !o.weakOf && !o.bossPart && !o.remoteKill && !(calm && o.calm)) yield o; }
   _bodyR(o) { const b = this._brain(o); return Math.max(o.radius || 1, o.bodyR || 0, b && b.T && b.T.M ? b.T.M.R * 0.7 : 0); }
   // 한 번에 주는 피해 (보스는 최대 체력 비율). 돌려주는 값: 실제로 깎인 양
   _hurt(o, D, k = 1, why = "") {

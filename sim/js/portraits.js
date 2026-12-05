@@ -1,6 +1,7 @@
 // 스토리 인물 초상화: 외곽선 있는 셀 스타일 SVG. portrait(이름, 표정) → data URL
 // 표정: normal smile angry sad surprise serious
 import { ART } from "../img/story/chars/art.js";
+import { METRICS } from "../img/story/chars/metrics.js";
 const INK = "#1b1d2b";
 const cache = new Map();
 
@@ -225,8 +226,17 @@ const USE_SVG = false;
 export const HAS_PORTRAIT = new Set([...(USE_SVG ? Object.keys(P) : []), ...Object.keys(ART)]);
 // 등록된 일러스트(전신 입간판)가 있는 인물
 export const hasArt = (who) => !!ART[who];
-// 인물별 크기 보정 (머리가 큰 그림체는 조금 작게)
+// 무대 규격 (대화 장면): 모든 그림은 머리 끝~발 끝이 꽉 찬 전신이라, 키가 작거나 머리가 큰 인물만 art.js 의 sc 로 줄인다 (발 기준선은 그대로)
 export const artScale = (who) => (ART[who] && ART[who].sc) || 1;
+// 몸통 가로 중심 보정: 그림 폭에서 몸통 중심이 0.5 가 되도록 옮길 비율 (무기·날개 등이 한쪽으로 튀어나온 그림용)
+export const artDx = (who, expr = "normal") => {
+  const A = ART[who]; if (!A) return 0;
+  const m = METRICS[`${A.id}_${(A.exprs || ["normal"]).includes(expr) ? expr : "normal"}`];
+  return m ? Math.max(-0.12, Math.min(0.12, 0.5 - m[1])) : 0;
+};
+// 무대 진영: 같은 편은 같은 쪽에 선다 (연합 = 왼쪽, 제국·적 = 오른쪽). 한 장면에 한 편뿐이면 서로 마주 본다
+export const ENEMY = new Set(["에이아", "바르가", "아샤", "니르바", "카르타", "여명"]);
+export const teamOf = (who) => (ENEMY.has(who) ? "e" : "a");
 export function portrait(who, expr = "normal") {
   const A = ART[who];
   if (A) return `img/story/chars/${A.id}_${(A.exprs || ["normal"]).includes(expr) ? expr : "normal"}.${A.ext || "png"}`;

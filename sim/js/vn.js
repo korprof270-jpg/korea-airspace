@@ -8,7 +8,7 @@
 //   { if: "rel 서하린>=2" | "flag 이름" | "route c4=a" | "top 서하린" | "done c7"(장 완료) | "ending true"(이번 엔딩), then: [...], else: [...] }
 import { records, save, settings } from "./config.js";
 import { MOODS, BG_MOOD } from "./cues.js";
-import { portrait, HAS_PORTRAIT, hasArt, artScale } from "./portraits.js";
+import { portrait, HAS_PORTRAIT, artScale, artDx, teamOf } from "./portraits.js";
 import { CAST, story, chapterDone } from "./story.js";
 
 const IMG = "img/story/";
@@ -57,6 +57,8 @@ function voiceOf(who) {
   return [MACHINE.has(who) ? "vblipm" : "vblip", p];
 }
 
+const SLOT_ID = ["lo", "li", "ri", "ro"];
+
 export class VN {
   constructor(game) {
     this.game = game;
@@ -69,13 +71,13 @@ export class VN {
     this.opts = opts;
     clearSceneMods(opts.key);   // 다시 보는 장면이면 그 장면이 남긴 작전 변경부터 지운다
     this.stack = [{ list: lines, i: 0 }];
-    this.slots = [null, null]; this.last = null; this.bgKey = null; this.lineNo = 0; this.auto = false; this.ff = false; this.log = [];
+    this.slots = [null, null, null, null]; this.last = null; this.bgKey = null; this.lineNo = 0; this.auto = false; this.ff = false; this.log = [];
     this.voiced = null; this.hover = -1;
     this.bgm = "calm"; this.bgmSet = undefined; this.bgmNow = undefined;   // 대본이 배경을 정하지 않아도 평온한 곡으로 시작
     const el = (this.el = document.createElement("div"));
     el.className = "vn";
     el.innerHTML = `<div class="vn-bg"><div class="vn-img a"></div><div class="vn-img b"></div></div><div class="vn-cg"></div>
-      <div class="vn-chars"><img class="vn-ch l" alt=""><img class="vn-ch r" alt=""></div>
+      <div class="vn-chars">${SLOT_ID.map((k) => `<i class="vn-sh ${k}"></i>`).join("")}${SLOT_ID.map((k) => `<img class="vn-ch ${k}" data-slot="${k}" alt="">`).join("")}</div>
       <div class="vn-top">${opts.title ? `<div class="vn-title"><small>${esc(opts.sub || "")}</small>${esc(opts.title)}</div>` : "<div></div>"}
         <div class="vn-btns"><button data-v="auto"><span class="ic">⟳</span>AUTO</button><button data-v="log"><span class="ic">☰</span>LOG</button><button data-v="skip"><span class="ic">▶▶</span>SKIP</button><button data-v="mute" class="vn-mute" aria-label="소리 끄기/켜기"><span class="ic"></span></button></div></div>
       <div class="vn-box"><i class="cn tl"></i><i class="cn tr"></i><i class="cn bl"></i><i class="cn br"></i><div class="vn-name"></div><div class="vn-text"></div><div class="vn-next">▼</div></div>
@@ -176,7 +178,7 @@ export class VN {
     else if (c === "bgm") { this.bgmSet = a === "auto" ? this.bgm : a === "-" || MOODS[a] ? a : undefined; }
     else if (c === "shake") { this.el.classList.remove("shake"); void this.el.offsetWidth; this.el.classList.add("shake"); }
     else if (c === "flash") { const f = this.$(".vn-flash"); f.classList.remove("on"); void f.offsetWidth; f.classList.add("on"); }
-    else if (c === "clear") { this.slots = [null, null]; this._chars(null); }
+    else if (c === "clear") { this.slots = [null, null, null, null]; this._chars(null); }
   }
   _bg(k) {
     const a = this.$(this.bgFlip ? ".vn-img.a" : ".vn-img.b"), b = this.$(this.bgFlip ? ".vn-img.b" : ".vn-img.a");
@@ -184,7 +186,7 @@ export class VN {
     a.className = `vn-img ${this.bgFlip ? "b" : "a"} ${ROOMS[k] || ""}`;
     a.style.backgroundImage = ROOMS[k] ? "" : `url(${IMG}${k}.jpg)`;
     a.classList.add("on"); b.classList.remove("on");
-    if (k !== this.bgKey) { this.slots = [null, null]; this._chars(null); }   // 장소가 바뀌면 서 있던 인물은 퇴장 (다음 대사부터 다시 등장)
+    if (k !== this.bgKey) { this.slots = [null, null, null, null]; this._chars(null); }   // 장소가 바뀌면 서 있던 인물은 퇴장 (다음 대사부터 다시 등장)
     this.bgKey = k;
     if (BG_MOOD[k]) { this.bgm = BG_MOOD[k]; this.bgmSet = undefined; }   // 배경이 바뀌면 그 배경의 기본 분위기 (바로 뒤 @bgm 이 덮어쓴다)
   }
@@ -198,38 +200,49 @@ export class VN {
   _cue(name, vol = 1, pitch = 1) { try { this.game.sound && this.game.sound.cue(name, vol, 0, pitch); } catch (_) { /* 소리 없음 */ } }
   _muteIcon() { const b = this.el && this.$(".vn-mute"); if (b) { b.querySelector(".ic").textContent = settings.mute ? "🔇" : "🔊"; b.classList.toggle("on", !!settings.mute); } }
 
-  // 화자를 왼쪽/오른쪽 자리에 세운다. 새 인물은 직전 화자가 아닌 쪽 자리로
+  // 무대 규격(sim.css "스토리 무대"): 자리 4개 — 0 바깥왼쪽 · 1 안쪽왼쪽 · 2 안쪽오른쪽 · 3 바깥오른쪽. 한 번에 최대 3명
+  //  연합(왼쪽 진영)은 안쪽왼쪽부터, 적(오른쪽 진영)은 안쪽오른쪽부터 선다. 한 편뿐이면 둘째는 반대쪽 안쪽에 서서 마주 본다.
+  //  이미 선 인물은 자리를 옮기지 않는다 (적이 나타나 안쪽오른쪽의 연합이 밀려날 때만 바깥왼쪽으로 옮긴다)
   _place(who) {
     if (!HAS_PORTRAIT.has(who)) return -1;
-    let i = this.slots.findIndex((x) => x && x.who === who);
-    if (i < 0) {
-      i = this.slots.findIndex((x) => !x);
-      if (i < 0) i = this.slots[0] && this.slots[0].who === this.last ? 1 : 0;
-      this.slots[i] = { who, expr: "normal", fresh: true };
+    const S = this.slots;
+    let i = S.findIndex((x) => x && x.who === who);
+    if (i >= 0) return i;
+    const t = teamOf(who), has = (tm) => S.some((x) => x && teamOf(x.who) === tm), free = (k) => !S[k];
+    if (S.filter(Boolean).length >= 3) {   // 가득 차면 가장 오래 말 안 한 인물이 나간다
+      let o = -1; S.forEach((x, k) => { if (x && x.who !== this.last && (o < 0 || (x.at || 0) < (S[o].at || 0))) o = k; });
+      S[o < 0 ? 0 : o] = null;
     }
+    const pref = t === "a" ? [1, ...(has("e") ? [] : [2]), 0, 3, 2] : [2, ...(has("a") ? [] : [1]), 3, 0, 1];
+    if (t === "e" && S[2] && teamOf(S[2].who) === "a") {   // 적이 들어오면 안쪽오른쪽에 섰던 연합은 바깥왼쪽으로
+      const k = [0, 1].find(free); if (k !== undefined) { S[k] = S[2]; S[2] = null; S[k].fresh = true; }
+    }
+    i = pref.find(free);
+    S[i] = { who, expr: "normal", fresh: true };
     return i;
   }
   _chars(active) {
-    ["l", "r"].forEach((side, i) => {
-      const img = this.$(`.vn-ch.${side}`), sl = this.slots[i];
-      if (!sl) { img.classList.remove("on"); return; }
+    const vis = this.slots.filter(Boolean).length;
+    this.$(".vn-chars").classList.toggle("crowd", vis >= 3);
+    SLOT_ID.forEach((k, i) => {
+      const img = this.$(`.vn-ch.${k}`), sh = this.$(`.vn-sh.${k}`), sl = this.slots[i];
+      if (!sl) { img.classList.remove("on"); sh.classList.remove("on"); return; }
       const src = portrait(sl.who, sl.expr);
       if (img.dataset.src !== src) {
         // 다른 인물로 바뀔 때는 새 그림을 다 받을 때까지 숨긴다 (예전 인물 그림이 잠깐 보이지 않게)
         const swap = img.dataset.who !== sl.who;
         img.dataset.src = src; img.dataset.who = sl.who;
-        if (swap) { img.classList.remove("on", "pop"); img.style.visibility = "hidden"; }
+        if (swap) { img.classList.remove("on"); img.style.visibility = "hidden"; }
         img.src = src;
         const show = () => { if (img.dataset.src === src) img.style.visibility = ""; };
         if (img.complete && img.naturalWidth) show(); else if (img.decode) img.decode().then(show, show); else img.onload = img.onerror = show;
       }
-      if (sl.fresh) { sl.fresh = false; img.classList.remove("on", "pop"); void img.offsetWidth; }
-      img.classList.add("on");
-      img.classList.toggle("dim", active !== i);
-      img.classList.toggle("holo", !hasArt(sl.who) && (sl.who === "노을" || sl.who === "에이아"));
-      img.classList.toggle("art", hasArt(sl.who));
+      if (sl.fresh) { sl.fresh = false; img.classList.remove("on"); void img.offsetWidth; }
+      img.classList.add("on"); sh.classList.add("on");
+      img.classList.toggle("dim", active !== i); sh.classList.toggle("dim", active !== i);
       img.style.setProperty("--sc", artScale(sl.who));
-      if (active === i) { img.classList.remove("pop"); void img.offsetWidth; img.classList.add("pop"); }
+      img.style.setProperty("--dx", artDx(sl.who, sl.expr));
+      sh.style.setProperty("--sc", artScale(sl.who));
     });
   }
 

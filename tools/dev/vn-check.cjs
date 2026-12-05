@@ -21,6 +21,7 @@ const STD = { hMin: 0.30, hMax: 0.84, topMin: 0.10, overlapMax: 0.45 };
   const errs = []; page.on("pageerror", (e) => errs.push("PAGEERROR " + e.message));
   await page.goto(`http://localhost:${PORT}/index.html`);
   await page.waitForFunction(() => !!window.__game && !!window.__game.ui && !!window.__game.ui.vn, null, { timeout: 30000 });
+  await page.evaluate(() => { const g = document.getElementById("gl"); if (g) g.style.display = "none"; });   // 3D 화면은 가려 두어 사진이 막히지 않게
 
   // 대본에서 실제로 같이 서는 조합을 뽑는다 (최근 10줄 안에 말한 인물)
   const cfg = await page.evaluate(async () => {
@@ -63,7 +64,11 @@ const STD = { hMin: 0.30, hMax: 0.84, topMin: 0.10, overlapMax: 0.45 };
       const vw = innerWidth, vh = innerHeight, R = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
       const box = R(document.querySelector(".vn-box")), btn = R(document.querySelector(".vn-btns")), ttl = document.querySelector(".vn-title") ? R(document.querySelector(".vn-title")) : null;
       const chs = [...document.querySelectorAll(".vn-ch")].filter((e) => e.classList.contains("on") && getComputedStyle(e).opacity > 0.3 && getComputedStyle(e).visibility !== "hidden")
-        .map((e) => ({ who: e.dataset.who, dim: e.classList.contains("dim"), slot: e.dataset.slot || e.className.replace(/vn-ch|on|dim|pop|art|holo/g, "").trim(), ...R(e), op: +getComputedStyle(e).opacity, z: getComputedStyle(e).zIndex }));
+        .map((e) => {   // 상자 안에서 그림이 실제로 차지하는 영역 (object-fit: contain, 아래 맞춤)
+          const r = R(e), nw = e.naturalWidth || 1, nh = e.naturalHeight || 1, k = Math.min(r.w / nw, r.h / nh), cw = nw * k, chh = nh * k;
+          const q = { l: r.l + (r.w - cw) / 2, r: r.l + (r.w + cw) / 2, b: r.b, t: r.b - chh, w: cw, h: chh };
+          return { who: e.dataset.who, dim: e.classList.contains("dim"), ...q, op: +getComputedStyle(e).opacity };
+        });
       return { vw, vh, box, btn, ttl, chs };
     });
   };
