@@ -35,7 +35,7 @@ function cone(x, z) {
 }
 export function H(x, z) {
   const R = Math.hypot(x, z);
-  let h = Math.max(cone(x, z), mix(SHORE, SEA, sm(196, 222, R)));
+  let h = Math.max(cone(x, z) - 9 * sm(190, 222, R), mix(SHORE, SEA, sm(196, 222, R)));   // 섬 밖 바다 밑은 수면(0)보다 낮게 — 수면 높이에 걸치면 온 바다가 흰 거품으로 덮인다
   for (const s of SAT) { const d = Math.hypot(x - s.x, z - s.z); h = Math.max(h, SEA + (s.h - SEA) * Math.pow(1 - sm(0, s.r, d), 1.35) + (s.h > 0 ? 0 : 0)); }
   const dr = riverDist(x, z), Rr = R;
   if (Rr > 46 && Rr < 222) h -= 5 * (1 - sm(5.5, 12, dr)) * (1 - sm(205, 222, Rr)) * (h > 4 ? 1 : 0.2);   // 용암 강이 흐르는 골
@@ -160,7 +160,7 @@ export default {
   env: {
     sky: { top: 0x242650, horizon: 0xff8048, bottom: 0x3a2030 }, sunDir: [-0.62, 0.2, -0.5], sunColor: 0xff9a60, sun: 2.8, sunDisc: 4,
     horizonGlow: 0xb04a20, hemi: 0.55, hemiSky: 0x9aa0e0, hemiGround: 0x4a2a24, cloud: 0.55, cloudLit: 0xff9a60, cloudDark: 0x3a2236,
-    fog: { color: 0x7a4a48, near: 280, far: 1900 }, exposure: 1.02, glow: 2.2, reflK: 0.12, bloom: { strength: 0.42, radius: 0.55, threshold: 0.9 },
+    fog: { color: 0x7a4a48, near: 280, far: 1900 }, exposure: 1.02, glow: 2.2, bloom: { strength: 0.42, radius: 0.55, threshold: 0.9 },
   },
   spawn: TRACKS[0].start,
   thumb: { pos: [240, 150, 240], look: [0, 60, 0] },

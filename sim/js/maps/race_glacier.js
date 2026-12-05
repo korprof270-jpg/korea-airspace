@@ -101,7 +101,7 @@ export default {
     fog: { color: 0xc4dcec, near: 260, far: 1900 }, exposure: 1.0, glow: 1.6, bloom: { strength: 0.3, radius: 0.5, threshold: 0.92 },
   },
   spawn: TRACKS[0].start,
-  thumb: { pos: [-170, 120, -110], look: [20, 25, 10] },
+  thumb: { pos: [140, 75, -20], look: [-20, 30, 25] },
   build,
   nameOnly: true,
   tracks: TRACKS, tracking: [],

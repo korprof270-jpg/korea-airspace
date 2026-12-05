@@ -27,7 +27,10 @@ export function ring(w, cr, cf, R, n, width, c, y = Y0) {
   }
 }
 // 호버링 패드: 어두운 원판 + 발광 테
-export const hoverPad = (w, r, f, R, c) => pad(w, X(r), 0.05, Z(f), R, c, { dark: 0x2a3340 });
+export function hoverPad(w, r, f, R, c) {   // 납작한 원판 + 색 테 (바닥에 앉은 기체의 시야를 가리지 않게 낮게)
+  w.cyl(X(r), 0.02, Z(f), R, 0.05, 0x2a3340, { mat: "std:panel", tile: 4, col: false, ao: false });
+  ring(w, r, f, R - 0.4, 16, 0.3, c, 0.07);
+}
 // 바닥 화살표 (앞으로)
 export function chevron(w, r, f, s, c) { line(w, r - s, f - s, r, f, s * 0.28, c); line(w, r + s, f - s, r, f, s * 0.28, c); }
 // 낮은 표지콘 (충돌 없음)

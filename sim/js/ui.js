@@ -214,7 +214,7 @@ export class UI {
     this._scroll = null;
     this._syncStage();
     if (name === "title") this._titleShow(); else clearInterval(this._slideT);
-    if (name === "setup") this.game.thumbs.want("map", [...MAP_LIST, ...TF_MAP_LIST, ...RACE_MAP_LIST, ...TRAIN_MAP_LIST].map((mp) => mp.id));
+    if (name === "setup") this.game.thumbs.want("map", [...(this.sel.mode === "race" ? RACE_MAP_LIST : this.sel.mode === "freestyle" ? TRAIN_MAP_LIST : []), ...MAP_LIST, ...TF_MAP_LIST, ...RACE_MAP_LIST, ...TRAIN_MAP_LIST].map((mp) => mp.id));
     if (name === "hangar") this._wantThumbs();
     if (this.tut) this.tut.onShow(name);
   }
