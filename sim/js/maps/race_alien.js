@@ -32,7 +32,7 @@ function forest() {
   for (let i = 0; i < N; i++) {
     const tb = [0, 6, 12, 18].some((a) => Math.abs(i - a) <= 1), th = (i / N) * 2 * Math.PI, R = 186 + (tb ? 0 : 8 * Math.sin(i * 1.7)), x = R * Math.cos(th), z = R * Math.sin(th);
     const tube = [6, 18].some((a) => Math.abs(i - a) <= 1);
-    P.push({ p: [x, tube ? H(x, z) + 4.6 : Hm(x, z, 18) + 8, z], fx: i === 6 || i === 18 ? "tube" : i === 0 || i === 12 ? "arch" : i % 2 ? "pair" : undefined });
+    P.push({ p: [x, i === 6 || i === 18 ? H(x, z) + 5.8 : tube ? Hm(x, z, 18) + 5.5 : Hm(x, z, 18) + 8, z], fx: i === 6 || i === 18 ? "tube" : i === 0 || i === 12 ? "arch" : i % 2 ? "pair" : undefined });
   }
   return P;
 }
@@ -78,8 +78,8 @@ function build(w) {
       rockArch(w, x, g0, z, q.yaw, 24, Math.max(10, y - g0 + 15), 8, 14, ROOT);
       glow(w, F.X(-16, 0), g0 + 2, F.Z(-16, 0), 0.5, 3, 12, TEAL, { ry: q.yaw }); glow(w, F.X(16, 0), g0 + 2, F.Z(16, 0), 0.5, 3, 12, TEAL, { ry: q.yaw });
     } else if (q.fx === "tube") {
-      for (let k = -1; k <= 1; k++) rockArch(w, F.X(0, k * 10), g0 - 0.5, F.Z(0, k * 10), q.yaw, 17, 12.5, 5.5, 11, ROOT);
-      w.blob(x, g0 + 17.5, z, 20, 5.5, 20, ROOT, { mat: "std:rock", ry: q.yaw, k: 1, grad: [0.55, 1.1] });
+      for (let k = -1; k <= 1; k++) rockArch(w, F.X(0, k * 10), g0 - 0.5, F.Z(0, k * 10), q.yaw, 17, 14, 5.5, 11, ROOT);
+      w.blob(x, g0 + 19, z, 20, 5.5, 20, ROOT, { mat: "std:rock", ry: q.yaw, k: 1, grad: [0.55, 1.1] });
       glow(w, F.X(0, -15.5), g0 + 5.2, F.Z(0, -15.5), 9, 0.3, 0.3, TEAL, { ry: q.yaw }); glow(w, F.X(0, 15.5), g0 + 5.2, F.Z(0, 15.5), 9, 0.3, 0.3, TEAL, { ry: q.yaw });
       w.pool(x, g0 + 0.3, z, 14, TEAL, 0.35);
     } else if (q.fx === "pair") {
