@@ -31,7 +31,7 @@ let NET = null;
 const netTex = () => {
   if (NET) return NET;
   const cv = document.createElement("canvas"); cv.width = cv.height = 64;
-  const g = cv.getContext("2d"); g.fillStyle = "rgba(255,60,70,0.16)"; g.fillRect(0, 0, 64, 64);
+  const g = cv.getContext("2d"); g.fillStyle = "rgba(255,60,70,0.07)"; g.fillRect(0, 0, 64, 64);
   g.strokeStyle = "rgba(255,90,100,0.9)"; g.lineWidth = 2; g.strokeRect(1, 1, 62, 62);
   NET = new THREE.CanvasTexture(cv); NET.wrapS = NET.wrapT = THREE.RepeatWrapping;
   return NET;
@@ -76,7 +76,7 @@ export class InfilWatch {
       const I = g.index.array;
       for (let i = 0; i < I.length; i += 3) { let cx = 0, cz = 0; for (let k = 0; k < 3; k++) { cx += pos.getX(I[i + k]); cz += pos.getZ(I[i + k]); } if (Math.hypot(cx / 3 - C.x, cz / 3 - C.z) < RC) idx.push(I[i], I[i + 1], I[i + 2]); }   // 둥글게 오려 낸다
       g.setIndex(idx); g.computeBoundingSphere();
-      this.sheet = add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: netTex(), transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })));
+      this.sheet = add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: netTex(), transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })));
       this.sheet.renderOrder = 2;
     }
     // ── 실내: 레이저 선 (통로·방을 가로지른다, 천천히 오르내린다) ──
@@ -160,7 +160,7 @@ export class InfilWatch {
     if (this.det >= INFIL.WATCH && this.armed && this.small < INFIL.smallMax) { this.armed = false; this.small++; this.lvl = Math.max(this.lvl, 1); this.log.push({ t: +t.toFixed(2), ev: "small" }); return "small"; }
     return "";
   }
-  latch() { if (this.full) return; this.full = true; this.lvl = 2; this.det = 1; this.fullT = INFIL.fullEvery; if (this.sheet) this.sheet.material.opacity = 0.72; }
+  latch() { if (this.full) return; this.full = true; this.lvl = 2; this.det = 1; this.fullT = INFIL.fullEvery; if (this.sheet) this.sheet.material.opacity = 0.55; }
   // 화면: 탐지 막대 하나 (글자 없음). 눈금 = 작은 증원 · 전면 경보
   hud(h, cx, u) {
     if (this.det <= 0.02 && !this.full) return;

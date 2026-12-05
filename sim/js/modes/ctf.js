@@ -158,7 +158,7 @@ export class CtfMode extends CombatMode {
     for (let i = 0; i < 8 && this.s.world.col.blocked(pos, 1.8); i++) pos.y += 2.5;
     if (a.ctf) { a.ctf.key = ""; a.ctf.stuckN = 0; a.ctf.chkD = 1e9; a.ctf.lane = -1; a.ctf.wait = this.D.hesitate * Math.random(); }
     if (a.ctfK0) { a.K = a.ctfK0; a.ctfK0 = null; }
-    return { pos, yaw: Math.atan2(B.stand.x, B.stand.z) + Math.PI };
+    return { pos, yaw: Math.atan2(B.stand.x, B.stand.z) };
   }
 
   _ev(s) { const E = this.stats.events; if (E.length < 300) E.push(`${this.time.toFixed(1)}s ${s}`); }

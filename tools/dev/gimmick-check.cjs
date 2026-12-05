@@ -36,6 +36,13 @@ const OPN = (id) => { const m = /_(r\d+)$/.exec(id); return GROUPS[(m && m[1]) |
       step(sec, dt = 1 / 30) { for (let i = 0; i < Math.round(sec / dt); i++) { if (T.hold) { B.pos.copy(T.hold); B.vel.set(0, 0, 0); } if (T.god) me.hp = me.maxHp; if (T.each) T.each(); s.update(dt); } },
       tp(p, up = 0) { T.hold = new V3(p.x, p.y + up, p.z); B.pos.copy(T.hold); B.vel.set(0, 0, 0); },
       look(P, Tg) { T.hold = P.clone(); for (let i = 0; i < 3; i++) { B.pos.copy(P); B.vel.set(0, 0, 0); B.quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(P, Tg, new V3(0, 1, 0))); s.update(1 / 60); } s.debugCam = null; },
+      // at 이 보이는 자리 (둘레를 돌며 찾는다) 에서 바라본다
+      view(at, dist = 30, up = 9, a0 = 0) {
+        const col = s.world.col; let best = null;
+        for (const dd of [dist, dist * 0.7, dist * 1.4]) for (let k = 0; k < 16 && !best; k++) { const an = a0 + k * 0.3927 * (k % 2 ? 1 : -1), P = new V3(at.x + Math.cos(an) * dd, 0, at.z + Math.sin(an) * dd); P.y = Math.max(at.y, s.world.h(P.x, P.z)) + up; if (!col.blocked(P, 2.5) && col.visible(P, at, 1.5)) best = P; }
+        best = best || new V3(at.x + dist, at.y + up + 20, at.z);
+        T.look(best, at); return best;
+      },
       cam(pos, at) { s.debugCam = { pos: [pos.x, pos.y, pos.z], look: [at.x, at.y, at.z], fov: 62 }; s.update(1 / 120); },
       clearFoes(keep) { for (const a of c.actors.slice()) if (a.team === 1 && a.alive && !a.gim && !a.gimTest && !(keep && keep(a))) { a.remoteKill = true; c.kill(a, null); } m.extras.length = 0; },
       // 구역을 강제로 연다 (다음 스테이지로)
@@ -120,7 +127,6 @@ const OPN = (id) => { const m = /_(r\d+)$/.exec(id); return GROUPS[(m && m[1]) |
           const bp = p.clone().addScaledVector(dir, d.H * 0.55), a = T.boss(bp), br = T.br, e0 = G.ev.length;
           const up0 = !!col.solidAt(new V3(p.x, p.y + d.H * 0.5, p.z), 0.5); window.__ft0 = null;
           const hp0 = a.hp; a.invulnerable = false;
-          T.look(P, new V3(p.x, p.y + 8, p.z)); T.hold = P;
           const st = [];
           for (let i = 0; i < 3; i++) { G.shoot(g, g.max * 0.35); T.step(0.5); st.push(`${g.stage}단계(기울기 ${(g.th * 57.3).toFixed(1)}°)`); }
           log.push(`${fk}: 체력 ${Math.round(g.max)} · 손상 ${st.join(" → ")} → ${g.st}`);
@@ -132,7 +138,7 @@ const OPN = (id) => { const m = /_(r\d+)$/.exec(id); return GROUPS[(m && m[1]) |
         const r2 = await page.evaluate(() => {
           const T = window.__gt, { m, s, V3 } = T, F = window.__fall, g = F.g; let t = 0;
           while (g.st === "fall" && g.th < 0.75 && t < 12) { T.step(0.1); t += 0.1; T.boss(F.bp); }
-          F.t = t; T.look(F.P, new V3(g.pos.x, g.pos.y + 8, g.pos.z));
+          F.t = t; { const d = g.d, p = g.pos, sv = F.P.clone(); F.P2 = T.view(new V3(p.x + g.dir.x * 6, p.y + d.H * 0.45, p.z + g.dir.z * 6), 42, 12, Math.atan2(-g.dir.x, g.dir.z)); T.hold = sv; T.tp(sv); }
           return { th: g.th };
         });
         void r2; await shot(`${id}-${fk}-falling`);
@@ -140,14 +146,14 @@ const OPN = (id) => { const m = /_(r\d+)$/.exec(id); return GROUPS[(m && m[1]) |
           const T = window.__gt, { m, s, V3 } = T, G = m.gim, F = window.__fall, g = F.g, a = T.B, br = T.br, col = s.world.col, log = [], fail = [], d = g.d, p = g.pos;
           let t = F.t; while (g.st === "fall" && t < 14) { T.step(0.05); t += 0.05; if (g.st === "fall") T.boss(F.bp); }
           const ev = G.ev.slice(F.e0).filter((e) => e.k === "collapse"), eb = ev.find((e) => e.what === "boss"), dmg = F.hp0 - a.hp, stag = br ? br.stagT : 0;
-          const upOff = !col.solidAt(new V3(p.x, p.y + d.H * 0.6, p.z), 0.5), mid = new V3(p.x + g.dir.x * d.H * 0.5, 0, p.z + g.dir.z * d.H * 0.5); mid.y = s.world.h(mid.x, mid.z) + d.W * 0.4;
-          const lie = !!col.solidAt(mid, 0.6);
+          const upOff = !col.solidAt(new V3(p.x, p.y + d.H * 0.6, p.z), 0.5), mid = g.lie ? g.lie.c.clone() : p.clone();
+          const lie = !!g.lie && col.dyn.includes(g.lie) && !!col.solidAt(mid, 0.6);
           log.push(`  쓰러짐 ${(s.time - F.t0).toFixed(1)}초(끝 각도 ${(g.th * 57.3).toFixed(0)}°) → 보스 "${a.name}" 피해 ${Math.round(dmg)} / ${Math.round(a.maxHp)} (${((dmg / a.maxHp) * 100).toFixed(1)}%) · 휘청임 ${stag.toFixed(1)}초 · 선 충돌체 ${F.up0 ? "있음" : "없음(오류)"} → ${upOff ? "꺼짐" : "남음(오류)"} · 누운 충돌체 ${lie ? "생김(엄폐물)" : "없음(오류)"}`);
           if (g.st !== "down") fail.push("쓰러지지 않음");
           if (!(dmg > 0) || !eb) fail.push("쓰러진 자리의 보스가 피해를 받지 않음");
           if (!(stag > 2)) fail.push("보스가 휘청이지 않음");
           if (!F.up0 || !upOff || !lie) fail.push("충돌체가 바뀌지 않음");
-          T.look(F.P, new V3(mid.x, mid.y + 2, mid.z));
+          T.view(new V3(mid.x, mid.y + 2, mid.z), 36, 12, Math.atan2(-g.dir.x, g.dir.z));
           return { log, fail };
         });
         say(r3); await shot(`${id}-${fk}-down`);
@@ -200,7 +206,7 @@ const OPN = (id) => { const m = /_(r\d+)$/.exec(id); return GROUPS[(m && m[1]) |
       say(r4);
       // 연료 탱크 (스크린샷: 터지기 전 범위 고리)
       if (r.kinds.includes("fuel")) {
-        await page.evaluate(() => { const T = window.__gt, { m, V3 } = T, g = m.gim.L.find((x) => x.k === "fuel"); const P = new V3(g.pos.x - m.axis.x * 34, g.pos.y + 10, g.pos.z - m.axis.z * 34); T.boss(g.pos.clone().addScaledVector(m.axis, 9)); T.look(P, new V3(g.pos.x, g.pos.y + 3, g.pos.z)); });
+        await page.evaluate(() => { const T = window.__gt, { m, V3 } = T, g = m.gim.L.find((x) => x.k === "fuel"); const P = new V3(g.pos.x - m.axis.x * 34, g.pos.y + 10, g.pos.z - m.axis.z * 34); T.boss(g.pos.clone().addScaledVector(m.axis, 9)); void P; T.view(new V3(g.pos.x, g.pos.y + 3, g.pos.z), 34, 10); });
         await shot(`${id}-fuel`);
         const r5 = await page.evaluate(() => {
           const T = window.__gt, { m, s, c, me, V3 } = T, G = m.gim, g = G.L.find((x) => x.k === "fuel"), a = T.B, br = T.br, log = [], fail = [];
@@ -219,7 +225,7 @@ const OPN = (id) => { const m = /_(r\d+)$/.exec(id); return GROUPS[(m && m[1]) |
         let g;
         if ((g = find("vent"))) {   // 분출구: 보스를 올려 두고 한 주기
           const a = T.boss(g.pos), br = T.br; a.invulnerable = false; T.tp(new V3(g.pos.x - m.axis.x * 30, g.pos.y + 8, g.pos.z - m.axis.z * 30));
-          let t = 0; while (g.ph !== "warn" && t < 12) { T.step(0.05); t += 0.05; }
+          let t = 0; while (g.ph !== "idle" && t < 12) { T.step(0.05); t += 0.05; } while (g.ph !== "warn" && t < 24) { T.step(0.05); t += 0.05; }
           const t0 = s.time; let n = 0; while (g.ph === "warn" && n++ < 200) { T.step(0.05); }
           const tw = s.time - t0, t1 = s.time, hp0 = a.hp; let stag = 0; n = 0; while (g.ph === "on" && n++ < 200) { T.step(0.05); stag = Math.max(stag, br.stagT); }
           const to = s.time - t1;
@@ -261,12 +267,12 @@ const OPN = (id) => { const m = /_(r\d+)$/.exec(id); return GROUPS[(m && m[1]) |
       await page.evaluate(() => {
         const T = window.__gt, { m, V3 } = T, G = m.gim; for (const g of G.L) if (g.sw && g.st !== "ready") { g.st = "ready"; g.cd = 0; g.mark = 1; }
         const w = G.L.find((x) => x.k === "wall") || G.L.find((x) => x.k === "emp"); if (!w) return;
-        G.shoot(w, 5); T.step(0.6); const n = new V3(Math.sin(w.yaw), 0, Math.cos(w.yaw)); T.look(new V3(w.pos.x - n.x * 26 + n.z * 8, w.pos.y + 7, w.pos.z - n.z * 26 - n.x * 8), new V3(w.pos.x, w.pos.y + 4, w.pos.z));
+        T.tp(new V3(w.sw.x, w.sw.y + 30, w.sw.z)); G.shoot(w, 5); T.step(0.5); T.view(new V3(w.pos.x, w.pos.y + 4, w.pos.z), 26, 7, w.yaw + 2.2);
       });
       await shot(`${id}-device`);
-      await page.evaluate(() => { const T = window.__gt, { m, V3 } = T, g = m.gim.L.find((x) => x.k === "repair"); if (!g) return; g.charge = g.d.charge * 0.6; T.me.hp = T.me.maxHp * 0.5; T.god = false; m.gim.ringDirty = true; T.look(new V3(g.pos.x - m.axis.x * 22, g.pos.y + 7, g.pos.z - m.axis.z * 22), new V3(g.pos.x, g.pos.y + 2, g.pos.z)); T.god = true; });
+      await page.evaluate(() => { const T = window.__gt, { m, V3 } = T, g = m.gim.L.find((x) => x.k === "repair"); if (!g) return; g.charge = g.d.charge * 0.6; T.me.hp = T.me.maxHp * 0.5; T.god = false; m.gim.ringDirty = true; T.view(new V3(g.pos.x, g.pos.y + 2, g.pos.z), 22, 7); T.god = true; });
       await shot(`${id}-repair`);
-      const vk = await page.evaluate(() => { const T = window.__gt, { m, V3 } = T, g = m.gim.L.find((x) => x.k === "vent"); if (!g) return false; const P = new V3(g.pos.x - m.axis.x * 26, g.pos.y + 8, g.pos.z - m.axis.z * 26); T.tp(P); let t = 0; while (!(g.ph === "on" && g.t > 0.8) && t < 14) { T.step(0.05); t += 0.05; } T.look(P, new V3(g.pos.x, g.pos.y + 7, g.pos.z)); return true; });
+      const vk = await page.evaluate(() => { const T = window.__gt, { m, V3 } = T, g = m.gim.L.find((x) => x.k === "vent"); if (!g) return false; const P = new V3(g.pos.x - m.axis.x * 26, g.pos.y + 8, g.pos.z - m.axis.z * 26); T.tp(P); let t = 0; while (!(g.ph === "on" && g.t > 0.8) && t < 14) { T.step(0.05); t += 0.05; } T.view(new V3(g.pos.x, g.pos.y + 7, g.pos.z), 28, 8); return true; });
       if (vk) await shot(`${id}-vent`);
     }
     // ── 3) 침투 ──

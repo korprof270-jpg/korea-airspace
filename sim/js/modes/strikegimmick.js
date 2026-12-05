@@ -208,6 +208,12 @@ const atlas = () => {
   return ATLAS;
 };
 const MARK_MAX = 24;
+// 종류별 곁 자리 (로컬 [x, z, 반경, 높이]): 놓을 때 여기도 비어 있어야 한다
+const PTS = {
+  hv: [[-13, 0, 1.3, 15], [13, 0, 1.3, 15], [-6.5, 0, 1.6, 12], [6.5, 0, 1.6, 12], [-9, -3, 1, 4], [9, 3, 1, 4]],
+  wall: [[-8, 0, 1, 8], [8, 0, 1, 8], [-4, 0, 1, 8], [4, 0, 1, 8]],
+  cover: [[-5.6, 0.9, 1.6, 4], [5.6, 0.9, 1.6, 4]],
+};
 
 export class StrikeGimmicks {
   constructor(m) {
@@ -318,17 +324,31 @@ export class StrikeGimmicks {
     let rA = this.r0, rB = this.r1;
     if (d.cat === "fall") { rA = Math.max(rA, 16); rB = Math.max(rB, 46); }   // 보스가 지나다니는 곳 가까이 (쓰러지면 안쪽에 닿게)
     if (k === "repair" || k === "smoke") { rA = Math.max(rA, tight ? this.r1 * 0.5 : 34); rB = Math.max(rB, tight ? this.r1 : 64); }   // 생존 보조는 바깥쪽
-    let p = at ? new V3(at[0], w.h(at[0], at[1]), at[1]) : null;
+    let p = at ? new V3(at[0], w.h(at[0], at[1]), at[1]) : null, yaw = 0, off = null, toC = 0;
     if (p && w.col.solidAt(_v.set(p.x, p.y + 2, p.z), need * 0.8)) p = null;
-    if (!p) p = this._spot(R, need, high, need + 4, rA, rB);
+    const faces = k === "cover" || k === "wall" || k === "turret", sw = d.cat === "dev" || k === "smoke";
+    // 자리 + 방향: 양 끝(고압선 철탑·방벽 기둥·엄폐 블록)과 제어반 자리까지 비어 있고 평평해야 한다. 안 맞으면 방향을 돌려 보고, 그래도 안 되면 다른 자리
+    for (let n = 0; n < 7; n++) {
+      if (!p) p = this._spot(R, need, high, need + 4, rA, rB);
+      if (!p) break;
+      toC = Math.atan2(C.x - p.x, C.z - p.z);   // 중심 쪽 (yaw, +z 가 0)
+      const y0 = faces ? toC : R() * 6.283; let ok = false;
+      for (const dy of faces ? [0, 0.4, -0.4, 0.8, -0.8] : [0, 0.52, 1.05, 1.57, 2.09, 2.62]) {
+        yaw = y0 + dy;
+        if (!this._fits(k, p, yaw, PTS[k])) continue;
+        if (!sw) { ok = true; break; }
+        off = (k === "wall" ? [[0, -7], [0, -9]] : k === "turret" ? [[0, -6.5], [5.5, -4], [-5.5, -4]] : [[4.2, 0], [-4.2, 0], [0, 4.2], [0, -4.2]]).find((o) => this._fits(k, p, yaw, [[o[0], o[1], 1.4, 6]])) || null;
+        if (off) { ok = true; break; }
+      }
+      if (ok) break;
+      p = null;
+    }
     if (!p) { this.log("skip", k); return null; }
-    const toC = Math.atan2(C.x - p.x, C.z - p.z);   // 중심 쪽 (yaw, +z 가 0)
-    const g = { k, d, cat: d.cat, pos: p, yaw: k === "cover" || k === "wall" || k === "turret" ? toC : R() * 6.283, cols: [], acts: [], extra: [], st: "ready", t: 0, cd: 0, sep: need, mark: 1 };
+    const g = { k, d, cat: d.cat, pos: p, yaw, cols: [], acts: [], extra: [], st: "ready", t: 0, cd: 0, sep: need, mark: 1 };
     const root = (g.root = new THREE.Group()); root.position.copy(p); root.rotation.y = g.yaw; root.userData.keep = true;
     const K = new Kit();
     MODELS[k](K, d, T.skin || {}, R);
     if (d.cat === "dev" || k === "smoke") {   // 제어반은 모델 옆(중심 반대쪽)에 — 고리 안에 서도 장치와 겹치지 않게
-      const off = k === "wall" ? [0, -7] : k === "turret" ? [0, -6.5] : [4.2, 0];
       const K2 = new Kit(); post(K2, GIM_CAT[d.cat]);
       const pg = new THREE.Group(); pg.position.set(off[0], 0, off[1]); K2.mesh(pg); root.add(pg);
       root.updateMatrixWorld(true);
@@ -346,6 +366,17 @@ export class StrikeGimmicks {
     root.updateMatrixWorld(true);
     this["_mk_" + d.cat](g, R);
     return g;
+  }
+  // 모델의 곁 자리들(로컬 [x, z, 반경, 높이])이 비어 있고 중심과 같은 높이인가
+  _fits(k, p, yaw, pts) {
+    if (!pts) return true;
+    const w = this.w, col = w.col, c = Math.cos(yaw), s = Math.sin(yaw), wy = w.waterY;
+    for (const [lx, lz, r, h] of pts) {
+      const x = p.x + lx * c + lz * s, z = p.z - lx * s + lz * c, y = w.h(x, z);
+      if (Math.abs(y - p.y) > 1.5 || (wy !== undefined && y < wy + 0.4) || (w.def.land && !w.def.land(x, z))) return false;
+      for (let hh = 1.4; hh <= h; hh += 2.4) if (col.solidAt(_v.set(x, p.y + hh, z), r)) return false;
+    }
+    return true;
   }
   _prop(g, x, y, z, r) {
     const a = this.c.addProp(new THREE.Object3D(), { name: "", team: 1, radius: r, hp: HP1, maxHp: HP1, static: true, gim: g, noTarget: true, radarHide: true });
@@ -488,7 +519,12 @@ export class StrikeGimmicks {
     _u.set(g.dir.z, 0, -g.dir.x);   // 쓰러지는 방향에 수직인 눕힘 축
     _q.setFromAxisAngle(_u, g.th); g.root.quaternion.setFromAxisAngle(UP, g.yaw).premultiply(_q);
   }
-  _tipMax(g) { const d = g.d, p = g.pos, tx = p.x + g.dir.x * d.H, tz = p.z + g.dir.z * d.H, dy = this.w.h(tx, tz) - p.y; g.thMax = Math.PI / 2 - Math.asin(clamp((dy + d.W * 0.4) / d.H, -0.5, 0.9)); }
+  // 어디까지 눕나: 기둥 길이를 따라 땅에 먼저 닿는 곳에서 멈춘다 (비탈 아래로는 더 눕고, 둔덕에는 걸친다)
+  _tipMax(g) {
+    const d = g.d, p = g.pos; let th = Math.PI * 0.75;
+    for (let i = 2; i <= 8; i++) { const L = (i / 8) * d.H, dy = this.w.h(p.x + g.dir.x * L, p.z + g.dir.z * L) - p.y; th = Math.min(th, Math.PI / 2 - Math.asin(clamp((dy + d.W * 0.4) / L, -0.7, 0.95))); }
+    g.thMax = Math.max(th, 0.35);
+  }
   _crash(g) {
     const d = g.d, c = this.c, p = g.pos, me = this.me, D = GIM_DMG.fall, dir = g.dir;
     g.st = "down";
@@ -698,7 +734,8 @@ export class StrikeGimmicks {
   inside(g) {
     const col = this.w.col, off = g.cols.map((c) => c.off); g.cols.forEach((c) => (c.off = true));
     const tc = g.tur && g.tur.collider, to = tc ? tc.off : false; if (tc) tc.off = true;
-    const r = !!col.solidAt(_v.set(g.pos.x, g.pos.y + 1.5, g.pos.z), 1) || (g.sw ? !!col.solidAt(_v.set(g.sw.x, g.sw.y + 2, g.sw.z), 1) : false) || this.w.h(g.pos.x, g.pos.z) - g.pos.y > 0.5;
+    const r = !!col.solidAt(_v.set(g.pos.x, g.pos.y + 1.5, g.pos.z), 1) || (g.sw ? !!col.solidAt(_v.set(g.sw.x, g.sw.y + 2, g.sw.z), 1) : false) || this.w.h(g.pos.x, g.pos.z) - g.pos.y > 0.5
+      || (g.A ? !!col.solidAt(_v.set(g.A.x, g.A.y + 3, g.A.z), 0.8) || !!col.solidAt(_v.set(g.B.x, g.B.y + 3, g.B.z), 0.8) : false);
     g.cols.forEach((c, i) => (c.off = off[i])); if (tc) tc.off = to;
     return r;
   }

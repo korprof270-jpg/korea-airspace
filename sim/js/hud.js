@@ -713,7 +713,7 @@ export class Hud {
       this.plate(x, y, w, h, { fill: low ? "rgba(70,12,14,0.92)" : "rgba(10,14,28,0.94)", accent: col, skew: 0.18, lw: 3 });
       this.text("HP", x + 22 * u, y + h / 2 + 1 * u, { size: 14, align: "center", base: "middle", color: col, shadow: false });
       const bx = x + 40 * u, bw = w - 100 * u, bh = 18 * u, by = y + (h - bh) / 2;
-      this.segbar(bx, by, bw, bh, k, 12, col);
+      this.segbar(bx, by, bw, bh, k, cb.hpSegs || 12, col);   // hpSegs: 팀 파이트는 에너지 3칸
       if (me.shield > 0) { g.fillStyle = INK; g.fillRect(bx - 1 * u, by - 7 * u, bw + 2 * u, 6 * u); g.fillStyle = HC.cyan; g.fillRect(bx, by - 6 * u, bw * clamp(me.shield / 120, 0, 1), 4 * u); }
       this.text(`${Math.max(0, Math.ceil(me.hp))}`, x + w - 12 * u, y + h / 2 + 1 * u, { size: 22, align: "right", base: "middle", mono: true, color: low ? "#ff6b5a" : "#fff" });
     }

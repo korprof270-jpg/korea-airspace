@@ -46,5 +46,11 @@ for (const m of [...CTF_MAPS, ...TAG_MAPS]) MAPS[m.id] = m;
 
 // 팀 파이트 전용 경기장: 메뉴 목록(MAP_LIST)에는 넣지 않고 팀 파이트 설정 화면이 이 목록만 보여 준다 (좌우 대칭 · tf 설정 포함)
 import tfHall from "./tf_hall.js";
-export const TF_MAP_LIST = [tfHall];
+import tfPlaza from "./tf_plaza.js";
+export const TF_MAP_LIST = [tfHall, tfPlaza];
 for (const m of TF_MAP_LIST) MAPS[m.id] = m;
+
+// 레이싱 전용 맵·비행훈련 전용 훈련장 (race-maps.js): 메뉴 목록(MAP_LIST)에는 넣지 않고 레이싱·비행훈련 설정 화면이 이 목록을 쓴다
+import { RACE_MAP_LIST, TRAIN_MAP_LIST } from "./race-maps.js";
+export { RACE_MAP_LIST, TRAIN_MAP_LIST };
+for (const m of [...RACE_MAP_LIST, ...TRAIN_MAP_LIST]) MAPS[m.id] = m;

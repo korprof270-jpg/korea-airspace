@@ -511,7 +511,7 @@ export class Combat {
   _playerWeapons(dt) {
     const p = this.player, pl = this.s.player, inp = this.s.game.input;
     this._dodge(dt, p, pl, inp);
-    if (!p.alive || p.stunT > 0 || this.s.mode.state !== "run" || this.s.game.state === "pause") { this.lock = null; this.lockT = 0; this.aim = null; if (this.aimA) this.aimA.reset(); return; }
+    if (!p.alive || p.stunT > 0 || this.hold || this.s.mode.state !== "run" || this.s.game.state === "pause") { this.lock = null; this.lockT = 0; this.aim = null; if (this.aimA) this.aimA.reset(); return; }
     const AA = this.aimA || (this.aimA = new AimAssist(this));   // 조준 보조(수평 안정 조준·보조 세기·예상 위치·자동 조준) — aimassist.js
     AA.update(dt, inp);
     const over = p.overT > 0;
@@ -960,7 +960,7 @@ export class Combat {
           if (f < 0.3 && Math.random() < 0.22) this.fx.flame(a.pos, 0.5 * a.radius, 0.5, a.radius * 0.35);   // 빈사: 불길이 샌다
         }
       }
-      if (a.kind === "bot") this._bot(a, dt);
+      if (a.kind === "bot") { if (!this.hold) this._bot(a, dt); }   // hold: 라운드 사이 정지(팀 파이트)
       else if (a.kind === "turret") { if (a.targetable) this._turret(a, dt); }   // 숨겨진(미발견) 포탑은 잠들어 있다
       else if (a.kind === "core") { a.orb.rotation.y += dt * 0.8; a.rings[0].rotation.x += dt * 0.9; a.rings[1].rotation.y += dt * 0.7; a.rings[1].rotation.x = 1.2; }
     }
