@@ -243,7 +243,10 @@ export function unlocked(l) {
   if (COURSES[ci].free || ci === 0) return true;
   return lessonsOf(COURSES[ci - 1].id).every(cleared);
 }
-export const lessonConfig = (l, map) => ({ mode: "training", map, lesson: l.id, training: l.id });
+// 과정마다 전용 훈련장이 정해져 있다: 기초 → 연습 들판, 기동 → 트랙 코스, 곡예·트릭 → 트릭 타워 (maps/train_*.js)
+export const GROUNDS = { basic: "train_field", move: "train_track", acro: "train_tower", trick: "train_tower" };
+export const groundOf = (l) => GROUNDS[l.course] || GROUNDS.basic;
+export const lessonConfig = (l) => ({ mode: "training", map: groundOf(l), lesson: l.id, training: l.id });
 
 // 결과 판정·진행도 저장
 export function complete(id, result) {

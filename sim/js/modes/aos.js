@@ -411,7 +411,7 @@ export class AosMode extends CombatMode {
       const L = this.combat.L, L0 = this.L0;
       L.laserDmg = L0.laserDmg + fire; L.mDmg = L0.mDmg + 0.12 * u.fire + (P.warhead ? 0.3 : 0) + buff;
       L.thrust = L0.thrust + mv; L.gauge = L0.gauge + 0.15 * u.skill; L.mCap = L0.mCap + u.skill + (P.warhead ? 2 : 0);
-      maxHp = PLAYER_HP * (1 + L0.hp) * hpK;
+      const ak = this.combat._acro(); maxHp = PLAYER_HP * (1 + L0.hp) * hpK * ak; a._acroK = ak;   // 아크로 보정 포함
     } else {
       const K = a.K, B = a.K0;
       K.dmg = B.dmg * (1 + fire); K.speed = B.speed * (1 + mv); K.accel = B.accel * (1 + mv); K.missiles = B.missiles + u.skill + (P.warhead ? 2 : 0);

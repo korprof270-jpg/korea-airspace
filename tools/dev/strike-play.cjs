@@ -313,10 +313,13 @@ const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[
       step(30);
       for (const a of m.list) if (a.alive) { a.remoteKill = true; m.combat.kill(a, null); }
       m._cleared();
-      const si = m.si, open = !!(m.shop && m.shop.open), r0 = m.restAge;
+      // 업그레이드 창은 저절로 열리지 않는다 (사용자 결정) → ⓟ 판을 누른 것처럼 직접 열고, 열린 동안 시간이 멈추는지 본다
+      const si = m.si, auto = !!(m.shop && m.shop.open);
+      step(2); if (m.shop) m.shop.show();
+      const open = !!(m.shop && m.shop.open), r0 = m.restAge;
       step(90);
-      log.push(`확보 → 다음 스테이지 ${si + 1} (${m.st.name}) · 업그레이드 창 ${open ? "열림" : "닫힘"} · 창이 열린 3초 동안 시간 ${r0.toFixed(2)} → ${m.restAge.toFixed(2)}`);
-      ok = ok && open && m.phase === "rest" && Math.abs(m.restAge - r0) < 1e-6;
+      log.push(`확보 → 다음 스테이지 ${si + 1} (${m.st.name}) · 업그레이드 창 저절로 ${auto ? "열림 ✗" : "안 열림"} · 눌러서 ${open ? "열림" : "안 열림"} · 창이 열린 3초 동안 시간 ${r0.toFixed(2)} → ${m.restAge.toFixed(2)}`);
+      ok = ok && !auto && open && m.phase === "rest" && Math.abs(m.restAge - r0) < 1e-6;
       const pre2 = m.list.filter((a) => a.alive).length, ag2 = Math.round(m.agR), d2 = Math.round(nearE());
       m.shop.close(); const w2 = wait(150);
       const a2 = approach(Math.round(dz()));

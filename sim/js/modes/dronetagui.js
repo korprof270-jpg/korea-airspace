@@ -1,52 +1,43 @@
 // 드론 태그 메뉴: ui.js 의 UI 클래스에 화면·동작을 덧붙인다 (installTagUI). ui.js 쪽은 카드 하나와 이 설치 호출만 둔다
-//  설정 화면(sel.mode === "tag"): ① 방식(팀 코인 쟁탈 / 팩맨식 코인 수집) ② 15단계 격자(잠김·열림·별·최고 점수) ③ 단계 정보·옵션 → 비행 시작
+//  설정 화면(sel.mode === "tag"): ① 15단계 격자(잠김·열림·별·최고 점수) ② 맵 ③ 규칙·옵션 → 비행 시작
 //  결과 화면: 이긴 단계면 '다음 단계' 버튼, 늘 '단계 목록으로' 버튼
 import { settings, FLIGHT_MODES, FLIGHT_MODE_INFO, DRONE_CLASSES } from "../config.js";
 import { MAPS } from "../maps/index.js";
 import { CAMERA_NAMES } from "../player.js";
 import { RANKS } from "../ranks.js";
-import { VAR, TAG_N, CHASER, STYLE_NAME, tagStars, tagBest, tagUnlocked } from "./taglevels.js";
+import { VAR, TAG_N, TAC_NAME, tagStars, tagBest, tagUnlocked } from "./taglevels.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const starStr = (n) => "★".repeat(n) + `<i>${"★".repeat(3 - n)}</i>`;
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
 const C = "#ffc23a";
 
-const RULES = {
-  team: "5대5 팀전(나 + AI 아군 4기 대 AI 적 5기, 무기 사용 가능). 코인을 먹으면 '운반 중'이 되고, 아군 기지(파란 빛 기둥 착륙장) 위로 돌아오면 팀 점수로 입금됩니다. 운반 중에 격추되면 코인이 그 자리에 떨어져 누구나 주울 수 있습니다. 45초마다 큰 코인(10점)이 다툼 지점에 나타납니다. 시간이 끝났을 때 필요한 점수 차보다 더 앞서면 승리 · 별: 승리 / +6점 차 / +15점 차.",
-  pac: "무기 없이 혼자. 구역에 깔린 코인을 모두 먹으면 단계 완료. 추격 드론에게 닿으면 목숨 하나를 잃습니다. 역습 코어(하늘색 결정)를 먹으면 잠깐 추격 드론이 파랗게 질려 달아나고, 들이받으면 격파됩니다(잠시 뒤 제 집에서 다시 나옴). 벽에 부서지면 목숨은 그대로 마지막 안전한 자리에서 다시. 별: 완료 / 기준 시간 안 / 기준 시간 안 + 목숨 그대로.",
-};
+const RULE = "링 안에 머물러 점령하세요. 점령한 링마다 초당 1점 — 먼저 목표 점수에 닿는 팀이 이깁니다.";
+const LEGEND = "링 색: 흰색 = 주인 없음 · 파랑 = 우리 · 빨강 = 적 · 호가 차오르는 중 · 호박색 = 양쪽이 겨루는 중";
 
 const T = {
   s_tag() {
-    const s = this.sel, v = VAR[s.tagVar] ? s.tagVar : (s.tagVar = "team"), V = VAR[v], list = V.list;
+    const s = this.sel, v = (s.tagVar = "team"), V = VAR[v], list = V.list;
     let maxOpen = 1;
     while (maxOpen < TAG_N && tagUnlocked(v, maxOpen + 1)) maxOpen++;
     const key = `tagLv_${v}`, n = Math.max(1, Math.min(maxOpen, s[key] | 0 || maxOpen)); s[key] = n;
     const L = list[n - 1], mp = MAPS[L.map] || { name: L.map };
-    const vcard = (id) => { const X = VAR[id], done = X.list.filter((_, i) => tagStars(id, i + 1) >= 1).length, st = X.list.reduce((q, _, i) => q + tagStars(id, i + 1), 0);
-      return `<button class="card ${v === id ? "sel" : ""}" data-a="tagvar" data-v="${id}"><div class="ic">${X.icon}</div><div class="tag">${done} / ${TAG_N} 통과 · ★${st}</div><div class="nm">${X.name}</div><div class="ds">${id === "team" ? "5대5 팀전 · AI 아군 4기 · 무기 사용 · 운반·입금·떨어뜨리기 · 큰 코인" : "혼자 · 무기 없음 · 추격 드론 피하기 · 역습 코어 · 목숨"}</div></button>`; };
+    this.game.thumbs.want("map", [...new Set(list.map((x) => x.map))]);
     const cells = list.map((x, i) => {
       const k = i + 1, open = tagUnlocked(v, k), st = tagStars(v, k), best = tagBest(v, k);
       return `<button class="tlv ${k === n ? "on" : ""} ${open ? "" : "lock"} ${st ? "done" : ""}" data-a="taglv" data-v="${k}" ${open ? "" : "disabled"} aria-label="${k}단계 ${esc(x.name)}${open ? "" : " (잠김)"}">
         <b>${open ? k : "🔒"}</b><span class="tn">${esc(x.name)}</span><span class="stars">${starStr(st)}</span>${best ? `<em>${best}</em>` : ""}</button>`;
     }).join("");
-    let info;
-    if (v === "team") {
-      const grunts = 5 - L.aces - L.jets;
-      info = [["맵", mp.name], ["제한 시간", fmt(L.time)], ["승리 조건", L.margin ? `${L.margin}점 차 초과` : "점수 앞서기"], ["적 편대", `에이스 ${L.aces} · 전투기 ${L.jets} · 일반 ${grunts} (기준 ${RANKS[L.rank]})`],
-        ["적 성향", `${L.bankAt}개 들면 입금 · 사냥꾼 ${Math.round(5 * L.hunt)}기`], ["코인", `${L.coins}개 · 다툼 지점 ${L.hot}곳 · ${STYLE_NAME[L.style]}`]];
-    } else {
-      const cnt = {}; for (const c of L.chasers) cnt[c] = (cnt[c] || 0) + 1;
-      info = [["맵", mp.name], ["코인", `${L.coins}개 · ${STYLE_NAME[L.style]}`], ["추격 드론", Object.entries(cnt).map(([k, m]) => `<i style="color:${CHASER[k].css};font-style:normal">${CHASER[k].name}</i>${m > 1 ? `×${m}` : ""}`).join(" · ") + ` · ${L.speed}m/s`],
-        ["역습 코어", `${L.cores}개 · ${L.coreT}초`], ["목숨", "◆".repeat(L.lives)], ["시간", `기준 ${fmt(L.par)} · 제한 ${fmt(L.limit)}${L.rage ? " · 막바지에 추격 드론이 사나워짐" : ""}`]];
-    }
+    const tacs = L.tac.map((k) => TAC_NAME[k]).join(" · ");
+    const info = [["맵", mp.name], ["편", `나 + AI 3 대 적 ${L.foes}${L.aces || L.jets ? ` (에이스 ${L.aces}${L.jets ? ` · 전투기 ${L.jets}` : ""})` : ""}`], ["목표 · 시간", `${L.target}점 · ${fmt(L.time)}`],
+      ["링", `반지름 ${L.R}m · 한 기 점령 ${L.cap}초${L.mv ? ` · 가운데 링이 ${L.mv}초마다 이동` : ""}`], ["적 작전", `${tacs}${L.focus ? " · 집중 사격" : ""}`]];
     const best = tagBest(v, n);
-    const infoHtml = `<div class="tinfo"><div class="tt"><b>${n}단계 · ${esc(L.name)}</b><span class="stars">${starStr(tagStars(v, n))}</span>${best ? `<small>최고 ${best}점</small>` : ""}</div>${info.map(([a, b]) => `<div class="tr"><span>${a}</span><b>${b.includes("<i") ? b : esc(b)}</b></div>`).join("")}</div>`;
-    let opts = `<p class="hint2">${RULES[v]}${v === "pac" ? `<br>추격 드론 — ${Object.values(CHASER).map((c) => `<i style="color:${c.css};font-style:normal">${c.name}</i>: ${c.desc}`).join(" · ")}` : ""}</p>`;
+    const infoHtml = `<div class="tinfo"><div class="tt"><b>${n}단계 · ${esc(L.name)}</b><span class="stars">${starStr(tagStars(v, n))}</span>${best ? `<small>최고 ${best}점</small>` : ""}</div>${info.map(([a, b]) => `<div class="tr"><span>${a}</span><b>${esc(b)}</b></div>`).join("")}</div>`;
+    let opts = `<p class="hint2">${RULE}<br>${LEGEND}<br>별: 승리 · 목표의 25% 이상 앞섬 · 50% 이상 앞섬</p>`;
     opts += `<div class="opt"><label>비행 모드</label>${this.seg("flightMode", FLIGHT_MODES.map((k) => [k, FLIGHT_MODE_INFO[k].label]), settings.flightMode, "set")}</div>`;
     opts += `<div class="opt"><label>시점</label>${this.seg("camera", Object.entries(CAMERA_NAMES), settings.camera, "set")}</div>`;
     opts += `<div class="opt"><label>기체</label><button class="ghost" data-a="go" data-v="hangar">🛠 ${esc(DRONE_CLASSES[settings.drone.cls].name)} — 정비소에서 바꾸기</button></div>`;
+    const thumb = `<div class="grid wide"><div class="card sel">${this._thumb("map", L.map)}<div class="nm">${esc(mp.name)}</div><div class="ds">${esc(mp.desc || "")}</div></div></div>`;
     return `<div class="screen split tagscr" style="--c:${C}">
       <style>
         .tagscr .tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
@@ -66,9 +57,9 @@ const T = {
         @media (max-width:760px),(max-height:500px){.tagscr .tgrid{grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px}.tagscr .tlv{min-height:62px;padding:6px 7px}.tagscr .tlv b{font-size:17px}.tagscr .tlv .tn{font-size:10.5px}}
       </style>
       <div class="pane" data-scroll>
-        <div class="head"><button class="back" data-a="back">← 뒤로</button><h2><span class="en">DRONE TAG</span>드론 태그</h2></div>
-        ${this._step(1, "방식", V.name, `<div class="grid wide">${vcard("team")}${vcard("pac")}</div>`)}
-        ${this._step(2, "단계 (앞 단계를 이기면 열림)", `${n}단계`, `<div class="tgrid">${cells}</div>${infoHtml}`)}
+        <div class="head"><button class="back" data-a="back">← 뒤로</button><h2><span class="en">DRONE TAG</span>드론 태그 · 링 점령전</h2></div>
+        ${this._step(1, "단계 (앞 단계를 이기면 열림)", `${n}단계`, `<div class="tgrid">${cells}</div>${infoHtml}`)}
+        ${this._step(2, "맵", mp.name, thumb)}
         ${this._step(3, "규칙 · 옵션", "", opts)}
         <div class="startbar"><span class="sum">${esc(V.short)} ${n}단계 · ${esc(mp.name)} · ${esc(DRONE_CLASSES[settings.drone.cls].name)} · ${FLIGHT_MODE_INFO[settings.flightMode].label}</span>
           <button class="primary" data-a="start">비행 시작 <span aria-hidden="true">→</span></button></div>

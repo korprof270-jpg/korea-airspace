@@ -201,7 +201,13 @@ export class BossBrain {
     // 실드 기믹 (스테이지 보스, 체력 50%)
     if (!this.shieldDone && f < 0.5 && !(this.act && this.act.k === "morph")) this._shieldOn();
     if (this.gens.length) this._shieldTick();
-    this._move(dt);
+    // 맵 기믹(strikegimmick.js): EMP — 그동안 실드·방어망이 꺼지고 약점이 열린다(받는 피해 +40%) · 휘청임 — 그동안 움직이지도 공격하지도 않는다
+    if (this.empT > 0) {
+      this.empT -= dt; a.invulnerable = false; if (this.bubble) this.bubble.visible = false;
+      if (this.empT <= 0) { this.empT = 0; if (a.armor === this.empUp) a.armor = this.empAr; if (this.bubble) this.bubble.visible = true; if (this.gens.length || (this.links && this.links.some((t) => t.alive))) a.invulnerable = true; }
+    }
+    if (this.stagT > 0) { this.stagT -= dt; this.patT = Math.max(this.patT, 0.4); if (Math.random() < dt * 5) c.fx.smoke(_p.copy(a.pos).add(_u.set((Math.random() - 0.5) * (a.radius || 3), (a.radius || 3) * 0.4, (Math.random() - 0.5) * (a.radius || 3))), 1.1, 1.6, 0.14, 1); }
+    else this._move(dt);
     this._shellTick(dt);
     this._decoyTick(dt);
     this._cloudTick(dt);
@@ -800,7 +806,7 @@ export class BossBrain {
       _v.copy(a.pos); _w.copy(tr.pos); const d = _v.distanceTo(_w);
       m.position.copy(_v).lerp(_w, 0.5); m.scale.set(1, d, 1); m.quaternion.setFromUnitVectors(_u.set(0, 1, 0), _w.sub(_v).normalize()); m.visible = true;
     });
-    if (alive) { if (!this.linkOn) { this.linkOn = true; } a.invulnerable = true; }
+    if (alive) { if (!this.linkOn) { this.linkOn = true; } a.invulnerable = !(this.empT > 0); }
     else if (this.linkOn) {
       this.linkOn = false; a.invulnerable = false;
       this.m.s.hud.toast(`${a.name} 방어망 해제 — 코어를 노려라!`, "#35ff7a", 2.2, 24); this.m.s.game.sound.play("lap");
@@ -840,6 +846,24 @@ export class BossBrain {
     }
   }
   objective() { const g = this.gens.find((x) => x.alive); return g || null; }
+  // ── 맵 기믹이 부르는 것 (strikegimmick.js) ──
+  // 휘청임: 쓰던 패턴이 끊기고 sec 초 동안 멈춘다 (겹쳐 맞으면 긴 쪽)
+  gimStagger(sec) {
+    if (!this.a.alive || this.cleaned) return;
+    if (this.act && this.act.k !== "morph") this._endAct();
+    if (this.act2) this._endAct2();
+    this.stagT = Math.max(this.stagT || 0, sec); this.patT = Math.max(this.patT, sec);
+    if (this.T && this.T.chg !== undefined) this.T.chg = 0;
+    const u = this.a.unit;   // 차체 무장도 그동안 쉰다 (스킬 EMP 와 같은 방식)
+    if (u && u.cool) { for (const k in u.cool) u.cool[k] = Math.max(u.cool[k] || 0, sec); u.cool.gun = Math.max(u.cool.gun || 0, sec); u.cool.msl = Math.max(u.cool.msl || 0, sec); }
+  }
+  // EMP: sec 초 동안 휘청임 + 실드·방어망 꺼짐 + 약점 노출(공격 중 약점이 모두 열리고 받는 피해 ×1.4)
+  gimEmp(sec) {
+    if (!this.a.alive || this.cleaned) return;
+    this.gimStagger(sec);
+    if (!(this.empT > 0)) { this.empAr = this.a.armor; this.empUp = this.a.armor = (this.a.armor || 1) * 1.4; }
+    this.empT = Math.max(this.empT || 0, sec);
+  }
   _cleanup() {
     if (this.cleaned) return;
     this.cleaned = true;

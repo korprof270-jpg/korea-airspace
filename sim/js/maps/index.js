@@ -35,3 +35,22 @@ for (let i = MAP_LIST.length - 1; i >= 0; i--) if (HIDDEN.has(MAP_LIST[i].id)) M
 // 돌파 작전 지역 맵(maps/region/): id 로 찾을 수 있게 MAPS 에만 더한다. MAP_LIST(메뉴 목록)에는 넣지 않는다
 import { REGION_MAPS } from "./region/index.js";
 for (const [id, m] of Object.entries(REGION_MAPS)) if (!MAPS[id]) MAPS[id] = m;
+
+// 깃발뺏기·드론 태그 전용 경기장: 메뉴 목록(MAP_LIST)에는 넣지 않고 각 모드 설정 화면이 id 로 고른다
+import ctfRidge from "./ctf_ridge.js";
+import ctfYard from "./ctf_yard.js";
+import tagNexus from "./tag_nexus.js";
+import tagRoofs from "./tag_roofs.js";
+export const CTF_MAPS = [ctfRidge, ctfYard], TAG_MAPS = [tagNexus, tagRoofs];
+for (const m of [...CTF_MAPS, ...TAG_MAPS]) MAPS[m.id] = m;
+
+// 팀 파이트 전용 경기장: 메뉴 목록(MAP_LIST)에는 넣지 않고 팀 파이트 설정 화면이 이 목록만 보여 준다 (좌우 대칭 · tf 설정 포함)
+import tfHall from "./tf_hall.js";
+import tfPlaza from "./tf_plaza.js";
+export const TF_MAP_LIST = [tfHall, tfPlaza];
+for (const m of TF_MAP_LIST) MAPS[m.id] = m;
+
+// 레이싱 전용 맵·비행훈련 전용 훈련장 (race-maps.js): 메뉴 목록(MAP_LIST)에는 넣지 않고 레이싱·비행훈련 설정 화면이 이 목록을 쓴다
+import { RACE_MAP_LIST, TRAIN_MAP_LIST } from "./race-maps.js";
+export { RACE_MAP_LIST, TRAIN_MAP_LIST };
+for (const m of [...RACE_MAP_LIST, ...TRAIN_MAP_LIST]) MAPS[m.id] = m;

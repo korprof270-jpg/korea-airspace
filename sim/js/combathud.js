@@ -167,7 +167,7 @@ export function drawCombatHud(c, h, o = {}) {
 
   // 미사일 접근·저격 조준 경고: 가운데 깜빡이는 글자 띠는 없앴다 — 가장자리 위협 호(threatArcs)·미사일/저격기 표지가 대신한다
   if (c.snipeOnMe > 0 && p.alive) { const fr = c.snipeFrom; if (fr && fr.alive) h.marker(fr.pos, cam, "#ff3050", "", fr.pos.distanceTo(p.pos)); }
-  if (!p.alive) h.banner(`격추됨 — ${Math.max(0, p.respawnT || 0).toFixed(1)}초 후 재출격`, H * 0.4, HC.warn, 24);
+  if (!p.alive) h.banner((c.outText && c.outText(p)) || `격추됨 — ${Math.max(0, p.respawnT || 0).toFixed(1)}초 후 재출격`, H * 0.4, HC.warn, 24);   // outText: 모드가 정하는 탈락 문구(팀 파이트)
 
   if (h.vis("radar") && o.radar !== false) drawRadar(c, h, o.radarRange || (P.E ? radarAuto(s) : 160));   // 기지전은 자체 전장 지도를 그린다
   if (s.game.input.isHeld("score")) drawBoard(c, h);

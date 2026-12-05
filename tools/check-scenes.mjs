@@ -6,7 +6,7 @@ const { MOODS, BG_MOOD, SCENE_SFX } = await import(new URL("js/cues.js", SIM).hr
 const imgs = new Set(fs.readdirSync(new URL("img/story", SIM)).filter((f) => f.endsWith(".jpg")).map((f) => f.replace(".jpg", "")));
 const sfx = new Set(SCENE_SFX), moods = new Set([...Object.keys(MOODS), "-", "auto"]);
 let bgm = 0;
-const rooms = new Set(["briefing", "hangarin", "black", "night", "lab", "control"]), who = new Set(["강 교관", "모아", "서하린", "바우", "유리", "차도윤", "노을", "관제", "에이아", "바르가", "나", "EIA", "한서윤", "차 장군", "강도현", "XN-0", "아샤", "니르바", "카르타", "윤채아", "진세라", "한별", "루카", "구철", "여명"]);
+const rooms = new Set(["briefing", "hangarin", "black", "night", "lab", "control"]), who = new Set(["강 교관", "모아", "서하린", "바우", "유리", "차도윤", "노을", "관제", "에이아", "바르가", "나", "EIA", "한서윤", "차 장군", "강도현", "XN-0", "아샤", "니르바", "카르타", "윤채아", "진세라", "한별", "루카", "구철", "은하"]);
 const ex = new Set(["normal", "smile", "angry", "sad", "surprise", "serious", undefined]);
 let n = 0, ch = 0; const bad = [];
 const walk = (L, k) => { for (const it of L || []) {

@@ -7,7 +7,8 @@ import { toonMat, toonify } from "./toon.js";
 import { World } from "./world.js";
 import { MAPS } from "./maps/index.js";
 import { SKILLS, skillOpts } from "./skilldefs.js";
-import { partLook, skillLv, skillBr } from "./garage.js";
+import { partLook, skillLv, skillBr, gradeOf, GRADES } from "./garage.js";
+import { Studio } from "./studioshot.js";
 
 const V3 = THREE.Vector3;
 const UP = new V3(0, 1, 0);
@@ -762,7 +763,7 @@ const CACHE = "hgfpv-mapthumb-3:";
 
 export class Thumbs {
   constructor() {
-    this.mode = {}; this.map = {}; this.frame = {}; this.canopy = {}; this.part = {};
+    this.mode = {}; this.map = {}; this.frame = {}; this.canopy = {}; this.part = {}; this.look = {};
     this.jobs = []; this.r = null; this.stage = null; this.timer = 0;
     this.listeners = new Set();
     for (const id of Object.keys(MAPS)) { try { const v = localStorage.getItem(CACHE + id); if (v) this.map[id] = v; } catch (_) { /* 저장소 없음 */ } }
@@ -776,7 +777,7 @@ export class Thumbs {
     for (const id of ids) {
       if (this[kind][id] || this.jobs.some((j) => j.kind === kind && j.id === id)) continue;
       if (kind === "map" && !(MAPS[id] && (MAPS[id].thumb || MAP_VIEW[id]))) continue;
-      if (kind === "part") this.jobs.unshift({ kind, id }); else this.jobs.push({ kind, id });   // 정비소 부품 카드는 지금 보는 것부터
+      if (kind === "part" || kind === "look") this.jobs.unshift({ kind, id }); else this.jobs.push({ kind, id });   // 정비소 부품 카드는 지금 보는 것부터
     }
     if (!this.timer && this.jobs.length) this.timer = setTimeout(() => this._pump(), kind === "map" ? 350 : 120);
   }
@@ -797,10 +798,10 @@ export class Thumbs {
     const job = this.jobs.shift();
     if (!job) return this._release();
     let url = null;
-    try { url = job.kind === "mode" ? this._modeShot(job.id) : job.kind === "frame" || job.kind === "canopy" ? this._frameShot(job.id, job.kind) : job.kind === "part" ? this._partShot(job.id) : this._mapShot(job.id); }
+    try { url = job.kind === "mode" ? this._modeShot(job.id) : job.kind === "frame" || job.kind === "canopy" ? this._frameShot(job.id, job.kind) : job.kind === "part" ? this._partShot(job.id) : job.kind === "look" ? this._lookShot(job.id) : this._mapShot(job.id); }
     catch (e) { console.warn("썸네일을 만들지 못했습니다", job, e); }
     if (url) { this[job.kind][job.id] = url; this._emit(job.kind, job.id, url); }
-    if (this.jobs.length) this.timer = setTimeout(() => this._pump(), this.jobs[0].kind === "map" ? 250 : this.jobs[0].kind === "frame" || this.jobs[0].kind === "canopy" || this.jobs[0].kind === "part" ? 30 : 16);
+    if (this.jobs.length) this.timer = setTimeout(() => this._pump(), this.jobs[0].kind === "map" ? 250 : this.jobs[0].kind === "frame" || this.jobs[0].kind === "canopy" || this.jobs[0].kind === "part" || this.jobs[0].kind === "look" ? 30 : 16);
     else this.timer = setTimeout(() => this._release(), 1500);
   }
 
@@ -814,44 +815,36 @@ export class Thumbs {
     return r.domElement.toDataURL("image/jpeg", 0.86);
   }
 
-  // 격납고 프레임 카드: 같은 색(중립 회색 + 주황)으로 형상만 비교되게 비스듬히 위에서 찍는다
+  // 부품 사진관 (studioshot.js): 렌더러와 함께 만들고 함께 버린다
+  _studio() { return this.studio || (this.studio = new Studio(this._renderer(300, 210))); }
+  _tint(kind, v) { try { const G = GRADES[gradeOf(kind, v)]; return (G && G.c) || GRADES[0].c; } catch (_) { return GRADES[0].c; } }
+
+  // 격납고 프레임 카드: 같은 색(중립 회색 + 주황)으로 형상만 비교되게 비스듬히 위에서 제품 사진처럼 찍는다
   _frameShot(id, kind = "frame") {
-    const r = this._renderer(200, 128);
-    const sc = new THREE.Scene(); sc.background = new THREE.Color(0x141c30);
-    sc.add(new THREE.HemisphereLight(0xdfe9ff, 0x2a3040, 1.4));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(2, 4, 1.5); sc.add(sun);
-    const look = { frame: kind === "frame" ? id : "x", canopy: kind === "canopy" ? id : "racer", props: 3, skin: "solid", frameColor: "#4a5262", accentColor: "#ff6a2a", propColor: "#7fdcff", ledColor: "#3dff7c", ledMode: "solid" };
+    const look = { frame: kind === "frame" ? id : "x", canopy: kind === "canopy" ? id : "racer", props: 3, skin: "solid", frameColor: "#4a5262", accentColor: "#d9652b", propColor: "#8fb4c8", ledColor: "#9fe8c0", ledMode: "solid" };
     const d = buildDrone(look, 1);
     d.userData.tick(0.016, 0, 0);
-    sc.add(d);
-    const box = new THREE.Box3().setFromObject(d), c = box.getCenter(new THREE.Vector3()), rad = box.getSize(new THREE.Vector3()).length() / 2;
-    const cam = new THREE.PerspectiveCamera(30, 200 / 128, 0.01, 10);
-    cam.position.set(c.x + rad * 1.5, c.y + rad * 2.1, c.z + rad * 2.3); cam.lookAt(c);
-    r.render(sc, cam);
-    const url = r.domElement.toDataURL("image/jpeg", 0.85);
-    d.userData.dispose();
-    return url;
+    try { return this._studio().drone(d, this._tint(kind, id)); }
+    finally { d.userData.dispose(); }
   }
 
-  // 정비소 부품 카드: id "슬롯.부품.단계" — 그 부품을 단 기체를 부품 자리에 바짝 붙어 찍는다
+  // 정비소 부품 카드: id "슬롯.부품.단계" — 그 부품만 따로 세워 제품 사진처럼 찍는다 (단계에 따라 덧부품이 붙는다)
   _partShot(id) {
-    const [slot, v, lv] = id.split("."), W = 200, H = 140, r = this._renderer(W, H);
-    const sc = new THREE.Scene(); sc.background = new THREE.Color(0x111a2e);
-    sc.add(new THREE.HemisphereLight(0xdfe9ff, 0x2a3040, 1.5));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.position.set(2, 3, 2.5); sc.add(sun);
-    const rim = new THREE.DirectionalLight(0x21d4fd, 1.4); rim.position.set(-2, 0.5, -2); sc.add(rim);
-    const look = { frame: "x", canopy: "racer", props: 3, skin: "solid", frameColor: "#4a5262", accentColor: "#ff6a2a", propColor: "#7fdcff", ledColor: "#3dff7c", ledMode: "solid" };
-    const parts = partLook({ slot, v, lv: Math.max(0, Math.min(10, +lv || 0)) });
-    const d = buildDrone(look, 1, { parts });
-    d.userData.tick(0.016, 0, 0); sc.add(d); d.updateMatrixWorld(true);
-    const a = partAnchor(d, slot) || new THREE.Vector3();
-    const ax = Math.atan2(a.x, a.z) + 0.5, el = a.y < -0.004 ? -0.35 : 0.5, dist = slot === "armor" || slot === "motor" ? 0.17 : 0.13;
-    const cam = new THREE.PerspectiveCamera(32, W / H, 0.005, 10);
-    cam.position.set(a.x + Math.sin(ax) * Math.cos(el) * dist, a.y + Math.sin(el) * dist, a.z + Math.cos(ax) * Math.cos(el) * dist); cam.lookAt(a);
-    r.render(sc, cam);
-    const url = r.domElement.toDataURL("image/jpeg", 0.86);
-    d.userData.dispose();
-    return url;
+    const [slot, v, lv] = id.split(".");
+    return this._studio().part(slot, v, Math.max(0, Math.min(10, +lv || 0)), this._tint(`part.${slot}`, v));
+  }
+
+  // 보상 카드: id "종류:값" (skin · led · trail) — 그 외형을 입힌 기체를 비스듬히 위에서
+  _lookShot(id) {
+    const i = id.indexOf(":"), kind = id.slice(0, i), v = id.slice(i + 1);
+    const look = { frame: "x", canopy: "racer", props: 3, skin: "solid", frameColor: "#5a6478", accentColor: "#d9652b", propColor: "#8fb4c8", ledColor: "#9fe8c0", ledMode: "solid" };
+    if (kind === "skin") look.skin = v;
+    else if (kind === "led") { look.ledMode = v === "off" ? "solid" : v; look.ledColor = "#5ff0ff"; }
+    else if (kind === "trail" && /^#[0-9a-f]{6}$/i.test(v)) { look.accentColor = v; look.propColor = v; look.ledColor = v; }
+    const d = buildDrone(look, 1);
+    d.userData.tick(0.016, 0, 0);
+    try { return this._studio().drone(d, this._tint(kind, v), 300, 210); }
+    finally { d.userData.dispose(); }
   }
 
   _mapShot(id) {
@@ -872,6 +865,7 @@ export class Thumbs {
     this.timer = 0;
     if (this.jobs.length) { this.timer = setTimeout(() => this._pump(), 30); return; }   // 기다리는 동안 새 작업이 들어왔다
     if (this.stage) { this.stage.dispose(); this.stage = null; }
+    if (this.studio) { this.studio.dispose(); this.studio = null; }
     if (this.r) { this.r.dispose(); this.r.forceContextLoss(); this.r = null; }
   }
 }

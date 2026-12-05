@@ -49,6 +49,7 @@ export const KINDS = {
 const SNIPE_T = 1.2, SNIPE_FREEZE = 0.9;   // 저격: 예고 시간 · 이 시각부터 조준선이 고정된다(옆으로 피하면 빗나간다)
 
 const HIT_T = 0.32;               // 조준선 명중 표시가 남는 시간(초)
+const ACRO_K = 1.1, SPEED_DMG = 0.3;   // 아크로 보정(체력·피해·연사 +10%) · 최고 속도에서 피해 +30%
 const LASER_SPEED = 170;         // 플레이어 레이저 탄속(m/s). 적 탄은 더 느려 보고 피할 수 있다
 export const PLAYER_HP = 150, BOT_HP = 1.5, SHIELD_HP = 120;
 const RESPAWN = 5, RESPAWN_ME = 3;
@@ -202,6 +203,7 @@ export class Combat {
   addPlayer(team = 0, name = "나") {
     const pl = this.s.player, b = pl.body;
     this.player = this._actor({ name, kind: "player", team, pos: b.pos, vel: b.vel, quat: b.quat, radius: Math.max(0.45, b.radius * 2), hp: PLAYER_HP * (1 + this.L.hp), maxHp: PLAYER_HP * (1 + this.L.hp), missiles: 4 + this.L.mStart, respawns: true, isPlayer: true });
+    this._acroHp();   // 아크로 보정은 출격 전(카운트다운)부터 적용
     const sm = new THREE.Mesh(new THREE.SphereGeometry(0.42 * pl.cls.scale + 0.12, 16, 12), new THREE.MeshBasicMaterial({ color: 0x21d4fd, transparent: true, opacity: 0.25, depthWrite: false }));
     sm.visible = false;
     pl.model.add(sm);
@@ -271,7 +273,24 @@ export class Combat {
 
   // 고정 포탑: 사거리 안의 적을 조준 사격
   // 부스터 증폭: boostAmp 가 켜진 모드(돌파 작전)에서는 부스터 아이템이 속도 대신 피해를 키운다 (boostAmp = 배율, 예 1.5)
-  _amp(a) { return this.boostAmp && a && a.boostT > 0 ? this.boostAmp : 1; }
+  _amp(a) { return (this.boostAmp && a && a.boostT > 0 ? this.boostAmp : 1) * (a && a.isPlayer ? this._acro() * this._spdAmp() : 1); }
+  // 아크로 보정: 조종이 어려운 만큼 기본 능력치(체력·피해·연사)를 10% 올린다
+  _acro() { const pl = this.s.player; return pl && pl.flightMode === "ACRO" ? ACRO_K : 1; }
+  // 속도 증폭: 빠르게 날면서 맞힐수록 피해가 커진다 (기체 최고 속도에서 +30%)
+  _spdAmp() {
+    const b = this.s.player && this.s.player.body;
+    if (!b || !b.spec) return 1;
+    const sp = b.spec, term = Math.sqrt((sp.twr * sp.mass * 9.81) / (0.6 * sp.cdaF));
+    const ref = 0.9 * Math.min(term, sp.pitchSpeed * 1.2);
+    return 1 + SPEED_DMG * clamp(b.vel.length() / ref, 0, 1);
+  }
+  // 비행 모드를 바꾸면 최대 체력도 비율대로 맞춘다
+  _acroHp() {
+    const p = this.player, k = this._acro();
+    if (!p || p._acroK === k) return;
+    const r = k / (p._acroK || 1); p._acroK = k;
+    p.maxHp *= r; p.hp = Math.min(p.maxHp, p.hp * r);
+  }
   // 구조물 안·지붕 밑이 아닌 가장 가까운 열린 자리 (포탑·발생기가 건물 아래 묻혀 공격할 수 없는 일을 막는다)
   openSpot(x, z) {
     const w = this.w, p = new THREE.Vector3(), lim = (w.size || 1e9) - 6, indoor = !!(w.def && w.def.indoor), DYS = indoor ? [4, 7] : [4, 8, 14, 22, 34];
@@ -291,8 +310,8 @@ export class Combat {
     return { x, z };
   }
   spawnTurret(x, z, team = 1, o = {}) {
-    if (o.free !== false) { const q = this.openSpot(x, z); x = q.x; z = q.z; }
-    const y = this.w.h(x, z), col = TEAM_COLOR[team];
+    if (o.free !== false && o.y === undefined) { const q = this.openSpot(x, z); x = q.x; z = q.z; }
+    const y = o.y ?? this.w.h(x, z), col = TEAM_COLOR[team];   // o.y: 지붕·판 위처럼 지형보다 높은 바닥에 세울 때 (깃발뺏기 가드 포탑)
     const { g, head } = buildTurretModel(col, mergeStatic);   // 받침 + 도는 머리 (unitskin.js). 재질은 공유, 지오메트리는 포탑마다
     g.position.set(x, y, z);
     this.w.scene.add(g);
@@ -332,17 +351,44 @@ export class Combat {
     return a;
   }
 
-  // 터치 버튼에 지금 쓸 아이템과 교체 대상을 적는다
+  // 보관 아이템 두 칸: items(집은 순서)와 나란한 itemSlot(각 아이템이 놓인 칸 — 0 왼쪽 · 1 오른쪽).
+  //  새 아이템은 빈 칸 중 왼쪽부터 들어가고, 하나를 써도 다른 아이템은 제자리에 남는다. 반환: [왼쪽 종류|null, 오른쪽 종류|null]
+  //  (다른 모드가 items 를 직접 바꿔 길이가 어긋나면 집은 순서대로 다시 놓는다)
+  slots(a) {
+    let S = a.itemSlot;
+    if (!S || S.length !== a.items.length || (S.length === 2 && S[0] === S[1])) S = a.itemSlot = a.items.map((_, i) => i);
+    const v = [null, null];
+    for (let i = 0; i < S.length; i++) if (S[i] < ITEM_SLOTS && !v[S[i]]) v[S[i]] = a.items[i];
+    return v;
+  }
+  // 칸 k 의 아이템 번호(items 안), 없으면 -1
+  _slotIdx(a, k) { this.slots(a); return a.itemSlot.indexOf(k); }
+  // 키보드·패드 [아이템]: 왼쪽 칸, 비었으면 오른쪽 칸
+  _firstIdx(a) { const i = this._slotIdx(a, 0); return i >= 0 ? i : this._slotIdx(a, 1); }
+  // 칸 k 의 아이템을 바로 쓴다 (터치 아이템 칸). 빈 칸: 아이템이 하나도 없고 역할 특수기가 있으면 그것, 아니면 헛누름
+  useSlot(a, k) {
+    const i = this._slotIdx(a, k);
+    if (i >= 0) { a.sel = i; this.useItem(a); return true; }
+    if (!a.items.length && this.role) { this.role.use(a); return true; }
+    this.feel.emit("dry");
+    return false;
+  }
+
+  // 터치 아이템 칸 두 개: 아이템 아이콘·색 (빈 칸은 흐린 빈 원)
   _itemButtons(p) {
-    const key = p.items.join(",") + "|" + p.sel;
+    const v = this.slots(p), key = v.join(",");
     if (key === this._btnKey) return;
     this._btnKey = key;
-    const use = document.querySelector("#touch .b-item"), sw = document.querySelector("#touch .b-swap");
-    if (!use || !sw) return;
-    const cur = ITEMS[p.items[p.sel]], other = p.items.length > 1 ? ITEMS[p.items[1 - p.sel]] : null;
     const css = (it) => "#" + it.color.toString(16).padStart(6, "0");
-    use.textContent = cur ? `${cur.icon} ${cur.name}` : "아이템"; use.style.color = cur ? css(cur) : ""; use.style.borderColor = cur ? css(cur) : ""; use.disabled = !cur;
-    sw.hidden = !other; if (other) sw.textContent = `⇄ ${other.name}`;
+    for (let k = 0; k < 2; k++) {
+      const b = document.querySelector(`#touch .b-slot[data-act="slot${k}"]`);
+      if (!b) continue;
+      const it = v[k] ? ITEMS[v[k]] : null, ic = b.querySelector(".skic");
+      b.classList.toggle("empty", !it); b.classList.toggle("rdy", !!it);
+      b.style.color = it ? css(it) : "";
+      if (ic) ic.textContent = it ? it.icon : "";
+      b.setAttribute("aria-label", it ? it.name : `아이템 칸 ${k + 1}`);
+    }
   }
 
   // ── 아이템 ──
@@ -415,7 +461,7 @@ export class Combat {
     const L = a.isPlayer ? this.L : null;
     if (type === "repair") a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.5 * (L ? 1 + L.repair : 1));
     else if (type === "missiles") a.missiles = Math.min(8 + (L ? L.mCap : 0), a.missiles + 3);
-    else if (a.isPlayer) { a.items.push(type); if (a.items.length === 1) a.sel = 0; }
+    else if (a.isPlayer) { const v = this.slots(a); a.items.push(type); a.itemSlot.push(v[0] ? 1 : 0); a.sel = this._firstIdx(a); }
     else this.useItem(a, type);
     if (a.isPlayer) { this.feel.pickColor = it.color; this.snd.play("pickup"); this.s.hud.toast(`${it.name} 획득${it.instant ? "" : this.touchUI() ? "" : a.items.length > 1 ? "  [E] 사용 · [Q] 교체" : "  [E] 사용"}`, "#" + it.color.toString(16).padStart(6, "0"), 1.3, 20); }
     if (this.h.onPickup) this.h.onPickup(a, type);
@@ -425,9 +471,12 @@ export class Combat {
   // 플레이어가 이 아이템을 집을 수 있는가 (보관 칸이 가득 차면 보관형은 못 집는다)
   canTake(a, type) { return !a.isPlayer || ITEMS[type].instant || a.items.length < ITEM_SLOTS; }
   // 쓸 아이템 바꾸기
+  //  두 칸의 자리를 맞바꾼다 (하나뿐이면 다른 칸으로 옮긴다)
   nextItem(a) {
-    if (a.items.length < 2) return;
-    a.sel = (a.sel + 1) % a.items.length; a.swapT = 0.35;
+    if (!a.items.length) return;
+    this.slots(a);
+    a.itemSlot = a.itemSlot.map((k) => (k < 2 ? 1 - k : k));
+    a.sel = this._firstIdx(a); a.swapT = 0.35;
     this.snd.play("click");
   }
 
@@ -435,7 +484,7 @@ export class Combat {
     if (!type) return;
     const L = a.isPlayer ? this.L : null, dk = L ? 1 + L.itemDur : 1;
     if (a.isPlayer) {
-      a.items.splice(a.sel, 1); a.sel = 0; a.swapT = 0.35; this.snd.play(type === "emp" ? "emp" : "item"); this.feel.emit("item", 1, type);
+      this.slots(a); a.itemSlot.splice(a.sel, 1); a.items.splice(a.sel, 1); a.sel = Math.max(0, this._firstIdx(a)); a.swapT = 0.35; this.snd.play(type === "emp" ? "emp" : "item"); this.feel.emit("item", 1, type);
       GP.ev("item");
       const fx = L.fx.item;   // 아이템 사용 효과 (격납고)
       if (fx.color) { this.fx.ring(a.pos, fx.color, 9, 0.45); if (fx.burst) this.fx.burst(a.pos, fx.color, 24, 12, 0.6, 0.4, 0); }
@@ -510,7 +559,7 @@ export class Combat {
   _playerWeapons(dt) {
     const p = this.player, pl = this.s.player, inp = this.s.game.input;
     this._dodge(dt, p, pl, inp);
-    if (!p.alive || p.stunT > 0 || this.s.mode.state !== "run" || this.s.game.state === "pause") { this.lock = null; this.lockT = 0; this.aim = null; if (this.aimA) this.aimA.reset(); return; }
+    if (!p.alive || p.stunT > 0 || this.hold || this.s.mode.state !== "run" || this.s.game.state === "pause") { inp.take("slot0"); inp.take("slot1"); this.lock = null; this.lockT = 0; this.aim = null; if (this.aimA) this.aimA.reset(); return; }
     const AA = this.aimA || (this.aimA = new AimAssist(this));   // 조준 보조(수평 안정 조준·보조 세기·예상 위치·자동 조준) — aimassist.js
     AA.update(dt, inp);
     const over = p.overT > 0;
@@ -521,7 +570,7 @@ export class Combat {
     const wantFire = inp.isHeld("fire") || (auto && !!this.aim && (p.heat < 0.8 || hot));
     if (wantFire && p.fireT <= 0 && (!p.overheated || hot)) {
       const hotShot = p.overheated;
-      p.fireT = 0.105 / Math.max(0.4, 1 + this.L.rate) * (hotShot ? 2 : 1);   // 레이저 포 부품: 연사 속도
+      p.fireT = 0.105 / Math.max(0.4, 1 + this.L.rate) / this._acro() * (hotShot ? 2 : 1);   // 레이저 포 부품: 연사 속도
       _d.copy(pl.aimDir);
       // 조준 보정: 조준선 근처의 적에게는 예상 위치로 끌어당김 (세기·자동 조준은 aimassist.js, '약' = 예전 그대로)
       const aimK = AA.steer(_d, _a);
@@ -571,8 +620,10 @@ export class Combat {
         if (this.perk) this.perk.missileLaunched(p, mt, _b, pl.aimDir);   // 미사일 15: 집중 포화
       } else if (p.missiles <= 0) this.feel.emit("dry");
     }
-    if (inp.take("itemNext")) this.nextItem(p);
-    if (inp.take("item") && p.items.length) this.useItem(p);
+    if (inp.take("itemNext")) { if (this.role && this.role.alt && p.items.length < 2) this.role.alt(p); else this.nextItem(p); }   // 역할 특수기(깃발뺏기): 보관 아이템이 없을 때 [아이템] 키 = 특수기, [교체] 키 = 보조(깃발 넘기기)
+    // [아이템]: 왼쪽 칸(비었으면 오른쪽 칸). 아이템이 없고 업그레이드 창이 있는 모드면 그 창을 연다 (누를 때만 — 패드용)
+    if (inp.take("item")) { if (p.items.length) { p.sel = this._firstIdx(p); this.useItem(p); } else if (this.role) this.role.use(p); else if (this.s.mode.shop && this.s.mode.shop.show) this.s.mode.shop.show(); }
+    for (let k = 0; k < 2; k++) if (inp.take("slot" + k)) this.useSlot(p, k);   // 터치 아이템 칸
     if (p.swapT > 0) p.swapT -= dt;
     this._itemButtons(p);
   }
@@ -582,7 +633,17 @@ export class Combat {
     if (p.dodgeN === undefined) { p.dodgeN = DODGE.max; p.dodgeC = 0; p.dodgeT = 0; }
     if (p.dodgeT > 0) p.dodgeT -= dt;
     const tb = this._dodgeBtn || (this._dodgeBtn = document.querySelector("#touch .b-dodge"));
-    if (tb) { const lab = `회피 ${"◆".repeat(p.dodgeN)}${"◇".repeat(DODGE.max - p.dodgeN)}`; if (tb.textContent !== lab) tb.textContent = lab; tb.disabled = p.dodgeN <= 0; }
+    if (tb) {   // 터치 회피 버튼: 아래에서 차오르는 재충전 게이지 + 작은 충전 점, 한 번이라도 쓸 수 있으면 고정 테두리 (글자·깜빡임 없음)
+      const fill = p.dodgeN >= DODGE.max ? 1 : p.dodgeC / DODGE.cool, key = `${p.dodgeN}|${Math.round(fill * 40)}`;
+      if (key !== this._dodgeK) {
+        this._dodgeK = key;
+        tb.classList.toggle("rdy", p.dodgeN > 0);
+        const bar = tb.querySelector("i"), pip = tb.querySelector(".sklv");
+        if (bar) bar.style.height = `${Math.round(fill * 100)}%`;
+        if (pip) pip.textContent = "●".repeat(p.dodgeN) + "○".repeat(Math.max(0, DODGE.max - p.dodgeN));
+        tb.setAttribute("aria-label", `회피 ${p.dodgeN}/${DODGE.max}`);
+      }
+    }
     if (p.dodgeN < DODGE.max) { p.dodgeC += dt; if (p.dodgeC >= DODGE.cool) { p.dodgeC = 0; p.dodgeN++; this.snd.play("shieldup", 0.35); } } else p.dodgeC = 0;
     if (!inp.take("dodge")) return;
     if (!p.alive || p.stunT > 0 || this.s.mode.state !== "run") return;
@@ -892,6 +953,7 @@ export class Combat {
 
   // ── 매 프레임 ──
   update(dt) {
+    this._acroHp();
     const pl = this.s.player, p = this.player;
     this._playerWeapons(dt);
     if (p) { if (!this.skill) this.skill = new SkillSys(this); this.skill.update(dt); }
@@ -959,7 +1021,7 @@ export class Combat {
           if (f < 0.3 && Math.random() < 0.22) this.fx.flame(a.pos, 0.5 * a.radius, 0.5, a.radius * 0.35);   // 빈사: 불길이 샌다
         }
       }
-      if (a.kind === "bot") this._bot(a, dt);
+      if (a.kind === "bot") { if (!this.hold) this._bot(a, dt); }   // hold: 라운드 사이 정지(팀 파이트)
       else if (a.kind === "turret") { if (a.targetable) this._turret(a, dt); }   // 숨겨진(미발견) 포탑은 잠들어 있다
       else if (a.kind === "core") { a.orb.rotation.y += dt * 0.8; a.rings[0].rotation.x += dt * 0.9; a.rings[1].rotation.y += dt * 0.7; a.rings[1].rotation.x = 1.2; }
     }
@@ -1253,6 +1315,8 @@ export class Combat {
       _des.copy(ai.roam).sub(a.pos); const d = _des.length(); _des.multiplyScalar(speed * 0.7 / Math.max(d, 1));
     }
 
+    // 매어 두기(ai.leash): 교전 중에도 이 점 둘레(ai.leashR)를 크게 벗어나지 않는다 — 링 안에서 싸우는 드론 태그용
+    if (ai.leash && !ai.goal && t) { _a.copy(ai.leash).sub(a.pos); const dl = _a.length(), lr = (ai.leashR || 14) * 0.6; if (dl > lr) _des.addScaledVector(_a, speed * 1.1 * Math.min(1, (dl - lr) / (lr + 1)) / dl); }
     // 회피 기동: 짧게 옆으로 튄다
     let jk = 1;
     if (ai.jukeT > 0) { ai.jukeT -= dt; _des.addScaledVector(ai.jukeV, speed * 1.15); jk = 1.8; }

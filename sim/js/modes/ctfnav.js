@@ -159,3 +159,53 @@ export class SkyNav {
     return true;
   }
 }
+
+// ── 하늘길 길잡이: 모드마다 봇의 경로·막힘 감시를 맡는다 (드론 태그가 쓴다. 깃발뺏기는 같은 방식을 ctf.js 안에 직접 갖고 있다) ──
+//  go(봇, 키, 목표, 곧장) → 봇이 지금 향할 점 (경로 점 또는 목표). 키가 바뀌면 경로를 다시 찾는다. 한 프레임에 찾는 횟수는 제한
+//  tick(dt): 경로 점 도착 처리 · 3초에 4 m 도 못 가까워지면 비껴 오르기 → 그래도 안 되면 respawnAt(봇) 으로 순간 이동
+const NAV_N = 24;
+export class NavDriver {
+  constructor(nav, world, respawnAt) { this.nav = nav; this.w = world; this.respawnAt = respawnAt; this.t = 0; this.left = 2; this.stats = { replans: 0, teleports: 0 }; this._v = new THREE.Vector3(); this._d = new THREE.Vector3(); }
+  _st(a) {
+    if (a.nv) return a.nv;
+    const P = []; for (let i = 0; i < NAV_N; i++) P.push(new THREE.Vector3()); P.n = 0;
+    return (a.nv = { P, i: 0, key: "", replanT: 0, chkT: 3, chkD: 1e9, stuckN: 0, goal: new THREE.Vector3() });
+  }
+  reset(a) { const N = this._st(a); N.key = ""; N.stuckN = 0; N.chkD = 1e9; N.P.n = 0; }
+  go(a, key, tgt, direct = true) {
+    const N = this._st(a), P = N.P;
+    if (direct && a.pos.distanceToSquared(tgt) < 70 * 70 && this.w.col.visible(a.pos, tgt, 2.5)) { N.key = key + "~"; P.n = 0; return N.goal.copy(tgt); }
+    if (N.key !== key || this.t > N.replanT || P.n === 0) {
+      if (this.left <= 0) return N.key === key && N.i < P.n ? P[N.i] : N.goal.copy(tgt);
+      this.left--; N.key = key; N.replanT = this.t + 3.5 + Math.random(); N.i = 0; N.chkD = 1e9; N.chkT = 3; this.stats.replans++;
+      this.nav.find(a.pos, tgt, P);
+    }
+    return N.i < P.n ? P[N.i] : N.goal.copy(tgt);
+  }
+  tick(dt, bots) {
+    this.t += dt; this.left = 2;
+    for (const a of bots) {
+      const N = a.nv;
+      if (!N || !a.alive) continue;
+      const P = N.P, g = a.ai.goal;
+      if (P.n && N.i < P.n && g === P[N.i]) {
+        const last = N.i === P.n - 1;
+        if (!last && a.pos.distanceToSquared(g) < 49) { N.i++; a.ai.goal = P[N.i]; N.chkD = 1e9; }
+      }
+      const goal = a.ai.goal;
+      if (!goal) { N.stuckN = 0; N.chkD = 1e9; continue; }
+      if ((N.chkT -= dt) > 0) continue;
+      N.chkT = 3;
+      const d = a.pos.distanceTo(goal);
+      if (d > 6 && d > N.chkD - 4) {
+        N.stuckN++;
+        if (N.stuckN === 2 || N.stuckN === 4) {
+          N.key = ""; const v = this._v.copy(a.pos); v.y += 10;
+          if (this.w.col.blocked(v, 2) || !this.w.col.visible(a.pos, v, 1.5)) v.copy(a.pos).addScaledVector(this._d.set(Math.random() - 0.5, 0, Math.random() - 0.5).normalize(), 10);
+          a.vel.multiplyScalar(0.3); a.ai.orbit = -a.ai.orbit; N.goal.copy(v); a.ai.goal = N.goal; P.n = 0; this.stats.replans++;
+        } else if (N.stuckN >= 6) { this.stats.teleports++; a.pos.copy(this.respawnAt(a)); a.vel.set(0, 0, 0); a.model.position.copy(a.pos); N.stuckN = 0; N.key = ""; N.chkD = 1e9; a.ai.goal = null; a.ai.think = 0; }
+      } else N.stuckN = Math.max(0, N.stuckN - 1);
+      N.chkD = d;
+    }
+  }
+}

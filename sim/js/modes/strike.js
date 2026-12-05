@@ -27,6 +27,8 @@ import { LANES } from "./strikelanes.js";
 import { StrikeRoute } from "./strikeroute.js";
 import { installMissions, MT_DEV, DEV_KINDS } from "./strikemissions.js";
 import { installGuide } from "./strikeguide.js";
+import { installGimmicks } from "./strikegimmick.js";   // 맵 기믹 (무너뜨리는 구조물·가동 장치·위험 지대·생존 보조)
+import { InfilWatch, INFIL } from "./strikeinfil.js";     // 침투 규칙 (레이더 천장·탐조 원뿔·레이저 선 → 경보 단계)
 import { StrikeAmbush, rolePick, tierOf, cntK } from "./strikeambush.js";   // 이동 길 매복 · 적 역할 섞기 · 뒤 단계 적 수   // 길 안내선·실내 목표 표시 (update·hud·_pillar 를 감싼다)
 import * as GP from "../garage.js";
 import { SUP, S_KEYS, S_MAX, S_COST, S_MS, SV, StrikePerks } from "./strikeperks.js";
@@ -147,7 +149,7 @@ const BOSSES = ["turtle", "giant", "gunK", "cruiser", "carrier", "twin", "fortre
 const MIXES = [["drone", 4], ["drone", 3, "tank", 1, "robot", 1], ["drone", 3, "ace", 1], ["tank", 2, "drone", 2], ["robot", 2, "drone", 2], ["ship", 1, "drone", 3], ["ace", 2, "jet", 1], ["jet", 2, "drone", 3]];
 const SHIPS = new Set(["flagship", "carrier", "cruiser", "destroyer", "frigate"]);
 const COMPASS = ["동", "북동", "북", "북서", "서", "남서", "남", "남동"];
-const INFIL_FLOOR = 14;   // 레이더는 이 높이 아래를 못 본다
+const INFIL_FLOOR = INFIL.CEIL;   // 레이더는 이 높이 아래를 못 본다 (strikeinfil.js)
 
 export class StrikeMode extends CombatMode {
   constructor(session, cfg) {
@@ -411,7 +413,7 @@ export class StrikeMode extends CombatMode {
     L.heat = (L0.heat || 0) - SV.heat(u.cool); L.cool = (L0.cool || 0) + SV.cool(u.cool);
     L.crash = (L0.crash || 0) - (u.armor >= 10 ? 0.5 : 0);   // 장갑 10: 충돌 내성 — 충돌 피해 절반 (combatmode.onImpact 가 L.crash 를 곱한다: 강한 충돌 40% → 20%)
     this.combat.lockNeed = (this.lockNeed0 || this.combat.lockNeed) * (u.missile >= 10 ? 0.75 : 1);   // 미사일 10: 락온 빨리
-    const mh = PLAYER_HP * (1 + (L0.hp || 0)) * (1 + SV.armor(u.armor)), d = mh - me.maxHp;
+    const ak = this.combat._acro(), mh = PLAYER_HP * (1 + (L0.hp || 0)) * (1 + SV.armor(u.armor)) * ak, d = mh - me.maxHp; me._acroK = ak;   // 아크로 보정 포함
     me.maxHp = mh; me.hp = init ? mh : clamp(me.hp + Math.max(0, d), 0, mh);
   }
   // 500ⓟ → 목숨 +1
@@ -486,6 +488,7 @@ export class StrikeMode extends CombatMode {
     this.si = si; this.st = stOver || this._stageOf(si); this.picks[si] = this.st.type; this.mx = null;
     this.s.world.def._surf = !!this.st.surf;   // 지상 광장 최종전: 지상 자리 고르기(def.land)가 광장 바닥만 고른다
     this._clearGfx(); this._mxFree();
+    this.alertTier = 0; this.alertCnt = 1; this.alFullAt = -1;   // 침투 전면 경보는 그 스테이지에서만
     this.target = this.st.pos.clone();
     this.used.push(this.target.clone());
     if (this.st.site && !this.zones) this.siteGone.push(buildSite(this.s.world, this.target.clone().addScaledVector(_v.set(this.target.x, 0, this.target.z).normalize(), 18), this.st.site, Math.atan2(this.target.x, this.target.z)));
@@ -836,7 +839,7 @@ export class StrikeMode extends CombatMode {
   }
   _redFog() { const sc = this.s.world.scene; if (!this.fog0 && sc.fog && sc.fog.color) { this.fog0 = sc.fog.color.clone(); sc.fog.color.lerp(new THREE.Color(0x3a0a10), 0.45); } }
   _dispose(list) { for (const m of list) { this.s.world.scene.remove(m); m.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); } list.length = 0; }
-  _clearGfx() { this._dispose(this.gfx); this.beamM = null; this.arrowM = null; this.zoneM = null; this.sent = null; this.bubble = null; }
+  _clearGfx() { this._dispose(this.gfx); this.beamM = null; this.arrowM = null; this.zoneM = null; this.sent = null; this.bubble = null; if (this.inf) { this.inf.dispose(); this.inf = null; } }
 
   // ── 무전: 사령부가 다음 임무를 내린다 (화면 카드 없이, 스토리 무전 패널에 한 줄씩) ──
   // 새 명령이 오면 아직 안 나온 앞 무전은 버린다 (밀려서 늦게 나오지 않게)
@@ -1096,7 +1099,8 @@ export class StrikeMode extends CombatMode {
     if (this.mx && this.mx.def && k === 3 && (T === "seize" || this.op.t >= 3)) { this._push(this._spawnBoss(MIDS[clamp(Math.round(this.op.k) - 1 + this.si, 0, MIDS.length - 1)], false, false)); return; }
     if (this.mx && this.mx.def) return this._defWave();   // 방어 임무: 구역 둘레 사방에서 (strikemissions.js)
     if (this.mx && this.mx.xk) return this._xWave(k);     // 방화문·붕괴·열차: 순번마다 정해진 무리 (strikeindoor.js)
-    const spec = T === "infil" ? ["ace", this.op.t >= 3 ? 2 : 1, "drone", cnt(2)] : T === "siege" ? (k % 2 ? ["ace", cnt(2), "drone", cnt(2)] : ["robot", cnt(1), "tank", cnt(1), "drone", cnt(3)]) : this.rp([["drone", cnt(3)], ["tank", cnt(1), "drone", cnt(2)], ["robot", cnt(1), "drone", cnt(2)], ["jet", 1, "drone", cnt(2)]]);
+    const full = T === "infil" && this.alFullAt >= 0 && k >= this.alFullAt;   // 침투: 작은 증원(드론 조금) · 전면 경보(에이스 + 드론 + 지상 로봇, 수·구성은 alertCnt·alertTier 로 더 세게)
+    const spec = T === "infil" ? (full ? ["ace", this.op.t >= 3 ? 2 : 1, "drone", cnt(3)].concat(this.tight ? [] : ["robot", 1]) : ["drone", cnt(2)]) : T === "siege" ? (k % 2 ? ["ace", cnt(2), "drone", cnt(2)] : ["robot", cnt(1), "tank", cnt(1), "drone", cnt(3)]) : this.rp([["drone", cnt(3)], ["tank", cnt(1), "drone", cnt(2)], ["robot", cnt(1), "drone", cnt(2)], ["jet", 1, "drone", cnt(2)]]);
     this._push(this._group(spec, far, 40, 90));
     this.s.hud.toast(T === "infil" ? "⚠ 경보! 적 증원 출격" : "적 증원 접근", "#ff8a3a", 1.4, 22);
   }
@@ -1109,39 +1113,36 @@ export class StrikeMode extends CombatMode {
       const t = c.spawnTurret(g.x, g.z, 1, { name: "데이터 노드", hp: Math.round(110 * lvl), range: 55 });
       t.node = true; this._push([t]);
     }
-    // 레이더 탐지권: 붉은 기둥 (INFIL_FLOOR 아래는 못 본다)
+    // 감시 기둥 자리 (난수 순서는 예전 그대로) → 레이더 천장·탐조 원뿔·레이저 선은 strikeinfil.js
     const m = 3 + (this.op.t >= 5 ? 1 : 0), RR = 24 + Math.round(this.op.k * 2);
     this.sent = [];
     for (let i = 0; i < m; i++) {
       const a0 = (i / m) * Math.PI * 2 + 0.6 + this.R() * 0.5, r = 30 + this.R() * 26, x = C.x + Math.cos(a0) * r, z = C.z + Math.sin(a0) * r, y = w.h(x, z);
-      const mat = new THREE.MeshBasicMaterial({ color: 0xff2a3a, transparent: true, opacity: 0.04, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-      const vol = new THREE.Mesh(new THREE.CylinderGeometry(RR, RR, 70, 28, 1, true), mat); vol.position.set(x, y + INFIL_FLOOR + 35, z); w.scene.add(vol);
-      const floor = new THREE.Mesh(new THREE.RingGeometry(RR - 1, RR, 40), new THREE.MeshBasicMaterial({ color: 0xff4a4a, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false })); floor.rotation.x = -Math.PI / 2; floor.position.set(x, y + INFIL_FLOOR, z); w.scene.add(floor);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 20, 8), new THREE.MeshLambertMaterial({ color: 0x3a404c })); pole.position.set(x, y + 10, z); w.scene.add(pole);
-      const dish = new THREE.Mesh(new THREE.BoxGeometry(5, 2.4, 0.4), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3040).multiplyScalar(1.6) })); dish.position.set(x, y + 21, z); w.scene.add(dish);
-      this.gfx.push(vol, floor, pole, dish);
-      this.sent.push({ x, z, y, R: RR, vol, dish });
+      this.sent.push({ x, z, y, R: RR });
     }
-    this.det = 0; this.alCD = 0; this.alN = 0; this.rfN = 0; this.stealth = 1;
+    if (this.inf) this.inf.dispose();
+    this.inf = new InfilWatch(this, this.sent, RR);
+    this.det = 0; this.alCD = 0; this.alN = 0; this.rfN = 0; this.stealth = 1; this.alFullAt = -1; this.alertTier = 0; this.alertCnt = 1;
     this._push(this._group(["drone", Math.max(1, Math.round(2 * this.op.cnt))], C, 0, 30));
   }
   _infilTick(dt) {
-    const me = this.me, w = this.s.world;
-    let inside = false;
-    if (this.sent) for (const s of this.sent) {
-      s.dish.rotation.y += dt * 1.6;
-      const seen = me.alive && Math.hypot(me.pos.x - s.x, me.pos.z - s.z) < s.R && me.pos.y - w.h(me.pos.x, me.pos.z) > INFIL_FLOOR;
-      s.vol.material.opacity = seen ? 0.08 + 0.03 * Math.sin(this.s.time * 14) : 0.04;
-      inside = inside || seen;
-    }
-    this.det = clamp(this.det + (inside ? dt * 0.85 : -dt * 0.3), 0, 1);
-    if ((this.alCD -= dt) <= 0 && this.det >= 1) {
-      this.det = 0; this.alCD = 8;
-      if (this.auth) this._alarm(); else this.ng.setField("al", ++this.alMine);
+    const I = this.inf;
+    if (I) {
+      const ev = I.tick(dt); this.det = I.det;
+      if (!this._infSaid && this.me.alive) { this._infSaid = 1; this.s.hud.say(this.tight ? "붉은 빛을 피해라" : "붉은 그물 아래로 낮게", "#ff8a7a"); }
+      if (ev === "small" || ev === "full") { if (this.auth) this._alarm(ev === "full"); else this.ng.setField("al", (this.alMine += ev === "full" ? 100 : 1)); }
+      else if (ev === "wave" && this.auth) this._reinforce();
+      if (ev === "full") this.s.hud.say("⚠ 경보", "#ff5a5a");
     }
     if (this.auth && !this.list.some((a) => a.node && a.alive)) this._cleared();
   }
-  _alarm() { this.alN++; this.stealth = 0; this.s.game.sound.play("warn"); this._reinforce(); }
+  // 경보: 작은 증원 한 무리 · full = 전면 경보(그 스테이지 끝까지 적 수·구성이 세진다 — tierOf·cntK 가 alertTier·alertCnt 를 읽는다)
+  _alarm(full) {
+    this.alN++; this.stealth = 0; this.s.game.sound.play("warn");
+    if (full) this._alertFull(this.rfN);
+    this._reinforce();
+  }
+  _alertFull(at) { if (this.alFullAt >= 0) return; this.alFullAt = at; this.alertTier = INFIL.tier; this.alertCnt = INFIL.cnt; if (this.inf) this.inf.latch(); }
 
   // ── 거점 방어: 방어 임무 (strikemissions.js _setupDef — 장치 사수와 같은 규칙) ──
   _setupSeize() { this._setupDef("seize"); }
@@ -1208,9 +1209,9 @@ export class StrikeMode extends CombatMode {
     for (const b of this.extras) if (b.alive) this.combat.kill(b, null);
     for (const a of this.list) if (a.alive) { a.remoteKill = true; this.combat.kill(a, null); }
     this.extras.length = 0; for (const b of this.brains) b._cleanup(); this.brains = [];
-    this._dispose(this.gfx); this._mxFree(); this.sent = null; this.zoneM = null;
+    this._dispose(this.gfx); this._mxFree(); this.sent = null; this.zoneM = null; if (this.inf) { this.inf.dispose(); this.inf = null; }
     this.phase = "rest"; this.restAge = 0; this.cur = this.target.clone();
-    if (this.shop && !this.out) this.shop.show();
+    // 업그레이드 창은 저절로 열지 않는다 — 왼쪽 위 ⓟ 판을 누르거나 [B]·(아이템이 없을 때) [아이템] 키로만 (사용자 결정)
     this.s.game.sound.play("lap");
     if (this.st.surfA) this._goSurf();   // 묶음 최종전 1단계 확보 → 2단계(지상) 준비 (정해진 순서라 협동 손님도 같이)
     else if (this.auth) this._next();   // 방장이 다음 임무를 곧바로 정한다 (손님은 동기화로 따라온다) → 정비 뒤 다음 구역으로 날아가 들어서면 시작
@@ -1315,6 +1316,7 @@ export class StrikeMode extends CombatMode {
       }
     } else if (this.phase === "rest") {
       this.restAge += dt;
+      if (this.inf) this.inf._pose(t);   // 침투 구역: 다가가는 동안에도 탐조 원뿔이 돈다 (멀리서 보고 틈을 잰다)
       // 미리 놓인 적을 발견하거나(_spotted) 맞히거나(agHit · 손님은 ag 표시), 구역에 들어서면 시작 · 손님은 방장의 시작 신호(pg.ph)를 따른다
       if (this.auth && this.st.pos && this.restAge > 1 && (this.agHit || this._anyIn() || (this.pre && this._spotted(dt)) || this._agMate())) this._launch();
       else if (!this.auth && this.agHit && this.co && this.ng.online) this.ng.setField("ag", this._agKey());
@@ -1342,12 +1344,12 @@ export class StrikeMode extends CombatMode {
     }
     for (const [k, d] of Object.entries(tot)) { const a = this.list[k | 0]; if (a && a.alive && !a.invulnerable) { const want = a.maxHp - d; if (want < a.hp) a.hp = Math.max(0, want); if (a.hp <= 0.5) c.kill(a, null); } }
     if (this.auth) {
-      if (this.phase === "fight" && this.st.type === "infil") for (const p of others) { const al = +ng.field(p.id, "al") || 0, seen = (this.alSeen || (this.alSeen = {})); if (al > (seen[p.id] || 0)) { seen[p.id] = al; this._alarm(); } }
+      if (this.phase === "fight" && this.st.type === "infil") for (const p of others) { const al = +ng.field(p.id, "al") || 0, seen = (this.alSeen || (this.alSeen = {})); if (al > (seen[p.id] || 0)) { const d = al - (seen[p.id] || 0); seen[p.id] = al; this._alarm(d >= 100); } }
       const live = (this.out ? 0 : 1) + others.filter((p) => !ng.field(p.id, "out")).length;
       const canRp = (this.out && me.aos.pts >= REVIVE_COST) || others.some((p) => ng.field(p.id, "out") && ng.field(p.id, "rp"));
       if (live) this.allOutT = 0; else this.allOutT = (this.allOutT || 0) + 0.25;
       if (!live && this.endT < 0 && (!canRp || this.allOutT > 10)) this.endT = 2.5;
-      ng.setField("pg", { si: this.si, w: this.wave, ph: this.phase, ch: this.picks.slice(), pi: this.pickIdx.slice(), rf: this.rfN, cp: Math.round(this.cp), al: this.alN, mx: this._mxNet(), sb: this.st && this.st.surfB ? 1 : 0, fin: this.bossDead ? 1 : 0, fail: !live && this.endT > 0 ? 1 : 0 });
+      ng.setField("pg", { si: this.si, w: this.wave, ph: this.phase, ch: this.picks.slice(), pi: this.pickIdx.slice(), rf: this.rfN, cp: Math.round(this.cp), al: this.alN, af: this.alFullAt, mx: this._mxNet(), sb: this.st && this.st.surfB ? 1 : 0, fin: this.bossDead ? 1 : 0, fail: !live && this.endT > 0 ? 1 : 0 });
       return;
     }
     const pg = ng.field(this.co.host, "pg");
@@ -1362,6 +1364,7 @@ export class StrikeMode extends CombatMode {
     if (this.phase === "fight") {
       while (pg.w > this.wave && this.wave < this.st.waves.length && guard++ < 10) this._spawnWave(this.st.waves[this.wave]);
       if (this.mx && pg.mx) this._mxApply(pg.mx);   // 증원보다 먼저: 순번마다 낼 무리(rk)를 받아 둔다
+      if (this.st.type === "infil" && +pg.af >= 0) this._alertFull(+pg.af);   // 전면 경보: 방장이 정한 순번부터 큰 무리
       while ((+pg.rf || 0) > this.rfN && guard++ < 20) this._reinforce();
       if (this.st.type === "infil" && (+pg.al || 0) > this.alN) { this.alN = +pg.al; this.stealth = 0; }
     }
@@ -1410,11 +1413,11 @@ export class StrikeMode extends CombatMode {
     const cx = L.cx, M = MT[st.type];
     // 위 가운데 작전 판(작전·STAGE·목숨·구역 설명·점수)·지나온 임무·혼자/윙맨 구성 줄은 없앴다 (사용자 결정: 화면 글자 줄이기)
     if (!this.out) {
-      const x = L.l, y = L.t + 100 * u, w = 214 * u, hh = 40 * u, D = me.aos;
+      // ⓟ 판: 포인트와 짧은 여는 방법만 (업그레이드 현황 글자는 없앴다 — 창 안에서 본다). 누르면 업그레이드 창
+      const x = L.l, y = L.t + 6 * u, w = 132 * u, hh = 40 * u, D = me.aos;
       h.plate(x, y, w, hh, { skew: 0.08, fill: "rgba(8,12,26,0.86)", accent: "#ffd24a" });
-      h.text(`ⓟ ${Math.floor(D.pts)}`, x + 14 * u, y + 13 * u, { size: 15, base: "middle", bold: true, color: "#ffd24a", shadow: false });
-      h.text(UP_KEYS.filter((k) => D.up[k]).map((k) => `${UP[k].icon}${D.up[k]}`).join(" ") || "업그레이드 없음", x + w - 12 * u, y + 13 * u, { size: 11, align: "right", base: "middle", color: "#cfd8e6", shadow: false });
-      h.text(this.combat.touchUI() ? "눌러서 업그레이드 (8종)" : `업그레이드 [${h.keyName ? h.keyName("item", "E") : "E"}] · 8종`, x + 14 * u, y + 29 * u, { size: 10, base: "middle", color: "#9aa8bc", shadow: false });
+      h.text(`ⓟ ${Math.floor(D.pts)}`, x + 14 * u, y + 14 * u, { size: 15, base: "middle", bold: true, color: "#ffd24a", shadow: false });
+      h.text(this.combat.touchUI() ? "눌러서 업그레이드" : "[B] 업그레이드", x + 14 * u, y + 30 * u, { size: 10, base: "middle", color: "#9aa8bc", shadow: false });
       this.panelRect = { x, y, w, h: hh, f: this.hudN };
     }
     // 이동 단계: 안내판 글자 없이 다음 구역 쪽 화살표만. 새 목적지가 정해지면 그때 한 줄로 알려 준다 (예 "→ 천변 67m")
@@ -1422,13 +1425,10 @@ export class StrikeMode extends CombatMode {
       const left = this._left(me.pos), under = st.surfB && me.pos.y < this.surfDef.y - 4;
       const key = `${this.si}|${under ? 1 : 0}`;
       if (this._sayK !== key && me.alive) { this._sayK = key; h.say(under ? `↑ 지상으로 · 수직구 ${left}m` : `→ ${st.name} ${left}m`, M.css); }
-      if (me.alive && this.target) h.cue(this.target, s.camera, { color: M.css, dist: left, bare: true });
+      if (me.alive && this.target) h.cue(this.target, s.camera, { color: M.css, dist: left, bare: true, big: true });   // 크고 고정된 화살표 + 거리 + 가장자리 표지 (hud._bigCue)
     }
-    if (this.phase === "fight" && st.type === "infil" && this.det > 0.02) {
-      const bw = 220 * u, bx = cx - bw / 2, by = h.H * 0.66;
-      h.g.fillStyle = "rgba(0,0,0,0.5)"; h.g.fillRect(bx, by, bw, 8 * u); h.g.fillStyle = this.det > 0.6 ? "#ff3a3a" : "#ffb02e"; h.g.fillRect(bx, by, bw * this.det, 8 * u);
-      h.text(`⚠ 레이더 탐지 중 — ${INFIL_FLOOR}m 아래로 낮게!`, cx, by - 10 * u, { size: 13, align: "center", bold: true, color: "#ff6a5a" });
-    }
+    if (this.state === "run" && !this.out && !s.cfg.objectives) h.objLine(this._objText(), M.css);   // 오른쪽 위 지금 목표 한 줄 (스토리 목표 체크리스트가 있으면 그쪽이 대신)
+    if (this.phase === "fight" && st.type === "infil" && this.inf) this.inf.hud(h, cx, u);   // 탐지 막대 (글자 없음 — strikeinfil.js)
     if (this.phase === "fight" && this.mx && !this.mx.done) {   // 장치 임무 진행 막대
       const D = this._devHud(), bw = 260 * u, bx = cx - bw / 2, by = L.t + 70 * u;   // 나침반 바로 아래 (위 작전 판을 없앴다)
       h.g.fillStyle = "rgba(0,0,0,0.5)"; h.g.fillRect(bx, by, bw, 9 * u); h.g.fillStyle = D.warn ? "#ff5a3a" : M.css; h.g.fillRect(bx, by, bw * clamp(D.bar, 0, 1), 9 * u);
@@ -1443,6 +1443,26 @@ export class StrikeMode extends CombatMode {
     // 보스 공격 예고 글자 띠는 없앴다 (가운데 글자 없음 — 보스 예고 연출·위협 호가 대신)
     if (this.out) { h.text(`관전 중${this.specT ? ` · ${this.specT.name}` : ""} · [발사] 다른 팀원`, cx, h.H * 0.8, { size: 15, align: "center", bold: true, color: "#9fd8ff" }); h.text(me.aos.pts >= REVIVE_COST ? `내 ${REVIVE_COST}ⓟ로 부활하거나, 팀원이 살려 주면 다시 출격합니다` : `팀원이 ${REVIVE_COST}ⓟ로 살려 주면 다시 출격합니다 (내 ⓟ ${Math.floor(me.aos.pts)}/${REVIVE_COST})`, cx, h.H * 0.8 + 20 * u, { size: 12, align: "center", color: "#8cff4a" }); }
     else if (this.co && this.ng.online && (this.hudN % 2 === 0 ? (this._dmC = this._downMates().length) : this._dmC)) h.text(`🤝 관전 중인 팀원 ${this._dmC}명 — 업그레이드 창에서 ${REVIVE_COST}ⓟ로 살리기`, cx, h.H * 0.7, { size: 13, align: "center", bold: true, color: "#8cff4a" });
+  }
+
+  // 지금 목표 한 줄: 목표 이름 + 진행 (문장 없이)
+  _objText() {
+    const st = this.st, M = MT[st.type] || {};
+    if (this.phase === "rest") {
+      const G = this.guide, left = G && G.indoor && G.P && G.goal && G.goal.zone ? G.left : this._left(this.me.pos), d = left >= 1000 ? `${(left / 1000).toFixed(1)}km` : `${Math.round(left)}m`;
+      return st.surfB && this.me.pos.y < this.surfDef.y - 4 ? `수직구 ${d}` : `다음 구역 ${d}`;
+    }
+    if (this.phase !== "fight") return "";
+    if (this.list.some((a) => a.alive && (a.isStageBoss || a.stBoss) && !a.core)) return "보스 격파";
+    if (this.mx && !this.mx.done) { const D = this._devHud(); return (D.sub || M.name || "").split(" · ")[0]; }
+    if (st.type === "infil") {
+      const n = this.list.filter((a) => a.node).length, dn = this.list.filter((a) => a.node && !a.alive).length;
+      return `데이터 노드 ${dn}/${n}`;
+    }
+    if (st.type === "siege" && this.wave === 1) return ["", "포대 파괴", "발전기 파괴", "요새 핵심 파괴"][this.sgPh] || "공성";
+    if (this.list.some((a) => a.alive && a.isMidBoss)) return "중간 보스 격파";
+    const W = (st.waves && st.waves.length) || 1, left = this.left ?? this.list.filter((a) => a.alive).length;
+    return `${M.name || "교전"} ${Math.min(this.wave, W)}/${W}파 · 적 ${left}`;
   }
 
   _end() {
@@ -1487,4 +1507,5 @@ export class StrikeMode extends CombatMode {
 
 installMissions(StrikeMode.prototype);
 installGuide(StrikeMode.prototype);
+installGimmicks(StrikeMode.prototype);
 registerMode("strike", StrikeMode);

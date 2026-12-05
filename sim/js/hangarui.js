@@ -55,11 +55,15 @@ const chips = (e) => Object.entries(e || {}).filter(([, n]) => Math.abs(n) > 1e-
 export function dropCard(d) {
   if (!d) return "";
   const G = GP.GRADES[d.g] || GP.GRADES[0];
-  if (d.kind === "pts") return `<div class="hgdrop" style="--gc:${G.c}"><span class="hgd-ic">◆</span><span class="hgd-tx"><small>임무 보상 · ${gradeBadge(d.g)}</small><b>+${P(d.pts)}</b><em>${G.name} 장비를 모두 가지고 있어 포인트로 받았습니다</em></span></div>`;
+  if (d.kind === "pts") return `<div class="hgdrop" style="--gc:${G.c}"><span class="hgd-ic">ⓟ</span><span class="hgd-tx"><small>${gradeBadge(d.g)}</small><b>+${P(d.pts)}</b></span></div>`;
+  const ic = d.kind.startsWith("part.") ? GP.PARTS[d.kind.slice(5)].icon : LOOK_ICON[d.kind] || "★";
+  if (d.dup) return `<div class="hgdrop g${d.g}" style="--gc:${G.c}"><span class="hgd-ic">${ic}</span><span class="hgd-tx"><small>${gradeBadge(d.g)}</small><b>${esc(itemName(d.kind, d.v))}</b><em>${d.max ? `ⓟ +${Math.round(d.pts).toLocaleString()}` : "강화 재료 ×1"}</em></span></div>`;
   const b = GP.gradeBonus(d.kind, d.v);
-  return `<div class="hgdrop new g${d.g}" style="--gc:${G.c}"><span class="hgd-ic">${d.kind.startsWith("part.") ? GP.PARTS[d.kind.slice(5)].icon : LOOK_ICON[d.kind] || "★"}</span>
-    <span class="hgd-tx"><small>임무 보상 획득 · ${gradeBadge(d.g)}</small><b>${esc(itemName(d.kind, d.v))}</b><em>${esc(kindName(d.kind))}${Object.keys(b).length ? ` · ${esc(GP.effText(b))}` : ""} · 정비소에서 장착</em></span></div>`;
+  return `<div class="hgdrop g${d.g}" style="--gc:${G.c}"><span class="hgd-ic">${ic}</span>
+    <span class="hgd-tx"><small>${gradeBadge(d.g)}</small><b>${esc(itemName(d.kind, d.v))}</b><em>${esc(kindName(d.kind))}${Object.keys(b).length ? ` · ${esc(GP.effText(b))}` : ""}</em></span></div>`;
 }
+// ★ 강화 표시: ★★☆☆☆
+const starRow = (st) => `<span class="hg-stars" aria-label="★${st}/${GP.STAR_MAX}">${Array.from({ length: GP.STAR_MAX }, (_, i) => `<i class="${i < st ? "on" : ""}">★</i>`).join("")}</span>`;
 
 // 화면 크기 클래스 (폰을 세로로 들면 rotate.js 가 화면을 돌리고 innerWidth/innerHeight 도 돌린 값을 준다)
 const hgSize = () => (innerWidth <= 760 ? "nar" : innerHeight <= 560 ? "lo" : "");
@@ -195,7 +199,7 @@ const H = {
       const on = it.on, own = it.own, isSel = it.kind === sel.kind && it.v === sel.v, G = it.g !== null ? GP.GRADES[it.g] : null;
       const st = on ? `<i class="st eq">✔ 장착</i>` : own ? `<i class="st own">보유</i>` : it.lock ? `<i class="st lk">🔒</i>` : `<i class="st buy">◆ ${it.price.toLocaleString()}</i>`;
       return `<button class="hg-it ${isSel ? "sel" : ""} ${on ? "on" : ""} ${own ? "" : "lock"}" ${G ? `style="--gc:${G.c}"` : ""} data-a="hgsel" data-k="${it.kind}" data-v="${esc(it.v)}" data-hv="${it.kind}|${esc(it.v)}">
-        <span class="tw">${it.thumb}${G ? gradeBadge(it.g, "c") : ""}${st}</span><b class="nm">${esc(it.name)}</b>${it.sub ? `<small class="sb">${esc(it.sub)}</small>` : ""}</button>`;
+        <span class="tw">${it.thumb}${G ? gradeBadge(it.g, "c") : ""}${st}</span><b class="nm">${esc(it.name)}</b>${it.sub ? `<small class="sb">${esc(it.sub)}</small>` : ""}${it.stars >= 0 ? starRow(it.stars) : ""}</button>`;
     };
     let list;
     if (cat === "fx") list = Object.entries(GP.FX).map(([slot, F]) => `<h5 class="hg-sh">${F.name}</h5><div class="hg-grid sm">${items.filter((x) => x.kind === `fx.${slot}`).map(card).join("")}</div>`).join("");
@@ -222,11 +226,10 @@ const H = {
     if (cat.startsWith("part.")) {
       const slot = cat.slice(5), Pt = GP.PARTS[slot], cur = GP.partOf(slot).v;
       const ids = Object.keys(Pt.variants);
-      this.game.thumbs.want("part", ids.map((v) => `${slot}.${v}.${GP.partLv(slot, v)}`));
       for (const v of ids) {
-        const V = Pt.variants[v], lv = GP.partLv(slot, v), key = `${slot}.${v}.${lv}`, url = this.game.thumbs.part[key];
-        out.push({ kind: cat, v, name: V.name, g: GP.gradeOf(cat, v), own: GP.variantOwns(slot, v), on: cur === v, price: V.price, sub: `${V.tag} · Lv.${lv}`,
-          thumb: `<span class="ith shot pt" data-thumb="part:${key}">${url ? `<img src="${url}" alt="">` : `<i class="ph"></i>`}</span>` });
+        const V = Pt.variants[v], lv = GP.partLv(slot, v), key = `${slot}.${v}.${lv}`;
+        out.push({ kind: cat, v, name: V.name, g: GP.gradeOf(cat, v), own: GP.variantOwns(slot, v), on: cur === v, price: V.price, sub: `${V.tag} · Lv.${lv}`, stars: V.price > 0 && GP.variantOwns(slot, v) ? GP.partStars(slot, v) : -1,
+          thumb: `<span class="ith nopic"></span>` });
       }
     } else if (cat === "fx") {
       for (const [slot, F] of Object.entries(GP.FX)) for (const [v, x] of Object.entries(F.items)) {
@@ -272,7 +275,7 @@ const H = {
         cmp = `<table class="hg-cmp"><thead><tr><th>능력치</th><th>현재</th><th>바꾸면</th><th></th></tr></thead><tbody>${keys.map((k) => { const d = B[k] - A[k], good = GP.statGood(k, d); return `<tr><th>${GP.STATS[k].name}</th><td>${fmtVal(k, A[k])}</td><td class="${good ? "up" : "dn"}">${fmtVal(k, B[k])}</td><td class="d ${good ? "up" : "dn"}">${good ? "▲" : "▼"} ${fmtVal(k, d).replace(/^[+-]/, "")}</td></tr>`; }).join("")}</tbody></table>`;
       } else {
         // 바뀌는 것이 없으면(장착 중) 이 아이템이 주는 효과를 보여 준다
-        const own = isPart ? (() => { const e = GP.partEffect(slot, v, GP.partLv(slot, v)); for (const [k, x] of Object.entries(GP.gradeBonus(kind, v))) e[k] = (e[k] || 0) + x; return e; })()
+        const own = isPart ? (() => { const e = GP.partEffect(slot, v, GP.partLv(slot, v)); for (const [k, x] of Object.entries(GP.gradeBonus(kind, v))) e[k] = (e[k] || 0) + x; for (const [k, x] of Object.entries(GP.partStarBonus(slot, v, GP.partLv(slot, v)))) e[k] = (e[k] || 0) + x; return e; })()
           : (() => { const e = {}; const pt = statLook(patchOf(kind, v)); for (const [lk, x] of Object.entries(pt)) { const kk = Object.keys(GP.LOOK_KEY).find((q) => GP.LOOK_KEY[q] === lk); for (const [k, n] of Object.entries(GP.gradeBonus(kk, x))) e[k] = (e[k] || 0) + n; if (kk === "frame") for (const [k, n] of Object.entries(GP.lookFx("frame", x) || {})) e[k] = (e[k] || 0) + n; } return e; })();
         const ks = Object.keys(own).filter((k) => GP.STATS[k] && Math.abs(own[k]) > 1e-9);
         cmp = ks.length ? `<table class="hg-cmp one"><thead><tr><th>장착 효과</th><th></th></tr></thead><tbody>${ks.map((k) => `<tr><th>${GP.STATS[k].name}</th><td class="${GP.statGood(k, own[k]) ? "up" : "dn"}">${fmtVal(k, own[k])}</td></tr>`).join("")}</tbody></table>` : `<p class="hg-nt">능력치 변화 없음</p>`;
@@ -305,7 +308,7 @@ const H = {
         up = `<div class="hg-up"><button class="primary small up ${md ? "md" : ""}" data-a="gup" data-v="${id}" ${why ? "disabled" : ""}>업그레이드 Lv.${lv} → ${lv + 1} · ${P(cost)}${md ? ` + 🎖${md}` : ""}</button>${why ? `<span class="why">${why}${mds < md ? " (돌파 작전 3 이상 승리로 획득)" : ""}</span>` : ""}<small>다음: ${esc(GP.effText(next))}</small></div>`;
       } else up = `<p class="hg-nt mx">★ 최대 단계 Lv.${PM}</p>`;
       const base = V.base ? `<div class="hg-trait"><b>특성</b>${chips(V.base)}</div>` : "";
-      return this._hgDetWrap(it, G, tag, desc, base + gbx + cmp + lvRow, btn.join("") + up);
+      return this._hgDetWrap(it, G, tag, desc, base + gbx + cmp + lvRow + this._hgStar(slot, v, own), btn.join("") + up);
     }
     if (kind.startsWith("fx.")) {
       const sl = kind.slice(3), x = GP.FX[sl].items[v];
@@ -326,6 +329,17 @@ const H = {
     if (chg && kind !== "paint") btn.push(`<button class="ghost small" data-a="hgrevert">↺ 원래대로</button>`);
     if (kind === "canopy") btn.push(`<span class="hg-props">프로펠러 ${[["2", "2엽"], ["3", "3엽"]].map(([k, l]) => `<button class="chip ${String(settings.drone.props) === k ? "on" : ""}" data-a="set" data-k="drone.props" data-v="${k}">${l}</button>`).join("")}</span>`);
     return this._hgDetWrap(it, G, tag, desc, gbx + (cmp || (note ? `<p class="hg-nt">${note}</p>` : "")), btn.join(""));
+  },
+  // ★ 강화 줄: ★ · 재료 n/m · ★ 강화 버튼 (기본 부품은 없음)
+  _hgStar(slot, v, own) {
+    const V = GP.PARTS[slot].variants[v];
+    if (!(V.price > 0)) return "";
+    const st = GP.partStars(slot, v), mt = GP.partMats(slot, v), c = GP.starCost(st), pts = GP.points();
+    const nx = c ? GP.partStarBonus(slot, v, GP.partLv(slot, v), 1) : null;
+    const ok = own && c && mt >= c.mats && pts >= c.pts;
+    return `<div class="hg-star" data-star="${slot}.${v}">${starRow(st)}<small class="mt">${c ? `재료 ${mt}/${c.mats}` : `★${GP.STAR_MAX}`}</small>
+      ${c ? `<button class="small star" data-a="gstar" data-v="${slot}.${v}" ${ok ? "" : "disabled"}>★ 강화 · ${P(c.pts)}</button>` : ""}
+      ${nx ? `<small class="nx">★ +${Math.round(GP.STAR_K * 100)}% · ${esc(GP.effText(nx))}</small>` : ""}</div>`;
   },
   _hgDetWrap(it, G, tag, desc, mid, btns) {
     return `<div class="hg-dh" ${G ? `style="--gc:${G.c}"` : ""}>
@@ -457,7 +471,7 @@ const H = {
     const dr = GP.drops().slice(-6).reverse();
     return `<h5 class="hg-sh">일일 퀘스트 <small>초기화까지 ${hm(rin.daily)}</small></h5>${q.daily.map(qrow).join("")}<div class="qb ${q.dailyBonus ? "done" : ""}">모두 달성 보너스 +${GP.DAILY_BONUS}P ${q.dailyBonus ? "✔" : ""}</div>
       <h5 class="hg-sh">주간 퀘스트 <small>초기화까지 ${hm(rin.weekly)}</small></h5>${q.weekly.map(qrow).join("")}<div class="qb ${q.weeklyBonus ? "done" : ""}">모두 달성 보너스 +${GP.WEEKLY_BONUS}P ${q.weeklyBonus ? "✔" : ""}</div>
-      <h5 class="hg-sh">최근 임무 보상 <small>승리하면 무작위 등급 장비</small></h5>${dr.length ? `<div class="hg-drops">${dr.map(dropCard).join("")}</div>` : `<p class="hg-nt">아직 받은 보상이 없습니다. 임무에서 이기면 장비가 나옵니다.</p>`}
+      <h5 class="hg-sh">최근 임무 보상</h5>${dr.length ? `<div class="hg-drops">${dr.map(dropCard).join("")}</div>` : `<p class="hg-nt">받은 보상 없음</p>`}
       <h5 class="hg-sh">업적</h5><div class="achs">${GP.ACH.map((a) => { const st = GP.achState(a), dv = a.div || 1; return `<div class="ach ${st.max ? "done" : ""}"><b>${a.name}</b><small>${st.max ? "모든 단계 달성" : `${Math.floor(st.v / dv)} / ${a.tiers[st.got] / dv}${a.unit} · 다음 +${a.pts[st.got]}P`}</small><span class="tiers">${a.tiers.map((_, n) => `<i class="${n < st.got ? "on" : ""}"></i>`).join("")}</span></div>`; }).join("")}</div>`;
   },
 
@@ -519,6 +533,14 @@ const H = {
     const price = GP.spPrice();
     if (!GP.spBuy()) return (this._gnote(`포인트가 부족합니다 (${price.toLocaleString()}P 필요)`, true), this.redraw());
     this._gnote(`스킬 포인트 +1 구매 · -${price.toLocaleString()}P (보유 SP ${GP.spPoints()})`);
+    this.redraw();
+  },
+  // ★ 강화 (중복 파츠 재료)
+  a_gstar(v) {
+    const [slot, k] = v.split("."), V = GP.PARTS[slot] && GP.PARTS[slot].variants[k];
+    if (!V) return;
+    if (!GP.starUp(slot, k)) return (this._gnote(`${V.name} ★ 강화 불가`, true), this.redraw());
+    this._gnote(`${V.name} 강화 ${GP.partStars(slot, k)}/${GP.STAR_MAX}`);
     this.redraw();
   },
   // 업그레이드 (등급별 비용)

@@ -3,16 +3,17 @@ import {
   settings, save, records, resetSettings, fmtTime, DRONE_CLASSES, RATE_PRESETS, FLIGHT_MODES, FLIGHT_MODE_INFO, STICK_MODES, DIFFICULTY,
   HUD_DENSITY, HUD_DENSITY_NAMES, HUD_ITEMS, HUD_PRESETS, applyHudPreset, QUALITY_NAMES, VERSION,
 } from "./config.js";
-import { MAPS, MAP_LIST } from "./maps/index.js";
+import { MAPS, MAP_LIST, TF_MAP_LIST, RACE_MAP_LIST, TRAIN_MAP_LIST } from "./maps/index.js";
 import { opGroup, groupRegion, strikeMapId } from "./maps/stagevar.js";   // 돌파 작전 미션 묶음 → 지역 맵
 import { loadRun, wipeRun, RUN_DIFF, CAMPS, campOf, campOpen, campMap, campDone } from "./modes/strikerun.js";   // 돌파 작전: 캠페인(지구 → 기계제국 → 에일)마다 미션 1→15 진행 저장
 import { FRAMES, CANOPIES, SKINS, LED_MODES, COLOR_PRESETS, skinSwatch } from "./dronemodel.js";
 import { VARIANTS } from "./modes/survival.js";
+import { TF_ROLES } from "./modes/teamfight.js";
 // 서바이벌 미션 종류: 맵 크기(반경 m)로 어울리는 맵을 고른다
 // 팀 파이트 맵: 맵 재디자인으로 넓어져도 원래 팀 파이트에 쓰던 맵은 그대로 고를 수 있게 한다 (전장은 맵 가운데 진영 좌표를 쓴다)
 const TF_MAPS = new Set(["city", "orbit", "empire", "outpost", "foundry", "spaceport", "ailsea", "ailwood", "ailsky"]);
 const SV_TYPES = {
-  tf: { name: "팀 파이트", icon: "⚔️", variant: "tdm", size: "작은 맵", fit: (mp) => mp.size < 240 || TF_MAPS.has(mp.id), desc: "좁은 전장에서 아군 편대와 적 편대가 정면으로 맞붙는 5분 팀전. 격추·피해로 쌓은 팀 점수가 높은 쪽이 승리" },
+  tf: { name: "팀 파이트", icon: "⚔️", variant: "tf", size: "전용 맵", pool: TF_MAP_LIST, fit: () => true, desc: "레이저 태그처럼 짧고 분명한 3판 2선승 팀전. 가운데 비콘을 차지하거나 상대를 전멸시키면 이깁니다 (전용 맵 2곳)" },
   strike: { name: "돌파 작전", icon: "✈️", variant: "strike", size: "보통 크기 이상 맵", fit: (mp) => mp.size >= 230 && mp.size < 460, desc: "캠페인마다 미션 1→15. 목숨 7개" },
   // 공방전은 메뉴에서 뺐다 (사용자 요청)
   // 기지전(AOS)은 메뉴에서 뺐다 (사용자 요청). 업그레이드 창 등 코드는 레이드가 함께 쓴다
@@ -32,7 +33,8 @@ import { glyphsFor } from "./gamepad.js";
 import { PvpUI } from "./pvpui.js";
 import { connect, getNick } from "./net.js";
 import { isFighter } from "./fighters.js";
-import { installHangar, dropCard } from "./hangarui.js";   // 정비소 화면 (s_hangar 를 덮어쓴다)
+import { installHangar } from "./hangarui.js";   // 정비소 화면 (s_hangar 를 덮어쓴다)
+import { rewardCards } from "./rewardui.js";   // 결과 화면 보상 카드
 import { installTagUI } from "./modes/dronetagui.js";   // 드론 태그 설정·결과 화면 (s_setup·a_start·s_result 를 감싼다)
 import { installCtf, CTF_META } from "./ctfui.js";   // 깃발뺏기 설정 화면 (깃발뺏기일 때만 s_setup·a_start 를 가로챈다)
 // 돌파 작전 1~15: [이름, 난이도, 스테이지, 훈장, 설명] (modes/strike.js 의 OPS 와 같게). 묶음(1~5 / 6~7 / 8~12 / 13~15)마다 그 테마의 지역 맵 또는 기본맵 + 단계별 변형(maps/stagevar.js OP_GROUPS)
@@ -61,7 +63,7 @@ const MODE_META = {
   training: { name: "비행훈련", en: "TRAINING", icon: "🎓", c: "#ffd24a", desc: "ACRO 비행을 단계별로 배웁니다.",
     long: "스틱을 놓아도 수평으로 돌아오지 않는 ACRO(수동) 모드를 처음부터 배웁니다. 과목마다 주어진 과제를 순서대로 해내면 다음 과목이 열립니다.", tags: ["3개 과정 · 17개 과목", "과제별 요령 안내", "ACRO 전용"] },
   race: { name: "레이싱", en: "RACE", icon: "🏁", c: "#ff5a1f", desc: "게이트를 통과하며 기록을 다툽니다.",
-    long: "네온 게이트와 공중 링을 순서대로 통과하세요. 통과할 때마다 다음 게이트로 가는 길이 화면과 공중에 표시됩니다.", tags: ["코스 13개", "AI 라이벌 최대 5기", "랩·구간 기록"] },
+    long: "네온 게이트와 공중 링을 순서대로 통과하세요. 통과할 때마다 다음 게이트로 가는 길이 화면과 공중에 표시됩니다.", tags: [`코스 ${[...RACE_MAP_LIST, ...MAP_LIST].reduce((a, m) => a + (m.tracks ? m.tracks.length : 0), 0)}개`, "AI 라이벌 최대 5기", "랩·구간 기록"] },
   tracking: { name: "트래킹", en: "TRACK", icon: "🎥", c: "#21d4fd", desc: "움직이는 피사체를 따라가며 촬영합니다.",
     long: "달리는 차, 강을 내려가는 보트, 곡예 드론을 화면 가운데에 담아 끝까지 따라가면 추적 점수가 오릅니다.", tags: ["피사체 17종", "프레이밍 점수", "시네 비행 연습"] },
   freestyle: { name: "프리스타일", en: "FREESTYLE", icon: "🌀", c: "#b44cff", desc: "묘기를 이어 콤보 점수를 쌓습니다.",
@@ -72,8 +74,6 @@ const MODE_META = {
     long: "입단 시험부터 마지막 결전까지. 맵마다 이어지는 이야기를 따라 레이싱·추적·호위·방어·보스전을 한 단계씩 깨 나가세요.", tags: ["단계별 잠금 해제", "윙맨 편대", "별 3개 평가"] },
   ctf: CTF_META,   // 깃발뺏기 (ctfui.js)
 };
-// 비행훈련장으로 쓸 수 있는 맵 (출발 지점 앞이 넓게 비어 있는 곳)
-const TR_MAPS = ["factory", "arena", "moon", "snow", "airbase"].filter((id) => MAPS[id]);
 // 타이틀 배경 장면 (sim/img/title): 파일 이름, 아래 작은 표시
 const TITLE_SLIDES = [["1-race", "레이싱 · 석양의 항만"], ["2-combat", "서바이벌 · 네온 아레나"], ["3-freestyle", "프리스타일 · 붉은 협곡"], ["4-story", "스토리 · 달 기지 최종전"],
   ["5-tracking", "트래킹 · 화산섬"], ["6-vault", "스토리 · 제국 코어 저장고"], ["7-training", "비행훈련 · 8자 비행"], ["8-snow", "프리스타일 · 설국 산장"],
@@ -93,7 +93,7 @@ const SUB = {
   raid: { name: "레이드", en: "RAID · 우주 전쟁", c: "#b44cff", img: "4-story", desc: "매시 정각부터 1시간 열리는 공동 보스전" },
   race: { img: "1-race" }, tracking: { img: "5-tracking" }, freestyle: { img: "3-freestyle" }, survival: { img: "2-combat" },
   pve: { name: "PVE", en: "PVE · AI 대전", c: "#ff3d5a", img: "2-combat", desc: "AI 드론과 싸우는 서바이벌" },
-  tag: { name: "드론 태그", en: "DRONE TAG", c: "#ffc23a", img: "11-ail", desc: "코인 쟁탈 · 코인 수집" },
+  tag: { name: "드론 태그", en: "DRONE TAG", c: "#ffc23a", img: "11-ail", desc: "링 점령전 · 15단계" },
   ctf: CTF_META,
   pvp: { name: "PVP", en: "PVP · 대인전", c: "#21d4fd", img: "9-empire", desc: "실시간 대인전 (파츠 능력치 미적용)" },
 };
@@ -156,7 +156,7 @@ export class UI {
     const d = { mode: "race", map: MAP_LIST[0].id, track: null, laps: 3, rivals: 3, subject: null, fs: "timed", variant: "dm", bots: 5, time: 180, mission: MISSIONS[0].id, team: 0 };
     this.sel = Object.assign(d, settings.last || {});
     if (this.sel.mode === "tracking" || (this.sel.mode === "freestyle" && this.sel.fs !== "free")) this.sel.mode = "race";   // 숨긴 모드가 저장돼 있으면 레이싱으로
-    if (!MAPS[this.sel.map] || !MAP_LIST.includes(MAPS[this.sel.map])) this.sel.map = MAP_LIST[0].id;   // 숨긴 맵이 저장돼 있으면 첫 맵으로
+    if (!MAPS[this.sel.map] || !(MAP_LIST.includes(MAPS[this.sel.map]) || (this.sel.mode === "race" && RACE_MAP_LIST.includes(MAPS[this.sel.map])) || (this.sel.mode === "freestyle" && TRAIN_MAP_LIST.includes(MAPS[this.sel.map])))) this.sel.map = MAP_LIST[0].id;   // 숨긴 맵이 저장돼 있으면 첫 맵으로
 
     this.root.addEventListener("click", (e) => {
       const el = e.target.closest("[data-a]");
@@ -204,6 +204,7 @@ export class UI {
   }
 
   show(name, data) {
+    if (name !== "result") GP.claimParts();   // 결과 화면을 떠나면 대기 중이던 보상 파츠를 인벤토리에 반영
     this.screen = name;
     this.data = data;
     this.game.menu.close = name === "hangar";
@@ -213,7 +214,7 @@ export class UI {
     this._scroll = null;
     this._syncStage();
     if (name === "title") this._titleShow(); else clearInterval(this._slideT);
-    if (name === "setup") this.game.thumbs.want("map", MAP_LIST.map((mp) => mp.id));
+    if (name === "setup") this.game.thumbs.want("map", [...(this.sel.mode === "race" ? RACE_MAP_LIST : this.sel.mode === "freestyle" ? TRAIN_MAP_LIST : []), ...MAP_LIST, ...TF_MAP_LIST, ...RACE_MAP_LIST, ...TRAIN_MAP_LIST].map((mp) => mp.id));
     if (name === "hangar") this._wantThumbs();
     if (this.tut) this.tut.onShow(name);
   }
@@ -242,7 +243,7 @@ export class UI {
     const side2 = this.root.querySelector(".side");
     if (side2) side2.scrollTop = sy;
   }
-  hide() { this.screen = null; this.root.innerHTML = ""; }
+  hide() { GP.claimParts(); this.screen = null; this.root.innerHTML = ""; }
 
   update() {
     // 설정 > 입력장치: 게임패드 축 실시간 표시
@@ -762,7 +763,6 @@ export class UI {
     const list = TR.lessonsOf(co.id);
     if (!cur) cur = list.find((l) => TR.unlocked(l) && !TR.cleared(l)) || [...list].reverse().find((l) => TR.unlocked(l)) || list[0];
     s.course = co.id; s.lesson = cur.id;
-    if (!TR_MAPS.includes(s.tmap)) s.tmap = TR_MAPS[0];
     const coCards = TR.COURSES.map((c, i) => {
       const ls = TR.lessonsOf(c.id), done = ls.filter(TR.cleared).length, open = TR.unlocked(ls[0]);
       return `<button class="card ${c.id === co.id ? "sel" : ""} ${open ? "" : "locked"}" data-a="sel" data-k="course" data-v="${c.id}">
@@ -780,7 +780,7 @@ export class UI {
       <ol class="tasks">${cur.tasks.map((t) => `<li>${esc(t.text)}</li>`).join("")}</ol>
       <div class="goal">평가 <b>★★★ 추락 없이 ${cur.par}초 안에</b></div></div>`;
     if (!open) brief += `<p class="hint2">앞 과목을 먼저 통과해야 열립니다.</p>`;
-    brief += `<div class="opt"><label>훈련장</label>${this.seg("tmap", TR_MAPS.map((id) => [id, MAPS[id].name]), s.tmap)}</div>`;
+    brief += `<div class="opt"><label>훈련장</label><b>${esc(MAPS[TR.groundOf(cur)].name)}</b></div>`;
     brief += `<div class="opt"><label>시점</label>${this.seg("camera", Object.entries(CAMERA_NAMES), settings.camera, "set")}</div>`;
     if (cur.demo) brief += `<p class="hint2">🎬 시범 비행 후 따라 합니다. 훈련 중 E 키로 다시 봅니다.</p>`;
     brief += `<p class="hint2">ACRO 전용 · 추락하면 출발 지점부터 다시</p>`;
@@ -808,18 +808,20 @@ export class UI {
     const svT = s.mode === "survival" ? SV_TYPES[s.svType] || SV_TYPES[(s.svType = "strike")] : null;
     if (svT) {
       s.variant = svT.variant;
-      const ok = MAP_LIST.filter((mp) => mp.combat && svT.fit(mp));
+      const ok = (svT.pool || MAP_LIST).filter((mp) => mp.combat && svT.fit(mp));
       if (!ok.find((mp) => mp.id === s.map)) s.map = (ok.find((mp) => mp.id === s["svMap_" + s.svType]) || ok[0]).id;
       s["svMap_" + s.svType] = s.map;
       // 돌파 작전: 맵은 고르지 않는다 — 캠페인의 다음 미션이 맵을 정한다
       if (s.variant === "strike") { if (!campOpen(s.camp)) s.camp = CAMPS[0].id; s.camp = campOf(s.camp).id; s.op = (loadRun(s.camp) || { m: 1 }).m; s.map = campMap(s.camp, s.op); }
     }
+    if (s.mode !== "race" && RACE_MAP_LIST.includes(MAPS[s.map])) s.map = MAP_LIST[0].id;   // 레이싱 전용 맵은 레이싱에서만
+    if (s.mode !== "freestyle" && TRAIN_MAP_LIST.includes(MAPS[s.map])) s.map = MAP_LIST[0].id;   // 훈련장은 프리스타일(자유 비행)에서만
     const map = MAPS[s.map];
     const card = (k, v, on, inner, cls = "") => `<button class="card ${cls} ${on ? "sel" : ""}" data-a="sel" data-k="${k}" data-v="${v}">${inner}</button>`;
     // ① 맵 (모든 모드 공통)
-    const maps = MAP_LIST.filter((mp) => !svT || (mp.combat && svT.fit(mp))).map((mp) => {
+    const maps = (svT && svT.pool || (s.mode === "race" ? [...RACE_MAP_LIST, ...MAP_LIST] : s.mode === "freestyle" ? [...TRAIN_MAP_LIST, ...MAP_LIST] : MAP_LIST)).filter((mp) => !svT || (mp.combat && svT.fit(mp))).map((mp) => {
       const extra = s.mode === "challenge" ? `<div class="tag">임무 ${cmMissions(mp.id).length}</div>` : "";
-      return card("map", mp.id, s.map === mp.id, `${this._thumb("map", mp.id)}${extra}<div class="nm">${mp.name}</div><div class="ds">${mp.desc}</div>`, "mapcard");
+      return card("map", mp.id, s.map === mp.id, `${this._thumb("map", mp.id)}${extra}<div class="nm">${mp.name}</div>${mp.nameOnly ? "" : `<div class="ds">${mp.desc}</div>`}`, "mapcard");
     }).join("");
     let step2 = "", t2 = "", p2 = "", opts = "";
     if (s.mode === "race") {
@@ -829,7 +831,7 @@ export class UI {
       step2 = map.tracks.map((t) => {
         const best = records[`race:${map.id}:${t.id}:${t.loop === false ? 1 : s.laps}`];
         return card("track", t.id, s.track === t.id, `${this._route(t.gates.map((g) => [g.p[0], g.p[2]]), t.loop !== false)}<div class="tag">${best ? "최고 " + fmtTime(best) : ""}</div>
-          <div class="nm">${t.name}</div><div class="stars">${starStr(t.level)}</div><div class="ds">${t.desc} · ${t.loop === false ? "구간 주행" : `게이트 ${t.gates.length}개`}</div>`, "routecard");
+          <div class="nm">${t.name}</div><div class="stars">${starStr(t.level)}</div><div class="ds">${t.race ? "" : t.desc + " · "}${t.loop === false ? "구간 주행" : `게이트 ${t.gates.length}개`}</div>`, "routecard");
       }).join("");
       if (loop) opts += `<div class="opt"><label>랩 수</label>${this.seg("laps", [[1, "1"], [2, "2"], [3, "3"], [5, "5"]], s.laps)}</div>`;
       opts += `<div class="opt"><label>AI 라이벌</label>${this.seg("rivals", [[0, "없음"], [1, "1"], [3, "3"], [5, "5"]], s.rivals)}</div>` + this._diff();
@@ -851,7 +853,7 @@ export class UI {
     } else if (s.mode === "survival") {
       t2 = "미션 종류"; p2 = svT.name;
       step2 = Object.entries(SV_TYPES).map(([id, v]) => {
-        const n = MAP_LIST.filter((mp) => mp.combat && v.fit(mp)).length;
+        const n = (v.pool || MAP_LIST).filter((mp) => mp.combat && v.fit(mp)).length;
         return card("svType", id, s.svType === id, `<div class="ic">${v.icon}</div><div class="tag">${v.size} · 맵 ${n}</div><div class="nm">${v.name}</div><div class="ds">${v.desc}</div>`);
       }).join("");
       if (s.variant === "aos") {
@@ -866,6 +868,11 @@ export class UI {
         const run = loadRun(s.camp), op = s.op;   // 미션은 고르지 않는다: 저장된 진행을 잇거나 미션 1부터
         const oR = groupRegion(s.map, opGroup(op)), oMap = MAPS[strikeMapId(s.map, op)];
         opts += `<div class="opt"><label>미션</label><b>${this._msLabel(op)}</b><div class="hint">${esc(oR ? oR.name : oMap ? oMap.name : map.name)}${run ? ` · ❤ ${run.lives} · ⓟ ${run.pts}` : ""}</div></div>`;
+      } else if (s.variant === "tf") {
+        if (!TF_ROLES[s.tfRole]) s.tfRole = "gunner";
+        opts += `<div class="opt"><label>역할</label>${this.seg("tfRole", Object.values(TF_ROLES).map((r) => [r.id, `${r.icon} ${r.name}`]), s.tfRole)}<div class="hint">${TF_ROLES[s.tfRole].desc}</div></div>`;
+        opts += `<div class="opt"><label>인원</label>${this.seg("tfSize", [[3, "3:3"], [4, "4:4"], [5, "5:5"]], s.tfSize || 4)}<div class="hint">나 + AI 윙맨 대 AI 팀</div></div>` + this._diff();
+        opts += `<p class="hint2">3판 2선승 · 한 판 110초. 중앙 비콘을 차지해 막대를 채우거나 상대를 전멸시키면 이깁니다.</p>`;
       } else if (s.variant === "tdm") {
         opts += `<p class="hint2">5분 팀전. 팀 점수가 높은 쪽이 승리합니다.</p>`;
       } else {
@@ -929,7 +936,7 @@ export class UI {
     const k = el.dataset.k;
     // 기지전에서 다른 방식으로 바꾸면, 기지전 때문에 바뀌었던 경기장 맵을 원래 맵으로 되돌린다
     if (k === "variant" && this.sel.variant === "aos" && v !== "aos" && this.sel.map === "stadium") this.sel.map = MAPS[this.sel.mapPrev] && this.sel.mapPrev !== "stadium" ? this.sel.mapPrev : MAP_LIST[0].id;
-    this.sel[k] = k === "party" ? v : ["laps", "rivals", "bots", "time", "team", "teamSize", "aosTime", "aosGoal", "fleetSize", "fleetTime", "op"].includes(k) ? +v : v;
+    this.sel[k] = k === "party" ? v : ["laps", "rivals", "bots", "time", "team", "teamSize", "aosTime", "aosGoal", "fleetSize", "fleetTime", "op", "tfSize"].includes(k) ? +v : v;
     if (k === "chapter") { this.sel.stage = null; this.sel.route = null; }
     if (k === "route") this.sel.stage = null;
     if (k === "bwho") this.sel.bep = null;
@@ -954,11 +961,11 @@ export class UI {
     else if (s.mode === "freestyle") cfg.session = s.fs;
     // 서바이벌: 공방전(전·후반 각 5분) · 적 수 고정 · 실력에 따라 자동 난이도
     else if (s.mode === "survival" && s.variant === "strike" && s.party === "coop") return this.show("coop");
-    else if (s.mode === "survival") Object.assign(cfg, { variant: s.variant, bots: s.variant === "assault" ? 8 : s.variant === "tdm" ? 7 : 6, time: s.variant === "assault" ? 360 : 300, noDirector: s.variant === "tdm", difficulty: "normal", dda: true }, s.variant === "strike" ? { mode: "strike", op: s.op || 1, difficulty: STRIKE_DIFF[(s.op || 1) - 1], dda: false } : s.variant === "conq" ? { mode: "conquest" } : s.variant === "fleet" ? { time: s.fleetTime || 300, fleetSize: s.fleetSize || 1 } : s.variant === "aos" ? { mode: "aos", map: "stadium", teamSize: s.teamSize || 5, time: s.aosTime || 720, goal: s.aosGoal || 60 } : {});
+    else if (s.mode === "survival") Object.assign(cfg, { variant: s.variant, bots: s.variant === "assault" ? 8 : s.variant === "tdm" ? 7 : 6, time: s.variant === "assault" ? 360 : 300, noDirector: s.variant === "tdm", difficulty: "normal", dda: true }, s.variant === "strike" ? { mode: "strike", op: s.op || 1, difficulty: STRIKE_DIFF[(s.op || 1) - 1], dda: false } : s.variant === "tf" ? { bots: 0, time: 0, noDirector: true, dda: false, difficulty: settings.difficulty, role: s.tfRole || "gunner", size: s.tfSize || 4 } : s.variant === "conq" ? { mode: "conquest" } : s.variant === "fleet" ? { time: s.fleetTime || 300, fleetSize: s.fleetSize || 1 } : s.variant === "aos" ? { mode: "aos", map: "stadium", teamSize: s.teamSize || 5, time: s.aosTime || 720, goal: s.aosGoal || 60 } : {});
     else if (s.mode === "training") {
       const l = TR.LESSONS.find((x) => x.id === s.lesson);
       if (!l || !TR.unlocked(l)) return;
-      return this.game.startSession(TR.lessonConfig(l, s.tmap));
+      return this.game.startSession(TR.lessonConfig(l));
     }
     else if (s.mode === "challenge") {
       const st = story().flat.find((x) => x.id === s.stage);
@@ -1554,7 +1561,8 @@ export class UI {
           <tr><td>${info.type === "rc" ? "오른쪽 스틱" : "십자키 / 왼쪽 스틱"} · ${kb(G.ok)} ${kb(G.back)}</td><td>메뉴 이동 · 확인 · 뒤로</td><td></td></tr></table>
           ${(settings.gamepad.btn || {})[info.id] ? `<button data-a="rebindreset">버튼 기본값으로</button>` : ""}` : ""}
         <h3>터치</h3>
-        <div class="opt"><label>화면 가상 스틱</label>${this.seg("touchSticks", [["auto", "자동"], ["on", "항상"], ["off", "끄기"]], settings.touchSticks, "set")}<div class="hint">자동: 패드 연결 시 숨김</div></div>`;
+        <div class="opt"><label>화면 가상 스틱</label>${this.seg("touchSticks", [["auto", "자동"], ["on", "항상"], ["off", "끄기"]], settings.touchSticks, "set")}<div class="hint">자동: 패드 연결 시 숨김</div></div>
+        <div class="opt"><label>버튼 위치</label><button data-a="touchposreset" ${Object.keys(settings.touchPos || {}).length ? "" : "disabled"}>버튼 위치 초기화</button><div class="hint">길게 눌러 옮기기</div></div>`;
     } else {
       body = `
         <div class="opt"><label>그래픽</label>${this.seg("quality", ["auto", "low", "med", "high"].map((k) => [k, QUALITY_NAMES[k]]), settings.quality, "set")}
@@ -1593,7 +1601,8 @@ export class UI {
     settings.rates = structuredClone(RATE_PRESETS[v]);
     save(); this.redraw();
   }
-  a_reset() { resetSettings(); this.game.sound.applyVolumes(); this.game.music.setVolume(); this.game.applyQuality(); this.redraw(); }
+  a_touchposreset() { import("./touchlayout.js").then((T) => { T.resetTouchPos(); this.redraw(); }); }
+  a_reset() { resetSettings(); import("./touchlayout.js").then((T) => T.applyTouchPos()); this.game.sound.applyVolumes(); this.game.music.setVolume(); this.game.applyQuality(); this.redraw(); }
 
   // ── 조작법 ──
   s_help() {
@@ -1677,7 +1686,7 @@ export class UI {
       ${r.stars !== undefined ? `<div class="bigstars">${starStr(r.stars)}</div>` : ""}
       ${stats}${board}
       ${r.story ? `<div class="sres ${r.story.passed ? "ok" : "no"}"><b>${r.story.passed ? (r.story.done ? "스토리 완결!" : r.story.bond ? `인연 · ${esc(r.story.bond.who)} 임무 성공` : "단계 통과") : "단계 실패"}</b><span>${r.story.obj ? `목표 ${r.story.obj.got}/${r.story.obj.res.length} 달성 (필요 ${r.story.obj.need})` : ""}</span></div>${r.story.obj ? `<ul class="objr">${r.story.obj.res.map((x) => `<li class="${x.ok ? "ok" : "no"}">${x.ok ? "✔" : "✖"} ${x.o.req ? "★ " : ""}${esc(x.o.text)}</li>`).join("")}</ul>` : ""}${r.story.after && !r.story.post ? `<p class="safter">${esc(r.story.after)}</p>` : ""}` : ""}
-      ${r.reward ? `<div class="rew"><b>◆ +${r.reward.pts}P</b><span>${r.reward.lines.map((l) => `${esc(l.label)} ${esc(l.value)}`).join(" · ")}</span>${r.reward.notices.filter((n) => !/^\+\d+P$/.test(n.text)).map((n) => `<div class="rn">${esc(n.text)}</div>`).join("")}<small>보유 ${GP.points().toLocaleString()}P</small></div>` : ""}${r.reward ? dropCard(r.reward.drop) : ""}
+      ${r.reward ? rewardCards(r.reward, this.game.thumbs, !!(settings.fx && settings.fx.reduceMotion)) : ""}
       ${r.training ? `<div class="sres ${r.training.passed ? "ok" : "no"}"><b>${r.training.passed ? (r.training.done ? "전 과정 수료!" : "과목 통과") : "과목 실패"}</b><span>${esc(r.training.lesson.name)}</span></div>` : ""}
       ${r.pvp ? `<div class="list">${r.pvp.auto ? `<button class="primary" data-a="pvrequeue">다시 매칭</button>` : `<button class="primary" data-a="pvlobby">대기실로</button>`}<button data-a="pvexit">PVP 메뉴로</button></div>` : `<div class="list">
         ${r.training && r.training.next ? `<button class="primary" data-a="nextlesson" data-v="${r.training.next.id}">다음 과목: ${esc(r.training.next.name)} →</button>` : ""}
@@ -1690,6 +1699,15 @@ export class UI {
         <button data-a="quit">메인 메뉴로</button>
       </div>`}</div></div>`;
   }
+  // 보상 파츠 다시뽑기: 그 카드만 부드럽게 바뀐다 (페이드, 번쩍임 없음)
+  a_rrpart(v) {
+    const r = GP.rerollPart(v | 0);
+    const box = this.root.querySelector(".rwbox"), rw = this.data && this.data.reward;
+    if (!r || !box || !rw) return;
+    const row = box.querySelector(".rwrow"), x = row ? row.scrollLeft : 0;
+    box.outerHTML = rewardCards(rw, this.game.thumbs, true, settings.fx && settings.fx.reduceMotion ? -1 : r.i);
+    const nr = this.root.querySelector(".rwrow"); if (nr) nr.scrollLeft = x;
+  }
   // 돌파 작전 승리 → 같은 맵의 다음 작전으로 바로 (협동은 협동 방으로)
   a_nextop(v) {
     const n = Math.max(1, Math.min(STRIKE_N, v | 0)), last = this.game.lastCfg || {};
@@ -1701,7 +1719,7 @@ export class UI {
     const l = TR.LESSONS.find((x) => x.id === v);
     if (!l) return;
     this.sel.course = l.course; this.sel.lesson = l.id; this._persist();
-    this.game.startSession(TR.lessonConfig(l, (this.game.lastCfg || {}).map || this.sel.tmap));
+    this.game.startSession(TR.lessonConfig(l));
   }
   a_totraining() {
     const cur = TR.LESSONS.find((x) => x.id === (this.game.lastCfg || {}).training), nx = cur && TR.LESSONS[cur.index + 1];

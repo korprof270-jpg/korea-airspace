@@ -12,13 +12,13 @@
 import * as THREE from "../../vendor/three.module.min.js";
 import { registerArch, BMK } from "./bossmodels.js";
 
-const { plate, weakPt, st, put, grp, kit, track, sphG, torG, HP } = BMK;
+const { plate, weakPt, st, put, grp, kitQ, curv, track, sphG, torG, HP } = BMK;
 const V3 = THREE.Vector3, _v = new V3(), _w = new V3(), _u = new V3(), _q = new THREE.Quaternion();
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // ── 공통 도구 ──
 function tools(M, s) {
-  const k = kit(s), m = M.m, gl = M.glowM, lo = M.q === "low", hi = M.q === "high", O = M.org;
+  const k = kitQ(M, s), m = M.m, gl = M.glowM, lo = M.q === "low", hi = M.q === "high", O = M.org;
   const seg = (n) => (lo ? Math.max(6, Math.round(n * 0.6)) : n);
   // 타원체 (크기 1 기준 숫자)
   const ell = (p, rx, ry, rz, mm, x = 0, y = 0, z = 0, rX = 0, rY = 0, rZ = 0) => { const me = put(p, sphG(1, seg(14)), mm, x * s, y * s, z * s, rX, rY, rZ); me.scale.set(rx * s, ry * s, rz * s); return me; };
@@ -28,7 +28,9 @@ function tools(M, s) {
   const riv = (p, a, b, n, nrm = "+y") => { if (!hi || O) return; for (let i = 0; i < n; i++) { const t = n > 1 ? i / (n - 1) : 0.5; k.C(p, 0.07, 0.075, 0.06, m.steel, lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t), nrm === "+z" ? HP : nrm === "-z" ? -HP : 0, 0, nrm === "+x" ? -HP : nrm === "-x" ? HP : 0, 6); } };
   const gex = (p, x, y, z, r, len, tip = gl) => k.gun(p, r, len, m.rub, x, y, z, tip);
   const lens = (p, x, y, z, r = 0.22) => { k.C(p, r * 1.4, r * 1.4, 0.2, m.steel, x, y, z, HP, 0, 0, seg(10)); k.C(p, r, r, 0.08, gl, x, y, z - 0.12, HP, 0, 0, seg(10)); };
-  return { k, m, gl, lo, hi, O, seg, ell, hull, riv, gex, lens, ...k };
+  // 곡면 덧옷 도구 (높음 품질 전용 — bossmodels.js curv)
+  const D = hi ? curv(M, s) : null;
+  return { k, m, gl, lo, hi, O, D, seg, ell, hull, riv, gex, lens, ...k };
 }
 // 부술 수 있는 부위 등록
 function part(M, key, name, obj, r, hp, skills, off = [0, 0, 0]) { M.parts.push({ key, name, obj, r, hp, skills, off: new V3(...off) }); return obj; }
@@ -88,6 +90,7 @@ function serpent(M, s) {
     V(head, 2.6, 1.0, 4, m.dark, m.steel, 0, 2.6, 4.5);
     t.riv(head, [-2.1, 4.02, -2], [-2.1, 4.02, 3.6], 9); t.riv(head, [2.1, 4.02, -2], [2.1, 4.02, 3.6], 9);
   }
+  if (t.D) { if (O) t.D.crest(head, 4, 1.6, 0, 4.2, 0.6); else { t.D.guard(head, 2.45, 0.5, Math.PI - 0.5, 5.6, 0, 1.75, 1.3); t.D.crest(head, 3.0, 1.0, 0, 4.15, 2.6); } }
   for (const x of [-1, 1]) for (let i = 0; i < 3; i++) { C(head, 0.75, 0.75, 0.5, m.rub, x * 2.0, 0.75, -3 + i * 2.8, 0, 0, HP, t.seg(12)); C(head, 0.3, 0.3, 0.56, m.steel, x * 2.0, 0.75, -3 + i * 2.8, 0, 0, HP, 8); }
   const tur = (M.turret = grp(head, 0, 4.1 * s, -0.6 * s));
   Tp(tur, 2.6, 3.0, 1.8, 2.0, 1.1, m.trim, 0, 0.5, 0); t.gex(tur, 0, 0.55, -1.2, 0.28, 3.4);
@@ -101,6 +104,7 @@ function serpent(M, s) {
       hull(g, 4.0, 2.4, 4.4, i % 2 ? m.body : m.trim, 0, 2.3, 0); B(g, 4.2, 0.22, 4.6, m.steel, 0, 3.55, 0); B(g, 3.2, 0.5, 0.6, m.rub, 0, 1.1, -2.5);   // 연결기
       for (const x of [-1, 1]) { B(g, 0.12, 0.16, 3.6, gl, x * 2.05, 2.7, 0); for (const z of [-1.3, 1.3]) { C(g, 0.62, 0.62, 0.44, m.rub, x * 1.8, 0.62, z, 0, 0, HP, t.seg(10)); } }
       t.riv(g, [-1.9, 3.68, -2], [-1.9, 3.68, 2], 6);
+      if (t.D) t.D.guard(g, 2.3, 0.42, Math.PI - 0.42, 4.2, 0, 1.38, 0, 0, 0, 0, i % 2 ? m.body : m.trim);   // 둥근 지붕 장갑
     }
     if (i === 0) { const tt = grp(g, 0, 3.7 * s, 0); Tp(tt, 1.8, 2.0, 1.2, 1.4, 0.9, m.dark, 0, 0.4, 0); t.gex(tt, -0.4, 0.4, -0.8, 0.18, 2.2); t.gex(tt, 0.4, 0.4, -0.8, 0.18, 2.2); M.spin.push({ obj: tt, sp: 0.35 }); }
     if (i === 1 && !O) { C(g, 0.15, 0.2, 1.6, m.steel, 0, 4.4, 0); const d = grp(g, 0, 5.2 * s, 0); B(d, 2.8, 0.8, 0.2, m.dark, 0, 0, 0, 0.3); B(d, 2.0, 0.16, 0.24, gl, 0, 0.1, 0.08, 0.3); M.spin.push({ obj: d, sp: 1.1 }); }
@@ -141,11 +145,13 @@ function centipede(M, s) {
     const w = 1 - i * 0.05;
     if (O) { ell(g, 1.9 * w, 1.1 * w, 1.5, i % 2 ? m.body : m.dark, 0, 1.6 * w, 0); ell(g, 1.2 * w, 0.5, 0.9, gl, 0, 2.5 * w, 0); }
     else { Tp(g, 3.8 * w, 2.6, 3.0 * w, 2.0, 1.6 * w, i % 2 ? m.body : m.dark, 0, 1.6 * w, 0); B(g, 2.6 * w, 0.14, 0.4, gl, 0, 2.45 * w, 0.8); }
+    if (t.D) { if (O) t.D.crest(g, 1.5, 0.9 * w, 0, 2.5 * w, -0.5, 0, 0, 0, 0.8); else t.D.guard(g, 2.1 * w, 0.5, Math.PI - 0.5, 2.3, 0, 0.5 * w, -0.3, 0, 0, 0, i % 2 ? m.trim : m.body, 1.85 * w); }
     const L2 = [];
     for (const x of [-1, 1]) {
       const lg = grp(g, x * 1.6 * w * s, 1.4 * w * s, 0); L2.push({ g: lg, x });
       Tp(lg, 0.4, 0.4, 0.2, 0.2, 2.4, m.trim, x * 1.0, -0.4, 0, 0, 0, x * -1.1); t.Sp(lg, 0.25, m.dark, 0, 0, 0, 6);
       Tp(lg, 0.25, 0.25, 0.08, 0.08, 1.6, m.steel, x * 2.1, -1.2, 0, 0, 0, x * -0.2);
+      if (t.D && O) t.D.tube(lg, [[0, 0, 0], [x * 1.0, 0.1, 0], [x * 2.0, -0.6, 0], [x * 2.3, -2.0, 0]], 0.2, 0.05, m.trim);   // 몸에서 발끝까지 이어진 다리 줄기
     }
     legsOf.push(L2);
   }
@@ -174,6 +180,7 @@ function walker(M, s) {
   // 지휘탑 (가운데) + 눈
   const tower = grp(body, 0, 2.7 * s, 0);
   Tp(tower, 3.2, 3.2, 2.2, 2.2, 3.4, m.dark, 0, 1.7, 0); B(tower, 2.6, 0.4, 0.2, gl, 0, 2.6, -1.25); C(tower, 0.12, 0.12, 3.0, m.steel, 0.8, 4.8, 0.5, 0, 0, 0, 5); t.Sp(tower, 0.2, gl, 0.8, 6.3, 0.5, 6);
+  if (t.D && !O) { t.D.dome(tower, 1.7, 0.7, m.trim, 0, 3.4, 0); t.D.crest(tower, 2.0, 1.2, 0, 3.9, 0.9); }
   M.turret = tower; M.muzzle = grp(tower, 0, 2.6 * s, -2.0 * s);
   // 성루 포탑 둘 (부위): 왼쪽 미사일 · 오른쪽 곡사포
   const tl = grp(body, -4.2 * s, 2.8 * s, -1.6 * s), tr = grp(body, 4.2 * s, 2.8 * s, -1.6 * s);
@@ -195,6 +202,7 @@ function walker(M, s) {
     t.Sp(kn, 0.75, m.dark, 0, 0, 0, 8);
     Tp(kn, 0.9, 1.0, 0.5, 0.6, 14.2, m.trim, 0, 7.1, 0); C(kn, 1.3, 1.6, 0.6, m.dark, 0, 14.0, 0, 0, 0, 0, 8);
     M.legs.push({ hip: leg, ph: i % 2 ? 0 : Math.PI, x: c > 0 ? 1 : -1 });
+    if (t.D) { t.D.guard(body, 7.9, a - 0.3, a + 0.3, 2.8, 0, 0.1, 0, HP, 0, 0, null, 7.2); t.D.dome(kn, 1.7, 0.5, m.dark, 0, 14.3, 0, Math.PI, 0, 0, 10); }
     uf(M, leg, "rotation", "z", 1.25, 3);   // 3단계: 다리를 몸 쪽으로 접는다
   }
   // 아래 부양 추진기 (3단계에 내려온다)
@@ -211,7 +219,7 @@ function walker(M, s) {
 
 // 인간형 기갑 공통 (격투·저격·방패·변신 로봇): 골반 = 몸(출렁) · 허리 위 상체 = 포탑(겨냥해 돈다) · 어깨·팔꿈치 마디
 function biped(M, s, o) {
-  const t = tools(M, s), { m, gl, O, ell, hull, B, C, T: Tp, R, Pi } = t;
+  const t = tools(M, s), { m, gl, O, D, ell, hull, B, C, T: Tp, R, Pi } = t;
   const W = o.w || 1, LW = o.lw || 1, HY = o.hip || 6;
   const body = (M.body = grp(M.root, 0, HY * s, 0));
   hull(body, 2.8 * W, 1.2, 2.0, m.dark, 0, 0, 0); C(body, 0.6, 0.6, 3.6 * W, m.steel, 0, -0.1, 0, 0, 0, HP, t.seg(10));
@@ -255,6 +263,30 @@ function biped(M, s, o) {
     const fa = st(grp(el, 0, 0, 0));
     hull(fa, 1.0 * (o.aw || 1), 2.4, 1.1 * (o.aw || 1), m.trim, 0, -1.3, 0);
     arms.push({ x, sh, el });
+    if (D) {   // 어깨 옆 치마 장갑(바깥으로 벌어진 곡면) + 위팔·팔뚝 덧장갑
+      const sw = o.sw || 1, aw = o.aw || 1;
+      D.guard(sh, 1.18 * sw, x > 0 ? -0.95 : Math.PI - 0.6, x > 0 ? 0.6 : Math.PI + 0.95, 2.15 * sw, x * 0.2, 0.2, 0, 0, 0, 0, null, 1.24 * sw);
+      if (!O) { D.shell(up, 1.15 * aw, 2.0, 1.3 * aw, m.body, x * 0.32, -1.3, 0, 0, 0, 0, 2.6); D.shell(fa, 1.25 * aw, 1.9, 1.4 * aw, m.trim, x * 0.22, -1.2, 0, 0, 0, 0, 2.6); }
+    }
+  }
+  if (D) {
+    const LWk = LW;
+    // 가슴 위 둥근 흉갑 둘 + 등 동력 혹 + 목 깃 + 투구
+    if (!O) {
+      for (const x of [-1, 1]) D.shell(tor, 1.9 * W, TH * 0.34, 1.7, m.body, x * 0.95 * W, TH * 0.86, -0.62, 0.12, 0, 0, 2.8);
+      D.shell(tor, 2.7 * W, TH * 0.62, 1.7, m.dark, 0, TH * 0.6, 0.95, 0, 0, 0, 2.6);
+      D.arch(tor, 1.15, 0.2, 0.25, Math.PI - 0.25, 1.5, m.steel, 0, TH * 0.9, 0.1, 0, 0, 0, 1.15, 8);
+      D.shell(hd, 1.5, 1.05, 1.5, m.trim, 0, 0.72, 0.22, 0, 0, 0, 2.3);
+      if (D.fac === "machine") D.crest(hd, 1.5, 0.8, 0, 1.05, 0.25);
+    } else { D.crest(tor, 2.6, 1.7, 0, TH * 0.9, 1.0, 0.5, 0, 0); for (const x of [-1, 1]) D.tube(tor, [[x * 1.2 * W, TH * 0.8, 0.8], [x * 2.0 * W, TH * 0.7, 2.2], [x * 2.2 * W, TH * 0.3, 3.6]], 0.22, 0.04, m.trim); }
+    // 다리: 허벅지 앞 둥근 장갑 · 무릎 덮개 · 종아리
+    for (const L of M.legs) {
+      const th = L.hip.children.find((c) => c.isGroup), sh = th && th.children.find((c) => c.isGroup);
+      if (!th || !sh || O) continue;
+      D.shell(th, 1.55 * LWk, HY * 0.44, 1.2, m.body, L.x * 0.12, -HY * 0.24, -0.55 * LWk, 0, 0, 0, 2.7);
+      D.shell(sh, 1.15 * LWk, 1.1, 0.9, m.steel, 0, 0.05, -0.78 * LWk, 0, 0, 0, 2.4);
+      D.shell(sh, 1.2 * LWk, HY * 0.34, 1.1, m.dark, 0, -HY * 0.2, 0.72 * LWk, 0, 0, 0, 2.6);
+    }
   }
   return { t, body, tor, hd, arms, TH };
 }
@@ -372,8 +404,10 @@ function hound(M, s) {
     t.Sp(lo, 0.45, m.dark, 0, 0, 0, 8); Tp(lo, 0.5, 0.6, 0.7, 0.9, 2.2, m.trim, 0, -1.1, 0); B(lo, 1.0, 0.35, 1.4, m.dark, 0, -2.2, -0.2);
     if (!O && !t.lo) Pi(up, [0, -0.2, -0.5 * z], [0, -2.2, -0.4 * z], 0.1, m.steel, m.lite);
     M.legs.push({ hip, ph: x * z > 0 ? 0 : Math.PI, x });
+    if (t.D && !O) { t.D.shell(hip, 1.3, 2.4, 2.4, m.body, x * 0.45, -0.25, 0, 0, 0, 0, 2.5); t.D.shell(lo, 0.8, 1.5, 1.2, m.trim, 0, -0.9, z * 0.35, 0, 0, 0, 2.5); }
   }
   const tail = grp(body, 0, 0.6 * s, 3.8 * s); tail.rotation.x = 0.7; Tp(tail, 0.4, 0.4, 0.15, 0.15, 2.4, m.trim, 0, 1.2, 0);
+  if (t.D) { const D = t.D; D.tube(tail, [[0, 2.2, 0], [0, 3.2, 0.5], [0, 3.6, 1.5]], 0.14, 0.03, m.trim); if (O) D.crest(body, 4.4, 1.4, 0, 1.3, 0.2); else { D.guard(neck, 1.15, 0.35, Math.PI - 0.35, 2.4, 0, 0.25, -0.5); D.crest(neck, 1.8, 0.8, 0, 1.4, -0.4); for (const x of [-1, 1]) D.blade(hd, [[-0.5, 0], [0.4, 0], [0.9, 1.1], [0.2, 0.6]], 0.14, m.trim, x * 0.75, 0.7, 0.1, 0, 0, x * -0.25); } }
   plate(M, body, 2.8 * s, 0.4 * s, 2.4 * s, 0, 1.4 * s, -1.6 * s); plate(M, body, 0.4 * s, 1.6 * s, 3.4 * s, -1.6 * s, 0, 0.6 * s); plate(M, body, 0.4 * s, 1.6 * s, 3.4 * s, 1.6 * s, 0, 0.6 * s);
   weakPt(M, hd, 0.45 * s, 0, -0.2 * s, -0.8 * s, 2); weakPt(M, body, 0.7 * s, 0, 1.3 * s, 2.6 * s, 3);
   M.decoP = body; M.top = 1.3 * s; M.R = 6 * s; M.H = 7 * s; M.cy = 4.4 * s;
@@ -404,6 +438,7 @@ function tripod(M, s) {
     const kn = st(grp(th, 0, 6.0 * s, 0)); kn.rotation.z = -2.09;   // 정강이: 바깥 아래로 길게 (발이 땅에 닿게)
     t.Sp(kn, 0.6, m.dark, 0, 0, 0, 8); Tp(kn, 0.7, 0.8, 0.35, 0.4, 18.9, m.body, 0, 9.45, 0); C(kn, 1.0, 1.4, 0.5, m.dark, 0, 18.7, 0, 0, 0, 0, 8);
     M.legs.push({ hip: leg, ph: (i / 3) * Math.PI * 2, x: c > 0 ? 1 : -1 });
+    if (t.D) { t.D.guard(body, 4.0, a - 0.42, a + 0.42, 2.2, 0, -0.5, 0, HP, 0, 0, null, 3.3); t.D.dome(kn, 1.5, 0.5, m.dark, 0, 19.0, 0, Math.PI, 0, 0, 10); }
   }
   uf(M, body, "position", "y", 18 * s, 2);   // 2단계: 더 높이 선다
   plate(M, body, 3.0 * s, 0.5 * s, 3.0 * s, 0, 2.1 * s, 0); plate(M, body, 2.6 * s, 1.2 * s, 0.4 * s, 0, 0.3 * s, 3.4 * s);
@@ -421,6 +456,7 @@ function scorpion(M, s) {
   const hd = (M.turret = grp(body, 0, 0.3 * s, -3.6 * s));
   hull(hd, 2.6, 1.2, 1.8, m.dark, 0, 0, -0.4); for (const x of [-0.5, 0.5]) t.Sp(hd, 0.22, gl, x, 0.4, -1.3, 8);
   M.muzzle = grp(hd, 0, 0.3 * s, -1.6 * s);
+  if (t.D) { const D = t.D; if (O) { for (const x of [-1, 1]) D.tube(body, [[x * 1.6, 0.7, -3.0], [x * 2.75, 0.5, -0.4], [x * 1.9, 0.6, 3.0]], 0.2, 0.08, gl); D.crest(body, 3.6, 0.9, 0, 1.15, 0.3); } else for (const x of [-1, 1]) D.guard(body, 1.7, x > 0 ? -0.7 : Math.PI - 0.95, x > 0 ? 0.95 : Math.PI + 0.7, 5.4, x * 1.75, -0.2, 0.2); }
   // 집게
   const claws = [];
   for (const x of [-1, 1]) {
@@ -446,6 +482,7 @@ function scorpion(M, s) {
   const tailSegs = [p];
   for (let i = 0; i < 5; i++) {
     if (O) ell(p, 0.8 - i * 0.08, 0.8 - i * 0.08, 1.0, i % 2 ? m.body : m.trim, 0, 0.9, 0); else { hull(p, 1.4 - i * 0.14, 1.8, 1.3 - i * 0.12, i % 2 ? m.body : m.trim, 0, 0.9, 0); B(p, 0.3, 0.14, 1.0, gl, 0, 0.9, 0.62 - i * 0.05); }
+    if (t.D && !O) t.D.guard(p, 0.95 - i * 0.08, 0.3, Math.PI - 0.3, 1.5, 0, 0.9, 0.05, HP, Math.PI, 0);
     const q = st(grp(p, 0, 1.8 * s, 0)); q.rotation.x = -0.42; p = q; tailSegs.push(q);
   }
   const sting = grp(p, 0, 0.4 * s, 0);
@@ -469,6 +506,7 @@ function gyro(M, s) {
   const body = (M.body = grp(M.root, 0, 0, 0));
   if (O) { ell(body, 2.8, 2.8, 2.8, m.body, 0, 0, 0); ell(body, 1.6, 1.6, 1.6, gl, 0, 0, 0); }
   else { t.Sp(body, 2.6, m.body, 0, 0, 0, t.seg(16)); C(body, 2.75, 2.75, 0.8, m.steel, 0, 0, 0, 0, 0, 0, t.seg(16)); C(body, 2.8, 2.8, 0.2, gl, 0, 0, 0, 0, 0, 0, t.seg(16)); for (const y of [-1, 1]) L(body, [[1.2, 0], [0.9, 0.9], [0.01, 1.2]], m.trim, 0, y * 2.3, 0, y > 0 ? 0 : Math.PI, 0, 0, t.seg(12), true); }
+  if (t.D && !O) for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.52; t.D.guard(body, 3.0, a - 0.55, a + 0.55, 2.8, 0, 0, 0, HP, 0, 0, null, 2.5); t.D.guard(body, 3.0, a - 0.55, a + 0.55, 2.8, 0, 0, 0, -HP, 0, 0, null, 2.5); }
   const eye = (M.turret = grp(body, 0, 0, 0)); B(eye, 1.2, 1.0, 1.0, m.dark, 0, 0, -2.6); t.Sp(eye, 0.38, gl, 0, 0, -3.1, 10); M.muzzle = grp(eye, 0, 0, -3.4 * s);
   const R1 = grp(body, 0, 0, 0), R2 = grp(body, 0, 0, 0), R3 = grp(body, 0, 0, 0);
   const tr = O ? m.trim : m.steel;
@@ -537,7 +575,7 @@ function swarm(M, s) {
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2, pg = grp(body, 0, 0, 0); pg.rotation.y = a;
     const pt = grp(pg, 0, 0, 0); petals.push(pt);
-    if (O) ell(pt, 1.6, 3.6, 1.0, m.body, 0, 0, -3.2, 0.2, 0, 0); else { B(pt, 2.8, 5.6, 0.5, m.body, 0, 0, -3.5, 0.15); B(pt, 0.3, 4.6, 0.2, gl, 0, 0, -3.8, 0.15); }
+    if (O) ell(pt, 1.6, 3.6, 1.0, m.body, 0, 0, -3.2, 0.2, 0, 0); else if (t.D) { t.D.guard(pt, 3.75, -HP - 0.4, -HP + 0.4, 5.6, 0, 0, 0.1, HP + 0.15, 0, 0, m.body, 3.4); B(pt, 0.3, 4.6, 0.2, gl, 0, 0, -3.8, 0.15); } else { B(pt, 2.8, 5.6, 0.5, m.body, 0, 0, -3.5, 0.15); B(pt, 0.3, 4.6, 0.2, gl, 0, 0, -3.8, 0.15); }
     uf(M, pt, "rotation", "x", -0.6, 2);
   }
   const eye = (M.turret = grp(body, 0, 0, 0)); M.muzzle = grp(eye, 0, 0, -3.6 * s);
@@ -569,6 +607,7 @@ function heli(M, s) {
     L(body, [[0.7, 0], [0.5, 4.0], [0.3, 6.6]], m.body, 0, 0.4, 3.8, 0, Math.PI, 0, t.seg(10));   // 꼬리 줄기
     P(body, [[9.6, 0], [10.6, 0], [11.0, 2.6], [10.2, 2.6]], 0.2, m.trim, 0, 0.6, 0, 0, 0, 0, 0.05);
     t.riv(body, [-1.3, 1.5, -1.6], [-1.3, 1.5, 2.2], 7, "+x");
+    if (t.D) for (const x of [-1, 1]) { t.D.loft(body, [[-1.6, 0.5, 0.3], [-1.0, 1.0, 0.5], [1.2, 1.0, 0.5], [2.0, 0.7, 0.35]], m.dark, x * 1.25, 1.25, 1.0, 0, 0, 0, { seg: 10, n: 2.2, flat: false }); C(body, 0.3, 0.3, 0.1, t.gl, x * 1.25, 1.25, 3.05, HP, 0, 0, 8); }
   }
   const rot = grp(body, 0, 2.2 * s, 0.2 * s);
   C(rot, 0.4, 0.5, 1.2, m.steel, 0, -0.4, 0, 0, 0, 0, 8);
@@ -660,6 +699,7 @@ function morph(M, s) {
   const body = (M.body = grp(M.root, 0, 0, 0));
   hull(body, 2.8, 3.2, 2.2, m.body, 0, 0.6, 0); B(body, 1.4, 0.5, 0.3, gl, 0, 1.2, -1.15);
   t.riv(body, [-1.2, 2.25, -0.9], [1.2, 2.25, -0.9], 6);
+  if (t.D && !O) { for (const x of [-1, 1]) t.D.shell(body, 1.5, 1.2, 1.6, m.body, x * 0.75, 1.75, -0.45, 0.15, 0, 0, 2.7); t.D.shell(body, 2.4, 2.2, 1.2, m.dark, 0, 0.9, 0.85, 0, 0, 0, 2.6); }
   const hd = grp(body, 0, 2.6 * s, -0.1 * s); hull(hd, 1.0, 1.0, 1.1, m.trim, 0, 0.3, 0); B(hd, 0.8, 0.14, 0.1, gl, 0, 0.35, -0.58);
   // 기수: 1단계는 등에 세워져 있다가 2단계에 앞으로 넘어와 머리를 덮는다
   const nose = grp(body, 0, 1.8 * s, 0.6 * s); nose.rotation.x = -2.4;

@@ -72,6 +72,8 @@ export const THEMES = {
     fl: { column: { name: "번개 기둥 — 빛 원 밖으로!", col: 0xa8c8ff }, fan: { name: "전격 날개 — 광선 사이로!", col: 0x8ab8ff }, wave: { name: "천둥 공명 — 높이 떠라!", col: 0x8ab8ff } } },
 };
 const DEFAULT_THEME = { fac: "machine", adj: "강철", calls: ["강철", "망치"], skin: { body: 0x5a606a, dark: 0x1e2228, trim: 0x8a929e, glow: 0xff4a3a }, deco: "military", sig: ["mines"], fl: {} };
+// 외피에 진영 표시: 모델(bossmodels.js)이 진영별 꼴·결을 고른다 (earth 둥근 도장 철판 · machine 각진 흑철 · ail 유선형 생체)
+for (const th of [...Object.values(THEMES), DEFAULT_THEME]) { th.skin.fac = th.fac; if (th.indoor && th.indoor.skin) th.indoor.skin.fac = th.fac; }
 // 실내 테마: 테마 표의 indoor 가 있으면 그것, 없으면 그 테마의 색·장식으로 만든 기본 실내 테마 (다른 테마의 실내 맵용)
 export function indoorTheme(th) {
   const I = th.indoor || {};

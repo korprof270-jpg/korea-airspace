@@ -1,7 +1,8 @@
 // 격납고 경제: 포인트 · 퀘스트(일일/주간) · 업적 · 상점(외형·테마·효과) · 파츠(슬롯별 부품 교체 + 부품별 단계 업그레이드) · 스킬 강화
 // 저장: records.gp = { pts, earned, owned:{}, eq:{}, parts:{slot:{v, lv:{부품:단계}}}, own:{slot:[부품]}, sk:{스킬:레벨}, stat:{}, ach:{}, daily:{key,list}, weekly:{key,list},
 //                       md: 훈장 🎖 (Lv.11~20 강화), drops:[{t, kind, v, g, pts?}] (임무 보상 기록, 최근 30개),
-//                       sp: 스킬 포인트 잔액, spb: 지금까지 산 SP 개수(값이 오른다), skf:{스킬:[Lv2, Lv3, Lv5 분기 0|1]} }
+//                       sp: 스킬 포인트 잔액, spb: 지금까지 산 SP 개수(값이 오른다), skf:{스킬:[Lv2, Lv3, Lv5 분기 0|1]},
+//                       stars:{"슬롯.부품": ★0~5}, mats:{"슬롯.부품": 강화 재료(중복 파츠) 개수} }   (stars·mats 가 없던 옛 저장은 0 으로)
 //  (옛 ox:{} · skox:{} 한계 돌파 기록은 migrate 에서 훈장으로 돌려주고 지운다)
 // 등급(일반~전설)·가격·등급 보너스·임무 보상 확률은 grades.js
 import { records, save, settings } from "./config.js";
@@ -24,8 +25,13 @@ function S() {
 // 옛 "아이템 모듈" 슬롯은 "실드 발생기" 로 이어진다. 어떤 값이 와도 던지지 않는다
 function migrate(s) {
   const obj = (v) => v && typeof v === "object" && !Array.isArray(v);
-  for (const k of ["owned", "eq", "parts", "own", "sk", "stat", "ach", "skf"]) if (!obj(s[k])) s[k] = {};
+  for (const k of ["owned", "eq", "parts", "own", "sk", "stat", "ach", "skf", "stars", "mats"]) if (!obj(s[k])) s[k] = {};
+  for (const k of ["stars", "mats"]) for (const [id, n] of Object.entries(s[k])) {
+    const [slot, v] = id.split("."), x = Math.floor(+n) || 0;
+    if (!PARTS[slot] || !PARTS[slot].variants[v] || x <= 0) delete s[k][id]; else s[k][id] = k === "stars" ? Math.min(GR.STAR_MAX, x) : Math.min(999, x);
+  }
   if (!Array.isArray(s.drops)) s.drops = [];
+  s.pend = (Array.isArray(s.pend) ? s.pend : []).filter((p) => obj(p) && typeof p.kind === "string" && p.kind.startsWith("part.") && PARTS[p.kind.slice(5)] && PARTS[p.kind.slice(5)].variants[p.v]).slice(0, 2).map((p) => ({ kind: p.kind, v: p.v, g: GR.partGrade(p.kind.slice(5), p.v), rr: p.rr ? 1 : 0, up: p.up ? 1 : 0 }));
   s.drops = s.drops.filter((d) => obj(d) && typeof d.kind === "string").slice(-30);
   if (!(s.md >= 0)) s.md = 0;
   if (!(s.pts >= 0)) s.pts = 0;
@@ -67,10 +73,13 @@ export const setToast = (f) => (toastFn = f);
 function notify(text, color = "#ffd24a") { if (toastFn) toastFn(text, color); pending.push({ text, color }); if (pending.length > 12) pending.shift(); }
 const pending = [];
 export const takeNotices = () => pending.splice(0);
+// 지난 결과 화면 뒤로 모인 포인트 · 훈장 (결과 화면 보상 카드)
+let gain = { pts: 0, md: 0 };
+export const takeGains = () => { const g = gain; gain = { pts: 0, md: 0 }; return g; };
 
 export function addPoints(n, why) {
   const s = S();
-  s.pts += n; s.earned += n;
+  s.pts += n; s.earned += n; gain.pts += n;
   changed();
   if (why) notify(`+${n}P  ${why}`);
 }
@@ -207,42 +216,122 @@ export function onResult(cfg, r) {
   if (cfg.mode === "tracking" && stars >= 2) ev("trackGood");
   if (r.story && r.story.passed && r.story.first) ev("story");
   if (r.training && r.training.passed) ev("lesson");
-  const drop = win && cfg.mode !== "training" && !cfg.training ? rollDrop(cfg, r) : null;
-  return { pts, lines, notices: takeNotices(), drop };
+  claimParts();   // 지난 판에서 못 받은 파츠가 있으면 먼저 받는다
+  const reward = win && cfg.mode !== "training" && !cfg.training;
+  const look = reward ? rollLookDrop(cfg, r) : null;
+  const parts = reward ? rollParts(cfg, r) : [];
+  return { pts, lines, notices: takeNotices(), got: takeGains(), drop: look, drops: look ? [look] : [], parts: parts.length ? parts : null };
 }
 
-// ── 임무 보상: 승리하면 등급을 굴려 아직 없는 장비(외형·파츠)를 하나 준다. 그 등급을 다 가졌으면 포인트로 ──
-// 반환 { kind, v, g } (kind: frame·canopy·skin·led·trail 또는 "part.슬롯") · { g, pts } (포인트로 대신) · null (꽝)
+// ── 임무 보상: 승리하면 외형 또는 파츠 하나 (확률·등급표는 grades.js "파츠 보상 · ★ 강화") ──
+//  외형: 아직 없는 것만. 그 등급을 다 가졌으면 포인트로
+//  파츠(기본 부품 제외): 가진 부품도 나온다 → 그 부품 강화 재료 +1 (dup). ★5 이거나 남은 ★ 를 다 올릴 재료가 있으면 포인트로 (max)
+//  나눔: 아직 없는 외형이 남아 있으면 외형 50% · 파츠 50% (GR.PART_SHARE), 외형을 다 모았으면 늘 파츠
+// 반환 { kind, v, g } 새 장비 · { kind:"part.슬롯", v, g, dup:1, mats } 강화 재료 · { kind:"part.슬롯", v, g, dup:1, max:1, pts } 포인트로 바뀐 중복 ·
+//      { kind:"pts", g, pts } (외형 등급을 다 가져 포인트로) · null (꽝)
 export function dropPool(g) {
   const out = [];
   for (const kind of GR.LOOK_BONUS_KINDS) for (const [v, p] of Object.entries(SHOP[kind].items)) if (p > 0 && gradeOf(kind, v) === g && !owns(kind, v)) out.push({ kind, v });
-  for (const slot of SLOTS) for (const [v, V] of Object.entries(PARTS[slot].variants)) if (V.price > 0 && GR.partGrade(slot, v) === g && !variantOwns(slot, v)) out.push({ kind: `part.${slot}`, v });
   return out;
 }
+export function partPool(g) {
+  const out = [];
+  for (const slot of SLOTS) for (const [v, V] of Object.entries(PARTS[slot].variants)) if (V.price > 0 && GR.partGrade(slot, v) === g) out.push({ kind: `part.${slot}`, v });
+  return out;
+}
+const lookLeft = () => [1, 2, 3, 4].some((g) => dropPool(g).length) || dropPool(0).length > 0;
 export function rollDrop(cfg = {}, r = {}, rand = Math.random) {
   const L = GR.dropLuck(cfg, r);
   if (rand() >= GR.dropChance(L)) return null;
-  return grantDrop(GR.rollGrade(L, rand), rand);
+  const part = !lookLeft() || rand() < GR.PART_SHARE;
+  return part ? grantPart(GR.rollPartGrade(L, rand), rand) : grantDrop(GR.rollGrade(L, rand), rand);
 }
+function logDrop(d) { const s = S(); s.drops.push(d); if (s.drops.length > 30) s.drops.splice(0, s.drops.length - 30); changed(); return d; }
+// 외형 보상 (그 등급 외형을 다 가졌으면 포인트)
 export function grantDrop(g, rand = Math.random) {
   const s = S(), pool = dropPool(g), t = Date.now();
-  let d;
   if (pool.length) {
     const it = pool[Math.floor(rand() * pool.length) % pool.length];
-    if (it.kind.startsWith("part.")) { const slot = it.kind.slice(5); (s.own[slot] = Array.isArray(s.own[slot]) ? s.own[slot] : []).push(it.v); }
-    else s.owned[`${it.kind}:${it.v}`] = 1;
-    d = { t, kind: it.kind, v: it.v, g };
-  } else {
-    const pts = Math.round((GR.LOOK_PRICE[g] * GR.REFUND_K) / 10) * 10;
-    s.pts += pts; s.earned += pts;
-    d = { t, kind: "pts", v: "", g, pts };
+    s.owned[`${it.kind}:${it.v}`] = 1;
+    return logDrop({ t, kind: it.kind, v: it.v, g });
   }
-  s.drops.push(d); if (s.drops.length > 30) s.drops.splice(0, s.drops.length - 30);
+  const pts = Math.round((GR.LOOK_PRICE[g] * GR.REFUND_K) / 10) * 10;
+  s.pts += pts; s.earned += pts;
+  return logDrop({ t, kind: "pts", v: "", g, pts });
+}
+// 파츠 보상: 그 등급 부품 중 하나 (가졌으면 강화 재료 · 더 쓸 데 없으면 포인트). slot·v 를 주면 그 부품으로 (시험용)
+export function grantPart(g, rand = Math.random, pick = null) {
+  const s = S(), t = Date.now();
+  const pool = pick ? [pick] : partPool(g);
+  if (!pool.length) return grantDrop(g, rand);
+  const it = pool[Math.floor(rand() * pool.length) % pool.length], slot = it.kind.slice(5), v = it.v;
+  g = GR.partGrade(slot, v);
+  if (!variantOwns(slot, v)) { (s.own[slot] = Array.isArray(s.own[slot]) ? s.own[slot] : []).push(v); return logDrop({ t, kind: it.kind, v, g }); }
+  const id = `${slot}.${v}`;
+  if (partMats(slot, v) >= GR.starMatsLeft(partStars(slot, v))) {
+    const pts = GR.partDupPts(g); s.pts += pts; s.earned += pts;
+    return logDrop({ t, kind: it.kind, v, g, dup: 1, max: 1, pts });
+  }
+  s.mats[id] = partMats(slot, v) + 1;
+  return logDrop({ t, kind: it.kind, v, g, dup: 1, mats: s.mats[id] });
+}
+// ── 승리 보상 파츠 0~2개 · 다시뽑기 ──
+// 뽑힌 파츠는 S().pend 에 '대기'로만 둔다 (인벤토리에는 아직 없음). 결과 화면을 닫거나 다음 판·화면으로 넘어갈 때 claimParts() 가 한꺼번에 반영한다
+//  다시뽑기는 포인트만 바로 낸다 → 중간에 나가도 파츠는 대기 목록(저장됨) 그대로 반영된다
+function rollLookDrop(cfg, r, rand = Math.random) {
+  if (!lookLeft()) return null;
+  const L = GR.dropLuck(cfg, r);
+  return rand() < GR.dropChance(L) * GR.LOOK_SHARE ? grantDrop(GR.rollGrade(L, rand), rand) : null;
+}
+function rollParts(cfg, r, rand = Math.random) {
+  const L = GR.dropLuck(cfg, r), n = GR.rollPartCount(L, rand), s = S();
+  s.pend = [];
+  for (let i = 0; i < n; i++) {
+    const g = GR.rollPartGrade(L, rand), pool = partPool(g);
+    if (!pool.length) continue;
+    const it = pool[Math.floor(rand() * pool.length) % pool.length];
+    s.pend.push({ kind: it.kind, v: it.v, g: GR.partGrade(it.kind.slice(5), it.v), rr: 0 });
+  }
   changed();
-  return d;
+  return pendingParts();
+}
+// 대기 파츠 목록 (카드 표시용): dup/max = 받으면 강화 재료·포인트가 되는지 (앞 카드와 같은 부품이면 그만큼 반영)
+export function pendingParts() {
+  const s = S(), seen = {}, out = [];
+  (s.pend || []).forEach((p, i) => {
+    const slot = p.kind.slice(5), id = `${slot}.${p.v}`, k = seen[id] || 0;
+    let dup = variantOwns(slot, p.v) || k > 0, max = false, pts = 0;
+    if (dup) { const mats = partMats(slot, p.v) + Math.max(0, k - (variantOwns(slot, p.v) ? 0 : 1)); max = mats >= GR.starMatsLeft(partStars(slot, p.v)); if (max) pts = GR.partDupPts(p.g); }
+    seen[id] = k + 1;
+    out.push({ i, kind: p.kind, v: p.v, g: p.g, rr: p.rr, up: p.up ? 1 : 0, dup: dup ? 1 : 0, max: max ? 1 : 0, pts, cost: p.rr ? 0 : rerollCost(p.g) });
+  });
+  return out;
+}
+export const rerollCost = (g) => GR.REROLL_PTS[Math.max(0, Math.min(4, g | 0))];
+export const canReroll = (i) => { const p = (S().pend || [])[i]; return !!p && !p.rr && S().pts >= rerollCost(p.g); };
+// 다시뽑기: 포인트를 내고 같은 등급의 다른 부품 (REROLL_UP 확률로 한 등급 위). 한 장에 한 번. 바뀐 카드 {…, up} 또는 null
+export function rerollPart(i, rand = Math.random) {
+  const s = S(), p = (s.pend || [])[i];
+  if (!p || p.rr || !canReroll(i) || !spend(rerollCost(p.g))) return null;
+  const up = p.g < 4 && rand() < GR.REROLL_UP[p.g];
+  let pool = partPool(up ? p.g + 1 : p.g).filter((x) => !(x.kind === p.kind && x.v === p.v));
+  if (!pool.length) pool = partPool(p.g).filter((x) => !(x.kind === p.kind && x.v === p.v));
+  const it = pool.length ? pool[Math.floor(rand() * pool.length) % pool.length] : { kind: p.kind, v: p.v };
+  p.kind = it.kind; p.v = it.v; p.g = GR.partGrade(it.kind.slice(5), it.v); p.rr = 1; p.up = up && pool.length ? 1 : 0;
+  changed();
+  return pendingParts()[i];
+}
+// 대기 파츠를 인벤토리에 반영 (없으면 아무것도 안 한다) → 받은 기록 배열
+export function claimParts(rand = Math.random) {
+  const s = S(), list = Array.isArray(s.pend) ? s.pend : [];
+  if (!list.length) return [];
+  s.pend = [];
+  const out = list.map((p) => (PARTS[p.kind.slice(5)] && PARTS[p.kind.slice(5)].variants[p.v] ? grantPart(p.g, rand, { kind: p.kind, v: p.v }) : null)).filter(Boolean);
+  changed();
+  return out;
 }
 export const drops = () => S().drops.slice();
-export const dropOdds = (cfg, r) => { const L = GR.dropLuck(cfg, r); return { luck: L, chance: GR.dropChance(L), w: GR.dropWeights(L) }; };
+export const dropOdds = (cfg, r) => { const L = GR.dropLuck(cfg, r); return { luck: L, chance: GR.dropChance(L), w: GR.dropWeights(L), pw: GR.partDropWeights(L), part: lookLeft() ? GR.PART_SHARE : 1 }; };
 
 // ── 상점: 외형 · 테마 · 효과 ──
 // key: "frame:hexa" 처럼 종류:값. price 0 = 기본 제공
@@ -489,6 +578,29 @@ export function partEffect(slot, v, lv) {
   if (lv >= 10) add(V.b10);
   return e;
 }
+// ── ★ 강화 (Lv 업그레이드와 따로): 중복 파츠(강화 재료)로 ★0~5. ★ 하나마다 단계마다 효과의 8% (grades.js STAR_*) ──
+const sid = (slot, v) => `${slot}.${v}`;
+export const STAR_MAX = GR.STAR_MAX, STAR_K = GR.STAR_K;
+export const partStars = (slot, v) => Math.max(0, Math.min(GR.STAR_MAX, Math.floor(+(S().stars || {})[sid(slot, v)]) || 0));
+export const partMats = (slot, v) => Math.max(0, Math.floor(+(S().mats || {})[sid(slot, v)]) || 0);
+// ★st → st+1 에 드는 것 { mats, pts } (★5 면 null)
+export const starCost = (st) => (st >= GR.STAR_MAX ? null : { mats: GR.STAR_MATS[st], pts: GR.STAR_PTS[st] });
+export function starUp(slot, v) {
+  if (!PARTS[slot] || !PARTS[slot].variants[v] || !variantOwns(slot, v)) return false;
+  const st = partStars(slot, v), c = starCost(st), s = S();
+  if (!c || partMats(slot, v) < c.mats || !(s.pts >= c.pts)) return false;
+  s.pts -= c.pts;
+  const left = partMats(slot, v) - c.mats; if (left > 0) s.mats[sid(slot, v)] = left; else delete s.mats[sid(slot, v)];
+  s.stars[sid(slot, v)] = st + 1; changed(); return true;
+}
+// ★ 가 더하는 효과: per × (단계 배율 + 등급 배율) × 8% × ★
+export function partStarBonus(slot, v, lv, st = partStars(slot, v)) {
+  const V = PARTS[slot] && PARTS[slot].variants[v], e = {};
+  if (!V || !(st > 0)) return e;
+  const k = (perMul(lv) + GR.PGK[GR.partGrade(slot, v)]) * GR.STAR_K * st;
+  for (const [key, val] of Object.entries(V.per || {})) e[key] = Math.round(val * k * 1e4) / 1e4;
+  return e;
+}
 // 기체 외형용: 슬롯별 장착 부품 { slot: { v, lv } }. over = { slot, v } 를 주면 그 슬롯만 바꿔 본다(미리보기)
 export function partLook(over) {
   const o = {};
@@ -503,6 +615,7 @@ export function loadout(over, lookOver) {
   const look = partLook(over);
   for (const slot of SLOTS) for (const [k, v] of Object.entries(partEffect(slot, look[slot].v, look[slot].lv))) L[k] = (L[k] || 0) + v;
   for (const slot of SLOTS) for (const [k, x] of Object.entries(gradeBonus(`part.${slot}`, look[slot].v))) L[k] = (L[k] || 0) + x;   // 부품 등급 보너스
+  for (const slot of SLOTS) for (const [k, x] of Object.entries(partStarBonus(slot, look[slot].v, look[slot].lv, over && over.slot === slot && over.st !== undefined ? over.st : undefined))) L[k] = (L[k] || 0) + x;   // ★ 강화
   const lk = (kind) => (lookOver && lookOver[LOOK_KEY[kind]] !== undefined ? lookOver[LOOK_KEY[kind]] : settings.drone[LOOK_KEY[kind]]);
   const fr = lk("frame");
   for (const [k, v] of Object.entries(lookFx("frame", fr) || {})) L[k] = (L[k] || 0) + v;
@@ -588,4 +701,4 @@ export const skillSpSpent = (id) => { let n = 0; for (let l = 2; l <= skillLv(id
 
 // ── 훈장 🎖: 돌파 작전 3단계 이상을 이기면 받는다. 파츠 Lv.11~20 · 스킬 Lv.11~20 강화에 포인트와 함께 든다 ──
 export const medals = () => S().md || 0;
-export function addMedals(n, why) { if (!(n > 0)) return; const s = S(); s.md = (s.md || 0) + n; changed(); if (why) notify(`+${n}🎖  ${why}`, "#ffb02e"); }
+export function addMedals(n, why) { if (!(n > 0)) return; const s = S(); s.md = (s.md || 0) + n; gain.md += n; changed(); if (why) notify(`+${n}🎖  ${why}`, "#ffb02e"); }

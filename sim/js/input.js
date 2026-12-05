@@ -3,6 +3,7 @@
 import { toGame } from "./rotate.js";
 import { settings, STICK_MODES, clamp } from "./config.js";
 import { detectPad, glyphsFor, readHat, findHat } from "./gamepad.js";
+import { bindMovable, applyTouchPos } from "./touchlayout.js";
 
 const KEY_ACTIONS = {
   Space: "fire", KeyF: "missile", ControlLeft: "missile", KeyE: "item", KeyQ: "itemNext", KeyB: "shop",
@@ -99,8 +100,11 @@ export class Input {
     };
     make(zones.L, "lx", "ly");
     make(zones.R, "rx", "ry");
+    applyTouchPos(layer);
     layer.querySelectorAll("[data-act]").forEach((b) => {
-      const a = b.dataset.act;
+      const a = b.dataset.act, box = b.closest("[data-move]");
+      // 옮길 수 있는 버튼(스킬·회피·아이템 칸): 짧게 누르면 놓을 때 동작, 길게 누르면 옮기기 (touchlayout.js)
+      if (box) { bindMovable(b, box, () => this.queue.push(a)); return; }
       b.addEventListener("pointerdown", (e) => { this.queue.push(a); if (HOLD.has(a)) this.held.add(a); e.preventDefault(); e.stopPropagation(); });
       const up = () => this.held.delete(a);
       b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up); b.addEventListener("pointerleave", up);

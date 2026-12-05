@@ -107,7 +107,7 @@ export class RaceGuide {
     // 표지 애니메이션
     this.arrow.position.y = this.top + 1.9 + Math.sin(time * 4.2) * 0.32;
     this.arrow.rotation.y = time * 2.2;
-    this.pillarMat.opacity = (this.world.night ? 0.2 : 0.32) * (0.8 + 0.2 * Math.sin(time * 6));
+    this.pillarMat.opacity = this.world.night ? 0.2 : 0.32;   // 일정한 밝기 (깜박임 없음)
     for (let i = 0; i < 2; i++) {
       const k = (time * 0.9 + i * 0.5) % 1, r = this.rings[i];
       r.scale.setScalar(this.rad * (1 + k * 0.85));

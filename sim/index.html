@@ -31,9 +31,18 @@
     <div class="tbtns fire combat" hidden>
       <button data-act="fire" class="b-fire">레이저</button>
     </div>
-    <!-- 스킬 버튼: 오른쪽 조종석 위 (아이콘 + 아래에서 차오르는 게이지, 준비되면 고정 빛 테두리) -->
-    <div class="tbtns skill combat" hidden>
+    <!-- 둥근 버튼: 아이콘 + 아래에서 차오르는 게이지, 준비되면 고정 빛 테두리. 길게 누르면 옮길 수 있다 (touchlayout.js) -->
+    <div class="tbtns skill combat" data-move="skill" hidden>
       <button data-act="skill" class="b-skill" aria-label="스킬"><span class="skic">◎</span><small class="sklv"></small><i></i></button>
+    </div>
+    <div class="tbtns dodge combat" data-move="dodge" hidden>
+      <button data-act="dodge" class="b-round b-dodge" aria-label="회피"><span class="skic">≫</span><small class="sklv"></small><i></i></button>
+    </div>
+    <div class="tbtns slot s0 combat" data-move="slot0" hidden>
+      <button data-act="slot0" class="b-round b-slot empty" aria-label="아이템 칸 1"><span class="skic"></span><i></i></button>
+    </div>
+    <div class="tbtns slot s1 combat" data-move="slot1" hidden>
+      <button data-act="slot1" class="b-round b-slot empty" aria-label="아이템 칸 2"><span class="skic"></span><i></i></button>
     </div>
   </div>
 

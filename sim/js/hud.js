@@ -302,18 +302,19 @@ export class Hud {
     if (this.lvl === "off") return s;
     const showDist = dist !== undefined && settings.hud.distance !== false;
     if (s.on) {
-      const r = 9 * u;
+      // 또렷하게: 먹선 테두리 + 굵은 색선, 거리 숫자는 크게 흰색 (고정 — 깜빡임 없음)
+      const r = 11 * u;
       g.beginPath(); g.moveTo(s.x, s.y - r); g.lineTo(s.x + r, s.y); g.lineTo(s.x, s.y + r); g.lineTo(s.x - r, s.y); g.closePath();
-      this.stroke2(color, 2.5 * u);
-      if (label) this.text(label, s.x, s.y - r - 7 * u, { size: 13, align: "center", color });
-      if (showDist) this.text(`${dist.toFixed(0)}m`, s.x, s.y + r + 16 * u, { size: 13, align: "center", color, mono: true });
+      this.stroke2(color, 3.5 * u);
+      if (label) this.text(label, s.x, s.y - r - 7 * u, { size: 14, align: "center", color });
+      if (showDist) this.text(`${dist.toFixed(0)}m`, s.x, s.y + r + 18 * u, { size: 16, align: "center", color: "#fff", mono: true });
     } else {
       const a = this._dirAngle(s), e = this.edgePt(a, this._e);
       const x = e.x, y = e.y, top = e.top, bot = e.bot;
-      this.chevron(x, y, a, 13 * u, color);
-      const tx = clamp(x - Math.cos(a) * 30 * u, 70 * u, this.W - 70 * u), ty = clamp(y - Math.sin(a) * 26 * u + 4 * u, top, this.H - bot);
+      this.chevron(x, y, a, 16 * u, color, 3);
+      const tx = clamp(x - Math.cos(a) * 34 * u, 70 * u, this.W - 70 * u), ty = clamp(y - Math.sin(a) * 28 * u + 4 * u, top, this.H - bot);
       const txt = label && showDist ? `${label} ${dist.toFixed(0)}m` : label || (showDist ? `${dist.toFixed(0)}m` : "");
-      if (txt) this.text(txt, tx, ty, { size: 12, align: "center", color });
+      if (txt) this.text(txt, tx, ty, { size: 14, align: "center", color });
     }
     return s;
   }
@@ -371,6 +372,7 @@ export class Hud {
       this.fade(1);
       return s;
     }
+    if (o.big) return this._bigCue(s, o, color);   // 돌파 작전 이동 단계: 크고 움직이지 않는 화살표 + 거리 + 화면 가장자리 표지
     const a = this._dirAngle(s);
     // 방향 낱말
     const len = Math.hypot(s.vx, s.vy, s.vz) || 1, fwd = -s.vz / len;
@@ -398,6 +400,55 @@ export class Hud {
     const lx = clamp(cx + ca * lr * 0.86, L.l + tw / 2, L.r - tw / 2), ly = clamp(cy + sa * lr * 0.86 + (Math.abs(sa) < 0.5 ? 34 * u : 0), L.t + 96 * u, H - 110 * u);
     this.plate(lx - tw / 2, ly - th / 2, tw, th, { fill: PLATE_HI, accent: color, skew: 0.3 });
     this.text(txt, lx + 3 * u, ly + 1 * u, { size: 13, align: "center", base: "middle", color: "#fff", shadow: false });
+    return s;
+  }
+
+  // 지금 목표 한 줄 (오른쪽 위, 작게): "거점 파괴 2/5" · "보스 격파" · "다음 구역 340m". 고정 색, 목표가 바뀌면 짧게 서서히 나타남
+  //  터치: 위 버튼 줄과 레이더 아래 · PC: 오른쪽 위(레이더는 오른쪽 아래)
+  objLine(text, color = "#e8f4ff") {
+    if (!text || this.lvl === "off") return;
+    const u = this.u, L = this.L, g = this.g;
+    const head = text.replace(/[\d.]+\s*(m|km|%|초)?/g, "#");   // 숫자만 바뀌면 다시 나타나게 하지 않는다
+    if (head !== this._olK) { this._olK = head; this._olT = this.t; }
+    const k = clamp((this.t - this._olT) / 0.3, 0, 1);
+    const y = L.touch ? L.radarY + L.radarR + 16 * u : L.trY + 10 * u;
+    g.font = `800 ${Math.max(13 * u, 9)}px ${FONT}`;
+    const tw = g.measureText(text).width + 22 * u, th = 22 * u, x = L.r - tw;
+    const a0 = g.globalAlpha;
+    g.globalAlpha = a0 * k;
+    this.plate(x, y - th / 2, tw, th, { fill: PLATE_HI, accent: color, skew: 0.15, side: "right", lw: 2 });
+    this.text(text, L.r - 10 * u, y + 1 * u, { size: 13, align: "right", base: "middle", color, shadow: false });
+    g.globalAlpha = a0;
+  }
+
+  // 큰 방향 화살표 (화면 밖·뒤에 있는 목표): 조준선 둘레에 굵은 화살표 하나 + 그 옆에 거리(숫자 m)만,
+  //  그리고 그 방향 화면 가장자리에 작은 삼각 표지. 흐름·맥동·깜빡임 없이 고정
+  _bigCue(s, o, color) {
+    const g = this.g, u = this.u, L = this.L, H = this.H, a = this._dirAngle(s), ca = Math.cos(a), sa = Math.sin(a);
+    const R = Math.min(H * 0.24, 112 * u), sz = 30 * u, x = L.cx + ca * R, y = L.cy + sa * R;
+    // 굵은 화살표 (꼬리 달린 화살촉)
+    g.save(); g.translate(x, y); g.rotate(a);
+    g.beginPath();
+    g.moveTo(sz * 0.75, 0); g.lineTo(-sz * 0.05, -sz * 0.62); g.lineTo(-sz * 0.05, -sz * 0.24); g.lineTo(-sz * 0.7, -sz * 0.24);
+    g.lineTo(-sz * 0.7, sz * 0.24); g.lineTo(-sz * 0.05, sz * 0.24); g.lineTo(-sz * 0.05, sz * 0.62); g.closePath();
+    g.fillStyle = color; g.fill();
+    g.lineJoin = "round"; g.lineWidth = 3 * u; g.strokeStyle = INK; g.stroke();
+    g.restore();
+    // 거리: 화살표 바깥쪽 옆 (위아래를 가리킬 때는 옆으로, 좌우일 때는 아래로 비켜 화살표와 겹치지 않게)
+    if (o.dist !== undefined && settings.hud.distance !== false) {
+      const txt = o.dist >= 1000 ? `${(o.dist / 1000).toFixed(1)}km` : `${Math.round(o.dist)}m`;
+      const side = Math.abs(ca) > 0.55, tx = side ? x - ca * 4 * u : x + 30 * u, ty = side ? y + 30 * u : y;
+      g.font = `800 ${Math.max(16 * u, 9)}px ${MONO}`;
+      const tw = g.measureText(txt).width + 16 * u, th = 24 * u, bx = clamp(side ? tx - tw / 2 : tx, L.l, L.r - tw), by = clamp(ty - th / 2, L.t, H - th);
+      this.plate(bx, by, tw, th, { fill: PLATE_HI, accent: color, skew: 0.2, lw: 2 });
+      this.text(txt, bx + tw / 2 + 2 * u, by + th / 2 + 1 * u, { size: 16, align: "center", base: "middle", mono: true, color: "#fff", shadow: false });
+    }
+    // 화면 가장자리 표지
+    const e = this.edgePt(a, this._e || (this._e = {})), es = 13 * u;
+    g.save(); g.translate(e.x, e.y); g.rotate(a);
+    g.beginPath(); g.moveTo(es, 0); g.lineTo(-es * 0.7, -es * 0.85); g.lineTo(-es * 0.7, es * 0.85); g.closePath();
+    g.fillStyle = color; g.fill(); g.lineJoin = "round"; g.lineWidth = 2.5 * u; g.strokeStyle = INK; g.stroke();
+    g.restore();
     return s;
   }
 
@@ -696,8 +747,17 @@ export class Hud {
     g.fillStyle = ready ? "#fff" : col; g.fillRect(cx - 1 * u, by - 4 * u, 2 * u, bh + 8 * u);
     // 스킬 강화 레벨: 게이지 왼쪽 끝의 작은 표
     if (sk.lv) { const lw = 30 * u; g.fillStyle = INK; g.fillRect(bx, by, lw, bh); g.fillStyle = sk.lv >= 5 ? "#ffe9a0" : sk.lv >= 3 ? col : "#c9d3e2"; g.fillRect(bx, by + bh - 2 * u, lw, 2 * u); this.text(`Lv${sk.lv}`, bx + lw / 2, by + bh / 2, { size: 10.5, align: "center", base: "middle", color: sk.lv >= 5 ? "#ffe9a0" : "#fff", shadow: false }); }
-    const lab = A ? "발동 중" : ready ? `${session.game.input.glyph ? session.game.input.glyph("skill") : "X"} 발동!` : `${Math.floor(sk.gauge)}%`;
+    const lab = A ? "발동 중" : ready ? `${session.game.input.glyph ? session.game.input.glyph("skill") : "X"} 발동!` : "";   // % 는 체력바 위에 (_skillPct)
     this.text(lab, x + w - 14 * u, y + h / 2 + 1 * u, { size: ready ? 14 : 13, align: "right", base: "middle", color: ready ? col : A ? "#fff" : "#c9d3e2", shadow: false });
+  }
+
+  // 스킬 게이지 %: 체력바 바로 위 작은 한 줄 (아이콘 + 숫자, 발동에 필요한 양 = 100%). 준비되면 스킬 색, 발동 중엔 흰색
+  _skillPct(sk, x, y) {
+    const col = "#" + sk.def.color.toString(16).padStart(6, "0"), ready = sk.ready(), A = sk.active;
+    const pct = Math.min(100, Math.floor((sk.gauge / Math.max(1, sk.def.cost)) * 100));
+    const c = ready ? col : A ? "#ffffff" : "#c9d3e2";
+    this.text(sk.def.icon, x, y, { size: 12, base: "middle", color: ready || A ? col : "#9aa8bc" });
+    this.text(`${pct}%`, x + 16 * this.u, y, { size: 12, base: "middle", mono: true, color: c });
   }
 
   // 아래 가운데 콘솔: 스틱 모니터 + 비행 모드 배지 + 스로틀 게이지
@@ -713,9 +773,10 @@ export class Hud {
       this.plate(x, y, w, h, { fill: low ? "rgba(70,12,14,0.92)" : "rgba(10,14,28,0.94)", accent: col, skew: 0.18, lw: 3 });
       this.text("HP", x + 22 * u, y + h / 2 + 1 * u, { size: 14, align: "center", base: "middle", color: col, shadow: false });
       const bx = x + 40 * u, bw = w - 100 * u, bh = 18 * u, by = y + (h - bh) / 2;
-      this.segbar(bx, by, bw, bh, k, 12, col);
+      this.segbar(bx, by, bw, bh, k, cb.hpSegs || 12, col);   // hpSegs: 팀 파이트는 에너지 3칸
       if (me.shield > 0) { g.fillStyle = INK; g.fillRect(bx - 1 * u, by - 7 * u, bw + 2 * u, 6 * u); g.fillStyle = HC.cyan; g.fillRect(bx, by - 6 * u, bw * clamp(me.shield / 120, 0, 1), 4 * u); }
       this.text(`${Math.max(0, Math.ceil(me.hp))}`, x + w - 12 * u, y + h / 2 + 1 * u, { size: 22, align: "right", base: "middle", mono: true, color: low ? "#ff6b5a" : "#fff" });
+      if (cb.skill) this._skillPct(cb.skill, x + 16 * u, y - 9 * u);
     }
     if (!L.sticks) return;
     // 스틱 모니터(궤적 포함)
@@ -749,13 +810,13 @@ export class Hud {
     const label = (ob.label || "").split(" · ")[0];
     const y = this._distY();
     const a0 = g.globalAlpha;
-    g.font = `700 ${Math.max(11 * u, 8.5)}px ${FONT}`;
+    g.font = `800 ${Math.max(12 * u, 8.5)}px ${FONT}`;
     const lw = label ? g.measureText(label).width + 6 * u : 0;
-    g.font = `700 ${Math.max(13 * u, 8.5)}px ${MONO}`;
+    g.font = `800 ${Math.max(16 * u, 8.5)}px ${MONO}`;
     const nw = g.measureText(num).width, x = L.cx - (lw + nw) / 2;
-    g.globalAlpha = a0 * 0.62;
-    if (label) this.softText(label, x, y, { size: 11, base: "middle", color });
-    this.softText(num, x + lw, y, { size: 13, base: "middle", mono: true, color: "#ffffff" });
+    g.globalAlpha = a0 * 0.95;   // 또렷하게: 덜 투명하게, 먹선 외곽 글자, 거리 숫자는 크게
+    if (label) this.text(label, x, y, { size: 12, base: "middle", color });
+    this.text(num, x + lw, y, { size: 16, base: "middle", mono: true, color: "#ffffff" });
     g.globalAlpha = a0;
   }
   _distY() { return this.L.cy + (this.L.touch ? 70 : 90) * this.u; }
