@@ -120,7 +120,7 @@ export class World {
     def.build(this);
     if (this.real) {
       stopArch();
-      if (this._archK.arch.length) cityArch(this, this._archK, def, { store: this.realBiome === "city", far: this.size + 15 });
+      if (this._archK.arch.length) cityArch(this, this._archK, def, { store: this.realBiome === "city" || this.realBiome === "urban", far: this.size + 15 });
       this._archK = null;
       kitFinish(this);
     }

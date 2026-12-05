@@ -282,6 +282,16 @@ export function kitBegin(w) {
     }
     if (key === "pool" && !this.night) return add0.call(this, key, geo, m, new THREE.Color(color).multiplyScalar(0.3), uvs, grad);   // 낮: 바닥 빛 웅덩이는 햇빛에 묻힌다
     if (key === "shaft" && !city) return add0.call(this, key, geo, m, new THREE.Color(color).multiplyScalar(0.45), uvs, grad);        // 빛줄기 원뿔은 옅은 공기 산란 정도로
+    if (key === "glow" && !city) {
+      // 공용 규칙: 바닥·천장에 누운 얇은 발광 띠(출발 원·비행로 표시·유도등)는 놀이에 쓰이는 표시라 모양을 그대로 둔다.
+      // 서 있는 굵은 네온 막대만 가는 선으로. 작은 발광 조각은 발광 그대로 둔다(칠한 색으로 바꾸지 않는다)
+      if (geo.type === "BoxGeometry" || geo.type === "CylinderGeometry") {
+        m.decompose(_p, _q, _s);
+        const dy = Math.abs(_s.y), flatLying = geo.type === "BoxGeometry" && dy < 0.2 && dy <= Math.abs(_s.x) && dy <= Math.abs(_s.z) && Math.abs(_q.x) < 0.2 && Math.abs(_q.z) < 0.2;
+        if (!flatLying) { const s = slim(m, geo, color); if (s) return add0.call(this, key, geo, s.m, s.color, uvs, grad); }
+      }
+      return add0.call(this, key, geo, m, color, uvs, grad);
+    }
     if (key === "glow" && (geo.type === "BoxGeometry" || geo.type === "CylinderGeometry")) {
       const s = slim(m, geo, color); if (s) return add0.call(this, key, geo, s.m, s.color, uvs, grad);
       if (geo.type === "BoxGeometry" && tiny(m, color)) return add0.call(this, "paint", geo, m, new THREE.Color(color).multiplyScalar(0.7), uvs, grad);   // 작은 색 발광 조각(꽃·장식) → 칠한 색

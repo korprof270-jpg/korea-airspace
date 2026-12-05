@@ -29,7 +29,7 @@ let maps = args.filter((a) => !a.startsWith("--"));
         const g = window.__game, w = (t) => new Promise((x) => setTimeout(x, t));
         [...document.querySelectorAll("button")].filter((b) => b.textContent.includes("건너뛰기")).forEach((b) => b.click());
         const { settings } = await import("./js/config.js"); settings.quality = q; g.applyQuality();
-        g.startSession(strike ? { mode: "strike", map: id, session: "free", op: strike, stage: strike } : { mode: "freestyle", map: id, session: "free" });
+        g.startSession(strike ? { mode: "strike", map: id, op: strike, difficulty: "normal" } : { mode: "freestyle", map: id, session: "free" });
         for (let k = 0; k < 400 && !(g.session && g.session.world && g.state === "play"); k++) await w(300);
         if (!(g.session && g.session.world)) return { fail: "세션이 시작되지 않음" };
         await w(1200);

@@ -127,6 +127,8 @@ const REAL_SKY = `varying vec3 vDir;
       c += vec3(0.8, 0.86, 1.0) * st * (0.25 + 0.5 * hash21(id + 1.7)) * smoothstep(0.08, 0.4, h) * (1.0 - cov);
     }
     float disc = smoothstep(sunSize, sunSize + 0.00025, s) * (1.0 - cov * 0.85);
+    // 달: 납작한 원판 대신 가장자리가 살짝 어둡고(둥근 느낌) 바다 무늬가 옅게 얼룩진 면
+    if (moon > 0.0) disc *= ( 0.5 + 0.5 * smoothstep(sunSize, sunSize + 0.0006, s) ) * ( 0.62 + 0.38 * fbm(d.xy * 70.0 + d.z * 31.0) );
     c += sunCol * disc * sunPow * (moon > 0.0 ? 0.6 : 1.0);
     gl_FragColor = vec4(c, 1.0);
     #include <tonemapping_fragment>
@@ -311,7 +313,6 @@ export function makeTerrainMaterial(o = {}) {
           fl.r *= 1.0 + ( nB.b - 0.5 ) * 0.2; fl.b *= 1.0 - ( nA.g - 0.5 ) * 0.12;`}
           float tk = smoothstep(${(mid - 0.07).toFixed(3)}, ${(mid + 0.07).toFixed(3)}, 1.0 - wn.y + (rk.g - 0.75) * 0.14 + ( nB.g - 0.5 ) * 0.1);
           diffuseColor.rgb *= mix(fl * vec3(${o.flatTint || "1.0, 1.0, 1.0"}), rk * vec3(${o.rockTint || "1.0, 1.0, 1.0"}), tk);
-          diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))), diffuseColor.rgb, ${RB === "grass" ? "0.7" : "0.9"})${RB === "grass" ? " * vec3(0.96, 0.9, 0.94)" : ""};   // 만화풍 원색(형광 초록)을 뺀다
         ` : `
           vec3 wn = normalize(vWNrm);
           vec2 bw = pow(abs(wn.xz), vec2(4.0)) + 1.0e-4; bw /= (bw.x + bw.y);
@@ -324,6 +325,9 @@ export function makeTerrainMaterial(o = {}) {
           float tk = smoothstep(${(mid - 0.035).toFixed(3)}, ${(mid + 0.035).toFixed(3)}, 1.0 - wn.y + (rk.g - 0.75) * 0.14);
           diffuseColor.rgb *= mix(fl * vec3(${o.flatTint || "1.0, 1.0, 1.0"}), rk * vec3(${o.rockTint || "1.0, 1.0, 1.0"}), tk);
         `);
+      // 반실사: 만화풍 원색(형광 초록·새파란 눈 그늘)을 뺀다 — 정점 색(맵이 칠한 큰 얼룩)이 곱해진 뒤에. 평지를 더 많이, 절벽은 조금만
+      if (real) sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))), diffuseColor.rgb, mix(${RB === "grass" ? "0.66" : "0.84"}, 0.9, tk)) * mix(vec3(${RB === "grass" ? "0.98, 0.9, 0.9" : "1.0"}), vec3(1.0), tk);`);
       surfaceExtend(sh, sp, true);
     },
   });

@@ -129,7 +129,7 @@ function build(w) {
 
 const DEF = {
   id: "city_r3",
-  real: "city",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
+  real: "urban",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "구시가지 경계",
   desc: "적이 쥔 도심 남서쪽의 옛 동네. 끊긴 운하 다리, 적 감시탑이 된 성당 종탑, 저지선이 된 옛 성벽, 드론 격납고가 된 경기장 사이를 밤에 뚫는다",
   region: { base: "city", ops: [8, 12] },   // 돌파 작전 8~12단계 지역 맵 (맵 목록에는 넣지 않는다)
