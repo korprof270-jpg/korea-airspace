@@ -447,7 +447,7 @@ export class Hud {
     this.t += dt;
     this.quiet = !!session.mode.combat;
     if (this.quiet && this.toasts.length) this.toasts.length = 0;
-    if (this._sayS !== session) { this._sayS = session; this._say = null; }
+    if (this._sayS !== session) { this._sayS = session; this._say = this._sayQ = null; }
     // HUD 표시 수준 전환 요청 (H 키·터치 버튼)
     let cyc = false;
     while (inp.take("hud")) cyc = true;
@@ -761,16 +761,18 @@ export class Hud {
   _distY() { return this.L.cy + (this.L.touch ? 70 : 90) * this.u; }
 
   // 그때그때 길 안내: 짧은 한 줄을 거리 표시 바로 아래에 ~2.6초 (부드럽게 나타났다 사라짐 — 번쩍임 없음). 같은 글이면 다시 띄우지 않는다
+  //  앞 줄이 아직 떠 있으면 그 줄이 끝난 뒤에 이어서 (대기는 하나 — 가장 새 것만)
   say(text, color = "#bff8ff", dur = 2.6) {
     if (!text) return;
-    const o = this._say;
-    if (o && o.text === text && o.t < o.dur) return;
-    this._say = { text, color, t: 0, dur };
+    const o = this._say, n = { text, color, t: 0, dur };
+    if (o && o.text === text) return;
+    if (o && o.t < o.dur) { if (!this._sayQ || this._sayQ.text !== text) this._sayQ = n; return; }
+    this._say = n;
   }
   _sayDraw(dt) {
     const o = this._say;
     o.t += dt;
-    if (o.t >= o.dur) { this._say = null; return; }
+    if (o.t >= o.dur) { this._say = this._sayQ || null; this._sayQ = null; return; }
     const k = Math.min(1, o.t / 0.35, (o.dur - o.t) / 0.5), g = this.g, a0 = g.globalAlpha;
     g.globalAlpha = a0 * 0.75 * k * k * (3 - 2 * k);
     this.softText(o.text, this.L.cx, this._distY() + 19 * this.u, { size: 13, align: "center", base: "middle", color: o.color });

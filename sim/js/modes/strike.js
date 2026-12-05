@@ -26,7 +26,8 @@ import { ZONES, zoneGoal } from "./strikezones.js";
 import { LANES } from "./strikelanes.js";
 import { StrikeRoute } from "./strikeroute.js";
 import { installMissions, MT_DEV, DEV_KINDS } from "./strikemissions.js";
-import { installGuide } from "./strikeguide.js";   // 길 안내선·실내 목표 표시 (update·hud·_pillar 를 감싼다)
+import { installGuide } from "./strikeguide.js";
+import { StrikeAmbush, rolePick, tierOf, cntK } from "./strikeambush.js";   // 이동 길 매복 · 적 역할 섞기 · 뒤 단계 적 수   // 길 안내선·실내 목표 표시 (update·hud·_pillar 를 감싼다)
 import * as GP from "../garage.js";
 import { SUP, S_KEYS, S_MAX, S_COST, S_MS, SV, StrikePerks } from "./strikeperks.js";
 import { baseOf } from "../maps/stagevar.js";
@@ -229,6 +230,7 @@ export class StrikeMode extends CombatMode {
       rb.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); this.reviveMate(); });
       slot.appendChild(rb);
     }
+    this.amb = new StrikeAmbush(this);   // 이동 길 매복 (strikeambush.js)
     this._go(0);
     if (w.stage && w.stage.name) setTimeout(() => { if (this.state !== "done" && this.s.game.session === this.s) this.s.hud.toast(`작전 ${this.op.n}${this.op.fin ? " · 묶음 최종전" : ""} · ${w.stage.region ? `${s.map.name} · ` : ""}${w.stage.name}`, "#9fd8ff", 3.2, 26); }, 700);   // 단계별 변형 이름 (지역 맵이면 맵 이름도)
     setTimeout(() => { if (this.state !== "done" && this.s.game.session === this.s) this.s.hud.toast(this.carry ? `앞 작전의 업그레이드를 이어받았습니다 · ${Math.floor(me.aos.pts)}ⓟ` : this.op.n > 1 ? `작전 ${this.op.n} 출발 보급 ${START_PTS[this.op.n - 1]}ⓟ (이어서 하면 ⓟ와 업그레이드를 그대로 이어받습니다)` : `출발 보급 ${START_PTS[0]}ⓟ`, "#ffd24a", 3, 22); }, 2500);
@@ -354,7 +356,7 @@ export class StrikeMode extends CombatMode {
   }
   _fightWaves(si, finalBoss) {
     this._rngS(6000 + si);
-    const o = this.op.t || this.op.n, R = this.R, k = (n) => Math.max(1, Math.round(n * this.op.cnt));
+    const o = this.op.t || this.op.n, R = this.R, ck = cntK(this, si), k = (n) => Math.min(9, Math.max(1, Math.round(n * ck)));   // 뒤 단계일수록 적이 늘어난다 (strikeambush.js cntK)
     const mix = () => { const m = MIXES[Math.floor(R() * MIXES.length)]; return m.map((v, i) => (i % 2 ? k(v) : v)); };
     const ok = this.op.k || o, mid = MIDS[clamp(Math.floor((ok - 1) * 1.2 + si * 0.8 + R() * 2), 0, MIDS.length - 1)];
     if (finalBoss) return [{ mid: o >= 3 ? "twin" : mid }, mix(), { boss: finalBoss, final: true }];
@@ -486,6 +488,7 @@ export class StrikeMode extends CombatMode {
     this._routeTo(from, to, prevZi);   // 비행로: 출발점을 구역으로 들어가는 길 위에 잡는다
     this.sp = this._startPos();   // 이동 중 격추되면 다시 나오는 자리 (구역 앞)
     this.enterR = this._enterR();
+    if (this.amb) this.amb.plan(si);   // 이번 이동 길의 매복 (남은 매복은 거둔다)
     this.sub = null;   // 옛 이동 중 서브미션(보급 캡슐·정찰기)은 이동 구간이 없어져 뺐다
     this._rngS(4700 + si); this._orders(si);
     if (si > 0) this.s.game.sound.play("lap");
@@ -1041,7 +1044,7 @@ export class StrikeMode extends CombatMode {
         if (this.indoor && this.s.world.def.land && !this.s.world.def.land(p.x, p.z)) { p.x = C.x + rnd(-8, 8); p.z = C.z + rnd(-8, 8); }   // 실내 맵: 암반 속·광장 밖은 고르지 않는다
         let a = null;
         if (KINDS[kind] || kind === "carrier" || kind === "mech") {
-          const type = KINDS[kind] ? pick(KINDS[kind]) : kind, ship = kind === "ship" || kind === "carrier";
+          const type = KINDS[kind] ? (kind === "ship" ? pick(KINDS[kind]) : rolePick(kind, tierOf(this), this.R())) : kind, ship = kind === "ship" || kind === "carrier";
           let g = ship ? new V3(p.x, this.s.world.h(p.x, p.z) + 36, p.z) : this._gs(p.x, p.z, 30, 6).clone(), sh = null;
           if (ship) { sh = new V3(C.x, g.y, C.z); this._inAir(sh, S); if (sh.x === C.x && sh.z === C.z) sh = null; else { this._shipOut(sh, S.P); g.set(sh.x, this.s.world.h(sh.x, sh.z) + 36, sh.z); } }   // 함선: 궤도 중심째 바깥에서 (구역으로 천천히 들어온다 — _inbTick)
           else g = this._inGround(g, S);
@@ -1052,7 +1055,7 @@ export class StrikeMode extends CombatMode {
           if (a && sh && a.unit.home) { this._shipFar(a, S.P); (this.inb || (this.inb = [])).push({ u: a.unit, to: C.clone() }); }
         } else {
           p.y = this._airY(p.x, p.z, rnd(16, 30));
-          const bk = kind === "drone" ? pick(["grunt", "grunt", "kamikaze"]) : kind, path = this._inAir(p, S);
+          const bk = kind === "drone" ? rolePick("drone", tierOf(this), this.R()) : kind, path = this._inAir(p, S);
           a = c.spawnBot({ kind: bk, team: 1, pos: p, temp: true, hpScale: lvl });
           if (a && a.ai) a.ai.home = C;
           this._inFly(a, path);
@@ -1078,7 +1081,7 @@ export class StrikeMode extends CombatMode {
   }
   // 증원 (방어 임무·침투 경보·공성 단계): 방장이 순번을 올리면 모두 같은 순번의 무리를 붙인다
   _reinforce() {
-    const k = this.rfN++, T = this.st.type, cnt = (n) => Math.max(1, Math.round(n * this.op.cnt));
+    const k = this.rfN++, T = this.st.type, ck = cntK(this), cnt = (n) => Math.min(9, Math.max(1, Math.round(n * ck)));
     this._rng(500 + k);
     const far = this.target.clone().addScaledVector(this.axis, 60);
     if (this.mx && this.mx.def && k === 3 && (T === "seize" || this.op.t >= 3)) { this._push(this._spawnBoss(MIDS[clamp(Math.round(this.op.k) - 1 + this.si, 0, MIDS.length - 1)], false, false)); return; }
@@ -1278,6 +1281,7 @@ export class StrikeMode extends CombatMode {
     { const lv = this.me.aos.up.shield, me = this.me;   // 실드 발생기: 주기적으로 실드
       if (lv > 0 && me.alive && (this.shT -= dt) <= 0) { this.shT = SV.shInt(lv); me.shield = Math.max(me.shield || 0, SV.shAmt(lv) * (1 + (this.combat.L.shieldK || 0))); me.shieldT = Math.max(me.shieldT || 0, 8); this.perks.onShieldCharge(me); } }
     this.perks.update(dt);
+    if (this.amb) this.amb.update(dt);
     if (!this.calmOn) for (const b of this.brains) { b.update(dt); if (b.farT !== undefined) this._bossIn(b, dt); }   // 미리 놓인 보스는 교전 전까지 가만히
     this.brains = this.brains.filter((b) => b.alive);
     if (this.inb && this.inb.length && !this.calmOn) this._inbTick(dt);
@@ -1467,6 +1471,7 @@ export class StrikeMode extends CombatMode {
     for (const b of this.brains) b._cleanup();
     if (this.shop) this.shop.dispose();
     if (this.perks) this.perks.dispose();
+    if (this.amb) this.amb.dispose();
     if (this.ng) this.ng.dispose();
     super.dispose();
   }
