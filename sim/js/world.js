@@ -4,8 +4,9 @@ import { CollisionWorld } from "./collide.js";
 import { rng } from "./config.js";
 import { texSet, patternSet, hasTex } from "./textures.js";
 import { makeSky, bakeSky, makeWater, linkWaterShore, makeTerrainMaterial, HeightField } from "./env.js";
-import { toonMat, toonify } from "./toon.js";
+import { toonMat, toonify, setToon } from "./toon.js";
 import { surfOf, surfaceExtend, bindWorld, setWet } from "./gfx.js";
+import { realEnv, bindReal, facadeExtend } from "./realfx.js";
 
 const DEG = Math.PI / 180;
 const _m = new THREE.Matrix4();
@@ -89,13 +90,19 @@ export class World {
     this.rand = rng(def.seed || 1);
     this.time = 0;
     this.uWind = { value: 0 };
-    this.env = def.env || {};
+    // 반실사 시범(realfx.js): 맵 정의에 real 이 있고 '높음' 품질일 때만. 보통·낮음·휴대폰은 예전 모습 그대로
+    this.real = quality === "high" && !!def.real;
+    this.env = this.real ? realEnv(def.env || {}) : def.env || {};
     this.night = !!this.env.night;
+    // 툰 그림자 가장자리 조임: 반실사에서는 풀어서 부드러운 그림자로 (전역 유니폼 — 월드마다 다시 정한다)
+    setToon(this.real ? { shadowLo: 0.0, shadowHi: 1.0 } : { shadowLo: 0.3, shadowHi: 0.7 });
+    if (this.real) bindReal(this.env);
     // 블룸은 네온·발광체에만 은은하게. outline: 외곽선 잉크(밤 맵은 어두운 면 위에서 밝게 보이는 달빛 선)
     // 중간 단계 그래픽: 네온·발광체 둘레가 조금 더 넓고 부드럽게 번진다 (깜박임 없음 — 값은 고정)
     this.bloom = Object.assign({ strength: this.night ? 0.68 : 0.3, radius: 0.68, threshold: this.night ? 0.8 : 0.95 }, this.env.bloom || {});
     this.bloom.reflK = this.env.reflK ?? (this.night ? 1 : 0.6);   // 젖은 바닥 화면 공간 반사 세기 (낮에는 덜 젖어 보이게)
     this.bloom.outline = this.env.outline || (this.night ? { color: 0x1c2a66, mul: 0.4 } : null);
+    if (this.real) this.bloom.ink = false;   // 반실사: 월드 잉크 외곽선을 끈다 (post.js)
     this.exposure = this.env.exposure ?? 1;
     this._env(this.env);
     // 화면 공간 음영·대기 산란 설정 (post.js LOOK). 밤 맵은 산란을 줄이고 음영을 남색으로
@@ -252,6 +259,13 @@ export class World {
     const t = tex ? (hasTex(tex) ? texSet(tex) : patternSet(tex)) : null;
     // 반실사 표면(gfx.js): 텍스처·재질 종류에 맞는 거칠기·반사·잡티 범프를 툰 재질에 덧붙인다 (매끈한 음영을 섞고 넓은 광택)
     const sp = surfOf(kind, tex);
+    if (this.real) sp.soft = 1;   // 반실사: 툰 밴드 대신 매끈한 음영
+    // 반실사 외벽: 텍스처 대신 절차적 창문(움푹한 창·창틀·실내) — realfx.js
+    if (this.real && (tex === "facadelit" || tex === "facade")) {
+      this.bloom.refl = true;
+      return toonMat({ vertexColors: true, soft: 1, sheen: sp.sheen, spec: 0.14, shine: 10 + (1 - sp.rough) * 90, key: "realfacade",
+        extend(sh) { facadeExtend(sh); surfaceExtend(sh, sp, true); } });
+    }
     const std = (o) => {
       const ext = o.extend, opaque = !o.transparent;
       if (opaque && (sp.wet || sp.refl >= 0.3)) this.bloom.refl = true;
@@ -516,6 +530,7 @@ export class World {
     const S = this.size * 2 + 1400, seg = 90;
     const B = o.bounds || [-S / 2, S / 2, -S / 2, S / 2];   // [x0, x1, z0, z1]
     const t = texSet(tex), sp = surfOf("std", tex);
+    if (this.real) sp.soft = 1;
     if (sp.wet || sp.refl >= 0.3) this.bloom.refl = true;
     if (sp.wet) this._usesWet = true;
     const mat = toonMat({ vertexColors: true, map: t.map, soft: sp.soft, sheen: sp.sheen, spec: sp.sheen > 0.05 ? 0.14 : 0, shine: 10 + (1 - sp.rough) * 90, key: "ground:" + tex, extend(sh) { surfaceExtend(sh, sp, true); } });

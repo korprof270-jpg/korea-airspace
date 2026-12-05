@@ -297,7 +297,7 @@ export class PostFX {
     b.strength = bloom.strength; b.radius = bloom.radius; b.threshold = bloom.threshold;
     b.render(r, null, this.sceneRT, 0, false);
 
-    const on = OUTLINE.enabled && camera.isPerspectiveCamera === true;
+    const on = OUTLINE.enabled && camera.isPerspectiveCamera === true && bloom.ink !== false;   // bloom.ink = false: 장면이 잉크 외곽선을 끈다(반실사 월드)
     if (on !== this.outline) { this.outline = on; if (on) f.defines.OUTLINE = ""; else delete f.defines.OUTLINE; f.needsUpdate = true; }
     const n = camera.near, far = camera.far, px = Math.max(1, Math.round((OUTLINE.thickness * this.h) / 1080));
     u.cam.value.set((far * n) / (far - n), 0, (2 / (camera.projectionMatrix.elements[5] * this.h)) * px, n / (far - n));
