@@ -27,7 +27,7 @@ function build(w) {
   }
   w.box(0, HH, 0, HX * 2 + 4, 2, HZ * 2 + 4, 0x12162a, SH);
   Q(HX - 6, 0, HZ - 6, 16, HH, 2.6, WALL, { ry: 45, ...SH });   // 모서리 깎기: 드론이 끼는 구석이 없다
-  Qg(HX - 6.4, 4, HZ - 6.4, 12, 0.3, 0.2, [BLU, RED].map((c) => c)[1], { ry: 45 });
+  Qg(HX - 6.4, 4, HZ - 6.4, 12, 0.3, 0.2, [BLU, RED], { ry: 45 });
   // 벽 띠 조명 (서쪽 절반 청, 동쪽 절반 홍) — 높이 6 m · 33 m
   for (const y of [6, 33]) {
     for (const s of [-1, 1]) {
@@ -50,7 +50,7 @@ function build(w) {
   for (const s of [-1, 1]) w.pool(s * 70, 0.1, 0, 26, TEAM[s < 0 ? 0 : 1], 0.2);
 
   // ── 기지 (동쪽 기준, 서쪽은 거울): 양옆 벽 + 뒷벽 화면 + 출입문 틀 ──
-  floorRing(70, 0, 8, [0x2f8cff, 0xff2d3d][1], 0.4); floorRing(-70, 0, 8, BLU, 0.4);
+  floorRing(70, 0, 8, RED, 0.4); floorRing(-70, 0, 8, BLU, 0.4);
   floorRing(70, 0, 4, 0xffffff, 0.2); floorRing(-70, 0, 4, 0xffffff, 0.2);
   Q(67, 0, 15.5, 26, 9, 1.5, 0x2a3250, { mat: "std:concrete", tile: 4 });
   Qg(67, 9.05, 15.5, 26, 0.18, 0.4, [BLU, RED]);
@@ -76,7 +76,7 @@ function build(w) {
   Q(34, 0, 10, 1.5, 5, 8, 0x39425f, { mat: "std:concrete", tile: 4 });
   for (const [x, z] of [[40, 16], [24, 22], [60, 20]]) {
     cylQ(x, 0, z, 1.7, HH, 0x3a4060, { mat: "std:panel", tile: 4, ao: false });
-    for (const y of [3, 12, 24]) { ring(w, x, y, z, 1.85, 0.12, [CYA, CYA][0], { col: false, sides: 5, seg: 24 }); ring(w, -x, y, z, 1.85, 0.12, CYA, { col: false, sides: 5, seg: 24 }); if (z) { ring(w, x, y, -z, 1.85, 0.12, CYA, { col: false, sides: 5, seg: 24 }); ring(w, -x, y, -z, 1.85, 0.12, CYA, { col: false, sides: 5, seg: 24 }); } }
+    for (const y of [3, 12, 24]) { ring(w, x, y, z, 1.85, 0.12, CYA, { col: false, sides: 5, seg: 24 }); ring(w, -x, y, z, 1.85, 0.12, CYA, { col: false, sides: 5, seg: 24 }); if (z) { ring(w, x, y, -z, 1.85, 0.12, CYA, { col: false, sides: 5, seg: 24 }); ring(w, -x, y, -z, 1.85, 0.12, CYA, { col: false, sides: 5, seg: 24 }); } }
   }
 
   // ── 터널 (양쪽 가장자리, x 22~46): 안쪽 폭 8 m · 높이 6 m ──
@@ -134,13 +134,9 @@ function build(w) {
 
 const PAD_LIST = [
   { p: [66, 4, 11], t: "repair" },
-  { p: [66, 4, -11], t: "repair" },
   { p: [34, 4, 34], t: "shield" },
-  { p: [34, 4, -34], t: "shield" },
   { p: [48, 27.5, 22], t: "overcharge" },
-  { p: [48, 27.5, -22], t: "overcharge" },
   { p: [0, 4, 38], t: "ping" },
-  { p: [0, 4, -38], t: "ping" },
 ];
 const SPAWN = (s) => { const out = []; for (const x of [64, 70]) for (const z of [-7, 0, 7]) out.push([s * x, 3, z]); return out; };
 

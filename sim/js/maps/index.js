@@ -43,3 +43,8 @@ import tagNexus from "./tag_nexus.js";
 import tagRoofs from "./tag_roofs.js";
 export const CTF_MAPS = [ctfRidge, ctfYard], TAG_MAPS = [tagNexus, tagRoofs];
 for (const m of [...CTF_MAPS, ...TAG_MAPS]) MAPS[m.id] = m;
+
+// 팀 파이트 전용 경기장: 메뉴 목록(MAP_LIST)에는 넣지 않고 팀 파이트 설정 화면이 이 목록만 보여 준다 (좌우 대칭 · tf 설정 포함)
+import tfHall from "./tf_hall.js";
+export const TF_MAP_LIST = [tfHall];
+for (const m of TF_MAP_LIST) MAPS[m.id] = m;

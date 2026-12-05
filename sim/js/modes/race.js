@@ -1,7 +1,7 @@
 // 레이싱: 게이트(또는 경로 체크포인트)를 순서대로 통과. AI 라이벌, 랩 타임, 기록 저장
 import * as THREE from "../../vendor/three.module.min.js";
 import { Mode } from "./base.js";
-import { Gate, orientGates } from "../world.js";
+import { Gate, orientGates, GATE_SCALE } from "../world.js";
 import { buildDrone, botLook } from "../dronemodel.js";
 import { settings, submitRecord, records, fmtTime, clamp } from "../config.js";
 import { RaceGuide } from "./raceguide.js";
@@ -189,7 +189,7 @@ export class RaceMode extends Mode {
       let near = 1;
       for (const sg of this.sGate) { const dd = Math.abs(((b.d % this.L) + this.L) % this.L - sg); near = Math.min(near, Math.min(dd, this.L - dd) / 9); }
       const k = clamp(near, 0.12, 1);
-      b.pos.addScaledVector(_x, b.lat * k * 0.5).addScaledVector(UP, b.up * k * 0.4);
+      b.pos.addScaledVector(_x, b.lat * k * 0.5 * GATE_SCALE).addScaledVector(UP, b.up * k * 0.4 * GATE_SCALE);   // 게이트가 커진 만큼 라이벌 간격도 조금 더 넓게
       // 자세: 진행 방향 + 뱅크 + 전진 기울기
       this.curve.getTangentAt(this._u(b.d + 2), _t2);
       const turn = _t.x * _t2.z - _t.z * _t2.x;
@@ -239,9 +239,7 @@ export class RaceMode extends Mode {
       this.s.game.sound.play("fail");
       return this.finish({ title: "시간 초과", sub: "침투 실패 — 경보가 울렸습니다", win: false, stars: 0, lines: [{ label: "통과 게이트", value: `${this.passed} / ${this.gates.length * (this.loop ? this.laps : 1)}` }] });
     }
-    // 다음 게이트 깜빡임
-    const g = this.gates[this.next];
-    if (g && g.state === "next") g.mat.emissiveIntensity = 3.0 + Math.sin(this.s.time * 9) * 0.9;
+    // 다음 게이트는 일정한 밝기로 켠다 (깜박임 없음 — setState 가 정한 세기 그대로)
     this.cueT += dt;
     if (this.guide) this.guide.update(dt, this.s.time, this.s.player.body.pos, this.s.camera);
   }
@@ -277,7 +275,7 @@ export class RaceMode extends Mode {
       // 게이트 진행 칸
       const bx = x + 16 * u, bw = pw - 32 * u, by = y + 36 * u, bh = 8 * u;
       if (n <= 24) {
-        const gap = 2 * u, sw = (bw - gap * (n - 1)) / n, blink = Math.floor(s.time * 5) % 2;
+        const gap = 2 * u, sw = (bw - gap * (n - 1)) / n, blink = 1;   // 다음 칸도 깜박이지 않고 늘 흰색
         for (let i = 0; i < n; i++) {
           const done = i < gi;
           const next = i === this.next && this.state !== "done";
