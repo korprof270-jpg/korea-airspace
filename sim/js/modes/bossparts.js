@@ -50,7 +50,7 @@ export class BossParts {
     // 공격 중 약점
     const act = this.T.b.act, k0 = act ? act.k : null, me = this.T.m.me;
     for (const q of this.aw) {
-      const on = !!k0 && q.acts.includes(k0) && a.alive;
+      const on = ((!!k0 && q.acts.includes(k0)) || this.T.b.empT > 0) && a.alive;   // EMP(맵 기믹) 동안은 모두 열린다
       q.k = Math.max(0, Math.min(1, q.k + dt * (on ? 1.6 : -2.2)));
       const o = q.wp.obj; o.visible = q.k > 0.02; if (o.visible) o.scale.setScalar(0.05 + 0.95 * q.k);
       if (on && !q.act) q.act = c.addProp(new THREE.Object3D(), { name: `${a.name} 약점`, team: 1, radius: q.wp.r * 1.6 + 0.6, hp: WEAK_HP, maxHp: WEAK_HP, static: true, weakOf: a });
