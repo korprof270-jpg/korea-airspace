@@ -101,18 +101,50 @@ export function hip(w, x, y, z, sx, h, sz, color, o = {}) {
 }
 
 // 가벼운 나무(약 260 삼각형). y 는 뿌리 높이
+// 반실사(w.real, '높음' 품질 시범): 같은 난수를 같은 순서로 꺼내 쓰고(뒤 구역 배치가 그대로) 모양만 바꾼다 —
+// 가는 줄기와 갈래 가지, 크기·높이가 다른 작은 잎 뭉치 여러 개로 성긴 가로수 수관. 충돌체는 예전과 똑같다
 export function tree(w, x, y, z, s = 1, o = {}) {
   const r = w.rand, h = (2.6 + r() * 1.6) * s, cr = (1.9 + r() * 0.8) * s;
-  w.mesh(G.cone(6, 0.6), TRS(x, y + h / 2, z, 0, 0.26 * s, h, 0.26 * s), o.trunk ?? 0x4a3828, "std");
+  if (!w.real) w.mesh(G.cone(6, 0.6), TRS(x, y + h / 2, z, 0, 0.26 * s, h, 0.26 * s), o.trunk ?? 0x4a3828, "std");
   const base = _c.setHSL((o.hue ?? 0.3) + (r() - 0.5) * 0.08, o.sat ?? 0.5, (o.lum ?? 0.2) + r() * 0.07).getHex();
   const n = o.blobs || 3;
   for (let i = 0; i < n; i++) {
     const a = r() * 6.283, d = i ? cr * 0.45 : 0, br = cr * (i ? 0.62 + r() * 0.2 : 0.9);
-    w.mesh(G.leaf(i % 3), TRS(x + Math.cos(a) * d, y + h + cr * (i ? 0.25 + r() * 0.3 : 0.5), z + Math.sin(a) * d, r() * 360, br, br * 0.8, br), _c.set(base).offsetHSL(0, 0, (r() - 0.5) * 0.05).getHex(), "foliage");
+    const by = y + h + cr * (i ? 0.25 + r() * 0.3 : 0.5), rot = r() * 360, lo = (r() - 0.5) * 0.05;
+    if (!w.real) w.mesh(G.leaf(i % 3), TRS(x + Math.cos(a) * d, by, z + Math.sin(a) * d, rot, br, br * 0.8, br), _c.set(base).offsetHSL(0, 0, lo).getHex(), "foliage");
   }
+  if (w.real) realTree(w, x, y, z, s, h, cr, base, o);
   if (o.col !== false) {
     w.col.addCapsule(new THREE.Vector3(x, y, z), new THREE.Vector3(x, y + h, z), 0.3 * s);
     w.col.addSphere(new THREE.Vector3(x, y + h + cr * 0.5, z), cr * 0.8);
+  }
+}
+
+// 반실사 가로수: 위치로 정한 난수(맵 난수와 무관). 수관은 예전 충돌 구(h + cr*0.5, 반경 cr*0.8) 둘레에 맞춘다
+function realTree(w, x, y, z, s, h, cr, base, o) {
+  let k = (Math.imul(Math.round(x * 13), 73856093) ^ Math.imul(Math.round(z * 13), 19349663)) >>> 0;
+  const q = () => { k = (Math.imul(k ^ (k >>> 15), 2246822507) + 0x9e3779b9) >>> 0; return (k >>> 8) / 16777216; };
+  const tc = o.trunk ?? 0x3a2e24, top = y + h + cr * 0.15;
+  // 줄기: 아래가 굵고 위로 가늘게, 살짝 기울어 수관 속으로
+  const lx = (q() - 0.5) * 0.3 * s, lz = (q() - 0.5) * 0.3 * s;
+  bar(w, x, y, z, x + lx, top, z + lz, 0.13 * s, tc, "std", 6);
+  w.mesh(G.cone(6, 0.55), TRS(x, y + 0.35 * s, z, 0, 0.24 * s, 0.7 * s, 0.24 * s), tc, "std");
+  // 갈래 가지 3~4 개: 줄기 중간에서 비스듬히 위로
+  const nb = 3 + ((q() * 2) | 0), fy = y + h * 0.62;
+  const ends = [];
+  for (let i = 0; i < nb; i++) {
+    const a = (i / nb) * 6.283 + q() * 0.9, d = cr * (0.45 + q() * 0.3), ey = top + cr * (0.05 + q() * 0.35);
+    const ex = x + Math.cos(a) * d, ez = z + Math.sin(a) * d;
+    bar(w, x + lx * 0.6, fy, z + lz * 0.6, ex, ey, ez, 0.06 * s, tc, "std", 4);
+    ends.push([ex, ey, ez]);
+  }
+  // 잎 뭉치: 가지 끝마다 하나 + 가운데 위·아래 — 크기와 밝기가 제각각(위는 밝고 아래·안쪽은 어둡다)
+  const cy = y + h + cr * 0.5;
+  const pts = ends.concat([[x, cy + cr * 0.45, z], [x + (q() - 0.5) * cr * 0.5, cy - cr * 0.1, z + (q() - 0.5) * cr * 0.5]]);
+  for (const [px, py, pz] of pts) {
+    const rr = cr * (0.42 + q() * 0.2), up = Math.min(1, Math.max(0, (py - (cy - cr * 0.4)) / (cr * 1.2)));
+    const col = _c.set(base).offsetHSL((q() - 0.5) * 0.03, -0.08, (up - 0.55) * 0.08 + (q() - 0.5) * 0.04).getHex();
+    w.mesh(G.leaf((q() * 3) | 0), TRS(px, py, pz, q() * 360, rr * (1 + q() * 0.3), rr * (0.7 + q() * 0.25), rr * (1 + q() * 0.3), (q() - 0.5) * 30, (q() - 0.5) * 30), col, "foliage");
   }
 }
 

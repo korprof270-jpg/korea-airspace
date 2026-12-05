@@ -2,7 +2,7 @@
 const KEY = "haneulgil-fpv-v1";
 
 // 게임 버전: 업데이트할 때마다 올린다 (첫 화면 왼쪽 아래에 표시)
-export const VERSION = "V1.90";
+export const VERSION = "V1.91";
 
 export const FLIGHT_MODES = ["ACRO", "HORIZON", "ANGLE", "ALTHOLD", "LOITER"];
 export const FLIGHT_MODE_INFO = {
@@ -70,7 +70,7 @@ export const HUD_ITEMS = [
   ["gateArrow", "게이트 방향 안내", "다음 게이트 쪽을 가리키는 화살표"],
   ["guideLine", "코스 안내선", "다음 게이트까지 흐르는 화살표와 표지 빛기둥"],
   ["pathGuide", "길 안내선", "돌파 작전: 다음 구역·목표까지 실제 길(터널·수직구)을 따라 흐르는 빛 화살표와 다음 꺾임·층 안내"],
-  ["enemyGlow", "적 윤곽선 빛", "적 기체·병기 둘레의 붉은 테두리 (배경과 구분)"],
+  ["enemyOutline", "적 윤곽선 빛", "적 기체·병기 둘레의 붉은 테두리 (배경과 구분)"],
   ["enemyMark", "적 위치 표시 강화", "모든 거리의 적 표식·거리 숫자, 화면 밖 화살표 10개·근접 가장자리 빛, 미사일·사격 위협 방향, 레이더 강조"],
 ];
 // 한 번에 바꾸는 HUD 프리셋
@@ -83,7 +83,7 @@ export const HUD_PRESETS = {
 export function applyHudPreset(id) {
   const p = HUD_PRESETS[id];
   if (!p) return;
-  for (const [k] of HUD_ITEMS) if (k !== "enemyGlow" && k !== "enemyMark") settings.hud[k] = p.on ? p.on.includes(k) : true;   // 적 윤곽선·적 위치 표시는 계기가 아니라 프리셋과 무관
+  for (const [k] of HUD_ITEMS) if (k !== "enemyOutline" && k !== "enemyMark") settings.hud[k] = p.on ? p.on.includes(k) : true;   // 적 윤곽선·적 위치 표시는 계기가 아니라 프리셋과 무관
   settings.hud.density = "full";
   save();
 }
@@ -123,7 +123,7 @@ export const DEFAULTS = {
   // HUD 표시 항목 (설정에서 켜고 끔). density: full | minimal | off, opacity 0.3~1, scale 0.8~1.3
   hud: {
     sticks: true, speed: true, altitude: true, distance: true, mode: true, horizon: true, compass: true, radar: true, gateArrow: true,
-    throttle: true, guideLine: true, pathGuide: true, enemyGlow: true, enemyMark: true, density: "full", opacity: 1, scale: 1,
+    throttle: true, guideLine: true, pathGuide: true, enemyOutline: false, enemyMark: true, density: "full", opacity: 1, scale: 1,
   },
   // 화면 효과: 흔들림 세기(0~1.5), 색 번쩍임 세기(0~1), 진동(게임패드·모바일)
   // reduceMotion: 슬로모션·히트스톱·보스 등장 카메라 회전을 끄고 흔들림을 크게 줄인다 (기기의 '동작 줄이기' 설정이 기본값)

@@ -55,7 +55,7 @@ const SIGNS2 = [
 ];
 
 // ── 비행선(트랙·순찰 드론 경로) 근처인지: 키 큰 장식을 피하는 데 쓴다 ──
-function flightLines(def) {
+export function flightLines(def) {
   const segs = [];
   const add = (pts, loop) => { for (let i = 0; i < pts.length - (loop ? 0 : 1); i++) segs.push([pts[i], pts[(i + 1) % pts.length]]); };
   for (const t of def.tracks) { const pts = t.gates.map((g) => g.p); if (t.start) pts.unshift(t.start.pos); add(pts, t.loop !== false); }

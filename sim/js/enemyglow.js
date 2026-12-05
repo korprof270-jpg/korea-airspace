@@ -7,7 +7,7 @@
 // - 비용: 드론 한 대에 그리기 호출 4회 이하(큰 병기는 크기 등급별 8~16회, 낮음 품질은 절반). 작은 부품·도는 날개·반투명 효과는 제외
 //   재질은 크기 등급별 4개를 모두가 공유, 지오메트리는 원래 부품 것을 그대로 쓴다(매끈한 법선 속성 oN 만 덧붙임)
 // - 아군은 표시하지 않는다. 팀전에서는 팀 색과 상관없이 '내 편이 아니면' 붉게
-// - 설정: settings.hud.enemyGlow (HUD·효과 탭, 기본 켜짐)
+// - 설정: settings.hud.enemyOutline (HUD·효과 탭, 기본 꺼짐 — 사용자 요청)
 import * as THREE from "../vendor/three.module.min.js";
 import { settings } from "./config.js";
 
@@ -118,7 +118,7 @@ export class EnemyGlow {
     this._tmp = new Map();
   }
 
-  get enabled() { return !(settings.hud && settings.hud.enemyGlow === false); }
+  get enabled() { return !!(settings.hud && settings.hud.enemyOutline === true); }   // 사용자 요청으로 기본 꺼짐 (옛 enemyGlow 저장값은 무시)
 
   // 액터의 실제 외형: 드론·포탑·코어는 model, 지상 병기·함선은 unit.group (부위 액터는 빈 Object3D 를 model 로 갖는다)
   visual(a) {

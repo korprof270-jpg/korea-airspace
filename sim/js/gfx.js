@@ -178,8 +178,12 @@ export function surfaceExtend(sh, p, opaque = true) {
       diffuseColor.rgb *= 1.0 - gWet * 0.42 - gWetK * smoothstep( 0.6, 0.9, gN.y ) * ${f3(p.wet ? 0 : 0.18)};
       float gGlass = 0.0;
       #if ${p.glassMask ? 1 : 0}
-        // 외벽 텍스처의 유리 칸(어둡고 푸른 칸)만 반사 — 창틀·벽은 무광
+        // 외벽 텍스처의 유리 칸(어둡고 푸른 칸)만 반사 — 창틀·벽은 무광. 반실사 외벽(realfx.js)은 셰이더가 정한 유리 칸을 그대로 쓴다
+        #ifdef RF_FACADE
+        gGlass = rfGlass;
+        #else
         gGlass = smoothstep( 0.02, 0.1, diffuseColor.b - diffuseColor.r * 1.15 ) * ( 1.0 - smoothstep( 0.35, 0.6, max( diffuseColor.r, diffuseColor.g ) ) );
+        #endif
       #endif`)
     .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
       {
