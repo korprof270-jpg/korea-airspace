@@ -138,6 +138,7 @@ export class CombatMode extends Mode {
     const c = this.combat, me = this.me;
     if (!c || !me || !me.alive || this.state === "done") return null;
     const o = this._ob || (this._ob = { pos: null, label: "", color: "", pill: true });
+    o.dist = undefined;   // 같은 객체를 다시 쓰므로 지난 프레임의 길 거리를 지운다 (임무 목표가 필요하면 다시 채운다)
     const t = c.aim || (c.lock && c.lockT > 0.12 ? c.lock : null);
     if (t && t.alive) { o.pos = t.pos; o.label = t.name || "표적"; o.color = c.aim ? "#ff6a5a" : "#ffd24a"; return o; }
     return this.missionObjective(o);

@@ -82,16 +82,21 @@ export class SkillSys {
     }
   }
 
-  // 터치 버튼: 스킬 아이콘·게이지 %, 준비되면 반짝
+  // 터치 버튼(오른쪽 조종석 위): 스킬 아이콘 + 아래에서 차오르는 게이지(<i>), 준비되면 .rdy (고정 빛 테두리 — 깜빡임 없음), 발동 중 .act
   _touchBtn() {
-    const pct = Math.floor(this.gauge), key = `${pct}|${this.ready()}|${!!this.active}`;
+    const pct = Math.floor(this.gauge), key = `${pct}|${this.ready()}|${!!this.active}|${this.id}|${this.lv}`;
     if (key === this._bk) return;
     this._bk = key;
     const b = this._btn || (this._btn = document.querySelector("#touch .b-skill"));
     if (!b) return;
-    b.style.color = css(this.def.color); b.style.borderColor = css(this.def.color);
+    if (!b.querySelector(".skic")) b.innerHTML = `<span class="skic"></span><small class="sklv"></small><i></i>`;
+    b.style.color = css(this.def.color);
     b.classList.toggle("rdy", this.ready()); b.classList.toggle("act", !!this.active);
-    b.innerHTML = `${this.def.icon} ${this.active ? "발동 중" : this.ready() ? this.def.name : pct + "%"}<small class="sklv">Lv${this.lv}</small><i style="width:${Math.min(100, (this.gauge / this.def.cost) * 100)}%"></i>`;
+    const ic = b.querySelector(".skic"), lv = b.querySelector(".sklv"), bar = b.querySelector("i");
+    if (ic.textContent !== this.def.icon) ic.textContent = this.def.icon;
+    const lt = this.lv ? `Lv${this.lv}` : ""; if (lv.textContent !== lt) lv.textContent = lt;
+    bar.style.height = `${Math.min(100, (this.gauge / this.def.cost) * 100)}%`;
+    b.setAttribute("aria-label", `${this.def.name} ${this.active ? "발동 중" : this.ready() ? "준비됨" : pct + "%"}`);
   }
 
   // ── 발동 ──

@@ -1,7 +1,7 @@
 // 전투 HUD: 조준선·락온·명중 표시·피격 방향·적/아군 표시·체력/무장·레이더·점수판 (전투 상태는 combat.js 가 관리)
 // 화면 전체 색 효과(피격 번쩍임 등)는 feel.js 담당 — 여기서는 계기 요소만 그린다
 import * as THREE from "../vendor/three.module.min.js";
-import { ITEMS, ITEM_SLOTS, TEAM_CSS, DODGE } from "./combat.js";
+import { ITEMS, TEAM_CSS } from "./combat.js";
 import { clamp, settings } from "./config.js";
 import { HC, INK } from "./hud.js";
 import { drawWallThreat } from "./wallthreat.js";
@@ -43,7 +43,7 @@ export function drawBossCut(h, k) {
   const g = h.g, u = h.u, W = h.W, H = h.H, e = Math.min(1, k.t / 0.35), bar = H * 0.13 * e, a = k.a;
   g.fillStyle = "#000"; g.fillRect(0, 0, W, bar); g.fillRect(0, H - bar, W, bar);
   const col = k.mid ? "#ffb02e" : "#ff3d4d";
-  if (Math.floor(k.t * 4) % 2 === 0) h.text("⚠ WARNING ⚠", W / 2, bar + 34 * u, { size: 22, align: "center", color: col });
+  h.text("⚠ WARNING ⚠", W / 2, bar + 34 * u, { size: 22, align: "center", color: col });
   // 이름 카드: 0.4초부터 왼쪽에서 들어와 멈추고, 끝나기 직전 오른쪽으로 빠진다
   const inK = clamp((k.t - 0.4) / 0.35, 0, 1), outK = clamp((k.t - (k.dur - 0.35)) / 0.35, 0, 1);
   const ease = (x) => 1 - Math.pow(1 - x, 3);
@@ -114,7 +114,7 @@ export function drawCombatHud(c, h, o = {}) {
     const big = a.kind === "core" || a.kind === "turret" || a.botKind === "boss" || a.botKind === "gunship" || a.kind === "prop";
     const col = enemy ? (isLock && locked ? "#ff3030" : isAim ? "#ffd24a" : c.multi ? TEAM_CSS[a.team] : "rgba(255,96,96,0.95)") : "rgba(96,174,255,0.9)";
     const isBoss = enemy && (a.bossBar || a.botKind === "boss");
-    const b = h.bracket(a.pos, cam, a.radius * 1.15, col, d < 90 || big || isAim || isLock || a.isPilot ? a.name : null);
+    const b = h.bracket(a.pos, cam, a.radius * 1.15, col, enemy && (d < 90 || big || isAim || isLock || a.isPilot) ? a.name : null);   // 아군(윙맨) 이름표는 없앴다 — 파란 꺾쇠만
     if (!b) { if (isBoss) h.marker(a.pos, cam, bossCol(a), a.name || "보스", d); continue; }   // 화면 밖 보스: 가장자리에 방향·거리
     if (isBoss && d > 90) h.text(`${Math.round(d)}m`, b.x, b.y + b.px + 20 * u, { size: 12, align: "center", color: "#ff8a8a" });
     if (enemy && a.rk && (d < 140 || isAim || isLock)) {   // 계급 색 마름모: 병 노랑 · 부사관 초록 · 장교 파랑 · 고위 장교 빨강
@@ -150,7 +150,7 @@ export function drawCombatHud(c, h, o = {}) {
     const mine = m.owner === p, atMe = m.target === p;
     if (!mine && !atMe) continue;
     const d = m.pos.distanceTo(cam.position);
-    if (atMe) { if (Math.floor(s.time * 10) % 2 || d > 60) h.marker(m.pos, cam, "#ff3030", "미사일", d); }
+    if (atMe) h.marker(m.pos, cam, "#ff3030", "", d);   // 깜빡임 없이 고정 표시 (글자 없이 화살표·거리)
     else {
       const sp = h.project(m.pos, cam, h._s);
       if (!sp.on || d < 6) continue;
@@ -162,17 +162,11 @@ export function drawCombatHud(c, h, o = {}) {
 
   if (c.skill && c.skill.marks.length) lockMarks(c, h);
   if (p.alive) { reticle(c, h); if (c.aimA) c.aimA.draw(h); }   // 예상 위치 고리·AUTO 표시 (aimassist.js)
-  status(c, h);
 
   bossBars(c, h);
 
-  if (c.warn > 0 && Math.floor(s.time * 8) % 2) h.banner("⚠ 미사일 접근", H * 0.72, HC.warn, 20);
-  // 저격 조준 경고: 조준선이 고정되기 전에 옆으로 피하거나 고속 회피
-  if (c.snipeOnMe > 0 && p.alive) {
-    const k = c.snipeOnMe, fr = c.snipeFrom;
-    if (k > 0.75 || Math.floor(s.time * 10) % 2) h.banner(k > 0.75 ? "⚠ 저격 — 지금 회피!" : "⚠ 저격 조준", H * 0.66, k > 0.75 ? "#ff3050" : "#ff8a8a", k > 0.75 ? 20 : 17);
-    if (fr && fr.alive) h.marker(fr.pos, cam, "#ff3050", fr.name || "저격기", fr.pos.distanceTo(p.pos));
-  }
+  // 미사일 접근·저격 조준 경고: 가운데 깜빡이는 글자 띠는 없앴다 — 가장자리 위협 호(threatArcs)·미사일/저격기 표지가 대신한다
+  if (c.snipeOnMe > 0 && p.alive) { const fr = c.snipeFrom; if (fr && fr.alive) h.marker(fr.pos, cam, "#ff3050", "", fr.pos.distanceTo(p.pos)); }
   if (!p.alive) h.banner(`격추됨 — ${Math.max(0, p.respawnT || 0).toFixed(1)}초 후 재출격`, H * 0.4, HC.warn, 24);
 
   if (h.vis("radar") && o.radar !== false) drawRadar(c, h, o.radarRange || (P.E ? radarAuto(s) : 160));   // 기지전은 자체 전장 지도를 그린다
@@ -431,7 +425,6 @@ function enemyRadio(c, h) {
 function lockRing(h, b, k, time) {
   const g = h.g, u = h.u, done = k >= 1;
   const r = b.px * (2.3 - 1.1 * k) + 6 * u, rot = (1 - k) * 1.4 + Math.PI / 4, col = done ? "#ff3030" : HC.gold, w = 7 * u;
-  if (done && Math.floor(time * 10) % 2) h.fade(0.55);
   for (let i = 0; i < 4; i++) {
     const a = rot + i * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a);
     g.beginPath();
@@ -455,18 +448,20 @@ function reticle(c, h) {
   if (!_s.front) return;
   const x = _s.x, y = _s.y, t = s.time;
   const aim = !!c.aim, hot = !!p.overheated, lockK = c.lock ? clamp(c.lockT / LOCK_T, 0, 1) : 0, hit = clamp((c.hitMark || 0) / 0.32, 0, 1);
-  const col = hot ? (Math.floor(t * 8) % 2 ? "#ff5a3a" : "#ffb347") : c.killMark > 0.8 ? "#ff3b3b" : hit > 0.5 ? (c.hitKind === "shield" ? "#bff4ff" : "#fff6c8") : aim ? "#ff6a3a" : "#ffffff";
+  const col = hot ? "#ff6a3a" : c.killMark > 0.8 ? "#ff3b3b" : hit > 0.5 ? (c.hitKind === "shield" ? "#bff4ff" : "#fff6c8") : aim ? "#ff6a3a" : "#ffffff";
   const gap = (aim ? 4.5 : 8) * u + hit * 3 * u, len = (aim ? 11 : 9) * u;
 
+  // 평소(표적 없음)는 가는 반투명 십자, 표적이 걸리거나 명중·과열이면 또렷하게
+  const idle = !aim && !hot && hit <= 0 && !(c.killMark > 0), ra = idle ? 0.5 : 0.95;
   g.save(); g.translate(x, y);
   if (hot) g.rotate(Math.PI / 4);
   g.beginPath();
   g.moveTo(gap, 0); g.lineTo(gap + len, 0); g.moveTo(-gap, 0); g.lineTo(-gap - len, 0);
   g.moveTo(0, gap); g.lineTo(0, gap + len); g.moveTo(0, -gap); g.lineTo(0, -gap - len);
-  h.stroke2(col, 2.6 * u);
+  h.thin(col, (idle ? 1.4 : 2.2) * u, ra);
   g.restore();
-  g.beginPath(); g.arc(x, y, 2.2 * u, 0, 7);
-  h.fill2(col, 2);
+  g.beginPath(); g.arc(x, y, (idle ? 1.6 : 2.2) * u, 0, 7);
+  { const a0 = g.globalAlpha; g.globalAlpha = a0 * ra; g.fillStyle = col; g.fill(); g.globalAlpha = a0; }
 
   // 조준 중: 표적을 감싸는 회전 꺾쇠
   if (aim && !hot) {
@@ -480,7 +475,6 @@ function reticle(c, h) {
     const done = lockK >= 1;
     g.beginPath(); g.arc(x, y, 29 * u, -Math.PI / 2, -Math.PI / 2 + lockK * Math.PI * 2);
     h.stroke2(done ? "#ff3030" : HC.gold, 2.4 * u);
-    if (done && Math.floor(t * 6) % 2) h.text("미사일 준비", x, y - 38 * u, { size: 11, align: "center", color: "#ff5050" });
   }
   // 명중 표시(×): 맞는 순간 크게 튀었다가 조여든다. 피해가 클수록 크고, 연속 명중일수록 흰색→노랑→주황, 실드는 하늘색
   if (hit > 0 && !(c.killMark > 0.75)) {
@@ -555,77 +549,10 @@ function killMarker(c, h, x, y) {
   h.fade(1);
 }
 
-// 체력·실드·미사일·아이템 상태판
-function status(c, h) {
-  const g = h.g, u = h.u, L = h.L, p = c.player, t = c.s.time;
-  const w = L.statusW, x = L.statusRight ? L.statusX - w : L.statusX, yb = L.b, hh = 30 * u, y = yb - hh;
-  h.plate(x, y, w, hh, { skew: 0.08, accent: "#ff9a3a", fill: PLATE });
-  // 미사일 (체력은 아래 가운데 체력바로 옮겼다)
-  const my = y + 8 * u, n = Math.max(4, p.missiles || 0);
-  h.text("미사일", x + 11 * u, my + 7 * u, { size: 10, base: "middle", color: HC.dim, shadow: false });
-  for (let i = 0; i < n; i++) {
-    const mx = x + 48 * u + i * 13 * u, on = i < p.missiles;
-    g.beginPath();
-    g.moveTo(mx + 3 * u, my); g.lineTo(mx + 10 * u, my); g.lineTo(mx + 7 * u, my + 13 * u); g.lineTo(mx, my + 13 * u); g.closePath();
-    g.fillStyle = on ? "#ff9a3a" : "rgba(255,255,255,0.14)"; g.fill();
-    g.lineJoin = "round"; g.lineWidth = 2 * u; g.strokeStyle = INK; g.stroke();
-  }
-  // 지속 효과
-  // 아이템 칸 2개: 지금 쓸 것은 크게·밝게, 다른 하나는 흐리게
-  const sh = 40 * u, sy = y - sh - 7 * u, gap = 6 * u, sw = (w - gap) / 2, pop = Math.max(0, p.swapT || 0) / 0.35;
-  for (let i = 0; i < ITEM_SLOTS; i++) {
-    const type = p.items[i], it = type && ITEMS[type], on = !!it && i === p.sel, sx = x + i * (sw + gap), lift = on ? (3 + pop * 5) * u : 0;
-    const col = it ? "#" + it.color.toString(16).padStart(6, "0") : "#5b6880";
-    if (it && !on) h.fade(0.6);
-    h.plate(sx, sy - lift, sw, sh, { skew: 0.1, fill: on ? "rgba(12,18,34,0.94)" : PLATE, accent: it ? col : null, stroke: on ? col : INK, lw: on ? 3 : 2.5 });
-    if (it) {
-      h.text(it.icon, sx + 20 * u, sy - lift + sh / 2 + 1 * u, { size: on ? 21 : 17, align: "center", base: "middle", color: col, shadow: false });
-      h.text(it.name, sx + 36 * u, sy - lift + (L.touch ? sh / 2 + 1 * u : 14 * u), { size: on ? 14 : 12, base: "middle", color: on ? "#fff" : col, shadow: false });
-      if (!L.touch) h.text(on ? `${h.inp.glyph("item")} 사용` : `${h.inp.glyph("itemNext")} 교체`, sx + 36 * u, sy - lift + 29 * u, { size: 10, base: "middle", color: on ? HC.gold : HC.dim, shadow: false });
-    } else h.text("빈 칸", sx + sw / 2, sy + sh / 2 + 1 * u, { size: 11, align: "center", base: "middle", color: "#5b6880", shadow: false });
-    h.fade(1);
-  }
-  let bxp = x + 8 * u;
-  const buff = (txt, col) => { h.text(txt, bxp, sy - 10 * u, { size: 12, color: col }); bxp += (txt.length * 11 + 10) * u; };
-  if (p.shield > 0 && p.shieldT > 0) buff(`실드 ${p.shieldT.toFixed(0)}s`, HC.cyan);
-  if (p.boostT > 0) buff(`부스터 ${p.boostT.toFixed(0)}s`, "#ffe14a");
-  { const gl = (p.spawnGodT || 0) - c.s.time; if (gl > 0) buff(`리스폰 보호 ${gl.toFixed(1)}s`, "#7fe6ff"); }
-  if (p.overT > 0) buff(`과충전 ${p.overT.toFixed(0)}s`, HC.pink);
-  // 고속 회피 충전: 찬 칸 ◆, 차오르는 칸은 % 로
-  if (p.dodgeN !== undefined) {
-    const full = p.dodgeN, max = DODGE.max, pct = full < max ? Math.floor((p.dodgeC / DODGE.cool) * 100) : 0;
-    const pips = "◆".repeat(full) + "◇".repeat(max - full);
-    buff(`${L.touch ? "" : h.inp.glyph("dodge") + " "}회피 ${pips}${full < max ? " " + pct + "%" : ""}`, p.dodgeT > 0 ? "#ffffff" : full ? HC.cyan : HC.dim);
-  }
-}
+// (아래 왼쪽 상태판 — 아이템 칸·미사일 줄·지속 효과 글자 — 은 없앴다: 사용자 결정 "화면 글자 줄이기")
 
 // ── 스킬 ──
 const skCss = (n) => "#" + n.toString(16).padStart(6, "0");
-// 스킬 게이지: 상태판 옆 원형 게이지. 바깥 호 = 게이지, 눈금 = 발동에 필요한 양, 안쪽 흰 호 = 남은 발동 시간
-function skillGauge(c, h) {
-  const g = h.g, u = h.u, L = h.L, k = c.skill, d = k.def, col = skCss(d.color), t = c.s.time;
-  const R = 27 * u, w = L.statusW, sx = L.statusRight ? L.statusX - w : L.statusX;
-  let x = L.statusRight ? sx - R - 14 * u : sx + w + R + 14 * u, y = L.b - R - 6 * u;
-  if (k.denyT > 0) x += Math.sin(k.denyT * 60) * 4 * u * k.denyT * 2;
-  const ready = k.ready(), f = k.gauge / 100, a0 = -Math.PI / 2;
-  // 준비되면 맥박처럼 번지는 빛
-  if (ready) { const pz = (t * 1.4) % 1; g.beginPath(); g.arc(x, y, R + (4 + pz * 14) * u, 0, 7); h.fade(0.6 * (1 - pz)); h.stroke2(col, 3 * u); h.fade(1); }
-  g.beginPath(); g.arc(x, y, R, 0, 7); g.fillStyle = ready ? "rgba(12,18,34,0.95)" : "rgba(10,16,30,0.82)"; g.fill();
-  g.lineWidth = 3 * u; g.strokeStyle = INK; g.stroke();
-  g.beginPath(); g.arc(x, y, R - 5 * u, 0, 7); g.lineWidth = 6 * u; g.strokeStyle = "rgba(255,255,255,0.12)"; g.stroke();
-  if (f > 0.005) { g.beginPath(); g.arc(x, y, R - 5 * u, a0, a0 + f * Math.PI * 2); g.lineWidth = 6 * u; g.strokeStyle = ready ? col : "rgba(200,215,235,0.75)"; g.lineCap = "butt"; g.stroke(); }
-  // 필요량 눈금
-  const ca = a0 + (d.cost / 100) * Math.PI * 2;
-  g.beginPath(); g.moveTo(x + Math.cos(ca) * (R - 11 * u), y + Math.sin(ca) * (R - 11 * u)); g.lineTo(x + Math.cos(ca) * (R + 2 * u), y + Math.sin(ca) * (R + 2 * u));
-  h.stroke2(col, 2.4 * u);
-  // 발동 중 남은 시간
-  const A = k.active;
-  if (A && A.dur) { g.beginPath(); g.arc(x, y, R - 12 * u, a0, a0 + (1 - A.t / A.dur) * Math.PI * 2); g.lineWidth = 3 * u; g.strokeStyle = "#ffffff"; g.stroke(); }
-  h.text(d.icon, x, y + 1 * u, { size: 22 + (ready ? Math.sin(t * 6) * 2 : 0), align: "center", base: "middle", color: ready || A ? col : "#7d8aa3" });
-  if (k.lv) h.text(`Lv${k.lv}`, x, y + R - 9 * u, { size: 9.5, align: "center", base: "middle", color: k.lv >= 5 ? "#ffe9a0" : "#dfe7f5" });   // 스킬 강화 레벨
-  const lab = (A ? "발동 중" : ready ? (L.touch ? "준비" : `${h.inp.glyph("skill")} 발동`) : `${Math.floor(k.gauge)}%`) + (!A && k.gauge >= d.cost * 2 ? " ×2" : "");   // 돌파 작전 이중 충전
-  h.text(lab, x, y - R - 9 * u, { size: ready ? 13 : 11, align: "center", color: ready ? col : A ? "#ffffff" : HC.dim });
-}
 // 락온 일제사격: 조준 중인 적마다 회전하는 꺾쇠
 function lockMarks(c, h) {
   const g = h.g, u = h.u, cam = c.s.camera, t = c.s.time, col = skCss(c.skill.def.color);

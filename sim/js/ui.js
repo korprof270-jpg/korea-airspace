@@ -1459,7 +1459,7 @@ export class UI {
         <div class="opt"><label>조준 보조</label>${this.seg("aim.assist", [["weak", "약"], ["mid", "중"], ["strong", "강"]], settings.aim.assist, "set")}
           <div class="hint">ACRO 가 아닌 모드에서 조준선 근처 적에게 탄을 모아 주는 세기. <b>약</b>: 예전과 같음(약 5°) · <b>중</b>: 10° · <b>강</b>: 15°, 완전히 끌어당김. ACRO 는 늘 ‘약’</div></div>
         ${this.toggle("aim.lead", "예상 위치 표시", "움직이는 적을 맞히려면 쏴야 할 곳에 작은 고리를 표시합니다(보조 중인 적 + 앞쪽 가까운 적 2대)")}
-        ${this.toggle("aim.autoBtn", "자동 조준 버튼", "누르고 있는 동안 조준선 근처(25°) 가장 가까운 적을 따라가며 탄이 그쪽으로 꺾입니다. 대신 레이저 피해 ×0.85. 키보드 <kbd>G</kbd> 또는 마우스 오른쪽 · 패드 십자키 ▲ · 터치 ‘자동조준’ 버튼")}
+        ${this.toggle("aim.autoBtn", "자동 조준 버튼", "누르고 있는 동안 조준선 근처(25°) 가장 가까운 적을 따라가며 탄이 그쪽으로 꺾입니다. 대신 레이저 피해 ×0.85. 키보드 <kbd>G</kbd> 또는 마우스 오른쪽 · 패드 십자키 ▲")}
         <h3>레이트 (ACRO 감도)</h3>
         <div class="opt"><label>프리셋</label>${this.seg("ratePreset", Object.entries(RATE_PRESETS).map(([k, v]) => [k, v.name]), settings.ratePreset, "rate")}</div>
         ${this.range("rates.rp.center", "롤·피치 중앙 감도", 30, 400, 10, "°/s")}

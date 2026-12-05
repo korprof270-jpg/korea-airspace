@@ -390,24 +390,15 @@ export class StrikeGuide {
       if (this.losV) h.fill2(css, 2.4);
       else { h.fade(0.6); gg.setLineDash([4 * u, 3 * u]); h.stroke2(css, 2 * u); gg.setLineDash([]); }
       const dTxt = this.indoor ? `길 ${Math.round(this.left)}m` : `${Math.round(me.pos.distanceTo(g.p))}m`;
-      h.text(this.losV ? dTxt : `벽 뒤 · ${dTxt}`, x, y + r * 1.2 + 14 * u, { size: 12, align: "center", color: css, mono: false });
+      h.g.globalAlpha *= 0.7; h.softText(dTxt, x, y + r * 1.2 + 13 * u, { size: 11, align: "center", base: "middle", color: css }); h.g.globalAlpha /= 0.7;   // 벽 뒤면 점선 마름모가 알려 준다 (글자 없이)
       h.fade(1);
     }
     if (!this.on) return;
-    // 다음 꺾임 안내판 (화면 아래쪽 가운데, 이동 안내판 위)
-    const cb = m.combat; if (cb.aim || (cb.lock && cb.lockT > 0.12)) return;   // 조준 중: 그 자리는 표적 거리 알약
-    const nx = this.next(); if (!nx) return;
-    // 층 차이: 내 발밑 바닥과 목표 바닥 (나는 높이는 빼고)
-    const dy = this.gy - (m.s.world.h(me.pos.x, me.pos.z) + 2.5), floor = Math.abs(dy) > 6 ? (dy > 0 ? `▲ 위층 +${Math.round(dy)}m` : `▼ 아래층 ${Math.round(dy)}m`) : "";
-    const soon = !nx.end && nx.d < 25;
-    const t1 = nx.end ? `${nx.text} · 길 따라 ${Math.round(nx.d)}m` : nx.climb ? `${nx.text} · 남은 높이 ${Math.round(nx.d)}m` : `${nx.text} · ${Math.round(nx.d)}m`;
-    const t2 = `${g.zone ? (m.st && m.st.name) || "구역" : "목표"}까지 길 따라 ${Math.round(this.left)}m${floor ? "  ·  " + floor : ""}`;
-    const py = h.L.cy + (h.L.touch ? 58 : 76) * u;   // 목표 거리 알약 자리 (안내판이 있는 동안 알약은 숨긴다)
-    h.g.font = `800 ${Math.max(14 * u, 8.5)}px sans-serif`;
-    const tw = Math.max(h.g.measureText(t1).width, h.g.measureText(t2).width * 0.85) + 40 * u;
-    h.plate(h.W / 2 - tw / 2, py, tw, 38 * u, { skew: 0.1, fill: "rgba(6,16,26,0.74)", accent: soon ? "#ffffff" : "#8ff4ff" });
-    h.text(t1, h.W / 2, py + 14 * u, { size: 14, align: "center", base: "middle", bold: true, color: soon ? "#ffffff" : "#bff8ff", shadow: false });
-    h.text(t2, h.W / 2, py + 29 * u, { size: 11, align: "center", base: "middle", color: floor ? "#ffe08a" : "#cfe8ff", shadow: false });
+    // 다음 꺾임·층 안내: 늘 떠 있는 안내판 대신, 새 꺾임이 다음 안내가 될 때와 25m 앞으로 다가왔을 때 한 줄씩 (h.say — 거리 표시 아래 ~2.6초)
+    const nx = this.next(); if (!nx || nx.end) { this._sayE = null; return; }
+    const ev = this.ev.find((x) => (x.up ? x.s1 - 3 : x.s) > this.sMe + 2), soon = !nx.climb && nx.d < 25;
+    const key = ev ? `${ev.s}|${soon ? 1 : 0}` : null;
+    if (key && key !== this._sayE && me.alive) { this._sayE = key; h.say(nx.climb ? nx.text : `${nx.text} ${Math.round(nx.d)}m`, soon ? "#ffffff" : this.css || "#bff8ff"); }
   }
 
   dispose() {
@@ -451,14 +442,13 @@ export function installGuide(P) {
   P.hudObjective = function () {
     const r = hob.call(this);
     if (!r) return r;
-    r.dist = undefined; r.pill = true;
+    r.pill = true;
     const G = this.guide;
     const aim = this.combat.aim || (this.combat.lock && this.combat.lockT > 0.12);
-    if (G && G.P && G.goal && G.on && G.lvlOn && !aim) r.pill = false;   // 길 안내판이 목표 거리 알약 자리를 대신한다 (조준 중인 적 거리는 그대로)
     // 이동 단계(실내): 목표 거리 = 길 따라 남은 거리, 방위 = 길 따라 30m 앞
     if (G && G.P && G.goal && G.goal.zone && this.phase === "rest" && G.indoor && !aim) {
       r.dist = G.left; r.pos = G.ahead;
-      if (!/수직구/.test(r.label)) r.label = `${this.st.name} · 길 따라`;
+      if (!/수직구/.test(r.label)) r.label = this.st.name;
     }
     return r;
   };
