@@ -234,6 +234,7 @@ function build(w) {
 
 const DEF = {
   id: "airbase_r2",
+  real: "indoor",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "비행기지 지하",
   desc: "활주로 밑 산을 판 적 지하 격납고·벙커 단지. 줄지은 전투기와 침수된 연료 저장고, 항공기 승강 수직구, 중앙 격납고를 지나 적 드론 조립 공동까지 — 중앙 격납고 끝 수직구는 밤의 계류장으로 이어진다",
   size: 220,

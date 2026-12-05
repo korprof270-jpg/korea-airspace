@@ -307,6 +307,7 @@ function build(w) {
 
 const DEF = {
   id: "island_r1",
+  real: "coast",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "화산섬 해안",
   desc: "화산섬 남서 해안. 상륙 해변에서 돌담 어촌과 항구의 적 고속정, 등대 곶과 절벽 해안포, 사탕수수 농장의 협궤 철도와 산호 라군을 지나 해안 방벽 길로",
   region: { base: "island", ops: [1, 5] },

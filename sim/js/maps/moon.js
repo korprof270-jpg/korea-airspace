@@ -109,6 +109,7 @@ const TRACKS = [
 
 export default {
   id: "moon",
+  real: "space",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "달 기지",
   desc: "검은 하늘에 지구가 떠 있는 월면 기지. 돔과 모듈 사이 통로, 로켓 갠트리, 매스 드라이버의 가속 고리, 채굴 크레이터와 용암 동굴, 바깥 고지대의 얼음 분지·추진제 저장소·옛 기지·추락 화물선까지",
   size: 400,

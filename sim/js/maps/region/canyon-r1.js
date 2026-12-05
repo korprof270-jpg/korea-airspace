@@ -434,6 +434,7 @@ function build(w) {
 
 const DEF = {
   id: "canyon_r1",
+  real: "desert",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "붉은 메사 길목",
   desc: "붉은 협곡 남서쪽 사막 고원. 메사 꼭대기 중계탑과 협곡 철교, 유령 광산촌과 바위 아치 사이로 강 협곡을 따라 적 협곡으로 들어간다",
   region: { base: "canyon", ops: [1, 5] },

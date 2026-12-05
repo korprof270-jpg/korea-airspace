@@ -344,6 +344,7 @@ function build(w) {
 
 const DEF = {
   id: "canyon_r3",
+  real: "day",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "협곡 댐 요새",
   desc: "적 협곡의 마지막 경계. 저수지를 막은 중력 댐과 발치의 발전소, 협곡을 건너는 케이블카와 강철 아치교, 벼랑 선반의 절벽 거주지와 관문 협곡을 뚫는다",
   region: { base: "canyon", ops: [8, 12] },

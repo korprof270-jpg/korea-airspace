@@ -300,6 +300,7 @@ function build(w) {
 
 const DEF = {
   id: "airbase_r1",
+  real: "day",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "비행기지 외곽",
   desc: "적 공군기지를 둘러싼 아침 들판. 국도 검문소와 화물역, 연료 저장소와 레이더 언덕, 방공 포대와 활주로 접근등 들판을 지나 기지 담장으로",
   region: { base: "airbase", ops: [1, 5] },

@@ -632,6 +632,7 @@ export class Combat {
 
   // ── 피해 ──
   damage(a, amount, attacker, point) {
+    if (a.invulnerable && a.alive && a.onBlocked && attacker && attacker.isPlayer) a.onBlocked(attacker);   // 막힌 표적(연쇄 순서 밖 등): 왜 안 맞는지 알려 준다
     if (!a.alive || a.invulnerable || amount <= 0 || this.frozen) return;
     if (this._sk > 0 && attacker && attacker.isPlayer) amount *= this.skillK;   // 스킬 피해 배율 (PvP)
     if (a.remote) return this._remoteHit(a, amount, attacker, point);           // 다른 사람의 기체·호스트 소유 오브젝트: 맞은 쪽에 보고

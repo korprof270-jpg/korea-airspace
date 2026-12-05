@@ -8,7 +8,19 @@
 //  · 맵 난수(w.rand)를 쓰지 않는다(건물 위치로 씨앗을 정한 난수) → 다른 구역의 모양·배치가 바뀌지 않는다
 //  · 깜박임 없음: 시간에 따라 변하는 값이 없다
 import * as THREE from "../../vendor/three.module.min.js";
-import { flightLines } from "./city-detail.js";
+
+// 경주 코스·피사체 경로가 낮게 지나는 곳인지 (city-detail.js flightLines 와 같은 식 — 코스·경로가 없는 맵도 받는다. 이 모듈이 도시 모듈에 기대지 않게 따로 둔다)
+function flightLines(def) {
+  const segs = [];
+  const add = (pts, loop) => { for (let i = 0; i < pts.length - (loop ? 0 : 1); i++) segs.push([pts[i], pts[(i + 1) % pts.length]]); };
+  for (const t of def.tracks || []) { const pts = t.gates.map((g) => g.p); if (t.start) pts.unshift(t.start.pos); add(pts, t.loop !== false); }
+  for (const t of def.tracking || []) if (t.type === "drone" && t.path) add(t.path, t.closed !== false);
+  return (x, z, m, yMax = 14) => segs.some(([a, b]) => {
+    if (Math.min(a[1], b[1]) > yMax) return false;
+    const dx = b[0] - a[0], dz = b[2] - a[2], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / Math.max(1e-6, dx * dx + dz * dz)));
+    return Math.hypot(x - a[0] - dx * t, z - a[2] - dz * t) < m;
+  });
+}
 
 const _p = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Vector3();
 const FL = 3.6, CELL = 3, TILE = 24;          // 층 기준선(1층 상가 높이)·창 칸(3m)·외벽 UV 배율(칸 = uv × 8)
@@ -31,12 +43,14 @@ function hrand(x, z, salt = 0) {
 // ── 빌드 중 외벽 상자 가로채기 ──
 // '불 켜진 외벽' 재질의 회전 없는 상자는 충돌체만 그대로 넣고(예전과 같은 인자) 모양은 나중에 cityArch 가 짓는다.
 // 1층을 덮던 낮은 콘크리트 받침(높이 3.6)과 상가 유리 발광판은 새 상가층이 대신하므로 그리지 않는다(난수 호출은 그대로 일어난다)
-export function archRecord(w, K) {
+// any: 낮 외벽("std:facade" — world.building 의 낮 재질)도 함께 받는다 (모든 맵 공용 — world.js)
+export function archRecord(w, K, any = false) {
   const box = w.box, L = (K.arch = []);
-  w.arch = true;
+  if (!any) w.arch = true;
   const groundAt = (x, z) => L.find((b) => b.y === 0 && near0(b.x, x) && near0(b.z, z));
   w.box = function (x, y, z, sx, sy, sz, c, o = {}) {
-    if (o.mat === "lit:facadelit" && !o.ry && !o.rx && !o.rz && sx >= 4 && sy >= 4 && sz >= 4) {
+    if (any && this.arch) return box.apply(this, arguments);   // 맵이 직접 맡는다(네온 시티)
+    if ((o.mat === "lit:facadelit" || (any && o.mat === "std:facade")) && !o.ry && !o.rx && !o.rz && sx >= 4 && sy >= 4 && sz >= 4) {
       L.push({ x, y, z, sx, sy, sz, c });
       if (o.col === false) return null;
       return this.col.addBox(_p.set(x, y + sy / 2, z), _s.set(sx / 2, sy / 2, sz / 2), null, o.tag);
@@ -142,9 +156,11 @@ const FIN = 0x1f242c, SPAN = 0x151a22, STONE = 0x8c867c, DARK = 0x1c1f26, LEDGE 
 const AWN = [0x7a2a2e, 0x285a3c, 0x24385e, 0x8a6a2a, 0x3c3c48, 0x6a2a5a];
 const SHOP = [0xffd9a0, 0xffd9a0, 0xffe6c4, 0xcfe4ff, 0xffc890, 0xffb0d8, 0xa8f0ff];
 
-export function cityArch(w, K, def) {
+// opt.store: 1층 상가(기본 켬 — 도시 밖 맵은 끈다) · opt.far: 이보다 먼 건물은 간단형
+export function cityArch(w, K, def, opt = {}) {
   const L = K.arch || [];
   if (!L.length) return;
+  const STORE = opt.store !== false, FAR = opt.far ?? 335;
   const near = flightLines(def);
   const towers = K.towers || [], apts = K.apts || [];
   const box = (x, y, z, sx, sy, sz, c, mat, o) => w.box(x, y, z, sx, sy, sz, c, Object.assign({ col: false, ao: false, mat }, o));
@@ -173,7 +189,7 @@ export function cityArch(w, K, def) {
     const below = !ground && L.some((o) => o !== b && Math.abs(o.y + o.sy - b.y) < 1 && over(o, b));
     const isT = towers.find((t) => near0(t.x, b.x) && near0(t.z, b.z) && near0(t.y0, b.y) && near0(t.wd, b.sx) && near0(t.dp, b.sz));
     const isA = ground && apts.find((a) => near0(a.x, b.x) && near0(a.z, b.z) && near0(a.wd, b.sx) && near0(a.dp, b.sz));
-    const R = hrand(b.x, b.z), far = Math.max(Math.abs(b.x), Math.abs(b.z)) > 335;
+    const R = hrand(b.x, b.z), far = Math.max(Math.abs(b.x), Math.abs(b.z)) > FAR;
     const col = new THREE.Color(b.c), cool = col.b > col.r + 0.02, small = Math.min(b.sx, b.sz) < 8;
     // 유형 고르기
     let kind;
@@ -194,7 +210,7 @@ export function cityArch(w, K, def) {
     const fc = mix(b.c, 0xffffff, 0.18);                     // 밝은 틀 색(석조·격자)
     const inset = { curtain: 0.55, grid: 0.5, masonry: 0.28, apt: 0, lite: 0.12 }[kind];
     // 1층 상가(지상, 아파트·원경 제외)
-    const store = ground && kind !== "apt" && kind !== "lite" && b.sy > 6;
+    const store = STORE && ground && kind !== "apt" && kind !== "lite" && b.sy > 6;
     // 저층 포디엄(큰 타워): 3층까지 석조, 그 위 타워 외피
     const podium = ground && (kind === "curtain" || kind === "grid") && b.sy >= 30 && Math.min(b.sx, b.sz) >= 18 && !above ? FL + 6 : 0;
     // 모서리 홈: 상가·포디엄 위 구간의 네 모서리를 1.5~2.1m 들인다

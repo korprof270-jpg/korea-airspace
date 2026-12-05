@@ -241,6 +241,7 @@ function build(w) {
 
 const DEF = {
   id: "island_r3",
+  real: "volcanic",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "화산 정상 요새",
   desc: "화산섬 한가운데 큰 화산의 비탈. 화산재 마을과 용암 강 철교, 흑요석 채석장과 화산 관측소, 지열 발전소와 용암 관문을 지나 분화구 아래 요새 단으로",
   region: { base: "island", ops: [8, 12] },

@@ -115,6 +115,7 @@ function build(w) {
 
 export default {
   id: "orbit",
+  real: "space",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "궤도 요새 아크라이트",
   desc: "지구 궤도에 떠 있는 거대한 방위 요새. 반응로 탑과 격납고 터널, 도킹 암, 방열판 숲, 주포대, 그리고 갑판을 잠식한 에일의 보랏빛 결정. 갑판 밖은 허공이다",
   size: 310,   // 확장: 주 갑판(반 240) 밖 네 모서리의 바깥 판까지. 비행 한계는 308

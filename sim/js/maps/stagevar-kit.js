@@ -103,11 +103,18 @@ const WX = {
   debris: { n: 300, box: [80, 50, 80], vy: 0, wind: 0.5, sway: 0.4, size: 0.2, color: 0x8a8f9a, alpha: 0.7 },
 };
 export const WEATHER_KINDS = Object.keys(WX);
+// 반실사('높음' 품질 · w.real): 비는 길고 옅은 가는 빗줄기(꼬리 쪽으로 사라진다), 눈은 크기가 제각각인 부드러운 송이, 먼지·모래·재는 작고 옅은 티끌
+const WX_REAL = {
+  rain: { len: 2.0, alpha: 0.2, color: 0xc6d0de }, storm: { len: 2.5, alpha: 0.22, color: 0xc6d0de },
+  snow: { size: 0.2, alpha: 0.5 }, blizzard: { size: 0.18, alpha: 0.46 },
+  ash: { size: 0.1, alpha: 0.5 }, sand: { size: 0.07, alpha: 0.3 }, sandstorm: { size: 0.08, alpha: 0.34 }, dust: { size: 0.055, alpha: 0.32 }, debris: { size: 0.14, alpha: 0.5 },
+};
 const QN = { low: 0.45, med: 0.75, high: 1 };
 const VS = `attribute vec3 aOff; attribute float aRnd; attribute float aEnd;
   uniform float uT, uSway, uSize, uScale, uLen; uniform vec3 uBox, uVel; uniform float uMix;
-  varying float vA; varying float vAlt;
+  varying float vA; varying float vAlt; varying float vE;
   void main(){
+    vE = aEnd;
     vec3 p = aOff * uBox + uVel * uT * (0.75 + 0.5 * aRnd);
     p.x += sin(uT * 0.7 + aRnd * 40.0) * uSway; p.z += cos(uT * 0.55 + aRnd * 30.0) * uSway;
     vec3 c = cameraPosition - uBox * 0.5;
@@ -119,10 +126,13 @@ const VS = `attribute vec3 aOff; attribute float aRnd; attribute float aEnd;
     vec4 mv = viewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = clamp(uSize * uScale / max(0.5, -mv.z), 0.0, 96.0);
+    #ifdef WX_REAL
+      gl_PointSize *= 0.6 + 0.8 * fract(aRnd * 13.7);   // 송이·티끌 크기가 제각각
+    #endif
   }`;
-const FS = (lines) => `uniform vec3 uColor, uColor2; uniform float uAlpha; varying float vA; varying float vAlt;
+const FS = (lines, real) => `uniform vec3 uColor, uColor2; uniform float uAlpha; varying float vA; varying float vAlt; varying float vE;
   void main(){
-    ${lines ? "float m = 1.0;" : "float m = 1.0 - smoothstep(0.15, 0.5, length(gl_PointCoord - 0.5));"}
+    ${lines ? (real ? "float m = 1.0 - vE;" : "float m = 1.0;") : real ? "float m = 1.0 - smoothstep(0.0, 0.5, length(gl_PointCoord - 0.5)); m *= m;" : "float m = 1.0 - smoothstep(0.15, 0.5, length(gl_PointCoord - 0.5));"}
     float a = uAlpha * vA * m; if (a < 0.004) discard;
     gl_FragColor = vec4(mix(uColor, uColor2, vAlt), a);
   }`;
@@ -136,7 +146,8 @@ export class Weather {
     const base = WX[spec.kind];
     this.w = w; this.objs = []; this.mats = [];
     if (!base) return;
-    const P = Object.assign({}, base, spec.over || {});
+    const real = !!w.real;
+    const P = Object.assign({}, base, real ? WX_REAL[spec.kind] : null, spec.over || {});
     const night = !!w.night, k = (QN[w.quality] || 0.75) * (spec.density ?? 1);
     const n = Math.max(20, Math.round(P.n * k)), lines = !!P.lines, dir = ((spec.dir ?? 35) * Math.PI) / 180, wind = spec.wind ?? P.wind;
     const vel = new THREE.Vector3(Math.cos(dir) * wind, P.vy, Math.sin(dir) * wind);
@@ -152,13 +163,14 @@ export class Weather {
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     g.setAttribute("aOff", new THREE.BufferAttribute(off, 3)); g.setAttribute("aRnd", new THREE.BufferAttribute(rnd, 1)); g.setAttribute("aEnd", new THREE.BufferAttribute(end, 1));
     const lightK = P.glow ? (night ? 1.3 : 1.1) : night ? 0.42 : 1;
-    const c1 = new THREE.Color(spec.color ?? P.color).multiplyScalar(lightK), c2 = new THREE.Color(P.color2 ?? spec.color ?? P.color).multiplyScalar(P.glow2 ? 1.4 : lightK);
+    const c1 = new THREE.Color((real && lines ? null : spec.color) ?? P.color).multiplyScalar(lightK), c2 = new THREE.Color(P.color2 ?? spec.color ?? P.color).multiplyScalar(P.glow2 ? 1.4 : lightK);
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: false,
       uniforms: { uT: { value: 0 }, uSway: { value: P.sway || 0 }, uSize: { value: P.size || 0 }, uScale: { value: 600 }, uLen: { value: P.len || 0 }, uBox: { value: box }, uVel: { value: vel },
-        uMix: { value: P.mix || 0 }, uColor: { value: c1 }, uColor2: { value: c2 }, uAlpha: { value: spec.alpha ?? P.alpha } },
-      vertexShader: VS, fragmentShader: FS(lines),
+        uMix: { value: P.mix || 0 }, uColor: { value: c1 }, uColor2: { value: c2 }, uAlpha: { value: spec.alpha != null && real && WX_REAL[spec.kind] ? spec.alpha * (P.alpha / base.alpha) : spec.alpha ?? P.alpha } },
+      vertexShader: VS, fragmentShader: FS(lines, real),
     });
+    if (real) m.defines = { WX_REAL: "" };
     const o = lines ? new THREE.LineSegments(g, m) : new THREE.Points(g, m);
     o.frustumCulled = false; o.renderOrder = 19; o.userData.toonDone = true; o.userData.lod = false;
     if (!lines) o.onBeforeRender = (r, sc, cam) => { m.uniforms.uScale.value = pxScale(r, cam); };

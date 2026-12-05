@@ -96,6 +96,7 @@ function build(w) {
 
 export default {
   id: "ailwood",
+  real: "alien",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "포자 숲",
   desc: "어미별 동쪽, 해 질 녘의 거대 버섯 숲. 빛나는 갓 밑을 날아 쓰러진 어미나무의 뿌리 공동으로 들어가면, 노래 조각을 품은 심장 옹이가 맥박 친다",
   size: 320,

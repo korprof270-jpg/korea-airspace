@@ -152,6 +152,7 @@ function build(w) {
 // 지역 맵은 돌파 작전 전용이라 레이스 코스·피사체는 없다(빈 목록)
 const DEF = {
   id: "city_r2",
+  real: "indoor",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "네온 시티 지하",
   desc: "네온 시티 아래 지하철·하수도. 환승역과 침수된 하수 교차점, 기둥이 늘어선 빗물 저류조, 적이 뚫은 굴착 공동으로 이어지는 좁은 지하 연결망",
   size: 220,

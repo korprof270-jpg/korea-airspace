@@ -634,6 +634,7 @@ const TRACKS = [
 
 export default {
   id: "island",
+  real: "coast",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "화산섬",
   desc: "한낮의 열대 화산섬. 용암 호수가 끓는 분화구와 바다로 흘러드는 용암 강, 용암 동굴, 흰 모래 라군의 수상 방갈로, 정글 폭포와 신전, 활주로와 난파선, 앞바다의 초승달 섬·지열 곶·외항·환초까지",
   size: 400,

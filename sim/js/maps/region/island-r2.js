@@ -256,6 +256,7 @@ function build(w) {
 
 const DEF = {
   id: "island_r2",
+  real: "indoor",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "화산섬 해식동굴",
   desc: "화산섬 절벽 밑 해식동굴을 적이 잠수함 기지로 바꿨다. 음파 탐지 동굴과 잠수함 독, 분기공 수직동, 해식 대동굴을 지나 적 드론 조립 공동까지 — 대동굴 끝 분기공은 해 질 녘 숨은 만으로 이어진다",
   size: 220,

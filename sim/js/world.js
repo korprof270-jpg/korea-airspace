@@ -7,6 +7,8 @@ import { makeSky, bakeSky, makeWater, linkWaterShore, makeTerrainMaterial, Heigh
 import { toonMat, toonify, setToon } from "./toon.js";
 import { surfOf, surfaceExtend, bindWorld, setWet } from "./gfx.js";
 import { realEnv, bindReal, facadeExtend } from "./realfx.js";
+import { kitBegin, kitFinish } from "./maps/real-kit.js";
+import { archRecord, cityArch } from "./maps/city-arch.js";
 
 const DEG = Math.PI / 180;
 const _m = new THREE.Matrix4();
@@ -92,10 +94,11 @@ export class World {
     this.uWind = { value: 0 };
     // 반실사 시범(realfx.js): 맵 정의에 real 이 있고 '높음' 품질일 때만. 보통·낮음·휴대폰은 예전 모습 그대로
     this.real = quality === "high" && !!def.real;
-    this.env = this.real ? realEnv(def.env || {}) : def.env || {};
+    this.realBiome = this.real ? (def.real === true ? "city" : String(def.real)) : null;   // 생물군계 프리셋 이름 (realfx.js BIOME)
+    this.env = this.real ? realEnv(def.env || {}, this.realBiome) : def.env || {};
     this.night = !!this.env.night;
     // 툰 그림자 가장자리 조임: 반실사에서는 풀어서 부드러운 그림자로 (전역 유니폼 — 월드마다 다시 정한다)
-    setToon(this.real ? { shadowLo: 0.0, shadowHi: 1.0 } : { shadowLo: 0.3, shadowHi: 0.7 });
+    setToon(this.real && this.realBiome !== "space" ? { shadowLo: 0.0, shadowHi: 1.0 } : { shadowLo: 0.3, shadowHi: 0.7 });   // (우주는 대기가 없어 그림자 가장자리가 또렷하다)
     if (this.real) bindReal(this.env);
     // 블룸은 네온·발광체에만 은은하게. outline: 외곽선 잉크(밤 맵은 어두운 면 위에서 밝게 보이는 달빛 선)
     // 중간 단계 그래픽: 네온·발광체 둘레가 조금 더 넓고 부드럽게 번진다 (깜박임 없음 — 값은 고정)
@@ -111,11 +114,38 @@ export class World {
     // 맵·모드가 장면에 직접 넣는 물체도 툰 재질로 맞춘다 (update 에서 한 번씩 변환)
     const sc = this.scene, add = sc.add.bind(sc);
     sc.add = (...objs) => { this._toonDirty = true; return add(...objs); };
+    // 반실사 공용 층(maps/real-kit.js · city-arch.js): 빌드 동안 배치 함수를 감싸 잎 덩어리·굵은 네온·가로등·외벽 상자를 바꿔 넣는다 (충돌체·맵 난수는 그대로)
+    let stopArch = null;
+    if (this.real) { kitBegin(this); stopArch = archRecord(this, (this._archK = {}), true); }
     def.build(this);
+    if (this.real) {
+      stopArch();
+      if (this._archK.arch.length) cityArch(this, this._archK, def, { store: this.realBiome === "city", far: this.size + 15 });
+      this._archK = null;
+      kitFinish(this);
+    }
     // 맵 전체 젖음(gfx.js): env.wet, 없으면 젖은 아스팔트를 깐 밤 맵(네온 도시)은 비 갠 뒤처럼 위를 향한 면마다 웅덩이·반사
     this.setWet(Math.max(this.wet || 0, this.env.wet ?? (this.night && this._usesWet ? 0.55 : 0)));   // 빌드 중에 정한 값(비 오는 단계)이 있으면 그보다 낮추지 않는다
     this._finalize();
+    if (this.real) this._realSoften();
     this._lodInit();
+  }
+
+  // 반실사: 맵이 장면에 직접 넣은 물체(맵 전용 구조물·소품)의 툰 재질도 밴드 대신 매끈한 음영으로.
+  // 빌드가 끝난 시점의 물체만(나중에 들어오는 드론·적·포탄은 그대로). 맵 모듈이 재질을 월드 사이에 함께 쓸 수 있으므로 dispose 에서 되돌린다
+  _realSoften() {
+    const undo = (this._softUndo = []), seen = new Set();
+    this.scene.traverse((o) => {
+      if (!o.material) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (!m || seen.has(m) || !m.toon || !m.toon.metal || !m.isMeshToonMaterial) continue;
+        seen.add(m);
+        const v = m.toon.metal.value;
+        if (v.y >= 0.85) continue;
+        undo.push([m, v.y, "TOON_SOFT" in m.defines]);
+        v.y = 0.85; m.defines.TOON_SOFT = ""; m.needsUpdate = true;
+      }
+    });
   }
 
   // ── 거리별 상세도 ──
@@ -433,6 +463,7 @@ export class World {
   }
 
   dispose() {
+    for (const [m, y, had] of this._softUndo || []) { m.toon.metal.value.y = y; if (!had) delete m.defines.TOON_SOFT; m.needsUpdate = true; }
     for (const d of this.disposables) d.dispose();
     const shared = new Set(Object.values(GEO));
     this.scene.traverse((o) => {
@@ -569,7 +600,7 @@ export class World {
       col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b;
     }
     g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    const mat = makeTerrainMaterial(o);
+    const mat = makeTerrainMaterial(this.real ? Object.assign({ real: this.realBiome }, o) : o);
     // 그림자는 칸별 그림자 전용 덩어리로 (지형 전체 삼각형을 매 프레임 그림자 패스에 넣지 않게)
     if (this.shadowR) { g.computeBoundingBox(); this._addShadow(P.array, P.count, g.index, _bb.copy(g.boundingBox)); }
     // 화면용은 T×T 조각으로 나눠 화면 밖 조각을 건너뛴다. 조각들은 정점 버퍼를 함께 쓰고 인덱스만 따로 가진다(이음매 법선·색이 그대로)
@@ -601,7 +632,7 @@ export class World {
   }
 
   water(y, color = 0x1f5f7a) {
-    this.waterMesh = makeWater(this.size * 2 + 1400, y, this.env, color);
+    this.waterMesh = makeWater(this.size * 2 + 1400, y, this.env, color, this.real);
     this.scene.add(this.waterMesh);
     this.disposables.push(this.waterMesh.geometry, this.waterMesh.material);
     this.waterY = y;

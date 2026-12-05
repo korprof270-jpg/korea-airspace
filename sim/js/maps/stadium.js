@@ -80,6 +80,7 @@ function build(w) {
 
 export default {
   id: "stadium",
+  real: "indoor",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "드론 리그 스타디움",
   desc: "밤하늘 아래 네온이 번지는 미래의 야외 드론 경기장. 보통 맵의 네 배 넓이에 두 팀 기지와 세 라인, 감시자 구역과 보스 구덩이, 관중석과 대형 전광판이 둘러싼다",
   size: HALF,

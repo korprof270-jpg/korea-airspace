@@ -122,6 +122,7 @@ function build(w) {
 
 export default {
   id: "foundry",
+  real: "snow",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "거신 공창",
   desc: "설산 빙하 골짜기에 숨은 기계제국의 조립 공창. 지름 120 m 구덩이에 선 미완성 거신 오메가, 눈밭을 가르는 주황빛 쇳물 수로와 고로, 거대한 손과 머리를 나르는 갠트리 크레인, 거인의 팔다리가 널린 야적장",
   size: 320,

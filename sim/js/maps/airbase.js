@@ -142,6 +142,7 @@ function build(w) {
 
 export default {
   id: "airbase",
+  real: "day",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "비행기지",
   desc: "휴마 연합 비행단과 은빛 편대의 본거지. 활주로와 진입등, 문이 열린 아치형 격납고, 관제탑과 작전본부, 레이더와 유류고, 생활관과 연병장. 담장 밖으로는 방공 언덕과 탄약고, 비상대기 격납고, 퇴역기 보관소, 황금 논과 마을이 둘러 있다",
   size: 340,

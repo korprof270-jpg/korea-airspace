@@ -177,6 +177,7 @@ const TRACKS = [
 
 export default {
   id: "snow",
+  real: "snow",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "설국 산장",
   desc: "맑게 갠 겨울 낮의 알프스 마을. 스키 슬로프와 곤돌라, 스키 점프대, 얼어붙은 호수와 얼음 폭포, 빙하 크레바스의 얼음 동굴, 정상 천문대, 바깥 고리의 상류 댐·산악 철도역·바이애슬론 경기장·빙하 연구 기지까지",
   size: 400,
