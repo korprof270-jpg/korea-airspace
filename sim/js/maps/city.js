@@ -10,6 +10,7 @@ import { life } from "./city-life.js";
 import { detail } from "./city-detail.js";
 import { fx } from "./city-fx.js";
 import { outer } from "./city-outer.js";
+import { cityReal, recordFacades } from "./city-real.js";
 
 // 도로를 따라 도는 둥근 사각 경로(지상 피사체용)
 function loop(x0, x1, z0, z1, v, c = 14) {
@@ -80,6 +81,7 @@ const CELLS = [
 
 function build(w) {
   const K = { signs: new Signs(w, SIGNS), beacons: [], block: [] };
+  const stopRec = w.real ? recordFacades(w, K) : null;   // 반실사: 광고판 붙일 외벽 상자를 모은다
   stream(w, K);
   for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) if (j !== 1) w.box(i * 60, 0, j * 60, 46, 0.18, 46, 0x4a4e58, { col: false, mat: "std:concrete", tile: 5 });
   const rail = monorail(w, K);
@@ -91,6 +93,8 @@ function build(w) {
   K.open = OPEN_CELLS.map(([kind, i, j]) => [kind, i * 60, j * 60]);
   outer(w, K);                // 순환대로와 바깥 띠, 주 비행로 유도등
   detail(w, K, DEF);          // 디테일 보강(난수 순서를 지키려 맨 뒤에)
+  if (stopRec) stopRec();
+  if (w.real) cityReal(w, K, DEF);   // 반실사 시범('높음' 품질만): 광고판·옥상 잡동사니 (따로 씨앗 둔 난수 — 맵 난수 순서 그대로)
   K.signs.finish(0);          // 간판 밝기는 고정(깜빡임 없음)
   life(w, K, rail);
   fx(w, K);
@@ -105,6 +109,7 @@ const DEF = {
   size: 320,
   ceiling: 170,
   seed: 37,
+  real: true,   // 반실사 그래픽 시범 맵: '높음' 품질에서만 realfx.js 외벽·하늘·대기·city-real.js 장식 (보통·낮음은 예전 그대로)
   env: {
     night: true, stars: true, sky: { top: 0x060918, horizon: 0x3a2a66, bottom: 0x0d1020 }, sunDir: [-0.35, 0.72, 0.42], sunColor: 0xa8baff, sun: 1.0,
     hemi: 1.15, hemiSky: 0x6a74c0, hemiGround: 0x3a3050, fog: { color: 0x1d1838, near: 110, far: 860 }, glow: 1.9, windowGlow: 1.15, horizonGlow: 0x3a1848,

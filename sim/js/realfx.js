@@ -27,6 +27,9 @@ export function realEnv(e) {
     o.bloom = Object.assign({ strength: 0.82, radius: 0.78, threshold: 0.72 }, e.bloom || {});
     o.look = Object.assign({ contrast: 0.2, vignette: 0.26, ao: 0.55, aoTint: 0x22243e }, e.look || {});
     o.windowGlow = (e.windowGlow ?? 1.15) * 1.05;
+    // 주변광을 낮추고 색을 뺀다: 외벽은 어둡게 가라앉고 창·간판·가로등 불빛이 대비로 살아난다
+    o.hemi = 0.5; o.hemiSky = 0x4c5470; o.hemiGround = 0x2c2830; o.sunColor = 0x9fb0e0;
+    o.toon = Object.assign({ sun: 0.75, fill: 0.32, hemi: 1 }, e.toon || {});
   } else {
     // 낮: 옅은 스모그가 낀 도시 하늘, 먼 빌딩은 푸른 회색으로 물러난다
     o.fog = Object.assign({}, fog, { color: 0xaebccb, near: Math.min(fog.near ?? 260, 110), far: Math.min(fog.far ?? 1500, 980) });
@@ -105,22 +108,22 @@ float rfBox( vec2 p, vec2 lo, vec2 hi, float w ) { vec2 a = smoothstep( lo - w, 
       float t = min( tb, min( tw.x, tw.y ) );
       vec3 hp = o + d * t;
       float dep = clamp( - hp.z / ${f3(REAL.room)}, 0.0, 1.0 );
-      float shade = t == tb ? 0.78 : t == tw.y ? ( d.y > 0.0 ? 1.15 : 0.42 ) : 0.62;
+      float shade = t == tb ? 0.55 : t == tw.y ? ( d.y > 0.0 ? 0.95 : 0.2 ) : 0.36;
       // 뒷벽의 가구 실루엣(책상·선반)과 천장 조명 줄
       if ( t == tb ) shade *= 1.0 - 0.45 * step( hp.y, 0.28 + h3 * 0.12 ) * step( abs( hp.x - 0.3 - h2 * 0.4 ), 0.22 + h1 * 0.1 );
       float lamp = t == tw.y && d.y > 0.0 ? smoothstep( 0.08, 0.0, abs( hp.x - 0.5 ) ) * smoothstep( 0.0, 0.2, dep ) : 0.0;
-      shade *= 1.0 - dep * 0.35;
+      shade *= 1.0 - dep * 0.45;
       // 켜진 방: 전구색·형광등·드물게 색 조명. 꺼진 방: 아주 어둡게(유리 반사가 대신 보인다)
       float isLit = step( h1, uRfLit );
       vec3 lc = h2 < 0.55 ? vec3( 1.0, 0.7, 0.4 ) : h2 < 0.88 ? vec3( 0.72, 0.84, 1.0 ) : h2 < 0.94 ? vec3( 0.4, 0.95, 0.9 ) : vec3( 1.0, 0.45, 0.75 );
-      vec3 room = isLit * lc * ( shade + lamp * 1.6 ) * ( 0.55 + h3 * 0.55 );
+      vec3 room = isLit * lc * ( shade + lamp * 1.4 ) * ( 0.4 + h3 * 0.6 );
       // 블라인드: 켜진 방의 일부는 위에서부터 내려와 있다 (빛이 비쳐 은은하게)
       float bl = step( h3, 0.4 ) * step( 1.0 - ( 0.2 + h2 * 0.7 ), q.y );
       float slat = 0.75 + 0.25 * smoothstep( 0.3, 0.7, abs( fract( q.y * 22.0 ) - 0.5 ) * 2.0 ) ;
       room = mix( room, isLit * lc * 0.42 * slat + ( 1.0 - isLit ) * vec3( 0.02 ), bl );
       // 먼 창: 칸마다 다른 값이 픽셀보다 작아지면 평균으로 (반짝임 방지)
       float far = smoothstep( 0.35, 0.9, rFw );
-      room = mix( room, vec3( 0.86, 0.74, 0.58 ) * uRfLit * 0.62, far );
+      room = mix( room, vec3( 0.86, 0.74, 0.58 ) * uRfLit * 0.4, far );
       frame = mix( frame, 0.12, far );
       vec3 glassC = mix( vec3( 0.06, 0.075, 0.1 ), vec3( 0.2 ), frame );
       // 합성: 벽 / 헛창 면 / 유리

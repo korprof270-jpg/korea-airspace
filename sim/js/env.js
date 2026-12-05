@@ -24,7 +24,7 @@ export function makeSky(e) {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms,
     vertexShader: "varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: `varying vec3 vDir;
+    fragmentShader: e.realSky ? REAL_SKY : `varying vec3 vDir;
       uniform vec3 top, hor, bot, sunDir, sunCol, cloudLit, cloudDark, glow; uniform float sunSize, sunPow, cloud, night, moon;
       ${NOISE}
       vec2 hash22(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -75,6 +75,45 @@ export function makeSky(e) {
   mesh.frustumCulled = false;
   return mesh;
 }
+
+// 반실사 하늘(realfx.js 시범 맵 · 높음 품질): 끊김 없는 그라디언트, 지평선 쪽 대기·빛 공해, 부드럽게 번진 층운(뭉게구름 외곽 없음),
+// 작고 희미한 별(반짝이는 십자 없음). 한 번만 구워 쓰는 정적인 하늘이라 시간에 따라 변하는 값이 없다
+const REAL_SKY = `varying vec3 vDir;
+  uniform vec3 top, hor, bot, sunDir, sunCol, cloudLit, cloudDark, glow; uniform float sunSize, sunPow, cloud, night, moon;
+  ${NOISE}
+  float wfbm(vec2 p){ vec2 q = vec2(fbm(p), fbm(p + vec2(5.2, 1.3))); return fbm(p + q * 1.6); }
+  void main(){
+    vec3 d = normalize(vDir); float h = d.y;
+    float t = pow(clamp(h, 0.0, 1.0), 0.42);
+    vec3 c = mix(hor, top, t);
+    c = mix(c, bot, smoothstep(0.0, -0.15, h));
+    c += glow * exp(-max(h, 0.0) * 7.0) * 0.9;                 // 지평선의 도시 빛·스모그
+    float s = max(dot(d, sunDir), 0.0);
+    c += sunCol * (pow(s, 8.0) * 0.12 + pow(s, 90.0) * 0.25) * (night > 0.0 ? 0.35 : 1.0);
+    float cov = 0.0;
+    if (cloud > 0.0 && h > -0.02) {
+      vec2 uv = d.xz / (max(h, 0.0) + 0.1) * 0.55;
+      float n = wfbm(uv) * 0.75 + fbm(uv * 3.1 + 7.0) * 0.25;
+      float th = mix(0.72, 0.38, cloud);
+      cov = smoothstep(th, th + 0.32, n) * smoothstep(-0.02, 0.18, h);
+      // 밑면은 어둡고 해(낮)·도시 불빛(밤, 아래쪽일수록) 쪽이 밝다
+      float lit = clamp((n - th) * 1.4 + 0.35, 0.0, 1.0);
+      vec3 cc = mix(cloudDark, cloudLit, night > 0.0 ? mix(lit * 0.6, 1.0, exp(-max(h, 0.0) * 4.0)) : lit);
+      cc += sunCol * pow(s, 6.0) * (night > 0.0 ? 0.04 : 0.25);
+      c = mix(c, cc, cov * 0.92);
+    }
+    if (night > 0.0 && h > 0.0) {
+      vec2 g = d.xz / (h + 0.35) * 120.0; vec2 id = floor(g); float r = hash21(id);
+      vec2 q = fract(g) - 0.5 - (vec2(hash21(id + 3.1), hash21(id + 7.7)) - 0.5) * 0.6;
+      float st = step(0.975, r) * (1.0 - smoothstep(0.05, 0.12, length(q)));
+      c += vec3(0.8, 0.86, 1.0) * st * (0.25 + 0.5 * hash21(id + 1.7)) * smoothstep(0.08, 0.4, h) * (1.0 - cov);
+    }
+    float disc = smoothstep(sunSize, sunSize + 0.00025, s) * (1.0 - cov * 0.85);
+    c += sunCol * disc * sunPow * (moon > 0.0 ? 0.6 : 1.0);
+    gl_FragColor = vec4(c, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
 
 // 하늘을 큐브맵으로 한 번 구워 배경으로 쓴다 (매 프레임 구름 계산을 하지 않는다)
 // mips: 밉맵을 만든다 (표면 반사용 작은 큐브맵 — 거칠기만큼 흐린 단계를 읽는다)
