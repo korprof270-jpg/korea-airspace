@@ -136,6 +136,8 @@ function slim(m, geo, color) {
     // 납작하고 긴 밝은 네온 판(외벽 세로 네온·고가 밑 띠): 가장 얇은 변과 중간 변을 함께 줄여 선으로
     const o = [0, 1, 2].sort((a, b) => d[a] - d[b]);
     if (d[o[0]] < 0.45 && d[o[2]] > 3 * d[o[1]] && d[o[1]] < 3) { ns[o[0]] = Math.min(d[o[0]], lim); ns[o[1]] = Math.min(d[o[1]], 0.16); ok = true; }
+    // 넓은 밝은 네온 판(스카이브리지 밑면 등): 모양은 그대로, 은은한 간접 조명 밝기로
+    else if (d[o[0]] < 0.45 && d[o[1]] >= 3) return { m, color: new THREE.Color(color).multiplyScalar(0.22) };
   }
   if (!ok) return null;
   // 상자는 바닥(y) 기준으로 놓였으므로 높이를 줄일 때 위치를 반으로 내려 바닥 높이를 지킨다 → 중심 그대로(면에서 뜨지 않게)

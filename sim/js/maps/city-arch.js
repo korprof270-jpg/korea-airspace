@@ -204,7 +204,6 @@ export function cityArch(w, K, def) {
     let step = 0;
     if ((kind === "curtain" || kind === "grid") && !notch && b.sy >= 40 && Math.min(b.sx, b.sz) >= 20 && r3 < 0.7) step = FL + CELL * Math.round((b.y + b.sy * (0.62 + r3 * 0.15) - FL) / CELL);
     // 구간 목록: [y0, y1, 유형, 안쪽 깊이, 모서리 홈]
-    if (globalThis.__archDbg) globalThis.__archDbg.push([b.x, b.y, b.z, b.sx, b.sy, b.sz, kind, notch, step, podium]);   // TEMPDBG
     const secs = [];
     let y = b.y;
     if (store) { secs.push([0, FL, "store", 0.7, 0]); y = FL; }
@@ -231,7 +230,7 @@ export function cityArch(w, K, def) {
         // 외피
         sk.lquad(F, sA, sB, y0, y1, -ii, sg);
         // 모서리 홈의 꺾인 벽 (홈 깊이 nt, 외피 깊이 ii) — 칸 가운데만 보이게 u 를 맞춘다
-        if (nt) {
+        if (nt > ii + 0.1) {
           const wv = nt - ii, u0 = 1.5 - wv / 2;
           sk.quad(LX(F, sB, -ii), LZ(F, sB, -ii), LX(F, sB, -nt), LZ(F, sB, -nt), y0, y1, u0, u0 + wv);
           sk.quad(LX(F, sA, -nt), LZ(F, sA, -nt), LX(F, sA, -ii), LZ(F, sA, -ii), y0, y1, u0, u0 + wv);

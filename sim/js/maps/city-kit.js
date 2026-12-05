@@ -55,11 +55,13 @@ function flat(g) { const n = g.toNonIndexed(); n.computeVertexNormals(); return 
 export function ring(w, x, y, z, R, tube, color, o = {}) {
   const axis = o.axis || "y", seg = o.seg || 40, arc = o.arc ?? Math.PI * 2, a0 = o.a0 || 0;
   // 반실사(w.real): 굵은 네온 고리 대신 가늘고 조금 어두운 선 (충돌 캡슐은 아래에서 원래 굵기 그대로)
-  const thin = w.real && (o.mat || "glow") === "glow", vt = thin ? Math.min(tube, 0.09) : tube;   // (더 가늘면 먼 곳에서 점선처럼 자글거린다)
+  //  탑을 두른 큰 수평 고리(축 y, 반경 6m 이상)는 발광 없이 어두운 금속 띠(건축 요소)로
+  const thin = w.real && (o.mat || "glow") === "glow", band = thin && axis === "y" && R >= 6;
+  const vt = band ? Math.min(tube, 0.14) : thin ? Math.min(tube, 0.09) : tube;   // (더 가늘면 먼 곳에서 점선처럼 자글거린다)
   const g = new THREE.TorusGeometry(R, vt, thin ? 5 : o.sides || 6, seg, arc);
   if (a0) g.rotateZ(a0);
   if (axis === "x") g.rotateY(Math.PI / 2); else if (axis === "y") g.rotateX(Math.PI / 2);
-  w.mesh(g, TRS(x, y, z), thin ? new THREE.Color(color).multiplyScalar(0.5) : color, o.mat || "glow");
+  w.mesh(g, TRS(x, y, z), band ? 0x3a3f47 : thin ? new THREE.Color(color).multiplyScalar(0.5) : color, band ? "metal" : o.mat || "glow");
   g.dispose();
   if (o.col === false) return;
   const n = o.cseg || Math.max(6, Math.round((16 * arc) / (Math.PI * 2)));

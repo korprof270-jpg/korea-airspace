@@ -405,7 +405,11 @@ export function market(w, K) {
       // 골목을 가로지르는 등불 줄
       for (let x = cx - 20; x <= cx + 20; x += 5) {
         bar(w, x, 7, 116, x, 6.2, 120, 0.025, 0x1c1f27); bar(w, x, 6.2, 120, x, 7, 124, 0.025, 0x1c1f27);
-        for (let k = 0; k < 5; k++) { const z = 117 + k * 1.5; glow(w, x, 6.9 - Math.sin(((k + 0.5) / 5) * Math.PI) * 0.75 - 0.5, z, 0.42, 0.5, 0.42, [RED, YEL, ORG][(k + (x / 5)) & 1 ? 0 : 1 + (k % 2)]); }
+        for (let k = 0; k < 5; k++) {
+          const z = 117 + k * 1.5, ly = 6.9 - Math.sin(((k + 0.5) / 5) * Math.PI) * 0.75 - 0.5, lc = [RED, YEL, ORG][(k + (x / 5)) & 1 ? 0 : 1 + (k % 2)];
+          if (w.real) { w.sph(x, ly + 0.25, z, 0.2, dim(lc, 0.7), { mat: "glow", col: false, sy: 1.25 }); w.cyl(x, ly + 0.47, z, 0.08, 0.06, 0x1c1f27, { col: false }); }   // 반실사: 둥근 종이 등
+          else glow(w, x, ly, z, 0.42, 0.5, 0.42, lc);
+        }
         if ((x / 5) % 2 === 0) w.pool(x, 0.25, 120, 5.5, ORG, 0.3);
       }
       people(w, cx, 0.18, 120, 21, 2.6, 26);
