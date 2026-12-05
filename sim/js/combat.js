@@ -7,6 +7,8 @@ import { buildTurretModel } from "./unitskin.js";
 import { DIFFICULTY, settings, clamp } from "./config.js";
 import { Units, buildJet } from "./enemies.js";
 import { factionModel } from "./factions.js";
+import { modelHigh } from "./modeltier.js";
+import { hiKindDecor } from "./kinddetail.js";
 import * as GP from "./garage.js";
 import { SkillSys } from "./skills.js";
 import { makeItemModel } from "./itemmodels.js";
@@ -102,6 +104,7 @@ function decorKind(model, kind, K) {
       model.add(pod, st);
     }
   }
+  if (modelHigh()) hiKindDecor(model, kind, s);   // 높음: 방출기·포신 제동기·격납 해치 같은 잔 부품 (kinddetail.js)
 }
 
 export class Combat {
