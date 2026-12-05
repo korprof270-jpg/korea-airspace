@@ -16,6 +16,7 @@ import { UI } from "./ui.js";
 import { PadUI } from "./padui.js";
 import { Perf } from "./perf.js";
 import { PostFX } from "./post.js";
+import { setModelTier } from "./modeltier.js";   // 모델 상세도(높음에서만 잔 부품)
 import { MenuScene, Thumbs } from "./menu3d.js";
 import { complete as completeStage } from "./story.js";
 import { completeBond } from "./bonds.js";
@@ -81,6 +82,7 @@ class Game {
     if (this.autoQ) { this.q = this._autoTier || (this._autoTier = this._guessTier()); this.dprScale = this.dprScale || 1; }
     else { this.q = TIERS.includes(settings.quality) ? settings.quality : "med"; this.dprScale = 1; }
     const q = this.q;
+    setModelTier(q);
     this.renderer.shadowMap.enabled = q !== "low";
     this.renderer.shadowMap.type = q === "high" || !matchMedia("(pointer: coarse)").matches ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;   // 휴대폰 보통: 가벼운 그림자 필터
     // 후처리(외곽선 + 블룸 + 톤매핑 + FXAA): 낮음 품질에서는 끄고 툰 음영만 남긴다. 휴대폰의 보통 품질은 화면 공간 음영(AO)을 뺀 가벼운 후처리
