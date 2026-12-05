@@ -3,7 +3,7 @@
 //  · 실내(m.tight): 높이 규칙 없음. 천장에 달린 감지 원뿔이 바닥을 훑고, 통로를 가로지르는 레이저 선이 천천히 오르내린다 — 닿으면 미터가 한 번에 오른다
 //  · 경보 단계 (미터 det 0~1 — 화면의 막대 하나):
 //      잠깐 걸림 → 미터만 오른다 · WATCH(0.6) 넘으면 작은 증원 한 무리(최대 2번, 0.3 아래로 내려가야 다시 걸린다)
-//      1.0 = 전면 경보(그 스테이지 끝까지): 큰 증원이 바로 + 16초마다(최대 3번 더), 적 구성 단계 +0.35 · 적 수 ×1.5 (strikeambush.js tierOf · cntK 가 m.alertTier · m.alertCnt 를 읽는다)
+//      1.0 = 전면 경보(그 스테이지 끝까지): 큰 증원이 바로 + 16초마다(작전 1~5: 2번 더 · 그 뒤: 3번 더), 적 구성 단계 +0.35 · 적 수 ×1.5 (strikeambush.js tierOf · cntK 가 m.alertTier · m.alertCnt 를 읽는다)
 //      숨으면(천장 아래 · 원뿔 밖) 1.2초 뒤부터 초당 0.1씩 천천히 내려간다 (전면 경보는 내려가지 않는다)
 //      한 번도 증원을 부르지 않고 끝내면 불이익 없음 + 들키지 않음 보너스(strike.js _cleared, 기존 120ⓟ)
 //  · 글자 없이: 천장 그물 · 원뿔 · 바닥 원 · 레이저 선이 모두 보인다. 밝기는 일정(깜박임 없음). 침투가 처음일 때만 hud.say 한 줄
@@ -43,6 +43,7 @@ export class InfilWatch {
     this.m = m; this.w = m.s.world; this.me = m.me; this.tight = !!m.tight; this.low = this.w.quality === "low";
     this.det = 0; this.cleanT = 9; this.lvl = 0; this.small = 0; this.armed = true; this.full = false; this.fullT = 0; this.fullN = 0; this.tripT = 0; this.losT = 0;
     this.why = ""; this.objs = []; this.log = [];
+    this.fullMax = (m.op.n || 1) <= 5 ? INFIL.fullMax - 1 : INFIL.fullMax;   // 전면 경보 뒤 더 오는 무리: 작전 1~5 는 2번, 그 뒤 3번
     const w = this.w, C = m.target, sc = w.scene, R = mul32((Math.round(C.x * 3) * 73856093) ^ (Math.round(C.z * 3) * 19349663) ^ 0x51f1);
     const add = (o) => { o.userData.keep = true; sc.add(o); this.objs.push(o); return o; };
     // ── 원뿔 (탐조등 / 감지기) ──
@@ -152,7 +153,7 @@ export class InfilWatch {
     else if ((this.cleanT += dt) > INFIL.grace && !this.full) this.det = Math.max(0, this.det - INFIL.decay * dt);
     if (this.full) {
       this.det = 1;
-      if (this.fullN < INFIL.fullMax && (this.fullT -= dt) <= 0) { this.fullT = INFIL.fullEvery; this.fullN++; this.log.push({ t: +t.toFixed(2), ev: "wave" }); return "wave"; }
+      if (this.fullN < this.fullMax && (this.fullT -= dt) <= 0) { this.fullT = INFIL.fullEvery; this.fullN++; this.log.push({ t: +t.toFixed(2), ev: "wave" }); return "wave"; }
       return "";
     }
     if (this.det >= 1) { this.latch(); this.log.push({ t: +t.toFixed(2), ev: "full" }); return "full"; }

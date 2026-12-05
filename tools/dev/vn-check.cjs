@@ -21,7 +21,7 @@ const STD = { hMin: 0.30, hMax: 0.84, topMin: 0.10, overlapMax: 0.45 };
   const errs = []; page.on("pageerror", (e) => errs.push("PAGEERROR " + e.message));
   await page.goto(`http://localhost:${PORT}/index.html`);
   await page.waitForFunction(() => !!window.__game && !!window.__game.ui && !!window.__game.ui.vn, null, { timeout: 30000 });
-  await page.evaluate(() => { const g = document.getElementById("gl"); if (g) g.style.display = "none"; });   // 3D 화면은 가려 두어 사진이 막히지 않게
+  await page.evaluate(() => { const g = document.getElementById("gl"); if (g) g.style.display = "none"; window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 400); });   // 3D 화면은 가려 두어 사진이 막히지 않게
 
   // 대본에서 실제로 같이 서는 조합을 뽑는다 (최근 10줄 안에 말한 인물)
   const cfg = await page.evaluate(async () => {
@@ -124,7 +124,7 @@ const STD = { hMin: 0.30, hMax: 0.84, topMin: 0.10, overlapMax: 0.45 };
   // 사진
   if (flag("sheet") || flag("rep")) {
     await page.setViewportSize({ width: 1280, height: 720 });
-    const snap = async (c, name) => { await run(c); await page.screenshot({ path: path.join(OUT, name) }); };
+    const snap = async (c, name) => { await run(c); await page.screenshot({ path: path.join(OUT, name), timeout: 90000 }); };
     if (flag("sheet")) {
       const dir = path.join(OUT, `_vn-${TAG}`); fs.mkdirSync(dir, { recursive: true });
       for (const c of list.filter((x) => x.kind === "solo")) await snap(c, `_vn-${TAG}/${c.who[0]}.png`);

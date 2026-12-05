@@ -318,8 +318,8 @@ const OPN = (id) => { const m = /_(r\d+)$/.exec(id); return GROUPS[(m && m[1]) |
           if (m.alFullAt < 0 || !(all.length - small > small) || m.alertCnt !== I0.cnt) fail.push("전면 경보가 다르다");
           // 숨어도 내려가지 않고, 16초마다 무리가 더 온다 (최대 3번)
           hide(); const rf0 = m.rfN; T.step(I0.fullEvery * 3 + 4); const d3 = I.det;
-          log.push(`  전면 경보 중 숨어서 ${I0.fullEvery * 3 + 4}초: 미터 ${d3.toFixed(2)}(그대로) · 무리 +${m.rfN - rf0} (${I0.fullEvery}초마다, 최대 ${I0.fullMax}) · 적 ${n0()}기`);
-          if (d3 < 1 || m.rfN - rf0 !== I0.fullMax) fail.push("전면 경보 뒤 증원이 다르다");
+          log.push(`  전면 경보 중 숨어서 ${I0.fullEvery * 3 + 4}초: 미터 ${d3.toFixed(2)}(그대로) · 무리 +${m.rfN - rf0} (${I0.fullEvery}초마다, 최대 ${I.fullMax}) · 적 ${n0()}기`);
+          if (d3 < 1 || m.rfN - rf0 !== I.fullMax) fail.push("전면 경보 뒤 증원이 다르다");
         }
         void c;
         return { log, fail };

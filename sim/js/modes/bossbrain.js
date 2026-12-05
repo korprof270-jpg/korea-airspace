@@ -854,6 +854,8 @@ export class BossBrain {
     if (this.act2) this._endAct2();
     this.stagT = Math.max(this.stagT || 0, sec); this.patT = Math.max(this.patT, sec);
     if (this.T && this.T.chg !== undefined) this.T.chg = 0;
+    const u = this.a.unit;   // 차체 무장도 그동안 쉰다 (스킬 EMP 와 같은 방식)
+    if (u && u.cool) { for (const k in u.cool) u.cool[k] = Math.max(u.cool[k] || 0, sec); u.cool.gun = Math.max(u.cool.gun || 0, sec); u.cool.msl = Math.max(u.cool.msl || 0, sec); }
   }
   // EMP: sec 초 동안 휘청임 + 실드·방어망 꺼짐 + 약점 노출(공격 중 약점이 모두 열리고 받는 피해 ×1.4)
   gimEmp(sec) {
