@@ -53,13 +53,13 @@ function build(w) {
   const near = corridor(TRACKS);
   const R = (n) => fbm(n * 7.7, n * 3.1, 2);
   w.terrain(H, (x, y, z, slope) => {
-    if (y < SEA + 1.2) return 0x1d4a56;
-    if (slope > 0.6) return 0x3a3050;
-    return fbm(x * 0.04, z * 0.04, 3) > 0.52 ? 0x3a6a62 : 0x4a4a78;
+    if (y < SEA + 1.2) return 0x2a6a76;
+    if (slope > 0.6) return 0x5a4a78;
+    return fbm(x * 0.04, z * 0.04, 3) > 0.52 ? 0x4f9288 : 0x6a66a8;
   }, { seg: w.quality === "low" ? 150 : 250, flat: "dirt", flatTint: "0.8, 0.85, 0.95", rockTint: "0.7, 0.65, 0.85", rockLo: 0.45, rockHi: 0.68 });
   w.water(SEA, 0x1a8aa0);
   // 발광 바다: 바다 위 얇은 빛 면 (늘 같은 밝기)
-  w.cyl(0, SEA + 0.15, 0, 118, 0.1, 0x2ac8d8, { mat: "glow", col: false, ao: false });
+  w.cyl(0, SEA + 0.15, 0, 118, 0.1, 0x1a98b0, { mat: "glow", col: false, ao: false });
   w.pool(0, SEA + 0.3, 0, 130, 0x2ac8d8, 0.3);
 
   const placed = [];
@@ -107,9 +107,9 @@ export default {
   name: "에일 빛의 바다", desc: "해 질 녘 푸르게 빛나는 바다와 둘러선 거대 버섯 숲. 섬과 뿌리 아치, 속 빈 뿌리 굴",
   size: SIZE, ceiling: 200, seed: 8305,
   env: {
-    sky: { top: 0x1c1a52, horizon: 0xc060b0, bottom: 0x2a2048 }, sunDir: [-0.55, 0.22, -0.45], sunColor: 0xffa0d0, sun: 2.0, sunDisc: 3,
-    horizonGlow: 0x8a3a9a, hemi: 0.7, hemiSky: 0x9a8ad8, hemiGround: 0x3a3a68, cloud: 0.5, cloudLit: 0xff9ad0, cloudDark: 0x3a2a66,
-    fog: { color: 0x5a3a78, near: 260, far: 1900 }, exposure: 1.02, glow: 2.2, bloom: { strength: 0.45, radius: 0.55, threshold: 0.88 },
+    sky: { top: 0x2a2a78, horizon: 0xc890d0, bottom: 0x2a2048 }, sunDir: [-0.55, 0.22, -0.45], sunColor: 0xffa0d0, sun: 2.0, sunDisc: 3,
+    horizonGlow: 0x8a3a9a, hemi: 1.0, hemiSky: 0xb0a0e8, hemiGround: 0x5a5a90, cloud: 0.5, cloudLit: 0xff9ad0, cloudDark: 0x3a2a66,
+    fog: { color: 0x5a3a78, near: 260, far: 1900 }, exposure: 1.12, glow: 2.2, bloom: { strength: 0.45, radius: 0.55, threshold: 0.88 },
   },
   spawn: TRACKS[0].start,
   thumb: { pos: [-200, 110, -120], look: [0, 10, 0] },
