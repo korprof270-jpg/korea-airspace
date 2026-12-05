@@ -69,3 +69,15 @@
 - 변형 정의는 원본 맵 정의를 `Object.create` 로 잇기 때문에 `real` 이 그대로 넘어온다. 시간대(tod) 변형 env 위에 프리셋이 덧씌워진다
 - 전황 구조물(overlay — 바리케이드·연기 기둥·탐조등·잔해)은 공용 규칙(네온 가늘게·가로등)만 받는다. 연기 기둥·탐조등 원뿔(`stagevar-kit.js smokeColumns·searchlights`)은 그대로 — 반실사용으로 옅게/없애는 손질 필요
 - 비 오는 단계의 젖은 바닥: 모래·눈·달 표토 지형은 `dry` 로 두어 웅덩이가 생기지 않는다. 그 밖의 지형·바닥은 도시와 같은 웅덩이 규칙
+
+## real4 (map & effect graphics pass, HIGH / world.real only)
+Done:
+- planet-real.js: shared soft planet shaders (gas giant, ring, moon, earth, glow shell, soft cloud/beam, round points); used by ail/aildune/ailsea/ailwood/ailsky/orbit/moon/empire/vault/foundry/frost/outpost skies and stagevar searchlights.
+- Alien terrain mottling + broken veins (env.js), contact AO mesh (real-kit.js), softer lamp pools, neonMatReal (edge falloff, hot core), shaftMatReal, edgeFade on vault beams.
+- textures.js realize()/hmap (grime, edge wear, normal bump) for HIGH; radialsoft pattern.
+- Soft particles (camera fade + terrain-height fade), extra smoke in explosions (no flashes).
+- Facade floor-line phase fix on sloped ground (city-arch FLB); urban night env lift (city_r1/r3).
+Remaining:
+- Hard-edged light cones in empire and city_r3 searchlights (source not identified).
+- Flat props, primitive people/vehicle models, orbit sun glare ellipse.
+- city_r1 night ground still dark; real depth-based soft particles not implemented.
