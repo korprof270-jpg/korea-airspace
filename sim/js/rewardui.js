@@ -36,20 +36,26 @@ export function rewardItems(rw, thumbs) {
   const got = rw.got || { pts: rw.pts || 0, md: 0 };
   if (got.pts > 0) out.push({ cls: "pt", im: `<span class="rwc-im ic">${coinSvg()}</span>`, nm: "포인트", v: `ⓟ +${num(got.pts)}` });
   if (got.md > 0) out.push({ cls: "md", im: `<span class="rwc-im ic">${medalSvg()}</span>`, nm: "훈장", v: `🎖 ×${got.md}` });
-  for (const d of rw.drops || (rw.drop ? [rw.drop] : [])) {
+  for (const d of [...(rw.drops || (rw.drop ? [rw.drop] : [])), ...(rw.parts ? GP.pendingParts() : [])]) {
     const G = GP.GRADES[d.g] || GP.GRADES[0];
     if (d.kind === "pts") out.push({ cls: "pt", gc: G.c, g: G.name, im: `<span class="rwc-im ic">${coinSvg()}</span>`, nm: "포인트", v: `ⓟ +${num(d.pts)}` });
-    else if (d.dup && d.max) out.push({ cls: "dup", gc: G.c, g: G.name, im: shot(thumbs, d.kind, d.v), nm: itemName(d.kind, d.v), v: `ⓟ +${num(d.pts)}` });
-    else if (d.dup) out.push({ cls: "dup", gc: G.c, g: "강화 재료", im: shot(thumbs, d.kind, d.v), nm: itemName(d.kind, d.v), v: "×1" });
-    else out.push({ cls: "new", gc: G.c, g: G.name, im: shot(thumbs, d.kind, d.v), nm: itemName(d.kind, d.v), v: "" });
+    else {
+      const c = d.dup && d.max ? { cls: "dup", g: G.name, v: `ⓟ +${num(d.pts)}` } : d.dup ? { cls: "dup", g: "강화 재료", v: "×1" } : { cls: "new", g: G.name, v: "" };
+      out.push({ ...c, gc: G.c, im: shot(thumbs, d.kind, d.v), nm: itemName(d.kind, d.v), part: d.i === undefined ? null : d });
+    }
   }
   return out;
 }
 
-export function rewardCards(rw, thumbs, still = false) {
+// 파츠 카드 아래: 다시뽑기 버튼 (한 장에 한 번 · 포인트가 모자라면 꺼짐) · 바꾼 뒤에는 짧은 표시만
+function rerollBtn(p) {
+  if (p.rr) return `<span class="rwc-x">${p.up ? "승급" : "교환"}</span>`;
+  return `<button class="rwc-rr" data-a="rrpart" data-v="${p.i}" ${GP.points() >= p.cost ? "" : "disabled"}>다시뽑기<small>ⓟ${num(p.cost)}</small></button>`;
+}
+export function rewardCards(rw, thumbs, still = false, swap = -1) {
   const it = rewardItems(rw, thumbs);
   if (!it.length) return "";
-  return `<div class="rwrow ${still ? "still" : ""}" data-scroll-x>${it.map((c, i) => `<div class="rwc ${c.cls}" style="--i:${i};${c.gc ? `--gc:${c.gc}` : ""}">
-    ${c.im}${c.g ? `<i class="rwc-g">${esc(c.g)}</i>` : ""}<b class="rwc-n">${esc(c.nm)}</b>${c.v ? `<span class="rwc-v">${esc(c.v)}</span>` : ""}</div>`).join("")}</div>
-    <div class="rwsum">ⓟ ${num(GP.points())} · 🎖 ${GP.medals()}</div>`;
+  return `<div class="rwbox"><div class="rwrow ${still ? "still" : ""}" data-scroll-x>${it.map((c, i) => `<div class="rwc ${c.cls}${c.part && c.part.i === swap ? " swap" : ""}" style="--i:${i};${c.gc ? `--gc:${c.gc}` : ""}">
+    ${c.im}${c.g ? `<i class="rwc-g">${esc(c.g)}</i>` : ""}<b class="rwc-n">${esc(c.nm)}</b>${c.v ? `<span class="rwc-v">${esc(c.v)}</span>` : ""}${c.part ? rerollBtn(c.part) : ""}</div>`).join("")}</div>
+    <div class="rwsum">ⓟ ${num(GP.points())} · 🎖 ${GP.medals()}</div></div>`;
 }

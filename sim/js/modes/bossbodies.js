@@ -12,13 +12,13 @@
 import * as THREE from "../../vendor/three.module.min.js";
 import { registerArch, BMK } from "./bossmodels.js";
 
-const { plate, weakPt, st, put, grp, kit, track, sphG, torG, HP } = BMK;
+const { plate, weakPt, st, put, grp, kitQ, track, sphG, torG, HP } = BMK;
 const V3 = THREE.Vector3, _v = new V3(), _w = new V3(), _u = new V3(), _q = new THREE.Quaternion();
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // ── 공통 도구 ──
 function tools(M, s) {
-  const k = kit(s), m = M.m, gl = M.glowM, lo = M.q === "low", hi = M.q === "high", O = M.org;
+  const k = kitQ(M, s), m = M.m, gl = M.glowM, lo = M.q === "low", hi = M.q === "high", O = M.org;
   const seg = (n) => (lo ? Math.max(6, Math.round(n * 0.6)) : n);
   // 타원체 (크기 1 기준 숫자)
   const ell = (p, rx, ry, rz, mm, x = 0, y = 0, z = 0, rX = 0, rY = 0, rZ = 0) => { const me = put(p, sphG(1, seg(14)), mm, x * s, y * s, z * s, rX, rY, rZ); me.scale.set(rx * s, ry * s, rz * s); return me; };

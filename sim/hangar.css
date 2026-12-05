@@ -102,6 +102,7 @@
 .hg-it.sel { border-color: var(--gc); box-shadow: 0 0 0 2px var(--gc), 0 0 18px color-mix(in srgb, var(--gc) 45%, transparent), 0 3px 0 var(--ink); }
 .hg-it .ith { border-radius: 7px; }
 .hg-it .ith.pt { aspect-ratio: 200 / 140; }
+.hg-it .ith.nopic { height: 34px; background: none; }
 .hg-it.lock .ith { filter: saturate(0.6) brightness(0.72); }
 .hg-it .nm { font-size: 12.5px; line-height: 1.25; padding: 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hg-it .sb { font-size: 10.5px; color: var(--muted); padding: 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -450,11 +451,18 @@
 .rwc .rwc-v { font-size: 13px; font-weight: 800; color: #ffd24a; white-space: nowrap; }
 .rwc.md { --gc: #ffb02e; }
 .rwc.dup .rwc-v { color: #8fe8ff; }
-.box:has(> .rwrow) { width: min(680px, 94vw); }   /* 카드가 한 줄에 들어가게 결과 상자를 넓힌다 (넘치면 가로 스크롤) */
+.box:has(> .rwbox) { width: min(680px, 94vw); }   /* 카드가 한 줄에 들어가게 결과 상자를 넓힌다 (넘치면 가로 스크롤) */
 .rwsum { font-size: 12px; color: var(--muted); margin: 2px 0 4px; }
 .rwrow.still .rwc { animation: none; }
+.rwc .rwc-rr { margin-top: 3px; width: 100%; padding: 3px 2px 2px; border-radius: 8px; border: 1.5px solid #8fe8ff; background: rgba(143, 232, 255, 0.1); color: #cdf5ff; font-weight: 800; font-size: 11px; line-height: 1.15; display: flex; flex-direction: column; align-items: center; }
+.rwc .rwc-rr small { font-size: 11px; font-weight: 700; color: #ffd24a; }
+.rwc .rwc-rr:disabled { border-color: rgba(255, 255, 255, 0.16); background: transparent; color: #6f7c95; }
+.rwc .rwc-rr:disabled small { color: #6f7c95; }
+.rwc .rwc-x { margin-top: 3px; font-size: 11px; font-weight: 800; color: #8fe8ff; line-height: 28px; }
+.rwrow.still .rwc.swap { animation: rwSwap 0.7s ease-out both; }
+@keyframes rwSwap { from { opacity: 0.25; transform: translateY(6px); } }
 @keyframes rwIn { from { opacity: 0; transform: translateY(16px); } }
-@media (prefers-reduced-motion: reduce) { .rwc { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .rwc, .rwrow.still .rwc.swap { animation: none; } }
 @media (max-height: 460px) { .rwc { width: 88px; } .rwc .rwc-im { width: 76px; height: 50px; } .rwrow { margin-top: 8px; } }
 
 /* 파츠 ★ 강화 (hangarui.js) */

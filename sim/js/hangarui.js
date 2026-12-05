@@ -226,11 +226,10 @@ const H = {
     if (cat.startsWith("part.")) {
       const slot = cat.slice(5), Pt = GP.PARTS[slot], cur = GP.partOf(slot).v;
       const ids = Object.keys(Pt.variants);
-      this.game.thumbs.want("part", ids.map((v) => `${slot}.${v}.${GP.partLv(slot, v)}`));
       for (const v of ids) {
-        const V = Pt.variants[v], lv = GP.partLv(slot, v), key = `${slot}.${v}.${lv}`, url = this.game.thumbs.part[key];
+        const V = Pt.variants[v], lv = GP.partLv(slot, v), key = `${slot}.${v}.${lv}`;
         out.push({ kind: cat, v, name: V.name, g: GP.gradeOf(cat, v), own: GP.variantOwns(slot, v), on: cur === v, price: V.price, sub: `${V.tag} · Lv.${lv}`, stars: V.price > 0 && GP.variantOwns(slot, v) ? GP.partStars(slot, v) : -1,
-          thumb: `<span class="ith shot pt" data-thumb="part:${key}">${url ? `<img src="${url}" alt="">` : `<i class="ph"></i>`}</span>` });
+          thumb: `<span class="ith nopic"></span>` });
       }
     } else if (cat === "fx") {
       for (const [slot, F] of Object.entries(GP.FX)) for (const [v, x] of Object.entries(F.items)) {
@@ -472,7 +471,7 @@ const H = {
     const dr = GP.drops().slice(-6).reverse();
     return `<h5 class="hg-sh">일일 퀘스트 <small>초기화까지 ${hm(rin.daily)}</small></h5>${q.daily.map(qrow).join("")}<div class="qb ${q.dailyBonus ? "done" : ""}">모두 달성 보너스 +${GP.DAILY_BONUS}P ${q.dailyBonus ? "✔" : ""}</div>
       <h5 class="hg-sh">주간 퀘스트 <small>초기화까지 ${hm(rin.weekly)}</small></h5>${q.weekly.map(qrow).join("")}<div class="qb ${q.weeklyBonus ? "done" : ""}">모두 달성 보너스 +${GP.WEEKLY_BONUS}P ${q.weeklyBonus ? "✔" : ""}</div>
-      <h5 class="hg-sh">최근 임무 보상 <small>승리하면 무작위 등급 장비</small></h5>${dr.length ? `<div class="hg-drops">${dr.map(dropCard).join("")}</div>` : `<p class="hg-nt">아직 받은 보상이 없습니다. 임무에서 이기면 장비가 나옵니다.</p>`}
+      <h5 class="hg-sh">최근 임무 보상</h5>${dr.length ? `<div class="hg-drops">${dr.map(dropCard).join("")}</div>` : `<p class="hg-nt">받은 보상 없음</p>`}
       <h5 class="hg-sh">업적</h5><div class="achs">${GP.ACH.map((a) => { const st = GP.achState(a), dv = a.div || 1; return `<div class="ach ${st.max ? "done" : ""}"><b>${a.name}</b><small>${st.max ? "모든 단계 달성" : `${Math.floor(st.v / dv)} / ${a.tiers[st.got] / dv}${a.unit} · 다음 +${a.pts[st.got]}P`}</small><span class="tiers">${a.tiers.map((_, n) => `<i class="${n < st.got ? "on" : ""}"></i>`).join("")}</span></div>`; }).join("")}</div>`;
   },
 

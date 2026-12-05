@@ -31,6 +31,7 @@ function migrate(s) {
     if (!PARTS[slot] || !PARTS[slot].variants[v] || x <= 0) delete s[k][id]; else s[k][id] = k === "stars" ? Math.min(GR.STAR_MAX, x) : Math.min(999, x);
   }
   if (!Array.isArray(s.drops)) s.drops = [];
+  s.pend = (Array.isArray(s.pend) ? s.pend : []).filter((p) => obj(p) && typeof p.kind === "string" && p.kind.startsWith("part.") && PARTS[p.kind.slice(5)] && PARTS[p.kind.slice(5)].variants[p.v]).slice(0, 2).map((p) => ({ kind: p.kind, v: p.v, g: GR.partGrade(p.kind.slice(5), p.v), rr: p.rr ? 1 : 0, up: p.up ? 1 : 0 }));
   s.drops = s.drops.filter((d) => obj(d) && typeof d.kind === "string").slice(-30);
   if (!(s.md >= 0)) s.md = 0;
   if (!(s.pts >= 0)) s.pts = 0;
@@ -215,8 +216,11 @@ export function onResult(cfg, r) {
   if (cfg.mode === "tracking" && stars >= 2) ev("trackGood");
   if (r.story && r.story.passed && r.story.first) ev("story");
   if (r.training && r.training.passed) ev("lesson");
-  const drop = win && cfg.mode !== "training" && !cfg.training ? rollDrop(cfg, r) : null;
-  return { pts, lines, notices: takeNotices(), got: takeGains(), drop };
+  claimParts();   // 지난 판에서 못 받은 파츠가 있으면 먼저 받는다
+  const reward = win && cfg.mode !== "training" && !cfg.training;
+  const look = reward ? rollLookDrop(cfg, r) : null;
+  const parts = reward ? rollParts(cfg, r) : [];
+  return { pts, lines, notices: takeNotices(), got: takeGains(), drop: look, drops: look ? [look] : [], parts: parts.length ? parts : null };
 }
 
 // ── 임무 보상: 승리하면 외형 또는 파츠 하나 (확률·등급표는 grades.js "파츠 보상 · ★ 강화") ──
@@ -270,6 +274,61 @@ export function grantPart(g, rand = Math.random, pick = null) {
   }
   s.mats[id] = partMats(slot, v) + 1;
   return logDrop({ t, kind: it.kind, v, g, dup: 1, mats: s.mats[id] });
+}
+// ── 승리 보상 파츠 0~2개 · 다시뽑기 ──
+// 뽑힌 파츠는 S().pend 에 '대기'로만 둔다 (인벤토리에는 아직 없음). 결과 화면을 닫거나 다음 판·화면으로 넘어갈 때 claimParts() 가 한꺼번에 반영한다
+//  다시뽑기는 포인트만 바로 낸다 → 중간에 나가도 파츠는 대기 목록(저장됨) 그대로 반영된다
+function rollLookDrop(cfg, r, rand = Math.random) {
+  if (!lookLeft()) return null;
+  const L = GR.dropLuck(cfg, r);
+  return rand() < GR.dropChance(L) * GR.LOOK_SHARE ? grantDrop(GR.rollGrade(L, rand), rand) : null;
+}
+function rollParts(cfg, r, rand = Math.random) {
+  const L = GR.dropLuck(cfg, r), n = GR.rollPartCount(L, rand), s = S();
+  s.pend = [];
+  for (let i = 0; i < n; i++) {
+    const g = GR.rollPartGrade(L, rand), pool = partPool(g);
+    if (!pool.length) continue;
+    const it = pool[Math.floor(rand() * pool.length) % pool.length];
+    s.pend.push({ kind: it.kind, v: it.v, g: GR.partGrade(it.kind.slice(5), it.v), rr: 0 });
+  }
+  changed();
+  return pendingParts();
+}
+// 대기 파츠 목록 (카드 표시용): dup/max = 받으면 강화 재료·포인트가 되는지 (앞 카드와 같은 부품이면 그만큼 반영)
+export function pendingParts() {
+  const s = S(), seen = {}, out = [];
+  (s.pend || []).forEach((p, i) => {
+    const slot = p.kind.slice(5), id = `${slot}.${p.v}`, k = seen[id] || 0;
+    let dup = variantOwns(slot, p.v) || k > 0, max = false, pts = 0;
+    if (dup) { const mats = partMats(slot, p.v) + Math.max(0, k - (variantOwns(slot, p.v) ? 0 : 1)); max = mats >= GR.starMatsLeft(partStars(slot, p.v)); if (max) pts = GR.partDupPts(p.g); }
+    seen[id] = k + 1;
+    out.push({ i, kind: p.kind, v: p.v, g: p.g, rr: p.rr, up: p.up ? 1 : 0, dup: dup ? 1 : 0, max: max ? 1 : 0, pts, cost: p.rr ? 0 : rerollCost(p.g) });
+  });
+  return out;
+}
+export const rerollCost = (g) => GR.REROLL_PTS[Math.max(0, Math.min(4, g | 0))];
+export const canReroll = (i) => { const p = (S().pend || [])[i]; return !!p && !p.rr && S().pts >= rerollCost(p.g); };
+// 다시뽑기: 포인트를 내고 같은 등급의 다른 부품 (REROLL_UP 확률로 한 등급 위). 한 장에 한 번. 바뀐 카드 {…, up} 또는 null
+export function rerollPart(i, rand = Math.random) {
+  const s = S(), p = (s.pend || [])[i];
+  if (!p || p.rr || !canReroll(i) || !spend(rerollCost(p.g))) return null;
+  const up = p.g < 4 && rand() < GR.REROLL_UP[p.g];
+  let pool = partPool(up ? p.g + 1 : p.g).filter((x) => !(x.kind === p.kind && x.v === p.v));
+  if (!pool.length) pool = partPool(p.g).filter((x) => !(x.kind === p.kind && x.v === p.v));
+  const it = pool.length ? pool[Math.floor(rand() * pool.length) % pool.length] : { kind: p.kind, v: p.v };
+  p.kind = it.kind; p.v = it.v; p.g = GR.partGrade(it.kind.slice(5), it.v); p.rr = 1; p.up = up && pool.length ? 1 : 0;
+  changed();
+  return pendingParts()[i];
+}
+// 대기 파츠를 인벤토리에 반영 (없으면 아무것도 안 한다) → 받은 기록 배열
+export function claimParts(rand = Math.random) {
+  const s = S(), list = Array.isArray(s.pend) ? s.pend : [];
+  if (!list.length) return [];
+  s.pend = [];
+  const out = list.map((p) => (PARTS[p.kind.slice(5)] && PARTS[p.kind.slice(5)].variants[p.v] ? grantPart(p.g, rand, { kind: p.kind, v: p.v }) : null)).filter(Boolean);
+  changed();
+  return out;
 }
 export const drops = () => S().drops.slice();
 export const dropOdds = (cfg, r) => { const L = GR.dropLuck(cfg, r); return { luck: L, chance: GR.dropChance(L), w: GR.dropWeights(L), pw: GR.partDropWeights(L), part: lookLeft() ? GR.PART_SHARE : 1 }; };

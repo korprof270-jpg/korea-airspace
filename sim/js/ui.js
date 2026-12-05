@@ -204,6 +204,7 @@ export class UI {
   }
 
   show(name, data) {
+    if (name !== "result") GP.claimParts();   // 결과 화면을 떠나면 대기 중이던 보상 파츠를 인벤토리에 반영
     this.screen = name;
     this.data = data;
     this.game.menu.close = name === "hangar";
@@ -242,7 +243,7 @@ export class UI {
     const side2 = this.root.querySelector(".side");
     if (side2) side2.scrollTop = sy;
   }
-  hide() { this.screen = null; this.root.innerHTML = ""; }
+  hide() { GP.claimParts(); this.screen = null; this.root.innerHTML = ""; }
 
   update() {
     // 설정 > 입력장치: 게임패드 축 실시간 표시
@@ -1696,6 +1697,15 @@ export class UI {
         ${r.training ? `<button data-a="totraining">과목 목록으로</button>` : ""}
         <button data-a="quit">메인 메뉴로</button>
       </div>`}</div></div>`;
+  }
+  // 보상 파츠 다시뽑기: 그 카드만 부드럽게 바뀐다 (페이드, 번쩍임 없음)
+  a_rrpart(v) {
+    const r = GP.rerollPart(v | 0);
+    const box = this.root.querySelector(".rwbox"), rw = this.data && this.data.reward;
+    if (!r || !box || !rw) return;
+    const row = box.querySelector(".rwrow"), x = row ? row.scrollLeft : 0;
+    box.outerHTML = rewardCards(rw, this.game.thumbs, true, settings.fx && settings.fx.reduceMotion ? -1 : r.i);
+    const nr = this.root.querySelector(".rwrow"); if (nr) nr.scrollLeft = x;
   }
   // 돌파 작전 승리 → 같은 맵의 다음 작전으로 바로 (협동은 협동 방으로)
   a_nextop(v) {

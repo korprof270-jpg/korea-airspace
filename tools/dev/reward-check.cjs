@@ -98,6 +98,55 @@ const FAKE = `({
       // 결과 보상: 훈장 · 포인트 집계
       GP.takeGains(); GP.addMedals(2); const rw = GP.onResult({ mode: "combat", difficulty: "normal" }, { win: true, stars: 2 });
       c(rw.got && rw.got.md === 2 && rw.got.pts >= rw.pts, `결과 보상 집계 got=${JSON.stringify(rw.got)} drop=${JSON.stringify(rw.drop)}`);
+      // ── 파츠 개수 0~2 · 다시뽑기 ──
+      for (const L of [0, 0.6, 1.2]) {
+        const cnt = [0, 0, 0]; for (let i = 0; i < N; i++) cnt[GR.rollPartCount(L, rand)]++;
+        const od = GR.partCountOdds(L);
+        out.cnt = out.cnt || []; out.cnt.push({ L, m: cnt.map((n) => n / N), e: od });
+        c(od.every((x, i) => Math.abs(cnt[i] / N - x) < 0.02) && Math.abs(od[0] + od[1] + od[2] - 1) < 1e-9, `파츠 개수 L=${L}: 측정 ${cnt.map((n) => (n / N * 100).toFixed(1)).join("/")} · 기대 ${od.map((x) => (x * 100).toFixed(1)).join("/")}`);
+      }
+      fresh(); C.records.gp.pts = 5000;
+      let maxN = 0, zero = 0, sumN = 0;
+      for (let i = 0; i < 400; i++) { const rw = GP.onResult({ mode: "combat", difficulty: "normal" }, { win: true, stars: 1 }); const n = rw.parts ? rw.parts.length : 0; maxN = Math.max(maxN, n); if (!n) zero++; sumN += n; }
+      c(maxN <= 2 && zero > 0 && sumN > 0, `onResult 400판: 최대 ${maxN}개 · 0개 ${zero}판 · 평균 ${(sumN / 400).toFixed(2)}`);
+      let lossN = 0; for (let i = 0; i < 50; i++) { const rw = GP.onResult({ mode: "combat", difficulty: "normal" }, { win: false, stars: 0 }); if (rw.parts) lossN++; }
+      c(lossN === 0, "패배 → 파츠 없음");
+      // 대기 → 반영
+      fresh(); C.records.gp.pts = 5000;
+      C.records.gp.pend = [{ kind: "part.laser", v: "rail", g: 2, rr: 0 }, { kind: "part.armor", v: "ti", g: 3, rr: 0 }];
+      GP.points();
+      let pp = GP.pendingParts();
+      c(pp.length === 2 && !GP.variantOwns("laser", "rail") && !GP.variantOwns("armor", "ti"), "대기 파츠는 아직 인벤토리에 없음");
+      c(pp[0].cost === GR.REROLL_PTS[2] && pp[1].cost === GR.REROLL_PTS[3], `비용 희귀 ${pp[0].cost} · 영웅 ${pp[1].cost}`);
+      const p0 = GP.points(), r1 = GP.rerollPart(0, () => 0.5);
+      c(r1 && r1.rr === 1 && !r1.up && r1.g === 2 && (r1.kind !== "part.laser" || r1.v !== "rail") && p0 - GP.points() === GR.REROLL_PTS[2], `다시뽑기: 같은 등급 다른 부품 (${r1 && r1.kind}.${r1 && r1.v}) · 포인트 ${p0 - GP.points()}`);
+      c(!GP.variantOwns(r1.kind.slice(5), r1.v) && !GP.canReroll(0) && GP.rerollPart(0) === null && GP.points() === p0 - GR.REROLL_PTS[2], "교환해도 인벤토리 그대로 · 한 장 1회 제한");
+      const r2 = GP.rerollPart(1, () => 0.0);
+      c(r2 && r2.up === 1 && r2.g === 4, `승급 (확률 ${GR.REROLL_UP[3]}): 영웅 → 전설 ${r2 && r2.v}`);
+      // 전설은 승급 없음 · 같은 등급만
+      fresh(); C.records.gp.pts = 5000; C.records.gp.pend = [{ kind: "part.laser", v: "scatter", g: 4, rr: 0 }]; GP.points();
+      const r3 = GP.rerollPart(0, () => 0.0);
+      c(r3 && r3.g === 4 && !r3.up && r3.v !== "scatter", "전설: 같은 등급 다른 부품만");
+      // 포인트 부족
+      fresh(); C.records.gp.pts = 299; C.records.gp.pend = [{ kind: "part.laser", v: "rapid", g: 1, rr: 0 }]; GP.points();
+      c(!GP.canReroll(0) && GP.rerollPart(0) === null && GP.points() === 299, "포인트 부족 → 다시뽑기 안 됨");
+      // 승급 확률 측정
+      const upN = {}; for (const g of [1, 2, 3]) { let u = 0; for (let i = 0; i < N; i++) { if (rand() < GR.REROLL_UP[g]) u++; } upN[g] = u / N; }
+      out.up = upN;
+      // 반영 (대기 → 인벤토리) · 두 번째 호출은 아무 일 없음
+      fresh(); C.records.gp.pend = [{ kind: "part.laser", v: "rail", g: 2, rr: 1 }, { kind: "part.laser", v: "rail", g: 2, rr: 0 }]; GP.points();
+      pp = GP.pendingParts();
+      c(pp[0].dup === 0 && pp[1].dup === 1, "같은 부품 두 장: 앞 새것 · 뒤 재료");
+      const cl = GP.claimParts();
+      c(cl.length === 2 && GP.variantOwns("laser", "rail") && GP.partMats("laser", "rail") === 1 && GP.pendingParts().length === 0 && GP.claimParts().length === 0, "반영: 새 부품 + 재료 1 · 대기 비움 · 중복 반영 없음");
+      // 다음 판 시작 시 못 받은 대기분도 반영
+      C.records.gp.pend = [{ kind: "part.motor", v: "race", g: 1, rr: 0 }];
+      GP.onResult({ mode: "training" }, { win: false });
+      c(GP.variantOwns("motor", "race"), "다음 결과 때 이전 대기분 반영");
+      // 망가진 대기 저장
+      C.records.gp = { pts: 5, pend: [null, { kind: "part.x", v: "q" }, { kind: "part.laser", v: "nope" }, { kind: "part.laser", v: "ion", g: 9 }, 7, { kind: "part.laser", v: "rapid" }, { kind: "part.armor", v: "ti" }] };
+      let okm = true; try { GP.points(); } catch (e) { okm = false; }
+      c(okm && GP.pendingParts().length === 2 && GP.pendingParts()[0].g === 3, "망가진 대기 저장 정리 (2장만 남음)");
       C.records.gp = JSON.parse(backup);
       return out;
     });
@@ -111,6 +160,8 @@ const FAKE = `({
       console.log(`  파츠 기대  ${d.partW.map(pc).join(" ")}`);
     }
     console.log(`rollDrop 2000회 (normal · 별 3): 파츠 ${r.split.parts} · 외형 ${r.split.looks} · 꽝 ${r.split.none}`);
+    console.log("파츠 개수 0/1/2: " + r.cnt.map((d) => `L=${d.L} ${d.e.map((x) => Math.round(x * 100)).join("/")}%`).join(" · "));
+    console.log("승급 확률 고급/희귀/영웅: " + [1, 2, 3].map((g) => `${Math.round(r.up[g] * 100)}%`).join("/"));
     for (const [c, m] of r.checks) ok(c, m);
     ok(!errs.length, `page errors: ${errs.length ? errs.join(" | ") : "none"}`);
     await ctx.close();
@@ -120,15 +171,30 @@ const FAKE = `({
   for (const [name, vp, touch] of [["844x390", { width: 844, height: 390 }, true], ["1280x720", { width: 1280, height: 720 }, false]]) {
     const { ctx, page, errs } = await open(b, vp, touch);
     // 결과 화면
-    await page.evaluate((src) => {
+    await page.evaluate(async (src) => {
+      const C = await import("/js/config.js"), GP = await import("/js/garage.js");
+      C.records.gp = { pts: 1000, earned: 0, owned: {}, eq: {}, parts: {}, own: { armor: ["ti"] }, sk: {}, stat: {}, ach: {}, daily: null, weekly: null, md: 0, pend: [{ kind: "part.laser", v: "scatter", g: 4, rr: 0 }, { kind: "part.motor", v: "race", g: 1, rr: 0 }] };
+      GP.points();
       const g = window.__game, r = eval(src);
+      r.reward.parts = [1, 1];
       g.state = "result"; g.ui.show("result", r);
     }, FAKE);
     await page.waitForFunction(() => document.querySelectorAll(".rwc img").length >= 4, null, { timeout: 20000 }).catch(() => {});
     await page.waitForTimeout(1400);
     const box = await page.evaluate(() => { const r = document.querySelector(".rwrow"); return r ? { sw: r.scrollWidth, cw: r.clientWidth, n: r.children.length, h: r.getBoundingClientRect().height } : null; });
-    ok(box && box.n === 6, `${name} 결과 카드 ${box && box.n}장 (행 ${box && box.cw}px, 내용 ${box && box.sw}px)`);
+    ok(box && box.n === 8, `${name} 결과 카드 ${box && box.n}장 (행 ${box && box.cw}px, 내용 ${box && box.sw}px)`);
     await page.screenshot({ path: path.join(SHOTS, `reward-${name}.png`) });
+    // 다시뽑기 버튼: 전설(2000) 은 포인트 1000 이라 꺼짐 · 고급(300) 은 켜짐 → 눌러 교환
+    const rr = await page.evaluate(() => [...document.querySelectorAll(".rwc-rr")].map((b) => ({ dis: b.disabled, t: b.textContent })));
+    ok(rr.length === 2 && rr[0].dis === true && rr[1].dis === false, `${name} 다시뽑기 버튼 ${JSON.stringify(rr)}`);
+    await page.evaluate(() => { const b = document.querySelectorAll(".rwc-rr")[1]; b.scrollIntoView({ inline: "center" }); });
+    await page.click(".rwc-rr:not(:disabled)");
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(SHOTS, `reward-${name}-reroll-mid.png`) });
+    await page.waitForTimeout(900);
+    const af = await page.evaluate(async () => { const GP = await import("/js/garage.js"); return { x: [...document.querySelectorAll(".rwc-x")].map((e) => e.textContent), btn: document.querySelectorAll(".rwc-rr").length, pts: GP.points(), own: GP.variantOwns("motor", "race"), sum: document.querySelector(".rwsum").textContent, n: document.querySelectorAll(".rwc").length }; });
+    ok(af.x.length === 1 && af.btn === 1 && af.pts === 700 && !af.own && af.n === 8, `${name} 교환 후: ${JSON.stringify(af)}`);
+    await page.screenshot({ path: path.join(SHOTS, `reward-${name}-reroll.png`) });
     // 카드가 보이게 스크롤해서 한 장 더
     await page.evaluate(() => { const r = document.querySelector(".rwrow"); if (r) r.scrollIntoView({ block: "center" }); });
     await page.waitForTimeout(200);

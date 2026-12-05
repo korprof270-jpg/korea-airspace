@@ -10,6 +10,7 @@
 import * as THREE from "../../vendor/three.module.min.js";
 import { toonMat } from "../toon.js";
 import { mergeStatic } from "../mergemodel.js";
+import { roundBoxGeo, roundTaperGeo, profileLoft, planLoft, facTex, loftGeo, shellGeo, archGeo, foilGeo, taperTubeGeo, crystalGeo, domeGeo, bellGeo, bladeGeo, arcGeo, FAC } from "./bosskit.js";
 import { chamferBox, cylGeo, sphGeo, latheGeo, skinTex, modelKit, trackRun as track, putMesh as put, grpAt as grp } from "../unitskin.js";
 
 const G = new Map();
@@ -28,32 +29,60 @@ const sph = (p, r, m, x, y, z) => put(p, sphG(r), m, x, y, z);
 const cone = (p, r, h, m, x, y, z, rx, ry, rz) => put(p, conG(r, h), m, x, y, z, rx, ry, rz);
 const st = (g) => { g.userData.st = true; return g; };   // 움직이지 않는 묶음: 합칠 때 가까운 움직이는 마디로 들어간다
 const HP = Math.PI / 2, kit = modelKit;
+// 높음 품질 조립 도구: 같은 자리·같은 크기의 상자·쐐기·옆모습 선체·날개를 진영 꼴의 곡면 덩어리로 바꿔 놓는다 (bosskit.js)
+//  → 원형 코드는 그대로 두고도 지구는 모서리가 둥근 도장 철판, 기계제국은 크게 모를 깎은 각진 판, 에일은 매끈한 유선형이 된다
+//  보통·낮음은 예전 도구 그대로 (삼각형·그리기 호출 동일). 발광·열기 재질 부품과 얇은 띠·잔부품은 건드리지 않는다
+function kitQ(M, s) {
+  const k = kit(s);
+  if (M.q !== "high") return k;
+  const fac = M.fac, paint = (m) => m && !m.isMaterial, S = (pts) => pts.map(([a, b]) => [a * s, b * s]);
+  const B0 = k.B, T0 = k.T, P0 = k.P, W0 = k.W;
+  k.B = (p, w, h, d, m, x = 0, y = 0, z = 0, rx, ry, rz, ord) => (!paint(m) || Math.min(w, h, d) < 0.42 ? B0(p, w, h, d, m, x, y, z, rx, ry, rz, ord) : put(p, roundBoxGeo(w * s, h * s, d * s, fac), m, x * s, y * s, z * s, rx, ry, rz, ord));
+  k.T = (p, w0, d0, w1, d1, h, m, x = 0, y = 0, z = 0, rx, ry, rz, zo = 0) => (!paint(m) || fac === "machine" || Math.min(Math.max(w0, w1), Math.max(d0, d1), h) < 0.4 ? T0(p, w0, d0, w1, d1, h, m, x, y, z, rx, ry, rz, zo) : put(p, roundTaperGeo(w0 * s, d0 * s, w1 * s, d1 * s, h * s, zo * s, fac), m, x * s, y * s, z * s, rx, ry, rz));
+  k.P = (p, pts, w, m, x = 0, y = 0, z = 0, rx, ry, rz, bev) => (!paint(m) || w < 1.0 ? P0(p, pts, w, m, x, y, z, rx, ry, rz, bev) : put(p, profileLoft(S(pts), w * s, fac), m, x * s, y * s, z * s, rx, ry, rz));
+  k.W = (p, pts, h, m, x = 0, y = 0, z = 0, rx, ry, rz, bev) => (!paint(m) || h < 0.2 ? W0(p, pts, h, m, x, y, z, rx, ry, rz, bev) : put(p, planLoft(S(pts), h * s, fac), m, x * s, y * s, z * s, rx, ry, rz));
+  return k;
+}
 
 // 테마 재질 (테마마다 공유). 빛나는 재질·약점 재질은 보스마다 따로 (단계별 밝기)
 //  skin: 정점 색 외피 하나 — 기계 진영은 패널 무늬 + 금속 음영(하늘 반사·넓은 광택), 에일(org)은 매끈한 생체 껍질 + 테두리 빛
 const MATS = new Map();
-function mats(skin) {
-  const key = `${skin.body}|${skin.dark}|${skin.trim}|${skin.glow}|${skin.rim || 0}`;
+// 진영 재질 감각 (툰 셰이더의 광택·하늘 반사·넓은 광택으로 흉내 낸 거칠기·금속성)
+//  earth  무광 도장: 반사가 약하고 넓게 퍼진 둔한 광택   · machine 연마한 흑철: 반사가 세고 광택이 또렷하다   · ail 진주 껍질: 테두리 빛 + 부드러운 광택
+const FMAT = {
+  earth: { spec: 0.4, shine: 34, metal: true, env: 0.6, soft: 0.62, sheen: 0.2, envEdge: 0.14, ns: 0.95 },
+  machine: { spec: 0.78, shine: 72, metal: true, env: 1.3, soft: 0.6, sheen: 0.34, envEdge: 0.09, ns: 0.85 },
+  ail: { spec: 0.62, shine: 84, metal: false, env: 0.5, soft: 0.5, sheen: 0.3, envEdge: 0.16, ns: 0.6 },
+};
+// q: high 색·굴곡·빛줄(에일의 결 / 기계제국의 붉은 틈빛) · med 색·굴곡 · low 색만
+function mats(skin, q = "med") {
+  const fac = skin.fac || (skin.org ? "ail" : "machine"), tier = q === "high" ? 2 : q === "low" ? 0 : 1;
+  const key = `${skin.body}|${skin.dark}|${skin.trim}|${skin.glow}|${skin.rim || 0}|${fac}|${tier}`;
   let M = MATS.get(key);
   if (M) return M;
-  const rim = skin.rim ? { rim: 0.75, rimColor: skin.rim } : { rim: 0.34, rimColor: 0xd8e4f8 };
-  const org = !!skin.org, C = (c) => new THREE.Color(c);
-  const sk = org
-    ? toonMat({ color: 0xffffff, vertexColors: true, spec: 0.5, shine: 50, env: 0.35, soft: 0.45, sheen: 0.2, ...rim })
-    : toonMat({ color: 0xffffff, vertexColors: true, spec: 0.62, shine: 58, metal: true, env: 1.0, soft: 0.6, sheen: 0.26, envEdge: 0.11, ...skinTex(0.13), normalScale: new THREE.Vector2(0.7, 0.7), ...rim });
+  const rim = skin.rim ? { rim: 0.78, rimColor: skin.rim } : fac === "earth" ? { rim: 0.26, rimColor: 0xe8ecf4 } : { rim: 0.4, rimColor: 0xd0d8f0 };
+  const org = !!skin.org, C = (c) => new THREE.Color(c), F = FMAT[fac] || FMAT.machine;
+  const FT = facTex(fac, org ? 0.1 : 0.13), tex = {};
+  if (FT.map) { tex.map = FT.map; if (tier > 0 && FT.normalMap) { tex.normalMap = FT.normalMap; tex.normalScale = new THREE.Vector2(F.ns, F.ns); } }
+  else Object.assign(tex, org ? {} : skinTex(0.13));
+  if (tier === 2 && FT.emissiveMap) { tex.emissiveMap = FT.emissiveMap; tex.emissive = org ? C(skin.glow).multiplyScalar(0.7) : C(0xff2a1c).lerp(C(skin.glow), 0.3).multiplyScalar(0.85); }
+  const tm = { spec: F.spec, shine: F.shine, metal: F.metal, env: F.env, soft: F.soft, sheen: F.sheen, envEdge: F.envEdge };
+  const sk = toonMat({ color: 0xffffff, vertexColors: true, ...tm, ...tex, ...rim });
   const P = (c) => ({ mat: sk, vc: C(c) });
   const body = C(skin.body), dark = C(skin.dark), trim = C(skin.trim);
   M = {
-    skin: sk, body: P(body), dark: P(dark), trim: P(trim),
+    skin: sk, fac, body: P(body), dark: P(dark), trim: P(trim),
     // 강철(관절·실린더·포신 고리): 테마 색을 살짝 띤 중간 회색. 궤도·고무: 거의 검정. 에일은 껍질 색 계열로
     steel: P(org ? trim.clone().lerp(body, 0.4) : C(0x7d8794).lerp(trim, 0.25)),
     rub: P(org ? dark.clone().multiplyScalar(0.7) : C(0x14161b).lerp(dark, 0.3)),
     lite: P(body.clone().lerp(C(0xffffff), 0.22)),
     hz: P(org ? trim : 0xe8b81c),
     soot: P(org ? dark.clone().multiplyScalar(0.4) : C(0x0e0d0c)),
+    // 기계제국의 붉은 포인트(도색): 테마 색과 상관없이 검붉은 띠·볏
+    acc: P(org ? C(skin.glow).multiplyScalar(0.55) : fac === "machine" ? C(0xa81820) : body.clone().lerp(dark, 0.5)),
     // 장갑판: 정점 색(판 바탕·테두리·리벳·경고 띠를 구워 넣는다)
-    plate: toonMat({ color: 0xffffff, vertexColors: true, spec: 0.55, shine: 60, flat: true, metal: !org, env: org ? 0.3 : 0.9, soft: 0.5, sheen: 0.22, ...(org ? {} : skinTex(0.13)), ...rim }),
-    plateC: { main: body.clone().lerp(dark, 0.35), lite: body.clone().lerp(dark, 0.18).lerp(C(0xffffff), 0.06), rim: org ? trim.clone() : C(0x7d8794).lerp(trim, 0.25), hz: org ? trim.clone().lerp(C(0xffffff), 0.2) : C(0xe8b81c), blk: C(0x16171b), org },
+    plate: toonMat({ color: 0xffffff, vertexColors: true, ...tm, flat: !(tier === 2 && fac !== "machine"), ...tex, ...rim }),
+    plateC: { main: body.clone().lerp(dark, 0.35), lite: body.clone().lerp(dark, 0.18).lerp(C(0xffffff), 0.06), rim: org ? trim.clone() : C(0x7d8794).lerp(trim, 0.25), hz: org ? trim.clone().lerp(C(0xffffff), 0.2) : C(0xe8b81c), blk: C(0x16171b), org, round: tier === 2 ? fac : null },
   };
   MATS.set(key, M);
   return M;
@@ -100,9 +129,9 @@ function plate(M, p, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) {
 function plateG(PC, w, h, d, x, y, z) {
   const dims = [w, h, d], ax = dims.indexOf(Math.min(w, h, d)), pos = [x, y, z], sg = ax === 1 ? (y < -0.01 ? -1 : 1) : pos[ax] < 0 ? -1 : 1;
   const ua = ax === 0 ? 2 : 0, va = ax === 1 ? 2 : 1, T = dims[ax], U = dims[ua], V = dims[va];
-  const P = [[chamferBox(w, h, d), [0, 0, 0], [0, 0, 0], PC.main]];
+  const P = [[PC.round ? roundBoxGeo(w, h, d, PC.round) : chamferBox(w, h, d), [0, 0, 0], [0, 0, 0], PC.main]];
   const at = (u, v, n) => { const q = [0, 0, 0]; q[ua] = u; q[va] = v; q[ax] = n * sg; return q; };
-  const bx = (eu, ev, en) => { const q = [0, 0, 0]; q[ua] = eu; q[va] = ev; q[ax] = en; return chamferBox(q[0], q[1], q[2]); };
+  const bx = (eu, ev, en) => { const q = [0, 0, 0]; q[ua] = eu; q[va] = ev; q[ax] = en; return PC.round === "ail" ? shellGeo(q[0], q[1], q[2], 3, 10, 5) : chamferBox(q[0], q[1], q[2]); };
   P.push([bx(U * 0.74, V * 0.7, T * 0.3), at(0, 0, T * 0.55), [0, 0, 0], PC.lite]);                                   // 도드라진 안쪽 판
   if (!PC.org) {
     const long = U >= V, L = long ? U : V, rr = Math.min(0.11, T * 0.18);
@@ -119,7 +148,7 @@ function plateG(PC, w, h, d, x, y, z) {
 }
 // ── 원형 1: 네 다리 보행 포대 ──
 function strider(M, s) {
-  const m = M.m, root = M.root, k = kit(s), { B, C, T, P, L, Sp, R, Pi, V } = k, gl = M.glowM;
+  const m = M.m, root = M.root, k = kitQ(M, s), { B, C, T, P, L, Sp, R, Pi, V } = k, gl = M.glowM;
   const body = (M.body = grp(root, 0, 6.2 * s, 0));
   if (M.org) { put(body, sphG(1, 16), m.body, 0, 0, 0).scale.set(3.6 * s, 1.7 * s, 4.6 * s); put(body, sphG(1, 12), m.dark, 0, -0.5 * s, 0.2 * s).scale.set(3.0 * s, 1.5 * s, 4.0 * s); }
   else {
@@ -203,7 +232,7 @@ function strider(M, s) {
 
 // ── 원형 2: 중장갑 궤도 기지 (도구는 장식이 정한다) ──
 function crawler(M, s) {
-  const m = M.m, root = M.root, k = kit(s), { B, C, T, P, L, R, V } = k, gl = M.glowM;
+  const m = M.m, root = M.root, k = kitQ(M, s), { B, C, T, P, L, R, V } = k, gl = M.glowM;
   const base = (M.body = grp(root, 0, 0, 0));
   for (const x of [-1, 1]) {
     track(k, m, base, x * 4.2, 2.2, 11.4, 2.4, 0, 6, x);
@@ -252,7 +281,7 @@ function crawler(M, s) {
 
 // ── 원형 3: 떠 있는 요새 원반 ──
 function warden(M, s) {
-  const m = M.m, root = M.root, k = kit(s), { B, C, T, L, R } = k, gl = M.glowM;
+  const m = M.m, root = M.root, k = kitQ(M, s), { B, C, T, L, R } = k, gl = M.glowM;
   const body = (M.body = grp(root, 0, 0, 0));
   // 선체: 각진 원반(테두리 능선) + 윗갑판 + 아래 용골. 회전체라 면이 스무 개 남짓
   L(body, [[5.7, -1.3], [6.6, -0.8], [6.9, -0.1], [6.6, 0.6], [6.0, 1.2]], m.body, 0, 0, 0, 0, 0, 0, 20, true, true);
@@ -294,7 +323,7 @@ function warden(M, s) {
 
 // ── 원형 4: 날개 비행체 ──
 function raptor(M, s) {
-  const m = M.m, root = M.root, k = kit(s), { B, C, T, P, W, L, R } = k, gl = M.glowM;
+  const m = M.m, root = M.root, k = kitQ(M, s), { B, C, T, P, W, L, R } = k, gl = M.glowM;
   const body = (M.body = grp(root, 0, 0, 0));
   if (M.org) put(body, sphG(1, 16), m.body, 0, 0, 0).scale.set(1.9 * s, 1.1 * s, 5 * s);
   else {
@@ -333,7 +362,7 @@ function raptor(M, s) {
 
 // ── 실내 원형 1: 여덟 다리 천장 거미 (낮고 넓다 — 천장에 거꾸로 붙어 다닌다) ──
 function spider(M, s) {
-  const m = M.m, root = M.root, k = kit(s), { B, C, T, Sp, R, Pi } = k, gl = M.glowM;
+  const m = M.m, root = M.root, k = kitQ(M, s), { B, C, T, Sp, R, Pi } = k, gl = M.glowM;
   const body = (M.body = grp(root, 0, 2.6 * s, 0));
   put(body, sphG(1, 14), m.body, 0, 0.2 * s, 1.6 * s).scale.set(2.4 * s, 1.3 * s, 2.8 * s);   // 배
   for (let i = 0; i < 3; i++) for (const x of [-1, 1]) Sp(body, 0.2, gl, x * (2.15 - i * 0.25), 0.5, 1.0 + i * 0.95, 8);   // 배 옆 발광 마디
@@ -369,7 +398,7 @@ function spider(M, s) {
 
 // ── 실내 원형 2: 굴착 드릴 (앞이 거대한 회전 드릴, 궤도, 뒤에 엔진) ──
 function borer(M, s) {
-  const m = M.m, root = M.root, k = kit(s), { B, C, T, P, L, R, Pi, V } = k, gl = M.glowM;
+  const m = M.m, root = M.root, k = kitQ(M, s), { B, C, T, P, L, R, Pi, V } = k, gl = M.glowM;
   const base = (M.body = grp(root, 0, 0, 0));
   for (const x of [-1, 1]) { track(k, m, base, x * 3.0, 1.6, 11, 2.0, 0.6, 6, x); B(base, 1.9, 0.16, 9.4, m.body, x * 3.05, 2.2, 0.8); }
   // 차체: 앞이 깎인 몸 + 운전실 창 + 옆 경고 줄 + 드릴 받침 고리·추진 실린더
@@ -401,7 +430,7 @@ function borer(M, s) {
 
 // ── 실내 원형 3: 소형 드론 모함 (육각 선체, 아래 발진구, 둘레를 도는 드론 고리) ──
 function hive(M, s) {
-  const m = M.m, root = M.root, k = kit(s), { B, C, T, L, Sp, R } = k, gl = M.glowM;
+  const m = M.m, root = M.root, k = kitQ(M, s), { B, C, T, L, Sp, R } = k, gl = M.glowM;
   const body = (M.body = grp(root, 0, 0, 0));
   C(body, 4.2, 4.6, 2.2, m.body, 0, 0, 0, 0, 0, 0, 6); C(body, 3.0, 4.2, 1.2, m.trim, 0, 1.6, 0, 0, 0, 0, 6);
   C(body, 4.75, 4.75, 0.3, m.steel, 0, -1.0, 0, 0, 0, 0, 6);
@@ -965,7 +994,7 @@ export function dressKit(skin) {
 
 // arch: 원형 이름, skin: { body, dark, trim, glow, rim?, org? }, deco: 장식 이름, s: 크기
 export function buildBossModel(arch, skin, deco, s = 1, q = "med") {
-  const m0 = mats(skin);
+  const m0 = mats(skin, q);
   const glowC = new THREE.Color(skin.glow);
   const org = !!skin.org, hotC = new THREE.Color(skin.hot || (org ? skin.rim || skin.glow : 0xff6a20));
   const add = (c, op) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
@@ -977,7 +1006,7 @@ export function buildBossModel(arch, skin, deco, s = 1, q = "med") {
     flameM: add(org ? glowC.clone() : new THREE.Color(0xff8a3a).lerp(glowC, 0.35), 0.5), flameM2: add(new THREE.Color(0xfff0d0).lerp(glowC, 0.25), 0.7), chgM: add(glowC.clone().multiplyScalar(1.3), 0),
     fans: [], dish: [], flames: [], smk: [], dmgShow: [], rods: [], breath: [], spinZ: [], fxMesh: [], hotBase: hotC,
     // 3차: q 품질(low·med·high) · parts 부술 수 있는 부위 · actWeak 공격 중에만 열리는 약점 · tick 원형 전용 매 프레임 움직임 · segs 마디(열차·지네)
-    q, parts: [], actWeak: [], tick: null, segs: null,
+    q, parts: [], actWeak: [], tick: null, segs: null, fac: m0.fac, hi: q === "high",
   };
   M.glowBase = glowC;
   M.m = Object.assign({}, m0, { glow: M.glowM, ice: m0.trim });
@@ -1062,4 +1091,4 @@ export function lifeTick(M, dt, o) {
 }
 
 // 3차 원형(bossbodies.js)이 쓰는 도구 묶음 — 같은 재질·장갑판·약점·합치기 규칙을 그대로 쓴다
-export const BMK = { plate, weakPt, st, heroKit, bake, put, grp, kit, track, latheGeo, sphG, torG, cylG, boxG, conG, octG, dodG, HP };
+export const BMK = { plate, weakPt, st, heroKit, bake, put, grp, kit, kitQ, track, latheGeo, sphG, torG, cylG, boxG, conG, octG, dodG, HP };
