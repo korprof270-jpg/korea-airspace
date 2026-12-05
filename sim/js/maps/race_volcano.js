@@ -149,8 +149,7 @@ function build(w) {
   }
   for (const t of TRACKS) {   // 출발 패드
     const [x, y, z] = t.start.pos;
-    w.cyl(x, y - 0.3, z, 7, 0.4, 0x25272c, { mat: "std:panel", tile: 4, col: false });
-    glow(w, x, y + 0.12, z, 11, 0.06, 0.5, 0xff9a50, { ry: t.start.yaw }); glow(w, x, y + 0.12, z, 0.5, 0.06, 11, 0xff9a50, { ry: t.start.yaw });
+    w.cyl(x, y - 0.65, z, 7, 0.4, 0x25272c, { mat: "std:panel", tile: 4, col: false });
   }
 }
 
@@ -161,7 +160,7 @@ export default {
   env: {
     sky: { top: 0x242650, horizon: 0xff8048, bottom: 0x3a2030 }, sunDir: [-0.62, 0.2, -0.5], sunColor: 0xff9a60, sun: 2.8, sunDisc: 4,
     horizonGlow: 0xb04a20, hemi: 0.55, hemiSky: 0x9aa0e0, hemiGround: 0x4a2a24, cloud: 0.55, cloudLit: 0xff9a60, cloudDark: 0x3a2236,
-    fog: { color: 0x7a4a48, near: 280, far: 1900 }, exposure: 1.02, glow: 2.2, bloom: { strength: 0.42, radius: 0.55, threshold: 0.9 },
+    fog: { color: 0x7a4a48, near: 280, far: 1900 }, exposure: 1.02, glow: 2.2, reflK: 0.12, bloom: { strength: 0.42, radius: 0.55, threshold: 0.9 },
   },
   spawn: TRACKS[0].start,
   thumb: { pos: [240, 150, 240], look: [0, 60, 0] },

@@ -98,8 +98,8 @@ function build(w) {
   for (let i = 0; i < 300; i++) { const a = R(i * 3 + 5) * 6.28, d = 100 + R(i * 3 + 9) * 150, x = d * Math.cos(a), z = d * Math.sin(a); if (near(x, z, 18) && H(x, z) > SEA + 0.5) w.rock(x, z, 1 + R(i) * 2.5, i % 3 ? 0x5a5078 : 0x3a6a70); }
   for (const t of TRACKS) {
     const [x, y, z] = t.start.pos;
-    w.cyl(x, y - 0.3, z, 7, 0.4, 0x2a2a44, { mat: "std:panel", tile: 4, col: false });
-    glow(w, x, y + 0.12, z, 11, 0.06, 0.5, TEAL, { ry: t.start.yaw }); glow(w, x, y + 0.12, z, 0.5, 0.06, 11, TEAL, { ry: t.start.yaw });
+    if (y - H(x, z) > 1) w.cyl(x, H(x, z) - 1, z, 5.5, y - H(x, z) + 0.7, 0x3a3358, { mat: "std:rock", tile: 6 });   // 바다 위 출발대는 기둥 위에
+    w.cyl(x, y - 0.65, z, 7, 0.4, 0x2a2a44, { mat: "std:panel", tile: 4, col: false });
   }
 }
 

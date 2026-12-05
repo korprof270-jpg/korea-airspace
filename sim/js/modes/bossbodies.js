@@ -265,7 +265,7 @@ function biped(M, s, o) {
     arms.push({ x, sh, el });
     if (D) {   // 어깨 옆 치마 장갑(바깥으로 벌어진 곡면) + 위팔·팔뚝 덧장갑
       const sw = o.sw || 1, aw = o.aw || 1;
-      D.guard(sh, 1.25 * sw, x > 0 ? -1.15 : Math.PI - 0.75, x > 0 ? 0.75 : Math.PI + 1.15, 2.3 * sw, x * 0.15, 0.25, 0, 0, 0, 0, null, 1.4 * sw);
+      D.guard(sh, 1.18 * sw, x > 0 ? -0.95 : Math.PI - 0.6, x > 0 ? 0.6 : Math.PI + 0.95, 2.15 * sw, x * 0.2, 0.2, 0, 0, 0, 0, null, 1.24 * sw);
       if (!O) { D.shell(up, 1.15 * aw, 2.0, 1.3 * aw, m.body, x * 0.32, -1.3, 0, 0, 0, 0, 2.6); D.shell(fa, 1.25 * aw, 1.9, 1.4 * aw, m.trim, x * 0.22, -1.2, 0, 0, 0, 0, 2.6); }
     }
   }
@@ -482,7 +482,7 @@ function scorpion(M, s) {
   const tailSegs = [p];
   for (let i = 0; i < 5; i++) {
     if (O) ell(p, 0.8 - i * 0.08, 0.8 - i * 0.08, 1.0, i % 2 ? m.body : m.trim, 0, 0.9, 0); else { hull(p, 1.4 - i * 0.14, 1.8, 1.3 - i * 0.12, i % 2 ? m.body : m.trim, 0, 0.9, 0); B(p, 0.3, 0.14, 1.0, gl, 0, 0.9, 0.62 - i * 0.05); }
-    if (t.D) { if (O) t.D.crest(p, 1.3, 0.7, 0, 0.9, 0.55, HP, 0, 0, 0.8); else t.D.guard(p, 0.95 - i * 0.08, 0.3, Math.PI - 0.3, 1.5, 0, 0.9, 0.05, HP, Math.PI, 0); }
+    if (t.D && !O) t.D.guard(p, 0.95 - i * 0.08, 0.3, Math.PI - 0.3, 1.5, 0, 0.9, 0.05, HP, Math.PI, 0);
     const q = st(grp(p, 0, 1.8 * s, 0)); q.rotation.x = -0.42; p = q; tailSegs.push(q);
   }
   const sting = grp(p, 0, 0.4 * s, 0);
@@ -506,6 +506,7 @@ function gyro(M, s) {
   const body = (M.body = grp(M.root, 0, 0, 0));
   if (O) { ell(body, 2.8, 2.8, 2.8, m.body, 0, 0, 0); ell(body, 1.6, 1.6, 1.6, gl, 0, 0, 0); }
   else { t.Sp(body, 2.6, m.body, 0, 0, 0, t.seg(16)); C(body, 2.75, 2.75, 0.8, m.steel, 0, 0, 0, 0, 0, 0, t.seg(16)); C(body, 2.8, 2.8, 0.2, gl, 0, 0, 0, 0, 0, 0, t.seg(16)); for (const y of [-1, 1]) L(body, [[1.2, 0], [0.9, 0.9], [0.01, 1.2]], m.trim, 0, y * 2.3, 0, y > 0 ? 0 : Math.PI, 0, 0, t.seg(12), true); }
+  if (t.D && !O) for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.52; t.D.guard(body, 3.0, a - 0.55, a + 0.55, 2.8, 0, 0, 0, HP, 0, 0, null, 2.5); t.D.guard(body, 3.0, a - 0.55, a + 0.55, 2.8, 0, 0, 0, -HP, 0, 0, null, 2.5); }
   const eye = (M.turret = grp(body, 0, 0, 0)); B(eye, 1.2, 1.0, 1.0, m.dark, 0, 0, -2.6); t.Sp(eye, 0.38, gl, 0, 0, -3.1, 10); M.muzzle = grp(eye, 0, 0, -3.4 * s);
   const R1 = grp(body, 0, 0, 0), R2 = grp(body, 0, 0, 0), R3 = grp(body, 0, 0, 0);
   const tr = O ? m.trim : m.steel;

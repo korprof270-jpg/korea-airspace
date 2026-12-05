@@ -87,8 +87,7 @@ function build(w) {
   }
   for (const t of TRACKS) {
     const [x, y, z] = t.start.pos;
-    w.cyl(x, y - 0.3, z, 7, 0.4, 0x2a3038, { mat: "std:panel", tile: 4, col: false });
-    glow(w, x, y + 0.12, z, 11, 0.06, 0.5, 0x8fe0ff, { ry: t.start.yaw }); glow(w, x, y + 0.12, z, 0.5, 0.06, 11, 0x8fe0ff, { ry: t.start.yaw });
+    w.cyl(x, y - 0.65, z, 7, 0.4, 0x2a3038, { mat: "std:panel", tile: 4, col: false });
   }
 }
 

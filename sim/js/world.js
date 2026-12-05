@@ -536,7 +536,7 @@ export class World {
     _e.set(0, (o.ry ?? this.rand() * 360) * DEG, 0);
     _m.compose(_p.set(x, y, z), _q.setFromEuler(_e), _s.set(rx, ry, rz));
     this._add(o.mat || "leaf", blobG(o.k ?? ((this.rand() * 3) | 0)), _m, color, o.mat && o.mat.includes(":") ? [rx / 3, ry / 3] : null, o.grad || [0.5, 1.12]);
-    if (o.col !== false) this.col.addSphere(_p, Math.min(rx, ry, rz) * 0.9, o.tag);
+    if (o.col !== false) this.col.addSphere(_p.set(x, y, z), Math.min(rx, ry, rz) * 0.9, o.tag);   // blobG 를 처음 만들 때 _p 를 쓰므로 다시 넣는다
   }
 
   // 임의 지오메트리를 정적 배치에 추가

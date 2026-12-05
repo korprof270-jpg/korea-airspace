@@ -104,8 +104,7 @@ function build(w) {
   for (const t of TRACKS) {
     const [x, y, z] = t.start.pos;
     if (y - H(x, z) > 1) w.cyl(x, H(x, z) - 1, z, 5.5, y - H(x, z) + 0.7, 0x6a6a66, { mat: "std:concrete", tile: 4 });   // 운하 위 출발대는 기둥 위에
-    w.cyl(x, y - 0.3, z, 7, 0.4, 0x25272c, { mat: "std:panel", tile: 4, col: false });
-    glow(w, x, y + 0.12, z, 11, 0.06, 0.5, 0xffc060, { ry: t.start.yaw }); glow(w, x, y + 0.12, z, 0.5, 0.06, 11, 0xffc060, { ry: t.start.yaw });
+    w.cyl(x, y - 0.65, z, 7, 0.4, 0x25272c, { mat: "std:panel", tile: 4, col: false });
   }
 }
 

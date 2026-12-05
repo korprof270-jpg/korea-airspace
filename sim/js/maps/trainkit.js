@@ -59,7 +59,7 @@ export function ramp(w, r, f, wd, len, top, c = 0x59606e, edge = 0xffd23a) {
   for (const s of [-1, 1]) glow(w, X(r + s * (wd / 2 - 0.2)), top / 2 + 0.05, Z(f), 0.25, 0.12, L, edge, { rx: ang });
 }
 // 출발·착륙장 (원점)
-export function homePad(w, c = 0x35ff7a) {
-  pad(w, X(0), 0.05, Z(0), 5.2, c, { dark: 0x242b36 });
-  line(w, -2.4, 0, 2.4, 0, 0.5, 0xe8e8ea, 0.62); line(w, 0, -2.4, 0, 2.4, 0.5, 0xe8e8ea, 0.62);
+export function homePad(w, c = 0x35ff7a) {   // 납작하게: 바닥에 앉은 기체의 시야를 가리지 않는다
+  w.cyl(X(0), 0.02, Z(0), 5.2, 0.05, 0x242b36, { mat: "std:panel", tile: 4, col: false, ao: false });
+  ring(w, 0, 0, 4.7, 20, 0.35, c, 0.07);
 }

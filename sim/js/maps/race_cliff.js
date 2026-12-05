@@ -44,7 +44,7 @@ const B_PTS = [
   [160, 58, 22], [112, 44, 40], [64, 28, 62], [24, 18, 76], [-6, 18, 84], { p: [-48, 26, 84], t: "square", w: 5.4, h: 4.6 }, [-92, 28, 84], [-136, 32, 84],
   [-172, 52, 84], [-192, 78, 74], [-160, 88, 50], [-122, 82, 36], [-88, 78, 26], [-52, 75, 30],
 ];
-const A_START = { pos: [-112, H(-112, -205) + 0.3, -240], yaw: 0 };
+const A_START = { pos: [-112, H(-112, -240) + 0.3, -240], yaw: 0 };
 const B_START = { pos: [-96, H(-96, 10) + 0.3, 10], yaw: Math.atan2(-48, -50) / DEG };   // 첫 게이트(북쪽 탑)를 바라본다
 
 export const TRACKS = [
@@ -140,8 +140,7 @@ function build(w) {
   // 코스 시작 패드 (고원 위)
   for (const st of [A_START, B_START]) {
     const [x, y, z] = st.pos;
-    w.cyl(x, y - 0.3, z, 7, 0.4, 0x2f3540, { mat: "std:panel", tile: 4, col: false });
-    glow(w, x, y + 0.12, z, 11, 0.06, 0.5, 0xffe2a8, { ry: st.yaw }); glow(w, x, y + 0.12, z, 0.5, 0.06, 11, 0xffe2a8, { ry: st.yaw });
+    w.cyl(x, y - 0.65, z, 7, 0.4, 0x2f3540, { mat: "std:panel", tile: 4, col: false });
   }
 }
 
