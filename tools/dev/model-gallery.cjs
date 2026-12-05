@@ -1,6 +1,6 @@
 // 모델 갤러리: 플레이어 드론·적 드론/전투기·지상 유닛·함선·아이템·깃발을 한 줄로 세워 찍고, 모델별 삼각형·그리기 호출을 잰다
 //  사용: node tools/dev/model-gallery.cjs <before|after|...> [--tier=high|med|low] [그룹 ...]   (dev 서버 http://localhost:8765)
-//   그룹: player air ground ships items flags close perf   (생략하면 전부)
+//   그룹: player air ground ships items flags props close perf   (생략하면 전부)
 //   결과: tools/dev/shots/model-<꼬리표>.png (전체 모음 시트) + model-<그룹>-<꼬리표>.png (그룹별) + model-close-*-<꼬리표>.png (근접)
 //         마지막에 PERF 표(모델 한 개를 따로 그린 삼각형·그리기 호출) → tools/dev/shots/model-perf-<꼬리표>.json
 const { chromium } = require("playwright");
@@ -211,6 +211,19 @@ const W = 1280, H = 640;
         G.row(L, { ang: 0, gap: 0.4, y, ground: true });
       `, [0.2, 0.18, 1.2, 40]);
     }
+  }
+
+  // ───────── 소품 (차·트럭·사람·스키·오토바이·보트·지게차·헬기·수송정) ─────────
+  if (want("props")) {
+    await stage();
+    const row = (name, types, cam, gap = 0.3) => lineup(name, `
+      const EN = await import("/js/entities.js"), C = G.C, y = G.pad(C.x, C.z, 40, 20);
+      const L = ${JSON.stringify(types)}.map((t) => { const m = EN.makeSubjectModel(t, undefined); G.s.world.scene.add(m); G.objs.push(m); m.userData.tick && m.userData.tick(0.05, 6, 0.3); return m; });
+      G.row(L, { ang: 0.4, gap: ${gap}, y, ground: true });
+    `, cam);
+    await row("props-cars", ["car", "sportscar", "truck", "forklift"], [0.45, 0.2, 1.1, 34], 0.3);
+    await row("props-people", ["runner", "skier", "bike", "boat"], [0.45, 0.14, 0.7, 34], 0.22);
+    await row("props-air", ["heli", "shuttle"], [0.45, 0.2, 0.9, 34], 0.4);
   }
 
   // 종류별 한 장씩 찍은 것을 한 시트로 (5열)

@@ -1,28 +1,66 @@
-// 돌파 작전 진행 저장: 맵마다 미션 1→15를 한 번의 진행(run)으로 잇는다
-//  records["strikeRun:<기본맵>"] = { v: 1, m, pts, up, lives, cont, dead? }  (0 = 진행 없음, 없음(undefined) = 옛 기록을 아직 옮기지 않음)
-//   m     다음에 할 미션 (1~15)
-//   pts·up 그 미션을 시작할 때의 ⓟ·업그레이드 (미션 도중에는 바뀌지 않는다 — 이어하기는 늘 미션 처음부터)
-//   lives 남은 목숨 (진행 전체에 7개, 미션 사이에 채우지 않는다. 미션 도중 잃으면 바로 줄여 적는다)
-//   cont  이어하기(1회)를 썼는가   · dead: 목숨 0인 채로 나갔다 → 다음에 불러올 때 실패로 처리
-//  목숨 0: 이어하기를 안 썼으면 그 미션 처음(ⓟ·업그레이드 그대로)부터 목숨 4개로, 이미 썼으면 진행을 지운다 (미션 1부터)
+// 돌파 작전 캠페인 진행 저장: 진영(지구 → 기계제국 → 에일)마다 미션 1→15를 한 번의 진행(run)으로 잇는다
+//  · 미션마다 그 진영의 다른 맵에서 (campMap — 진영의 맵 목록은 보스 테마 표 bossdefs.js THEMES.fac 에서)
+//  · records["strikeCamp:<진영>"] = { v: 1, m, pts, up, lives, cont, dead? }  (0 = 진행 없음, 없음(undefined) = 옛 기록을 아직 옮기지 않음)
+//     m     다음에 할 미션 (1~15)
+//     pts·up 그 미션을 시작할 때의 ⓟ·업그레이드 (미션 도중에는 바뀌지 않는다 — 이어하기는 늘 미션 처음부터)
+//     lives 남은 목숨 (진행 전체에 7개, 미션 사이에 채우지 않는다. 미션 도중 잃으면 바로 줄여 적는다)
+//     cont  이어하기(1회)를 썼는가   · dead: 목숨 0인 채로 나갔다 → 다음에 불러올 때 실패로 처리
+//    records["strikeCampOp:<진영>"] = 그 캠페인에서 깬 가장 높은 미션 (15 → 다음 캠페인이 열린다 · 첫 승리 훈장)
+//  · 목숨 0: 이어하기를 안 썼으면 그 미션 처음(ⓟ·업그레이드 그대로)부터 목숨 4개로, 이미 썼으면 진행을 지운다 (미션 1부터)
+//  · 옛 기록(맵마다 작전을 골라 하던 때 records["strikeOp:<맵>"]): 진영의 맵 가운데 가장 멀리 간 것을 그 캠페인의 진행으로 옮긴다
 import { records, save } from "../config.js";
+import { MAPS } from "../maps/index.js";
+import { THEMES } from "./bossdefs.js";
 
 export const RUN_LIVES = 7, CONT_LIVES = 4, RUN_N = 15, M1_PTS = 150;
 export const RUN_DIFF = ["easy", "easy", "easy", "normal", "normal", "normal", "normal", "normal", "normal", "hard", "hard", "hard", "hard", "hard", "hard"];
-// 옛 기록(작전을 골라 하던 때)을 옮길 때·협동에 손님으로 낄 때만 쓰는 따라잡기 ⓟ (옛 출발 보급 표)
+// 캠페인: need 앞 캠페인(미션 15를 깨면 열린다) · hp/cnt 적 체력·수 배율(미션 표 OPS 값에 곱한다) · tbl 미션 1~15의 맵 (묶음 최종전 5·7·12·15는 어울리는 맵)
+export const CAMPS = [
+  { id: "earth", name: "지구", icon: "🌏", hp: 1, cnt: 1,
+    tbl: ["city", "airbase", "canyon", "island", "factory", "canyon", "city", "snow", "island", "frost", "canyon", "airbase", "factory", "moon", "city"] },   // 궁궐(palace)은 맵 목록에 없어 뺐다
+  { id: "machine", name: "기계제국", icon: "⚙️", need: "earth", hp: 1.1, cnt: 1.06,
+    tbl: ["outpost", "spaceport", "vault", "outpost", "foundry", "empire", "vault", "spaceport", "outpost", "foundry", "spaceport", "orbit", "vault", "foundry", "empire"] },
+  { id: "ail", name: "에일", icon: "👾", need: "machine", hp: 1.2, cnt: 1.12,
+    tbl: ["aildune", "ailwood", "ailsea", "ailsky", "ail", "ailwood", "ailsea", "aildune", "ailsky", "ailwood", "ailsea", "ailsky", "aildune", "ailsea", "ail"] },
+];
+export const campOf = (id) => CAMPS.find((c) => c.id === id) || CAMPS[0];
+const FIN = new Set([5, 7, 12, 15]);
+const _maps = {}, _tbl = {};
+// 진영의 맵 (돌파 작전을 할 수 있는 기본맵): 보스 테마 표의 fac
+export function campMaps(id) {
+  return _maps[id] || (_maps[id] = Object.keys(THEMES).filter((k) => THEMES[k].fac === id && MAPS[k] && MAPS[k].combat));
+}
+// 미션 1~15 → 기본맵. 표에 없는 맵(지워진 맵)은 차례로 돌려 채우고, 한 번도 안 쓰인 맵은 겹치는 미션(최종전 제외)에 넣는다
+export function campTable(id) {
+  if (_tbl[id]) return _tbl[id];
+  const L = campMaps(id), t = campOf(id).tbl.map((m, i) => (L.includes(m) ? m : L[i % L.length]));
+  for (const m of L) if (!t.includes(m)) { const i = t.findIndex((x, j) => !FIN.has(j + 1) && t.indexOf(x) !== j); if (i >= 0) t[i] = m; }
+  return (_tbl[id] = t);
+}
+export const campMap = (id, m) => campTable(campOf(id).id)[cl(m | 0 || 1, 1, RUN_N) - 1];
+// 옛 출발 보급 표: 옛 기록을 옮길 때만 쓴다 (그 작전에서 새로 시작하면 받던 ⓟ)
 const CATCH_PTS = [150, 350, 600, 900, 1250, 1700, 2100, 2600, 3000, 3450, 3900, 4400, 5000, 5600, 6300];
-const key = (map) => `strikeRun:${map}`;
-const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+const key = (c) => `strikeCamp:${c}`, okey = (c) => `strikeCampOp:${c}`;
+function cl(v, a, b) { return Math.max(a, Math.min(b, v)); }
 const tidy = (st) => ({ v: 1, m: cl(st.m | 0 || 1, 1, RUN_N), pts: Math.max(0, Math.floor(+st.pts || 0)), up: Object.assign({}, st.up || {}), lives: cl(st.lives | 0 || RUN_LIVES, 1, RUN_LIVES), cont: st.cont ? 1 : 0 });
 
-// 저장된 진행 (없으면 null). 옛 기록 옮기기 · 목숨 0인 채로 나간 진행의 실패 처리도 여기서
-export function loadRun(map) {
-  const k = key(map); let st = records[k];
-  if (st === undefined) {
-    const done = cl(records[`strikeOp:${map}`] | 0, 0, RUN_N);   // 옛 기록: 깬 작전 가운데 가장 높은 것
-    if (done < 1 || done >= RUN_N) return null;
-    st = records[k] = { v: 1, m: done + 1, pts: CATCH_PTS[done], up: {}, lives: RUN_LIVES, cont: 0 }; save();
-  }
+// 옛 기록 옮기기 (캠페인마다 한 번): 진영 맵들의 strikeOp 가운데 가장 높은 것 → 깬 미션 기록 + 그 다음 미션부터 이어하기 (목숨 7 · 이어하기 안 씀)
+function migrate(c) {
+  if (records[key(c)] !== undefined) return;
+  let done = 0; for (const m of campMaps(c)) done = Math.max(done, cl(records[`strikeOp:${m}`] | 0, 0, RUN_N));
+  if (!done) return;
+  records[okey(c)] = Math.max(records[okey(c)] | 0, done);
+  records[key(c)] = done < RUN_N ? { v: 1, m: done + 1, pts: CATCH_PTS[done], up: {}, lives: RUN_LIVES, cont: 0 } : 0;
+  save();
+}
+// 캠페인에서 깬 가장 높은 미션 · 열렸는가 (앞 캠페인을 다 깼거나, 옛 기록으로 이미 진행이 있는 캠페인)
+export const campDone = (c) => { migrate(c); return cl(records[okey(c)] | 0, 0, RUN_N); };
+export function campOpen(c) { const C = campOf(c); return !C.need || campDone(C.need) >= RUN_N || campDone(C.id) > 0 || !!loadRun(C.id); }
+
+// 저장된 진행 (없으면 null). 목숨 0인 채로 나간 진행의 실패 처리도 여기서
+export function loadRun(c) {
+  migrate(c);
+  const k = key(c); let st = records[k];
   if (!st || typeof st !== "object") return null;
   if (st.dead) {
     if (st.cont) { records[k] = 0; save(); return null; }
@@ -30,35 +68,32 @@ export function loadRun(map) {
   }
   return tidy(st);
 }
-export function saveRun(map, st) { records[key(map)] = tidy(st); save(); }
-export function wipeRun(map) { records[key(map)] = 0; save(); }
-export const runMission = (map) => { const st = loadRun(map); return st ? st.m : 1; };
+export function saveRun(c, st) { records[key(c)] = tidy(st); save(); }
+export function wipeRun(c) { migrate(c); records[key(c)] = 0; save(); }
+export const runMission = (c) => { const st = loadRun(c); return st ? st.m : 1; };
 
 // 미션 도중 목숨이 줄었다 (snap = 그 미션을 시작할 때의 { pts, up, lives, cont }). 산 목숨은 미션을 깨야 저장된다
-export function markLives(map, m, snap, lives) {
-  const k = key(map), cur = records[k];
+export function markLives(c, m, snap, lives) {
+  const k = key(c), cur = records[k];
   const st = cur && typeof cur === "object" && (cur.m | 0) === m ? cur : { v: 1, m, pts: snap.pts, up: Object.assign({}, snap.up), lives: snap.lives, cont: snap.cont ? 1 : 0 };
   if (lives <= 0) st.dead = 1; else { delete st.dead; st.lives = Math.min(st.lives | 0 || RUN_LIVES, lives); }
   records[k] = st; save();
 }
-// 미션 성공 → 다음 미션으로 (15를 깨면 진행 끝)
-export function clearRun(map, m, pts, up, lives, cont) {
-  if (m >= RUN_N) return wipeRun(map);
-  saveRun(map, { m: m + 1, pts, up, lives: cl(lives | 0, 1, RUN_LIVES), cont });
+// 미션 성공 → 다음 미션으로 (15를 깨면 진행 끝 · 다음 캠페인이 열린다). 돌려주는 값: 이 캠페인에서 처음 깬 미션인가
+export function clearRun(c, m, pts, up, lives, cont) {
+  const first = m > campDone(c);
+  if (first) records[okey(c)] = m;
+  if (m >= RUN_N) wipeRun(c); else saveRun(c, { m: m + 1, pts, up, lives: cl(lives | 0, 1, RUN_LIVES), cont });
+  return first;
 }
-// 미션 실패 → "cont": 이어하기(1회)를 써서 그 미션 처음으로 · "over": 진행 끝 (미션 1부터)
-export function failRun(map, m, snap) {
-  if (snap.cont) { wipeRun(map); return "over"; }
-  saveRun(map, { m, pts: snap.pts, up: snap.up, lives: CONT_LIVES, cont: 1 });
+// 미션 실패(목숨 0) → "cont": 이어하기(1회)를 써서 그 미션 처음으로, 목숨 4 · "over": 진행 끝 (미션 1부터)
+export function failRun(c, m, snap) {
+  if (snap.cont) { wipeRun(c); return "over"; }
+  saveRun(c, { m, pts: snap.pts, up: snap.up, lives: CONT_LIVES, cont: 1 });
   return "cont";
 }
-// 출격 설정 맞추기: 진행(cfg.run)이면 미션 번호·난이도는 늘 저장된 진행에서 (다시 시작·이어하기 모두 같은 길)
+// 출격 설정 맞추기: 진행(cfg.run + cfg.camp)이면 미션 번호·맵·난이도는 늘 저장된 진행에서 (다시 시작·이어하기·협동 모두 같은 길)
 export function runCfg(cfg) {
-  if (cfg && cfg.mode === "strike" && cfg.run) { cfg.op = runMission(cfg.map); cfg.difficulty = RUN_DIFF[cfg.op - 1]; }
+  if (cfg && cfg.mode === "strike" && cfg.run && cfg.camp) { cfg.camp = campOf(cfg.camp).id; cfg.op = runMission(cfg.camp); cfg.map = campMap(cfg.camp, cfg.op); cfg.difficulty = RUN_DIFF[cfg.op - 1]; }
   return cfg;
-}
-// 협동 손님: 방장의 미션에 낀다. 내 진행이 있으면 그 ⓟ·업그레이드로, 없으면 따라잡기 ⓟ (손님의 진행은 저장하지 않는다)
-export function guestCarry(map, op) {
-  const st = loadRun(map);
-  return st ? { op, map, pts: Math.max(st.pts, st.m < op ? CATCH_PTS[op - 1] : 0), up: st.up, lives: RUN_LIVES } : { op, map, pts: CATCH_PTS[op - 1], up: {}, lives: RUN_LIVES };
 }

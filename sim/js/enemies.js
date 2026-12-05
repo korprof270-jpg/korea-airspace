@@ -700,6 +700,7 @@ function jetGeo() {
   for (const k in _jet) _jet[k].userData.shared = true;
   return _jet;
 }
+const _jetHi = { b: {}, c: {}, t: {} };
 export function buildJet(color) {
   const G = jetGeo(), g = new THREE.Group();
   const body = paint(0x606a7b), belly = paint(0x8c95a4), dark = paint(0x23272e), trim = paint(0x3b4250), steel = paint(0xa9b1bd);
@@ -737,6 +738,21 @@ export function buildJet(color) {
   for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, p = put(G.petal, steel, Math.cos(a) * 0.33, Math.sin(a) * 0.33 * 0.92, 2.62); p.rotation.set(0, 0, a + Math.PI / 2); }
   put(G.core, hot, 0, 0, 2.45).rotation.y = Math.PI;
   put(G.probe, steel, 0, 0, -3.85).rotation.x = Math.PI / 2;
+  if (modelHigh()) {   // 높음: 패널 이음·조종석 틀·흡기구 테·날개 끝 항법등·안테나·조절판 경첩·미사일 레일
+    const bx = (w, h, d) => (_jetHi.b[`${w}|${h}|${d}`] ||= new THREE.BoxGeometry(w, h, d)), cy = (a, b, h, n = 8) => (_jetHi.c[`${a}|${b}|${h}|${n}`] ||= new THREE.CylinderGeometry(a, b, h, n)), tr = (R, r) => (_jetHi.t[`${R}|${r}`] ||= new THREE.TorusGeometry(R, r, 4, 14));
+    for (const sx of [-1, 1]) {
+      for (let i = 0; i < 4; i++) put(bx(0.025, 0.012, 0.5 - i * 0.04), dark, sx * (0.9 + i * 0.45), 0.03, 0.55 - i * 0.04).rotation.y = sx * 0.12;   // 날개 윗면 패널 선
+      put(bx(1.8, 0.012, 0.03), dark, sx * 1.6, 0.03, 1.05);                                                                              // 보조익 경첩
+      put(bx(0.9, 0.012, 0.03), dark, sx * 0.9, 0.04, 2.0);                                                                               // 승강타 경첩
+      const lip = put(tr(0.2, 0.025), steel, sx * 0.56, -0.08, -1.12); lip.scale.set(1, 1.15, 1);                                         // 흡기구 테
+      put(cy(0.04, 0.04, 0.3, 6), steel, sx * 0.34, 0.7, 0.35);                                                                           // 꼬리 안테나
+      put(cy(0.03, 0.03, 0.05, 6), hot, sx * 2.95, 0.0, 0.7).rotation.x = Math.PI / 2;                                                    // 날개 끝 항법등 (꾸준히 켜짐)
+      for (let i = 0; i < 3; i++) put(bx(0.02, 0.015, 0.3), dark, sx * 0.12, 0.34, -1.0 - i * 0.34);                                      // 캐노피 틀 갈빗대
+      put(bx(0.08, 0.12, 0.5), trim, sx * 1.35, -0.12, 0.45);                                                                             // 파일런
+    }
+    put(bx(0.5, 0.012, 0.03), dark, 0, 0.45, -0.3); put(bx(0.012, 0.012, 1.4), dark, 0, 0.5, 0.2);                                       // 등 해치 이음
+    for (let i = 0; i < 8; i++) put(cy(0.02, 0.02, 0.012, 5), steel, (i % 2 ? 1 : -1) * 0.3, 0.42, -2.2 + i * 0.35);                    // 볼트
+  }
   // 애프터버너 불꽃: 추력에 따라 길이만 부드럽게 변한다 (흔들림·깜빡임 없음)
   const fl = new THREE.Mesh(G.flame, fire); fl.rotation.x = -Math.PI / 2; fl.position.z = 3.45; g.add(fl);
   g.scale.setScalar(1.25);

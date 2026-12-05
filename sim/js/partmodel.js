@@ -6,6 +6,7 @@
 // 반환 목록의 .anim = 도는 부품 노드(레이더 접시·실드 고리) — 나머지 부품은 기체가 같은 재질끼리 합친다
 // 단계 표시: 3단계에서 포인트색 덧부품, 5단계(이상, 최대 20단계)에서 LED 발광 부품이 더 붙는다. 반환: 매 프레임 부를 함수 목록
 import * as THREE from "../vendor/three.module.min.js";
+import { modelHigh } from "./modeltier.js";
 
 export function addParts(add, M, A, parts) {
   const ticks = [], G = new Map();
@@ -322,6 +323,14 @@ export function addParts(add, M, A, parts) {
         if (max(p)) add(box(0.014, 0.002, 0.022), M.led, x, y + 0.0008, z);
       }
     }
+  }
+  // 높음: 장착 부위마다 고정 브래킷·나사·배선 (같은 재질끼리 합쳐진다)
+  if (modelHigh()) {
+    if (A.laser && parts.laser) { const [x, y, z] = A.laser; add(box(0.02, 0.003, 0.02), M.dark, x, y + 0.009, z + 0.006); for (const sx of [-1, 1]) add(cyl(0.0014, 0.002, 6), M.metal, x + sx * 0.0075, y + 0.0108, z + 0.006); add(box(0.002, 0.002, 0.03), M.dark, x + 0.005, y + 0.003, z + 0.03); }
+    if (A.pods && parts.missile) { const [x, y, z] = A.pods; for (const sx of [-1, 1]) { add(box(0.01, 0.003, 0.05), M.dark, x * sx, y + 0.008, z); for (let k = 0; k < 2; k++) add(cyl(0.0013, 0.002, 6), M.metal, x * sx, y + 0.0098, z - 0.012 + k * 0.024); } }
+    if (A.belly && parts.battery) { const [x, y, z] = A.belly; for (const k of [-1, 1]) { add(box(0.03, 0.0025, 0.004), M.dark, x, y + 0.004, z + k * 0.018); add(box(0.005, 0.003, 0.006), M.metal, x + 0.015, y + 0.0045, z + k * 0.018); } }
+    if (A.sensor && parts.sensor) { const [x, y, z] = A.sensor; add(cyl(0.007, 0.009, 10), M.dark, x, y + 0.001, z); for (let k = 0; k < 3; k++) add(cyl(0.0009, 0.0016, 5), M.metal, x + Math.cos(k * 2.09) * 0.0075, y + 0.0026, z + Math.sin(k * 2.09) * 0.0075); }
+    if (A.cooler && parts.cooler) { const [x, y, z] = A.cooler; for (const sx of [-1, 1]) for (let k = 0; k < 4; k++) add(box(0.016, 0.0014, 0.0022), M.dark, x * sx, y + 0.0065, z - 0.008 + k * 0.0052); }
   }
   return ticks;
 }

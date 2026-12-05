@@ -6,7 +6,7 @@ import { paint, glowMat } from "./unitskin.js";
 
 const HP = Math.PI / 2;
 // 작은 볼트 머리 (육각 기둥). axis: y(위) z(앞뒤 면) x(옆 면)
-const bolt = (K, p, m, x, y, z, ax = "y", r = 0.045) => K.C(p, r, r, 0.05, m, x, y, z, ax === "z" ? HP : 0, 0, ax === "x" ? HP : 0, 6);
+const bolt = (K, p, m, x, y, z, ax = "y", r = 0.045) => K.B(p, r * 1.7, ax === "y" ? 0.05 : r * 1.7, ax === "y" ? r * 1.7 : 0.05, m, x, y, z);   // 상자 머리 (삼각형 12개)
 
 // ── 전차 ──
 export function hiTank(K, g, tur, gun, o, vk) {
@@ -14,25 +14,25 @@ export function hiTank(K, g, tur, gun, o, vk) {
   const steel = paint(0x8a93a3), dark = paint(0x1c2028), rub = paint(0x15181e), hz = paint(0xd9a21c), rust = paint(0x6a4a30), olive = paint(0x4a5238), eye = glowMat(o.tc, 2.2);
   // 흙받이 리벳 줄 + 치마 장갑 볼트
   for (const sx of [-1, 1]) {
-    for (let z = -2.6; z <= 2.61; z += 0.43) bolt(K, g, steel, sx * 2.04, 1.27, z);
+    for (let z = -2.6; z <= 2.61; z += 1.3) bolt(K, g, steel, sx * 2.04, 1.27, z);
     for (let z = -1.9; z <= 1.91; z += 1.32) for (const y of [0.86, 1.08]) bolt(K, g, steel, sx * 2.27, y, z, "x", 0.04);
     // 견인 케이블: 앞 고리에서 뒤 고리까지 늘어진 굵은 줄 (치마 장갑 바깥쪽)
     let prev = [sx * 2.3, 1.22, -2.3];
-    for (let i = 1; i <= 9; i++) { const t = i / 9, z = -2.3 + t * 4.6, y = 1.22 - Math.sin(t * Math.PI) * 0.16, cur = [sx * 2.3, y, z]; R(g, prev, cur, 0.045, rub, 5); prev = cur; }
+    for (let i = 1; i <= 4; i++) { const t = i / 4, z = -2.3 + t * 4.6, y = 1.22 - Math.sin(t * Math.PI) * 0.16, cur = [sx * 2.3, y, z]; R(g, prev, cur, 0.045, rub, 4); prev = cur; }
     for (const z of [-2.3, 2.3]) B(g, 0.14, 0.14, 0.14, steel, sx * 2.3, 1.22, z);
     // 연료 드럼 (뒤 흙받이 위, 홈 띠 둘) + 고정 끈
-    K.C(g, 0.27, 0.27, 0.86, olive, sx * 1.88, 1.56, 2.05, HP, 0, 0, 12);
-    for (const dz of [-0.24, 0.24]) K.C(g, 0.285, 0.285, 0.06, dark, sx * 1.88, 1.56, 2.05 + dz, HP, 0, 0, 12);
+    K.C(g, 0.27, 0.27, 0.86, olive, sx * 1.88, 1.56, 2.05, HP, 0, 0, 8);
+    for (const dz of [-0.24, 0.24]) K.C(g, 0.285, 0.285, 0.06, dark, sx * 1.88, 1.56, 2.05 + dz, HP, 0, 0, 8);
     B(g, 0.06, 0.06, 0.4, steel, sx * 1.88, 1.86, 2.05);
   }
   // 뒷판: 예비 궤도 링크 더미 · 견인 고리 · 후미등 (꾸준히 켜짐)
-  for (let k = 0; k < 6; k++) B(g, 0.46, 0.09, 0.2, k % 2 ? dark : rust, 0.7, 1.95 + k * 0.1, 2.96);
+  for (let k = 0; k < 3; k++) B(g, 0.46, 0.14, 0.2, k % 2 ? dark : rust, 0.7, 1.97 + k * 0.14, 2.96);
   B(g, 0.22, 0.22, 0.12, steel, -0.9, 0.78, 3.0);
   for (const sx of [-1, 1]) B(g, 0.16, 0.12, 0.06, eye, sx * 1.1, 1.5, 3.0);
   // 엔진 덮개 볼트 · 배기 가림판
   for (const sx of [-1, 1]) for (const z of [1.4, 2.5]) bolt(K, g, steel, sx * 1.22, 2.05, z);
   // 포탑: 해치 시야창 고리 · 기관총 · 탐조등 · 윗판 볼트 · 포 방열 띠
-  for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; B(tur, 0.1, 0.1, 0.08, dark, -0.5 + Math.cos(a) * 0.43, 1.31, 0.45 + Math.sin(a) * 0.43, 0, -a, 0); }
+  for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + 0.4; B(tur, 0.16, 0.1, 0.08, dark, -0.5 + Math.cos(a) * 0.43, 1.31, 0.45 + Math.sin(a) * 0.43, 0, -a, 0); }
   K.gun(tur, 0.028, 0.95, rub, -0.28, 1.5, 0.28);
   B(tur, 0.3, 0.24, 0.3, dark, 1.0, 0.95, -0.15); B(tur, 0.2, 0.17, 0.05, glowMat(0xfff0c0, 1.6), 1.0, 0.95, -0.32);
   for (const x of [-0.78, 0.78]) for (const z of [-0.45, 0.6]) bolt(K, tur, steel, x, 1.0, z);

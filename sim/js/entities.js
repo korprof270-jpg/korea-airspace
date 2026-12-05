@@ -4,6 +4,8 @@ import { buildDrone, botLook } from "./dronemodel.js";
 import { toonMat } from "./toon.js";
 import { factionModel } from "./factions.js";
 import { makeEscortCraft, makeCargoDrone } from "./ships.js";
+import { modelHigh } from "./modeltier.js";
+import { HI_PROPS } from "./propdetail.js";
 
 const _t = new THREE.Vector3();
 const _m = new THREE.Matrix4();
@@ -78,6 +80,7 @@ function part(g, geo, m, x, y, z) { const me = new THREE.Mesh(geo, m); me.positi
 
 // 승용차 (전방 -Z, 길이 4.4m)
 export function makeCar(color = 0xd13b3b, sporty = false) {
+  if (modelHigh() && !makeCar.lo) return HI_PROPS[sporty ? "sportscar" : "car"](color);
   const g = new THREE.Group();
   const body = gloss(color), dark = mat(0x1c1f26), glass = gloss(0x27405c, 0.9), light = new THREE.MeshBasicMaterial({ color: 0xfff2c0 }), tail = new THREE.MeshBasicMaterial({ color: 0xff2020 });
   const h = sporty ? 0.5 : 0.62;
@@ -142,6 +145,7 @@ export function makeRunner(color = 0xff5a1f) {
 }
 
 export function makeBoat(color = 0xf2f2f2) {
+  if (modelHigh()) return HI_PROPS.boat(color);
   const g = new THREE.Group();
   const hull = gloss(color, 0.4), deck = mat(0x9b6a36), dark = gloss(0x27405c, 0.8), stripe = mat(0xd13b3b);
   const h = part(g, new THREE.BoxGeometry(2.0, 0.7, 5.6), hull, 0, 0.3, 0);
@@ -264,6 +268,7 @@ export function makeShuttle(color = 0x8a1018) {
 
 // 종류 이름 → 모델
 export function makeSubjectModel(type, color) {
+  if (modelHigh() && HI_PROPS[type]) return HI_PROPS[type](color);   // 높음: 윤곽·바퀴·창·등이 있는 모델 (propdetail.js)
   switch (type) {
     case "shuttle": return makeShuttle(color);
     case "craft": return makeEscortCraft(color);   // 아군 소형정 (관측정)

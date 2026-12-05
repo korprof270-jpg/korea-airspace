@@ -3,6 +3,7 @@
 //   base: 받침·빛 테를 붙일지 (들고 다니는 작은 깃발은 false) · beam: 빛기둥 (장소에 꽂힌 깃발만)
 //   천은 느린 물결로만 흔들린다(한 번 출렁이는 데 2.6초). 밝기는 늘 같다 — 깜빡임 없음
 import * as THREE from "../vendor/three.module.min.js";
+import { mergeStatic } from "./mergemodel.js";
 import { modelHigh } from "./modeltier.js";
 
 const CW = 2.3, CH = 1.45, SX = 12, SY = 6;   // 천 크기(m)·나눔
@@ -110,6 +111,7 @@ export function buildFlag(o = {}) {
     }
   }
   group.scale.setScalar(sc);
+  if (modelHigh()) { group.userData.anim = [cloth, pole, disc, beam].filter(Boolean); mergeStatic(group); }   // 높음: 잔 부품을 재질별로 합친다 (천·깃대·빛 원판·빛기둥만 따로)
   const pos = geo.attributes.position;
   let ph = Math.random() * 6;
   return {

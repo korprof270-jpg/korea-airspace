@@ -33,12 +33,12 @@ import { SUP, S_KEYS, S_MAX, S_COST, S_MS, SV, StrikePerks } from "./strikeperks
 import { baseOf } from "../maps/stagevar.js";
 import { indoorPick, indoorSpace, indoorTheme, themeFor, DEFS as BDEFS } from "./bossdefs.js";
 import { lineOpen } from "../fairfire.js";
-import { loadRun, markLives, clearRun, failRun, RUN_LIVES, M1_PTS } from "./strikerun.js";   // 맵마다 미션 1→15 진행 저장
+import { loadRun, markLives, clearRun, failRun, campOf, RUN_LIVES, M1_PTS } from "./strikerun.js";   // 캠페인(진영)마다 미션 1→15 진행 저장
 
 const mul32 = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const KINDS = { tank: ["tank", "tank", "lighttank", "heavytank", "missiletank"], robot: ["aa", "sniperbot", "shieldbot", "mortarbot"], ship: ["frigate", "destroyer", "destroyer"] };
 const V3 = THREE.Vector3, _v = new V3();
-const LIVES = RUN_LIVES, LIFE_COST = 500, LIFE_MAX = RUN_LIVES, REVIVE_COST = 200;   // 목숨: 맵 진행(미션 1~15) 전체에 7개 — 미션 사이에 채우지 않는다 (strikerun.js)
+const LIVES = RUN_LIVES, LIFE_COST = 500, LIFE_MAX = RUN_LIVES, REVIVE_COST = 200;   // 목숨: 캠페인 진행(미션 1~15) 전체에 7개 — 미션 사이에 채우지 않는다 (strikerun.js)
 const PTS = { drone: 15, unit: 40, mid: 180, boss: 380, final: 900, clear: 180 };
 // 출발 ⓟ는 미션 1에만 (M1_PTS). 미션 2~15는 앞 미션의 ⓟ·업그레이드·목숨을 그대로 이어받는다 (strikerun.js)
 // 돌파 작전 전용 업그레이드: 8종 × 최대 15단계, 5·10·15단계 특수 효과 (strikeperks.js — 단계표·비용·능력치·효과)
@@ -153,9 +153,12 @@ export class StrikeMode extends CombatMode {
   constructor(session, cfg) {
     super(session, cfg);
     this.op = OPS[clamp((cfg.op | 0 || 1) - 1, 0, OPS.length - 1)]; this.N = this.op.stages;
+    // 캠페인(cfg.camp: 지구 → 기계제국 → 에일): 뒤 캠페인일수록 적 체력·수가 조금 더 (strikerun.js CAMPS). 협동도 모두 같은 값
+    this.camp = cfg.camp ? campOf(cfg.camp) : null;
+    if (this.camp && (this.camp.hp !== 1 || this.camp.cnt !== 1)) this.op = { ...this.op, hp: this.op.hp * this.camp.hp, cnt: this.op.cnt * this.camp.cnt };
     this.duration = 3600; this.title = `미션 ${this.op.n} · ${this.op.name}`;
     this.cmap = baseOf(session.campaign || session.map.id);   // 작전을 고른 기본맵 (지역 맵에서 날아도 기록·이어 가기는 이 맵 기준)
-    this.recKey = `strike:${this.cmap}:op${this.op.n}`;
+    this.recKey = this.camp ? `strike:${this.camp.id}:m${this.op.n}` : `strike:${this.cmap}:op${this.op.n}`;
     this.si = -1; this.picks = ["fight"]; this.pickIdx = [0]; this.usedZ = new Set(); this.lives = LIVES; this.cleared = 0; this.kills = 0;
     this.phase = "rest"; this.list = []; this.wave = 0; this.brains = []; this.extras = [];
     this.co = cfg.coop || null;
@@ -165,9 +168,9 @@ export class StrikeMode extends CombatMode {
     this.km = new Set(); this.myBossDmg = {}; this.out = false; this.wk = -1; this.syncT = 0; this.hudN = 0;
     this.gfx = []; this.endT = -1; this.bossDead = false; this.restAge = 0;
     this.alN = 0; this.alMine = 0; this.rfN = 0; this.cp = 0; this.stealth = 0; this.shT = 0;
-    // 진행(cfg.run — 혼자·협동 방장): 저장된 ⓟ·업그레이드·목숨으로 시작하고, 미션 성공·실패 때 저장한다. cfg.carry: 협동 손님·시험용
-    this.runOn = !!cfg.run; this.cont = 0;
-    const rs = this.runOn ? loadRun(this.cmap) : null;
+    // 진행(cfg.run + cfg.camp — 협동도 저마다 자기 진행): 저장된 ⓟ·업그레이드·목숨으로 시작하고, 미션 성공·실패 때 저장한다. cfg.carry: 시험용
+    this.runOn = !!(cfg.run && this.camp); this.cont = 0;
+    const rs = this.runOn ? loadRun(this.camp.id) : null;
     if (rs && rs.m === this.op.n) { this.carry = rs; this.cont = rs.cont; }
     else this.carry = cfg.carry && cfg.carry.op === this.op.n && cfg.carry.map === this.cmap ? cfg.carry : null;
     if (this.carry) this.lives = clamp(this.carry.lives | 0 || LIVES, 1, LIVES);
@@ -465,7 +468,7 @@ export class StrikeMode extends CombatMode {
     this.s.hud.toast(by ? `${by}님이 살려 줬습니다! 목숨 1개로 다시 출격` : "부활! 목숨 1개로 다시 출격", "#8cff4a", 2.4, 26); this.s.game.sound.play("lap");
   }
   // 진행 저장: 미션 도중 줄어든 목숨을 바로 적는다 (0이면 '격추된 채' 표시 — 그대로 나가면 실패로 처리)
-  _runLives() { if (this.runOn && this.state !== "done" && this.snap) markLives(this.cmap, this.op.n, this.snap, this.lives); }
+  _runLives() { if (this.runOn && this.state !== "done" && this.snap) markLives(this.camp.id, this.op.n, this.snap, this.lives); }
   _lifeDraw() {
     const rb = this.reviveBtn;
     if (rb) { const L = this._downMates(); rb.style.display = L.length ? "flex" : "none"; if (L.length) { rb.querySelector("[data-lv]").textContent = `${L[0].name} 살리기${L.length > 1 ? ` (관전 ${L.length}명)` : ""}`; rb.style.opacity = this.me.aos.pts >= REVIVE_COST ? "1" : "0.55"; } }
@@ -1449,19 +1452,16 @@ export class StrikeMode extends CombatMode {
     let medal = 0, first = false, cont = null;
     const n = this.op.n, nx = win && n < OPS.length ? n + 1 : 0;
     if (win) {
-      const k = `strikeOp:${mid}`, prev = records[k] | 0;   // 이 맵에서 깬 가장 높은 미션 (첫 승리 훈장·보상)
-      first = n > prev;
-      if (first) { records[k] = n; save(); }
+      if (this.runOn) first = clearRun(this.camp.id, n, Math.floor(me.aos.pts), me.aos.up, this.lives, this.cont);   // 다음 미션으로 (ⓟ·업그레이드·목숨 그대로) · 15를 깨면 다음 캠페인이 열린다
       medal = this.op.medal ? this.op.medal + (first ? 1 : 0) : 0;
       if (medal) GP.addMedals(medal, `돌파 작전 미션 ${n} 승리`);
-      if (this.runOn) clearRun(mid, n, Math.floor(me.aos.pts), me.aos.up, this.lives, this.cont);   // 다음 미션으로 (ⓟ·업그레이드·목숨 그대로)
-    } else if (this.runOn) cont = failRun(mid, n, this.snap);   // "cont": 이어하기(1회) · "over": 미션 1부터
+    } else if (this.runOn) cont = this.lives > 0 ? "retry" : failRun(this.camp.id, n, this.snap);   // 목숨 0 → "cont": 이어하기(1회) · "over": 미션 1부터. 목숨이 남은 실패는 그 미션 다시("retry")
     this.finish({
-      // 결과 화면 버튼: next 다음 미션 · cont 이어하기/미션 1부터 · carry 협동 손님이 다음 미션으로 가져갈 것
-      strike: { op: n, win, map: mid, run: this.runOn, coop: !!(this.co && this.ng.online), next: nx, name: nx ? OPS[nx - 1].name : "", cont, done: win && !nx,
+      // 결과 화면 버튼: next 다음 미션 · cont 이어하기/미션 1부터 · done 캠페인 끝 · carry 시험용(다음 미션으로 가져갈 것)
+      strike: { op: n, win, map: mid, camp: this.camp ? this.camp.id : null, run: this.runOn, coop: !!(this.co && this.ng.online), next: nx, name: nx ? OPS[nx - 1].name : "", cont, done: win && !nx,
         carry: nx ? { op: nx, map: mid, pts: Math.floor(me.aos.pts), up: { ...me.aos.up }, lives: clamp(this.lives, 1, LIVES) } : null },
       strikeOp: n, strikeWin: win, strikeFirst: first,   // 정비소 포인트 보상(garage.onResult)이 미션 단계로 올린다
-      title: win ? "작전 성공!" : "작전 실패", sub: `미션 ${n} · ${this.op.name} · 스테이지 ${Math.min(this.N, this.si + 1)}/${this.N}`, win, record: rec,
+      title: win ? "작전 성공!" : "작전 실패", sub: `미션 ${n} · ${this.op.name} · 스테이지 ${Math.min(this.N, this.si + 1)}/${this.N}`, win, record: win && rec,
       stars: win ? (this.lives >= 3 ? 3 : this.lives >= 2 ? 2 : 1) : 0,
       lines: [{ label: "점수", value: `${sc}` }, { label: "격추", value: `${this.kills}` }, { label: "남은 목숨", value: `${this.lives}` },
         ...(medal ? [{ label: "훈장", value: `🎖 +${medal}` }] : []),
