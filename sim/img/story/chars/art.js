@@ -26,7 +26,7 @@ export const ART = {
   진세라: { id: "sera", ext: "webp", exprs: ["normal"] },
   한별: { id: "hanbyeol", ext: "webp", exprs: ["normal"], sc: 0.94 },
   루카: { id: "luka", ext: "webp", exprs: ["normal"], sc: 0.88 },
-  여명: { id: "yeomyeong", ext: "webp", exprs: ["normal"] },
+  은하: { id: "yeomyeong", ext: "webp", exprs: ["normal"] },
   구철: { id: "gucheol", ext: "webp", exprs: ["normal"] },
   "XN-0": { id: "xn0", ext: "webp", exprs: ["normal"] },   // 사용자 제공 그림 (노을의 이전 모습). sad·smile 은 크레딧 충전 후 추가 예정
   // 노을: { id: "noeul", ext: "svg", exprs: ["normal", "smile", "angry", "sad", "surprise", "serious"] },

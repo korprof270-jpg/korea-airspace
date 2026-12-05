@@ -49,7 +49,7 @@ const ROOMS = { briefing: "vn-room briefing", hangarin: "vn-room hangarin", blac
 // 화자가 바뀔 때 나는 짧은 소리: 인물마다 음높이를 조금씩 다르게 (없는 인물은 이름으로 정한다)
 const VOICE_PITCH = { "나": 1, "강 교관": 0.74, "모아": 1.32, "서하린": 1.16, "바우": 0.8, "유리": 1.24, "차도윤": 0.92, "노을": 1.2,
   "한서윤": 1.1, "차 장군": 0.7, "강도현": 0.9, "아샤": 1.18, "니르바": 1.05, "카르타": 0.82, "윤채아": 1.14, "진세라": 1.02, "한별": 1.28, "루카": 0.96, "구철": 0.76 };
-const MACHINE = new Set(["에이아", "EIA", "XN-0", "바르가", "여명"]), RADIO_V = new Set(["관제"]);
+const MACHINE = new Set(["에이아", "EIA", "XN-0", "바르가", "은하"]), RADIO_V = new Set(["관제"]);
 function voiceOf(who) {
   if (RADIO_V.has(who)) return ["vblipr", 1];
   let p = VOICE_PITCH[who];

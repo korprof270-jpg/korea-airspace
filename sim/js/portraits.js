@@ -235,7 +235,7 @@ export const artDx = (who, expr = "normal") => {
   return m ? Math.max(-0.12, Math.min(0.12, 0.5 - m[1])) : 0;
 };
 // 무대 진영: 같은 편은 같은 쪽에 선다 (연합 = 왼쪽, 제국·적 = 오른쪽). 한 장면에 한 편뿐이면 서로 마주 본다
-export const ENEMY = new Set(["에이아", "바르가", "아샤", "니르바", "카르타", "여명"]);
+export const ENEMY = new Set(["에이아", "바르가", "아샤", "니르바", "카르타", "은하"]);
 export const teamOf = (who) => (ENEMY.has(who) ? "e" : "a");
 export function portrait(who, expr = "normal") {
   const A = ART[who];
