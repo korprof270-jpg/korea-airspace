@@ -5,6 +5,7 @@
 //  · 전황 구조물 빌더 H: 바리케이드·철조망·방공 진지·감시탑·성벽·벙커·깃발·문장·잔해·폭탄 구덩이·전차 잔해·불·물·얼음…
 //    모두 w.box/cyl/cone 배치 API(월드가 재질별로 합친다)로 만들고, 단단한 것만 충돌체(태그 "sv")를 단다
 import * as THREE from "../../vendor/three.module.min.js";
+import { softBeamMat } from "./planet-real.js";
 
 export const TAG = "sv";   // 변형 구조물 충돌체 태그 (검사 스크립트가 이것만 골라 막힘을 본다)
 
@@ -248,7 +249,7 @@ export function searchlights(w, beams) {
   const mats = new Map();
   const list = beams.slice(0, 10).map((b, i) => {
     const key = b.color ?? 0xcfe2ff;
-    if (!mats.has(key)) mats.set(key, new THREE.MeshBasicMaterial({ color: new THREE.Color(key), transparent: true, opacity: w.night ? 0.075 : 0.045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    if (!mats.has(key)) mats.set(key, w.real ? softBeamMat(key, w.night ? 0.12 : 0.07, 0) : new THREE.MeshBasicMaterial({ color: new THREE.Color(key), transparent: true, opacity: w.night ? 0.075 : 0.045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     const piv = new THREE.Group(); piv.position.set(b.x, b.y, b.z); piv.rotation.order = "YXZ";
     const m = new THREE.Mesh(geo, mats.get(key)); m.scale.set(1, b.len || 110, 1); m.userData.lod = false; m.renderOrder = 7;
     piv.add(m); piv.userData.toonDone = true; w.scene.add(piv);

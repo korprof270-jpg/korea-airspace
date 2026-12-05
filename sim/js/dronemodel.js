@@ -4,6 +4,7 @@ import { toonMat } from "./toon.js";
 import { FIGHTER_FRAMES, isFighter, buildFighter } from "./fighters.js";
 import { addParts } from "./partmodel.js";
 import { mergeStatic } from "./mergemodel.js";
+import { modelHigh } from "./modeltier.js";   // 높음 품질에서만 잔 부품(볼트·배선·유리·날개꼴 프로펠러)을 더한다
 
 export const FRAMES = {
   x: { name: "트루 X", desc: "대칭형 레이싱 프레임" },
@@ -311,6 +312,37 @@ function bladeGeo(R, c, dir) {
     return g;
   });
 }
+// 높음: 진짜 날개꼴 프로펠러 날개 — 앞전이 두껍고 뒤끝이 얇은 단면 + 캠버(휜 윗면) + 끝으로 갈수록 얇아지는 두께 + 뿌리→끝 비틀림.
+// 외곽(평면형)은 bladeGeo 와 같고, 길이 6칸 × 폭 5칸으로 면을 나눠 부드럽게 휜다 (날개 하나 약 120 삼각형, 한 번만 만들어 공유)
+function bladeGeoHi(R, c, dir) {
+  return geo(`blh${f4(R)}|${f4(c)}|${dir}`, () => {
+    const r0 = 0.004;
+    const EA = [[0, -0.3], [0.18, -0.46], [0.45, -0.42], [0.75, -0.3], [0.93, -0.16], [1.0, -0.03]];
+    const EB = [[0, 0.3], [0.24, 0.54], [0.55, 0.52], [0.86, 0.36], [0.985, 0.12], [1.0, -0.03]];
+    const at = (E, x) => { for (let i = 1; i < E.length; i++) if (x <= E[i][0] || i === E.length - 1) { const [x0, y0] = E[i - 1], [x1, y1] = E[i], k = Math.min(1, Math.max(0, (x - x0) / (x1 - x0 || 1))); return y0 + (y1 - y0) * k; } return 0; };
+    const NS = 6, U = [0, 0.1, 0.28, 0.52, 0.76, 1], M = U.length, pos = [], idx = [];
+    for (let i = 0; i <= NS; i++) {
+      const t = r0 / R + (1 - r0 / R) * Math.pow(i / NS, 0.85), x = t * R, yA = at(EA, t) * c, yB = at(EB, t) * c;
+      const hm = 0.0011 * (1 - 0.55 * t), cam = 0.0013 * (1 - 0.4 * t), a = dir * (0.5 - 0.32 * Math.min(1, t));
+      const ca = Math.cos(a), sa = Math.sin(a);
+      for (const side of [1, -1]) for (let j = 0; j < M; j++) {
+        const u = U[j], zc = cam * 4 * u * (1 - u), th = hm * 2.6 * Math.sqrt(u) * (1 - u);
+        const y = zc + side * th * 0.5, z = -(yA + u * (yB - yA));   // 두께 y(위), 현 방향 z (모양의 y → -z)
+        pos.push(x, y * ca - z * sa + x * 0.025, y * sa + z * ca);
+      }
+    }
+    const row = M * 2;
+    for (let i = 0; i < NS; i++) for (let j = 0; j < M - 1; j++) {
+      const a0 = i * row + j, a1 = a0 + 1, b0 = a0 + row, b1 = b0 + 1;   // 윗면
+      idx.push(a0, b0, a1, a1, b0, b1);
+      const c0 = a0 + M, c1 = a1 + M, d0 = b0 + M, d1 = b1 + M;           // 아랫면 (반대 방향)
+      idx.push(c0, c1, d0, c1, d1, d0);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(idx); g.computeVertexNormals();   // uv 는 비워 두되 있어야 허브와 한 덩어리로 합쳐진다
+    return g;
+  });
+}
 // 절차 텍스처 (작게, 한 번만)
 const TEX = {};
 function canvasTex(key, w, h, draw, srgb = true, rep = 1) {
@@ -345,6 +377,21 @@ const carbonNorm = () => canvasTex("carbonN", 64, 64, (g) => {
   }
   g.putImageData(img, 0, 0);
 }, false, 9);
+// 높음: 카본 결 위에 잔 긁힘·먼지 (색 곱셈 텍스처라 프레임색은 그대로, 법선에도 가는 긁힘)
+const carbonTexHi = () => canvasTex("carbonH", 64, 64, (g) => {
+  carbonTex(); g.drawImage(TEX.carbon.image, 0, 0);
+  let sd = 71; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  g.lineCap = "round";
+  for (let i = 0; i < 16; i++) { const x = R() * 64, y = R() * 64, a = R() * 6.28, l = 5 + R() * 15; g.strokeStyle = `rgba(255,255,255,${0.05 + R() * 0.09})`; g.lineWidth = 0.5 + R() * 0.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+  for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(20,16,10,${0.1 + R() * 0.2})`; g.fillRect((R() * 64) | 0, (R() * 64) | 0, 1, 1); }
+  const gr = g.createRadialGradient(32, 32, 10, 32, 32, 46); gr.addColorStop(0, "rgba(40,30,20,0)"); gr.addColorStop(1, "rgba(40,30,20,0.16)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);   // 가장자리 손때
+}, true, 9);
+const carbonNormHi = () => canvasTex("carbonNH", 64, 64, (g) => {
+  carbonNorm(); g.drawImage(TEX.carbonN.image, 0, 0);
+  let sd = 71; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  g.lineCap = "round";
+  for (let i = 0; i < 16; i++) { const x = R() * 64, y = R() * 64, a = R() * 6.28, l = 5 + R() * 15; g.strokeStyle = `rgba(${R() < 0.5 ? "150,128,235" : "108,128,235"},0.55)`; g.lineWidth = 0.7; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+}, false, 9);
 // 전투기형 외피 패널: 이음선·리벳·점검 해치 (높이 → 법선도 같이 만든다). 색은 곱해지므로 프레임색이 그대로
 function panelHeight() {
   if (TEX._ph) return TEX._ph;
@@ -376,6 +423,14 @@ const panelNorm = () => canvasTex("panelN", 128, 128, (g) => {
   }
   g.putImageData(img, 0, 0);
 }, false, 1.6);
+// 높음: 외피 패널에 배기 그을음 줄무늬 · 도장 벗겨짐 · 점검 문구 (색 곱셈 → 어두운 쪽만, 칩은 밝은 쪽)
+const panelTexHi = () => canvasTex("panelH", 128, 128, (g) => {
+  panelTex(); g.drawImage(TEX.panel.image, 0, 0);
+  let sd = 33; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 9; i++) { const x = R() * 128, w = 2 + R() * 5; const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, "rgba(30,24,16,0)"); gr.addColorStop(0.35 + R() * 0.3, `rgba(30,24,16,${0.1 + R() * 0.14})`); gr.addColorStop(1, "rgba(30,24,16,0)"); g.fillStyle = gr; g.fillRect(x, 0, w, 128); }
+  for (let i = 0; i < 46; i++) { const e = R() < 0.5; g.fillStyle = e ? "rgba(255,255,255,0.34)" : "rgba(20,18,16,0.3)"; g.fillRect((R() * 128) | 0, (R() * 128) | 0, 1 + ((R() * 2) | 0), 1); }
+  g.fillStyle = "rgba(20,22,26,0.5)"; g.font = "bold 7px sans-serif"; g.fillText("NO STEP", 74, 66); g.font = "5px sans-serif"; g.fillText("ACCESS 4B", 16, 82);
+}, true, 1.6);
 // 모터 코일: 구리선 감김 줄
 const coilTex = () => canvasTex("coil", 64, 8, (g) => {
   for (let x = 0; x < 64; x++) { const k = x % 8; g.fillStyle = k < 1 ? "#3a1c08" : k < 2 ? "#8a4a1c" : `rgb(${200 + (k % 3) * 18},${120 + (k % 3) * 14},${60 + (k % 3) * 8})`; g.fillRect(x, 0, 1, 8); }
@@ -400,6 +455,14 @@ const blurTex = () => canvasTex("pblur", 128, 128, (g) => {
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
   g.strokeStyle = "rgba(255,255,255,0.12)"; g.lineWidth = 1; for (const r of [24, 34, 44]) { g.beginPath(); g.arc(64, 64, r, 0, 7); g.stroke(); }
 });
+// 높음: 프로펠러 잔상 두 번째 원판 — 돌아간 호 모양 결 (돌지 않는 정적인 그림이라 깜빡임 없음)
+const blurTex2 = () => canvasTex("pblur2", 128, 128, (g) => {
+  let sd = 5; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  g.lineCap = "round";
+  for (let i = 0; i < 90; i++) { const r = 22 + R() * 40, a0 = R() * 6.28, sw = 0.2 + R() * 0.7; g.strokeStyle = `rgba(255,255,255,${0.06 + R() * 0.2})`; g.lineWidth = 0.6 + R() * 1.2; g.beginPath(); g.arc(64, 64, r, a0, a0 + sw); g.stroke(); }
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, "rgba(0,0,0,1)"); gr.addColorStop(0.16, "rgba(0,0,0,1)"); gr.addColorStop(0.2, "rgba(0,0,0,0)"); gr.addColorStop(0.97, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(0,0,0,1)");
+  g.globalCompositeOperation = "destination-out"; g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+});
 // 작은 색 부품(전선·기판·커넥터 등)은 정점 색 재질 하나로 모아 그린다 (mergeStatic 이 userData.vc 를 정점에 굽는다)
 const VC = {
   pcb: new THREE.Color(0x15281e), chip: new THREE.Color(0x0e0f12), gold: new THREE.Color(0xc9a24a), red: new THREE.Color(0xc4202c), black: new THREE.Color(0x141518),
@@ -419,16 +482,18 @@ export function buildDrone(look, scale = 1, opts = {}) {
 
   const frame = look.frame || "x";
   const fighter = isFighter(frame);
+  const HI = modelHigh(), BG = HI ? bladeGeoHi : bladeGeo;   // 높음: 잔 부품 + 날개꼴 프로펠러
   const tex = skinTexture(look.skin, look.frameColor, look.accentColor);
   // 툰 재질: 또렷한 하이라이트와 림 라이트로 작은 기체도 윤곽이 읽히게 한다. 단색 스킨 = 프레임색 카본 직조(결 + 법선)
   const SM = SKIN_MAT[look.skin] || {}, glowTex = SM.glow ? glowTexture(look.skin, look.accentColor) : null;
-  const weave = !tex && !fighter ? carbonTex() : null, panel = !tex && fighter ? panelTex() : null;
+  const weave = !tex && !fighter ? (HI ? carbonTexHi() : carbonTex()) : null, panel = !tex && fighter ? (HI ? panelTexHi() : panelTex()) : null;
   const frameMat = toonMat({ color: tex ? 0xffffff : look.frameColor, map: tex || weave || panel, spec: SM.spec ?? (weave ? 0.7 : panel ? 0.75 : 0.45), shine: SM.shine ?? (weave ? 70 : panel ? 60 : 40), rim: SM.rim ?? 0.55, metal: !!SM.metal || !!panel,
-    ...(weave && carbonNorm() ? { normalMap: carbonNorm(), normalScale: new THREE.Vector2(0.7, 0.7), env: 0.55, sheen: 0.28, envEdge: 0.14 } : {}),
+    ...(weave && carbonNorm() ? { normalMap: HI ? carbonNormHi() : carbonNorm(), normalScale: new THREE.Vector2(0.7, 0.7), env: 0.55, sheen: 0.28, envEdge: 0.14 } : {}),
     ...(panel && panelNorm() ? { normalMap: panelNorm(), normalScale: new THREE.Vector2(0.6, 0.6), env: 0.8, soft: 0.45, sheen: 0.3, envEdge: 0.11 } : {}),
     ...(SM.metal ? { env: 1.1, soft: 0.4, sheen: 0.3 } : {}),
     ...(glowTex ? { emissive: new THREE.Color(1, 1, 1).multiplyScalar(SM.glow), emissiveMap: glowTex } : {}) });
-  const accentMat = toonMat({ color: look.accentColor, spec: 0.5, shine: 46, rim: 0.55 });                               // TPU·캐노피 (반무광 플라스틱)
+  const accentMat = toonMat({ color: look.accentColor, spec: 0.5, shine: 46, rim: 0.55,
+    ...(HI && fighter && panelNorm() ? { map: panelTexHi(), normalMap: panelNorm(), normalScale: new THREE.Vector2(0.5, 0.5), spec: 0.6, shine: 58 } : {}) });   // 높음: 전투기 도색 면(꼬리날개·띠)에도 패널 이음·그을음                               // TPU·캐노피 (반무광 플라스틱)
   const bellMat = toonMat({ color: look.accentColor, spec: 0.95, shine: 90, rim: 0.5, metal: true, env: 0.9, soft: 0.45, sheen: 0.35 });   // 아노다이징 알루미늄 (모터 벨)
   const darkMat = toonMat({ color: 0x23272e, spec: 0.45, shine: 34, rim: 0.42, env: 0.3, envEdge: 0.12 });
   const metalMat = toonMat({ color: 0xc2c9d3, spec: 1, shine: 110, rim: 0.4, metal: true, env: 1.25, soft: 0.5, sheen: 0.35 });
@@ -436,6 +501,10 @@ export function buildDrone(look, scale = 1, opts = {}) {
   const propMat = toonMat({ color: look.propColor, transparent: true, opacity: 0.92, spec: 0.7, shine: 70, rim: 0.4 });
   const discMat = new THREE.MeshBasicMaterial({ color: look.propColor, map: blurTex(), transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false });
   const ledMat = new THREE.MeshBasicMaterial({ color: look.ledColor });
+  // 높음 전용: 기판 상태등(꾸준히 켜짐 — 깜빡이지 않는다) · 렌즈 코팅 · 프로펠러 잔상 둘째 원판
+  const ledG = HI ? new THREE.MeshBasicMaterial({ color: new THREE.Color(0x40ff80).multiplyScalar(1.5) }) : null;
+  const lensCoat = HI ? toonMat({ color: 0x2a1048, spec: 1, shine: 170, rim: 0.5, rimColor: 0xb890ff, env: 1.8, envEdge: 0.06, emissive: new THREE.Color(0x14082a) }) : null;
+  const discMat2 = HI ? new THREE.MeshBasicMaterial({ color: look.propColor, map: blurTex2(), transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }) : null;
   const lensMat = toonMat({ color: 0x0a0c16, spec: 1, shine: 130, rim: 0.7, rimColor: 0x9fc8ff, env: 1.5, envEdge: 0.08 });
   const coilMat = toonMat({ color: 0xffffff, map: coilTex(), spec: 0.9, shine: 70, metal: true, rim: 0.3, env: 0.6 });         // 구리 코일
   const battMat = toonMat({ color: 0xffffff, map: battTex(), spec: 0.35, shine: 30, rim: 0.35 });                               // 리포 수축 포장
@@ -464,7 +533,7 @@ export function buildDrone(look, scale = 1, opts = {}) {
     const frameIn = frameMat.clone(); frameIn.side = THREE.DoubleSide;
     const darkIn = darkMat.clone(); darkIn.side = THREE.DoubleSide;
     extraMats.push(glassMat, frameIn, darkIn);
-    F = buildFighter(frame, add, { frame: frameMat, frameIn, accent: accentMat, dark: darkMat, darkIn, metal: metalMat, led: ledMat, glass: glassMat, detail: put, vc: VC, g }, { kit: look.kit, tier: look.tier | 0 });
+    F = buildFighter(frame, add, { frame: frameMat, frameIn, accent: accentMat, dark: darkMat, darkIn, metal: metalMat, led: ledMat, glass: glassMat, detail: put, vc: VC, g }, { kit: look.kit, tier: look.tier | 0, hi: HI });
     motors = F.motors; propR = F.propR;
     motors.forEach((m, i) => {
       const [mx, mz] = m, my = m[2] ?? F.motorY;
@@ -478,10 +547,11 @@ export function buildDrone(look, scale = 1, opts = {}) {
       add(sphG(0.0042, 10, 5, 0, Math.PI / 2), metalMat, mx, my + 0.0075, mz);
       const hub = new THREE.Group(); hub.position.set(mx, my + 0.005, mz);
       const n = look.props === 2 ? 3 : 4, dir = i % 2 ? 1 : -1;      // 덕트 팬은 날개를 더 촘촘히
-      for (let b = 0; b < n; b++) { const bl = new THREE.Mesh(bladeGeo(r * 0.97, r * 0.42, dir), propMat); bl.rotation.y = (b / n) * Math.PI * 2; hub.add(bl); }
+      for (let b = 0; b < n; b++) { const bl = new THREE.Mesh(BG(r * 0.97, r * 0.42, dir), propMat); bl.rotation.y = (b / n) * Math.PI * 2; hub.add(bl); }
       hub.add(new THREE.Mesh(cylG(0.0058, 0.0058, 0.004, 12), propMat));
       const disc = new THREE.Mesh(geo(`ring${f4(r)}`, () => new THREE.RingGeometry(0.006, r, 24, 1)), discMat); disc.rotation.x = -Math.PI / 2; disc.position.set(mx, my + 0.0055, mz);
       g.add(hub, disc);
+      if (HI) { const d2 = new THREE.Mesh(geo(`ring${f4(r)}`, () => new THREE.RingGeometry(0.006, r, 24, 1)), discMat2); d2.rotation.x = -Math.PI / 2; d2.position.set(mx, my + 0.0048, mz); g.add(d2); }
       props.push({ hub, dir }); hubs.push(hub);
     });
   }
@@ -518,6 +588,14 @@ export function buildDrone(look, scale = 1, opts = {}) {
       }
       put(g, cylG(0.0042, 0.0042, 0.013, 10), VC.cap, bodyW * 0.18, 0.006, bodyLen / 2 + 0.002, Math.PI / 2);
       put(g, cylG(0.0043, 0.0043, 0.0012, 10), VC.capTop, bodyW * 0.18, 0.006, bodyLen / 2 + 0.0088, Math.PI / 2);
+      if (HI) {
+        // 기판 위 USB-C 포트 · 상태등 둘(꾸준히 켜짐) · 위판 가운데 볼트 · 모터선 납땜 점
+        put(g, wbox(0.0085, 0.0032, 0.0075), VC.steel, -bw * 0.18, 0.0166, 0.004 + bw / 2 + 0.0018);
+        put(g, wbox(0.0062, 0.0014, 0.0016), VC.black, -bw * 0.18, 0.0166, 0.004 + bw / 2 + 0.0058);
+        for (const sx of [-1, 1]) put(g, wbox(0.0019, 0.0012, 0.0019), ledG, sx * bw * 0.36, 0.0182, 0.004 + bw * 0.38);
+        for (const sx of [-1, 1]) put(g, cylG(0.0017, 0.0017, 0.0012, 6), metalMat, sx * (bodyW * 0.46 - 0.004), 0.0275, 0);
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(g, sphG(0.0016, 5, 3, 0, Math.PI / 2), VC.gold, sx * bw * 0.48, 0.0094, 0.004 + sz * bw * 0.46);
+      }
     }
     const ductIn = frame === "cinewhoop" ? frameMat.clone() : null;
     if (ductIn) { ductIn.side = THREE.DoubleSide; extraMats.push(ductIn); }
@@ -538,6 +616,15 @@ export function buildDrone(look, scale = 1, opts = {}) {
       put(ag, slab(`arm${f4(L)}|${f4(wr)}|${f4(aw)}|${f4(rp)}|${slot}`, () => armShape(L, wr, aw, rp, slot), 0.005, 0.0006, 6), frameMat);
       // 모터 선: 팔 윗면을 따라 동체로 (검은 수축 튜브)
       put(ag, wbox(L * 0.62, 0.0022, 0.0042), darkMat, L * 0.42, 0.0036, 0);
+      if (HI) {
+        // 모터선 세 가닥(수축 튜브 양끝으로 나와 팔 끝 모터와 동체로) · 흰 케이블타이 셋 · 팔 볼트 둘
+        for (const [c, z] of [[VC.red, -0.0017], [VC.black, 0], [VC.white, 0.0017]]) {
+          tube(ag, [L * 0.7, 0.0049, z], [L - rp * 1.05, 0.0034, z * 2.2], 0.0006, c, 5);
+          tube(ag, [L * 0.12, 0.0049, z], [-0.003, 0.0049, z * 1.6], 0.0006, c, 5);
+        }
+        for (const k of [0.2, 0.4, 0.6]) put(ag, wbox(0.0011, 0.0036, 0.0058), VC.white, L * k, 0.0036, 0);
+        for (const z of [-1, 1]) put(ag, cylG(0.0017, 0.0017, 0.0012, 6), metalMat, L * 0.78, 0.0031, z * wr * 0.2);
+      }
       // 뒤쪽 팔 아래 LED 띠 (항상 같은 밝기 — 모드는 사용자가 고른 것만)
       if (mz > 0.01) { put(ag, wbox(L * 0.42, 0.0016, Math.max(0.004, aw * 0.42)), ledMat, L * 0.52, -0.0034, 0); rearLed.push(i); }
       const mg = new THREE.Group(); mg.position.set(mx, my, mz); mg.rotation.z = o.tilt || 0; g.add(mg);
@@ -557,11 +644,17 @@ export function buildDrone(look, scale = 1, opts = {}) {
         put(u, sphG(0.0036, 8, 3, 0, Math.PI / 2), metalMat, 0, 0.0334, 0);
         // 프로펠러: 날개꼴 블레이드 + 허브 (허브 그룹 안의 것끼리 한 덩어리로 합쳐진다)
         const hub = new THREE.Group(); hub.position.set(0, 0.0278, 0);
-        for (let b = 0; b < nBlade; b++) { const bl = new THREE.Mesh(bladeGeo(propR, chord, dir), propMat); bl.rotation.y = (b / nBlade) * Math.PI * 2; hub.add(bl); }
+        for (let b = 0; b < nBlade; b++) { const bl = new THREE.Mesh(BG(propR, chord, dir), propMat); bl.rotation.y = (b / nBlade) * Math.PI * 2; hub.add(bl); }
         hub.add(new THREE.Mesh(cylG(0.0064, 0.0064, 0.0046, 10), propMat));
         const disc = new THREE.Mesh(geo(`ring${f4(propR)}`, () => new THREE.RingGeometry(0.0066, propR, 28, 1)), discMat);
         disc.rotation.x = -Math.PI / 2; disc.position.set(0, 0.0279, 0);
         u.add(hub, disc);
+        if (HI) {
+          const d2 = new THREE.Mesh(geo(`ring${f4(propR)}`, () => new THREE.RingGeometry(0.0066, propR, 28, 1)), discMat2); d2.rotation.x = -Math.PI / 2; d2.position.set(0, 0.0275, 0); u.add(d2);
+          // 모터 벨 옆면 냉각 슬롯 여덟 + 프롭 너트 아래 와셔
+          for (let b = 0; b < 8; b++) { const a = b * Math.PI / 4; put(u, wbox(0.0016, 0.0052, 0.0011), darkMat, Math.cos(a) * mr * 0.99, 0.0153, Math.sin(a) * mr * 0.99, 0, -a, 0); }
+          put(u, cylG(0.0048, 0.0048, 0.0006, 12), metalMat, 0, 0.0292, 0);
+        }
         props.push({ hub, dir }); hubs.push(hub);
       };
       if (!o.inv || o.coax) unit(1, 0);
@@ -608,6 +701,13 @@ export function buildDrone(look, scale = 1, opts = {}) {
       tube(g, [sx, xy - 0.002, xz + 0.006], [sx * 1.5, 0.014, bodyLen / 2 - 0.006], 0.0014, c);
     }
     put(g, wbox(0.0105, 0.0065, 0.0125), VC.xt60, 0, xy, xz, -0.4);
+    if (HI) {
+      // 밸런스 리드: 흰 커넥터 + 가는 선 넷 → 비행 제어 기판, 배터리 모서리 이음 띠, 스트랩 끝 벨크로 꼬리
+      put(g, wbox(0.011, 0.0042, 0.0055), VC.white, -bwid * 0.26, xy - 0.001, bz + bl / 2 + 0.0058);
+      [VC.red, VC.black, VC.white, VC.xt60].forEach((c, k) => tube(g, [-bwid * 0.26 + (k - 1.5) * 0.0018, xy - 0.001, bz + bl / 2 + 0.0092], [-0.006 + k * 0.004, 0.0167, bodyLen / 2 - 0.012], 0.0005, c, 4));
+      for (const sx of [-1, 1]) put(g, wbox(0.0006, 0.0008, bl * 0.94), VC.black, sx * (bwid / 2 + 0.0002), by + bh / 2 - 0.0004, bz);
+      for (const s of [-0.22, 0.22]) put(g, wbox(0.0075, 0.0007, 0.009), VC.strap, -bwid * 0.3, by + bh / 2 + 0.0017, bz + s * bl + 0.002);
+    }
 
     // ── FPV 카메라: TPU 옆판 사이에 위로 기운 카메라 + 렌즈 통 + 유리 ──
     const camZ = -bodyLen / 2 + 0.006, camY = 0.0145, tilt = 0.45;
@@ -621,6 +721,14 @@ export function buildDrone(look, scale = 1, opts = {}) {
     put(cam, cylG(0.0075, 0.0078, 0.0085, 16), darkMat, 0, 0, -0.0125, Math.PI / 2);
     put(cam, torG(0.0071, 0.0011, 6, 18), bellMat, 0, 0, -0.0168);
     put(cam, sphG(0.0062, 16, 6, 0, Math.PI / 2.6), lensMat, 0, 0, -0.0158, -Math.PI / 2);
+    if (HI) {
+      // 렌즈: 초점링 홈 셋 · 보라빛 반사방지 코팅 유리 · 카메라 위 작은 상태등 · 카메라와 스택을 잇는 세 가닥 배선
+      for (let k = 0; k < 3; k++) put(cam, torG(0.0077, 0.0004, 4, 16), darkMat, 0, 0, -0.0102 - k * 0.0026);
+      put(cam, cylG(0.0033, 0.0033, 0.0005, 16), lensCoat, 0, 0, -0.0221, Math.PI / 2);
+      put(cam, torG(0.0034, 0.0005, 4, 14), metalMat, 0, 0, -0.0222);
+      put(cam, wbox(0.0017, 0.0011, 0.0017), ledG, 0.0062, 0.0098, 0.003);
+      for (const [c, x] of [[VC.red, -0.003], [VC.black, 0], [VC.white, 0.003]]) tube(g, [x, camY - 0.004, camZ + 0.006], [x * 1.4, 0.0172, camZ + 0.034], 0.0007, c, 5);
+    }
 
     // ── 캐노피별 앞쪽 부품 ──
     switch (can) {
@@ -664,6 +772,13 @@ export function buildDrone(look, scale = 1, opts = {}) {
     add(wbox(0.012, 0.008, 0.01), accentMat, 0, 0.031, az - 0.002).rotation.x = -0.5;                    // TPU 안테나 받침
     const top = micro ? [0, 0.05, az + 0.016] : [0, 0.066, az + 0.022];
     tube(g, [0, 0.032, az], top, 0.0014, darkMat);
+    if (HI) {
+      // SMA 커넥터(육각 너트 + 금 핀) · 안테나 수축 튜브 띠 · 수신 안테나 끝 구슬
+      put(g, cylG(0.0030, 0.0030, 0.0026, 6), metalMat, 0, 0.0332, az);
+      put(g, cylG(0.0010, 0.0010, 0.0034, 6), VC.gold, 0, 0.0344, az);
+      tube(g, [top[0], 0.032 + (top[1] - 0.032) * 0.3, az + (top[2] - az) * 0.3], [top[0], 0.032 + (top[1] - 0.032) * 0.37, az + (top[2] - az) * 0.37], 0.0021, VC.red, 6);
+      for (const s of [-1, 1]) put(g, sphG(0.0016, 6, 4), VC.white, s * 0.022, 0.034, az + 0.018);
+    }
     if (micro) put(g, cylG(0.0018, 0.0018, 0.008, 6), VC.white, top[0], top[1] + 0.004, top[2]);
     else if (pag) {   // 파고다: 겹친 원판
       const pg = new THREE.Group(); pg.position.fromArray(top); pg.rotation.x = -0.5; g.add(pg);
@@ -714,6 +829,7 @@ export function buildDrone(look, scale = 1, opts = {}) {
     propMat.opacity = 0.92 - sb * 0.62;
     propMat.depthWrite = sb < 0.5;   // 흐려진 블레이드에는 외곽선이 생기지 않게 깊이를 쓰지 않는다
     discMat.opacity = sb * 0.5;
+    if (discMat2) discMat2.opacity = sb * 0.34;
     const mode = look.ledMode || "solid";
     if (mode === "off") ledMat.color.setRGB(0.03, 0.03, 0.03);
     else if (mode === "blink") ledMat.color.copy(ledBase).multiplyScalar(Math.sin(time * 9) > 0 ? 1 : 0.08);
@@ -731,7 +847,7 @@ export function buildDrone(look, scale = 1, opts = {}) {
   mergeStatic(root);
   root.userData.dispose = () => {
     root.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
-    for (const m of [frameMat, accentMat, bellMat, darkMat, metalMat, detailMat, coilMat, battMat, ductMat, propMat, discMat, ledMat, lensMat, ...extraMats]) m.dispose();
+    for (const m of [frameMat, accentMat, bellMat, darkMat, metalMat, detailMat, coilMat, battMat, ductMat, propMat, discMat, ledMat, lensMat, ...(HI ? [ledG, lensCoat, discMat2] : []), ...extraMats]) m.dispose();
     if (tex) tex.dispose();
     if (glowTex) glowTex.dispose();
     if (halo) halo.material.dispose();

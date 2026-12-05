@@ -188,8 +188,8 @@ export function pickSlot(map, type, role, slot) {
   const W = L.map((k) => {
     const d = DEFS[k], t = d.tier || 1, f = (d.fac && d.fac[fac]) || 1;
     const pref = (th.pref || []).includes(k) || (th.pref || []).includes(d.base) ? 1.5 : 1;
-    const tw = Math.exp(-((t - want) * (t - want)) / 0.8);
-    return f * pref * tw * (avoid.has(d.arch) ? 0.02 : 1) * (0.55 + 0.9 * hash(map, type, role, slot, k));
+    const tw = 0.12 + Math.exp(-((t - want) * (t - want)) / 0.8);   // 복잡도: 맞는 쪽을 자주, 그래도 겹침 피하기보다 세지 않게
+    return f * f * pref * tw * (avoid.has(d.arch) ? 0.004 : 1) * (0.55 + 0.9 * hash(map, type, role, slot, k));
   });
   const tot = W.reduce((x, y) => x + y, 0);
   let x = hash(map, type, role, slot, "x") * tot, r = L[L.length - 1];

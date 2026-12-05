@@ -43,6 +43,7 @@ export class Feel {
     this.offDeg = 0; this.offPos = 0; this.offFov = 0;
     // 비행 감각 레이어(전부 느리게 변하는 아주 작은 값): 선회 기울임·관성 지연·숨쉬기·프롭워시 떨림·가속 FOV
     this.fl = { lean: 0, omx: 0, omy: 0, hx: 0, hy: 0, vib: 0, acc: 0, k: 0, fov: 0, deg: 0, lv: null };
+    this._pr = [0, 0, 0]; this._pf = 0;                          // 지난 프레임에 실제로 적용한 회전(rad)·FOV 변화(°) — 프레임 간 변화량 제한용
     this.flightDeg = 0;                                          // 이번 프레임 비행 감각 레이어가 더한 회전 크기(°) — 점검용
 
     // ── 색 효과 ──
@@ -482,7 +483,7 @@ export class Feel {
     this.shakeDeg = 0; this.offDeg = 0; this.offPos = 0; this.offFov = 0;
     // '움직임 줄이기'면 흔들림·킥·FOV 변화를 크게 줄인다
     const SH = shown ? 0 : clamp(settings.fx ? +settings.fx.shake || 0 : 1, 0, 1.5) * (settings.fx && settings.fx.reduceMotion ? 0.35 : 1);
-    if (SH <= 0) return;
+    if (SH <= 0) { this._pr[0] = this._pr[1] = this._pr[2] = 0; this._pf = 0; return; }
     const fpv = s.player.camMode === "fpv", los = s.player.camMode === "los";
     const view = clamp(cam.fov / 90, 0.1, 1.1);                  // 망원(LOS)일수록 같은 각도가 크게 보이므로 줄인다
     const sh = this.trauma * this.trauma * SH * view * (fpv ? 0.8 : 1);
@@ -498,7 +499,7 @@ export class Feel {
     this.hitShakeDeg = 0;
     const hs = this.hs;
     if (hs.t < hs.dur && hs.a > 0) {                             // 피격 흔들림: (1-t/길이)² 로 매끄럽게 잦아드는 18~21Hz 떨림
-      const e = 1 - hs.t / hs.dur, k = hs.a * e * e * DEG * SH * view * (fpv ? 0.8 : 1);
+      const e = (1 - hs.t / hs.dur) * smooth(0, 0.05, hs.t), k = hs.a * e * e * DEG * SH * view * (fpv ? 0.8 : 1);   // 시작 0.05초에 걸쳐 차오른다 (한 프레임에 튀지 않게)
       const hx = noise(t * 19 + 3.1) * k, hy = noise(t * 21 + 17.7) * k * 0.8, hz = noise(t * 18 + 41.3) * k * 1.2;
       rx += hx; ry += hy; rz += hz;
       this.hitShakeDeg = Math.hypot(hx, hy, hz) / DEG;
@@ -516,7 +517,18 @@ export class Feel {
       this.flightDeg = Math.hypot(fx_, fy_, fz_) / DEG;
       fvF = (F.acc + Math.sin(t * 0.45) * 0.2 * F.k) * rmk * Math.min(1, SH);
     }
-    const fv = (los ? this.fovPunch * 0.25 : this.fovSpeed + this.fovPunch + fvF) * Math.min(1, SH);
+    let fv = (los ? this.fovPunch * 0.25 : this.fovSpeed + this.fovPunch + fvF) * Math.min(1, SH);
+    {
+      // 부드러움 보장: ① 합친 회전이 2.1° 를 넘으면 3° 를 향해 부드럽게 눌러 담는다(소프트 상한) ② 프레임당 회전 변화는 1°, FOV 변화는 0.8° 이하로 제한
+      // (킥·떨림·피격이 한 프레임에 겹쳐도 화면이 '툭' 튀지 않는다. 60fps 기준, 프레임이 길면 비례해서 늘어난다)
+      const mag = Math.hypot(rx, ry, rz) / DEG, K0 = 2.1, CAP = 3;
+      if (mag > K0) { const sc = (K0 + (CAP - K0) * Math.tanh((mag - K0) / (CAP - K0))) / mag; rx *= sc; ry *= sc; rz *= sc; }
+      const P = this._pr, fr = Math.min(3, Math.max(0.5, dt * 60)), st = 1.0 * DEG * fr;
+      const dx = rx - P[0], dy = ry - P[1], dz = rz - P[2], dl = Math.hypot(dx, dy, dz);
+      if (dl > st) { const k = st / dl; rx = P[0] + dx * k; ry = P[1] + dy * k; rz = P[2] + dz * k; }
+      P[0] = rx; P[1] = ry; P[2] = rz;
+      const fs = 0.8 * fr; fv = this._pf + clamp(fv - this._pf, -fs, fs); this._pf = fv;
+    }
     const rm = Math.abs(rx) + Math.abs(ry) + Math.abs(rz), pm = Math.abs(px) + Math.abs(py) + Math.abs(pz);
     if (rm < 1e-6 && pm < 1e-6 && Math.abs(fv) < 1e-3) return;
     _q.setFromEuler(_e.set(rx, ry, rz, "YXZ"));

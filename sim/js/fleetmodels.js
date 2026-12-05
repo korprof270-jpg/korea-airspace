@@ -24,12 +24,11 @@ export function fleetMats() {
         vec3 p = position; float a = 1.0; float ty = fx.x; float pod = fx.z;
         float on = pod < 0.5 ? uPod.x : pod < 1.5 ? uPod.y : pod < 2.5 ? uPod.z : uPod.w;
         if (ty < 0.5) {
-          float fl = 0.88 + 0.08 * sin(uT * 31.0 + pod * 2.1) + 0.05 * sin(uT * 17.0 + pod);
+          float fl = 0.93 + 0.04 * sin(uT * 2.3 + pod * 2.1) + 0.03 * sin(uT * 1.7 + pod);   // 불꽃은 느리게만 일렁인다
           p.z += fx.y * fx.w * (uPw * fl - 1.0);
-          a = pow(1.0 - fx.y, 1.2) * (0.7 + 0.3 * sin(fx.y * 16.0 - uT * 38.0 + pod * 1.7));
+          a = pow(1.0 - fx.y, 1.2) * (0.85 + 0.15 * sin(fx.y * 16.0 - uT * 3.0 + pod * 1.7));
         } else if (ty < 1.5) {
-          float ph = fract(uT / fx.w + fx.y);
-          a = (ph < 0.05 || (ph > 0.12 && ph < 0.16)) ? 1.0 : 0.04;
+          a = 0.9;   // 점멸등: 켜진 채 그대로 (깜박임 없음)
         } else if (ty < 2.5) {
           a = 0.72 + 0.28 * sin(uT * fx.w + fx.y * 6.283);
         } else {

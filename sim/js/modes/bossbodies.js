@@ -275,6 +275,7 @@ function armTick(M, arms, pose) {
 // 4. 격투 기갑: 큰 어깨·주먹, 짧고 굵은 다리. 주먹(부위)이 잡기·내려찍기를 맡는다. 3단계: 어깨 장갑을 벗고 등 추진기를 편다
 function brawler(M, s) {
   const B0 = biped(M, s, { w: 1.25, lw: 1.35, hip: 5.2, torso: 4.6, sw: 1.6, aw: 1.4 }), { t, tor, arms, TH } = B0, { m, gl, O, ell, B, C, L } = t;
+  M.muzzle = grp(tor, 0, TH * 0.75 * s, -1.6 * s);   // 가슴 기관포
   for (const A of arms) {
     const fist = grp(A.el, 0, -2.8 * s, 0);
     if (O) ell(fist, 1.3, 1.3, 1.4, m.dark, 0, -0.5, 0); else { B(fist, 2.2, 2.0, 2.2, m.dark, 0, -0.6, 0); for (let i = 0; i < 4; i++) B(fist, 0.42, 0.5, 0.6, m.steel, -0.75 + i * 0.5, -0.4, -1.2); B(fist, 2.3, 0.2, 0.2, gl, 0, 0.3, -1.12); }

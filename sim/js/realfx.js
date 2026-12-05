@@ -20,7 +20,7 @@ export const REAL = {
 //   sun·fill: 낮의 해·채움광 배율(world.js env.toon) · hemi: 반구광 배율 · fogK: 안개 끝 거리 배율 · glow: 발광체 밝기 상한
 //   sky: 반실사 하늘 셰이더를 쓸지(우주·실내는 맵 하늘 그대로) · look: 후처리(post.js) 값
 export const BIOME = {
-  urban:    { lift: { hemi: 1.0, exp: 1.22, sun: 1.0, fill: 0.7, ground: 0x5a6288 }, sun: 0.8, fill: 0.2, hemi: 0.85, fogK: 0.9, glow: 1.1, sky: true, look: { contrast: 0.22, vignette: 0.2, scatter: 0.45, ao: 0.6, shafts: 0.3 } },   // 교외·옛 시가지(맵 색 그대로 · 외벽 1층 상가)
+  urban:    { lift: { hemi: 1.25, exp: 1.3, sun: 1.15, fill: 0.9, ground: 0x6a76a8, ao: 0.32 }, sun: 0.8, fill: 0.2, hemi: 0.85, fogK: 0.9, glow: 1.1, sky: true, look: { contrast: 0.22, vignette: 0.2, scatter: 0.45, ao: 0.6, shafts: 0.3 } },   // 교외·옛 시가지(맵 색 그대로 · 외벽 1층 상가)
   day:      { sun: 0.8, fill: 0.2, hemi: 0.85, fogK: 0.9, glow: 1.1, sky: true, look: { contrast: 0.22, vignette: 0.18, scatter: 0.45, ao: 0.6, shafts: 0.3 } },
   desert:   { sun: 0.86, fill: 0.2, hemi: 0.8, fogK: 0.8, glow: 1.0, sky: true, look: { contrast: 0.2, vignette: 0.16, scatter: 0.6, ao: 0.55, shafts: 0.25 } },
   snow:     { sun: 0.62, fill: 0.3, hemi: 0.95, fogK: 0.8, glow: 1.1, sky: true, look: { contrast: 0.14, vignette: 0.14, scatter: 0.5, ao: 0.5 } },
@@ -43,7 +43,8 @@ function biomeEnv(e, name) {
     // 밤 교외·옛 시가지: 지면이 새까맣게 가라앉지 않게 — 달빛·하늘빛 채움을 올리고 바닥 반구색을 푸르게 들어올려 길·들판·지붕의 윤곽이 읽히게 한다(깜박임 없는 고정값)
     o.toon = Object.assign({ sun: B.lift.sun, fill: B.lift.fill, hemi: 1 }, t0);
     o.exposure = (e.exposure ?? 1) * B.lift.exp;
-    o.hemiGround = new THREE.Color(e.hemiGround ?? 0x3a3048).lerp(new THREE.Color(B.lift.ground), 0.4).getHex();
+    o.hemiGround = new THREE.Color(e.hemiGround ?? 0x3a3048).lerp(new THREE.Color(B.lift.ground), 0.5).getHex();
+    o.lift = true;
   }
   if (!B.space) {
     // 대기: 먼 곳이 안개색 속으로 물러난다 (우주는 대기 없음 — 맵 값 그대로)
@@ -54,6 +55,7 @@ function biomeEnv(e, name) {
   o.windowGlow = e.windowGlow ?? (night ? 1.15 : 0.4);
   o.bloom = Object.assign(night ? { strength: 0.78, radius: 0.82, threshold: 0.7 } : { strength: 0.26, radius: 0.6, threshold: 0.92 }, e.bloom || {});
   o.look = Object.assign({}, B.look, night ? { scatter: Math.min(B.look.scatter, 0.2), shafts: 0 } : null, e.look || {});
+  if (night && B.lift && !(e.look && e.look.ao != null)) o.look.ao = B.lift.ao;   // 밤 교외: 화면 공간 음영을 줄여 지면이 숯처럼 가라앉지 않게
   return o;
 }
 

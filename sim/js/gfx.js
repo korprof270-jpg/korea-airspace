@@ -272,3 +272,12 @@ export function shaftMatReal() {
   m.customProgramCacheKey = () => "shaftreal";
   return m;
 }
+
+// 반실사: 맵이 직접 만든 MeshBasic 빛기둥·빛줄기(법선 속성이 있는 원통·원뿔)의 옆면 가장자리를 투명하게 — 모서리 또렷한 막대 대신 안개 속 빛 기둥.
+// 재질 하나에 셰이더 조각만 덧붙인다(드로우 콜·삼각형 수 변화 없음). 정점 법선이 있어야 한다
+export function edgeFade(m, k = 1.4) {
+  m.onBeforeCompile = (sh) => nvPatch(sh, `diffuseColor.rgb *= pow( abs( dot( normalize( vNvN ), normalize( vNvV ) ) ), ${k.toFixed(2)} );`);
+  m.customProgramCacheKey = () => "edgefade" + k;
+  m.needsUpdate = true;
+  return m;
+}

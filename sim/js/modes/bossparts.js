@@ -19,7 +19,10 @@ export class BossParts {
       const act = c.addProp(new THREE.Object3D(), { name: `${a.name} ${p.name}`, team: 1, radius: p.r + 0.4, hp: WEAK_HP, maxHp: WEAK_HP, static: true, weakOf: a, bossPart: a, part: true });
       this.list.push({ p, act, hp: base * p.hp, max: base * p.hp, alive: true });
     }
-    for (const q of this.M.actWeak) this.aw.push({ wp: q.wp, acts: q.acts, act: null, k: 0 });
+    for (const q of this.M.actWeak) {   // wp: weakPt 가 돌려준 구(mesh) — 반지름은 M.weak 목록에서
+      const o = q.wp.obj || q.wp, e = this.M.weak.find((x) => x.obj === o);
+      this.aw.push({ wp: { obj: o, r: q.wp.r || (e ? e.r : 1) }, acts: q.acts, act: null, k: 0 });
+    }
     // 마디 충돌 상자
     const S = this.M.segs, B = this.M.segBox;
     if (S && B && a.unit) for (const g of S.list) { const cols = this.w.rider(g, [B], "enemy"); for (const col of cols) col.owner = a; this.riders.push(g); }

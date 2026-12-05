@@ -189,3 +189,50 @@ export function moonMatReal(sun, c1, c2, o = {}) {
       }`,
   });
 }
+
+// 반실사 지구: 바다 깊이가 연속으로 변하고(얕은 바다 → 짙은 바다), 대륙은 숲·사막·설원이 번지며, 구름은 가장자리가 풀린 얇은 층.
+// 햇빛 반사(바다 하이라이트), 밤 쪽 도시 불빛, 푸른 대기 산란 테 + 명암경계의 붉은 띠
+export function earthMatReal(sun, R) {
+  return new THREE.ShaderMaterial({
+    uniforms: { sunDir: { value: sun }, spin: { value: 0 }, R: { value: R } }, fog: false,
+    vertexShader: VERT,
+    fragmentShader: `varying vec3 vN; varying vec3 vW; varying vec3 vL; uniform vec3 sunDir; uniform float spin, R;
+      ${NOISE3} ${SOFT_BAND} ${PLANET_GLSL}
+      void main(){
+        vec3 n = normalize(vN), q = normalize(vL), v = normalize(cameraPosition - vW);
+        float lat = abs(q.y);
+        float land = fb3(q * 4.3 + 4.0) + 0.07 * n3(q * 30.0) - lat * lat * 0.05;
+        float shelf = smoothstep(0.38, 0.58, land);
+        vec3 ocean = mix(vec3(0.02, 0.1, 0.32), vec3(0.06, 0.42, 0.62), shelf * shelf);
+        float lm = smoothstep(0.55, 0.585, land);
+        float dry = smoothstep(0.42, 0.62, fb3(q * 9.0 + 9.0)), rockK = smoothstep(0.55, 0.7, fb3(q * 16.0 + 2.0));
+        vec3 ground = mix(vec3(0.16, 0.34, 0.15), vec3(0.62, 0.5, 0.32), dry);
+        ground = mix(ground, vec3(0.34, 0.31, 0.27), rockK * smoothstep(0.6, 0.7, land));
+        ground *= 0.85 + 0.3 * fb3(q * 50.0);
+        vec3 c = mix(ocean, ground, lm);
+        c = mix(c, vec3(0.88, 0.92, 0.96), smoothstep(0.84 + (land - 0.5) * 0.4, 0.92 + (land - 0.5) * 0.4, lat));
+        float l = dot(n, sunDir), nv = max(dot(n, v), 0.0);
+        // 바다 햇빛 반사(넓은 하이라이트)
+        vec3 hv = normalize(sunDir + v);
+        float spec = pow(max(dot(n, hv), 0.0), 60.0) * (1.0 - lm) * smoothstep(0.0, 0.3, l);
+        // 구름: 천천히 도는 얇은 층 — 가장자리가 부드럽게 풀리고 짙은 곳은 하얗다
+        float a = spin; mat2 rot = mat2(cos(a), -sin(a), sin(a), cos(a));
+        vec3 cq = q; cq.xz = rot * cq.xz;
+        float cl = fb3(cq * vec3(6.0, 10.0, 6.0) + vec3(11.0, 3.0, 5.0)) + 0.08 * sin(cq.y * 26.0 + fb3(cq * 5.0) * 6.0) + 0.1 * (fb3(cq * 22.0) - 0.5);
+        float ck = smoothstep(0.5, 0.68, cl);
+        vec3 cc = vec3(0.9, 0.93, 0.96);
+        vec3 col = mix(c * band(l), cc * (0.1 + 0.9 * band(l)), ck * 0.9) + vec3(1.0, 0.95, 0.85) * spec * 0.5;
+        // 명암경계의 붉은 산란과 밤 쪽 도시 불빛
+        col += mix(c, cc, ck) * terminator(l, vec3(1.0, 0.45, 0.2)) * 0.25;
+        float city = smoothstep(0.8, 0.9, n3(q * 90.0)) * smoothstep(0.55, 0.585, land) * (1.0 - ck) * smoothstep(0.0, -0.2, l);
+        col += vec3(1.0, 0.72, 0.36) * city * 0.55;
+        col *= limbDark(nv, 0.25);
+        // 대기 산란 테(푸른 빛이 가장자리에서 짙다)
+        col += atmoRim(nv, l, vec3(0.28, 0.55, 1.0), 3.0) * 0.9;
+        col = mix(col, vec3(0.3, 0.55, 0.95) * (0.25 + 0.7 * smoothstep(-0.25, 0.4, l)), smoothstep(0.78, 0.99, 1.0 - nv) * 0.55);
+        gl_FragColor = vec4(col, 1.0);
+        ${TAIL}
+      }`,
+  });
+}
+

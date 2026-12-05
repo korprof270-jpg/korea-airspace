@@ -23,8 +23,8 @@ let maps = args.filter((a) => !a.startsWith("--"));
     page.on("console", (m) => { if (m.type() === "error" && !/404|Failed to load resource/.test(m.text())) errs.push("console: " + m.text().slice(0, 240)); });
     await page.addInitScript(() => { try { localStorage.setItem("fpv-tutorial-v1", JSON.stringify({ done: { welcome: 1, main: 1, story: 1, hangar: 1, flight: 1 } })); } catch (_) {} });
     try {
-      await page.goto(`http://localhost:${PORT}/index.html?` + Date.now(), { timeout: 180000 });
-      await page.waitForFunction(() => !!window.__game, null, { timeout: 60000 });
+      await page.goto(`http://localhost:${PORT}/index.html?` + Date.now(), { timeout: +opt("goto", 600000), waitUntil: "domcontentloaded" });
+      await page.waitForFunction(() => !!window.__game, null, { timeout: +opt("goto", 600000) });
       const r = await page.evaluate(async ({ q, id, strike, cam }) => {
         const g = window.__game, w = (t) => new Promise((x) => setTimeout(x, t));
         [...document.querySelectorAll("button")].filter((b) => b.textContent.includes("건너뛰기")).forEach((b) => b.click());

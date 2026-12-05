@@ -75,7 +75,42 @@ function navLight(add, M, x, y, z) { add(NG("SphereGeometry", 0.0035, 6, 5), M.l
 export function buildFighter(frame, add, M, o = {}) {
   const F = buildBase(frame, add, M);
   decorate(F, frame, add, M, o.kit, o.tier | 0);
+  if (o.hi) hiDetail(F, frame, add, M, o.tier | 0);
   return F;
+}
+
+// 높음 전용 잔 부품: 피토관 · 흡입구 격자 · 조종면 이음선 · 노즐 꽃잎 · 동체 점검 해치 손잡이 · 안테나 날. 판정 크기(날개폭·길이) 안에 둔다
+function hiDetail(F, frame, add, M, tier) {
+  const [nx, ny, nz] = F.nose, tl = F.tail.position, steel = M.metal, dk = M.dark;
+  // 피토관: 기수 위쪽에서 앞으로 (계급 1 이상은 기수 탐침이 이미 있어 살짝 위로 비킨다)
+  add(NG("CylinderGeometry", 0.0006, 0.0009, 0.026, 6), steel, nx + (tier >= 1 ? 0.0045 : 0), ny + 0.0035, nz + 0.002).rotation.x = Math.PI / 2;
+  add(NG("SphereGeometry", 0.0009, 6, 4), steel, nx + (tier >= 1 ? 0.0045 : 0), ny + 0.0035, nz - 0.011);
+  // 노즐 꽃잎: 배기 끝을 둘러싼 열 차폐 날개 (납작한 전익은 건너뜀)
+  if (frame !== "phantom") {
+    const r = frame === "raptor" ? 0.0155 : 0.0135;
+    for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; add(NG("BoxGeometry", 0.0017, 0.0008, 0.011), k % 2 ? steel : dk, tl.x + Math.cos(a) * r, tl.y + Math.sin(a) * r, tl.z + 0.0085).rotation.z = a + Math.PI / 2; }
+  }
+  if (frame === "raptor") {
+    for (const s of [-1, 1]) {
+      for (let k = -1; k <= 1; k++) add(NG("BoxGeometry", 0.0011, 0.0125, 0.0035), steel, s * 0.03 + k * 0.0042, 0.006, -0.0835);   // 흡입구 격자
+      add(NG("BoxGeometry", 0.055, 0.0006, 0.0018), dk, s * 0.108, 0.0095, 0.088).rotation.y = -s * 0.12;   // 보조익 이음선
+      add(NG("BoxGeometry", 0.045, 0.0006, 0.0018), dk, s * 0.072, 0.0095, 0.121).rotation.y = -s * 0.06;   // 승강타 이음선
+      add(NG("BoxGeometry", 0.0018, 0.0006, 0.026), dk, s * 0.042, 0.0245, 0.11);                           // 방향타 이음선 (꼬리날개 안쪽)
+    }
+    for (let k = 0; k < 4; k++) add(NG("BoxGeometry", 0.011, 0.0007, 0.0013), dk, 0, 0.0305, -0.055 + k * 0.025);   // 등 해치 줄
+  } else if (frame === "viper") {
+    for (const s of [-1, 1]) {
+      add(NG("BoxGeometry", 0.046, 0.0006, 0.0018), dk, s * 0.085, 0.0103, 0.09).rotation.y = -s * 0.5;
+      add(NG("TorusGeometry", 0.0132, 0.0005, 4, 14), steel, s * 0.135, 0.008, 0.052);                       // 나셀 앞 흡입 테
+    }
+    add(NG("BoxGeometry", 0.0012, 0.0006, 0.03), dk, 0, 0.0325, 0.11);
+  } else if (frame === "phantom") {
+    for (let k = 0; k < 5; k++) add(NG("BoxGeometry", 0.012, 0.0007, 0.0013), dk, 0, 0.0229, -0.045 + k * 0.012);   // 등 흡입구 격자살
+    for (const s of [-1, 1]) add(NG("BoxGeometry", 0.07, 0.0006, 0.0016), dk, s * 0.12, 0.0142, 0.04).rotation.y = -s * 0.25;
+  } else {
+    for (const s of [-1, 1]) add(NG("BoxGeometry", 0.0013, 0.0006, 0.03), dk, s * 0.026, 0.0232, 0.06);
+    for (let k = 0; k < 3; k++) add(NG("BoxGeometry", 0.012, 0.0007, 0.0013), dk, 0, 0.0245, 0.045 + k * 0.012);
+  }
 }
 
 // 프레임별 장착 자리: 날개 끝 [x,y,z] · 등줄기 높이와 앞뒤 범위 · 동체 반지름(띠 두르기)

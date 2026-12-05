@@ -3,9 +3,20 @@
 //   base: 받침·빛 테를 붙일지 (들고 다니는 작은 깃발은 false) · beam: 빛기둥 (장소에 꽂힌 깃발만)
 //   천은 느린 물결로만 흔들린다(한 번 출렁이는 데 2.6초). 밝기는 늘 같다 — 깜빡임 없음
 import * as THREE from "../vendor/three.module.min.js";
+import { modelHigh } from "./modeltier.js";
 
 const CW = 2.3, CH = 1.45, SX = 12, SY = 6;   // 천 크기(m)·나눔
 
+// 높음: 천 올 무늬(요철 맵) — 색은 문장 그대로, 빛을 받을 때 직물 결이 보인다
+let WEAVE = null;
+function weaveBump() {
+  if (WEAVE) return WEAVE;
+  const c = document.createElement("canvas"); c.width = c.height = 32;
+  const g = c.getContext("2d");
+  for (let y = 0; y < 32; y += 2) for (let x = 0; x < 32; x += 2) { const v = ((x + y) >> 1) % 2 ? 190 : 90; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 2, 2); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(40, 24);
+  return (WEAVE = t);
+}
 let EMBLEM = null;
 // 문장: 둥근 테 안의 네 날 로터와 가운데 별 (캔버스에 한 번만 그린다)
 function emblem() {
@@ -51,7 +62,7 @@ export function buildFlag(o = {}) {
   const geo = keep(new THREE.PlaneGeometry(CW, CH, SX, SY));
   geo.translate(CW / 2 + 0.08, 0, 0);
   const base0 = Float32Array.from(geo.attributes.position.array);
-  const clothMat = keep(new THREE.MeshLambertMaterial({ color, map: emblem(), side: THREE.DoubleSide, emissive: new THREE.Color(color).multiplyScalar(0.28) }));
+  const clothMat = keep(new THREE.MeshLambertMaterial({ color, map: emblem(), side: THREE.DoubleSide, emissive: new THREE.Color(color).multiplyScalar(0.28), ...(modelHigh() ? { bumpMap: weaveBump(), bumpScale: 0.6 } : {}) }));
   const cloth = new THREE.Mesh(geo, clothMat);
   cloth.position.y = poleH - CH / 2 - 0.12; cloth.castShadow = true; group.add(cloth);
   let ring = null, disc = null, beam = null;
@@ -72,6 +83,31 @@ export function buildFlag(o = {}) {
     bg.translate(0, 35, 0);
     beam = new THREE.Mesh(bg, keep(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.09, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })));
     beam.renderOrder = 3; group.add(beam);
+  }
+  if (modelHigh()) {
+    // 높음: 깃대 마디 고리 · 천 고정 고리(깃대에 감긴 링) · 도르래와 줄 · 받침 볼트·통풍 홈·상태등(꾸준히 켜짐)
+    const M = (g, m, x, y, z) => { const me = new THREE.Mesh(g, m); me.position.set(x, y, z); me.castShadow = true; group.add(me); return me; };
+    const brass = keep(new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.35, metalness: 0.9 }));
+    const rubber = keep(new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.85, metalness: 0.1 }));
+    const hazard = keep(new THREE.MeshStandardMaterial({ color: 0xe6b21c, roughness: 0.5, metalness: 0.2 }));
+    const collar = keep(new THREE.TorusGeometry(0.1, 0.022, 6, 14));
+    for (const y of [0.9, 1.8, 2.7]) M(collar, metal, 0, y, 0).rotation.x = Math.PI / 2;
+    const ringG = keep(new THREE.TorusGeometry(0.115, 0.015, 5, 12));
+    for (const y of [poleH - 0.18, poleH - CH / 2 - 0.12, poleH - CH - 0.06]) M(ringG, brass, 0, y, 0).rotation.x = Math.PI / 2;   // 천 고정 고리
+    const rope = keep(new THREE.CylinderGeometry(0.01, 0.01, poleH - 0.7, 5));
+    M(rope, rubber, 0.115, (poleH + 0.7) / 2, 0);                                                                                      // 올림줄
+    M(keep(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 10)), brass, 0.09, poleH - 0.05, 0).rotation.x = Math.PI / 2;                    // 도르래
+    M(keep(new THREE.SphereGeometry(0.08, 8, 6)), brass, 0, poleH - 0.02, 0);
+    if (o.base !== false) {
+      const boltG = keep(new THREE.CylinderGeometry(0.045, 0.045, 0.05, 6)), slotG = keep(new THREE.BoxGeometry(0.5, 0.1, 0.05)), ledG = keep(new THREE.BoxGeometry(0.2, 0.06, 0.06));
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2 + Math.PI / 6;
+        M(boltG, metal, Math.cos(a) * 0.48, 0.92, Math.sin(a) * 0.48);                                                                  // 받침 윗 볼트
+        const sl = M(slotG, rubber, Math.cos(a + Math.PI / 6) * 1.4, 0.27, Math.sin(a + Math.PI / 6) * 1.4); sl.rotation.y = -(a + Math.PI / 6) + Math.PI / 2;   // 육각 옆면 통풍 홈
+        const hz = M(slotG, hazard, Math.cos(a) * 1.5, 0.08, Math.sin(a) * 1.5); hz.scale.set(0.6, 0.5, 1); hz.rotation.y = -a + Math.PI / 2;
+        M(ledG, glow, Math.cos(a) * 1.12, 0.57, Math.sin(a) * 1.12).rotation.y = -a + Math.PI / 2;                                        // 받침 상태등
+      }
+    }
   }
   group.scale.setScalar(sc);
   const pos = geo.attributes.position;
