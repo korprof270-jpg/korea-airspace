@@ -10,6 +10,7 @@ const TAG = args.find((a) => !a.startsWith("--") && /^(before|after)/.test(a)) |
 const TIER = (args.find((a) => a.startsWith("--tier=")) || "--tier=high").slice(7);
 const GROUPS = args.filter((a) => !a.startsWith("--") && a !== TAG);
 const want = (k) => !GROUPS.length || GROUPS.includes(k);
+const GMAP = process.env.GMAP || "airbase", GOP = +(process.env.GOP || 1);
 const OUT = __dirname + "/shots";
 const W = 1280, H = 640;
 
@@ -25,12 +26,12 @@ const W = 1280, H = 640;
   await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
 
   // 세션 하나를 만들어 무대로 쓴다 (faction: undefined=휴마 연합 · eia=에이아 기계 · ail=에일 외계)
-  const stage = (faction) => page.evaluate(async ([faction, tier]) => {
+  const stage = (faction) => page.evaluate(async ([faction, tier, GMAP, GOP]) => {
     try { const MT = await import("/js/modeltier.js"); MT.setModelTier(tier); } catch (_) {}
     const g = window.__game; g.ui.hide(); g.frame = () => {};
     if (g.session) { g.session.dispose(); g.session = null; }
     const { Session } = await import("/js/session.js");
-    const cfg = { mode: "strike", map: "airbase", op: 3, difficulty: "normal" }; if (faction) cfg.faction = faction;
+    const cfg = { mode: "strike", map: GMAP, op: GOP, difficulty: "normal" }; if (faction) cfg.faction = faction;
     const s = (g.session = new Session(g, cfg)); g.state = "play";
     for (let i = 0; i < 120; i++) s.update(1 / 60);
     const m = s.mode, c = m.combat;
@@ -55,7 +56,7 @@ const W = 1280, H = 640;
     };
     G.clear = () => { for (const o of G.objs) o.visible = false; G.objs = []; };
     return { C: C.toArray(), tier };
-  }, [faction, TIER]);
+  }, [faction, TIER, GMAP, GOP]);
 
   const snap = async (name) => page.screenshot({ path: `${OUT}/model-${name}-${TAG}.png` });
   const lineup = async (name, builder, cam = [0.5, 0.2, 1.0, 36]) => {

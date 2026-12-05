@@ -44,7 +44,7 @@ export class StrikeAmbush {
     const m = this.m, st = m.st;
     this.leg = null; this.spd = 0; this.lp = null;   // 속도는 새로 잰다 (앞 구간 비행 속도로 곧장 터지지 않게)
     if (!st || st.surf || !m.wps || !m.wps.length || !m.wpFrom) return;
-    this.leg = { si, ready: false, key: `${si}|${m.target.x.toFixed(0)},${m.target.z.toFixed(0)}` };
+    this.leg = { si, ready: false };
   }
   _build() {
     const m = this.m, w = m.s.world, leg = this.leg, tight = m.tight;

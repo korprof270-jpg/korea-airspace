@@ -16,6 +16,7 @@
 //  협동: 표적은 this.list 에 넣어 기존 격추 동기화(kl·bd)를 그대로 쓰고, 가동 게이지·문·전선·열차는 방장이 pg.mx 로 알린다
 import * as THREE from "../../vendor/three.module.min.js";
 import { installIndoor, MT_X, X_KINDS } from "./strikeindoor.js";
+import { cntK } from "./strikeambush.js";   // 뒤 단계 적 수
 
 const V3 = THREE.Vector3;
 export const DEV_KINDS = ["destroy", "chain", "hold", ...X_KINDS];
@@ -38,7 +39,7 @@ export function installMissions(P) {
     // 장치 점: [x,y,z] 는 절대 높이, [x,y,z,1] 은 땅에서 잰 높이
     _devP(q) { const w = this.s.world; return new V3(q[0], q[3] ? w.h(q[0], q[2]) + q[1] : q[1], q[2]); },
     _devPts() { if (this.mx && this.mx.pts) return this.mx.pts; const d = this.st.dev; return d && d.pts ? d.pts.map((q) => this._devP(q)) : []; },
-    _cnt(n) { return Math.max(1, Math.round(n * this.op.cnt)); },
+    _cnt(n) { return Math.min(9, Math.max(1, Math.round(n * cntK(this)))); },
 
     // 연쇄 표적 위에 띄우는 순서 번호 (캔버스 글자 스프라이트, 고정 밝기)
     _numTag(n) {
@@ -244,7 +245,7 @@ export function installMissions(P) {
     // 증원 한 무리 (strike.js _reinforce 가 같은 씨앗으로 부른다): 구역 둘레 아무 방향에서
     _defWave() {
       const mx = this.mx, C = this.target, w = this.s.world, n = this.op.t || this.op.n, pm = 1 + 0.35 * (mx.np - 1);
-      const cnt = (x) => Math.max(1, Math.round(x * this.op.cnt * pm));
+      const cnt = (x) => Math.min(9, Math.max(1, Math.round(x * cntK(this) * pm)));
       const pool = [["drone", cnt(3)], ["tank", cnt(1), "drone", cnt(2)], ["robot", cnt(1), "drone", cnt(2)]];
       if (n >= 2) pool.push(["ace", 1, "drone", cnt(2)]);
       if (n >= 4) pool.push(["tank", cnt(1), "robot", 1, "drone", cnt(2)]);

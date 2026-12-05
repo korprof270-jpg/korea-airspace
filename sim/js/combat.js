@@ -990,17 +990,17 @@ export class Combat {
       const s = this.shots[i];
       const len = s.speed * dt;
       // 액터 명중 검사 (선분-구)
-      let bestT = len + 1, victim = null;
+      let bestT = len + 1, victim = null, bestK = len + 1;
       for (const o of this.actors) {
         if (!o.alive || o === s.owner || !o.targetable || !this.hostile(s.owner, o) || (s.hit && s.hit.indexOf(o) >= 0)) continue;
         _a.copy(o.pos).sub(s.pos);
         const t = _a.dot(s.dir);
-        const r = s.owner.isPlayer ? (o.radius + 0.35) * hb(o) : o.radius;
+        const r0 = o.hitR || o.radius, r = s.owner.isPlayer ? (r0 + 0.35) * hb(o) : r0;   // hitR: 테마 보스의 몸 구(몸통 안쪽만 — 나머지는 몸 충돌 상자·부위가 받는다)
         if (t < -r || t > len + r) continue;
         const perp2 = _a.lengthSq() - t * t;
         if (perp2 > r * r) continue;
-        const th = Math.max(0, t - Math.sqrt(r * r - perp2));
-        if (th < bestT) { bestT = th; victim = o; }
+        const th = Math.max(0, t - Math.sqrt(r * r - perp2)), kk = o.weakOf ? th - (o.weakOf.hitR || o.weakOf.radius || 0) * 2 : th;   // 보스 부위·약점은 그 보스 몸 구보다 먼저
+        if (kk < bestK) { bestK = kk; bestT = th; victim = o; }
       }
       // 지형·구조물 (쏜 쪽 유닛 자신의 몸체는 통과)
       let wall = -1, body = null;

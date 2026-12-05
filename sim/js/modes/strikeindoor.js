@@ -15,6 +15,7 @@
 //  임무 도중 생기는 적은 모두 _reinforce 순번(rf)으로 — 순번마다 무엇을 낼지(rk)도 pg.mx 에 실어 팀원 목록 번호가 같게
 import * as THREE from "../../vendor/three.module.min.js";
 import { seen } from "../fairfire.js";
+import { rolePick, tierOf, cntK } from "./strikeambush.js";   // 적 역할 섞기 · 뒤 단계 적 수
 
 const V3 = THREE.Vector3, _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _e = new V3(), _q = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _up = new V3(0, 1, 0), _m4 = new THREE.Matrix4();
 export const MT_X = {
@@ -80,12 +81,12 @@ export function installIndoor(P) {
           if (w.def.land && !w.def.land(x, z)) { x = C.x + rnd(-2, 2); z = C.z + rnd(-2, 2); }
           let a = null;
           if (KND[kind]) {
-            const type = pick(KND[kind]), g = this._inGround(this._gs(x, z, Math.max(8, R), 6).clone(), S), gp = S.gp;
+            const type = kind === "robot" ? rolePick("robot", tierOf(this), this.R()) : pick(KND[kind]), g = this._inGround(this._gs(x, z, Math.max(8, R), 6).clone(), S), gp = S.gp;
             a = c.units.spawn(type, { pos: g, near: true, home: H.clone(), hp: lvl, scale: this._fit(type, 1, g) });
             if (a) this._lift(a.unit.group);
             if (gp) this._inWalk(a, gp);
           } else {
-            const p = new V3(x, this._airY(x, z, rnd(8, 16)), z), bk = kind === "drone" ? pick(["grunt", "grunt", "kamikaze"]) : kind, path = this._inAir(p, S);
+            const p = new V3(x, this._airY(x, z, rnd(8, 16)), z), bk = kind === "drone" ? rolePick("drone", tierOf(this), this.R()) : kind, path = this._inAir(p, S);
             a = c.spawnBot({ kind: bk, team: 1, pos: p, temp: true, hpScale: lvl });
             if (a && a.ai) a.ai.home = H;
             this._inFly(a, path);
@@ -95,7 +96,7 @@ export function installIndoor(P) {
       }
       return out;
     },
-    _xCnt(n) { return Math.max(1, Math.round(n * this.op.cnt)); },
+    _xCnt(n) { return Math.min(9, Math.max(1, Math.round(n * cntK(this)))); },
     _xFloor(x, z) { const sp = this.tight ? this._space(x, z) : null; return sp ? sp.floor : this.s.world.h(x, z); },
     _xP(q) { return q.length > 3 || q[3] ? this._devP(q) : new V3(q[0], q[1], q[2]); },
     // 증원 순번(rf) 하나를 rk 코드로 기록하고 낸다 (방장만 부른다 — 팀원은 같은 코드를 pg.mx 로 받아 같은 무리를 낸다)

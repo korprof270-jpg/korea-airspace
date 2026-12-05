@@ -144,6 +144,7 @@ const f3 = (v) => (+v).toFixed(3);
 export function surfaceExtend(sh, p, opaque = true) {
   noiseTex();
   sh.uniforms.tGfxNoise = U.noise; sh.uniforms.tGfxEnv = U.env; sh.uniforms.uGfxEnvK = U.envK; sh.uniforms.uGfxWet = U.wet;
+  if (p.hmap) sh.uniforms.tGfxH = { value: p.hmap };   // 반실사 텍스처의 높이 맵(R)·때 마스크(G) — textures.js realize
   sh.vertexShader = sh.vertexShader
     .replace("#include <common>", "#include <common>\nvarying vec3 vGfxPos; varying vec3 vGfxNrm;")
     .replace("#include <project_vertex>", `#include <project_vertex>
@@ -156,7 +157,7 @@ export function surfaceExtend(sh, p, opaque = true) {
       }`);
   const wet = p.wet ? 1 : 0;
   sh.fragmentShader = sh.fragmentShader
-    .replace("#include <common>", "#include <common>\n" + PARS_F)
+    .replace("#include <common>", "#include <common>\n" + PARS_F + ( p.hmap ? "\nuniform sampler2D tGfxH;" : "" ))
     // 잡티: 법선이 가장 많이 향한 축의 평면으로 투영 (상자형 건물·바닥에 늘어짐 없음)
     .replace("#include <color_fragment>", `#include <color_fragment>
       vec3 gN = vGfxNrm / max( length( vGfxNrm ), 1.0e-6 ), gA = abs( gN );
@@ -194,6 +195,11 @@ export function surfaceExtend(sh, p, opaque = true) {
     .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
       {
         float gH = gT.r * 0.55 + gT.g * 0.35 + gC.g * 0.25;
+        #if ${p.hmap ? 1 : 0}
+          #ifdef USE_MAP
+            gH += ( texture2D( tGfxH, vMapUv ).r - 0.5 ) * 0.9;   // 벽돌 줄눈·패널 이음매·나뭇결이 법선에 요철로 반영
+          #endif
+        #endif
         // (미분은 분기 밖에서 — 픽셀마다 다른 조건 안의 dFdx 는 정의되지 않는다) 화면 픽셀 크기로 나눠 월드 기울기(1/m)로 바꾼다 → 거리와 상관없이 같은 굵기의 요철 (먼 곳은 밉맵·거리 감쇠로 평평)
         float gPx = max( length( dFdx( vViewPosition ) ) + length( dFdy( vViewPosition ) ), 1.0e-4 ) * 0.5;
         float gFade = ( 1.0 - smoothstep( 30.0, 140.0, gDist ) ) * ${f3(p.bump * 0.028)} * ( 1.0 - gWet * 0.85 ) * ( 1.0 - gGlass );
