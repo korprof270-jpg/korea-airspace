@@ -1,4 +1,4 @@
-// 반실사 그래픽(시범: 네온 시티 · '높음' 품질 전용) 공용 모듈
+// 반실사 그래픽('높음' 품질 전용 · 모든 맵) 공용 모듈 — 맵 정의의 real: true | "<생물군계>" (BIOME)
 //  · 맵 정의에 real: true 가 있고 품질이 '높음'일 때만 World 가 켠다(world.real). 휴대폰·보통·낮음은 예전 모습·비용 그대로
 //  · 외벽: 텍스처 대신 절차적 창문 셰이더 — 움푹 들어간 창(시차로 창 둘레 벽 두께가 보임), 창틀·가로대, 층 사이 띠,
 //    창 안쪽 방(실내 매핑: 뒷벽·옆벽·바닥·천장이 시점에 따라 입체로 보인다), 켜진 방·꺼진 방·블라인드가 칸마다 다르다
@@ -14,8 +14,46 @@ export const REAL = {
   room: 1.25,      // 방 깊이(칸 크기 기준)
 };
 
-// 맵 env 를 반실사용으로 덮어쓴다 (낮·밤 구분은 그대로). 돌려주는 값은 새 객체
-export function realEnv(e) {
+// ── 생물군계 프리셋 (맵 정의 real: "<이름>") ──
+//  도시("city" · real: true)는 아래 realEnv 의 도시 전용 값(색까지 새로 정함)을 쓰고, 그 밖의 맵은 맵이 정한 하늘·안개 색을 그대로 둔 채
+//  '그리는 방식'만 바꾼다: 햇빛과 그늘의 대비(툰 밴드 대신 매끈한 음영이므로 채움광을 줄인다), 먼 곳의 대기, 블룸, 발광체 밝기, 화면 공간 음영
+//   sun·fill: 낮의 해·채움광 배율(world.js env.toon) · hemi: 반구광 배율 · fogK: 안개 끝 거리 배율 · glow: 발광체 밝기 상한
+//   sky: 반실사 하늘 셰이더를 쓸지(우주·실내는 맵 하늘 그대로) · look: 후처리(post.js) 값
+export const BIOME = {
+  urban:    { sun: 0.8, fill: 0.2, hemi: 0.85, fogK: 0.9, glow: 1.1, sky: true, look: { contrast: 0.22, vignette: 0.2, scatter: 0.45, ao: 0.6, shafts: 0.3 } },   // 교외·옛 시가지(맵 색 그대로 · 외벽 1층 상가)
+  day:      { sun: 0.8, fill: 0.2, hemi: 0.85, fogK: 0.9, glow: 1.1, sky: true, look: { contrast: 0.22, vignette: 0.18, scatter: 0.45, ao: 0.6, shafts: 0.3 } },
+  desert:   { sun: 0.86, fill: 0.2, hemi: 0.8, fogK: 0.8, glow: 1.0, sky: true, look: { contrast: 0.2, vignette: 0.16, scatter: 0.6, ao: 0.55, shafts: 0.25 } },
+  snow:     { sun: 0.62, fill: 0.3, hemi: 0.95, fogK: 0.8, glow: 1.1, sky: true, look: { contrast: 0.14, vignette: 0.14, scatter: 0.5, ao: 0.5 } },
+  coast:    { sun: 0.8, fill: 0.2, hemi: 0.85, fogK: 0.9, glow: 1.1, sky: true, look: { contrast: 0.22, vignette: 0.18, scatter: 0.5, ao: 0.55, shafts: 0.35 } },
+  forest:   { sun: 0.78, fill: 0.2, hemi: 0.8, fogK: 0.8, glow: 1.0, sky: true, look: { contrast: 0.22, vignette: 0.2, scatter: 0.5, ao: 0.65, shafts: 0.5 } },
+  volcanic: { sun: 0.8, fill: 0.2, hemi: 0.75, fogK: 0.8, glow: 1.5, sky: true, look: { contrast: 0.26, vignette: 0.24, scatter: 0.4, ao: 0.65 } },
+  alien:    { sun: 0.78, fill: 0.22, hemi: 0.85, fogK: 0.9, glow: 1.4, sky: true, look: { contrast: 0.22, vignette: 0.2, scatter: 0.45, ao: 0.6 } },
+  indoor:   { sun: 0.7, fill: 0.2, hemi: 0.6, fogK: 0.85, glow: 1.25, sky: false, look: { contrast: 0.24, vignette: 0.3, scatter: 0.15, ao: 0.75 } },
+  space:    { sun: 1.0, fill: 0.12, hemi: 0.6, fogK: 1, glow: 1.5, sky: false, space: true, look: { contrast: 0.28, vignette: 0.22, scatter: 0, ao: 0.7 } },
+};
+function biomeEnv(e, name) {
+  const B = BIOME[name] || BIOME.day, night = !!e.night && !B.space, fog = e.fog || {};   // 우주: 낮·밤 없이 늘 강한 직사광과 짙은 그늘
+  const o = Object.assign({}, e);
+  if (B.sky) o.realSky = true;
+  // 조명: 맵이 정한 해·반구광 값은 그대로 두고 배율만 — 밤은 달빛(방향광)을 낮추고 채움을 줄여 불빛이 대비로 살아나게
+  const t0 = e.toon || {};
+  o.toon = night ? Object.assign({ sun: 0.75, fill: B.space ? 0.2 : 0.56, hemi: 1 }, t0) : Object.assign({ sun: B.sun, fill: B.fill, hemi: 1 }, t0);
+  o.hemi = (e.hemi ?? 0.45) * (night ? 0.72 : B.hemi);
+  if (!B.space) {
+    // 대기: 먼 곳이 안개색 속으로 물러난다 (우주는 대기 없음 — 맵 값 그대로)
+    if (e.fog) o.fog = Object.assign({}, fog, { far: (fog.far ?? 900) * B.fogK, near: Math.min(fog.near ?? 120, (fog.far ?? 900) * B.fogK * 0.2) });
+    if (B.sky && !night) o.cloud = Math.min(e.cloud ?? 0.5, name === "snow" ? 0.8 : 0.62);
+  }
+  o.glow = Math.min(e.glow ?? 2.4, night ? Math.max(B.glow, 1.5) : B.glow);                    // 발광 상자: 햇빛·실내등 아래 화면 밝기 정도로 (만화풍 발광 블록 없음)
+  o.windowGlow = e.windowGlow ?? (night ? 1.15 : 0.4);
+  o.bloom = Object.assign(night ? { strength: 0.78, radius: 0.82, threshold: 0.7 } : { strength: 0.26, radius: 0.6, threshold: 0.92 }, e.bloom || {});
+  o.look = Object.assign({}, B.look, night ? { scatter: Math.min(B.look.scatter, 0.2), shafts: 0 } : null, e.look || {});
+  return o;
+}
+
+// 맵 env 를 반실사용으로 덮어쓴다 (낮·밤 구분은 그대로). 돌려주는 값은 새 객체. biome: 맵 정의 real 값(true·"city" = 도시)
+export function realEnv(e, biome = "city") {
+  if (biome !== "city" && biome !== true) return biomeEnv(e, biome);
   const night = !!e.night, fog = e.fog || {};
   const o = Object.assign({}, e, { realSky: true });
   if (night) {

@@ -125,6 +125,7 @@ function build(w) {
 
 export default {
   id: "ailsea",
+  real: "alien",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "빛 바다",
   desc: "에일 행성 어미별의 남쪽 바다. 온 바다가 빛나는 얕은 물에 산호 섬과 가라앉은 합창 도시가 잠겨 있고, 한가운데 합창당 환초의 소용돌이 '목구멍'이 바닷물을 삼킨다",
   size: 310,

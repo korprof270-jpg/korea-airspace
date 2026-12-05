@@ -256,6 +256,7 @@ const G = (t, x, y, z, o = {}) => ({ t, p: [x, y, z], ...o });
 
 export default {
   id: "factory",
+  real: "coast",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "석양의 항만",
   desc: "화물선과 부두 크레인, 창고·야적장을 중심으로 조선소와 건선거, 사장교 너머 정유 단지의 냉각탑, 조차장과 세관 정문, 변전소, 등대와 먼바다의 해상 플랫폼까지. 통과할 틈이 많은 프리스타일 명소",
   size: 360,

@@ -111,6 +111,7 @@ function build(w) {
 
 export default {
   id: "vault",
+  real: "indoor",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "제국 코어 저장고",
   desc: "기계제국 에이아가 빼앗은 에너지 코어를 쌓아 둔 요새 기지의 밤. 청록 빛기둥이 솟는 코어 저장고와 사일로 고리, 북쪽의 포로 감시탑, 냉각탑과 배관 미로를 팔각 성벽과 붉은 탐조등이 에워싼다",
   size: 320,

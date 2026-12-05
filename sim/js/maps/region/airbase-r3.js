@@ -301,6 +301,7 @@ function build(w) {
 
 const DEF = {
   id: "airbase_r3",
+  real: "day",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "적 공군기지 본진",
   desc: "적 공군기지 한가운데. 주 활주로와 계류장의 폭격기, 칸막이 방폭문이 이어진 격납고 동, 관제탑과 강화 격납고, 엔진 시운전장과 탄약고를 친다",
   region: { base: "airbase", ops: [8, 12] },

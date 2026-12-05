@@ -383,6 +383,7 @@ function build(w) {
 
 const DEF = {
   id: "canyon_r2",
+  real: "indoor",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "붉은 협곡 폐광",
   desc: "협곡 메사 밑 옛 광산. 종유 동굴과 지하 호수, 수직갱 권양장, 광석 분쇄기가 선 선광장을 지나 적이 판 굴착 공동까지 — 선광장 끝 수직갱은 해 질 녘 협곡 분지로 이어진다",
   size: 220,

@@ -40,6 +40,15 @@ export function installMissions(P) {
     _devPts() { if (this.mx && this.mx.pts) return this.mx.pts; const d = this.st.dev; return d && d.pts ? d.pts.map((q) => this._devP(q)) : []; },
     _cnt(n) { return Math.max(1, Math.round(n * this.op.cnt)); },
 
+    // 연쇄 표적 위에 띄우는 순서 번호 (캔버스 글자 스프라이트, 고정 밝기)
+    _numTag(n) {
+      const cv = document.createElement("canvas"); cv.width = cv.height = 64;
+      const x = cv.getContext("2d"); x.fillStyle = "rgba(10,12,16,0.75)"; x.beginPath(); x.arc(32, 32, 28, 0, Math.PI * 2); x.fill();
+      x.lineWidth = 4; x.strokeStyle = "#ffd27a"; x.stroke(); x.fillStyle = "#fff"; x.font = "bold 38px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(n), 32, 34);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, fog: false, transparent: true }));
+      sp.scale.set(2.4, 2.4, 1); sp.position.y = 4.6; sp.renderOrder = 5; return sp;
+    },
     // 약점·연쇄 표적: 빛나는 결정 + 둘레 고리. 맞힐 수 있는 적(팀 1) 소품
     _wpActor(p, name, hp, col) {
       const c = this.combat, g = new THREE.Group();
@@ -49,6 +58,7 @@ export function installMissions(P) {
       g.position.copy(p); this.s.world.scene.add(g); this.gfx.push(g);
       const a = c.addProp(g, { name, team: 1, radius: 2.7, hp, maxHp: hp });
       a.pos.copy(p); a.wp = true; a.core = core; a.ring = ring; a.ring2 = ring2; a.col = col;
+      a.mats = [core.material, ring.material, ring2.material];
       return a;
     },
     // 제어점·내려놓을 곳: 반투명 공(또는 원통) + 고리
@@ -73,6 +83,15 @@ export function installMissions(P) {
       {
         const hp = Math.round((k === "chain" ? 150 : 230) * lvl * (tight ? 1.6 : 1));
         mx.parts = pts.map((p, i) => { const a = this._wpActor(p, `${d.n || "약점"}${pts.length > 1 ? ` ${i + 1}` : ""}`, hp, M.col); a.wi = i; return a; });
+        if (k === "chain") for (const a of mx.parts) {
+          a.model.add(this._numTag(a.wi + 1));   // 연쇄 순서 번호 (고정 밝기)
+          // 순서 밖 표적을 쏘면: 몇 번부터인지 알려 준다 (2.5초에 한 번)
+          a.onBlocked = () => {
+            const t = this.s.time; if (t < (mx.blkT || 0)) return; mx.blkT = t + 2.5;
+            const cur = mx.parts.find((x) => x.alive && x.wi === mx.cur);
+            if (cur && cur !== a && !cur.shielded) this.s.hud.toast(`${cur.wi + 1}번 ${d.n || "표적"}부터! 안내선을 따라가라`, MT_DEV.chain.css, 1.6, 22);
+          };
+        }
         this._push(mx.parts);
         // 지키는 포탑(장치 발치) + 적 무리 (실내: 약점마다 지키는 무리 + 보호막)
         const tn = k === "destroy" ? 2 : 1;
@@ -103,6 +122,7 @@ export function installMissions(P) {
           }
           for (const a of mx.parts) if (a.alive) {
             const on = a.wi === cur; a.invulnerable = !on || !!a.shielded;
+            if (a.dimOn !== !on) { a.dimOn = !on; const cc = new THREE.Color(on ? a.col : 0x5a5e66).multiplyScalar(on ? 1.8 : 1); for (const mm of a.mats) mm.color.copy(cc); }   // 차례 아닌 표적은 회색으로 (한 번만 바꿈, 깜빡임 없음)
             a.ring.visible = on; a.core.scale.setScalar(on ? 1 + 0.12 * Math.sin(t * 5) : 0.7);
           }
           const curA = mx.parts.find((a) => a.alive && a.wi === cur);

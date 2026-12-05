@@ -104,6 +104,7 @@ function build(w) {
 
 const DEF = {
   id: "city_r1",
+  real: "urban",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "네온 시티 외곽",
   desc: "해 진 뒤의 교외 고속도로 분기점과 물류단지. 요금소·컨테이너 야적장·관제탑·송전탑 너머로 도심 불빛이 보인다",
   size: 280,

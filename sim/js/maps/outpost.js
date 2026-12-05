@@ -69,6 +69,7 @@ function build(w) {
 
 export default {
   id: "outpost",
+  real: "desert",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "붉은 협곡 전초기지",
   desc: "기계제국이 붉은 사암 협곡에 파 넣은 전진 기지. 절벽에 박힌 계단식 요새와 170 m 지휘 첨탑, 협곡을 틀어막은 철골 다리 셋, 시추탑 숲과 접시 안테나 — 해 질 녘 먼지 속, 붉은 바위 위의 검은 기계",
   size: 310,

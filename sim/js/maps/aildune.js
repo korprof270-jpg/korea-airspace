@@ -76,6 +76,7 @@ function build(w) {
 
 export default {
   id: "aildune",
+  real: "desert",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "유리 사막",
   desc: "어미별 서쪽 끝, 답을 듣지 못한 노래가 굳어 유리가 되는 사막. 노래 굳은 기둥이 솟은 공명 숲, 결정 다리가 걸린 유리 협곡, 빈 합창의 가시 둥지, 반쯤 묻힌 순례상과 함선 껍데기 사이로 모래 가오리가 건너간다",
   size: 320,

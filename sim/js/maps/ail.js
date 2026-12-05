@@ -118,6 +118,7 @@ function build(w) {
 
 export default {
   id: "ail",
+  real: "alien",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "에일 행성 어미별",
   desc: "에일 종족의 고향. 고리 가스 행성이 걸린 보랏빛 하늘 아래 떠 있는 섬들 — 껍질 돔 도시와 합창당, 결정 첨탑 숲, 갈비뼈 요람의 모함, 포자 들판과 해파리 늪. 섬 사이는 안개 낀 틈이다",
   size: 330,

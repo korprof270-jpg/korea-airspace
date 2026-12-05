@@ -521,6 +521,7 @@ const TRACKS = [
 
 export default {
   id: "canyon",
+  real: "day",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "붉은 협곡",
   desc: "댐에서 호수까지 강이 굽이치는 사암 협곡. 폭포 뒤 통로와 바늘귀 협곡, 돌다리·흔들다리, 광산·유적·풍력 단지에 메사 천문대·폐철도 트레슬·절벽 마을까지",
   size: 400,

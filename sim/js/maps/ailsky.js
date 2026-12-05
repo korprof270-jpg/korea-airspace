@@ -106,6 +106,7 @@ function build(w) {
 
 export default {
   id: "ailsky",
+  real: "alien",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "폭풍 무덤",
   desc: "에일 행성 어미별의 북쪽, 여제의 함대가 추락한 폭풍의 땅. 먹보라 구름 위로 솟은 고원 사이에 기함 '별삼킴'의 등뼈가 걸려 있고, 금빛 번개가 난파선과 빈 합창의 가시 둥지를 비춘다",
   size: 315,

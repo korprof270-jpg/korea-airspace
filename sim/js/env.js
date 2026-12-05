@@ -127,6 +127,8 @@ const REAL_SKY = `varying vec3 vDir;
       c += vec3(0.8, 0.86, 1.0) * st * (0.25 + 0.5 * hash21(id + 1.7)) * smoothstep(0.08, 0.4, h) * (1.0 - cov);
     }
     float disc = smoothstep(sunSize, sunSize + 0.00025, s) * (1.0 - cov * 0.85);
+    // 달: 납작한 원판 대신 가장자리가 살짝 어둡고(둥근 느낌) 바다 무늬가 옅게 얼룩진 면
+    if (moon > 0.0) disc *= ( 0.5 + 0.5 * smoothstep(sunSize, sunSize + 0.0006, s) ) * ( 0.62 + 0.38 * fbm(d.xy * 70.0 + d.z * 31.0) );
     c += sunCol * disc * sunPow * (moon > 0.0 ? 0.6 : 1.0);
     gl_FragColor = vec4(c, 1.0);
     #include <tonemapping_fragment>
@@ -146,7 +148,7 @@ export function bakeSky(renderer, sky, size = 1024, mips = false) {
 }
 
 // 만화풍 수면: 2단 색 + 수평선 쪽 하늘빛 띠, 움직이는 물결 선, 햇빛 반짝임, (지형이 있으면) 물가 거품 선
-export function makeWater(size, y, e, color = 0x1f5f7a) {
+export function makeWater(size, y, e, color = 0x1f5f7a, real = false) {
   const sky = e.sky || {};
   // 색은 보통 반투명 섞기, 장면 버퍼 알파는 0 으로 적는다 → 후처리 화면 공간 반사가 수면에 물가·건물·불빛을 비춘다 (gfx.js · post.js)
   const mat = new THREE.ShaderMaterial({
@@ -164,7 +166,7 @@ export function makeWater(size, y, e, color = 0x1f5f7a) {
         vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `varying vec3 vW; uniform float time, lightK; uniform vec3 deep, top, hor, sunDir, sunCol; uniform sampler2D tShore; uniform vec4 shore;
+    fragmentShader: real ? REAL_WATER : `varying vec3 vW; uniform float time, lightK; uniform vec3 deep, top, hor, sunDir, sunCol; uniform sampler2D tShore; uniform vec4 shore;
       #include <fog_pars_fragment>
       ${NOISE}
       void main(){
@@ -209,6 +211,42 @@ export function makeWater(size, y, e, color = 0x1f5f7a) {
   return mesh;
 }
 
+// 반실사 수면('높음' 품질 · world.real): 잔물결 법선으로 프레넬을 구해 내려다보면 물빛, 비스듬히 보면 하늘빛(반사 방향의 하늘 그라디언트).
+//  만화풍 물결 선·점점이 반짝이는 햇빛·숨 쉬는 거품 고리는 없다. 해 반사는 넓고 부드러운 띠 하나. 먼 곳은 법선을 눕혀 잔물결이 자글거리지 않게 한다.
+//  물가(지형이 있을 때)는 얕은 물빛과 가만히 있는 옅은 거품 띠. 후처리의 화면 공간 반사는 그대로 받는다(장면 알파 0)
+const REAL_WATER = `varying vec3 vW; uniform float time, lightK; uniform vec3 deep, top, hor, sunDir, sunCol; uniform sampler2D tShore; uniform vec4 shore;
+  #include <fog_pars_fragment>
+  ${NOISE}
+  float wh(vec2 p){ return vnoise(p * 0.13 + vec2(time * 0.05, time * 0.021)) * 0.6 + vnoise(p * 0.31 - vec2(time * 0.036, -time * 0.052)) * 0.4; }
+  void main(){
+    vec2 p = vW.xz;
+    vec3 Vv = cameraPosition - vW; float dist = length(Vv); vec3 V = Vv / max(dist, 1.0e-4);
+    float h0 = wh(p), e = 0.5;
+    vec2 gr = vec2(wh(p + vec2(e, 0.0)) - h0, wh(p + vec2(0.0, e)) - h0) / e;
+    float nk = 1.6 * (1.0 - smoothstep(30.0, 240.0, dist));
+    vec3 N = normalize(vec3(-gr.x * nk, 1.0, -gr.y * nk));
+    float ndv = max(dot(N, V), 0.0);
+    float fr = 0.03 + 0.97 * pow(1.0 - ndv, 5.0);
+    vec3 R = reflect(-V, N); R.y = abs(R.y);
+    vec3 skyc = mix(hor, top, pow(clamp(R.y, 0.0, 1.0), 0.45)) * lightK;
+    vec3 c = mix(deep * (0.5 + 0.35 * ndv), skyc, fr);
+    c += sunCol * lightK * (pow(max(dot(R, sunDir), 0.0), 48.0) * 0.22);
+    float a = mix(0.84, 0.97, fr);
+    if (shore.w > 0.5) {
+      float dep = shore.z - texture2D(tShore, (p + shore.x) * shore.y).r * 8.0 + (h0 - 0.5) * 0.25;
+      float sh = 1.0 - smoothstep(0.4, 2.4, dep);
+      c = mix(c, c * 1.18 + vec3(0.03, 0.09, 0.08) * lightK, sh * 0.7);
+      a = mix(a, 0.6, sh * 0.8);
+      float foam = (1.0 - smoothstep(0.12, 0.42, dep)) * (0.45 + 0.35 * vnoise(p * 1.3));
+      c = mix(c, vec3(0.9, 0.93, 0.92) * lightK, foam * 0.55);
+      a = max(a, foam * 0.8);
+    }
+    gl_FragColor = vec4(c, a);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }`;
+
 // 수면 셰이더에 지형 높이(수면 기준 -6..+2m 를 8비트로)를 넘겨 물가 거품을 그리게 한다
 export function linkWaterShore(water, hf, waterY) {
   const n = hf.seg + 1, data = new Uint8Array(n * n);
@@ -229,8 +267,11 @@ export function makeTerrainMaterial(o = {}) {
   const rock = texSet("rock"), flat = texSet(o.flat || "grass");
   // 반실사 표면(gfx.js): 평지 텍스처의 성질에 바위 범프를 조금 더 — 매끈한 음영을 섞는다
   const sp = Object.assign(surfOf("std", o.flat || "grass"), { bump: 0.85, scale: 0.6 });
+  // 반실사(o.real = 생물군계 이름): 매끈한 음영 + 생물군계별 평지 묘사(모래 물결·고운 눈·풀 얼룩), 절벽은 얇은 지층과 세로 균열
+  const real = o.real || "", RB = real === "desert" ? "sand" : real === "snow" ? "snow" : real === "space" ? "dust" : real === "volcanic" || real === "indoor" ? "rock" : "grass";
+  if (real) Object.assign(sp, { soft: 1, real: 1 }, RB === "snow" ? { bump: 0.22, tone: 0.05, sheen: 0.1, rough: 0.9, dry: 1 } : RB === "sand" ? { bump: 0.45, tone: 0.09, sheen: 0.03, dry: 1 } : RB === "dust" ? { bump: 0.7, tone: 0.1, dry: 1 } : null);
   const lo = o.rockLo ?? 0.22, hi = o.rockHi ?? 0.42, mid = (lo + hi) / 2;
-  const key = ["terrain", o.flat || "grass", o.flatTint || "", o.rockTint || "", lo, hi].join("|");
+  const key = ["terrain", o.flat || "grass", o.flatTint || "", o.rockTint || "", lo, hi, real].join("|");
   return toonMat({
     vertexColors: true, key: key + "|surf", soft: sp.soft, sheen: sp.sheen, spec: sp.sheen > 0.05 ? 0.12 : 0, shine: 14,
     extend(sh) {
@@ -240,7 +281,39 @@ export function makeTerrainMaterial(o = {}) {
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWPos = (modelMatrix * vec4(position, 1.0)).xyz; vWNrm = normalize(mat3(modelMatrix) * normal);");
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vWPos; varying vec3 vWNrm; uniform sampler2D tRock, tFlat;\nfloat thash(float n){ return fract(sin(n * 12.9898) * 43758.5453); }")
-        .replace("#include <map_fragment>", `
+        .replace("#include <map_fragment>", real ? `
+          vec3 wn = normalize(vWNrm);
+          vec2 bw = pow(abs(wn.xz), vec2(4.0)) + 1.0e-4; bw /= (bw.x + bw.y);
+          vec3 rk = texture2D(tRock, vWPos.zy * 0.055).rgb * bw.x + texture2D(tRock, vWPos.xy * 0.055).rgb * bw.y;
+          vec2 fuv = vWPos.xz * 0.16;
+          vec3 fl = texture2D(tFlat, fuv).rgb;
+          float rd = length(vViewPosition), nearK = 1.0 - smoothstep(70.0, 240.0, rd);
+          vec4 nA = texture2D(tGfxNoise, vWPos.xz * 0.0043), nB = texture2D(tGfxNoise, vWPos.xz * 0.023 + 0.31);
+          // 지층: 두께가 제각각인 넓은 띠(경계는 부드럽게 번진다) + 가까이서만 보이는 얇은 켜. 큰 잡티로 띠가 물결친다
+          float sy = vWPos.y * 0.085 + ( nA.b - 0.5 ) * 2.4 + sin(vWPos.x * 0.013 + vWPos.z * 0.011) * 0.55, sb = floor(sy);
+          float st = mix(thash(sb - 1.0), thash(sb), smoothstep(0.0, 0.4, sy - sb));
+          float sy2 = vWPos.y * 0.7 + ( nB.g - 0.5 ) * 1.6, sb2 = floor(sy2);
+          float st2 = mix(thash(sb2 + 31.0), thash(sb2 + 32.0), smoothstep(0.0, 0.5, sy2 - sb2));
+          rk *= 0.8 + st * 0.3 + ( st2 - 0.5 ) * 0.16 * nearK;
+          // 세로 균열·물길 자국: 옆면 투영을 세로로 늘인 잡티의 골(넓고 부드러운 어두운 띠 — 가는 선이 아니라서 먼 곳에서 자글거리지 않는다)
+          vec2 cs = vec2(0.075, 0.017);
+          float cn = texture2D(tGfxNoise, vWPos.zy * cs).g * bw.x + texture2D(tGfxNoise, vWPos.xy * cs).g * bw.y;
+          rk *= 1.0 - ( 1.0 - smoothstep(0.0, 0.1, abs(cn - 0.5)) ) * 0.24;
+          ${RB === "sand" ? `
+          // 모래: 텍스처 잡티를 고르게 누르고 바람결 물결(파장 약 3m, 큰 잡티로 휘어진다). 줄이 픽셀에 가까워지면 사라진다
+          fl = mix(fl, texture2D(tFlat, fuv, 6.0).rgb, 0.65);
+          float rp = dot(vWPos.xz, vec2(0.83, 0.56)) * 2.0 + ( nB.g - 0.5 ) * 5.0 + ( nA.b - 0.5 ) * 7.0, rw = fwidth(rp);
+          fl *= 1.0 + sin(rp) * ( 1.0 - smoothstep(0.5, 1.9, rw) ) * 0.06 + ( nA.g - 0.5 ) * 0.1;` : RB === "snow" ? `
+          // 눈: 잔 무늬 없이 고운 면(반짝이 없음) — 큰 바람결 얼룩만 은은하게
+          fl = mix(fl, texture2D(tFlat, fuv, 7.0).rgb, 0.88) * ( 0.965 + nB.b * 0.05 + ( nA.g - 0.5 ) * 0.04 );` : RB === "dust" ? `
+          fl = mix(fl, texture2D(tFlat, fuv, 6.0).rgb, 0.5) * ( 0.95 + nB.g * 0.1 );` : RB === "rock" ? `
+          fl *= 0.92 + nB.g * 0.16;` : `
+          // 풀밭·흙: 큰 얼룩(짙은 곳·마른 곳)과 중간 얼룩으로 색을 흔든다
+          fl *= 1.0 + ( nB.g - 0.5 ) * 0.22 + ( nA.b - 0.5 ) * 0.2;
+          fl.r *= 1.0 + ( nB.b - 0.5 ) * 0.2; fl.b *= 1.0 - ( nA.g - 0.5 ) * 0.12;`}
+          float tk = smoothstep(${(mid - 0.07).toFixed(3)}, ${(mid + 0.07).toFixed(3)}, 1.0 - wn.y + (rk.g - 0.75) * 0.14 + ( nB.g - 0.5 ) * 0.1);
+          diffuseColor.rgb *= mix(fl * vec3(${o.flatTint || "1.0, 1.0, 1.0"}), rk * vec3(${o.rockTint || "1.0, 1.0, 1.0"}), tk);
+        ` : `
           vec3 wn = normalize(vWNrm);
           vec2 bw = pow(abs(wn.xz), vec2(4.0)) + 1.0e-4; bw /= (bw.x + bw.y);
           vec3 rk = texture2D(tRock, vWPos.zy * 0.055).rgb * bw.x + texture2D(tRock, vWPos.xy * 0.055).rgb * bw.y;
@@ -252,6 +325,9 @@ export function makeTerrainMaterial(o = {}) {
           float tk = smoothstep(${(mid - 0.035).toFixed(3)}, ${(mid + 0.035).toFixed(3)}, 1.0 - wn.y + (rk.g - 0.75) * 0.14);
           diffuseColor.rgb *= mix(fl * vec3(${o.flatTint || "1.0, 1.0, 1.0"}), rk * vec3(${o.rockTint || "1.0, 1.0, 1.0"}), tk);
         `);
+      // 반실사: 만화풍 원색(형광 초록·새파란 눈 그늘)을 뺀다 — 정점 색(맵이 칠한 큰 얼룩)이 곱해진 뒤에. 평지를 더 많이, 절벽은 조금만
+      if (real) sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))), diffuseColor.rgb, mix(${RB === "grass" ? "0.66" : "0.84"}, 0.9, tk)) * mix(vec3(${RB === "grass" ? "0.98, 0.9, 0.9" : "1.0"}), vec3(1.0), tk);`);
       surfaceExtend(sh, sp, true);
     },
   });

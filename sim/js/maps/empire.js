@@ -122,6 +122,7 @@ function build(w) {
 
 export default {
   id: "empire",
+  real: "volcanic",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "기계제국 수도",
   desc: "AI 에이아가 다스리는 기계제국의 심장. 붉은 심장이 뛰는 첨탑, 검은 모노리스 숲, 용광로 구덩이와 조립동, 드론 부품이 흐르는 거대 컨베이어, 케이블 숲. 하늘은 연기로 붉다",
   size: 310,
