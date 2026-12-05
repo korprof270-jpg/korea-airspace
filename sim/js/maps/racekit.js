@@ -69,26 +69,34 @@ export function corridor(tracks, extra = []) {
 }
 
 // ── 구조물 ──
-// 바위 기둥(시스택): 아래가 굵고 위가 좁은 원통 두 단
+// 바위 기둥(시스택): 울퉁불퉁한 바위 덩어리를 위로 갈수록 가늘게 쌓는다 (충돌은 덩어리마다 구)
 export function stack(w, x, y, z, r, h, c = 0x8a8478, o = {}) {
-  w.cyl(x, y, z, r, h * 0.62, c, { rt: r * 0.78, mat: "std:rock", tile: 9, ...o });
-  w.cyl(x + r * 0.08, y + h * 0.6, z - r * 0.06, r * 0.8, h * 0.4, c, { rt: r * 0.52, mat: "std:rock", tile: 9, ...o });
+  const n = Math.max(3, Math.round(h / (r * 1.5))), seed = Math.round(x * 3.1 + z * 1.7);
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), rr = r * (1.05 - 0.5 * t) * (0.9 + 0.2 * vnoise(seed + i, 3.3)), hh = (h / n) * 0.8;
+    const ox = (vnoise(seed + i * 2, 1.1) - 0.5) * r * 0.35, oz = (vnoise(seed + i * 2, 7.7) - 0.5) * r * 0.35;
+    w.blob(x + ox, y + (h / n) * (i + 0.5), z + oz, rr * 1.05, Math.max(hh, rr * 0.7), rr, c, { mat: "std:rock", ry: (seed * 37 + i * 61) % 360, k: i % 3, grad: [0.55, 1.1], ...o });
+  }
 }
 
 // 자연 아치(바위): 위치 (x,z) 바닥 y, 방향 ry, 폭 span(안쪽), 높이 rise(안쪽 꼭대기), 두께 thick, 깊이 depth
 export function rockArch(w, x, y, z, ry, span, rise, thick, depth, c = 0x8f8678, o = {}) {
-  const F = frame(x, z, ry), N = 12, hs = span / 2;
+  const F = frame(x, z, ry), N = 14, hs = span / 2, seed = Math.round(x * 2.3 + z * 1.3);
   for (const s of [-1, 1]) {   // 양쪽 다리
     w.box(F.X(s * (hs + thick / 2), 0), y - 6, F.Z(s * (hs + thick / 2), 0), thick, rise * 0.55 + 6, depth, c, { mat: "std:rock", tile: 9, ry, ...o });
+    w.blob(F.X(s * (hs + thick * 0.9), depth * 0.15), y + 1, F.Z(s * (hs + thick * 0.9), depth * 0.15), thick * 0.9, rise * 0.4, depth * 0.55, c, { mat: "std:rock", ry: ry + 20 * s, k: 1, grad: [0.55, 1.1] });
   }
-  for (let i = 0; i < N; i++) {   // 윗부분은 타원 호를 따라 기울인 상자
+  for (let i = 0; i < N; i++) {   // 윗부분은 타원 호를 따라 기울인 상자 (두께·깊이를 조금씩 다르게)
     const a0 = (i / N) * Math.PI, a1 = ((i + 1) / N) * Math.PI, am = (a0 + a1) / 2;
+    const k1 = 0.8 + 0.5 * vnoise(seed + i * 1.9, 5.5), tk = thick * k1;
     const ex = hs + thick / 2, ey = rise - rise * 0.45;
     const cu = Math.cos(am) * ex, cv = rise * 0.55 + Math.sin(am) * ey;
-    const du = -Math.sin(am) * ex, dv = Math.cos(am) * ey, len = Math.hypot(du, dv) * (Math.PI / N) * 1.12;
-    const tilt = Math.atan2(dv, du) / DEG;
-    w.box(F.X(-cu, 0), y + cv - thick / 2, F.Z(-cu, 0), len, thick, depth * (1 - 0.1 * Math.sin(am)), c, { mat: "std:rock", tile: 9, ry, rz: -tilt, ...o });
+    const du = -Math.sin(am) * ex, dv = Math.cos(am) * ey, len = Math.hypot(du, dv) * (Math.PI / N) * 1.14;
+    const tilt = Math.atan2(dv, du) / DEG, dd = depth * (0.82 + 0.3 * vnoise(seed + i, 9.1)) * (1 - 0.1 * Math.sin(am));
+    w.box(F.X(-cu, (vnoise(seed + i, 2.2) - 0.5) * 2), y + cv - tk / 2, F.Z(-cu, (vnoise(seed + i, 2.2) - 0.5) * 2), len, tk, dd, c, { mat: "std:rock", tile: 9, ry, rz: -tilt, ...o });
   }
+  // 꼭대기에 얹힌 덩어리
+  w.blob(F.X(0, 0), y + rise + thick * 0.8, F.Z(0, 0), span * 0.28, thick * 0.9, depth * 0.45, c, { mat: "std:rock", ry: ry + 10, k: 2, grad: [0.55, 1.1] });
 }
 
 // 두 점을 잇는 상자(교량 상판·들보): a, b = [x,y,z], 윗면 중심선 기준이 아니라 상자 중심선. width = 가로, thick = 두께

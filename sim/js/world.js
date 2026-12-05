@@ -776,7 +776,7 @@ export class Gate {
       if (drop > 0.3 && drop < 30) { this._bar(V(-hw, bottom), V(-hw, bottom - drop), 0.07, false); this._bar(V(hw, bottom), V(hw, bottom - drop), 0.07, false); }
     };
     if (this.type === "square") {
-      const hw = (this.w = (d.w || 3.4) * GATE_SCALE) / 2, hh = (this.h = (d.h || 3.0) * GATE_SCALE) / 2, r = 0.14;
+      const hw = (this.w = (d.w || 3.4) * GATE_SCALE) / 2, hh = (this.h = (d.h || 3.0) * GATE_SCALE) / 2, r = 0.17;
       this._bar(V(-hw, -hh), V(hw, -hh), r); this._bar(V(-hw, hh), V(hw, hh), r);
       this._bar(V(-hw, -hh), V(-hw, hh), r); this._bar(V(hw, -hh), V(hw, hh), r);
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) { // 모서리 블록
@@ -787,7 +787,7 @@ export class Gate {
     } else if (this.type === "ring" || this.type === "hoop") {
       const R = (this.r = (d.r || (this.type === "hoop" ? 5 : 1.9)) * GATE_SCALE);
       const hoop = this.type === "hoop";
-      const tor = new THREE.Mesh(new THREE.TorusGeometry(R, hoop ? 0.2 : 0.15, 10, 56), this.mat);
+      const tor = new THREE.Mesh(new THREE.TorusGeometry(R, hoop ? 0.24 : 0.2, 10, 56), this.mat);
       tor.castShadow = !hoop;
       this.group.add(tor);
       this.veil = new THREE.Mesh(new THREE.CircleGeometry(R, 40), this.veilMat);
@@ -820,7 +820,7 @@ export class Gate {
     } else if (this.type === "arch") {
       // 공기 아치: 반원 아래를 통과 (p 는 바닥 중앙)
       const R = (this.r = (d.r || 3.2) * GATE_SCALE);
-      const tor = new THREE.Mesh(new THREE.TorusGeometry(R, 0.4, 10, 32, Math.PI), this.mat);
+      const tor = new THREE.Mesh(new THREE.TorusGeometry(R, 0.45, 10, 32, Math.PI), this.mat);
       tor.castShadow = true;
       this.group.add(tor);
       this.veil = new THREE.Mesh(new THREE.CircleGeometry(R, 24, 0, Math.PI), this.veilMat);

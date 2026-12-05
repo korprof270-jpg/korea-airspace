@@ -7,9 +7,9 @@ import { fbm, sm, mix, frame, glow, course, corridor, stack, rockArch, beam, wir
 export const SIZE = 280;
 const PLATEAU = 58, SEA_FLOOR = -8;
 // 해안선 x 좌표(z 에 따라 굽이침): 이보다 작은 x 가 땅
-export const CL = (z) => -34 + 20 * Math.sin(z * 0.014 + 0.6) + 9 * Math.sin(z * 0.037 + 2.0);
+export const CL = (z) => -34 + 20 * Math.sin(z * 0.014 + 0.6) + 9 * Math.sin(z * 0.037 + 2.0) + 12 * (fbm(z * 0.045 + 4, 1.7, 2) - 0.5) + 5 * Math.sin(z * 0.11);
 const GORGE = { z: 84, hw: 22, wall: 34, x0: -215, x1: -190 };   // 협곡(후미): 중심 z, 바닥 반폭, 벽 끝 반폭, 안쪽 끝(서쪽)
-const ISLE = { x: 135, z: 45, r: 40, top: 46 };                   // 등대섬
+const ISLE = { x: 150, z: 90, r: 38, top: 46 };                   // 등대섬
 
 export function H(x, z) {
   const d = x - CL(z);
@@ -33,19 +33,18 @@ const BR = { x: -48, z0: 48, z1: 120, y: 66, tower: 38 };   // 현수교: 갑판
 const T = (x, up, z) => [x, H(x, z) + up, z];
 const A_PTS = [
   { p: T(-112, 8, -205), t: "ring" }, T(-102, 9, -160), T(-118, 12, -112), T(-92, 9, -68), T(-62, 8, -30), T(-30, 6, 8),
-  [14, 52, 55], [50, 32, 85], { p: [82, 14, 112], t: "ring", r: 2.2, fx: "arch" },
-  [130, 11, 140], { p: [192, 12, 128], fx: "stack" }, [222, 14, 70], [214, 14, 8], { p: [170, 14, -38], fx: "stack" }, [110, 14, -62], [50, 14, -90],
-  [-8, 20, -126], [-30, 36, -160], [-38, 54, -190], [-64, 68, -218],
+  [14, 52, 22], [52, 32, 4], { p: [92, 14, -14], t: "ring", r: 2.2, fx: "arch" },
+  [140, 11, -34], { p: [196, 12, -44], fx: "stack" }, [226, 14, -100], [200, 14, -156], { p: [150, 14, -178], fx: "stack" }, [96, 14, -168], [40, 14, -150],
+  [-10, 20, -140], [-30, 38, -165], [-38, 56, -192], [-62, 70, -220],
 ];
 const B_PTS = [
   { p: [-48, 72, 60], t: "square", w: 4.4, h: 3.8, fx: "tower" }, [-48, 71, 85], { p: [-48, 74, 112], t: "square", w: 4.4, h: 3.8 },
-  [-6, 70, 140], [32, 40, 152], [70, 20, 142], { p: [96, 18, 120], fx: "stack" },
-  [158, 26, 112], [188, 36, 70], [180, 44, 16], { p: [140, 54, -12], fx: "stack" }, [92, 40, 6], [58, 26, 40],
-  [24, 18, 76], [-6, 18, 84], { p: [-48, 26, 84], t: "square", w: 5.4, h: 4.6 }, [-92, 28, 84], [-136, 32, 84],
+  [-6, 70, 140], [36, 40, 160], [90, 24, 170], { p: [150, 20, 172], fx: "stack" }, [208, 28, 140], { p: [224, 40, 90], fx: "stack" }, [206, 48, 40],
+  [160, 58, 22], [112, 44, 40], [64, 28, 62], [24, 18, 76], [-6, 18, 84], { p: [-48, 26, 84], t: "square", w: 5.4, h: 4.6 }, [-92, 28, 84], [-136, 32, 84],
   [-172, 52, 84], [-192, 78, 74], [-160, 88, 50], [-120, 82, 38], [-84, 76, 28],
 ];
 const A_START = { pos: [-112, H(-112, -205) + 0.3, -240], yaw: 0 };
-const B_START = { pos: [-86, H(-86, 0) + 0.3, -4], yaw: Math.atan2(-38, -64) / DEG };   // 첫 게이트(북쪽 탑)를 바라본다
+const B_START = { pos: [-96, H(-96, 10) + 0.3, 10], yaw: Math.atan2(-48, -50) / DEG };   // 첫 게이트(북쪽 탑)를 바라본다
 
 export const TRACKS = [
   course({ id: "coast", name: "해안 절벽 순환", level: 2, laps: 2, desc: "고원 위를 달려 절벽 끝에서 바다로 뛰어내리고, 바위 아치를 지나 절벽을 타고 다시 오르는 코스" }, A_PTS, { start: A_START }),
@@ -96,7 +95,7 @@ function build(w) {
   w.cyl(ix, iy + 26.2, iz, 2.0, 1.4, 0xd23a2c, { rt: 0.4, mat: "std:metal" });
 
   // ── 풍력 터빈 (고원 남쪽 길 옆, 멈춰 있다) ──
-  for (const [tx, tz] of [[-134, -64], [-150, -22], [-140, 24]]) {
+  for (const [tx, tz] of [[-134, -64], [-150, -22], [-152, -4]]) {
     const ty = H(tx, tz), hub = ty + 46;
     w.cyl(tx, ty, tz, 1.5, 46, 0xe9edf2, { rt: 0.9, mat: "std:concrete", tile: 6 });
     w.box(tx, hub - 1.2, tz - 1.2, 2.6, 2.6, 5.2, 0xe9edf2, { mat: "std:concrete", tile: 4 });
@@ -109,7 +108,7 @@ function build(w) {
   // ── 바다 바위 기둥 · 자연 아치 ──
   const R = (n) => fbm(n * 7.7, n * 3.1, 2);
   const placed = [];
-  const put = (x, z, r, h) => { const y = SEA_FLOOR - Math.max(0, x - CL(z)) * 0.01; stack(w, x, y, z, r, h - y, 0x8f8778); placed.push([x, z, r]); };
+  const put = (x, z, r, h) => { if (!near(x, z, 14)) return; const y = SEA_FLOOR - Math.max(0, x - CL(z)) * 0.01; stack(w, x, y, z, r, h - y, 0x8f8778); placed.push([x, z, r]); };
   for (const q of FX) {   // 코스 위의 장식: 게이트 옆에 바위
     const [x, y, z] = q.p, F = frame(x, z, q.yaw);   // 게이트의 가로 축(u)과 진행 축(v) 기준
     if (q.fx === "arch") {

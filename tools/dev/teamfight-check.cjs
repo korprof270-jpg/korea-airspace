@@ -46,7 +46,7 @@ const SIZE = +opt("size", 4), DIFF = opt("diff", "normal");
 
     // 2) 전체 경기 (스크립트 플레이어: 비콘 쪽으로 길찾기로 이동, 교전 중이면 제자리)
     const r = await page.evaluate(async ([id, size, diff, shots, IDLE]) => {
-      const g = window.__game;
+      const g = window.__game, THREE = await import("/vendor/three.module.min.js");
       const m = g.session.mode, s = g.session, me = m.me;
       const kills = [0, 0], t0 = performance.now(); let firstContact = null, t = 0, steps = 0, capEv = 0, ticketMin = [1e9, 1e9], maxPh = {};
       const orig = m._onKill.bind(m); m._onKill = (a, k) => { kills[a.team === 0 ? 1 : 0]++; if (firstContact === null) firstContact = t; return orig(a, k); };
@@ -57,6 +57,10 @@ const SIZE = +opt("size", 4), DIFF = opt("diff", "normal");
           const goal = m._steer ? m._steer(me, m.bpos) : null;
           const tgt = goal || m.bpos, B = sp0.body, d = tgt.clone().sub(B.pos), L = d.length();
           if (L > 3) { d.multiplyScalar(14 / L); B.vel.lerp(d, 0.1); B.pos.addScaledVector(B.vel, 1 / 30); }
+          // 가장 가까운 적을 바라보고 쏜다 (사람 대신 간단한 사수)
+          let nt = null, nd = 1e9; for (const e of m.fighters[1]) if (e.alive) { const dd = e.pos.distanceTo(B.pos); if (dd < nd && dd < 90 && s.world.col.raycast(B.pos, e.pos.clone().sub(B.pos).normalize(), dd, 1.6, 0.3) < 0) { nd = dd; nt = e; } }
+          if (nt) B.quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(B.pos, nt.pos, new THREE.Vector3(0, 1, 0)));
+          g.input.isHeld = (k) => k === "fire" && !!nt;
         }
         s.update(1 / 30); t += 1 / 30; steps++;
         if (firstContact === null) for (const a of m.fighters[0]) if (a.kind === "bot" && a.ai.target && a.ai.los && a.ai.target.team !== a.team) { firstContact = t; break; }

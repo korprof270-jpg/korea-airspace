@@ -17,11 +17,16 @@ const mul32 = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const ease = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+const _col = new THREE.Color();
 const HP1 = 1e6;   // 맞는 구(prop)의 겉 체력 — 실제 체력은 따로 센다 (격파 연출·점수·슬로모션이 붙지 않게)
 
 // 갈래 색 (표식·고리)
 export const GIM_CAT = { fall: 0xffb02e, dev: 0x35d8ff, haz: 0xff5a36, aid: 0x4dff8a };
-const SAY = { fall: "◆ 쏘면 무너진다", dev: "◆ 고리에 머물면 가동", haz: "◆ 위험 지대", aid: "◆ 고리 안에서 수리" };
+// 처음 가까이 갔을 때 한 줄 (갈래마다 — 생존 보조는 종류마다). 기기에 적어 두고 모두 합쳐 세 번까지만 띄운다
+const SAY = { fall: "◆ 쏘면 무너진다", dev: "◆ 고리에 머물면 가동", haz: "◆ 위험 지대", repair: "◆ 고리 안에서 수리", smoke: "◆ 연막 — 적이 놓친다" };
+const SAY_MAX = 3, SAY_KEY = "fpv.gimSaid";
+const saidLoad = () => { try { return JSON.parse(localStorage.getItem(SAY_KEY) || "{}") || {}; } catch (e) { return {}; } };
+const saidSave = (o) => { try { localStorage.setItem(SAY_KEY, JSON.stringify(o)); } catch (e) { /* 저장 못 해도 그만 */ } };
 // 종류별 수치 (시험·보고서가 읽는다)
 export const GIM_KINDS = {
   crane: { cat: "fall", cell: 0, H: 34, W: 3.2, hp: 420 },
@@ -219,7 +224,7 @@ export class StrikeGimmicks {
   constructor(m) {
     this.m = m; this.s = m.s; this.w = m.s.world; this.c = m.combat; this.me = m.me;
     this.T = gimTable(this.s.map.id);
-    this.L = []; this.ev = []; this.said = {}; this.smokeOn = false; this.low = this.w.quality === "low";
+    this.L = []; this.ev = []; this.said = {}; this.saidN = saidLoad(); this.smokeOn = false; this.low = this.w.quality === "low";
     this.key = ""; this.ringDirty = false; this.rings = null;
     if (!this.T) return;
     // 기믹 표적: 나만 쏠 수 있다 (적·윙맨은 노리지도 맞히지도 않는다 — 탄은 충돌체에 막힌다). 연막 안의 나는 적에게 보이지 않는다
@@ -279,7 +284,7 @@ export class StrikeGimmicks {
   clear() {
     const sc = this.w.scene, col = this.w.col;
     for (const g of this.L) {
-      if (g.root) { sc.remove(g.root); g.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && !o.userData.keep) o.material.dispose(); }); }
+      if (g.root) { sc.remove(g.root); g.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== MAT.lit && o.material !== MAT.glow) o.material.dispose(); }); }
       for (const x of g.extra || []) { sc.remove(x); if (x.geometry) x.geometry.dispose(); if (x.material) x.material.dispose(); }
       for (const c of g.cols) { c.off = true; const i = col.dyn.indexOf(c); if (i >= 0) col.dyn.splice(i, 1); }
       for (const a of g.acts) if (a) this.c.removeActor(a);
@@ -466,7 +471,7 @@ export class StrikeGimmicks {
 
   // ── 매 프레임 ──
   update(dt) {
-    if (!this.T || !this.L.length) { if (this.ringDirty) this._rings(); return; }
+    if (!this.T || !this.L.length) { this.smokeOn = false; if (this.ringDirty && this.T) this._rings(); return; }
     const me = this.me, c = this.c;
     this.smokeOn = false;
     for (const g of this.L) {
@@ -475,7 +480,11 @@ export class StrikeGimmicks {
       for (const a of g.acts) if (a && a.hp < HP1) { hit += HP1 - a.hp; a.hp = HP1; }
       this["_up_" + g.cat](g, dt, hit);
       // 처음 가까이 갔을 때 한 줄
-      if (!this.said[g.cat] && g.mark > 0.5 && me.alive && SAY[g.cat] && Math.hypot(me.pos.x - g.pos.x, me.pos.z - g.pos.z) < 42 && g.k !== "cover") { this.said[g.cat] = 1; this.s.hud.say(SAY[g.cat], "#" + GIM_CAT[g.cat].toString(16).padStart(6, "0")); }
+      const sk = SAY[g.cat] ? g.cat : g.k;
+      if (SAY[sk] && !this.said[sk] && g.mark > 0.5 && me.alive && Math.hypot(me.pos.x - g.pos.x, me.pos.z - g.pos.z) < 42) {
+        this.said[sk] = 1;
+        if ((this.saidN[sk] | 0) < SAY_MAX) { this.saidN[sk] = (this.saidN[sk] | 0) + 1; saidSave(this.saidN); this.s.hud.say(SAY[sk], "#" + GIM_CAT[g.cat].toString(16).padStart(6, "0")); }
+      }
     }
     this._marks();
     if (this.ringDirty) this._rings();
@@ -603,8 +612,10 @@ export class StrikeGimmicks {
   }
 
   // ── 위험 지대 ──
-  _zoneDps(g, D, dt, inside, tag) {
+  _zoneDps(g, D, dt0, inside, tag) {
     const c = this.c, me = this.me;
+    if ((g.acc = (g.acc || 0) + dt0) < 0.25) return 0;   // 0.25초마다 한 번에 (피해 숫자·타격음이 매 프레임 쏟아지지 않게)
+    const dt = g.acc; g.acc = 0;
     let n = 0;
     for (const o of [...this._foes()]) if (inside(o, this._bodyR(o))) {
       const boss = this._isBoss(o);
@@ -658,7 +669,8 @@ export class StrikeGimmicks {
     for (const col of g.cols) col.off = true;
     for (const m of g.meshes) m.visible = false;
     _v.set(p.x, p.y + 2, p.z);
-    c.fx.explosion(_v, 3); c.fx.debrisBurst(_v, 0xc8342a, this.low ? 6 : 14, 14, 0.45); for (let i = 0; i < 4; i++) c.fx.smoke(_v, 3, 3.4, 0.12, 4);
+    c.fx.explosion(_v, 2.2); for (let i = 0; i < (this.low ? 3 : 7); i++) { _w.set(_v.x + (Math.random() - 0.5) * 7, _v.y + Math.random() * 3, _v.z + (Math.random() - 0.5) * 7); c.fx.flame(_w, 2.2, 1.1, 1.6); }
+    c.fx.debrisBurst(_v, 0xc8342a, this.low ? 6 : 14, 14, 0.45); for (let i = 0; i < 4; i++) c.fx.smoke(_v, 3, 3.4, 0.12, 4);
     if (c.fx.scorch) c.fx.scorch(p, 2.4);
     if (c.snd.playAt) c.snd.playAt("explode", p, this.s.camera, 1);
     c._blast(_v, 3);
@@ -695,7 +707,7 @@ export class StrikeGimmicks {
 
   // ── 표식 (점) · 바닥 고리 (한 덩어리) ──
   _marks() {
-    let n = 0; const col = new THREE.Color();
+    let n = 0; const col = _col;
     for (const g of this.L) {
       if (g.mark <= 0.02 || n >= MARK_MAX) continue;
       const y = g.cat === "fall" ? g.pos.y + g.markY : (g.sw ? g.sw.y : g.pos.y) + g.markY;

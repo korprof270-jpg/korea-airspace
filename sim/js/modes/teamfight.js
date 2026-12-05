@@ -165,6 +165,7 @@ export class TeamFightMode extends CombatMode {
     for (const d of this.tf.pads) {
       const p = c.addPickup(new THREE.Vector3(...d.p), d.t);
       p.fixed = true;
+      p.g.children[3].scale.set(0.3, 1, 0.3); p.beamMat.opacity = 0.34;   // 빛기둥은 가늘게 (가까이 가도 화면을 덮지 않게)
       this._padModel(p, d.t);
       this.pads.push(p);
     }
