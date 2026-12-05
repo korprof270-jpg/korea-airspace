@@ -15,9 +15,10 @@ const lay = (t) => {
     spawns: [[-14, 9, (ZB + 12) * s], [0, 9, (ZB + 12) * s], [14, 9, (ZB + 12) * s]],
     fwd: [[-80, 6, 70 * s], [80, 6, 70 * s]],
     nest: [[-26, 14.6, ZB * s], [26, 14.6, ZB * s]],
+    appr: [0, 6, (ZB - 36) * s],
   };
 };
-export const ARENA = { kind: "ctf", bases: [lay(0), lay(1)], mid: [0, 12, 0], lane: [[0, 4, 0], [-50, 4, 0], [50, 4, 0]] };
+export const ARENA = { kind: "ctf", bases: [lay(0), lay(1)], mid: [0, 12, 0], lane: [[0, 4, 0], [-54, 4, 0], [54, 4, 0]], pick: [[-36, 16, 0, "repair"], [36, 16, 0, "repair"], [0, 3, 0, "shield"], [-54, 4, 0, "missiles"], [54, 4, 0, "missiles"]] };
 
 function build(w) {
   const conc = (x, y, z, sx, sy, sz, c = CONC, o = {}) => w.box(x, y, z, sx, sy, sz, c, { mat: "std:concrete", tile: 6, ...o });

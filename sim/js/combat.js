@@ -291,8 +291,8 @@ export class Combat {
     return { x, z };
   }
   spawnTurret(x, z, team = 1, o = {}) {
-    if (o.free !== false) { const q = this.openSpot(x, z); x = q.x; z = q.z; }
-    const y = this.w.h(x, z), col = TEAM_COLOR[team];
+    if (o.free !== false && o.y === undefined) { const q = this.openSpot(x, z); x = q.x; z = q.z; }
+    const y = o.y ?? this.w.h(x, z), col = TEAM_COLOR[team];   // o.y: 지붕·판 위처럼 지형보다 높은 바닥에 세울 때 (깃발뺏기 가드 포탑)
     const { g, head } = buildTurretModel(col, mergeStatic);   // 받침 + 도는 머리 (unitskin.js). 재질은 공유, 지오메트리는 포탑마다
     g.position.set(x, y, z);
     this.w.scene.add(g);
@@ -334,15 +334,16 @@ export class Combat {
 
   // 터치 버튼에 지금 쓸 아이템과 교체 대상을 적는다
   _itemButtons(p) {
-    const key = p.items.join(",") + "|" + p.sel;
+    const R = this.role, key = p.items.join(",") + "|" + p.sel + (R ? "|" + R.key() : "");
     if (key === this._btnKey) return;
     this._btnKey = key;
     const use = document.querySelector("#touch .b-item"), sw = document.querySelector("#touch .b-swap");
     if (!use || !sw) return;
     const cur = ITEMS[p.items[p.sel]], other = p.items.length > 1 ? ITEMS[p.items[1 - p.sel]] : null;
     const css = (it) => "#" + it.color.toString(16).padStart(6, "0");
-    use.textContent = cur ? `${cur.icon} ${cur.name}` : "아이템"; use.style.color = cur ? css(cur) : ""; use.style.borderColor = cur ? css(cur) : ""; use.disabled = !cur;
-    sw.hidden = !other; if (other) sw.textContent = `⇄ ${other.name}`;
+    use.textContent = cur ? `${cur.icon} ${cur.name}` : R ? R.label() : "아이템"; use.style.color = cur ? css(cur) : R ? R.css : ""; use.style.borderColor = cur ? css(cur) : R ? R.css : ""; use.disabled = cur ? false : R ? !R.ready() : true;
+    const alt = !other && R && R.alt ? R.altLabel() : "";
+    sw.hidden = !other && !alt; if (other) sw.textContent = `⇄ ${other.name}`; else if (alt) sw.textContent = alt;
   }
 
   // ── 아이템 ──
@@ -571,8 +572,8 @@ export class Combat {
         if (this.perk) this.perk.missileLaunched(p, mt, _b, pl.aimDir);   // 미사일 15: 집중 포화
       } else if (p.missiles <= 0) this.feel.emit("dry");
     }
-    if (inp.take("itemNext")) this.nextItem(p);
-    if (inp.take("item") && p.items.length) this.useItem(p);
+    if (inp.take("itemNext")) { if (this.role && this.role.alt && p.items.length < 2) this.role.alt(p); else this.nextItem(p); }   // 역할 특수기(깃발뺏기): 보관 아이템이 없을 때 [아이템] 키 = 특수기, [교체] 키 = 보조(깃발 넘기기)
+    if (inp.take("item")) { if (p.items.length) this.useItem(p); else if (this.role) this.role.use(p); }
     if (p.swapT > 0) p.swapT -= dt;
     this._itemButtons(p);
   }
@@ -1253,6 +1254,8 @@ export class Combat {
       _des.copy(ai.roam).sub(a.pos); const d = _des.length(); _des.multiplyScalar(speed * 0.7 / Math.max(d, 1));
     }
 
+    // 매어 두기(ai.leash): 교전 중에도 이 점 둘레(ai.leashR)를 크게 벗어나지 않는다 — 링 안에서 싸우는 드론 태그용
+    if (ai.leash && !ai.goal && t) { _a.copy(ai.leash).sub(a.pos); const dl = _a.length(), lr = (ai.leashR || 14) * 0.6; if (dl > lr) _des.addScaledVector(_a, speed * 1.1 * Math.min(1, (dl - lr) / (lr + 1)) / dl); }
     // 회피 기동: 짧게 옆으로 튄다
     let jk = 1;
     if (ai.jukeT > 0) { ai.jukeT -= dt; _des.addScaledVector(ai.jukeV, speed * 1.15); jk = 1.8; }

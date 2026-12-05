@@ -14,9 +14,9 @@ const mul32 = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // 작전·단계 세기 0~1: 작전 번호가 대부분, 작전 안 단계가 조금
-export const tierOf = (m, si = m.si) => { const p = ((m.op.n || 1) - 1) / 14, q = m.N > 1 ? Math.max(0, si) / (m.N - 1) : 0; return Math.min(1, Math.max(0, p * 0.75 + q * 0.25)); };
+export const tierOf = (m, si = m.si) => { const p = ((m.op.n || 1) - 1) / 14, q = m.N > 1 ? Math.max(0, si) / (m.N - 1) : 0; return Math.min(1, Math.max(0, p * 0.75 + q * 0.25 + (m.alertTier || 0))); };   // alertTier: 침투 전면 경보 (strikeinfil.js)
 // 적 수 배율: 작전 배율(op.cnt) × 작전 안 뒤 단계일수록 (첫 단계 +0% → 마지막 단계 +20%(작전 1) ~ +45%(작전 15))
-export const cntK = (m, si = m.si) => { const p = ((m.op.n || 1) - 1) / 14, q = m.N > 1 ? Math.max(0, si) / (m.N - 1) : 0; return m.op.cnt * (1 + q * (0.2 + 0.25 * p)); };
+export const cntK = (m, si = m.si) => { const p = ((m.op.n || 1) - 1) / 14, q = m.N > 1 ? Math.max(0, si) / (m.N - 1) : 0; return m.op.cnt * (1 + q * (0.2 + 0.25 * p)) * (m.alertCnt || 1); };
 
 // 역할 가중표 [이름, tier 0 가중, tier 1 가중]
 const ROLES = {
