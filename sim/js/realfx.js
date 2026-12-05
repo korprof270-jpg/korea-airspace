@@ -19,23 +19,38 @@ export function realEnv(e) {
   const night = !!e.night, fog = e.fog || {};
   const o = Object.assign({}, e, { realSky: true });
   if (night) {
-    // 밤: 도시 불빛에 물든 낮은 구름과 지평선 빛 공해, 더 짙고 푸른 대기
-    o.fog = Object.assign({}, fog, { color: 0x1c1d33, near: Math.min(fog.near ?? 110, 55), far: Math.min(fog.far ?? 860, 620) });
-    o.sky = Object.assign({}, e.sky, { top: 0x05070f, horizon: 0x2c2440, bottom: 0x0b0c16 });
-    o.horizonGlow = 0x4a2a3a;
-    o.cloud = 0.62; o.cloudLit = 0x3b3554; o.cloudDark = 0x0e1020;
-    o.bloom = Object.assign({ strength: 0.82, radius: 0.78, threshold: 0.72 }, e.bloom || {});
-    o.look = Object.assign({ contrast: 0.2, vignette: 0.26, ao: 0.55, aoTint: 0x22243e }, e.look || {});
+    // 밤: 비 갠 직후의 낮게 깔린 구름과 젖은 공기 — 보라 기운을 빼고 짙은 청회색, 지평선엔 옅은 나트륨빛 번짐(별 없음)
+    o.fog = Object.assign({}, fog, { color: 0x151a25, near: Math.min(fog.near ?? 110, 45), far: Math.min(fog.far ?? 860, 560) });
+    o.sky = Object.assign({}, e.sky, { top: 0x04060b, horizon: 0x1d2230, bottom: 0x0a0c12 });
+    o.horizonGlow = 0x2e2a2c; o.stars = false;
+    o.cloud = 0.8; o.cloudLit = 0x2c303c; o.cloudDark = 0x0a0c13;
+    // 빛 둘레의 습한 번짐(블룸 반경을 넓게, 문턱을 조금 낮게) — 값은 고정
+    o.bloom = Object.assign({ strength: 0.9, radius: 0.86, threshold: 0.66 }, e.bloom || {});
+    o.look = Object.assign({ contrast: 0.22, vignette: 0.28, ao: 0.55, aoTint: 0x1a2030 }, e.look || {});
     o.windowGlow = (e.windowGlow ?? 1.15) * 1.05;
     // 주변광을 낮추고 색을 뺀다: 외벽은 어둡게 가라앉고 창·간판·가로등 불빛이 대비로 살아난다
-    o.hemi = 0.5; o.hemiSky = 0x4c5470; o.hemiGround = 0x2c2830; o.sunColor = 0x9fb0e0;
-    o.toon = Object.assign({ sun: 0.75, fill: 0.32, hemi: 1 }, e.toon || {});
-  } else {
-    // 낮: 옅은 스모그가 낀 도시 하늘, 먼 빌딩은 푸른 회색으로 물러난다
-    o.fog = Object.assign({}, fog, { color: 0xaebccb, near: Math.min(fog.near ?? 260, 110), far: Math.min(fog.far ?? 1500, 980) });
-    o.sky = Object.assign({}, e.sky, { top: 0x4f7fbf, horizon: 0xd2dce6, bottom: 0xa2adb8 });
-    o.cloud = 0.5; o.cloudLit = 0xf4f6fa; o.cloudDark = 0x9aa4b4;
+    o.hemi = 0.42; o.hemiSky = 0x44506a; o.hemiGround = 0x28282e; o.sunColor = 0x8e9cc0;
+    o.toon = Object.assign({ sun: 0.6, fill: 0.3, hemi: 1 }, e.toon || {});
+    o.wet = e.wet ?? 0.8; o.reflK = e.reflK ?? 1.3;   // 젖은 길: 웅덩이와 세로 빛 줄기 반사 (gfx.js · post.js)
+  } else if ((e.sunDir && e.sunDir[1] < 0.4) || (e.cloud ?? 0.5) >= 0.8) {
+    // 해 질 녘·새벽·흐린 날(작전 단계 변형): 시간대 색은 그대로 두고 대기만 짙게
+    o.fog = Object.assign({}, fog, { color: fog.color ?? 0xaebccb, near: Math.min(fog.near ?? 260, 110), far: Math.min(fog.far ?? 1500, 980) });
     o.look = Object.assign({ contrast: 0.18, vignette: 0.2, scatter: 0.38 }, e.look || {});
+  } else {
+    // 낮: 남서쪽에서 낮게 드는 따뜻한 햇빛(대로를 비스듬히 가로지르는 긴 그림자), 짙푸른 하늘과 또렷한 뭉게구름, 먼 빌딩은 푸른 대기 속으로 물러난다
+    const sd = new THREE.Vector3(-0.72, 0.36, 0.58).normalize();
+    o.sunDir = [sd.x, sd.y, sd.z]; o.sunColor = 0xffd29a; o.sun = 3.6;
+    o.hemi = 0.34; o.hemiSky = 0x8eaee6; o.hemiGround = 0x6a5a48;
+    o.toon = Object.assign({ sun: 0.8, fill: 0.18, hemi: 1 }, e.toon || {});   // 해 받는 면과 그늘 면의 대비 약 3:1
+    o.fog = Object.assign({}, fog, { color: 0xb2c4da, near: Math.min(fog.near ?? 260, 120), far: Math.min(fog.far ?? 1500, 1250) });
+    o.sky = Object.assign({}, e.sky, { top: 0x2860c0, horizon: 0xc4d6ea, bottom: 0x98a6b4 });
+    o.horizonGlow = 0x1c1810;
+    o.cloud = 0.55; o.cloudLit = 0xfff7ec; o.cloudDark = 0x8a96aa;
+    o.bloom = Object.assign({ strength: 0.24, radius: 0.6, threshold: 0.93 }, e.bloom || {});
+    o.look = Object.assign({ contrast: 0.26, vignette: 0.18, scatter: 0.5, ao: 0.6, aoTint: 0x3a4a6c, shafts: 0.35 }, e.look || {});
+    o.exposure = e.exposure ?? 1.04;
+    o.glow = Math.min(e.glow ?? 2.4, 1.0);   // 낮: 네온·발광체는 햇빛 아래 화면 밝기 정도로
+    o.windowGlow = 0.4; o.reflK = e.reflK ?? 0.42;   // 낮의 젖은 길 반사는 은은하게
   }
   return o;
 }

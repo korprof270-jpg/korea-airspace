@@ -53,9 +53,9 @@ export class Feel {
     this.dodgeK = 0;                                             // 고속 회피 중: 속도선이 짙어지고 푸르게, 시야가 잠깐 넓어진다
     this.lowDesat = (session.game.q || "med") !== "low";         // 빈사 탈색(CSS 필터)은 '낮음' 품질에서 생략 (휴대폰 합성 비용)
     this.muzzleA = 0; this.muzzleSide = 1; this.muzzleHot = false;
-    this.fullA = 0; this.fullCol = "#fff"; this.fullDecay = 4; this.fullCool = 0;
+    this.fullA = 0; this.fullTg = 0; this.fullImg = null; this.fullDecay = 4; this.fullCool = 0;
     this.slots = [];                                             // 짧은 테두리 번쩍임
-    for (let i = 0; i < 5; i++) this.slots.push({ a: 0, decay: 4, img: null });
+    for (let i = 0; i < 5; i++) this.slots.push({ a: 0, tg: 0, decay: 4, img: null });
     this.sprites = new Map();
     this.im = null;
     this.pat = null; this.patG = null;
@@ -90,13 +90,15 @@ export class Feel {
   flash(col, a, decay = 4, shape = "frame") {
     let best = this.slots[0];
     for (const s of this.slots) if (s.a < best.a) best = s;
-    best.a = Math.min(1, a); best.decay = decay; best.img = this._sprite(shape, col);
+    // 한 프레임에 확 켜지지 않는다: 0.07초쯤에 걸쳐 차오른 뒤 사그라진다 (깜박임 방지)
+    best.tg = Math.min(1, a); best.a = Math.min(best.a, best.tg); best.decay = decay; best.img = this._sprite(shape, col);
   }
 
-  // 화면 전체 번쩍임: 세기 상한과 최소 간격을 둬 광과민 위험을 줄인다
+  // 큰 사건(폭발·EMP·실드 파괴)의 색 번짐. 화면 전체를 덮지 않는다: 가장자리 비네트로만, 0.1초쯤에 걸쳐 차올랐다 사그라진다
+  // (화면 전체가 번쩍이는 효과는 쓰지 않는다 — 깜박임에 민감한 사용자). 세기 상한과 최소 간격도 그대로 둔다
   fullFlash(col, a, decay = 4) {
-    if (this.fullCool > 0 && a <= this.fullA) return;
-    this.fullA = Math.min(0.32, Math.max(this.fullA, a)); this.fullCol = `rgb(${col})`; this.fullDecay = decay; this.fullCool = 0.4;
+    if (this.fullCool > 0 && a <= Math.max(this.fullA, this.fullTg)) return;
+    this.fullTg = Math.min(0.32, Math.max(this.fullA, this.fullTg, a)); this.fullImg = this._sprite("vig", col); this.fullDecay = Math.min(decay, 4); this.fullCool = 0.4;
   }
 
   // 월드 좌표의 한 점이 화면에서 어느 쪽인지 (플레이어 기준, 카메라 좌표). 결과: this._dx, _dy(화면 아래가 +), _bias(0=정면, 1=옆)
@@ -365,7 +367,7 @@ export class Feel {
     // 미사일 경보: 가까울수록 빨리 깜빡인다 (초당 3회 이하)
     if (warn) {
       const near = c.warnDist !== undefined ? 1 - clamp(c.warnDist / 120, 0, 1) : 0.5;
-      this.warnPh += dt * (1.5 + 1.3 * near);
+      this.warnPh += dt * (0.9 + 0.5 * near);   // 느린 숨쉬기(0.9~1.4Hz) — 빠르게 깜박이지 않는다
       this.warnA = Math.min(1, this.warnA + dt * 8);
     } else this.warnA = Math.max(0, this.warnA - dt * 4);
 
@@ -411,10 +413,14 @@ export class Feel {
     if (this.hs.t < this.hs.dur) this.hs.t += dt;
     this.hurtA = Math.max(0, this.hurtA - dt * 1.9);
     this.muzzleA = Math.max(0, this.muzzleA - dt * 14);
-    this.fullA *= Math.exp(-dt * this.fullDecay); if (this.fullA < 0.004) this.fullA = 0;
+    if (this.fullTg > 0) { this.fullA += this.fullTg * dt / 0.1; if (this.fullA >= this.fullTg) { this.fullA = this.fullTg; this.fullTg = 0; } }   // 서서히 차오름
+    else { this.fullA *= Math.exp(-dt * this.fullDecay); if (this.fullA < 0.004) this.fullA = 0; }
     this.fullCool -= dt;
     if (this.hitGap > 0) this.hitGap -= dt;
-    for (const f of this.slots) if (f.a > 0) { f.a *= Math.exp(-dt * f.decay); if (f.a < 0.004) f.a = 0; }
+    for (const f of this.slots) {
+      if (f.tg > 0) { f.a += f.tg * dt / 0.07; if (f.a >= f.tg) { f.a = f.tg; f.tg = 0; } }
+      else if (f.a > 0) { f.a *= Math.exp(-dt * f.decay); if (f.a < 0.004) f.a = 0; }
+    }
     this._flushRumble(dt);
 
     // 스프링 (킥·FOV): 작은 간격으로 나눠 적분
@@ -631,7 +637,7 @@ export class Feel {
     if (this.heatA > 0.01) this._side(g, im.sideOrange, this.heatA * (0.34 + 0.1 * Math.sin(t * 9)) * F, Math.PI / 2, W, H);
 
     // 4) 테두리: 미사일 경보 · 부스터 · 과충전 · 짧은 번쩍임
-    if (this.warnA > 0.01) this._layer(g, im.frameRed, this.warnA * (0.2 + 0.5 * (0.5 - 0.5 * Math.cos(this.warnPh * 6.2832))) * F, W, H);
+    if (this.warnA > 0.01) this._layer(g, im.frameRed, this.warnA * (0.34 + 0.24 * (0.5 - 0.5 * Math.cos(this.warnPh * 6.2832))) * F, W, H);
     if (this.boostK > 0.01) this._layer(g, im.thinYellow, this.boostK * 0.3 * F, W, H);
     if (this.overK > 0.01) this._layer(g, im.thinMagenta, this.overK * (0.2 + 0.06 * Math.sin(t * 7)) * F, W, H);
     for (const f of this.slots) if (f.a > 0.004 && f.img) this._layer(g, f.img, f.a * F, W, H);
@@ -662,8 +668,8 @@ export class Feel {
       this.drawn++;
     }
 
-    // 7) 화면 전체 번쩍임 (폭발·EMP·실드 파괴)
-    if (this.fullA > 0.004) { g.globalAlpha = this.fullA * F; g.fillStyle = this.fullCol; g.fillRect(0, 0, W, H); this.drawn++; }
+    // 7) 큰 사건의 색 번짐 (폭발·EMP·실드 파괴): 가장자리 비네트로만 — 화면 가운데는 덮지 않는다
+    if (this.fullA > 0.004 && this.fullImg) this._layer(g, this.fullImg, this.fullA * F, W, H);
 
     g.restore();
   }

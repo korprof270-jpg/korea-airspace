@@ -170,6 +170,7 @@ export class HitFeel {
       // 가는 연기 줄기: 기체 속도를 이어받아 천천히 뒤처지며 살짝 가라앉는다 (1.5m 뒤 추적 카메라 앞을 가리지 않게, 가까운 입자는 fx.trail 이 옅게)
       fx.trail(_v.x, _v.y, _v.z, b.vel.x * 0.85 + (Math.random() - 0.5) * 0.3, Math.min(0, b.vel.y * 0.85) - 0.45 - Math.random() * 0.3, b.vel.z * 0.85 + (Math.random() - 0.5) * 0.3,
         tn, (heavy ? 1.0 : 0.7) * (0.8 + Math.random() * 0.4), sz * (0.8 + Math.random() * 0.4));
+      if (heavy && fx.flame && Math.random() < 0.3) fx.flame(_v, 0.11 * sc, 0.32, 0.03 * sc);   // 빈사: 연기 밑동에 작은 불길이 샌다
       this.n.smoke++;
     }
     if ((this.sparkT -= dt) <= 0) {

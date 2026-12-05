@@ -174,8 +174,14 @@ export function surfaceExtend(sh, p, opaque = true) {
       }
       // 젖은 바닥: 위를 향한 면에 웅덩이(큰 얼룩) — 웅덩이는 더 어둡고 매끈하다. 젖은 재질(wet)은 늘, 그 밖의 면은 맵 젖음(uGfxWet)만큼
       float gWetK = max( ${f3(p.wet ? 1 : 0)}, uGfxWet * ${f3(p.dry ? 0 : 1)} );
+      #if ${p.real ? 1 : 0}
+        // 반실사(높음): 더 넓고 경계가 또렷한 웅덩이, 젖은 면 전체를 조금 더 어둡게(반사가 대비로 살아난다)
+        float gWet = gWetK * smoothstep( 0.57 - gWetK * 0.14, 0.6 - gWetK * 0.14, gC.a + ( gT.g - 0.5 ) * 0.1 ) * smoothstep( 0.6, 0.9, gN.y );
+        diffuseColor.rgb *= 1.0 - gWet * 0.62 - gWetK * smoothstep( 0.6, 0.9, gN.y ) * ${f3(p.wet ? 0.22 : 0.24)};
+      #else
       float gWet = gWetK * smoothstep( 0.62 - gWetK * 0.12, 0.68 - gWetK * 0.12, gC.a + ( gT.g - 0.5 ) * 0.12 ) * smoothstep( 0.6, 0.9, gN.y );
       diffuseColor.rgb *= 1.0 - gWet * 0.42 - gWetK * smoothstep( 0.6, 0.9, gN.y ) * ${f3(p.wet ? 0 : 0.18)};
+      #endif
       float gGlass = 0.0;
       #if ${p.glassMask ? 1 : 0}
         // 외벽 텍스처의 유리 칸(어둡고 푸른 칸)만 반사 — 창틀·벽은 무광. 반실사 외벽(realfx.js)은 셰이더가 정한 유리 칸을 그대로 쓴다
@@ -216,7 +222,7 @@ export function surfaceExtend(sh, p, opaque = true) {
     // 장면 버퍼 알파 = 1 - 화면 공간 반사 세기 (위를 향한 젖은·매끈한 면만, 안개에 묻힌 만큼 줄인다). 후처리가 읽는다
     sh.fragmentShader = sh.fragmentShader.replace("#include <fog_fragment>", `#include <fog_fragment>
       {
-        float gS = ( ${f3(p.wet ? 0.2 : p.refl >= 0.3 ? p.refl * 0.35 : 0)} + uGfxWet * ${f3(p.dry ? 0 : 0.14)} + gWet * 0.6 ) * smoothstep( 0.8, 0.95, gN.y );
+        float gS = ( ${f3(p.wet ? (p.real ? 0.42 : 0.2) : p.refl >= 0.3 ? p.refl * 0.35 : 0)} + uGfxWet * ${f3(p.dry ? 0 : p.real ? 0.3 : 0.14)} + gWet * ${p.real ? "0.8" : "0.6"} ) * smoothstep( 0.8, 0.95, gN.y );
         #ifdef USE_FOG
           gS *= 1.0 - fogFactor;
         #endif

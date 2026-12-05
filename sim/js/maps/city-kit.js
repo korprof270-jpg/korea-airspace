@@ -54,10 +54,14 @@ function flat(g) { const n = g.toNonIndexed(); n.computeVertexNormals(); return 
 // 토러스 고리 + 캡슐 충돌체. axis: 고리의 축 방향(x|y|z)
 export function ring(w, x, y, z, R, tube, color, o = {}) {
   const axis = o.axis || "y", seg = o.seg || 40, arc = o.arc ?? Math.PI * 2, a0 = o.a0 || 0;
-  const g = new THREE.TorusGeometry(R, tube, o.sides || 6, seg, arc);
+  // 반실사(w.real): 굵은 네온 고리 대신 가늘고 조금 어두운 선 (충돌 캡슐은 아래에서 원래 굵기 그대로)
+  //  탑을 두른 큰 수평 고리(축 y, 반경 6m 이상)는 발광 없이 어두운 금속 띠(건축 요소)로
+  const thin = w.real && (o.mat || "glow") === "glow", band = thin && axis === "y" && R >= 6;
+  const vt = band ? Math.min(tube, 0.14) : thin ? Math.min(tube, 0.09) : tube;   // (더 가늘면 먼 곳에서 점선처럼 자글거린다)
+  const g = new THREE.TorusGeometry(R, vt, thin ? 5 : o.sides || 6, seg, arc);
   if (a0) g.rotateZ(a0);
   if (axis === "x") g.rotateY(Math.PI / 2); else if (axis === "y") g.rotateX(Math.PI / 2);
-  w.mesh(g, TRS(x, y, z), color, o.mat || "glow");
+  w.mesh(g, TRS(x, y, z), band ? 0x3a3f47 : thin ? new THREE.Color(color).multiplyScalar(0.5) : color, band ? "metal" : o.mat || "glow");
   g.dispose();
   if (o.col === false) return;
   const n = o.cseg || Math.max(6, Math.round((16 * arc) / (Math.PI * 2)));
@@ -153,8 +157,10 @@ export function people(w, x, y, z, rx, rz, n, o = {}) {
   const r = w.rand, tones = o.tones || [0xd9d2c4, 0x7f95c9, 0xc97f8a, 0x86b89a, 0xe0c070, 0x9a86c9, 0x596273];
   for (let i = 0; i < n; i++) {
     const px = x + (r() - 0.5) * 2 * rx, pz = z + (r() - 0.5) * 2 * rz, hh = 1.45 + r() * 0.35;
-    w.mesh(G.cone(6, 0.55), TRS(px, y + hh * 0.42, pz, 0, 0.24, hh * 0.84, 0.2), tones[(r() * tones.length) | 0], "std");
-    w.mesh(G.box(), TRS(px, y + hh * 0.93, pz, r() * 360, 0.24, 0.26, 0.24), 0xe2b99a, "std");
+    const tc = tones[(r() * tones.length) | 0], hr = r() * 360;
+    if (w.real) continue;   // 반실사: 원뿔·상자 사람 모형은 그리지 않는다(난수는 같은 만큼 쓴다)
+    w.mesh(G.cone(6, 0.55), TRS(px, y + hh * 0.42, pz, 0, 0.24, hh * 0.84, 0.2), tc, "std");
+    w.mesh(G.box(), TRS(px, y + hh * 0.93, pz, hr, 0.24, 0.26, 0.24), 0xe2b99a, "std");
   }
 }
 

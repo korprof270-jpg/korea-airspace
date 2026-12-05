@@ -102,13 +102,25 @@ void main() {
   vec3 W = camRot * P + camPos;
   // 위를 향한 면으로 본다(젖은 바닥). 월드에 고정된 잔물결로 법선을 살짝 흔든다(움직이지 않음)
   vec2 rp = W.xz * 0.9;
-  vec3 nw = normalize( vec3( ( rnoise( rp ) - 0.5 ) * 0.06, 1.0, ( rnoise( rp + 7.3 ) - 0.5 ) * 0.06 ) );
+  #ifdef REFL_HQ
+    // 높음(반실사): 웅덩이(s 큼)는 거의 거울, 젖은 아스팔트는 아주 잔잔한 결 — 월드에 고정된 값이라 움직이지 않는다
+    float rip = mix( 0.035, 0.008, smoothstep( 0.45, 0.85, s ) );
+  #else
+    float rip = 0.06;
+  #endif
+  vec3 nw = normalize( vec3( ( rnoise( rp ) - 0.5 ) * rip, 1.0, ( rnoise( rp + 7.3 ) - 0.5 ) * rip ) );
   vec3 N = nw * camRot;
   vec3 V = normalize( P ), R = reflect( V, N );
-  float fr = 0.18 + 0.82 * pow( 1.0 - clamp( dot( - V, N ), 0.0, 1.0 ), 3.0 );
+  #ifdef REFL_HQ
+    float fr = 0.3 + 0.7 * pow( 1.0 - clamp( dot( - V, N ), 0.0, 1.0 ), 2.5 );
+    const int RSTEPS = 30; const float RGROW = 1.17;
+  #else
+    float fr = 0.18 + 0.82 * pow( 1.0 - clamp( dot( - V, N ), 0.0, 1.0 ), 3.0 );
+    const int RSTEPS = 16; const float RGROW = 1.33;
+  #endif
   float t = 0.35, pt = 0.0, hit = 0.0; vec2 huv = vec2( 0.0 );
-  for ( int i = 0; i < 16; i++ ) {
-    t = t * 1.33 + 0.2;
+  for ( int i = 0; i < RSTEPS; i++ ) {
+    t = t * RGROW + 0.2;
     vec3 Q = P + R * t;
     if ( - Q.z < 0.1 ) break;
     vec2 q = ( Q.xy / - Q.z ) / tanXY * 0.5 + 0.5;
@@ -118,7 +130,11 @@ void main() {
     if ( dz > 0.0 && dz < max( 0.8, t * 0.4 ) ) {
       // 이분 탐색으로 맞닿은 곳을 좁힌다
       float a = pt, b = t;
+      #ifdef REFL_HQ
+      for ( int k = 0; k < 6; k++ ) {
+      #else
       for ( int k = 0; k < 4; k++ ) {
+      #endif
         float m = ( a + b ) * 0.5; vec3 M = P + R * m;
         vec2 mq = ( M.xy / - M.z ) / tanXY * 0.5 + 0.5;
         float md = - M.z - cam.x / ( 1.0 - texture2D( tDepth, mq ).x + cam.w );
@@ -131,14 +147,31 @@ void main() {
   }
   if ( hit < 0.5 ) { gl_FragColor = vec4( 0.0 ); return; }
   float edge = smoothstep( 0.0, 0.07, huv.x ) * smoothstep( 1.0, 0.93, huv.x ) * smoothstep( 1.0, 0.88, huv.y ) * smoothstep( 0.0, 0.04, huv.y );
+  #ifndef REFL_HQ
   float far = 1.0 - smoothstep( 40.0, 160.0, t );
+  #endif
   float back = 1.0 - smoothstep( 0.35, 0.9, R.z );   // 카메라 쪽으로 꺾인 시선은 화면에 없는 것을 비추므로 줄인다
+  #ifdef REFL_HQ
+  // 높음: 젖은 아스팔트는 세로로 길고 또렷한 빛 줄기(간판·가로등이 길 위로 늘어진다), 웅덩이는 짧게(거울에 가깝게).
+  // 아홉 점 가우스 가중 — 가로 방향은 번지지 않아 줄기의 색 경계가 선명하다
+  float far = 1.0 - smoothstep( 70.0, 240.0, t );
+  float sl = mix( 2.6 + min( t, 60.0 ) * 0.5, 0.8 + min( t, 60.0 ) * 0.06, smoothstep( 0.45, 0.85, s ) );
+  vec2 sy = vec2( 0.0, texel.y * sl );
+  vec3 col = texture2D( tColor, huv ).rgb * 0.2;
+  col += ( texture2D( tColor, huv + sy ).rgb + texture2D( tColor, huv - sy ).rgb ) * 0.16;
+  col += ( texture2D( tColor, huv + sy * 2.0 ).rgb + texture2D( tColor, huv - sy * 2.0 ).rgb ) * 0.12;
+  col += ( texture2D( tColor, huv + sy * 3.2 ).rgb + texture2D( tColor, huv - sy * 3.2 ).rgb ) * 0.07;
+  col += ( texture2D( tColor, huv + sy * 4.6 ).rgb + texture2D( tColor, huv - sy * 4.6 ).rgb ) * 0.05;
+  col = min( col, vec3( 8.0 ) );
+  gl_FragColor = vec4( col * s * fr * edge * far * back, 1.0 );
+  #else
   // 세로로 길게 번진 반사(젖은 길): 위아래 다섯 점, 멀리 비친 것일수록 더 길게
   vec2 sy = vec2( 0.0, texel.y * ( 3.0 + min( t, 40.0 ) * 0.35 ) );
   vec3 col = texture2D( tColor, huv ).rgb * 0.28 + ( texture2D( tColor, huv + sy ).rgb + texture2D( tColor, huv - sy ).rgb ) * 0.22
            + ( texture2D( tColor, huv + sy * 2.2 ).rgb + texture2D( tColor, huv - sy * 2.2 ).rgb ) * 0.14;
   col = min( col, vec3( 6.0 ) );
   gl_FragColor = vec4( col * s * fr * edge * far * back, 1.0 );
+  #endif
 }`;
 const FRAG = /* glsl */ `
 ${UNI}
@@ -189,10 +222,17 @@ void main() {
     // 젖은 바닥 반사: 절반 해상도 결과를 네 점 평균으로 부드럽게 올린다. 반사 면이 아닌 픽셀(장면 알파 1)에는 번지지 않게
     float ra = texture2D( tColor, vUv ).a;
     if ( ra < 0.995 ) {
+      #ifdef REFL_HQ
+      // 높음: 가로로는 번지지 않게 세로 세 점만 (줄기 가장자리가 또렷하게)
+      vec2 ro = vec2( 0.0, texel.y * 1.5 );
+      vec3 rc = texture2D( tRefl, vUv ).rgb * 2.0 + texture2D( tRefl, vUv + ro ).rgb + texture2D( tRefl, vUv - ro ).rgb;
+      c += rc * ( 0.25 * reflK );
+      #else
       vec2 ro = texel * vec2( 2.0, 1.2 );
       vec3 rc = texture2D( tRefl, vUv + vec2( ro.x, ro.y ) ).rgb + texture2D( tRefl, vUv + vec2( - ro.x, ro.y ) ).rgb
               + texture2D( tRefl, vUv + vec2( ro.x, - ro.y ) ).rgb + texture2D( tRefl, vUv - ro ).rgb;
       c += rc * ( 0.25 * reflK );
+      #endif
     }
   }
   #endif
@@ -333,6 +373,9 @@ export class PostFX {
     // 젖은 바닥 반사: 반사 면이 있는 맵(bloom.refl)·원근 카메라에서만
     const refl = !!(this.reflRT && bloom.refl && persp);
     if (refl !== ("REFL" in f.defines)) { if (refl) f.defines.REFL = ""; else delete f.defines.REFL; f.needsUpdate = true; }
+    // 높음(반실사 월드 bloom.reflHQ): 더 촘촘한 광선·또렷한 세로 줄기 반사
+    const hq = refl && !!bloom.reflHQ;
+    if (this.reflMat && hq !== ("REFL_HQ" in this.reflMat.defines)) { for (const m of [this.reflMat, f]) { if (hq) m.defines.REFL_HQ = ""; else delete m.defines.REFL_HQ; m.needsUpdate = true; } }
     if (refl) {
       u.reflK.value = bloom.reflK ?? 1;
       this.quad.material = this.reflMat;

@@ -2,6 +2,7 @@
 import * as THREE from "../../vendor/three.module.min.js";
 import { DEG, MAG, CYA, YEL, GRN, ORG, RED, WARM, NEON, ring, bar, gable, tree, roundRect } from "./city-kit.js";
 import { BASIN, BZ0, BZ1, onLaneRoad } from "./city-outer.js";
+import { realSignal, realParkedCar } from "./city-realprops.js";
 
 export const ROADS = [-150, -90, -30, 30, 90, 150];
 export const RAIL_Y = 13.2;          // 모노레일 빔 윗면
@@ -188,6 +189,7 @@ export function streets(w, K) {
     for (const s of [-1, 1]) {
       const px = ix + s * 7.6, pz = iz + s * d * 7.6;
       if (blocked(K, px, pz, 0.8) || onLaneRoad(px, pz)) continue;
+      if (w.real) { realSignal(w, px, pz, s, (ix + iz + s * 30) % 120 === 0, RED, YEL, GRN); continue; }   // 반실사: 가는 신호등(충돌체 그대로)
       w.cyl(px, 0, pz, 0.14, 7.6, 0x2c3138, { mat: "paint", rt: 0.1 });
       bar(w, px, 7.3, pz, px - s * 5.2, 7.3, pz, 0.07, 0x2c3138);
       const hx = px - s * 5.2, on = (ix + iz + s * 30) % 120 === 0;
@@ -199,7 +201,8 @@ export function streets(w, K) {
   for (let i = 0; i < 30; i++) {
     const p = ROADS[(r() * 6) | 0], z = 99 + r() * 104, side = p === 150 ? 5.9 : p === 30 ? -5.9 : r() < 0.5 ? -5.9 : 5.9, c = [0xb33a3a, 0x2f5fa0, 0xd9d9d9, 0x2b2b2b, 0xc9a23a, 0x3d8a5a][i % 6];
     if (Math.abs(z - 150) < 13 || blocked(K, p + side, z, 2.6) || p === 30) continue;      // 남대로(주 비행로)는 비워 둔다
-    w.box(p + side, 0.25, z, 1.8, 0.8, 4.3, c, { mat: "paint" }); w.box(p + side, 1.05, z + 0.2, 1.6, 0.55, 2.2, 0x1c2430, { col: false });
+    if (w.real) realParkedCar(w, p + side, z, c, ((z * 7) | 0) % 2 === 0);   // 반실사: 실제 비율의 차(충돌 상자 그대로)
+    else { w.box(p + side, 0.25, z, 1.8, 0.8, 4.3, c, { mat: "paint" }); w.box(p + side, 1.05, z + 0.2, 1.6, 0.55, 2.2, 0x1c2430, { col: false }); }
     K.block.push([p + side - 1, p + side + 1, z - 4.6, z + 4.6]);
   }
 }

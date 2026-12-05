@@ -11,6 +11,8 @@ import { detail } from "./city-detail.js";
 import { fx } from "./city-fx.js";
 import { outer } from "./city-outer.js";
 import { cityReal, recordFacades } from "./city-real.js";
+import { realProps, realPropsFinish } from "./city-realprops.js";
+import { archRecord, cityArch } from "./city-arch.js";
 
 // 도로를 따라 도는 둥근 사각 경로(지상 피사체용)
 function loop(x0, x1, z0, z1, v, c = 14) {
@@ -81,7 +83,9 @@ const CELLS = [
 
 function build(w) {
   const K = { signs: new Signs(w, SIGNS), beacons: [], block: [] };
+  const stopArch = w.real && !globalThis.__archOff ? archRecord(w, K) : null;   // 반실사: 상자 빌딩은 충돌체만 넣고 모양은 city-arch.js 가 짓는다 (__archOff: 비교용 개발 스위치)
   const stopRec = w.real ? recordFacades(w, K) : null;   // 반실사: 광고판 붙일 외벽 상자를 모은다
+  if (w.real) realProps(w);   // 반실사: 나뭇잎 → 잎 카드, 굵은 네온 → 가는 선, 가로등 교체 (충돌체·맵 난수 그대로)
   stream(w, K);
   for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) if (j !== 1) w.box(i * 60, 0, j * 60, 46, 0.18, 46, 0x4a4e58, { col: false, mat: "std:concrete", tile: 5 });
   const rail = monorail(w, K);
@@ -94,7 +98,9 @@ function build(w) {
   outer(w, K);                // 순환대로와 바깥 띠, 주 비행로 유도등
   detail(w, K, DEF);          // 디테일 보강(난수 순서를 지키려 맨 뒤에)
   if (stopRec) stopRec();
+  if (stopArch) { stopArch(); cityArch(w, K, DEF); }   // 반실사 건물 외형(포디엄·핀·발코니·상가층 — 따로 씨앗 둔 난수)
   if (w.real) cityReal(w, K, DEF);   // 반실사 시범('높음' 품질만): 광고판·옥상 잡동사니 (따로 씨앗 둔 난수 — 맵 난수 순서 그대로)
+  if (w.real) realPropsFinish(w);    // 잎 카드 메시를 만들고 배치 함수를 되돌린다
   K.signs.finish(0);          // 간판 밝기는 고정(깜빡임 없음)
   life(w, K, rail);
   fx(w, K);

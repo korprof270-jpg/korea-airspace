@@ -194,11 +194,12 @@ export function spire(w, K) {
   for (let i = 0; i < 4; i++) {
     const a = Math.PI / 4 + (i * Math.PI) / 2, c = Math.cos(a), s = Math.sin(a);
     w.pipe(c * 19, 0, s * 19, c * 6.2, 30, s * 6.2, 0.8, 0x7a8398, { mat: "std" });
-    glow(w, c * 19.4, 0.3, s * 19.4, 1.4, 0.5, 1.4, NEON[i]);
+    if (w.real) { w.box(c * 19.4, 0.3, s * 19.4, 1.2, 0.18, 1.2, 0x2a2e34, { col: false, mat: "metal" }); glow(w, c * 19.4, 0.48, s * 19.4, 0.8, 0.02, 0.8, dim(WARM, 0.8)); }   // 반실사: 바닥 매립 투광등
+    else glow(w, c * 19.4, 0.3, s * 19.4, 1.4, 0.5, 1.4, NEON[i]);
     w.gap("첨탑 버팀다리 사이", c * 9.6, 12.5, s * 9.6, -(a / DEG), 5, 8, 550);
   }
-  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; glow(w, Math.cos(a) * 14.5, 0.3, Math.sin(a) * 14.5, 0.5, 0.9, 0.5, NEON[i % 6]); }
-  w.pool(0, 0.3, 0, 26, CYA, 0.2);
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; if (w.real) { w.cyl(Math.cos(a) * 14.5, 0.3, Math.sin(a) * 14.5, 0.12, 0.9, 0x30343a, { col: false, mat: "metal" }); glow(w, Math.cos(a) * 14.5, 1.2, Math.sin(a) * 14.5, 0.2, 0.05, 0.2, dim(WARM, 0.9)); } else glow(w, Math.cos(a) * 14.5, 0.3, Math.sin(a) * 14.5, 0.5, 0.9, 0.5, NEON[i % 6]); }
+  w.pool(0, 0.3, 0, 26, w.real ? WARM : CYA, w.real ? 0.1 : 0.2);
 }
 
 // ── 관문 빌딩: 가운데가 뚫린 타워 (0,-60) ──
@@ -404,7 +405,11 @@ export function market(w, K) {
       // 골목을 가로지르는 등불 줄
       for (let x = cx - 20; x <= cx + 20; x += 5) {
         bar(w, x, 7, 116, x, 6.2, 120, 0.025, 0x1c1f27); bar(w, x, 6.2, 120, x, 7, 124, 0.025, 0x1c1f27);
-        for (let k = 0; k < 5; k++) { const z = 117 + k * 1.5; glow(w, x, 6.9 - Math.sin(((k + 0.5) / 5) * Math.PI) * 0.75 - 0.5, z, 0.42, 0.5, 0.42, [RED, YEL, ORG][(k + (x / 5)) & 1 ? 0 : 1 + (k % 2)]); }
+        for (let k = 0; k < 5; k++) {
+          const z = 117 + k * 1.5, ly = 6.9 - Math.sin(((k + 0.5) / 5) * Math.PI) * 0.75 - 0.5, lc = [RED, YEL, ORG][(k + (x / 5)) & 1 ? 0 : 1 + (k % 2)];
+          if (w.real) { w.sph(x, ly + 0.25, z, 0.2, dim(lc, 0.7), { mat: "glow", col: false, sy: 1.25 }); w.cyl(x, ly + 0.47, z, 0.08, 0.06, 0x1c1f27, { col: false }); }   // 반실사: 둥근 종이 등
+          else glow(w, x, ly, z, 0.42, 0.5, 0.42, lc);
+        }
         if ((x / 5) % 2 === 0) w.pool(x, 0.25, 120, 5.5, ORG, 0.3);
       }
       people(w, cx, 0.18, 120, 21, 2.6, 26);
@@ -447,7 +452,7 @@ export function park(w, K, cx, cz) {
   const r = w.rand;
   w.box(cx, 0.19, cz, 44, 0.04, 44, 0x2f5a37, { col: false, mat: "std:grass", tile: 6 });
   w.box(cx, 0.2, cz, 44, 0.05, 3, 0x6a6f7a, { col: false, mat: "std:concrete", tile: 4 });
-  w.cyl(cx, 0.18, cz, 8.5, 0.5, 0x5a6270); w.cyl(cx, 0.4, cz, 7.8, 0.34, dim(CYA, 0.55), { mat: "glow", col: false });
+  w.cyl(cx, 0.18, cz, 8.5, 0.5, 0x5a6270); w.cyl(cx, 0.4, cz, 7.8, 0.34, w.real ? 0x0b1418 : dim(CYA, 0.55), { mat: w.real ? "metal" : "glow", col: false });   // 반실사: 빛나는 원판 대신 어두운 수면
   ring(w, cx, 5.4, cz, 5, 0.35, 0xfff0c0, { axis: "x", seg: 36 });                      // 연못 위 달 고리(동서로 통과)
   w.gap("공원 달 고리", cx, 5.4, cz, 90, 7, 7, 450);
     for (let i = 0; i < 18; i++) {
