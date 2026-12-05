@@ -18,13 +18,13 @@ const SHOTS = path.join(__dirname, "shots"), P = (n) => path.join(SHOTS, `part-r
   await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
   await page.evaluate(() => { [...document.querySelectorAll("button")].filter((x) => x.textContent.includes("건너뛰기")).forEach((x) => x.click()); });
   // 모든 썸네일을 부탁하고 다 될 때까지 기다린다
-  const info = await page.evaluate(async (tier) => {
+  const info = await page.evaluate(async ([tier, quick]) => {
     const GP = await import("/js/garage.js"), MT = await import("/js/modeltier.js"), DM = await import("/js/dronemodel.js");
     MT.setModelTier(tier);
     const T = window.__game.thumbs, t0 = performance.now();
     const list = [];
-    for (const slot of GP.SLOTS) for (const v of Object.keys(GP.PARTS[slot].variants)) for (const lv of [0, 5]) list.push(["part", `${slot}.${v}.${lv}`, `${GP.PARTS[slot].variants[v].name} Lv${lv}`]);
-    for (const id of Object.keys(DM.FRAMES)) list.push(["frame", id, DM.FRAMES[id].name || id]);
+    for (const slot of GP.SLOTS) for (const v of Object.keys(GP.PARTS[slot].variants)) for (const lv of (quick ? [5] : [0, 5])) list.push(["part", `${slot}.${v}.${lv}`, `${GP.PARTS[slot].variants[v].name} Lv${lv}`]);
+    for (const id of Object.keys(DM.FRAMES).slice(0, quick ? 6 : 99)) list.push(["frame", id, DM.FRAMES[id].name || id]);
     for (const id of Object.keys(DM.CANOPIES)) list.push(["canopy", id, DM.CANOPIES[id].name || id]);
     for (const id of Object.keys(DM.SKINS).slice(0, 8)) list.push(["look", `skin:${id}`, id]);
     list.push(["look", "led:solid", "led"], ["look", "trail:#ff5a1f", "trail"]);
@@ -36,7 +36,7 @@ const SHOTS = path.join(__dirname, "shots"), P = (n) => path.join(SHOTS, `part-r
     el.innerHTML = list.map(([k, id, nm]) => `<div><img src="${T[k][id] || ""}" style="width:100%;display:block;border-radius:4px"><div style="white-space:nowrap;overflow:hidden">${nm}</div></div>`).join("");
     document.body.appendChild(el);
     return { n: list.length, done: list.filter(([k, id]) => T[k][id]).length, ms: Math.round(ms), bytes: list.reduce((a, [k, id]) => a + (T[k][id] || "").length, 0) };
-  }, TIER);
+  }, [TIER, !!process.env.QUICK]);
   console.log("썸네일", JSON.stringify(info));
   await page.setViewportSize({ width: 1600, height: 1500 });
   await page.waitForTimeout(400);
@@ -49,7 +49,7 @@ const SHOTS = path.join(__dirname, "shots"), P = (n) => path.join(SHOTS, `part-r
   await page.setViewportSize({ width: 844, height: 390 });
   // 정비소: 분류마다
   const cats = await page.evaluate(async () => { const GP = await import("/js/garage.js"); window.__game.ui.show("hangar"); return [...GP.SLOTS.map((s) => "part." + s), "frame", "canopy"]; });
-  for (const c of cats) {
+  for (const c of process.env.QUICK ? [] : cats) {
     await page.evaluate((c) => window.__game.ui.a_hgcat(c), c);
     await page.waitForTimeout(1800);
     await page.screenshot({ path: P(`hangar-${c.replace("part.", "")}`), timeout: 120000 });

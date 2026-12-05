@@ -93,7 +93,7 @@ function radialTex(stops) {
 function backdropTex(tint) {
   const [cv, g] = canvas(64, 128), c = new THREE.Color(tint), mix = (hex, k) => "#" + new THREE.Color(hex).lerp(c, k).getHexString();
   const gr = g.createLinearGradient(0, 0, 0, 128);
-  gr.addColorStop(0, mix(0x0c1018, 0.03)); gr.addColorStop(0.5, mix(0x1a212e, 0.08)); gr.addColorStop(0.68, mix(0x2a3342, 0.14)); gr.addColorStop(1, mix(0x1c232f, 0.08));
+  gr.addColorStop(0, mix(0x0c1018, 0.02)); gr.addColorStop(0.5, mix(0x1a212e, 0.04)); gr.addColorStop(0.68, mix(0x2a3342, 0.07)); gr.addColorStop(1, mix(0x1c232f, 0.04));
   g.fillStyle = gr; g.fillRect(0, 0, 64, 128);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -144,7 +144,7 @@ export class Studio {
     this.r = renderer; this.hi = modelHigh();
     this.env = this._env();
     this.T = this.hi ? { carbon: carbonSet(), brushed: brushedSet(), grain: grainSet() } : null;
-    this.pool = radialTex([[0, "rgba(255,255,255,0.20)"], [0.45, "rgba(255,255,255,0.07)"], [1, "rgba(255,255,255,0)"]]);
+    this.pool = radialTex([[0, "rgba(255,255,255,0.13)"], [0.45, "rgba(255,255,255,0.045)"], [1, "rgba(255,255,255,0)"]]);
     this.blob = radialTex([[0, "rgba(0,0,0,0.9)"], [0.5, "rgba(0,0,0,0.5)"], [1, "rgba(0,0,0,0)"]]);
     this.back = new Map(); this.geo = new Map(); this.labels = new Map();
     this.unit = { box: new THREE.BoxGeometry(1, 1, 1), plane: new THREE.PlaneGeometry(1, 1) };
@@ -158,10 +158,10 @@ export class Studio {
       const sc = new THREE.Scene(), box = new THREE.BoxGeometry(1, 1, 1);
       const wall = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: 0x0d1016, side: THREE.BackSide })); wall.scale.setScalar(20); sc.add(wall);
       const panel = (c, k, x, y, z, w, h) => { const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) })); m.position.set(x, y, z); m.scale.set(w, h, 0.05); m.lookAt(0, 0, 0); sc.add(m); };
-      panel(0xffffff, 9, 0, 8, 1, 9, 6);          // 천장 소프트박스
-      panel(0xfff1e0, 14, -7, 4, 5, 4, 5);        // 키 (왼쪽 앞, 조금 따뜻하게)
-      panel(0xdfe9ff, 4, 8, 2, 3, 3, 6);          // 필 (오른쪽, 조금 차갑게)
-      panel(0xffffff, 12, 2, 4, -8.5, 7, 1.2);    // 림 (뒤쪽 가는 띠)
+      panel(0xffffff, 4.5, 0, 8, 1, 9, 6);          // 천장 소프트박스
+      panel(0xfff1e0, 7, -7, 4, 5, 4, 5);        // 키 (왼쪽 앞, 조금 따뜻하게)
+      panel(0xdfe9ff, 2, 8, 2, 3, 3, 6);          // 필 (오른쪽, 조금 차갑게)
+      panel(0xffffff, 6, 2, 4, -8.5, 7, 1.2);    // 림 (뒤쪽 가는 띠)
       panel(0x5a6270, 1.2, 0, -8, 0, 14, 14);     // 바닥 반사
       rt = pm.fromScene(sc, 0.035);
       sc.traverse((o) => { if (o.material) o.material.dispose(); }); box.dispose();
@@ -181,7 +181,7 @@ export class Studio {
   // 부품 재질 묶음. 등급 색은 아노다이징 포인트색에 채도를 낮춰 입힌다 (일반 등급 = 건메탈)
   _mats(tint) {
     const T = this.T, hi = this.hi, gc = new THREE.Color(tint), hsl = gc.getHSL({});
-    const accent = hsl.s < 0.2 ? new THREE.Color(0x7c8694) : new THREE.Color().setHSL(hsl.h, Math.min(0.62, hsl.s * 0.7), 0.42);
+    const accent = hsl.s < 0.2 ? new THREE.Color(0x7c8694) : new THREE.Color().setHSL(hsl.h, Math.min(0.6, hsl.s * 0.7), 0.36);
     const S = (o) => new THREE.MeshStandardMaterial(o), rep = (set, n) => { const o = {}; for (const [k, t] of Object.entries(set)) { const c = t.clone(); c.repeat.set(n, n); c.needsUpdate = true; o[k] = c; } return o; };
     const own = [];   // 이 묶음이 따로 만든 텍스처 사본
     const use = (set, n) => { const o = rep(set, n); own.push(...Object.values(o)); return o; };
@@ -191,16 +191,16 @@ export class Studio {
       // 무광 검정 수지·고무
       dark: S({ color: 0x1b1d22, metalness: 0, roughness: 0.78, ...(hi ? { ...use(T.grain, 3), normalScale: new THREE.Vector2(0.35, 0.35) } : {}) }),
       // 헤어라인 스테인리스·알루미늄
-      metal: S({ color: 0xc9ced6, metalness: 1, roughness: hi ? 0.5 : 0.34, ...(hi ? { ...use(T.brushed, 1), normalScale: new THREE.Vector2(0.25, 0.25) } : {}) }),
+      metal: S({ color: 0x8e959f, metalness: 1, roughness: hi ? 0.5 : 0.34, ...(hi ? { ...use(T.brushed, 1), normalScale: new THREE.Vector2(0.25, 0.25) } : {}) }),
       // 아노다이징 알루미늄 (등급 색조)
       accent: S({ color: accent, metalness: 0.9, roughness: hi ? 0.62 : 0.4, ...(hi ? { ...use(T.brushed, 1), normalScale: new THREE.Vector2(0.15, 0.15) } : {}) }),
       // 표시등 렌즈: 켜진 채 은은하게 (번짐·점멸 없음)
-      led: S({ color: 0x9fb4c4, metalness: 0, roughness: 0.25, emissive: new THREE.Color(0xbfe6ff), emissiveIntensity: 1.15 }),
+      led: S({ color: 0x5a7486, metalness: 0, roughness: 0.25, emissive: new THREE.Color(0x6fc4e8), emissiveIntensity: 0.75 }),
       // 구리 권선 · 금색 단자
       copper: S({ color: 0xb8713a, metalness: 1, roughness: 0.42 }),
     };
     M.frameIn = M.frame.clone(); M.darkIn = M.dark.clone(); M.frameIn.side = M.darkIn.side = THREE.DoubleSide;
-    for (const m of Object.values(M)) m.envMapIntensity = 1;
+    for (const m of Object.values(M)) m.envMapIntensity = 0.75;
     M._own = own;
     return M;
   }
@@ -269,7 +269,7 @@ export class Studio {
           metalness: metal ? 0.92 : 0, roughness: Math.max(0.2, Math.min(0.88, 0.98 - shine / 150 + (metal ? 0.08 : 0))) };
         if (s.normalMap) o.normalScale = s.normalScale.clone().multiplyScalar(0.8);
         m = hi && carbon ? new THREE.MeshPhysicalMaterial({ ...o, roughness: 0.5, clearcoat: 0.65, clearcoatRoughness: 0.2 }) : new THREE.MeshStandardMaterial(o);
-        m.envMapIntensity = 1;
+        m.envMapIntensity = 0.75;
       } else if (s.isMeshBasicMaterial && !s.map) {
         // 표시등: 지나치게 밝은 값은 눌러 은은하게
         const c = s.color.clone(), k = Math.max(c.r, c.g, c.b);
@@ -305,9 +305,9 @@ export class Studio {
     cam.position.copy(tgt).addScaledVector(dir, dist); cam.updateMatrixWorld(true);
     // 3점 조명: 키(왼쪽 앞 위, 따뜻) · 필(오른쪽, 차갑고 약하게) · 림(뒤 위, 등급 색이 옅게 섞인 흰빛)
     const at = (a, e, k) => new V3(Math.sin(az + a) * Math.cos(e), Math.sin(e), -Math.cos(az + a) * Math.cos(e)).multiplyScalar(rad * k).add(tgt);
-    const key = new THREE.DirectionalLight(0xfff3e4, 2.6); key.position.copy(at(-0.85, 0.95, 5)); key.target.position.copy(tgt);
+    const key = new THREE.DirectionalLight(0xfff3e4, 1.9); key.position.copy(at(-0.85, 0.95, 5)); key.target.position.copy(tgt);
     const fill = new THREE.DirectionalLight(0xcfdcff, 0.55); fill.position.copy(at(1.1, 0.3, 5)); fill.target.position.copy(tgt);
-    const rim = new THREE.DirectionalLight(new THREE.Color(0xffffff).lerp(new THREE.Color(tint), 0.3), 1.7); rim.position.copy(at(Math.PI - 0.5, 0.6, 5)); rim.target.position.copy(tgt);
+    const rim = new THREE.DirectionalLight(new THREE.Color(0xffffff).lerp(new THREE.Color(tint), 0.3), 1.1); rim.position.copy(at(Math.PI - 0.5, 0.6, 5)); rim.target.position.copy(tgt);
     sc.add(key, key.target, fill, fill.target, rim, rim.target);
     // 바닥: 빛 웅덩이 + 접촉 그림자 (번짐 원판, 높음은 그림자맵도)
     const R = rad * 5, foot = Math.max(sz.x, sz.z);
@@ -324,7 +324,7 @@ export class Studio {
       catcher.rotation.x = -Math.PI / 2; catcher.position.set(c.x, y0 - rad * 0.002, c.z); catcher.scale.set(R, R, 1); catcher.receiveShadow = true; catcher.renderOrder = -1; sc.add(catcher);
     }
     const keep = { tm: r.toneMapping, ex: r.toneMappingExposure, sh: r.shadowMap.enabled, st: r.shadowMap.type };
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.shadowMap.enabled = hi; r.shadowMap.type = THREE.VSMShadowMap;
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.92; r.shadowMap.enabled = hi; r.shadowMap.type = THREE.VSMShadowMap;
     r.setSize(W, H, false);
     r.render(sc, cam);
     const url = r.domElement.toDataURL("image/jpeg", 0.9);
@@ -345,7 +345,7 @@ export class Studio {
   // 기체 카드 그림 (프레임 · 캐노피 · 스킨 등): 게임 기체를 PBR 로 바꿔 입혀 찍는다
   drone(d, tint, W = 300, H = 192) {
     const made = this._realify(d);
-    try { return this._shoot(d, W, H, { tint, az: 0.62, el: 0.62, pad: 0.9 }); }
+    try { return this._shoot(d, W, H, { tint, az: 0.62, el: 0.62, pad: 1.12 }); }
     finally { for (const m of made) m.dispose(); }
   }
 
