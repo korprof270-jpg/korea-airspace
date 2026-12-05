@@ -14,6 +14,7 @@
 //  - 재질은 toon.js 의 toonMat(밴드 조명·림 라이트)과 발광용 MeshBasicMaterial(색 > 1 → 블룸)
 import * as THREE from "../vendor/three.module.min.js";
 import { toonMat } from "./toon.js";
+import { modelHigh } from "./modeltier.js";
 
 const PI = Math.PI, TAU = PI * 2;
 const _p = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
@@ -635,11 +636,143 @@ const KINDS = ["grunt", "ace", "kamikaze", "gunship", "jet", "boss"];
 // 판정 반경(combat.js KINDS)에 맞춘 크기 배율
 const SCALE = { eia: { grunt: 1.05, ace: 1.05, kamikaze: 1.0, gunship: 1.05, jet: 1.0, boss: 1.0 }, ail: { grunt: 0.82, ace: 0.95, kamikaze: 1.15, gunship: 1.0, jet: 1.0, boss: 1.0 } };
 
+
+// ════════════════════════════════════════════════════════════
+//  높음(HIGH) 전용 상세: 기계 = 패널 이음·볼트·센서 묶음·방열 슬랫·배선, 외계 = 키틴 판·핏줄·촉수·생체 발광점
+//  보통·낮음은 호출하지 않는다 (틀 키에 "#h" 를 붙여 따로 만들고, 같은 재질 칸에 합쳐져 그리기 호출은 늘지 않는다)
+// ════════════════════════════════════════════════════════════
+const bolts = (n, mk, pts, r) => { for (const p of pts) put(n, mk, sph(r, 5, 3), p); };
+const ringPts = (cnt, R, y, a0 = 0) => Array.from({ length: cnt }, (_, i) => [Math.cos(a0 + (i / cnt) * TAU) * R, y, Math.sin(a0 + (i / cnt) * TAU) * R]);
+// 센서 묶음: 받침 + 렌즈 셋 + 작은 적색 점(꾸준히 켜짐)
+function sensorCluster(n, x, y, z, s = 1, face = -1) {
+  put(n, "plate", box(0.34 * s, 0.1 * s, 0.2 * s), [x, y, z]);
+  for (let i = -1; i <= 1; i++) { put(n, "dark", cyl(0.045 * s, 0.05 * s, 0.08 * s, 6), [x + i * 0.1 * s, y + 0.02 * s, z + face * 0.1 * s], XR); put(n, "lens", cyl(0.032 * s, 0.032 * s, 0.03 * s, 6), [x + i * 0.1 * s, y + 0.02 * s, z + face * 0.15 * s], XR); }
+  put(n, "red", sph(0.022 * s, 5, 3), [x + 0.17 * s, y + 0.07 * s, z]);
+}
+// 방열 슬랫 격자
+function ventSlats(n, x, y, z, w, d, cnt, tilt = 0) {
+  put(n, "dark", box(w, 0.02, d), [x, y - 0.012, z], [tilt, 0, 0]);
+  for (let i = 0; i < cnt; i++) put(n, "plate", box(w * 0.92, 0.03, d / (cnt * 2.1)), [x, y + 0.012, z - d / 2 + (i + 0.5) * (d / cnt)], [tilt, 0, 0]);
+}
+const wire = (n, a, b, mk = "dark", r = 0.016) => rod(n, mk, cyl(r, r, 1, 4), a, b);
+// 휘는 배선: 점 목록을 이어 간다
+const wirePath = (n, pts, mk = "dark", r = 0.016) => { for (let i = 0; i < pts.length - 1; i++) wire(n, pts[i], pts[i + 1], mk, r); };
+// 촉수: 점점 가늘어지는 마디, 끝에 발광 방울
+function tendril(n, from, dir, len, segs = 4, r = 0.1, curl = 0.5) {
+  let p = from.slice(), d = dir.slice();
+  for (let i = 0; i < segs; i++) {
+    const l = len / segs, q = [p[0] + d[0] * l, p[1] + d[1] * l, p[2] + d[2] * l];
+    rod(n, "skin", cone(1, 1, 5), p, q, r * (1 - i / segs) * 0.7 + r * 0.15, r * (1 - i / segs) * 0.7 + r * 0.15);
+    p = q; d = [d[0] + curl * 0.35 * (i + 1) / segs * Math.sign(dir[0] || 1), d[1] - curl * 0.3, d[2] - curl * 0.3 * (i + 1) / segs]; const m = Math.hypot(d[0], d[1], d[2]); d = d.map((v) => v / m);
+  }
+  put(n, "pale", sph(r * 0.55, 6, 4), p);
+}
+const HS = { grunt: 0.55, ace: 0.6, kamikaze: 0.42, gunship: 0.95, jet: 0.6, boss: 1.5 };
+function hiAirEia(kind, R) {
+  const b = R.getObjectByName("body") || R.getObjectByName("shell") || R, s = HS[kind] || 0.6;
+  for (const y of [-0.25, 0.25]) put(b, "dark", tor(0.86 * s, 0.014 * s + 0.004, 3, 22), [0, y * s, 0], [PI / 2, 0, 0]);
+  bolts(b, "plate", ringPts(10, 0.86 * s, 0.25 * s), 0.022 * s + 0.004);
+  sensorCluster(b, 0, 0.44 * s, -0.5 * s, s * 1.1);
+  ventSlats(b, 0, 0.5 * s, 0.35 * s, 0.7 * s, 0.5 * s, 6);
+  for (const sx of [-1, 1]) {
+    wirePath(b, [[sx * 0.25 * s, 0.46 * s, -0.3 * s], [sx * 0.5 * s, 0.4 * s, 0.0], [sx * 0.62 * s, 0.1 * s, 0.35 * s], [sx * 0.66 * s, -0.12 * s, 0.5 * s]]);
+    wire(b, [sx * 0.2 * s, 0.5 * s, 0.6 * s], [sx * 0.34 * s, 1.15 * s, 0.75 * s], "dark", 0.012 * s + 0.004);
+    put(b, "accG", sph(0.03 * s, 5, 3), [sx * 0.34 * s, 1.17 * s, 0.75 * s]);
+    put(b, "hazard", box(0.1 * s, 0.01, 0.22 * s), [sx * 0.55 * s, 0.34 * s, -0.1 * s], [0, 0, sx * -0.45]);
+  }
+}
+function hiAirAil(kind, R) {
+  const b = R.getObjectByName("body") || R, s = HS[kind] || 0.6;
+  for (let i = 0; i < 6; i++) put(b, "shell", oct(0.2 * s * (1.1 - i * 0.1)), [0, (0.5 - i * 0.02) * s, (-0.45 + i * 0.2) * s], [-0.3, 0, 0], [1.3, 0.55, 1.1]);
+  for (let i = 0; i < 4; i++) for (const sx of [-1, 1]) {
+    const z = (-0.35 + i * 0.22) * s;
+    rod(b, "vein", box(1, 1, 1), [0, 0.5 * s, z], [sx * 0.42 * s, 0.22 * s, z + 0.1 * s], 0.012 * s + 0.006, 0.012 * s + 0.006);
+    rod(b, "vein", box(1, 1, 1), [sx * 0.42 * s, 0.22 * s, z + 0.1 * s], [sx * 0.56 * s, -0.1 * s, z + 0.16 * s], 0.01 * s + 0.005, 0.01 * s + 0.005);
+  }
+  for (const sx of [-1, 1]) {
+    tendril(b, [sx * 0.2 * s, -0.4 * s, -0.2 * s], [sx * 0.3, -0.8, -0.5], 0.8 * s, 4, 0.07 * s + 0.02);
+    tendril(b, [sx * 0.1 * s, -0.4 * s, 0.1 * s], [sx * 0.2, -0.9, 0.2], 0.55 * s, 3, 0.06 * s + 0.02);
+    put(b, "membrane", slab([[0, -0.3 * s], [0.55 * s * sx, -0.05 * s], [0.5 * s * sx, 0.3 * s], [0, 0.4 * s]], 0.01 + 0.01 * s), [sx * 0.42 * s, 0.1 * s, 0.1 * s], [0, 0, sx * 0.4]);
+  }
+  for (let i = 0; i < 5; i++) put(b, "pale", sph(0.035 * s + 0.01, 5, 3), [(i - 2) * 0.12 * s, 0.34 * s - Math.abs(i - 2) * 0.03 * s, -0.5 * s]);
+}
+// 지상·함선 외피 상세. 좌표는 DECOR 의 각 부위 노드 기준
+const HI_UNIT = {
+  eia(type, role, n, S) {
+    if (type === "tank" && role === "root") {
+      for (const sx of [-1, 1]) {
+        put(n, "dark", cyl(0.14, 0.17, 1.0, 8), [sx * 1.0, 1.75, 2.75]); put(n, "plate", cyl(0.2, 0.2, 0.06, 8), [sx * 1.0, 2.27, 2.75]);
+        put(n, "plate", box(0.5, 0.04, 0.9), [sx * 1.0, 2.0, 2.2], [0, 0, 0]);
+        wirePath(n, [[sx * 2.3, 1.3, -2.3], [sx * 2.38, 1.1, -0.6], [sx * 2.36, 1.28, 1.1], [sx * 2.3, 1.2, 2.4]], "dark", 0.03);
+        bolts(n, "plate", Array.from({ length: 8 }, (_, i) => [sx * 2.31, 1.28, -2.1 + i * 0.6]), 0.045);
+      }
+      ventSlats(n, 0, 2.0, 1.6, 2.0, 0.9, 6);
+      sensorCluster(n, 0, 1.55, -2.5, 3.2, -1);
+    } else if (type === "tank" && role === "tur") {
+      sensorCluster(n, 0.7, 1.08, 0.2, 3.0, -1);
+      for (const sx of [-1, 1]) put(n, "dark", box(0.03, 0.03, 1.6), [sx * 0.35, 0.98, 0.1]);
+      put(n, "dark", box(1.4, 0.03, 0.03), [0, 0.99, 0.5]);
+      bolts(n, "plate", [[-1.0, 0.98, -0.5], [1.0, 0.98, -0.5], [-1.0, 0.98, 0.9], [1.0, 0.98, 0.9]], 0.05);
+    } else if (type === "aa" && role === "top") {
+      sensorCluster(n, 0, 2.05, -0.5, 3.2, -1);
+      ventSlats(n, 0, 2.12, 0.6, 1.8, 0.9, 6);
+      for (const sx of [-1, 1]) { wirePath(n, [[sx * 1.3, 0.4, -1.0], [sx * 1.42, 1.0, -0.2], [sx * 1.3, 1.6, 0.8]], "dark", 0.04); bolts(n, "plate", Array.from({ length: 4 }, (_, i) => [sx * 1.46, 1.3, -0.8 + i * 0.5]), 0.05); }
+    } else if (type === "mech" && role === "waist") {
+      for (const sx of [-1, 1]) {
+        wirePath(n, [[sx * 1.2, 2.0, -2.3], [sx * 2.4, 4.5, -2.4], [sx * 2.9, 7.0, -2.0]], "dark", 0.08);
+        put(n, "plate", cyl(0.2, 0.2, 2.2, 8), [sx * 4.6, 8.2, 0], [PI / 2, 0, 0]);
+        bolts(n, "plate", Array.from({ length: 5 }, (_, i) => [sx * 4.0, 8.4, -1.8 + i * 0.9]), 0.12);
+      }
+      ventSlats(n, 0, 6.0, 3.9, 3.6, 2.4, 7, -PI / 2);
+      put(n, "red", box(3.0, 0.08, 0.06), [0, 5.2, 3.85]);
+    } else if (type === "mech" && role === "head") {
+      for (const sx of [-1, 1]) { wire(n, [sx * 0.8, 1.3, 0], [sx * 1.0, 2.9, 0.3], "dark", 0.04); put(n, "red", sph(0.07, 5, 3), [sx * 1.0, 2.95, 0.3]); put(n, "plate", box(0.16, 0.5, 0.9), [sx * 1.0, 0.6, 0.2]); }
+      sensorCluster(n, 0, 1.45, -1.0, 4.0, -1);
+    } else if (type === "ship") {
+      const { L, W, H } = S;
+      ventSlats(n, 0, H * 0.58, L * 0.18, W * 0.5, L * 0.14, 6);
+      sensorCluster(n, 0, H * 1.0, -L * 0.2, 4.5, -1);
+      for (const sx of [-1, 1]) { put(n, "dark", cyl(0.35, 0.45, 0.5, 8), [sx * W * 0.28, H * 0.55, L * 0.34]); rod(n, "plate", cyl(0.07, 0.07, 1, 5), [sx * W * 0.28, H * 0.65, L * 0.34], [sx * W * 0.28, H * 0.7, L * 0.34 - 1.2]); bolts(n, "plate", Array.from({ length: 6 }, (_, i) => [sx * W * 0.515, H * 0.12, -L * 0.25 + i * 1.3]), 0.1); }
+      put(n, "plate", cyl(0.7, 0.7, 0.1, 10), [0, H * 1.35, L * 0.05], [0.5, 0, 0.3]);
+    }
+  },
+  ail(type, role, n, S) {
+    if (type === "tank" && role === "root") {
+      for (let i = 0; i < 6; i++) put(n, "shell", oct(0.34 - i * 0.02), [0, 1.98, -1.6 + i * 0.5], [-0.2, 0, 0], [1.5, 0.5, 1.2]);
+      for (const sx of [-1, 1]) {
+        tendril(n, [sx * 1.4, 1.1, -2.9], [sx * 0.2, -0.5, -0.8], 1.3, 4, 0.14);
+        for (let i = 0; i < 4; i++) put(n, "pale", sph(0.07, 5, 3), [sx * 1.73, 1.25 + (i % 2) * 0.1, -1.6 + i * 1.0]);
+        rod(n, "vein", box(1, 1, 1), [sx * 1.72, 1.3, 0.8], [sx * 1.2, 1.9, 1.3], 0.05, 0.05);
+      }
+    } else if (type === "tank" && role === "tur") {
+      for (let i = 0; i < 5; i++) put(n, "shell", oct(0.3), [0, 0.98 - i * 0.02, -0.6 + i * 0.4], [-0.1, 0, 0], [1.6, 0.5, 1.1]);
+      for (const sx of [-1, 1]) { tendril(n, [sx * 1.0, 0.3, 0.6], [sx * 0.7, -0.6, 0.3], 0.9, 3, 0.1); put(n, "pale", sph(0.08, 5, 3), [sx * 0.5, 0.95, -0.9]); }
+    } else if (type === "aa" && role === "top") {
+      for (const sx of [-1, 1]) { tendril(n, [sx * 1.2, 0.8, -0.6], [sx * 0.8, -0.4, -0.2], 1.1, 4, 0.12); put(n, "pale", sph(0.09, 5, 3), [sx * 0.9, 1.7, 0.1]); }
+      for (let i = 0; i < 4; i++) put(n, "shell", oct(0.28), [0, 2.0 - i * 0.04, -0.5 + i * 0.5], [-0.2, 0, 0], [1.4, 0.5, 1.2]);
+    } else if (type === "mech" && role === "waist") {
+      for (const sx of [-1, 1]) {
+        for (let i = 0; i < 4; i++) put(n, "shell", tor(2.2 - i * 0.1, 0.16, 3, 10, PI * 0.9), [0, 3.4 + i * 1.3, 0.2], [0, 0, sx > 0 ? -PI * 0.05 : PI * 0.95]);
+        tendril(n, [sx * 3.0, 3.0, 0], [sx * 0.4, -0.7, 0.3], 3.2, 5, 0.3);
+        rod(n, "vein", box(1, 1, 1), [sx * 3.62, 7.4, -1.4], [sx * 3.9, 8.6, 0.6], 0.14, 0.12);
+      }
+      for (let i = 0; i < 6; i++) put(n, "pale", sph(0.2, 5, 3), [(i - 2.5) * 0.9, 7.2 - Math.abs(i - 2.5) * 0.15, -2.5]);
+    } else if (type === "mech" && role === "head") {
+      for (const sx of [-1, 1]) { rod(n, "skin", cone(1, 1, 5), [sx * 0.5, 0.0, -1.2], [sx * 1.1, -1.1, -1.9], 0.22, 0.22); put(n, "pale", sph(0.1, 5, 3), [sx * 1.1, -1.1, -1.9]); put(n, "pale", sph(0.14, 6, 4), [sx * 0.95, 0.9, -1.2]); }
+    } else if (type === "ship") {
+      const { L, W, H } = S;
+      for (let i = 0; i < 6; i++) for (const sx of [-1, 1]) put(n, "shell", tor(W * 0.42, 0.14, 3, 10, PI * 0.6), [0, H * 0.35, -L * 0.3 + i * L * 0.11], [0, PI / 2, sx > 0 ? PI * 0.2 : PI * 1.2], [1, 1, 1]);
+      for (const sx of [-1, 1]) { tendril(n, [sx * W * 0.2, -H * 0.4, L * 0.3], [sx * 0.2, -0.8, 0.6], H * 1.8, 4, 0.3); for (let i = 0; i < 5; i++) put(n, "pale", sph(0.16, 5, 3), [sx * W * 0.52, H * 0.15, -L * 0.3 + i * L * 0.15]); }
+    }
+  },
+};
+
 export function factionModel(faction, kind, color) {
   if ((faction !== "eia" && faction !== "ail") || !KINDS.includes(kind)) return null;
   const B = faction === "eia" ? EIA_BUILD : AIL_BUILD;
   const pal = palette(faction, color ?? 0xff2d3d);
-  const tpl = template(faction + ":" + kind, (R) => B[kind](node(R, "pivot")));
+  const HI = modelHigh();
+  const tpl = template(faction + ":" + kind + (HI ? "#h" : ""), (R) => { const pv = node(R, "pivot"); B[kind](pv); if (HI) (faction === "eia" ? hiAirEia : hiAirAil)(kind, pv); });
   const { r, N } = instance(tpl, pal);
   r.children[0].scale.setScalar(SCALE[faction][kind]);
   r.traverse((o) => { if (o.isMesh) o.userData.pal = pal; });
@@ -824,7 +957,8 @@ export function decorateUnit(u, type, faction) {
     for (const role in roles) {
       const target = parts[role];
       if (!target) continue;
-      const tpl = template("unit:" + faction + ":" + type + ":" + role, (R) => roles[role](R));
+      const HI = modelHigh();
+      const tpl = template("unit:" + faction + ":" + type + ":" + role + (HI ? "#h" : ""), (R) => { roles[role](R); if (HI) HI_UNIT[faction](ship ? "ship" : type, ship ? "root" : role, R, ship); });
       const { r } = instance(tpl, pal);
       r.name = "faction-decor";
       r.traverse((o) => { if (o.isMesh && (o.userData.mk === "vein" || o.userData.mk === "red" || o.userData.mk === "membrane")) o.onBeforeRender = decoPulse; });

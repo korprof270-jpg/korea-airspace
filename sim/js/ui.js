@@ -4,7 +4,8 @@ import {
   HUD_DENSITY, HUD_DENSITY_NAMES, HUD_ITEMS, HUD_PRESETS, applyHudPreset, QUALITY_NAMES, VERSION,
 } from "./config.js";
 import { MAPS, MAP_LIST } from "./maps/index.js";
-import { OP_GROUPS, opGroup, groupRegion, strikeMapId } from "./maps/stagevar.js";   // 돌파 작전 작전 묶음 → 지역 맵
+import { opGroup, groupRegion, strikeMapId } from "./maps/stagevar.js";   // 돌파 작전 미션 묶음 → 지역 맵
+import { loadRun, wipeRun, guestCarry, RUN_DIFF } from "./modes/strikerun.js";   // 돌파 작전: 맵마다 미션 1→15 진행 저장
 import { FRAMES, CANOPIES, SKINS, LED_MODES, COLOR_PRESETS, skinSwatch } from "./dronemodel.js";
 import { VARIANTS } from "./modes/survival.js";
 // 서바이벌 미션 종류: 맵 크기(반경 m)로 어울리는 맵을 고른다
@@ -12,7 +13,7 @@ import { VARIANTS } from "./modes/survival.js";
 const TF_MAPS = new Set(["city", "orbit", "empire", "outpost", "foundry", "spaceport", "ailsea", "ailwood", "ailsky"]);
 const SV_TYPES = {
   tf: { name: "팀 파이트", icon: "⚔️", variant: "tdm", size: "작은 맵", fit: (mp) => mp.size < 240 || TF_MAPS.has(mp.id), desc: "좁은 전장에서 아군 편대와 적 편대가 정면으로 맞붙는 5분 팀전. 격추·피해로 쌓은 팀 점수가 높은 쪽이 승리" },
-  strike: { name: "돌파 작전", icon: "✈️", variant: "strike", size: "보통 크기 이상 맵", fit: (mp) => mp.size >= 230 && mp.size < 460, desc: "맵마다 작전 1~15를 차례로(1~5 외곽 · 6~7 지하·내부 · 8~12 경계는 그 테마의 지역 맵, 13~15 심장부는 이 맵 — 작전마다 시간대·날씨·전황이 바뀜). 스테이지마다 사령부 무전으로 침투·교전·거점 방어 중 다음 임무가 무작위로 내려져 다른 구역으로, 마지막은 본진 결전·요새 공성전. 작전 3부터 승리하면 훈장으로 파츠·스킬 Lv.11~20 강화" },
+  strike: { name: "돌파 작전", icon: "✈️", variant: "strike", size: "보통 크기 이상 맵", fit: (mp) => mp.size >= 230 && mp.size < 460, desc: "맵마다 미션 1→15를 차례로. 목숨 7개" },
   // 공방전은 메뉴에서 뺐다 (사용자 요청)
   // 기지전(AOS)은 메뉴에서 뺐다 (사용자 요청). 업그레이드 창 등 코드는 레이드가 함께 쓴다
 };
@@ -53,8 +54,7 @@ const STRIKE_OPS = [
   ["적 본진 강습", "지옥", 5, 2, "심장부 · 요새 앞. 적 본진 방어를 강습하고 '골리앗 Mk.II'와 호위 순양함을 쓰러뜨린다."],
   ["최종 병기 저지", "★ 최종 결전", 5, 4, "심장부 최종전. 요새를 함락한 뒤 깨어나는 최종 병기 '오메가'를 저지한다 — 가장 어려운 전투."],
 ];
-const STRIKE_DIFF = ["easy", "easy", "easy", "normal", "normal", "normal", "normal", "normal", "normal", "hard", "hard", "hard", "hard", "hard", "hard"];
-const STRIKE_FIN = new Set([5, 7, 12, 15]);
+const STRIKE_DIFF = RUN_DIFF;
 const STRIKE_N = STRIKE_OPS.length;
 
 const MODE_META = {
@@ -389,7 +389,7 @@ export class UI {
     return `<div class="screen hub group" style="--c:#35ff7a">
       <header class="hhead"><button class="back" data-a="coopleave">← 나가기</button><h2><span class="en">CO-OP · 돌파 작전</span>협동 대기실</h2></header>
       <div style="margin:0 24px;max-width:560px">
-        <p class="hint2">맵: <b>${esc(map.name)}</b> · 작전 ${this.sel.op || 1} · ${STRIKE_OPS[(this.sel.op || 1) - 1][0]} · 최대 4인 · 방장이 시작합니다</p>
+        <p class="hint2">맵: <b>${esc(map.name)}</b> · <span data-coopop>${this._msLabel(this.sel.op || 1)}</span> · 최대 4인</p>
         <div data-coopst class="hint2">연결 중…</div>
         <ol data-cooplist style="font:600 15px 'Noto Sans KR',sans-serif;line-height:1.9;margin:10px 0 14px 18px"></ol>
         <button class="primary" data-a="coopgo" data-coopgo disabled>출격 시작 →</button>
@@ -406,14 +406,14 @@ export class UI {
     if (!r) { if (st()) st().textContent = "방에 들어가지 못했습니다 — 혼자(AI 윙맨)로 출격합니다"; this._coop = { offline: true }; this._coopDraw(); return; }
     const me = t.me();
     this._coop = { t, r, me, j: Date.now() };
-    r.presence({ n: this._coopName, j: this._coop.j, cs: 1 });
+    r.presence({ n: this._coopName, j: this._coop.j, cs: 1, m: this.sel.op || 1 });   // m: 내 진행의 미션 (방장의 것이 방의 미션)
     clearInterval(this._coopIv);
     this._coopIv = setInterval(() => { if (this.screen !== "coop") { clearInterval(this._coopIv); return; } this._coopDraw(); }, 400);
     this._coopDraw();
   }
   _coopPeers() {
     const C = this._coop; if (!C || !C.r) return [];
-    return C.r.peers().filter((p) => p.presence && p.presence.cs).map((p) => ({ id: p.peer, n: String(p.presence.n || "파일럿").slice(0, 16), j: +p.presence.j || 0, go: p.presence.go, me: p.sameTab || p.peer === C.me })).sort((a, b) => a.j - b.j || (a.id < b.id ? -1 : 1));
+    return C.r.peers().filter((p) => p.presence && p.presence.cs).map((p) => ({ id: p.peer, n: String(p.presence.n || "파일럿").slice(0, 16), j: +p.presence.j || 0, m: p.presence.m | 0, go: p.presence.go, me: p.sameTab || p.peer === C.me })).sort((a, b) => a.j - b.j || (a.id < b.id ? -1 : 1));
   }
   _coopDraw() {
     const C = this._coop, list = this.root.querySelector("[data-cooplist]"), btn = this.root.querySelector("[data-coopgo]"), st = this.root.querySelector("[data-coopst]");
@@ -422,6 +422,7 @@ export class UI {
     const ps = this._coopPeers(), four = ps.slice(0, 4), host = four[0], meIn = four.some((p) => p.me);
     list.innerHTML = four.map((p, i) => `<li>${esc(p.n)}${p.me ? " (나)" : ""}${i === 0 ? " · 방장" : ""}</li>`).join("") + (ps.length > 4 ? `<li style="opacity:.6">대기 ${ps.length - 4}명 (가득 참)</li>` : "");
     const amHost = host && host.me;
+    { const o = this.root.querySelector("[data-coopop]"), hm = host && !amHost && host.m; if (o && hm) o.textContent = this._msLabel(hm); }   // 손님: 방장의 미션
     if (st) st.textContent = !meIn ? "방이 가득 찼습니다 (4인). 자리가 나면 들어갑니다" : amHost ? `참가자 ${four.length}명 — 준비되면 출격을 누르세요${four.length === 1 ? " (혼자면 AI 윙맨 3기)" : ""}` : "방장이 출격을 누르면 시작합니다";
     btn.disabled = !amHost; btn.textContent = amHost ? `출격 시작 (${four.length}명) →` : "방장 대기 중…";
     // 방장이 출격을 누르면: go = { t, sd, ids } → 모두 같은 설정으로 시작
@@ -433,16 +434,18 @@ export class UI {
     if (C && C.offline) { this.sel.party = "solo"; return this.a_start(); }
     const four = this._coopPeers().slice(0, 4);
     if (!C || !four.length || !four[0].me) return;
-    const g = { t: Date.now(), sd: Math.floor(Math.random() * 1e9), ids: four.map((p) => p.id), op: this.sel.op || 1 };
-    C.r.presence({ n: this._coopName, j: C.j, cs: 1, go: g });
+    const g = { t: Date.now(), sd: Math.floor(Math.random() * 1e9), ids: four.map((p) => p.id), op: (loadRun(this.sel.map) || { m: 1 }).m };   // 방장의 진행이 미션을 정한다
+    C.r.presence({ n: this._coopName, j: C.j, cs: 1, m: g.op, go: g });
     this._coopStart(g, C.me);
   }
   _coopStart(g, hostId) {
     const C = this._coop;
     this._coopStarted = g.t; clearInterval(this._coopIv);
     const s = this.sel;
-    const op = Math.max(1, Math.min(STRIKE_N, g.op | 0 || 1)), carry = this._carry && this._carry.op === op && this._carry.map === s.map ? this._carry : null; this._carry = null;
-    this.game.startSession({ mode: "strike", map: s.map, difficulty: STRIKE_DIFF[op - 1], op, carry,
+    // 방장: 내 진행(run)으로 — 저장도 방장만. 손님: 방장의 미션에 끼고, 이 방에서 이어 온 ⓟ·업그레이드(없으면 내 진행의 것·따라잡기 ⓟ)로
+    const op = Math.max(1, Math.min(STRIKE_N, g.op | 0 || 1)), host = hostId === C.me;
+    const carry = host ? null : this._carry && this._carry.op === op && this._carry.map === s.map ? this._carry : guestCarry(s.map, op); this._carry = null;
+    this.game.startSession({ mode: "strike", map: s.map, difficulty: STRIKE_DIFF[op - 1], op, run: host, carry,
       coop: { ids: g.ids.slice(0, 4), host: hostId, seed: g.sd, name: this._coopName },
       net: { room: C.r, me: C.me, mid: `strike-${g.t}`, host: hostId === C.me, client: null, elapsed: 0 } });
   }
@@ -859,13 +862,9 @@ export class UI {
         opts += `<div class="opt"><label>제한 시간</label>${this.seg("fleetTime", [[180, "3분"], [300, "5분"], [420, "7분"]], s.fleetTime || 300)}<div class="hint">적 함대 전력을 0으로 만들면 승리</div></div>` + this._diff();
       } else if (s.variant === "strike") {
         opts += `<div class="opt"><label>인원</label>${this.seg("party", [["solo", "혼자 (AI 윙맨 3기)"], ["coop", "협동 (최대 4인)"]], s.party || "solo")}<div class="hint">협동: 같은 방 사람과 함께 출격</div></div>`;
-        const done = Math.max(0, Math.min(STRIKE_N, records[`strikeOp:${s.map}`] | 0)), op = Math.min(Math.max(1, s.op | 0 || done + 1), done + 1, STRIKE_N); s.op = op;   // 옛 기록(작전 5·8까지)도 그대로: 8을 깼으면 9가 열린다
-        // 작전 15개를 묶음별 줄로: 왼쪽 칸 = 묶음 이름 + 그 묶음이 쓰는 맵(지역 맵 이름, 없으면 기본 맵), 오른쪽 = 작전 버튼 (★ 묶음 최종전)
-        const opBtn = (n) => { const o = STRIKE_OPS[n - 1], lock = n > done + 1; return `<button data-a="sel" data-k="op" data-v="${n}" class="${op === n ? "on" : ""}${STRIKE_FIN.has(n) ? " fin" : ""}" ${lock ? "disabled" : ""}><b>${lock ? "🔒" : n <= done ? "✔" : ""}${n}${STRIKE_FIN.has(n) ? "★" : ""}</b>${o[0]}</button>`; };
-        const grpRow = (g) => { const R = groupRegion(s.map, g); return `<span class="opg${R ? " reg" : ""}"><i>${g.from}~${g.to} ${g.name}</i>${R ? esc(R.name) : "기본 맵"}</span>` + Array.from({ length: g.to - g.from + 1 }, (_, i) => opBtn(g.from + i)).join(""); };
-        const og = opGroup(op), oR = groupRegion(s.map, og), oMap = MAPS[strikeMapId(s.map, op)];
-        opts += `<div class="opt"><label>작전 (차례로 열림)</label><div class="seg opgrid">${OP_GROUPS.map(grpRow).join("")}</div><div class="hint">작전 ${op} · ${STRIKE_OPS[op - 1][0]} — ${STRIKE_FIN.has(op) ? "묶음 최종전 · " : ""}난이도 ${STRIKE_OPS[op - 1][1].replace("★ ", "")} · 스테이지 ${STRIKE_OPS[op - 1][2]}개${STRIKE_OPS[op - 1][3] ? ` · 승리하면 훈장 🎖${STRIKE_OPS[op - 1][3]} ` : ""} · 보유 훈장 🎖${GP.medals()}<br>맵: ${oR ? `지역 맵 <b>${esc(oR.name)}</b>` : og.tag ? `기본 맵 <b>${esc(oMap ? oMap.name : map.name)}</b>` : `기본 맵 <b>${esc(oMap ? oMap.name : map.name)}</b>`}</div></div>`;
-        opts += `<p class="hint2">작전 1~15는 앞 작전을 이기면 열립니다. 5·7·12·15는 묶음 최종전, 3부터 승리하면 훈장 🎖을 얻습니다.</p>`;
+        const run = loadRun(s.map), op = run ? run.m : 1; s.op = op;   // 미션은 고르지 않는다: 저장된 진행을 잇거나 미션 1부터
+        const oR = groupRegion(s.map, opGroup(op)), oMap = MAPS[strikeMapId(s.map, op)];
+        opts += `<div class="opt"><label>미션</label><b>${this._msLabel(op)}</b><div class="hint">${esc(oR ? oR.name : oMap ? oMap.name : map.name)}${run ? ` · ❤ ${run.lives} · ⓟ ${run.pts}` : ""}</div></div>`;
       } else if (s.variant === "tdm") {
         opts += `<p class="hint2">5분 팀전. 팀 점수가 높은 쪽이 승리합니다.</p>`;
       } else {
@@ -894,10 +893,30 @@ export class UI {
         <div class="head"><button class="back" data-a="back">← 뒤로</button><h2><span class="en">${m.en}</span>${m.name}</h2></div>
         ${body}
         <div class="startbar"><span class="sum">${esc(summary)} · ${esc(DRONE_CLASSES[settings.drone.cls].name)} · ${FLIGHT_MODE_INFO[settings.flightMode].label}</span>
-          <button class="primary" data-a="start">비행 시작 <span aria-hidden="true">→</span></button></div>
+          ${this._startBtns()}</div>
       </div>
       <div class="rcol"><div class="stage" data-stage></div></div>
     </div>`;
+  }
+  // 돌파 작전 미션 이름표 · 출격 단추 (저장된 진행이 있으면 이어하기 / 처음부터, 없으면 시작 하나)
+  _msLabel(n) { return `미션 ${n} · ${STRIKE_OPS[n - 1][0]}`; }
+  _startBtns() {
+    const s = this.sel, run = s.mode === "survival" && s.variant === "strike" ? loadRun(s.map) : null;
+    if (!run) { this._newArm = null; return `<button class="primary" data-a="start">${s.mode === "survival" && s.variant === "strike" ? "미션 1 시작" : "비행 시작"} <span aria-hidden="true">→</span></button>`; }
+    return `<button class="ghost" data-a="strikenew">${this._newArm === s.map ? "지우고 처음부터?" : "처음부터"}</button><button class="primary" data-a="start">이어하기 (미션 ${run.m}) <span aria-hidden="true">→</span></button>`;
+  }
+  // 처음부터: 한 번 더 누르면 그 맵의 진행을 지우고 미션 1로
+  a_strikenew() {
+    const last = this.game.lastCfg || {}, inMenu = this.screen === "setup", map = inMenu ? this.sel.map : last.map || this.sel.map;
+    if (inMenu && loadRun(map) && this._newArm !== map) { this._newArm = map; return this.redraw(); }
+    this._newArm = null; wipeRun(map); this._strikeGo(map, !inMenu && last.coop);
+  }
+  a_strikecont() { const last = this.game.lastCfg || {}; this._strikeGo(last.map || this.sel.map, last.coop); }
+  // 저장된 진행(없으면 미션 1)으로 출격 — 미션 번호·난이도는 session 이 진행에서 읽는다 (strikerun.js runCfg). 협동은 대기실로
+  _strikeGo(map, coop) {
+    Object.assign(this.sel, { mode: "survival", svType: "strike", variant: "strike", map, op: (loadRun(map) || { m: 1 }).m }); if (coop) this.sel.party = "coop"; this._persist();
+    if (coop) { this.game.quit(); return this.show("coop"); }
+    this.game.startSession({ mode: "strike", variant: "strike", map, run: true, op: this.sel.op, difficulty: STRIKE_DIFF[this.sel.op - 1], dda: false });
   }
   _diff() { return `<div class="opt"><label>난이도</label><button class="ghost diffbtn" data-a="diffopen">${DIFFICULTY[settings.difficulty].name} <span aria-hidden="true">▸</span></button></div>`; }
 
@@ -924,7 +943,7 @@ export class UI {
     if (s.mode === "race" && s.rivals > 0 && !this._diffOk) return this._openDiff(true);   // 서바이벌은 난이도 자동 조절이라 묻지 않는다
     this._diffOk = false;
     const cfg = { mode: s.mode, map: s.map, difficulty: settings.difficulty };
-    if (s.mode === "survival" && s.variant === "strike") this._carry = null;   // 메뉴에서 새로 시작: 이어받기 없음 (출발 ⓟ 보급)
+    if (s.mode === "survival" && s.variant === "strike") { this._carry = null; this._newArm = null; if (s.party !== "coop") return this._strikeGo(s.map, false); }   // 돌파 작전: 저장된 진행을 잇는다 (없으면 미션 1)
     if (s.mode === "race") Object.assign(cfg, { track: s.track, laps: s.laps, rivals: s.rivals });
     else if (s.mode === "tracking") cfg.subject = s.subject;
     else if (s.mode === "freestyle") cfg.session = s.fs;
@@ -1657,10 +1676,10 @@ export class UI {
       ${r.training ? `<div class="sres ${r.training.passed ? "ok" : "no"}"><b>${r.training.passed ? (r.training.done ? "전 과정 수료!" : "과목 통과") : "과목 실패"}</b><span>${esc(r.training.lesson.name)}</span></div>` : ""}
       ${r.pvp ? `<div class="list">${r.pvp.auto ? `<button class="primary" data-a="pvrequeue">다시 매칭</button>` : `<button class="primary" data-a="pvlobby">대기실로</button>`}<button data-a="pvexit">PVP 메뉴로</button></div>` : `<div class="list">
         ${r.training && r.training.next ? `<button class="primary" data-a="nextlesson" data-v="${r.training.next.id}">다음 과목: ${esc(r.training.next.name)} →</button>` : ""}
-        ${(this._lastStrike = r.strike || null, "")}${r.strike && r.strike.next ? `<button class="primary" data-a="nextop" data-v="${r.strike.next}">다음 작전: 작전 ${r.strike.next} · ${esc(r.strike.name)} →</button>` : ""}
+        ${(this._lastStrike = r.strike || null, "")}${r.strike && r.strike.next ? `<button class="primary" data-a="nextop" data-v="${r.strike.next}">다음: ${this._msLabel(r.strike.next)} →</button>` : ""}${r.strike && r.strike.cont ? `<button class="primary" data-a="${r.strike.cont === "cont" ? "strikecont" : "strikenew"}">${r.strike.cont === "cont" ? "이어하기 (1회)" : "미션 1부터"}</button>` : ""}${r.strike && r.strike.coop && !r.strike.run && !r.strike.next ? `<button class="primary" data-a="strikecont">대기실로</button>` : ""}
         ${r.story && r.story.post ? `<button class="primary" data-a="storypost" data-v="${r.story.stage.id}">이야기 계속 →</button>` : ""}
         ${r.story && r.story.next && !r.story.post ? `<button class="primary" data-a="nextstage" data-v="${r.story.next.id}">다음 단계: ${esc(r.story.next.title)} →</button>` : ""}
-        <button class="${(r.story && (r.story.next || r.story.post)) || (r.training && r.training.next) || (r.strike && r.strike.next) ? "" : "primary"}" data-a="restart">${(r.story && !r.story.passed) || (r.training && !r.training.passed) ? "다시 도전" : "다시 하기"}</button>
+        ${r.strike && (r.strike.run || r.strike.coop) ? "" : `<button class="${(r.story && (r.story.next || r.story.post)) || (r.training && r.training.next) || (r.strike && r.strike.next) ? "" : "primary"}" data-a="restart">${(r.story && !r.story.passed) || (r.training && !r.training.passed) ? "다시 도전" : "다시 하기"}</button>`}
         ${r.story ? `<button class="${r.story.choose && !r.story.post ? "primary" : ""}" data-a="tostory">${r.story.choose && !r.story.post ? "다음 장: 작전 선택 →" : r.story.bond ? "인연 목록으로" : "단계 목록으로"}</button>` : ""}
         ${r.training ? `<button data-a="totraining">과목 목록으로</button>` : ""}
         <button data-a="quit">메인 메뉴로</button>
