@@ -163,3 +163,17 @@ export const STAR_MATS = [1, 2, 3, 4, 5];
 export const STAR_PTS = [200, 400, 700, 1100, 1600];
 export const STAR_K = 0.08;
 export const starMatsLeft = (st) => { let n = 0; for (let i = Math.max(0, st | 0); i < STAR_MAX; i++) n += STAR_MATS[i]; return n; };
+
+// ── 승리 보상 파츠 개수 · 다시뽑기 ──
+// 승리하면 파츠 0~2개 (각각 rollPartGrade 로 따로 굴린다). 운 0: 0개 35% · 1개 50% · 2개 15% → 운 최대(1.2): 0개 20% · 1개 55% · 2개 25%
+//  외형은 따로: 아직 없는 외형이 남아 있으면 dropChance(운) × LOOK_SHARE 확률로 하나 (운 0: 25% · 최대 40%)
+export const LOOK_SHARE = 0.5;
+export function partCountOdds(L) {
+  const t = Math.max(0, Math.min(1, L / LUCK_MAX)), p0 = 0.35 - 0.15 * t, p2 = 0.15 + 0.1 * t;
+  return [p0, 1 - p0 - p2, p2];
+}
+export function rollPartCount(L, rand = Math.random) { const p = partCountOdds(L), x = rand(); return x < p[0] ? 0 : x < p[0] + p[1] ? 1 : 2; }
+// 다시뽑기: 결과 화면에서 뽑힌 파츠 한 장마다 1회. 포인트 REROLL_PTS[등급] · 다른 부품으로 바뀐다
+//  REROLL_UP[등급] 확률로 한 등급 위, 아니면 같은 등급의 다른 부품 (전설은 같은 등급만)
+export const REROLL_PTS = [0, 300, 600, 1200, 2000];
+export const REROLL_UP = [0, 0.2, 0.1, 0.04, 0];
