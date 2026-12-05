@@ -292,7 +292,7 @@
 .hgdrop em { font-style: normal; font-size: 11.5px; color: #aebbd0; }
 .hgdrop.new { animation: hgDrop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 .hgdrop.g3, .hgdrop.g4 { position: relative; overflow: hidden; }
-.hgdrop.g3::after, .hgdrop.g4::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 35%, color-mix(in srgb, var(--gc) 35%, transparent) 50%, transparent 65%) 0 0 / 250% 100%; animation: hgShine 2.4s linear infinite; }
+.hgdrop.g3, .hgdrop.g4 { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gc) 45%, transparent); }   /* 반짝이는 띠는 없앴다 (깜빡임에 민감한 사용자) */
 .hg-drops .hgdrop { margin: 0 0 6px; animation: none; }
 
 @keyframes hgIn { from { opacity: 0; transform: translateY(-4px); } }
@@ -434,3 +434,35 @@
 .hg.nar.enter .hg-side { animation: hgFade 0.5s 0.1s both; }
 .hg.lo .hg-side { --tr: -2.5deg; }
 @media (prefers-reduced-motion: reduce) { .hg.enter .hg-top, .hg.enter .hg-side, .hg.enter .hg-card { animation: none; } .hg-side::after, .hg-stage::before { animation: none; } }
+
+/* ── 결과 화면 보상 카드 (rewardui.js) ── 차례로 아래에서 올라오며 나타난다. 반복·번쩍임 없음 */
+.rwrow { display: flex; gap: 8px; margin: 12px -4px 2px; padding: 4px 4px 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; justify-content: safe center; }
+.rwc { --gc: #ffd24a; flex: none; width: 96px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 5px 7px; border-radius: 12px; position: relative;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gc) 14%, #141c30), #10172a); border: 2px solid var(--gc); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+  animation: rwIn 0.42s cubic-bezier(0.22, 0.8, 0.3, 1) both; animation-delay: calc(var(--i, 0) * 150ms); }
+.rwc .rwc-im { width: 82px; height: 58px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: #111a2e; }
+.rwc .rwc-im img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rwc .rwc-im .ph { width: 100%; height: 100%; background: #18223a; }
+.rwc .rwc-im.ic { background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--gc) 22%, #1a2440), #111a2e 70%); }
+.rwc .rwc-im.ic svg { width: 46px; height: 46px; }
+.rwc .rwc-g { font-style: normal; font-size: 10px; font-weight: 800; color: #0b0f1a; background: var(--gc); border-radius: 6px; padding: 0 6px; line-height: 15px; margin-top: 2px; }
+.rwc .rwc-n { font-size: 12px; line-height: 1.2; color: #fff; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rwc .rwc-v { font-size: 13px; font-weight: 800; color: #ffd24a; white-space: nowrap; }
+.rwc.md { --gc: #ffb02e; }
+.rwc.dup .rwc-v { color: #8fe8ff; }
+.rwsum { font-size: 12px; color: var(--muted); margin: 2px 0 4px; }
+.rwrow.still .rwc { animation: none; }
+@keyframes rwIn { from { opacity: 0; transform: translateY(16px); } }
+@media (prefers-reduced-motion: reduce) { .rwc { animation: none; } }
+@media (max-height: 460px) { .rwc { width: 88px; } .rwc .rwc-im { width: 76px; height: 50px; } .rwrow { margin-top: 8px; } }
+
+/* 파츠 ★ 강화 (hangarui.js) */
+.hg-stars { display: inline-flex; gap: 1px; font-size: 11px; line-height: 1; padding: 1px 3px 0; letter-spacing: 0; }
+.hg-stars i { font-style: normal; color: rgba(255, 255, 255, 0.18); }
+.hg-stars i.on { color: #ffd24a; }
+.hg-star { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; font-size: 11.5px; color: #aebbd0; }
+.hg-star .hg-stars { font-size: 15px; gap: 2px; }
+.hg-star .mt { font-weight: 800; color: #8fe8ff; }
+.hg-star button.star { padding: 4px 10px; border-radius: 9px; border: 2px solid #ffd24a; background: rgba(255, 210, 74, 0.14); color: #ffe9a0; font-weight: 800; font-size: 12px; }
+.hg-star button.star:disabled { border-color: rgba(255, 255, 255, 0.18); background: transparent; color: #7d8aa3; }
+.hg-star .nx { flex-basis: 100%; color: #8a98b2; }

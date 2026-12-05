@@ -371,6 +371,7 @@ export class Hud {
       this.fade(1);
       return s;
     }
+    if (o.big) return this._bigCue(s, o, color);   // 돌파 작전 이동 단계: 크고 움직이지 않는 화살표 + 거리 + 화면 가장자리 표지
     const a = this._dirAngle(s);
     // 방향 낱말
     const len = Math.hypot(s.vx, s.vy, s.vz) || 1, fwd = -s.vz / len;
@@ -398,6 +399,37 @@ export class Hud {
     const lx = clamp(cx + ca * lr * 0.86, L.l + tw / 2, L.r - tw / 2), ly = clamp(cy + sa * lr * 0.86 + (Math.abs(sa) < 0.5 ? 34 * u : 0), L.t + 96 * u, H - 110 * u);
     this.plate(lx - tw / 2, ly - th / 2, tw, th, { fill: PLATE_HI, accent: color, skew: 0.3 });
     this.text(txt, lx + 3 * u, ly + 1 * u, { size: 13, align: "center", base: "middle", color: "#fff", shadow: false });
+    return s;
+  }
+
+  // 큰 방향 화살표 (화면 밖·뒤에 있는 목표): 조준선 둘레에 굵은 화살표 하나 + 그 옆에 거리(숫자 m)만,
+  //  그리고 그 방향 화면 가장자리에 작은 삼각 표지. 흐름·맥동·깜빡임 없이 고정
+  _bigCue(s, o, color) {
+    const g = this.g, u = this.u, L = this.L, H = this.H, a = this._dirAngle(s), ca = Math.cos(a), sa = Math.sin(a);
+    const R = Math.min(H * 0.24, 112 * u), sz = 30 * u, x = L.cx + ca * R, y = L.cy + sa * R;
+    // 굵은 화살표 (꼬리 달린 화살촉)
+    g.save(); g.translate(x, y); g.rotate(a);
+    g.beginPath();
+    g.moveTo(sz * 0.75, 0); g.lineTo(-sz * 0.05, -sz * 0.62); g.lineTo(-sz * 0.05, -sz * 0.24); g.lineTo(-sz * 0.7, -sz * 0.24);
+    g.lineTo(-sz * 0.7, sz * 0.24); g.lineTo(-sz * 0.05, sz * 0.24); g.lineTo(-sz * 0.05, sz * 0.62); g.closePath();
+    g.fillStyle = color; g.fill();
+    g.lineJoin = "round"; g.lineWidth = 3 * u; g.strokeStyle = INK; g.stroke();
+    g.restore();
+    // 거리: 화살표 바깥쪽 옆 (위아래를 가리킬 때는 옆으로, 좌우일 때는 아래로 비켜 화살표와 겹치지 않게)
+    if (o.dist !== undefined && settings.hud.distance !== false) {
+      const txt = o.dist >= 1000 ? `${(o.dist / 1000).toFixed(1)}km` : `${Math.round(o.dist)}m`;
+      const side = Math.abs(ca) > 0.55, tx = side ? x - ca * 4 * u : x + 30 * u, ty = side ? y + 30 * u : y;
+      g.font = `800 ${Math.max(16 * u, 9)}px ${MONO}`;
+      const tw = g.measureText(txt).width + 16 * u, th = 24 * u, bx = clamp(side ? tx - tw / 2 : tx, L.l, L.r - tw), by = clamp(ty - th / 2, L.t, H - th);
+      this.plate(bx, by, tw, th, { fill: PLATE_HI, accent: color, skew: 0.2, lw: 2 });
+      this.text(txt, bx + tw / 2 + 2 * u, by + th / 2 + 1 * u, { size: 16, align: "center", base: "middle", mono: true, color: "#fff", shadow: false });
+    }
+    // 화면 가장자리 표지
+    const e = this.edgePt(a, this._e || (this._e = {})), es = 13 * u;
+    g.save(); g.translate(e.x, e.y); g.rotate(a);
+    g.beginPath(); g.moveTo(es, 0); g.lineTo(-es * 0.7, -es * 0.85); g.lineTo(-es * 0.7, es * 0.85); g.closePath();
+    g.fillStyle = color; g.fill(); g.lineJoin = "round"; g.lineWidth = 2.5 * u; g.strokeStyle = INK; g.stroke();
+    g.restore();
     return s;
   }
 
@@ -696,8 +728,17 @@ export class Hud {
     g.fillStyle = ready ? "#fff" : col; g.fillRect(cx - 1 * u, by - 4 * u, 2 * u, bh + 8 * u);
     // 스킬 강화 레벨: 게이지 왼쪽 끝의 작은 표
     if (sk.lv) { const lw = 30 * u; g.fillStyle = INK; g.fillRect(bx, by, lw, bh); g.fillStyle = sk.lv >= 5 ? "#ffe9a0" : sk.lv >= 3 ? col : "#c9d3e2"; g.fillRect(bx, by + bh - 2 * u, lw, 2 * u); this.text(`Lv${sk.lv}`, bx + lw / 2, by + bh / 2, { size: 10.5, align: "center", base: "middle", color: sk.lv >= 5 ? "#ffe9a0" : "#fff", shadow: false }); }
-    const lab = A ? "발동 중" : ready ? `${session.game.input.glyph ? session.game.input.glyph("skill") : "X"} 발동!` : `${Math.floor(sk.gauge)}%`;
+    const lab = A ? "발동 중" : ready ? `${session.game.input.glyph ? session.game.input.glyph("skill") : "X"} 발동!` : "";   // % 는 체력바 위에 (_skillPct)
     this.text(lab, x + w - 14 * u, y + h / 2 + 1 * u, { size: ready ? 14 : 13, align: "right", base: "middle", color: ready ? col : A ? "#fff" : "#c9d3e2", shadow: false });
+  }
+
+  // 스킬 게이지 %: 체력바 바로 위 작은 한 줄 (아이콘 + 숫자, 발동에 필요한 양 = 100%). 준비되면 스킬 색, 발동 중엔 흰색
+  _skillPct(sk, x, y) {
+    const col = "#" + sk.def.color.toString(16).padStart(6, "0"), ready = sk.ready(), A = sk.active;
+    const pct = Math.min(100, Math.floor((sk.gauge / Math.max(1, sk.def.cost)) * 100));
+    const c = ready ? col : A ? "#ffffff" : "#c9d3e2";
+    this.text(sk.def.icon, x, y, { size: 12, base: "middle", color: ready || A ? col : "#9aa8bc" });
+    this.text(`${pct}%`, x + 16 * this.u, y, { size: 12, base: "middle", mono: true, color: c });
   }
 
   // 아래 가운데 콘솔: 스틱 모니터 + 비행 모드 배지 + 스로틀 게이지
@@ -716,6 +757,7 @@ export class Hud {
       this.segbar(bx, by, bw, bh, k, cb.hpSegs || 12, col);   // hpSegs: 팀 파이트는 에너지 3칸
       if (me.shield > 0) { g.fillStyle = INK; g.fillRect(bx - 1 * u, by - 7 * u, bw + 2 * u, 6 * u); g.fillStyle = HC.cyan; g.fillRect(bx, by - 6 * u, bw * clamp(me.shield / 120, 0, 1), 4 * u); }
       this.text(`${Math.max(0, Math.ceil(me.hp))}`, x + w - 12 * u, y + h / 2 + 1 * u, { size: 22, align: "right", base: "middle", mono: true, color: low ? "#ff6b5a" : "#fff" });
+      if (cb.skill) this._skillPct(cb.skill, x + 16 * u, y - 9 * u);
     }
     if (!L.sticks) return;
     // 스틱 모니터(궤적 포함)

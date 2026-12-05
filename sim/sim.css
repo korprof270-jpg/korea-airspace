@@ -167,8 +167,13 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
 #touch .tbtns { position: absolute; display: flex; gap: 8px; pointer-events: auto; }
 #touch .tbtns.top { top: calc(env(safe-area-inset-top) + 8px); right: calc(env(safe-area-inset-right) + 10px); flex-direction: row; }
 #touch .tbtns.fire { right: calc(env(safe-area-inset-right) + 12px); top: 24%; }
-/* 스킬 버튼: 오른쪽 조종석(아래 계기) 바로 위. 왼쪽 보조 버튼 줄(회피·아이템·자동조준)은 없앴다 */
-#touch .tbtns.skill { right: calc(env(safe-area-inset-right) + 18px); bottom: calc(env(safe-area-inset-bottom) + 92px); }
+/* 스킬 버튼: 오른쪽 조종석(아래 계기) 위. 회피는 왼쪽 위, 아이템 두 칸은 아래 양쪽 구석 (길게 눌러 옮길 수 있다 — touchlayout.js) */
+#touch .tbtns.skill { right: calc(env(safe-area-inset-right) + 18px); bottom: calc(env(safe-area-inset-bottom) + 140px); }
+#touch .tbtns.dodge { left: calc(env(safe-area-inset-left) + 168px); top: calc(env(safe-area-inset-top) + 30px); }
+#touch .tbtns.slot.s0 { left: calc(env(safe-area-inset-left) + 14px); bottom: calc(env(safe-area-inset-bottom) + 14px); }
+#touch .tbtns.slot.s1 { right: calc(env(safe-area-inset-right) + 14px); bottom: calc(env(safe-area-inset-bottom) + 14px); }
+#touch .tbtns[data-move].custom { right: auto; bottom: auto; transform: translate(-50%, -50%); }
+#touch .tbtns[data-move].moving { outline: 2px dashed rgba(255, 255, 255, 0.9); outline-offset: 5px; border-radius: 50%; }
 #touch .tbtns button { border: 2px solid var(--ink); background: rgba(16, 24, 44, 0.72); border-radius: 12px; padding: 8px 9px; font-size: 13px; font-weight: 800; min-width: 44px; box-shadow: 0 2px 0 var(--ink); }
 #touch .tbtns.top { gap: 6px; }
 #touch .tbtns.fire button { min-width: 58px; }
@@ -570,7 +575,7 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
 /* 스토리 무대 규격 (인물 그림은 전부 머리끝~발끝 전신, 발이 그림 아래 끝에 닿는다)
    · 키: 화면 높이의 77% (머리끝 13vh, 발 기준선 90vh — 발과 정강이는 대사창 뒤). 키 작은 인물만 --sc(art.js) 로 줄이고 발 기준선은 그대로
    · 자리 4개(바깥왼 lo · 안쪽왼 li · 안쪽오른 ri · 바깥오른 ro): 무대 폭(--sw = 화면 폭, 최대 높이의 1.8배) 기준 중심 -0.355 · -0.205 · +0.205 · +0.355
-   · 그림 폭은 무대 폭의 27%(바깥 자리 25%, 세로 화면 80vw) 이하, 인물 간 겹침은 좁은 쪽의 45% 이하. 셋 이상이면 바깥 인물은 0.94배
+   · 그림 폭은 무대 폭의 27%(바깥 자리 23%, 세로 화면 80vw) 이하, 인물 간 겹침은 좁은 쪽의 45% 이하. 셋 이상이면 바깥 인물은 0.94배
    · 화자: 1.03배로 앞에 나오고 밝게, 나머지는 같은 밝기로 고정해 어둡게. 들고 날 때는 투명도만 천천히 */
 .vn-chars { --H: 77vh; --base: 10vh; --sw: min(calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right)), 180vh); --cx: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2); z-index: 0; }
 .vn-ch, .vn-sh { position: absolute; left: calc(var(--cx) + var(--ox) * var(--sw)); opacity: 0; transition: opacity 0.4s ease, filter 0.3s ease, transform 0.3s ease; }
@@ -581,7 +586,7 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
 .vn-ch.on:not(.dim) { --em: 1.03; z-index: 4; }
 .vn-ch.dim { filter: brightness(0.6) saturate(0.85) drop-shadow(0 0 22px rgba(0, 0, 0, 0.4)); }
 .vn-ch.li, .vn-ch.ri { z-index: 3; }
-.vn-ch.lo, .vn-ch.ro { max-width: calc(var(--sw) * 0.25); }
+.vn-ch.lo, .vn-ch.ro { max-width: calc(var(--sw) * 0.23); }
 .vn-chars.crowd .vn-ch.lo, .vn-chars.crowd .vn-ch.ro { --em: 0.94; }
 .vn-chars.crowd .vn-ch.lo.on:not(.dim), .vn-chars.crowd .vn-ch.ro.on:not(.dim) { --em: 0.97; }
 .vn-sh { --sc: 1; bottom: calc(var(--base) - 1.4vh); width: calc(var(--H) * var(--sc) * 0.36); max-width: calc(var(--sw) * 0.2); height: 2.8vh; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.55), transparent 70%); z-index: 1; }
@@ -917,6 +922,19 @@ kbd.pad { min-width: 1.6em; text-align: center; border-radius: 999px; background
 .skv small { color: var(--muted); margin-right: 4px; }
 .skv em { font-style: normal; color: #5dffa0; font-weight: 800; margin-left: 4px; }
 .skl .bon { flex: 1 1 100%; }
+/* 회피·아이템 칸: 스킬 버튼과 같은 둥근 모양 (차오르는 게이지 + 준비되면 고정 테두리, 움직임 없음) */
+#touch .tbtns .b-round { position: relative; overflow: hidden; width: 54px; height: 54px; min-width: 0; padding: 0; border-radius: 50%; color: #7fe6ff;
+  border: 2px solid currentColor; background: rgba(12, 18, 34, 0.42); box-shadow: none; opacity: 0.72;
+  display: flex; align-items: center; justify-content: center; transition: background 0.3s ease, box-shadow 0.3s ease, opacity 0.3s ease; }
+#touch .tbtns .b-round .skic { position: relative; z-index: 1; font-size: 24px; line-height: 1; color: #c9d3e2; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
+#touch .tbtns .b-round i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: currentColor; opacity: 0.32; transition: height 0.25s linear; }
+#touch .tbtns .b-round.rdy { opacity: 1; background: rgba(12, 18, 34, 0.72); box-shadow: 0 0 0 3px currentColor; }
+#touch .tbtns .b-round.rdy .skic { color: currentColor; }
+#touch .tbtns .b-round .sklv { position: absolute; z-index: 1; left: 0; right: 0; bottom: 5px; text-align: center; font-size: 8px; letter-spacing: 1px; color: currentColor; }
+#touch .tbtns .b-slot { width: 50px; height: 50px; }
+#touch .tbtns .b-slot i { display: none; }
+#touch .tbtns .b-slot.empty { opacity: 0.32; color: rgba(255, 255, 255, 0.6); background: rgba(12, 18, 34, 0.25); }
+#touch .tbtns .b-slot.empty .skic { display: none; }
 #touch .tbtns .b-skill .sklv { position: absolute; z-index: 1; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 9px; color: #e8eef8; opacity: 0.8; }
 @media (max-width: 1100px) { .lslots { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lbars { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-height: 540px), (max-width: 760px) {

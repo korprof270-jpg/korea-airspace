@@ -53,10 +53,10 @@ window.__lib = {
 };
 `;
 
-async function raceChecks(b) {
+async function raceChecks(b, which = "new") {
   const { page, errs } = await boot(b, { width: 960, height: 540 });
   await page.evaluate(LIB);
-  const maps = await page.evaluate(async () => (await import("/js/maps/index.js")).RACE_MAP_LIST.map((m) => ({ id: m.id, tracks: m.tracks.map((t) => t.id) })));
+  const maps = await page.evaluate(async (which) => { const I = await import("/js/maps/index.js"); return (which === "old" ? I.MAP_LIST : I.RACE_MAP_LIST).filter((m) => m.tracks && m.tracks.length).map((m) => ({ id: m.id, tracks: m.tracks.map((t) => t.id) })); }, which);
   let fail = 0;
   for (const m of maps) {
     if (ONLY.length && !ONLY.includes(m.id)) continue;
@@ -213,6 +213,7 @@ async function camShots(b) {
   if (has("top")) await topShots(b);
   if (args.some((a) => a.startsWith("--cam="))) await camShots(b);
   if (has("race")) fail += await raceChecks(b);
+  if (has("old")) fail += await raceChecks(b, "old");
   console.log(fail ? `실패 ${fail}건` : "모두 통과");
   await b.close();
   process.exit(fail ? 1 : 0);

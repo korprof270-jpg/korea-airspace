@@ -3,7 +3,7 @@ import {
   settings, save, records, resetSettings, fmtTime, DRONE_CLASSES, RATE_PRESETS, FLIGHT_MODES, FLIGHT_MODE_INFO, STICK_MODES, DIFFICULTY,
   HUD_DENSITY, HUD_DENSITY_NAMES, HUD_ITEMS, HUD_PRESETS, applyHudPreset, QUALITY_NAMES, VERSION,
 } from "./config.js";
-import { MAPS, MAP_LIST, TF_MAP_LIST } from "./maps/index.js";
+import { MAPS, MAP_LIST, TF_MAP_LIST, RACE_MAP_LIST } from "./maps/index.js";
 import { opGroup, groupRegion, strikeMapId } from "./maps/stagevar.js";   // 돌파 작전 미션 묶음 → 지역 맵
 import { loadRun, wipeRun, RUN_DIFF, CAMPS, campOf, campOpen, campMap, campDone } from "./modes/strikerun.js";   // 돌파 작전: 캠페인(지구 → 기계제국 → 에일)마다 미션 1→15 진행 저장
 import { FRAMES, CANOPIES, SKINS, LED_MODES, COLOR_PRESETS, skinSwatch } from "./dronemodel.js";
@@ -33,7 +33,8 @@ import { glyphsFor } from "./gamepad.js";
 import { PvpUI } from "./pvpui.js";
 import { connect, getNick } from "./net.js";
 import { isFighter } from "./fighters.js";
-import { installHangar, dropCard } from "./hangarui.js";   // 정비소 화면 (s_hangar 를 덮어쓴다)
+import { installHangar } from "./hangarui.js";   // 정비소 화면 (s_hangar 를 덮어쓴다)
+import { rewardCards } from "./rewardui.js";   // 결과 화면 보상 카드
 import { installTagUI } from "./modes/dronetagui.js";   // 드론 태그 설정·결과 화면 (s_setup·a_start·s_result 를 감싼다)
 import { installCtf, CTF_META } from "./ctfui.js";   // 깃발뺏기 설정 화면 (깃발뺏기일 때만 s_setup·a_start 를 가로챈다)
 // 돌파 작전 1~15: [이름, 난이도, 스테이지, 훈장, 설명] (modes/strike.js 의 OPS 와 같게). 묶음(1~5 / 6~7 / 8~12 / 13~15)마다 그 테마의 지역 맵 또는 기본맵 + 단계별 변형(maps/stagevar.js OP_GROUPS)
@@ -62,7 +63,7 @@ const MODE_META = {
   training: { name: "비행훈련", en: "TRAINING", icon: "🎓", c: "#ffd24a", desc: "ACRO 비행을 단계별로 배웁니다.",
     long: "스틱을 놓아도 수평으로 돌아오지 않는 ACRO(수동) 모드를 처음부터 배웁니다. 과목마다 주어진 과제를 순서대로 해내면 다음 과목이 열립니다.", tags: ["3개 과정 · 17개 과목", "과제별 요령 안내", "ACRO 전용"] },
   race: { name: "레이싱", en: "RACE", icon: "🏁", c: "#ff5a1f", desc: "게이트를 통과하며 기록을 다툽니다.",
-    long: "네온 게이트와 공중 링을 순서대로 통과하세요. 통과할 때마다 다음 게이트로 가는 길이 화면과 공중에 표시됩니다.", tags: ["코스 13개", "AI 라이벌 최대 5기", "랩·구간 기록"] },
+    long: "네온 게이트와 공중 링을 순서대로 통과하세요. 통과할 때마다 다음 게이트로 가는 길이 화면과 공중에 표시됩니다.", tags: [`코스 ${[...RACE_MAP_LIST, ...MAP_LIST].reduce((a, m) => a + (m.tracks ? m.tracks.length : 0), 0)}개`, "AI 라이벌 최대 5기", "랩·구간 기록"] },
   tracking: { name: "트래킹", en: "TRACK", icon: "🎥", c: "#21d4fd", desc: "움직이는 피사체를 따라가며 촬영합니다.",
     long: "달리는 차, 강을 내려가는 보트, 곡예 드론을 화면 가운데에 담아 끝까지 따라가면 추적 점수가 오릅니다.", tags: ["피사체 17종", "프레이밍 점수", "시네 비행 연습"] },
   freestyle: { name: "프리스타일", en: "FREESTYLE", icon: "🌀", c: "#b44cff", desc: "묘기를 이어 콤보 점수를 쌓습니다.",
@@ -157,7 +158,7 @@ export class UI {
     const d = { mode: "race", map: MAP_LIST[0].id, track: null, laps: 3, rivals: 3, subject: null, fs: "timed", variant: "dm", bots: 5, time: 180, mission: MISSIONS[0].id, team: 0 };
     this.sel = Object.assign(d, settings.last || {});
     if (this.sel.mode === "tracking" || (this.sel.mode === "freestyle" && this.sel.fs !== "free")) this.sel.mode = "race";   // 숨긴 모드가 저장돼 있으면 레이싱으로
-    if (!MAPS[this.sel.map] || !MAP_LIST.includes(MAPS[this.sel.map])) this.sel.map = MAP_LIST[0].id;   // 숨긴 맵이 저장돼 있으면 첫 맵으로
+    if (!MAPS[this.sel.map] || !(MAP_LIST.includes(MAPS[this.sel.map]) || (this.sel.mode === "race" && RACE_MAP_LIST.includes(MAPS[this.sel.map])))) this.sel.map = MAP_LIST[0].id;   // 숨긴 맵이 저장돼 있으면 첫 맵으로
 
     this.root.addEventListener("click", (e) => {
       const el = e.target.closest("[data-a]");
@@ -214,7 +215,7 @@ export class UI {
     this._scroll = null;
     this._syncStage();
     if (name === "title") this._titleShow(); else clearInterval(this._slideT);
-    if (name === "setup") this.game.thumbs.want("map", [...MAP_LIST, ...TF_MAP_LIST].map((mp) => mp.id));
+    if (name === "setup") this.game.thumbs.want("map", [...MAP_LIST, ...TF_MAP_LIST, ...RACE_MAP_LIST].map((mp) => mp.id));
     if (name === "hangar") this._wantThumbs();
     if (this.tut) this.tut.onShow(name);
   }
@@ -815,10 +816,11 @@ export class UI {
       // 돌파 작전: 맵은 고르지 않는다 — 캠페인의 다음 미션이 맵을 정한다
       if (s.variant === "strike") { if (!campOpen(s.camp)) s.camp = CAMPS[0].id; s.camp = campOf(s.camp).id; s.op = (loadRun(s.camp) || { m: 1 }).m; s.map = campMap(s.camp, s.op); }
     }
+    if (s.mode !== "race" && RACE_MAP_LIST.includes(MAPS[s.map])) s.map = MAP_LIST[0].id;   // 레이싱 전용 맵은 레이싱에서만
     const map = MAPS[s.map];
     const card = (k, v, on, inner, cls = "") => `<button class="card ${cls} ${on ? "sel" : ""}" data-a="sel" data-k="${k}" data-v="${v}">${inner}</button>`;
     // ① 맵 (모든 모드 공통)
-    const maps = (svT && svT.pool || MAP_LIST).filter((mp) => !svT || (mp.combat && svT.fit(mp))).map((mp) => {
+    const maps = (svT && svT.pool || (s.mode === "race" ? [...RACE_MAP_LIST, ...MAP_LIST] : MAP_LIST)).filter((mp) => !svT || (mp.combat && svT.fit(mp))).map((mp) => {
       const extra = s.mode === "challenge" ? `<div class="tag">임무 ${cmMissions(mp.id).length}</div>` : "";
       return card("map", mp.id, s.map === mp.id, `${this._thumb("map", mp.id)}${extra}<div class="nm">${mp.name}</div><div class="ds">${mp.desc}</div>`, "mapcard");
     }).join("");
@@ -1560,7 +1562,8 @@ export class UI {
           <tr><td>${info.type === "rc" ? "오른쪽 스틱" : "십자키 / 왼쪽 스틱"} · ${kb(G.ok)} ${kb(G.back)}</td><td>메뉴 이동 · 확인 · 뒤로</td><td></td></tr></table>
           ${(settings.gamepad.btn || {})[info.id] ? `<button data-a="rebindreset">버튼 기본값으로</button>` : ""}` : ""}
         <h3>터치</h3>
-        <div class="opt"><label>화면 가상 스틱</label>${this.seg("touchSticks", [["auto", "자동"], ["on", "항상"], ["off", "끄기"]], settings.touchSticks, "set")}<div class="hint">자동: 패드 연결 시 숨김</div></div>`;
+        <div class="opt"><label>화면 가상 스틱</label>${this.seg("touchSticks", [["auto", "자동"], ["on", "항상"], ["off", "끄기"]], settings.touchSticks, "set")}<div class="hint">자동: 패드 연결 시 숨김</div></div>
+        <div class="opt"><label>버튼 위치</label><button data-a="touchposreset" ${Object.keys(settings.touchPos || {}).length ? "" : "disabled"}>버튼 위치 초기화</button><div class="hint">길게 눌러 옮기기</div></div>`;
     } else {
       body = `
         <div class="opt"><label>그래픽</label>${this.seg("quality", ["auto", "low", "med", "high"].map((k) => [k, QUALITY_NAMES[k]]), settings.quality, "set")}
@@ -1599,7 +1602,8 @@ export class UI {
     settings.rates = structuredClone(RATE_PRESETS[v]);
     save(); this.redraw();
   }
-  a_reset() { resetSettings(); this.game.sound.applyVolumes(); this.game.music.setVolume(); this.game.applyQuality(); this.redraw(); }
+  a_touchposreset() { import("./touchlayout.js").then((T) => { T.resetTouchPos(); this.redraw(); }); }
+  a_reset() { resetSettings(); import("./touchlayout.js").then((T) => T.applyTouchPos()); this.game.sound.applyVolumes(); this.game.music.setVolume(); this.game.applyQuality(); this.redraw(); }
 
   // ── 조작법 ──
   s_help() {
@@ -1683,7 +1687,7 @@ export class UI {
       ${r.stars !== undefined ? `<div class="bigstars">${starStr(r.stars)}</div>` : ""}
       ${stats}${board}
       ${r.story ? `<div class="sres ${r.story.passed ? "ok" : "no"}"><b>${r.story.passed ? (r.story.done ? "스토리 완결!" : r.story.bond ? `인연 · ${esc(r.story.bond.who)} 임무 성공` : "단계 통과") : "단계 실패"}</b><span>${r.story.obj ? `목표 ${r.story.obj.got}/${r.story.obj.res.length} 달성 (필요 ${r.story.obj.need})` : ""}</span></div>${r.story.obj ? `<ul class="objr">${r.story.obj.res.map((x) => `<li class="${x.ok ? "ok" : "no"}">${x.ok ? "✔" : "✖"} ${x.o.req ? "★ " : ""}${esc(x.o.text)}</li>`).join("")}</ul>` : ""}${r.story.after && !r.story.post ? `<p class="safter">${esc(r.story.after)}</p>` : ""}` : ""}
-      ${r.reward ? `<div class="rew"><b>◆ +${r.reward.pts}P</b><span>${r.reward.lines.map((l) => `${esc(l.label)} ${esc(l.value)}`).join(" · ")}</span>${r.reward.notices.filter((n) => !/^\+\d+P$/.test(n.text)).map((n) => `<div class="rn">${esc(n.text)}</div>`).join("")}<small>보유 ${GP.points().toLocaleString()}P</small></div>` : ""}${r.reward ? dropCard(r.reward.drop) : ""}
+      ${r.reward ? rewardCards(r.reward, this.game.thumbs, !!(settings.fx && settings.fx.reduceMotion)) : ""}
       ${r.training ? `<div class="sres ${r.training.passed ? "ok" : "no"}"><b>${r.training.passed ? (r.training.done ? "전 과정 수료!" : "과목 통과") : "과목 실패"}</b><span>${esc(r.training.lesson.name)}</span></div>` : ""}
       ${r.pvp ? `<div class="list">${r.pvp.auto ? `<button class="primary" data-a="pvrequeue">다시 매칭</button>` : `<button class="primary" data-a="pvlobby">대기실로</button>`}<button data-a="pvexit">PVP 메뉴로</button></div>` : `<div class="list">
         ${r.training && r.training.next ? `<button class="primary" data-a="nextlesson" data-v="${r.training.next.id}">다음 과목: ${esc(r.training.next.name)} →</button>` : ""}

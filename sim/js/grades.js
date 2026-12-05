@@ -2,7 +2,7 @@
 //  - 등급마다 가격이 가파르게 오르고, 장착하면 작은 능력치 보너스가 붙는다 (loadout 의 키를 그대로 쓴다)
 //  - 외형: 종류마다 정해 둔 능력치 묶음에서 아이템마다 주 능력치(+등급 희귀 이상이면 보조 능력치)를 고른다
 //  - 파츠: 그 부품의 '단계마다' 효과를 등급만큼 더 (전설 = 1.6단계분)
-//  - 임무 보상: 승리하면 등급을 굴려 아직 없는 아이템을 준다
+//  - 임무 보상: 승리하면 외형(아직 없는 것) 또는 파츠(가진 것이면 ★ 강화 재료)를 준다 · 파츠 ★0~5 강화 (아래 "파츠 보상 · ★ 강화")
 // 이 파일은 순수 데이터·계산만 둔다 (garage.js 가 불러 쓴다)
 
 export const GRADES = [
@@ -136,3 +136,30 @@ export function rollGrade(L, rand = Math.random) {
 }
 // 이미 모두 가진 등급이 나오면 그 등급 외형 가격의 일부를 포인트로 돌려준다
 export const REFUND_K = 0.35;
+
+// ── 파츠 보상 · ★ 강화 ──
+// 임무 보상은 외형 또는 파츠 중 하나: 아직 없는 외형이 남아 있으면 반반(PART_SHARE), 외형을 다 모았으면 늘 파츠.
+// 파츠 등급은 따로 굴린다 (기본 부품 std 는 나오지 않으므로 고급~전설만): 기본 가중치 PART_DROP_BASE 에 (1+운×PART_LUCK_K)^(등급-1).
+//  같은 등급 외형보다 영웅·전설이 드물다 (운 0: 영웅 3.5% · 전설 0.5% / 외형 4% · 1%, 운 최대: 영웅 약 8% · 전설 약 2% / 외형 약 18% · 10%).
+// 파츠는 이미 가진 것도 다시 나온다 → 그 부품의 강화 재료 +1. ★5 이거나 남은 ★ 를 모두 올릴 재료가 이미 있으면 포인트(PART_DUP_PTS)로.
+export const PART_SHARE = 0.5;
+export const PART_DROP_BASE = [0, 68, 28, 3.5, 0.5];
+export const PART_LUCK_K = 0.6;
+export function partDropWeights(L) {
+  const w = PART_DROP_BASE.map((b, g) => (g ? b * (1 + L * PART_LUCK_K) ** (g - 1) : 0)), s = w.reduce((a, b) => a + b, 0);
+  return w.map((x) => x / s);
+}
+export function rollPartGrade(L, rand = Math.random) {
+  const w = partDropWeights(L);
+  let x = rand();
+  for (let g = 1; g < w.length; g++) { if ((x -= w[g]) < 0) return g; }
+  return 1;
+}
+export const partDupPts = (g) => r50(PART_PRICE[Math.max(1, g)] * 0.25);
+// ★ 강화: 부품마다 ★0~5. ★n → n+1 에 같은 부품 재료 STAR_MATS[n] 개 + 포인트 STAR_PTS[n] (★5 까지 재료 15개)
+//  ★ 하나마다 그 부품의 '단계마다 효과'(per × (단계 배율 + 등급 배율)) 의 STAR_K(8%) 를 더한다 → ★5 = +40%
+export const STAR_MAX = 5;
+export const STAR_MATS = [1, 2, 3, 4, 5];
+export const STAR_PTS = [200, 400, 700, 1100, 1600];
+export const STAR_K = 0.08;
+export const starMatsLeft = (st) => { let n = 0; for (let i = Math.max(0, st | 0); i < STAR_MAX; i++) n += STAR_MATS[i]; return n; };

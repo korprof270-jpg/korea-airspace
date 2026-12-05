@@ -114,6 +114,7 @@ export const DEFAULTS = {
     axes: { lx: { i: 0, inv: false }, ly: { i: 1, inv: true }, rx: { i: 2, inv: false }, ry: { i: 3, inv: true } },
   },
   touchSticks: "auto",      // auto | on | off
+  touchPos: {},             // 옮긴 터치 버튼 자리 { skill|dodge|slot0|slot1: { x, y } } — 화면 대비 비율 (touchlayout.js)
   quality: "auto",          // auto | low | med | high — 자동은 프레임 시간을 재며 해상도·그림자·후처리·파티클·시야 거리를 조절
   volume: 0.6,              // 효과음
   musicVolume: 0.5,         // 음악

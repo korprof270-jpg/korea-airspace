@@ -1211,7 +1211,7 @@ export class StrikeMode extends CombatMode {
     this.extras.length = 0; for (const b of this.brains) b._cleanup(); this.brains = [];
     this._dispose(this.gfx); this._mxFree(); this.sent = null; this.zoneM = null; if (this.inf) { this.inf.dispose(); this.inf = null; }
     this.phase = "rest"; this.restAge = 0; this.cur = this.target.clone();
-    if (this.shop && !this.out) this.shop.show();
+    // 업그레이드 창은 저절로 열지 않는다 — 왼쪽 위 ⓟ 판을 누르거나 [B]·(아이템이 없을 때) [아이템] 키로만 (사용자 결정)
     this.s.game.sound.play("lap");
     if (this.st.surfA) this._goSurf();   // 묶음 최종전 1단계 확보 → 2단계(지상) 준비 (정해진 순서라 협동 손님도 같이)
     else if (this.auth) this._next();   // 방장이 다음 임무를 곧바로 정한다 (손님은 동기화로 따라온다) → 정비 뒤 다음 구역으로 날아가 들어서면 시작
@@ -1413,11 +1413,11 @@ export class StrikeMode extends CombatMode {
     const cx = L.cx, M = MT[st.type];
     // 위 가운데 작전 판(작전·STAGE·목숨·구역 설명·점수)·지나온 임무·혼자/윙맨 구성 줄은 없앴다 (사용자 결정: 화면 글자 줄이기)
     if (!this.out) {
-      const x = L.l, y = L.t + 100 * u, w = 214 * u, hh = 40 * u, D = me.aos;
+      // ⓟ 판: 포인트와 짧은 여는 방법만 (업그레이드 현황 글자는 없앴다 — 창 안에서 본다). 누르면 업그레이드 창
+      const x = L.l, y = L.t + 6 * u, w = 132 * u, hh = 40 * u, D = me.aos;
       h.plate(x, y, w, hh, { skew: 0.08, fill: "rgba(8,12,26,0.86)", accent: "#ffd24a" });
-      h.text(`ⓟ ${Math.floor(D.pts)}`, x + 14 * u, y + 13 * u, { size: 15, base: "middle", bold: true, color: "#ffd24a", shadow: false });
-      h.text(UP_KEYS.filter((k) => D.up[k]).map((k) => `${UP[k].icon}${D.up[k]}`).join(" ") || "업그레이드 없음", x + w - 12 * u, y + 13 * u, { size: 11, align: "right", base: "middle", color: "#cfd8e6", shadow: false });
-      h.text(this.combat.touchUI() ? "눌러서 업그레이드 (8종)" : `업그레이드 [${h.keyName ? h.keyName("item", "E") : "E"}] · 8종`, x + 14 * u, y + 29 * u, { size: 10, base: "middle", color: "#9aa8bc", shadow: false });
+      h.text(`ⓟ ${Math.floor(D.pts)}`, x + 14 * u, y + 14 * u, { size: 15, base: "middle", bold: true, color: "#ffd24a", shadow: false });
+      h.text(this.combat.touchUI() ? "눌러서 업그레이드" : "[B] 업그레이드", x + 14 * u, y + 30 * u, { size: 10, base: "middle", color: "#9aa8bc", shadow: false });
       this.panelRect = { x, y, w, h: hh, f: this.hudN };
     }
     // 이동 단계: 안내판 글자 없이 다음 구역 쪽 화살표만. 새 목적지가 정해지면 그때 한 줄로 알려 준다 (예 "→ 천변 67m")
@@ -1425,7 +1425,7 @@ export class StrikeMode extends CombatMode {
       const left = this._left(me.pos), under = st.surfB && me.pos.y < this.surfDef.y - 4;
       const key = `${this.si}|${under ? 1 : 0}`;
       if (this._sayK !== key && me.alive) { this._sayK = key; h.say(under ? `↑ 지상으로 · 수직구 ${left}m` : `→ ${st.name} ${left}m`, M.css); }
-      if (me.alive && this.target) h.cue(this.target, s.camera, { color: M.css, dist: left, bare: true });
+      if (me.alive && this.target) h.cue(this.target, s.camera, { color: M.css, dist: left, bare: true, big: true });   // 크고 고정된 화살표 + 거리 + 가장자리 표지 (hud._bigCue)
     }
     if (this.phase === "fight" && st.type === "infil" && this.inf) this.inf.hud(h, cx, u);   // 탐지 막대 (글자 없음 — strikeinfil.js)
     if (this.phase === "fight" && this.mx && !this.mx.done) {   // 장치 임무 진행 막대

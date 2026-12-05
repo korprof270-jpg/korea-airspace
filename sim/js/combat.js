@@ -351,18 +351,44 @@ export class Combat {
     return a;
   }
 
-  // 터치 버튼에 지금 쓸 아이템과 교체 대상을 적는다
+  // 보관 아이템 두 칸: items(집은 순서)와 나란한 itemSlot(각 아이템이 놓인 칸 — 0 왼쪽 · 1 오른쪽).
+  //  새 아이템은 빈 칸 중 왼쪽부터 들어가고, 하나를 써도 다른 아이템은 제자리에 남는다. 반환: [왼쪽 종류|null, 오른쪽 종류|null]
+  //  (다른 모드가 items 를 직접 바꿔 길이가 어긋나면 집은 순서대로 다시 놓는다)
+  slots(a) {
+    let S = a.itemSlot;
+    if (!S || S.length !== a.items.length || (S.length === 2 && S[0] === S[1])) S = a.itemSlot = a.items.map((_, i) => i);
+    const v = [null, null];
+    for (let i = 0; i < S.length; i++) if (S[i] < ITEM_SLOTS && !v[S[i]]) v[S[i]] = a.items[i];
+    return v;
+  }
+  // 칸 k 의 아이템 번호(items 안), 없으면 -1
+  _slotIdx(a, k) { this.slots(a); return a.itemSlot.indexOf(k); }
+  // 키보드·패드 [아이템]: 왼쪽 칸, 비었으면 오른쪽 칸
+  _firstIdx(a) { const i = this._slotIdx(a, 0); return i >= 0 ? i : this._slotIdx(a, 1); }
+  // 칸 k 의 아이템을 바로 쓴다 (터치 아이템 칸). 빈 칸: 아이템이 하나도 없고 역할 특수기가 있으면 그것, 아니면 헛누름
+  useSlot(a, k) {
+    const i = this._slotIdx(a, k);
+    if (i >= 0) { a.sel = i; this.useItem(a); return true; }
+    if (!a.items.length && this.role) { this.role.use(a); return true; }
+    this.feel.emit("dry");
+    return false;
+  }
+
+  // 터치 아이템 칸 두 개: 아이템 아이콘·색 (빈 칸은 흐린 빈 원)
   _itemButtons(p) {
-    const R = this.role, key = p.items.join(",") + "|" + p.sel + (R ? "|" + R.key() : "");
+    const v = this.slots(p), key = v.join(",");
     if (key === this._btnKey) return;
     this._btnKey = key;
-    const use = document.querySelector("#touch .b-item"), sw = document.querySelector("#touch .b-swap");
-    if (!use || !sw) return;
-    const cur = ITEMS[p.items[p.sel]], other = p.items.length > 1 ? ITEMS[p.items[1 - p.sel]] : null;
     const css = (it) => "#" + it.color.toString(16).padStart(6, "0");
-    use.textContent = cur ? `${cur.icon} ${cur.name}` : R ? R.label() : "아이템"; use.style.color = cur ? css(cur) : R ? R.css : ""; use.style.borderColor = cur ? css(cur) : R ? R.css : ""; use.disabled = cur ? false : R ? !R.ready() : true;
-    const alt = !other && R && R.alt ? R.altLabel() : "";
-    sw.hidden = !other && !alt; if (other) sw.textContent = `⇄ ${other.name}`; else if (alt) sw.textContent = alt;
+    for (let k = 0; k < 2; k++) {
+      const b = document.querySelector(`#touch .b-slot[data-act="slot${k}"]`);
+      if (!b) continue;
+      const it = v[k] ? ITEMS[v[k]] : null, ic = b.querySelector(".skic");
+      b.classList.toggle("empty", !it); b.classList.toggle("rdy", !!it);
+      b.style.color = it ? css(it) : "";
+      if (ic) ic.textContent = it ? it.icon : "";
+      b.setAttribute("aria-label", it ? it.name : `아이템 칸 ${k + 1}`);
+    }
   }
 
   // ── 아이템 ──
@@ -435,7 +461,7 @@ export class Combat {
     const L = a.isPlayer ? this.L : null;
     if (type === "repair") a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.5 * (L ? 1 + L.repair : 1));
     else if (type === "missiles") a.missiles = Math.min(8 + (L ? L.mCap : 0), a.missiles + 3);
-    else if (a.isPlayer) { a.items.push(type); if (a.items.length === 1) a.sel = 0; }
+    else if (a.isPlayer) { const v = this.slots(a); a.items.push(type); a.itemSlot.push(v[0] ? 1 : 0); a.sel = this._firstIdx(a); }
     else this.useItem(a, type);
     if (a.isPlayer) { this.feel.pickColor = it.color; this.snd.play("pickup"); this.s.hud.toast(`${it.name} 획득${it.instant ? "" : this.touchUI() ? "" : a.items.length > 1 ? "  [E] 사용 · [Q] 교체" : "  [E] 사용"}`, "#" + it.color.toString(16).padStart(6, "0"), 1.3, 20); }
     if (this.h.onPickup) this.h.onPickup(a, type);
@@ -445,9 +471,12 @@ export class Combat {
   // 플레이어가 이 아이템을 집을 수 있는가 (보관 칸이 가득 차면 보관형은 못 집는다)
   canTake(a, type) { return !a.isPlayer || ITEMS[type].instant || a.items.length < ITEM_SLOTS; }
   // 쓸 아이템 바꾸기
+  //  두 칸의 자리를 맞바꾼다 (하나뿐이면 다른 칸으로 옮긴다)
   nextItem(a) {
-    if (a.items.length < 2) return;
-    a.sel = (a.sel + 1) % a.items.length; a.swapT = 0.35;
+    if (!a.items.length) return;
+    this.slots(a);
+    a.itemSlot = a.itemSlot.map((k) => (k < 2 ? 1 - k : k));
+    a.sel = this._firstIdx(a); a.swapT = 0.35;
     this.snd.play("click");
   }
 
@@ -455,7 +484,7 @@ export class Combat {
     if (!type) return;
     const L = a.isPlayer ? this.L : null, dk = L ? 1 + L.itemDur : 1;
     if (a.isPlayer) {
-      a.items.splice(a.sel, 1); a.sel = 0; a.swapT = 0.35; this.snd.play(type === "emp" ? "emp" : "item"); this.feel.emit("item", 1, type);
+      this.slots(a); a.itemSlot.splice(a.sel, 1); a.items.splice(a.sel, 1); a.sel = Math.max(0, this._firstIdx(a)); a.swapT = 0.35; this.snd.play(type === "emp" ? "emp" : "item"); this.feel.emit("item", 1, type);
       GP.ev("item");
       const fx = L.fx.item;   // 아이템 사용 효과 (격납고)
       if (fx.color) { this.fx.ring(a.pos, fx.color, 9, 0.45); if (fx.burst) this.fx.burst(a.pos, fx.color, 24, 12, 0.6, 0.4, 0); }
@@ -530,7 +559,7 @@ export class Combat {
   _playerWeapons(dt) {
     const p = this.player, pl = this.s.player, inp = this.s.game.input;
     this._dodge(dt, p, pl, inp);
-    if (!p.alive || p.stunT > 0 || this.hold || this.s.mode.state !== "run" || this.s.game.state === "pause") { this.lock = null; this.lockT = 0; this.aim = null; if (this.aimA) this.aimA.reset(); return; }
+    if (!p.alive || p.stunT > 0 || this.hold || this.s.mode.state !== "run" || this.s.game.state === "pause") { inp.take("slot0"); inp.take("slot1"); this.lock = null; this.lockT = 0; this.aim = null; if (this.aimA) this.aimA.reset(); return; }
     const AA = this.aimA || (this.aimA = new AimAssist(this));   // 조준 보조(수평 안정 조준·보조 세기·예상 위치·자동 조준) — aimassist.js
     AA.update(dt, inp);
     const over = p.overT > 0;
@@ -592,7 +621,9 @@ export class Combat {
       } else if (p.missiles <= 0) this.feel.emit("dry");
     }
     if (inp.take("itemNext")) { if (this.role && this.role.alt && p.items.length < 2) this.role.alt(p); else this.nextItem(p); }   // 역할 특수기(깃발뺏기): 보관 아이템이 없을 때 [아이템] 키 = 특수기, [교체] 키 = 보조(깃발 넘기기)
-    if (inp.take("item")) { if (p.items.length) this.useItem(p); else if (this.role) this.role.use(p); }
+    // [아이템]: 왼쪽 칸(비었으면 오른쪽 칸). 아이템이 없고 업그레이드 창이 있는 모드면 그 창을 연다 (누를 때만 — 패드용)
+    if (inp.take("item")) { if (p.items.length) { p.sel = this._firstIdx(p); this.useItem(p); } else if (this.role) this.role.use(p); else if (this.s.mode.shop && this.s.mode.shop.show) this.s.mode.shop.show(); }
+    for (let k = 0; k < 2; k++) if (inp.take("slot" + k)) this.useSlot(p, k);   // 터치 아이템 칸
     if (p.swapT > 0) p.swapT -= dt;
     this._itemButtons(p);
   }
@@ -602,7 +633,17 @@ export class Combat {
     if (p.dodgeN === undefined) { p.dodgeN = DODGE.max; p.dodgeC = 0; p.dodgeT = 0; }
     if (p.dodgeT > 0) p.dodgeT -= dt;
     const tb = this._dodgeBtn || (this._dodgeBtn = document.querySelector("#touch .b-dodge"));
-    if (tb) { const lab = `회피 ${"◆".repeat(p.dodgeN)}${"◇".repeat(DODGE.max - p.dodgeN)}`; if (tb.textContent !== lab) tb.textContent = lab; tb.disabled = p.dodgeN <= 0; }
+    if (tb) {   // 터치 회피 버튼: 아래에서 차오르는 재충전 게이지 + 작은 충전 점, 한 번이라도 쓸 수 있으면 고정 테두리 (글자·깜빡임 없음)
+      const fill = p.dodgeN >= DODGE.max ? 1 : p.dodgeC / DODGE.cool, key = `${p.dodgeN}|${Math.round(fill * 40)}`;
+      if (key !== this._dodgeK) {
+        this._dodgeK = key;
+        tb.classList.toggle("rdy", p.dodgeN > 0);
+        const bar = tb.querySelector("i"), pip = tb.querySelector(".sklv");
+        if (bar) bar.style.height = `${Math.round(fill * 100)}%`;
+        if (pip) pip.textContent = "●".repeat(p.dodgeN) + "○".repeat(Math.max(0, DODGE.max - p.dodgeN));
+        tb.setAttribute("aria-label", `회피 ${p.dodgeN}/${DODGE.max}`);
+      }
+    }
     if (p.dodgeN < DODGE.max) { p.dodgeC += dt; if (p.dodgeC >= DODGE.cool) { p.dodgeC = 0; p.dodgeN++; this.snd.play("shieldup", 0.35); } } else p.dodgeC = 0;
     if (!inp.take("dodge")) return;
     if (!p.alive || p.stunT > 0 || this.s.mode.state !== "run") return;
