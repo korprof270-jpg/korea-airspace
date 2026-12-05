@@ -27,7 +27,7 @@ const SIZE = +opt("size", 4), DIFF = opt("diff", "normal");
       const inside = (p, r) => col.blocked({ x: p[0], y: p[1], z: p[2], clone() { return this; }, ...{} }, r);
       const V = (p) => new (m.bpos.constructor)(p[0], p[1], p[2]);
       tf.spawns.forEach((L, t) => L.forEach((p, i) => { if (col.blocked(V(p), 1.6)) out.badSp.push(`t${t}#${i}`); }));
-      tf.pads.forEach((d, i) => { if (col.blocked(V([d.p[0], d.p[1] + 3.4, d.p[2]]), 1.2)) out.badPad.push(`${d.t}#${i}`); });
+      tf.pads.forEach((d, i) => { if (col.blocked(V(d.p), 1.2)) out.badPad.push(`${d.t}#${i}`); });
       out.beaconBlocked = col.blocked(V(tf.beacon), 1.5);
       // 연결: 한쪽 스폰 → 비콘 · 모든 아이템 · 반대 스폰
       const N = m.nav, key = (p) => N.nearest(V(p)), a0 = key(tf.spawns[0][0]);

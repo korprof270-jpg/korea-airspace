@@ -38,8 +38,8 @@ const A_PTS = [
   [-8, 20, -126], [-30, 36, -160], [-38, 54, -190], [-64, 68, -218],
 ];
 const B_PTS = [
-  { p: [-48, 72, 60], t: "square", w: 4.4, h: 3.8, fx: "tower" }, [-48, 71, 85], { p: [-48, 72, 112], t: "square", w: 4.4, h: 3.8 },
-  [-8, 58, 138], [30, 34, 150], [70, 20, 142], { p: [96, 18, 120], fx: "stack" },
+  { p: [-48, 72, 60], t: "square", w: 4.4, h: 3.8, fx: "tower" }, [-48, 71, 85], { p: [-48, 74, 112], t: "square", w: 4.4, h: 3.8 },
+  [-6, 70, 140], [32, 40, 152], [70, 20, 142], { p: [96, 18, 120], fx: "stack" },
   [158, 26, 112], [188, 36, 70], [180, 44, 16], { p: [140, 54, -12], fx: "stack" }, [92, 40, 6], [58, 26, 40],
   [24, 18, 76], [-6, 18, 84], { p: [-48, 26, 84], t: "square", w: 5.4, h: 4.6 }, [-92, 28, 84], [-136, 32, 84],
   [-172, 52, 84], [-192, 78, 74], [-160, 88, 50], [-120, 82, 38], [-84, 76, 28],
@@ -51,7 +51,7 @@ export const TRACKS = [
   course({ id: "coast", name: "해안 절벽 순환", level: 2, laps: 2, desc: "고원 위를 달려 절벽 끝에서 바다로 뛰어내리고, 바위 아치를 지나 절벽을 타고 다시 오르는 코스" }, A_PTS, { start: A_START }),
   course({ id: "bridge", name: "협곡 현수교", level: 3, laps: 2, desc: "다리 탑 사이로 갑판 위를 달려 내리꽂고, 등대섬을 돈 뒤 협곡 속 다리 밑을 지나 절벽 위로 솟구치는 코스" }, B_PTS, { start: B_START }),
 ];
-const FX = [...A_PTS, ...B_PTS].filter((q) => !Array.isArray(q) && q.fx);
+const FX = TRACKS.flatMap((t) => t.gates.filter((g) => g.fx));
 
 function build(w) {
   const near = corridor(TRACKS);
@@ -111,13 +111,12 @@ function build(w) {
   const placed = [];
   const put = (x, z, r, h) => { const y = SEA_FLOOR - Math.max(0, x - CL(z)) * 0.01; stack(w, x, y, z, r, h - y, 0x8f8778); placed.push([x, z, r]); };
   for (const q of FX) {   // 코스 위의 장식: 게이트 옆에 바위
+    const [x, y, z] = q.p, F = frame(x, z, q.yaw);   // 게이트의 가로 축(u)과 진행 축(v) 기준
     if (q.fx === "arch") {
-      const [x, y, z] = q.p, F = frame(x, z, 0);
-      rockArch(w, x, 0, z, 0, 26, 24, 9, 16, 0x938a7c);
-      put(F.X(-22, 5), F.Z(-22, 5), 8, 34); put(F.X(24, -4), F.Z(24, -4), 9, 30);
+      rockArch(w, x, 0, z, q.yaw, 26, y + 11, 9, 16, 0x938a7c);
+      put(F.X(-26, 6), F.Z(-26, 6), 8, 34); put(F.X(28, -4), F.Z(28, -4), 9, 30);
     } else if (q.fx === "stack") {
-      const [x, y, z] = q.p;
-      put(x + 14, z - 11, 6, 30); put(x - 17, z + 9, 5, 22);
+      put(F.X(-19, 6), F.Z(-19, 6), 6, 30); put(F.X(21, -10), F.Z(21, -10), 5, 24);
     }
   }
   // 흩어진 바위 기둥 (경로에서 떨어진 곳에만)

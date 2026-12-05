@@ -297,21 +297,22 @@ export class StrikeGimmicks {
   // ── 자리 고르기: 구역 중심 둘레, 평평하고 비어 있고 물이 아닌 곳. 다른 기믹·출발 자리와 떨어뜨린다 ──
   _spot(R, need, high, sep, rA, rB) {
     const w = this.w, col = w.col, C = this.C, lim = w.size - 12, sp = this.m.sp && this.m.sp.pos, wy = w.waterY;
-    for (let i = 0; i < 70; i++) {
-      const a = R() * 6.283, r = rA + R() * (rB - rA) * (1 + i / 90), x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
+    for (let i = 0; i < 110; i++) {
+      const lax = i >= 70;   // 엄격하게 70번 → 그래도 없으면 조금 더 멀리·덜 평평한 곳도 (분화구·골짜기처럼 기운 구역)
+      const a = R() * 6.283, r = rA + R() * (rB - rA) * (lax ? 1.8 : 1 + i / 90), x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
       if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
       if (w.def.land && !w.def.land(x, z)) continue;
       const y = w.h(x, z);
       if (wy !== undefined && y < wy + 0.4) continue;
-      if (Math.abs(y - C.y) > (this.tightNow ? 3 : 14)) continue;
+      if (Math.abs(y - C.y) > (this.tightNow ? 3 : lax ? 30 : 14)) continue;
       let flat = true;
-      for (let k = 0; k < 6 && flat; k++) if (Math.abs(w.h(x + Math.cos(k * 1.047) * need, z + Math.sin(k * 1.047) * need) - y) > 1.6) flat = false;
+      for (let k = 0; k < 6 && flat; k++) if (Math.abs(w.h(x + Math.cos(k * 1.047) * need, z + Math.sin(k * 1.047) * need) - y) > (lax ? 2.6 : 1.6)) flat = false;
       if (!flat) continue;
       let ok = true;
       for (let h = Math.min(2.5, need); h <= high && ok; h += Math.max(2.5, need * 0.9)) if (col.solidAt(_v.set(x, y + h, z), need)) ok = false;
       if (!ok || col.solidAt(_v.set(x, y + 1.2, z), need * 0.8)) continue;
       if (sp && Math.hypot(sp.x - x, sp.z - z) < 14) continue;
-      if (this.L.some((g) => Math.hypot(g.pos.x - x, g.pos.z - z) < sep + (g.sep || 8))) continue;
+      if (this.L.some((g) => Math.hypot(g.pos.x - x, g.pos.z - z) < sep + (g.sep || 8)) || !this._free(x, z, need + 1.5)) continue;
       if (this.tightNow) { const s2 = this.m._space ? this.m._space(x, z) : null; if (s2 && s2.ceil - y < high) continue; }
       return new V3(x, y, z);
     }
@@ -335,9 +336,9 @@ export class StrikeGimmicks {
       const y0 = faces ? toC : R() * 6.283; let ok = false;
       for (const dy of faces ? [0, 0.4, -0.4, 0.8, -0.8] : [0, 0.52, 1.05, 1.57, 2.09, 2.62]) {
         yaw = y0 + dy;
-        if (!this._fits(k, p, yaw, PTS[k])) continue;
+        if (!this._fits(k, p, yaw, PTS[k], true)) continue;
         if (!sw) { ok = true; break; }
-        off = (k === "wall" ? [[0, -7], [0, -9]] : k === "turret" ? [[0, -6.5], [5.5, -4], [-5.5, -4]] : [[4.2, 0], [-4.2, 0], [0, 4.2], [0, -4.2]]).find((o) => this._fits(k, p, yaw, [[o[0], o[1], 1.4, 6]])) || null;
+        off = (k === "wall" ? [[0, -7], [0, -9]] : k === "turret" ? [[0, -6.5], [5.5, -4], [-5.5, -4]] : [[4.2, 0], [-4.2, 0], [0, 4.2], [0, -4.2]]).find((o) => this._fits(k, p, yaw, [[o[0], o[1], 1.4, 6]], true)) || null;
         if (off) { ok = true; break; }
       }
       if (ok) break;
@@ -345,6 +346,8 @@ export class StrikeGimmicks {
     }
     if (!p) { this.log("skip", k); return null; }
     const g = { k, d, cat: d.cat, pos: p, yaw, cols: [], acts: [], extra: [], st: "ready", t: 0, cd: 0, sep: need, mark: 1 };
+    // 차지하는 자리 (원들): 뒤에 놓이는 기믹이 여기에 겹치지 않는다
+    { const c = Math.cos(yaw), s = Math.sin(yaw); g.fp = [[p.x, p.z, need]].concat((PTS[k] || []).concat(off ? [[off[0], off[1], 4.6]] : []).map(([lx, lz, r]) => [p.x + lx * c + lz * s, p.z - lx * s + lz * c, Math.max(r, 1.5)])); }
     const root = (g.root = new THREE.Group()); root.position.copy(p); root.rotation.y = g.yaw; root.userData.keep = true;
     const K = new Kit();
     MODELS[k](K, d, T.skin || {}, R);
@@ -368,11 +371,14 @@ export class StrikeGimmicks {
     return g;
   }
   // 모델의 곁 자리들(로컬 [x, z, 반경, 높이])이 비어 있고 중심과 같은 높이인가
-  _fits(k, p, yaw, pts) {
+  // 이미 놓인 기믹이 차지한 자리와 겹치지 않는가
+  _free(x, z, r) { for (const g of this.L) for (const f of g.fp || []) if (Math.hypot(f[0] - x, f[1] - z) < f[2] + r + 1) return false; return true; }
+  _fits(k, p, yaw, pts, free) {
     if (!pts) return true;
     const w = this.w, col = w.col, c = Math.cos(yaw), s = Math.sin(yaw), wy = w.waterY;
     for (const [lx, lz, r, h] of pts) {
       const x = p.x + lx * c + lz * s, z = p.z - lx * s + lz * c, y = w.h(x, z);
+      if (free && !this._free(x, z, r)) return false;
       if (Math.abs(y - p.y) > 1.5 || (wy !== undefined && y < wy + 0.4) || (w.def.land && !w.def.land(x, z))) return false;
       for (let hh = 1.4; hh <= h; hh += 2.4) if (col.solidAt(_v.set(x, p.y + hh, z), r)) return false;
     }

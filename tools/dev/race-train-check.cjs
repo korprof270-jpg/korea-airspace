@@ -101,7 +101,7 @@ async function raceChecks(b) {
         const pass = (off) => {
           m.state = "run"; m.next = 0; m.passed = 0; m.lap = 0; m.lapTimes = []; m._states();
           const prev = new THREE.Vector3(), cur = new THREE.Vector3(), tan = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-          const laps = m.laps, total = Ltot * laps + 12;
+          const laps = m.laps, total = Ltot * (laps + 1) + 2;
           let d = Ltot - 10; cv.getPointAt(((d % Ltot) + Ltot) % Ltot / Ltot, prev);
           let gi = 0;
           for (; d < total && m.state === "run"; d += 0.5) {
@@ -118,7 +118,6 @@ async function raceChecks(b) {
           const r = pass(off);
           if (r.state !== "done" || r.passed < r.need) bad.push(`통과 실패 offset ${off} → ${r.state} ${r.passed}/${r.need}`);
         }
-        out.push("pass ok (center ±0.6 offsets)");
         // AI 라이벌 완주 (laps=AI_LAPS)
         const s2 = await L.open({ mode: "race", map: id, track: tid, laps: AI_LAPS, rivals: 5, difficulty: "hard" }, Q);
         const m2 = s2.mode; let t = 0;

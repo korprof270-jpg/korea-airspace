@@ -39,6 +39,7 @@ export function course(def, pts, { loop = true, start = null } = {}) {
     if (!q.pole && Math.abs(pitch) < 0.01) pitch = 0.01;
     const g = { t: q.t || "ring", p: q.p.map((v) => +v.toFixed(1)), yaw: +yaw.toFixed(1), pitch: +pitch.toFixed(1) };
     if (g.t === "ring") g.r = q.r ?? 2.0; else if (g.t === "square") { g.w = q.w ?? 3.6; g.h = q.h ?? 3.2; } else if (g.t === "arch") g.r = q.r ?? 3.2; else if (g.t === "flag") { g.w = q.w ?? 5; g.h = q.h ?? 6; }
+    if (q.fx) g.fx = q.fx;   // 맵이 이 게이트 둘레에 세울 구조물 표시 (Gate 는 무시한다)
     return g;
   });
   const out = { id: def.id, name: def.name, level: def.level || 2, desc: def.desc, gates, race: true, ...(def.laps ? { laps: def.laps } : null) };

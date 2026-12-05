@@ -56,7 +56,7 @@ async function mapChecks(b) {
         const tryPath = (name, a, b2) => { const ok = nav.find(a, b2, path); const last = path[path.n - 1]; reach.push({ name, ok, n: path.n, end: last ? last.distanceTo(b2) : -1 }); };
         if (mode === "ctf") {
           for (const B of m.bases) {
-            B.spawns.forEach((p, i) => P(`b${B.t}.spawn${i}`, p)); B.fwd.forEach((p, i) => P(`b${B.t}.fwd${i}`, p)); B.nest.forEach((p, i) => P(`b${B.t}.nest${i}`, p));
+            B.spawns.forEach((p, i) => P(`b${B.t}.spawn${i}`, p)); B.fwd.forEach((p, i) => P(`b${B.t}.fwd${i}`, p)); B.nest.forEach((p, i) => P(`b${B.t}.nest${i}(+2.5m: 포탑은 바닥 위)`, { x: p.x, y: p.y + 2.5, z: p.z }));
             P(`b${B.t}.pick`, B.pick); P(`b${B.t}.appr`, B.appr);
           }
           for (let t = 0; t < 2; t++) { tryPath(`spawn${t}→enemy flag`, m.bases[t].spawns[1], m.bases[1 - t].pick); tryPath(`enemy flag→home${t}`, m.bases[1 - t].pick, m.bases[t].pick); tryPath(`fwd${t}→enemy flag`, m.bases[t].fwd[0], m.bases[1 - t].pick); }

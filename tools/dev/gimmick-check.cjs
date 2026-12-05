@@ -76,7 +76,7 @@ const OPN = (id) => { const m = /_(r\d+)$/.exec(id); return GROUPS[(m && m[1]) |
       const r = await page.evaluate(() => {
         const T = window.__gt, { m, s } = T, G = m.gim, log = [], fail = [];
         if (!G || !G.T) return { log: ["이 맵에는 기믹 표가 없다"], fail: ["표 없음"] };
-        const tot = {}; let nIn = 0, n = 0, nz = 0;
+        const tot = {}; let nIn = 0, n = 0, nz = 0, best = null, bestN = 0;
         const st0 = m.st, tg0 = m.target, sp0 = m.sp;
         for (const z of m.zones) for (const type of z.t.includes("fight") ? ["fight"] : [z.t[0]]) {
           const pos = m._gs(z.x, z.z, 25, 8).clone();
@@ -89,15 +89,16 @@ const OPN = (id) => { const m = /_(r\d+)$/.exec(id); return GROUPS[(m && m[1]) |
           for (const g of a) tot[g.k] = (tot[g.k] || 0) + 1;
           if (bad.length) fail.push(`${z.name}: 구조물 속 ${bad.map((g) => g.k).join(",")}`);
           log.push(`${z.name}(${type}) ${a.length}개: ${a.map((g) => g.k).join(" ")}`);
+          if (type === "fight" && a.length > bestN) { bestN = a.length; best = z.name; }
         }
         G.clear(); m.st = st0; m.target = tg0; m.sp = sp0; G.stage();
         log.push(`→ 구역 ${nz}곳 · 기믹 ${n}개 · 종류별 ${JSON.stringify(tot)} · 구조물 속 ${nIn}개 · 다시 놓기 ${fail.some((f) => /다르다/.test(f)) ? "✗" : "같은 자리 ✓"}`);
-        return { log, fail };
+        return { log, fail, best };
       });
-      say(r);
+      say(r); info.best = r.best;
     }
-    // ── 2) 교전 구역 하나를 열고 종류마다 써 보기 ──
-    const zf = info.zones.find((z) => /fight/.test(z[1])) || info.zones[0];
+    // ── 2) 교전 구역 하나를 열고 종류마다 써 보기 (기믹이 가장 많이 놓인 교전 구역) ──
+    const zf = info.zones.find((z) => z[0] === info.best) || info.zones.find((z) => /fight/.test(z[1])) || info.zones[0];
     {
       const r = await page.evaluate(([zn]) => {
         const T = window.__gt, { m, s, GM } = T, G = m.gim, log = [], fail = [];
@@ -294,15 +295,21 @@ const OPN = (id) => { const m = /_(r\d+)$/.exec(id); return GROUPS[(m && m[1]) |
         T.tp(low); T.step(3); log.push(`  숨은 채 3초: 미터 ${I.det.toFixed(2)} · 증원 ${m.rfN}`);
         if (I.det > 0.01) fail.push("숨어 있는데 미터가 오른다");
         const n0 = () => m.list.filter((a) => a.alive && !a.node).length;
-        if (!I.tight) {
+        // 걸리기 · 숨기: 바깥은 천장 위/아래, 실내는 레이저 선 위/안전한 자리
+        const node = T.each, b0 = I.beams[0];
+        const viol = () => { if (I.tight) { const mid = b0.A.clone().lerp(b0.B, 0.5); T.tp(new V3(mid.x, b0.y, mid.z)); T.each = () => { node(); T.hold.y = b0.y; }; } else T.tp(high); };
+        const hide = () => { T.each = node; T.tp(low); };
+        if (I.tight && !b0) { log.push("  (레이저 선이 놓이지 않아 단계 시험은 건너뜀)"); return { log, fail }; }
+        const rate = I.tight ? `닿을 때마다 +${I0.trip}` : `초당 ${I0.rCeil}`, what = I.tight ? "레이저 선에 닿음" : "천장 위";
+        {
           // 잠깐 걸림 → 미터만
-          T.tp(high); T.step(1); const d1 = I.det, rf1 = m.rfN; T.tp(low); T.step(I0.grace + 2); const d2 = I.det;
-          log.push(`  천장 위 1초: 미터 ${d1.toFixed(2)} (초당 ${I0.rCeil}) · 증원 ${rf1} → 숨으면 ${(I0.grace + 2).toFixed(1)}초 뒤 ${d2.toFixed(2)} (${I0.grace}초 뒤부터 초당 -${I0.decay})`);
+          viol(); T.step(1); const d1 = I.det, rf1 = m.rfN; hide(); T.step(I0.grace + 2); const d2 = I.det;
+          log.push(`  ${what} 1초: 미터 ${d1.toFixed(2)} (${rate}) · 증원 ${rf1} → 숨으면 ${(I0.grace + 2).toFixed(1)}초 뒤 ${d2.toFixed(2)} (${I0.grace}초 뒤부터 초당 -${I0.decay})`);
           if (!(d1 > 0.2) || rf1 !== 0 || !(d2 < d1)) fail.push("잠깐 걸림이 다르다");
           // 계속 걸림 → 작은 증원
-          T.tp(high); let t = 0; while (m.rfN === 0 && t < 8) { T.step(0.1); t += 0.1; }
+          viol(); let t = 0; while (m.rfN === 0 && t < 8) { T.step(0.1); t += 0.1; }
           const small = n0(), st1 = m.stealth, kinds1 = m.list.filter((a) => a.alive && !a.node).map((a) => a.botKind || (a.unit && a.unit.type) || a.kind);
-          log.push(`  계속 천장 위 ${t.toFixed(1)}초 → 미터 ${I.det.toFixed(2)} ≥ ${I0.WATCH}: 작은 증원 ${small}기 (${kinds1.join(",")}) · 들키지 않음 보너스 ${st1 ? "남음(오류)" : "사라짐"}`);
+          log.push(`  계속 ${what} ${t.toFixed(1)}초 → 미터 ${I.det.toFixed(2)} ≥ ${I0.WATCH}: 작은 증원 ${small}기 (${kinds1.join(",")}) · 들키지 않음 보너스 ${st1 ? "남음(오류)" : "사라짐"}`);
           if (!small || m.alFullAt >= 0) fail.push("작은 증원이 다르다");
           // 전면 경보
           const tier0 = m.alertTier; t = 0; while (m.alFullAt < 0 && t < 8) { T.step(0.1); t += 0.1; }
@@ -310,7 +317,7 @@ const OPN = (id) => { const m = /_(r\d+)$/.exec(id); return GROUPS[(m && m[1]) |
           log.push(`  +${t.toFixed(1)}초 → 전면 경보: 큰 증원 ${all.length - small}기 (${kinds2.join(",")}) · 적 구성 단계 +${m.alertTier} · 적 수 ×${m.alertCnt} (전 ${tier0}/×1)`);
           if (m.alFullAt < 0 || !(all.length - small > small) || m.alertCnt !== I0.cnt) fail.push("전면 경보가 다르다");
           // 숨어도 내려가지 않고, 16초마다 무리가 더 온다 (최대 3번)
-          T.tp(low); const rf0 = m.rfN; T.step(I0.fullEvery * 3 + 4); const d3 = I.det;
+          hide(); const rf0 = m.rfN; T.step(I0.fullEvery * 3 + 4); const d3 = I.det;
           log.push(`  전면 경보 중 숨어서 ${I0.fullEvery * 3 + 4}초: 미터 ${d3.toFixed(2)}(그대로) · 무리 +${m.rfN - rf0} (${I0.fullEvery}초마다, 최대 ${I0.fullMax}) · 적 ${n0()}기`);
           if (d3 < 1 || m.rfN - rf0 !== I0.fullMax) fail.push("전면 경보 뒤 증원이 다르다");
         }
