@@ -159,9 +159,9 @@ async function topShots(b) {
         const mode = k === 0 ? s.mode : null;
         const pts = t.gates.map((q) => new THREE.Vector3(q.p[0], 400, q.p[2]));
         if (t.loop !== false) pts.push(pts[0].clone());
-        const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: cols[k % 2], depthTest: false }));
+        const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: cols[k % 2], depthTest: false, transparent: true }));
         ln.renderOrder = 99; W.scene.add(ln);
-        t.gates.forEach((q, i) => { const sp = new THREE.Mesh(new THREE.SphereGeometry(i === 0 ? 7 : 4, 8, 6), new THREE.MeshBasicMaterial({ color: i === 0 ? 0xffffff : cols[k % 2], depthTest: false })); sp.position.set(q.p[0], 400, q.p[2]); sp.renderOrder = 100; W.scene.add(sp); });
+        t.gates.forEach((q, i) => { const sp = new THREE.Mesh(new THREE.SphereGeometry(i === 0 ? 7 : 4, 8, 6), new THREE.MeshBasicMaterial({ color: i === 0 ? 0xffffff : cols[k % 2], depthTest: false, transparent: true })); sp.position.set(q.p[0], 400, q.p[2]); sp.renderOrder = 100; W.scene.add(sp); });
       });
       g.state = "play"; s.hold = true; g.frame = () => {};
       g.renderer.setRenderTarget(null); g.renderer.render(W.scene, cam);
