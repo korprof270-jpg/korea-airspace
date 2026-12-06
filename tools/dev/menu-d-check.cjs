@@ -1,10 +1,10 @@
-// 그림 타일 메뉴(D안) 점검: 게임 모드 · 돌파 작전 · 연습 모드 · 스토리 — 클릭으로 따라가며
+// 메뉴 점검: 게임 모드(카드 넉 장 + 서바이벌 미션 종류) · 돌파 작전 · 연습 모드 · 스토리(그림 타일) — 클릭으로 따라가며
 //  1) 메인의 세 카드에서 각 메뉴로 들어간다 (타일 수·이름)
 //  2) 타일을 누르면 기존 화면(모드 설정·훈련·자유 비행·장 안쪽)으로 이어지고, 뒤로 가기로 타일 화면에 돌아온다
 //  3) 잠긴 타일은 disabled 이고 눌러도 화면이 바뀌지 않는다 (처음 시작 기록 기준)
 //  4) 돌파 작전: 진영 고르기 · 인원 전환 · 시작(출격 설정 확인, 실제 출격은 막음) · 처음부터/이어하기
 //  5) 키보드: 방향키 이동 + Enter 선택, Esc 뒤로
-//  6) 844x390 · 1280x720 · 390x844 스크린샷 → tools/dev/shots/menu-d-*.png (진행 기록을 조금 채운 상태)
+//  6) 844x390 · 1280x720 · 390x844 스크린샷 → tools/dev/shots/menu-d-*.png · menu-game2-*.png(게임 모드 · 서바이벌) (진행 기록을 조금 채운 상태)
 //  사용: node tools/dev/menu-d-check.cjs   (PORT 환경 변수, 기본 8766 · sim/ 에서 python3 -m http.server 8766)
 const { chromium } = require("playwright");
 const path = require("path");
@@ -31,27 +31,41 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
     const small = async () => page.$$eval(".dmenu button", (els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.width < 44 || r.height < 44); }).map((e) => e.textContent.trim() || e.getAttribute("aria-label")));
     const hscroll = () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll(".dmenu, .dmenu *")].some((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== "hidden" && getComputedStyle(e).overflowX !== "clip" && e.tagName !== "B"));
 
-    // ── 게임 모드
+    // ── 게임 모드: 카드 넉 장 (레이싱 · 서바이벌 · 드론 태그 · 깃발뺏기)
+    const cards = () => page.$$eval(".gcard", (els) => els.map((e) => ({ v: e.dataset.v, name: e.querySelector(".gtx b").textContent, text: e.textContent.trim(), cur: e.classList.contains("cur"), h: e.getBoundingClientRect().height, w: e.getBoundingClientRect().width,
+      pic: getComputedStyle(e.querySelector(".dimg")).backgroundImage.includes("tiles.webp"), fit: e.querySelector(".gtx b").scrollWidth <= e.querySelector(".gtx b").clientWidth + 1 })));
     await click('.hcard[data-v="game"]');
-    let s = await st(), t = await tiles();
+    let s = await st(), t = await cards();
     chk(s.screen === "group" && s.dm.includes("dm-game"), `게임 모드 진입 (${s.screen} ${s.dm})`);
-    chk(t.map((x) => x.name).join(",") === "레이싱,팀 파이트,돌파 작전,드론 태그,깃발뺏기", `게임 모드 타일 5개: ${t.map((x) => x.name).join(",")}`);
-    chk(t.every((x) => x.h >= 44 && x.w >= 44), "타일 크기 44px 이상");
+    chk(t.map((x) => x.name).join(",") === "레이싱,서바이벌,드론 태그,깃발뺏기", `게임 모드 카드 4장: ${t.map((x) => x.name).join(",")}`);
+    chk(t.every((x) => x.text === x.name), "카드에는 이름만 (설명·영어 라벨 없음)");
+    chk(t.every((x) => x.pic && x.fit), "카드마다 아틀라스 그림 · 이름이 잘리지 않음");
+    chk(t.every((x) => x.h >= 44 && x.w >= 44) && !(await page.$(".dmenu .dtile")), "카드 크기 44px 이상 · 그림 타일 아님");
     chk(!(await small()).length, `작은 터치 대상 없음 ${await small()}`);
-    await click('.dtile[data-v="race"]'); s = await st();
+    await click('.gcard[data-v="race"]'); s = await st();
     chk(s.screen === "setup" && s.mode === "race" && !s.dm, "레이싱 → 모드 설정");
     await back(); s = await st(); chk(s.screen === "group" && s.dm.includes("dm-game"), "뒤로 → 게임 모드");
-    chk((await tiles())[0].cur, "고른 모드(레이싱)가 강조된다");
-    await click('.dtile[data-v="tf"]'); s = await st();
-    chk(s.screen === "setup" && s.mode === "survival" && s.sv === "tf" && (await page.$('.screen.split [data-step="1"]')) !== null, "팀 파이트 → 모드 설정 (맵·옵션)");
+    chk((await cards())[0].cur, "고른 모드(레이싱)가 강조된다");
+    await click('.gcard[data-v="tag"]'); s = await st(); chk(s.screen === "setup" && s.mode === "tag", "드론 태그 → 설정");
     await back();
-    await click('.dtile[data-v="tag"]'); s = await st(); chk(s.screen === "setup" && s.mode === "tag", "드론 태그 → 설정");
-    await back();
-    await click('.dtile[data-v="ctf"]'); s = await st(); chk(s.screen === "setup" && s.mode === "ctf", "깃발뺏기 → 설정");
+    await click('.gcard[data-v="ctf"]'); s = await st(); chk(s.screen === "setup" && s.mode === "ctf", "깃발뺏기 → 설정");
     await back();
 
+    // ── 서바이벌: ① 미션 종류(팀 파이트 · 돌파 작전) → ② 맵 → ③ 옵션
+    const kinds = () => page.$$eval('[data-step="1"] .kindcard', (els) => els.map((e) => ({ v: e.dataset.v, text: e.textContent.trim(), sel: e.classList.contains("sel"), h: e.getBoundingClientRect().height, pic: getComputedStyle(e.querySelector(".dimg")).backgroundImage.includes("tiles.webp") })));
+    await click('.gcard[data-v="survival"]'); s = await st(); let k = await kinds();
+    chk(s.screen === "setup" && s.mode === "survival" && s.sv === "tf" && !s.dm, "서바이벌 → 모드 설정 (팀 파이트가 펼쳐진다)");
+    chk(k.map((x) => x.text).join(",") === "팀 파이트,돌파 작전" && k[0].sel && !k[1].sel && k.every((x) => x.pic && x.h >= 44), `1단계 미션 종류: ${k.map((x) => x.text + (x.sel ? "(선택)" : "")).join(" · ")}`);
+    chk((await page.textContent('[data-step="1"] h3')) === "미션 종류" && (await page.$('[data-step="2"] .mapcard')) !== null && (await page.$('[data-step="3"] .opt')) !== null, "2단계 맵 · 3단계 옵션");
+    chk(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), "서바이벌 화면: 가로 넘침 없음");
+    await click('.kindcard[data-v="strike"]'); s = await st();
+    chk(s.dm.includes("dm-strike") && s.sv === "strike", "돌파 작전 카드 → 돌파 작전 그림 타일");
+    await back(); s = await st(); k = await kinds();
+    chk(s.screen === "setup" && !s.dm && s.sv === "tf" && k.length === 2, "뒤로 → 서바이벌 미션 종류");
+    await back(); s = await st(); chk(s.screen === "group" && s.dm.includes("dm-game") && (await cards())[1].cur, "뒤로 → 게임 모드 (서바이벌 강조)");
+
     // ── 돌파 작전
-    await click('.dtile[data-v="strike"]'); s = await st(); t = await tiles();
+    await click('.gcard[data-v="survival"]'); await click('.kindcard[data-v="strike"]'); s = await st(); t = await tiles();
     chk(s.dm.includes("dm-strike") && s.mode === "survival" && s.sv === "strike", "돌파 작전 진입");
     chk(t.map((x) => x.name).join(",") === "지구,기계제국,에일", `진영 타일: ${t.map((x) => x.name + (x.dis ? "(잠김)" : "") + (x.sub ? " " + x.sub : "")).join(" · ")}`);
     chk(t[1].dis && t[2].dis && t[1].lock && t[2].lock && !t[0].dis, "처음 기록: 기계제국·에일 잠김(자물쇠·disabled)");
@@ -63,7 +77,7 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
     await click(".dfoot .go");
     let cfg = await page.evaluate(() => window.__cfgs.pop());
     chk(cfg && cfg.mode === "strike" && cfg.camp === "earth" && cfg.op === 1 && cfg.run, `시작 → 지구 미션 1 출격 설정 (${cfg && cfg.mode} ${cfg && cfg.camp} ${cfg && cfg.op})`);
-    await back(); s = await st(); chk(s.screen === "group" && s.dm.includes("dm-game"), "뒤로 → 게임 모드");
+    await back(); await back(); s = await st(); chk(s.screen === "group" && s.dm.includes("dm-game"), "뒤로 두 번 → 게임 모드");
     await back(); s = await st(); chk(s.screen === "main", "뒤로 → 메인");
 
     // ── 연습 모드
@@ -94,13 +108,19 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
     // ── 키보드: 게임 모드에서 방향키 + Enter, Esc
     await click('.hcard[data-v="game"]');
     await page.evaluate(() => { document.activeElement && document.activeElement.blur(); window.__game.padui._clear(); });
-    const dir = "ArrowRight";
-    await page.keyboard.press(dir); await page.keyboard.press(dir); await page.waitForTimeout(40);
-    const foc = await page.evaluate(() => (document.activeElement || {}).dataset ? document.activeElement.dataset.v : null);
-    chk(foc === "tf", `방향키 이동 (첫 입력 = 강조 타일, 다음 → ${foc})`);
+    const foc = () => page.evaluate(() => (document.activeElement || {}).dataset ? document.activeElement.dataset.v : null);
+    const col1 = await page.evaluate(() => { const c = [...document.querySelectorAll(".gcard")]; return c[0].getBoundingClientRect().top !== c[1].getBoundingClientRect().top; });   // 세로 창: 한 줄로 쌓인다
+    await page.keyboard.press("ArrowRight"); await page.waitForTimeout(40);
+    chk((await foc()) === "race", `첫 방향키 = 첫 카드 (고른 모드가 없을 때 · ${await foc()})`);
+    const walk = col1 ? [["ArrowDown", "survival"], ["ArrowDown", "tag"], ["ArrowDown", "ctf"], ["ArrowUp", "tag"], ["ArrowUp", "survival"]] : [["ArrowRight", "survival"], ["ArrowDown", "ctf"], ["ArrowLeft", "tag"], ["ArrowUp", "race"], ["ArrowRight", "survival"]];
+    const got = []; for (const [key] of walk) { await page.keyboard.press(key); await page.waitForTimeout(40); got.push(await foc()); }
+    chk(got.join(",") === walk.map((x) => x[1]).join(","), `방향키로 카드 사이 이동: ${got.join(" → ")}`);
     await page.keyboard.press("Enter"); await page.waitForTimeout(80); s = await st();
-    chk(s.screen === "setup" && s.sv === "tf", "Enter → 팀 파이트 설정");
+    chk(s.screen === "setup" && s.mode === "survival" && s.sv === "tf", "Enter → 서바이벌 설정");
     await page.keyboard.press("Escape"); await page.waitForTimeout(80); s = await st(); chk(s.screen === "group", "Esc → 게임 모드");
+    await page.evaluate((c1) => { const p = window.__game.padui; p._nav("up"); p._nav(c1 ? "up" : "left"); }, col1);   // 첫 입력 = 강조 카드(서바이벌), 다음 → 레이싱 await page.evaluate(() => window.__game.padui._nav("ok")); await page.waitForTimeout(80); s = await st();
+    chk(s.screen === "setup" && s.mode === "race", `게임패드 이동·확인 → ${s.mode} 설정`);
+    await page.evaluate(() => window.__game.padui._nav("back")); await page.waitForTimeout(80); s = await st(); chk(s.screen === "group", "게임패드 뒤로 → 게임 모드");
     await page.keyboard.press("Escape"); await page.waitForTimeout(80);
 
     // ── 진행 기록을 채운 상태: 스토리 1~3장 완료 · 4장 2단계, 지구 미션 6 목숨 5 → 잠김 표시·진행 숫자·처음부터/이어하기
@@ -111,9 +131,13 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
       const u = window.__game.ui; u.sel.chapter = "c4"; u.sel.camp = "earth"; u.sel.mode = "race"; u._persist(); u.show("main");
     });
     await click('.hcard[data-v="game"]'); await page.waitForTimeout(400);
-    await page.screenshot({ path: path.join(SHOTS, `menu-d-game-${tag}.png`) });
+    await page.screenshot({ path: path.join(SHOTS, `menu-game2-${tag}.png`) });
     chk(!(await hscroll()), "게임 모드: 가로 넘침 없음");
-    await click('.dtile[data-v="strike"]'); await page.waitForTimeout(400);
+    await click('.gcard[data-v="survival"]'); await page.waitForTimeout(700);
+    await page.screenshot({ path: path.join(SHOTS, `menu-game2-survival-${tag}.png`) });
+    const sm = await page.$$eval(".screen.split .kindcard, .screen.split .back", (els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).map((e) => `${e.className} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`));
+    chk(!sm.length, `서바이벌: 종류 카드·뒤로 단추 44px 이상 ${sm}`);
+    await click('.kindcard[data-v="strike"]'); await page.waitForTimeout(400);
     t = await tiles(); chk(t[0].sub === "5 / 15 · 목숨 5", `지구 진행 표시: ${t[0].sub}`);
     chk((await page.$$eval(".dfoot button", (els) => els.map((e) => e.textContent))).join(",") === "처음부터,이어하기", "진행 있음: 처음부터 · 이어하기");
     await page.screenshot({ path: path.join(SHOTS, `menu-d-strike-${tag}.png`) });

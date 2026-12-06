@@ -120,7 +120,7 @@ export class PadUI {
     // 아직 고른 것이 없으면 첫 입력은 기본 요소(주 버튼·선택된 카드)를 강조만 한다
     if (!this.cur || !items.includes(this.cur)) {
       const has = (c) => items.find((el) => el.classList.contains(c));
-      this._focus(has("primary") || has("hcard") || has("sel") || has("dcard") || items.find((el) => !el.classList.contains("back")) || items[0]);
+      this._focus(has("primary") || has("hcard") || has("sel") || has("dcard") || has("gcard") || has("dtile") || items.find((el) => !el.classList.contains("back")) || items[0]);
       return;
     }
     const el = this.cur;
