@@ -40,33 +40,27 @@ const _vig = { l: 0, r: 0, t: 0, b: 0 }, _vigT = { l: 0, r: 0, t: 0, b: 0 };
 let _vigG = null, _vigW = 0, _vigH = 0;
 
 export function drawBossCut(h, k) {
-  const g = h.g, u = h.u, W = h.W, H = h.H, e = Math.min(1, k.t / 0.35), bar = H * 0.13 * e, a = k.a;
+  // 레터박스·이름 카드는 카메라가 가고 오는 것(k.mix)에 맞춰 서서히 들어오고 나간다 — 갑자기 켜지거나 번쩍이지 않는다
+  const g = h.g, u = h.u, W = h.W, H = h.H, e = k.mix === undefined ? Math.min(1, k.t / 0.35) : k.mix, bar = H * 0.11 * e, a = k.a;
   g.fillStyle = "#000"; g.fillRect(0, 0, W, bar); g.fillRect(0, H - bar, W, bar);
   const col = k.mid ? "#ffb02e" : "#ff3d4d";
-  h.text("⚠ WARNING ⚠", W / 2, bar + 34 * u, { size: 22, align: "center", color: col });
-  // 이름 카드: 0.4초부터 왼쪽에서 들어와 멈추고, 끝나기 직전 오른쪽으로 빠진다
-  const inK = clamp((k.t - 0.4) / 0.35, 0, 1), outK = clamp((k.t - (k.dur - 0.35)) / 0.35, 0, 1);
+  const inK = clamp((k.t - 0.25) / 0.35, 0, 1) * e;
   const ease = (x) => 1 - Math.pow(1 - x, 3);
-  const off = (1 - ease(inK)) * -W * 0.7 + ease(outK) * W * 0.7;
-  if (inK > 0) {
-    const cy = H * 0.64, bh = 92 * u, skew = 26 * u;
+  if (inK > 0.01) {
+    const cy = H * 0.7, bh = (k.mid ? 64 : 84) * u, off = (1 - ease(inK)) * -36 * u;
     g.save(); g.translate(off, 0);
-    h.fade(0.9);
-    g.beginPath(); g.moveTo(-20, cy - bh / 2); g.lineTo(W + 20, cy - bh / 2 - skew); g.lineTo(W + 20, cy + bh / 2 - skew); g.lineTo(-20, cy + bh / 2); g.closePath();
-    g.fillStyle = "rgba(8,10,20,0.86)"; g.fill();
-    g.fillStyle = col; g.fillRect(-20, cy + bh / 2 - 5 * u, W + 40, 5 * u);   // 아래 색 띠
-    h.fade(1);
-    const spread = (1 - ease(inK)) * 18;                                   // 자간이 좁혀지며 자리 잡는 이름
-    h.text(`${k.mid ? "MID BOSS" : "BOSS"}${k.sub && k.sub !== "보스" && k.sub !== "중간 보스" ? " · " + k.sub : ""}`, W / 2, cy - 22 * u - skew / 2, { size: 14, align: "center", color: col });
-    g.save(); if (g.letterSpacing !== undefined) g.letterSpacing = `${spread * u}px`;
-    h.text(k.name, W / 2, cy + 18 * u - skew / 2, { size: 40, align: "center", color: "#fff" });
-    g.restore();
-    const bw = Math.min(520 * u, W * 0.6), fill = clamp((k.t - 0.9) / 1.2, 0, 1);
-    h.bar(W / 2 - bw / 2, cy + 32 * u - skew / 2, bw, 10 * u, (a.hp / a.maxHp) * fill, col);
+    h.fade(0.88 * inK);
+    g.fillStyle = "rgba(8,10,20,0.86)"; g.fillRect(0, cy - bh / 2, W, bh);
+    g.fillStyle = col; g.fillRect(0, cy + bh / 2 - 3 * u, W, 3 * u);   // 아래 색 띠
+    h.fade(inK);
+    h.text(`⚠ ${k.mid ? "MID BOSS" : "BOSS"}${k.sub && k.sub !== "보스" && k.sub !== "중간 보스" ? " · " + k.sub : ""}`, W / 2, cy - (k.mid ? 14 : 20) * u, { size: 13, align: "center", color: col });
+    h.text(k.name, W / 2, cy + (k.mid ? 12 : 14) * u, { size: k.mid ? 28 : 36, align: "center", color: "#fff" });
+    if (!k.mid) { const bw = Math.min(520 * u, W * 0.6), fill = clamp((k.t - 0.5) / 0.8, 0, 1); h.bar(W / 2 - bw / 2, cy + 28 * u, bw, 8 * u, (a.hp / a.maxHp) * fill, col); }
     g.restore();
   }
+  h.fade(clamp((k.t - 0.3) / 0.3, 0, 1) * e);
+  if (!k.out) h.text(`탭 · 아무 키 — 건너뛰기`, W - 18 * u, H - bar - 10 * u, { size: 12, align: "right", color: "#9aa8bc" });
   h.fade(1);
-  if (k.t > 0.6) h.text(`${h.keyName("fire", "레이저 버튼", true)} 건너뛰기`, W - 18 * u, H - bar + 22 * u > H - 8 ? H - 12 * u : H - bar - 10 * u, { size: 12, align: "right", color: "#9aa8bc" });
 }
 
 // 보스 체력바: 위 가운데 넓게 (살아 있는 보스 모두, 위에서 아래로 쌓는다)

@@ -12,7 +12,7 @@ const UI_NOW = new Set(["click", "confirm", "back"]);
 // ElevenLabs 로 만든 녹음 효과음 (sim/audio/sfx/*.mp3). 없으면 합성음
 const SAMPLE_NAMES = ["explode", "bigkill", "hurt", "shieldup", "pickup", "boost", "whoosh", "warn", "click", "beep", "emp", "gate"];   // 레이저·미사일·락온은 합성음이 더 낫다(사용자 의견)
 // 큰 소리가 나면 음악을 잠깐 낮춘다 [내림 깊이(0..0.5), 유지 초] — 소리가 크고 가까울수록(vol) 깊다
-const DUCK = { explode: [0.3, 0.14], bigkill: [0.34, 0.2], hitboom: [0.3, 0.14], hurt: [0.16, 0.1], hitcrash: [0.2, 0.12], shieldbreak: [0.2, 0.14], crash: [0.3, 0.2], missile: [0.12, 0.1] };
+const DUCK = { bossthud: [0.3, 0.3], explode: [0.3, 0.14], bigkill: [0.34, 0.2], hitboom: [0.3, 0.14], hurt: [0.16, 0.1], hitcrash: [0.2, 0.12], shieldbreak: [0.2, 0.14], crash: [0.3, 0.2], missile: [0.12, 0.1] };
 // 맵 분위기 바닥소리(biome): [필터 종류, 중심 Hz, Q, 음량, 일렁임 Hz, 일렁임 깊이(0..1)] — 아주 낮게 깔리는 노이즈
 const AMB = {
   urban: ["bandpass", 170, 0.5, 0.034, 0.07, 0.25], forest: ["bandpass", 1900, 0.35, 0.02, 0.13, 0.45], sea: ["lowpass", 720, 0.4, 0.05, 0.11, 0.6],
@@ -546,6 +546,20 @@ export class Sound {
       case "lock": T("square", 1500, 1500, 0.06, 0.07); T("square", 2000, 2000, 0.13, 0.07, 0.07); break;
       case "locktone": T("sine", 2000, 2000, 0.04, 0.03); break;
       case "warn": T("square", 980, 980, 0.085, 0.085); T("square", 740, 740, 0.085, 0.085, 0.1); break;
+      // ── 보스 등장 (bossintro.js) ──
+      case "bossalarm":   // 낮게 울리는 경보: 두 번 오르내리는 저음 사이렌 + 깔리는 저음
+        for (let i = 0; i < 2; i++) { T("sawtooth", 98, 147, 0.5, 0.075, i * 0.56, 0.08); T("sawtooth", 99.5, 149, 0.5, 0.055, i * 0.56, 0.08); T("triangle", 196, 294, 0.5, 0.05, i * 0.56, 0.1); }
+        T("sine", 49, 46, 1.25, 0.2, 0, 0.12); N(1.2, 0.05, 260, 180, 0, "lowpass", 0.7, 0.2); break;
+      case "bossthud":    // 착지·등장 '쿠우웅': 깊게 떨어지는 저음 + 묵직한 흙 소리 + 긴 여운
+        T("sine", 92, 27, 1.25, 0.6, 0, 0.006); T("sine", 58, 24, 1.6, 0.38, 0.02, 0.02); T("triangle", 140, 44, 0.3, 0.16);
+        N(0.5, 0.42, 900, 70, 0, "lowpass", 0.7, 0.004); N(1.5, 0.14, 240, 50, 0.05, "lowpass", 0.7, 0.05); N(0.7, 0.07, 2600, 500, 0.03, "bandpass", 0.8, 0.02); break;
+      case "bossrumble":  // 땅이 갈라지며 솟는 소리: 점점 커지는 낮은 진동
+        N(1.2, 0.34, 90, 240, 0, "lowpass", 0.8, 0.7); T("sawtooth", 38, 54, 1.1, 0.12, 0, 0.6); T("sine", 44, 60, 1.1, 0.24, 0, 0.5);
+        for (let i = 0; i < 5; i++) N(0.09, 0.09, 1400, 500, 0.15 + i * 0.19 + Math.random() * 0.05, "bandpass", 1.5); break;
+      case "bossdescend": // 하늘에서 내려오는 큰 기체: 내려앉는 낮은 엔진음 + 바람
+        T("sawtooth", 110, 55, 1.3, 0.085, 0, 0.3); T("sawtooth", 111.5, 56, 1.3, 0.065, 0, 0.3); T("sine", 74, 37, 1.3, 0.2, 0, 0.3); N(1.3, 0.13, 1400, 300, 0, "bandpass", 0.9, 0.4); break;
+      case "bosswhoosh":  // 날아 들어오는 바람 가르는 소리 (낮게)
+        N(0.9, 0.3, 300, 1500, 0, "bandpass", 1.1, 0.5); N(0.5, 0.16, 1500, 380, 0.75, "bandpass", 1.1, 0.03); T("sawtooth", 70, 130, 0.9, 0.07, 0, 0.5); break;
       // ── 진행·보상 ──
       case "gate": T("sine", 880, 1320, 0.12, 0.16); T("sine", 1320, 1760, 0.14, 0.12, 0.07); N(0.12, 0.05, 1200, 5000, 0, "bandpass", 1.2, 0.03); break;
       case "lap": [660, 880, 1100, 1320].forEach((f, i) => T("triangle", f, f, 0.14, 0.14, i * 0.08)); break;

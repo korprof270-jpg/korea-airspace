@@ -2,7 +2,7 @@
 //  · 미션마다 그 진영의 다른 맵에서 (campMap — 진영의 맵 목록은 보스 테마 표 bossdefs.js THEMES.fac 에서)
 //  · records["strikeCamp:<진영>"] = { v: 1, m, pts, up, lives, cont, dead? }  (0 = 진행 없음, 없음(undefined) = 옛 기록을 아직 옮기지 않음)
 //     m     다음에 할 미션 (1~15)
-//     pts·up 그 미션을 시작할 때의 ⓟ·업그레이드 (미션 도중에는 바뀌지 않는다 — 이어하기는 늘 미션 처음부터)
+//     pts·up 지금의 ⓟ·업그레이드 (미션 도중에도 업그레이드·목숨 구입·스테이지 통과·나가기 때 함께 적는다 — 이어하기는 미션 처음부터, 산 것은 그대로)
 //     lives 남은 목숨 (진행 전체에 7개, 미션 사이에 채우지 않는다. 미션 도중 잃으면 바로 줄여 적는다)
 //     cont  이어하기(1회)를 썼는가   · dead: 목숨 0인 채로 나갔다 → 다음에 불러올 때 실패로 처리
 //    records["strikeCampOp:<진영>"] = 그 캠페인에서 깬 가장 높은 미션 (15 → 다음 캠페인이 열린다 · 첫 승리 훈장)
@@ -95,6 +95,16 @@ export function markLives(c, m, snap, lives, t) {
   const k = key(c, t), cur = records[k];
   const st = cur && typeof cur === "object" && (cur.m | 0) === m ? cur : { v: 1, m, pts: snap.pts, up: Object.assign({}, snap.up), lives: snap.lives, cont: snap.cont ? 1 : 0 };
   if (lives <= 0) st.dead = 1; else { delete st.dead; st.lives = Math.min(st.lives | 0 || RUN_LIVES, lives); }
+  records[k] = st; save();
+}
+// 미션 도중 지갑 저장 (업그레이드·목숨 구입, 스테이지 통과, 나가기): ⓟ·업그레이드·목숨을 한 번에 적는다 — 업그레이드만 남고 ⓟ만 사라지는 일이 없게
+//  목숨 0(dead)으로 적힌 진행은 건드리지 않는다 (불러올 때 실패 처리)
+export function markWallet(c, m, snap, w, t) {
+  const k = key(c, t), cur = records[k];
+  const st = cur && typeof cur === "object" && (cur.m | 0) === m ? cur : { v: 1, m, lives: snap.lives, cont: snap.cont ? 1 : 0 };
+  if (st.dead) return;
+  st.pts = Math.max(0, Math.floor(+w.pts || 0)); st.up = Object.assign({}, w.up || {});
+  if (w.lives > 0) st.lives = cl(w.lives | 0, 1, RUN_LIVES);
   records[k] = st; save();
 }
 // 미션 성공 → 다음 미션으로 (15를 깨면 진행 끝 · 다음 캠페인이 열린다). 돌려주는 값: 이 캠페인에서 처음 깬 미션인가

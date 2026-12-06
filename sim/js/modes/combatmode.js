@@ -8,6 +8,7 @@ import { SwarmWar, swarmWanted } from "../swarmwar.js";
 import { Ambience, ambienceWanted } from "../ambience.js";
 import { Chatter, installRadio } from "../radio.js";
 import { Drama } from "../drama.js";
+import { BossIntro, introSeen } from "./bossintro.js";
 
 const _v = new THREE.Vector3();
 
@@ -41,33 +42,49 @@ export class CombatMode extends Mode {
     this.bossIntro(b, b.name, o.sub || (mid ? "중간 보스" : "보스"), mid);
     return b;
   }
-  // 등장 컷신: 레터박스 + 보스 둘레를 도는 카메라 + 이름·체력바. 그동안 전투는 멈춘다
+  // 등장 컷 (bossintro.js): 카메라가 보스 앞으로 갔다가 조종사 시점으로 부드럽게 돌아온다 (보스 2.0초 · 중간 보스 1.1초).
+  // 그동안 전투는 멈추고(탄·피해 없음) 보스의 등장 동작만 실시간으로 돈다. 같은 이름의 보스는 한 판에 한 번만
   bossIntro(a, name, sub, mid = false) {
     a.bossBar = { name, mid };
-    this.cut = { t: 0, dur: 3.6, a, name, sub, mid, ang: Math.atan2(this.s.player.body.pos.x - a.pos.x, this.s.player.body.pos.z - a.pos.z) };
-    this.s.player.frozen = true;
-    this.s.game.sound.play("warn"); this.s.game.sound.play("bigkill", 0.6);
-    this.s.feel.emit("blast", 0.5, a.pos);
-  }
-  _cutStep(dt) {
-    const k = this.cut, a = k.a, s = this.s;
-    k.t += dt;
-    if ((k.t > 0.6 && s.game.input.take("fire")) || k.t >= k.dur || !a.alive) {   // 사격 버튼으로 건너뛰기
-      this.cut = null; s.debugCam = null; s.player.frozen = false; s.player.camInit = false;
-      s.hud.toast(k.msg || `${k.name} 출현!`, k.mid ? "#ffb02e" : "#ff4a5a", k.msg ? 2.4 : 1.6, 26);   // msg: 모드가 정한 출현 문구 (예: 최종 웨이브)
+    const s = this.s, snd = s.game.sound;
+    if (introSeen(this, name)) {   // 이미 본 보스: 컷 없이 이름만
+      s.hud.toast(`${name} 출현!`, mid ? "#ffb02e" : "#ff4a5a", 1.6, 26); snd.play("bossalarm", 0.6);
       return;
     }
-    if (k.t < 0.15 && Math.floor(k.t * 60) % 20 === 0) s.game.sound.play("warn");
-    // 카메라: 보스 둘레를 돌며 다가가고(밀어 넣기), 이름 카드가 들어오는 순간 화면을 한 번 울린다.
-    // '움직임 줄이기'에서는 한 자리에 고정
-    const still = settings.fx && settings.fx.reduceMotion;
-    const R = a.cutR || a.radius * 2.2 + 5, ang = k.ang + (still ? 0.4 : k.t * 0.55), e = still ? 1 : Math.min(1, k.t / 0.8);
-    const r = R * (1.6 - 0.6 * e * e * (3 - 2 * e));
-    if (!k.hit && k.t >= 0.4) { k.hit = true; s.feel.addTrauma(0.35); s.feel.fovPunch -= 4; s.feel.flash(k.mid ? "255,176,46" : "255,61,77", 0.35, 3, "vig"); }
-    const push = still ? 0 : Math.min(1, k.t / k.dur);
+    if (this._intro) this._intro.end();
+    const k = (this.cut = { t: 0, dur: mid ? 1.1 : 2.0, tIn: mid ? 0.25 : 0.35, tOut: mid ? 0.35 : 0.5, mixRaw: 0, mix: 0, out: false, a, name, sub, mid });
+    this._intro = new BossIntro(this, k);
+    s.player.frozen = true;
+    snd.play("bossalarm", mid ? 0.7 : 1);
+    try { const mus = s.game.music; if (mus && mus.setBoss) mus.setBoss(true); } catch (_) { /* 보스 곡 전환 실패는 무시 */ }   // 보스 곡은 등장과 함께 (컷 동안에는 combat.update 가 돌지 않는다)
+  }
+  _cutEnd() {
+    const k = this.cut, s = this.s;
+    if (this._intro) { this._intro.end(); this._intro = null; }
+    this.cut = null; s.debugCam = null; s.player.frozen = false;
+    if (k) s.hud.toast(k.msg || `${k.name} 출현!`, k.mid ? "#ffb02e" : "#ff4a5a", k.msg ? 2.4 : 1.6, 26);   // msg: 모드가 정한 출현 문구 (예: 최종 웨이브)
+  }
+  _cutStep(dt) {
+    const k = this.cut, a = k.a, s = this.s, I = this._intro;
+    k.t += dt;
+    const still = settings.fx && settings.fx.reduceMotion;   // '움직임 줄이기': 카메라가 날아가지 않고 바로 바뀐다
+    if (!k.out && ((I && I.skip) || (k.t > 0.3 && s.game.input.take("fire")) || k.t >= k.dur - k.tOut || !a.alive)) {   // 화면 탭 · 아무 키 · 사격 버튼으로 건너뛰기
+      k.out = true; k.skipped = k.t < k.dur - k.tOut - 1e-6;
+      if (k.skipped) k.tOut = Math.min(k.tOut, 0.3);
+    }
+    k.mixRaw = Math.max(0, Math.min(1, k.mixRaw + (k.out ? -dt / k.tOut : dt / k.tIn)));
+    if (k.out && (k.mixRaw <= 0 || still || !I)) return this._cutEnd();
+    k.mix = still ? 1 : k.mixRaw * k.mixRaw * (3 - 2 * k.mixRaw);
+    if (!I) return this._cutEnd();
+    // 등장 동작: 카메라가 반쯤 갔을 때 시작해 돌아오기 직전에 끝난다. 건너뛰면 곧바로 제자리
+    const t0 = k.tIn * 0.5, T = Math.max(0.2, k.dur - k.tOut - t0 - (k.mid ? 0.1 : 0.2));
+    const e = k.skipped ? 1 : Math.max(0, Math.min(1, (k.t - t0) / T));
+    I.pre();
     this._cutUnits(dt);
-    s.debugCam = { pos: [a.pos.x + Math.sin(ang) * r, a.pos.y + R * 0.25 + 2, a.pos.z + Math.cos(ang) * r], look: [a.pos.x, a.pos.y + R * 0.08 * push, a.pos.z], fov: 60 - 14 * push * push * (3 - 2 * push) };
-    if (!a.unit) a.model.position.copy(a.pos);
+    if (!a.unit && a.model) a.model.position.copy(a.pos);
+    if (I.T && !a.unit) for (const sp of I.T.M.spin) sp.obj.rotation.y += sp.sp * dt;   // 비행 보스: 회전익은 컷 동안에도 돈다 (두뇌는 멈춰 있다)
+    I.post(e, dt);
+    s.debugCam = I.cam(k.mix, k.t / k.dur);
   }
 
   // 벽·지면 충돌은 추락 대신 피해
@@ -90,6 +107,7 @@ export class CombatMode extends Mode {
   update(dt) {
     this._extrasTick(dt);
     if (this.cut) return this._cutStep(dt);
+    if (this._intro) { this._intro.end(); this._intro = null; }   // 컷이 밖에서 지워졌으면 등장 동작도 걷어낸다
     super.update(dt);
     if (this.state !== "countdown") this.combat.update(dt);
     this._fleetTick(dt, this.state === "run");
@@ -131,7 +149,7 @@ export class CombatMode extends Mode {
     super.finish(result);
   }
 
-  dispose() { if (this.ambience) this.ambience.dispose(); if (this.cargo) this.cargo.dispose(); if (this.fleet) this.fleet.dispose(); if (this.swarm) this.swarm.dispose(); this.combat.dispose(); }
+  dispose() { if (this._intro) { this._intro.end(); this._intro = null; } if (this.ambience) this.ambience.dispose(); if (this.cargo) this.cargo.dispose(); if (this.fleet) this.fleet.dispose(); if (this.swarm) this.swarm.dispose(); this.combat.dispose(); }
 
   // HUD 목표: 조준·락온 중인 적이 우선, 없으면 임무 목표(각 모드의 missionObjective)
   hudObjective() {
