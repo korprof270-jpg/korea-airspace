@@ -1226,6 +1226,7 @@ body.nocur, body.nocur * { cursor: none !important; }
 .dtile.lk .dbar { color: #8b95a3; }
 /* 게임 모드: 메인 메뉴와 같은 카드(.hcard) 넉 장을 2x2 (.hcards.wide.n4). 그림만 아틀라스 컨셉샷 */
 .hcard .hbg.hpic { background: none; overflow: hidden; container-type: size; }
+body.rot .hub.group .hcards.wide.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* 폰 세로(돌려 그린 화면)도 가로 화면처럼 2x2 */
 .hub.group .hhead .back { min-height: 44px; }
 /* 서바이벌 '미션 종류' 단계의 그림 카드 (모드 설정 화면 안) */
 .card.kindcard { padding: 8px 8px 12px; }

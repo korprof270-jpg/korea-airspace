@@ -40,6 +40,7 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
     chk(t.map((x) => x.name).join(",") === "레이싱,서바이벌,드론 태그,깃발뺏기", `게임 모드 카드 4장: ${t.map((x) => x.name).join(",")}`);
     chk(t.every((x) => x.text === x.name), "카드에는 이름만 (설명·영어 라벨 없음)");
     chk(t.every((x) => x.pic && x.fit), "카드마다 아틀라스 그림 · 이름이 잘리지 않음");
+    chk(Math.min(...t.map((x) => Math.min(x.w, x.h))) >= 100, `그림이 보이는 카드 크기 (가장 짧은 변 ${Math.round(Math.min(...t.map((x) => Math.min(x.w, x.h))))}px)`);
     chk(t.every((x) => x.h >= 44 && x.w >= 44) && !(await page.$(".dmenu")) && (await page.$eval(".hub.group .back", (e) => e.getBoundingClientRect().height >= 44)), "카드·뒤로 단추 44px 이상 · 그림 타일 화면 아님");
     await click('.hub.group .hcard[data-v="race"]'); s = await st();
     chk(s.screen === "setup" && s.mode === "race" && !s.dm, "레이싱 → 모드 설정");
@@ -121,10 +122,11 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
     chk(s.screen === "setup" && s.mode === "survival" && s.sv === "tf", "Enter → 서바이벌 설정");
     await page.keyboard.press("Escape"); await page.waitForTimeout(80); s = await st(); chk(s.screen === "group", "Esc → 게임 모드");
     // 게임패드: 첫 입력 = 첫 카드(레이싱), 방향으로 다른 카드까지 갔다가 돌아와 확인 단추
+    await page.waitForTimeout(900);   // 카드 등장(0.6초)이 끝난 뒤
     const padAt = await page.evaluate(() => { const p = window.__game.padui, at = () => (p.cur && p.cur.isConnected ? p.cur.dataset.v : null); document.activeElement && document.activeElement.blur(); p._clear();
-      p._nav("down"); const first = at(), seen = new Set([first]); for (const d of ["right", "down", "left", "up", "right", "down", "left", "up"]) { p._nav(d); seen.add(at()); }
-      for (const d of ["left", "up", "right", "down", "left", "up", "right", "down"]) { if (at() === "race") break; p._nav(d); } return [first, ["race", "survival", "tag", "ctf"].filter((v) => seen.has(v)).length, at()]; });
-    chk(padAt[0] === "race" && padAt[1] >= 3 && padAt[2] === "race", `게임패드 첫 입력 = 첫 카드, 방향으로 카드 사이 이동 (${padAt.join(" · ")})`);
+      p._nav("down"); const first = at(), seen = new Set([first]); for (const d of ["down", "down", "down", "up", "up", "up", "right", "down", "left", "up"]) { p._nav(d); seen.add(at()); }
+      for (const d of ["left", "up", "right", "down", "left", "up", "right", "down"]) { if (at() === "race") break; p._nav(d); } return [first, ["race", "survival", "tag", "ctf"].filter((v) => seen.has(v)).length, at(), [...seen].join("/")]; });
+    chk(padAt[0] === "race" && padAt[1] === 4 && padAt[2] === "race", `게임패드 첫 입력 = 첫 카드, 방향으로 카드 사이 이동 (${padAt.join(" · ")})`);
     await page.evaluate(() => window.__game.padui._nav("ok")); await page.waitForTimeout(80); s = await st();
     chk(s.screen === "setup" && s.mode === "race", `게임패드 확인 → ${s.mode} 설정`);
     await page.evaluate(() => window.__game.padui._nav("back")); await page.waitForTimeout(80); s = await st(); chk(s.screen === "group", "게임패드 뒤로 → 게임 모드");
