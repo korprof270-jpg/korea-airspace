@@ -88,7 +88,7 @@ const T = {
   a_tagmenu() {
     const last = this.game.lastCfg || {};
     Object.assign(this.sel, { mode: "tag", tagVar: VAR[last.tagVar] ? last.tagVar : this.sel.tagVar }); this._persist();
-    this._group = "game";
+    this._group = "mission";
     this.game.quit(); this.show("setup");
   },
 };
