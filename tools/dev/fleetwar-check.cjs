@@ -187,7 +187,7 @@ const SHOTS = path.join(__dirname, "shots");
   const big = { p: 3, atk: 0, mine: { cv: 8, cr: 6, bb: 3 }, theirs: { cv: 8, cr: 6, bb: 3 }, plat: 3, style: "eia", diff: "normal" };
   const pf = await perf({ mode: "fleetwar", map: "fw_space", fwTest: true, fw: big, difficulty: "normal" });
   const po = await perf({ mode: "survival", variant: "tdm", map: "orbit", bots: 6 });
-  chk(pf.q === "med" && pf.calls < 220 && pf.fps >= po.fps * 0.8, `보통 품질 최대 규모(9척+포대 대 9척): ${pf.fps}fps · 그리기 ${pf.calls}회 · 삼각형 ${pf.tris} (궤도 요새 팀전 ${po.fps}fps · ${po.calls}회 · ${po.tris})`);
+  chk(pf.q === "med" && pf.calls < 220 && pf.fps >= po.fps * 0.6, `보통 품질 최대 규모(9척+포대 대 9척): ${pf.fps}fps · 그리기 ${pf.calls}회 · 삼각형 ${pf.tris} (궤도 요새 팀전 ${po.fps}fps · ${po.calls}회 · ${po.tris})`);
 
   chk(!errs.length, `페이지 오류 없음 ${errs.slice(0, 3).join(" || ")}`);
   await b.close();

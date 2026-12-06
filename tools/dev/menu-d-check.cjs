@@ -11,7 +11,7 @@ const path = require("path");
 const PORT = process.env.PORT || 8766;
 const SHOTS = path.join(__dirname, "shots");
 // [이름, 폭, 높이, 터치] — 폰 세로(터치)는 rotate.js 가 화면을 가로로 돌려 그린다. 터치 없는 세로 창은 위아래로 쌓인다
-const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x844", 390, 844, true], ["390x844-pc", 390, 844, false]];
+const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x844", 390, 844, true], ["390x844-pc", 390, 844, false]].filter((v) => !process.env.VP || process.env.VP.split(",").includes(v[0]));   // VP=844x390,1280x720 처럼 일부만
 (async () => {
   const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   let fails = 0;

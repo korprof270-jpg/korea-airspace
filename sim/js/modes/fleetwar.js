@@ -30,7 +30,7 @@ const SPACE = {
   env: {
     stars: true, cloud: 0, noWind: true, noShadow: true,
     sky: { top: 0x000004, horizon: 0x03040c, bottom: 0x000000 }, sunDir: [-0.6, 0.55, -0.58], sunColor: 0xfff4e4, sun: 3.5, sunDisc: 2.4,
-    hemi: 0.6, hemiSky: 0x9fb8ff, hemiGround: 0x3d5a8a, toon: { sun: 0.66, fill: 0.24 },
+    hemi: 0.85, hemiSky: 0x9fb8ff, hemiGround: 0x4a6aa0, toon: { sun: 0.66, fill: 0.3 },
     fog: { color: 0x05070f, near: 900, far: 3600 }, exposure: 1.0, glow: 2.0, bloom: { strength: 0.34, radius: 0.5, threshold: 0.92 }, look: { scatter: 0.06, shafts: 0.08 },
   },
   spawn: { pos: [-260, MID, 0], yaw: -90 },
