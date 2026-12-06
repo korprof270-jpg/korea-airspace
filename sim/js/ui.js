@@ -98,7 +98,7 @@ const HUB = {
   story: { name: "스토리 모드", en: "STORY", c: "#3dd68c", img: "4-story", desc: "노을의 날개 · 갈림길마다 작전 선택" },
   // 첫 페이지: 연습 · 스토리 · 레이싱 · 미션 · 서바이벌 (게임 모드 묶음은 풀었다. 코드는 남겨 둠)
   race: { name: "레이싱", en: "RACING", c: "#ff5a1f", img: "1-race", desc: "게이트를 지나 결승선까지" },
-  mission: { name: "미션", en: "MISSION", c: "#35ff7a", img: "6-vault", desc: "작전을 하나씩 돌파", items: ["strike"] },   // 미션 종류를 한 줄씩 쌓는다 — 새 미션 모드는 이 목록 끝(아래)에 붙인다
+  mission: { name: "미션", en: "MISSION", c: "#35ff7a", img: "6-vault", desc: "작전을 하나씩 돌파", items: ["strike", "tag"] },   // 미션 종류를 한 줄씩 쌓는다 — 새 미션 모드는 이 목록 끝(아래)에 붙인다
   survival: { name: "서바이벌", en: "SURVIVAL", c: "#ff3d5a", img: "2-combat", desc: "팀 파이트" },
   game: { name: "게임 모드", en: "GAME", c: "#ff5a1f", img: "2-combat", desc: "레이싱·공중전으로 겨루기", items: ["race", "mission", "survival"], hidden: true },   // 드론 태그·깃발뺏기는 메뉴에서 뺐다 (코드는 남겨 둠)   // 트래킹·프리스타일은 메뉴에서 숨김 (코드는 남겨 둠) //   // 레이드는 메뉴에서 뺐다 (사용자 요청)
 };
