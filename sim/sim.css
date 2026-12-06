@@ -1210,7 +1210,7 @@ body.nocur, body.nocur * { cursor: none !important; }
 .dgrid { flex: 1; min-height: 0; display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
 .dtile { position: relative; overflow: hidden; container-type: size; min-width: 0; min-height: 0; padding: 0; border: 2px solid var(--tline); border-radius: 14px;
   background: #121826; color: #dfe5ec; text-align: left; transition: border-color 0.15s; }
-.dtile .dimg, .gpic .dimg, .kpic .dimg { position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; width: max(100cqw, 216.22cqh); height: max(100cqh, 46.25cqw); translate: -50% -50%;
+.dtile .dimg, .hpic .dimg, .kpic .dimg { position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; width: max(100cqw, 216.22cqh); height: max(100cqh, 46.25cqw); translate: -50% -50%;
   background-image: url(img/menu/tiles.webp); background-repeat: no-repeat; }
 .dtile .dbar { position: absolute; left: 0; right: 0; bottom: 0; min-height: 46px; padding: 0 14px; display: flex; align-items: center; gap: 8px; background: var(--tbar); }
 .dtile .dbar b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 21px; font-weight: 900; letter-spacing: -0.02em; }
@@ -1224,21 +1224,9 @@ body.nocur, body.nocur * { cursor: none !important; }
 .dtile.lk { cursor: default; }
 .dtile.lk .dimg { filter: grayscale(1) brightness(0.45); }
 .dtile.lk .dbar { color: #8b95a3; }
-/* 게임 모드: 예전 카드 넉 장(2x2). 카드 가득 인게임 그림 + 왼쪽 어두운 이름 칸(모드 색 세로줄) · 고른 모드는 테두리·이름이 모드 색 */
-.ggrid { flex: 1; min-height: 0; display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
-.gcard { position: relative; overflow: hidden; min-width: 0; min-height: 0; padding: 0; border: 2px solid var(--tline); border-radius: 16px; background: #121826; color: #eef2f7; text-align: left; transition: border-color 0.15s; }
-.gcard .gpic { position: absolute; inset: 0 0 0 20%; overflow: hidden; container-type: size; }
-.gcard .gtx { position: absolute; left: 0; top: 0; bottom: 0; width: clamp(150px, 40%, 250px); padding: 0 34px 0 22px; display: flex; flex-direction: column; justify-content: center; gap: 4px;
-  background: #0d121c; clip-path: polygon(0 0, 100% 0, calc(100% - 26px) 100%, 0 100%); }
-.gcard .gtx::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--c); }
-.gcard .gtx b { font-size: 24px; font-weight: 900; letter-spacing: -0.02em; line-height: 1.15; white-space: nowrap; }
-.gcard .ggo { position: absolute; right: 12px; bottom: 12px; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--tbar); color: #eef2f7; }
-.gcard:hover { border-color: #3a4558; }
-.gcard:focus-visible { outline: 3px solid var(--ta); outline-offset: 2px; }
-.gcard.cur { border-color: var(--c); }
-.gcard.cur .gtx::before { width: 12px; }
-.gcard.cur .gtx b { color: var(--c); }
-.gcard.cur .ggo { background: var(--c); color: #0b0f17; }
+/* 게임 모드: 메인 메뉴와 같은 카드(.hcard) 넉 장을 2x2 (.hcards.wide.n4). 그림만 아틀라스 컨셉샷 */
+.hcard .hbg.hpic { background: none; overflow: hidden; container-type: size; }
+.hub.group .hhead .back { min-height: 44px; }
 /* 서바이벌 '미션 종류' 단계의 그림 카드 (모드 설정 화면 안) */
 .card.kindcard { padding: 8px 8px 12px; }
 .card.kindcard .kpic { display: block; position: relative; overflow: hidden; container-type: size; aspect-ratio: 640 / 296; margin-bottom: 9px; border: 2px solid var(--ink); border-radius: 10px; background: #18214a; }
@@ -1270,11 +1258,7 @@ body.nocur, body.nocur * { cursor: none !important; }
 @media (min-width: 1000px) and (min-height: 600px) {
   #ui > .screen.dmenu { gap: 14px; padding: calc(env(safe-area-inset-top) + 22px) calc(env(safe-area-inset-right) + 36px) calc(env(safe-area-inset-bottom) + 30px) calc(env(safe-area-inset-left) + 36px); }
   .dhead h1 { font-size: 28px; }
-  .dgrid, .ggrid, .dm-story .dgrid { gap: 14px; }
-  .gcard { border-radius: 18px; }
-  .gcard .gtx { padding: 0 40px 0 30px; }
-  .gcard .gtx b { font-size: 32px; }
-  .gcard .ggo { right: 16px; bottom: 16px; width: 44px; height: 44px; }
+  .dgrid, .dm-story .dgrid { gap: 14px; }
   .dm-story .dgrid { grid-auto-rows: calc((100cqh - 14px) / 2); }
   .dtile .dbar { min-height: 54px; padding: 0 18px; }
   .dtile .dbar b { font-size: 24px; }
@@ -1290,11 +1274,9 @@ body.nocur, body.nocur * { cursor: none !important; }
 @media (max-aspect-ratio: 4/5) {
   body:not(.rot) #ui > .screen.dmenu { overflow-y: auto; padding-left: calc(env(safe-area-inset-left) + 16px); padding-right: calc(env(safe-area-inset-right) + 16px); }
   body:not(.rot) .dgrid { flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: 160px; }
-  body:not(.rot) .ggrid { flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: 150px; }
-  body:not(.rot) .gcard .gtx { width: 46%; padding-right: 30px; }
   body:not(.rot) .dm-story .dscroll { flex: none; overflow: visible; container-type: normal; }
   body:not(.rot) .dm-story .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 112px; height: auto; }
   body:not(.rot) .dfoot .dbtn { flex: 1; }
   body:not(.rot) .dtabs button { padding: 0 12px; }
 }
-@media (prefers-reduced-motion: reduce) { #ui > .screen.dmenu { animation: none; } .dtile, .gcard { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #ui > .screen.dmenu { animation: none; } .dtile { transition: none; } }

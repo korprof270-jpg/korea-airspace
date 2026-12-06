@@ -40,7 +40,6 @@ import { installCtf, CTF_META } from "./ctfui.js";   // 깃발뺏기 설정 화�
 import { ATLAS, TILES } from "./menutiles.js";   // 메뉴 그림 타일 아틀라스 좌표 (tools/dev/build-menu-atlas.py)
 // ── 그림 타일 메뉴 (연습 · 돌파 작전 · 스토리) + 게임 모드 카드 메뉴 ──
 const D_BACK = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>`;
-const D_GO = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>`;
 const D_LOCK = `<svg class="dlock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" role="img" aria-label="잠김"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
 // 아틀라스에서 타일 한 칸을 잘라 보이는 배경 (칸 크기 = 타일 크기, 바깥 칸은 CSS 가 덮어 맞춤)
 function dImg(key) {
@@ -197,7 +196,7 @@ export class UI {
         const d = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" }[e.code];
         if (d) { e.preventDefault(); this.game.padui._nav(d); return; }
       }
-      if (this.screen === "main" && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+      if ((this.screen === "main" || this.screen === "group") && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
         const cards = [...this.root.querySelectorAll(".hcard")], i = cards.indexOf(document.activeElement), d = e.code === "ArrowUp" || e.code === "ArrowLeft" ? -1 : 1;
         if (cards.length) cards[i < 0 ? 0 : (i + d + cards.length) % cards.length].focus();
         e.preventDefault(); return;
@@ -528,12 +527,13 @@ export class UI {
         .map(([k, name, sub]) => this._dtile({ act: "sub", v: k, name, sub, img: k, cur: cur === k })).join("");
       return this._dscreen("dm-big dm-practice", HUB.practice.name, `<nav class="dgrid" aria-label="${HUB.practice.name}">${tiles}</nav>`);
     }
-    // 게임 모드: 예전 카드 넉 장(레이싱 · 서바이벌 · 드론 태그 · 깃발뺏기) — 카드 가득 인게임 그림, 왼쪽 어두운 이름 칸
-    const cards = HUB.game.items.map((k) => { const m = Object.assign({}, MODE_META[k], SUB[k]); return this._gcard(k, m.name, m.c, k, s.mode === k); }).join("");
-    return this._dscreen("dm-game", HUB.game.name, `<nav class="ggrid" aria-label="${HUB.game.name}">${cards}</nav>`);
-  }
-  _gcard(v, name, c, img, cur) {
-    return `<button class="gcard${cur ? " cur sel" : ""}" style="--c:${c}" data-a="sub" data-v="${v}"${cur ? ' aria-current="true"' : ""}><span class="gpic">${dImg(img)}</span><span class="gtx"><b>${esc(name)}</b></span><span class="ggo" aria-hidden="true">${D_GO}</span></button>`;
+    // 게임 모드: 메인 메뉴와 같은 카드(hcard) 넉 장을 2x2 로 (한 줄씩 쌓으면 띠가 얇아 그림을 알아볼 수 없다) — 레이싱 · 서바이벌 · 드론 태그 · 깃발뺏기. 그림은 모드별 인게임 컨셉샷(아틀라스), 글자는 이름만
+    const cards = HUB.game.items.map((k, i) => { const m = Object.assign({}, MODE_META[k], SUB[k]);
+      return `<button class="hcard" style="--c:${m.c};--d:${i * 70}ms" data-a="sub" data-v="${k}"><span class="hbg hpic" aria-hidden="true">${dImg(k)}</span><span class="hshade" aria-hidden="true"></span><span class="htx"><b>${esc(m.name)}</b></span><span class="hgo" aria-hidden="true">→</span></button>`; }).join("");
+    return `<div class="screen hub group" style="--c:${HUB.game.c}">
+      <header class="hhead"><button class="back" data-a="back">← 뒤로</button><h2>${HUB.game.name}</h2></header>
+      <nav class="hcards wide n4" aria-label="${HUB.game.name}">${cards}</nav>
+    </div>`;
   }
   a_sub(v) {
     if (v === "raid") return this.show("raid");
