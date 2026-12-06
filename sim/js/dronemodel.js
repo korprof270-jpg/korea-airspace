@@ -48,6 +48,10 @@ export const SKINS = {
   splatter: { name: "페인트 스플래터", desc: "물감을 흩뿌린 스트리트 아트" },
   circuit: { name: "서킷", desc: "기판 회로가 흐르는 사이버 무늬 (회로가 은은히 빛난다)" },
   dazzle: { name: "대즐 위장", desc: "옛 군함의 착시 위장. 방향을 읽기 어렵다" },
+  // ── 돌파 작전 헬 완주 전용 (garage.js STRIKE_GIFTS · 살 수 없다) ──
+  homeline: { name: "귀환선", desc: "두 번째 오메가를 눕히고 돌아온 편대의 사선 띠" },
+  forge: { name: "용광로", desc: "식은 철판 틈으로 쇳물빛이 비친다 (틈이 은은히 빛난다)" },
+  chorus: { name: "합창", desc: "어미별의 노래가 번지는 물결 무늬 (물결이 은은히 빛난다)" },
 };
 // 스킨마다 재질 느낌 (광택·림·발광)
 const SKIN_MAT = {
@@ -55,6 +59,9 @@ const SKIN_MAT = {
   chrome: { spec: 1, shine: 150, rim: 0.95, metal: true },
   neon: { glow: 1.6 },
   circuit: { glow: 0.9 },
+  homeline: { spec: 0.75, shine: 80, rim: 0.7 },
+  forge: { glow: 1.1, spec: 0.5, shine: 50 },
+  chorus: { glow: 1.0 },
   carbon: { spec: 0.6, shine: 70, rim: 0.6 },
 };
 export const LED_MODES = { solid: "항상 켜짐", blink: "점멸", rainbow: "무지개", off: "끄기", breathe: "숨쉬기", police: "경광등", strobe: "스트로브" };
@@ -81,7 +88,22 @@ export const COLOR_PRESETS = [
 // 네온·서킷: 빛나는 줄 (발광 맵에도 같은 그림을 쓴다)
 function lines(g, skin, col) {
   g.strokeStyle = col; g.fillStyle = col; g.globalAlpha = 1;
-  if (skin === "neon") {
+  if (skin === "forge") {
+    // 쇳물 틈: 꺾이며 갈라지는 굵고 가는 금 (늘 같은 밝기)
+    let s = 41;
+    const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    g.lineJoin = "round";
+    for (let i = 0; i < 7; i++) {
+      let x = r() * 128, y = -6;
+      g.lineWidth = i % 3 ? 1.6 : 3.2; g.beginPath(); g.moveTo(x, y);
+      while (y < 134) { x += (r() - 0.5) * 30; y += 10 + r() * 16; g.lineTo(x, y); }
+      g.stroke();
+    }
+  } else if (skin === "chorus") {
+    // 노래 물결: 두 곳에서 번지는 동심 호
+    for (const [cx, cy] of [[26, 100], [104, 30]]) for (let k = 1; k <= 6; k++) { g.lineWidth = k % 2 ? 2.2 : 1.1; g.globalAlpha = 1 - k * 0.1; g.beginPath(); g.arc(cx, cy, k * 13, 0, Math.PI * 2); g.stroke(); }
+    g.globalAlpha = 1; for (const [cx, cy] of [[26, 100], [104, 30]]) { g.beginPath(); g.arc(cx, cy, 3.5, 0, 7); g.fill(); }
+  } else if (skin === "neon") {
     g.lineWidth = 3; for (const x of [22, 64, 106]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 128); g.stroke(); }
     g.lineWidth = 1.5; for (const x of [30, 98]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 128); g.stroke(); }
   } else {
@@ -155,6 +177,16 @@ function skinTexture(skin, base, accent) {
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
   } else if (skin === "neon" || skin === "circuit") {
     g.fillStyle = "#0b0d14"; g.globalAlpha = 0.55; g.fillRect(0, 0, 128, 128); g.globalAlpha = 1;
+    lines(g, skin, accent);
+  } else if (skin === "homeline") {
+    // 귀환선: 포인트색 굵은 사선 띠 + 흰 가는 줄 둘 + 작은 갈매기 표식
+    const band = (x0, w, col, al) => { g.fillStyle = col; g.globalAlpha = al; g.beginPath(); g.moveTo(x0, 128); g.lineTo(x0 + w, 128); g.lineTo(x0 + w + 64, 0); g.lineTo(x0 + 64, 0); g.fill(); };
+    for (const o of [-128, 0, 128]) { band(o + 6, 30, accent, 1); band(o + 42, 5, "#f4f6fa", 0.95); band(o + 52, 5, "#f4f6fa", 0.6); }
+    g.globalAlpha = 0.9; g.strokeStyle = "#f4f6fa"; g.lineWidth = 2.5; g.lineJoin = "miter";
+    for (let k = 0; k < 3; k++) { const y = 96 - k * 12; g.beginPath(); g.moveTo(92, y); g.lineTo(102, y - 8); g.lineTo(112, y); g.stroke(); }
+  } else if (skin === "forge" || skin === "chorus") {
+    g.fillStyle = skin === "forge" ? "#140c0a" : "#0c0a18"; g.globalAlpha = skin === "forge" ? 0.62 : 0.45; g.fillRect(0, 0, 128, 128); g.globalAlpha = 1;
+    if (skin === "forge") { g.strokeStyle = "#000"; g.globalAlpha = 0.5; g.lineWidth = 1; for (let y = 16; y < 128; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); } for (let x = 20; x < 128; x += 44) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 128); g.stroke(); } g.globalAlpha = 1; }   // 철판 이음
     lines(g, skin, accent);
   } else if (skin === "digital") {
     let s = 11;

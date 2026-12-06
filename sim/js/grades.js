@@ -31,9 +31,10 @@ const LOOK_GRADE = {
     hazard: 2, splatter: 2, carbon: 2, hex: 2,
     dazzle: 3, flame: 3, neon: 3,
     circuit: 4, chrome: 4,
+    homeline: 4, forge: 4, chorus: 4,   // 돌파 작전 헬 완주 전용 (garage.js STRIKE_GIFTS)
   },
   led: { solid: 0, off: 0, blink: 0, breathe: 1, strobe: 1, police: 2, rainbow: 3 },
-  trail: { off: 0, "#ffffff": 0, "#ff5a1f": 1, "#21d4fd": 1, "#3dff7c": 2, "#ff2bd6": 3 },
+  trail: { off: 0, "#ffffff": 0, "#ff5a1f": 1, "#21d4fd": 1, "#3dff7c": 2, "#ff2bd6": 3, "#ffc46a": 3, "#ff4a4a": 3, "#b98cff": 3 },   // 뒤 셋: 돌파 작전 하드 완주 전용
   paint: { on: 2 },
 };
 // 파츠 부품 (기본 부품 std 는 일반)
@@ -115,13 +116,16 @@ export function partBonus(slot, v, per) {
 // 운: 난이도 · 돌파 작전 단계 · 별 · 스토리 첫 클리어 (최대 LUCK_MAX)
 export const DROP_BASE = [55, 28, 12, 4, 1];
 export const LUCK_MAX = 1.2;
+// 돌파 작전 난이도(하드·헬) 운 더하기: 운 한계(LUCK_MAX)를 넘어 더해진다 — 상위 등급(외형·파츠) 확률이 오른다. strikerun.js TIERS.luck 과 같게
+export const TIER_LUCK = { normal: 0, hard: 0.3, hell: 0.6 };
 export function dropLuck(cfg = {}, r = {}) {
   let L = { easy: 0, normal: 0.15, hard: 0.4 }[cfg.difficulty] ?? 0.15;
   const strike = cfg.variant === "strike" || !!r.strike;
   if (strike) L += 0.15 * Math.max(1, Math.min(5, +cfg.op || (r.strike && r.strike.op) || 1));
   L += Math.min(3, r.stars || 0) * 0.05;
   if (r.story && r.story.passed && r.story.first) L += 0.25;
-  return Math.max(0, Math.min(LUCK_MAX, L));
+  const tl = TIER_LUCK[r.strikeTier || (r.strike && r.strike.tier) || cfg.tier] || 0;
+  return Math.max(0, Math.min(LUCK_MAX, L)) + (strike ? tl : 0);
 }
 export const dropChance = (L) => Math.min(0.9, 0.5 + L * 0.25);
 export function dropWeights(L) {

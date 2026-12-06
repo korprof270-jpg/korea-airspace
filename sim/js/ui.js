@@ -5,7 +5,7 @@ import {
 } from "./config.js";
 import { MAPS, MAP_LIST, TF_MAP_LIST, RACE_MAP_LIST, TRAIN_MAP_LIST } from "./maps/index.js";
 import { opGroup, groupRegion, strikeMapId } from "./maps/stagevar.js";   // 돌파 작전 미션 묶음 → 지역 맵
-import { loadRun, wipeRun, RUN_DIFF, CAMPS, campOf, campOpen, campMap, campDone } from "./modes/strikerun.js";   // 돌파 작전: 캠페인(지구 → 기계제국 → 에일)마다 미션 1→15 진행 저장
+import { loadRun, wipeRun, RUN_DIFF, CAMPS, campOf, campOpen, campMap, campDone, TIERS, tierInfo, tierOpen } from "./modes/strikerun.js";   // 돌파 작전: 캠페인(지구 → 기계제국 → 에일)마다 미션 1→15 진행 저장
 import { FRAMES, CANOPIES, SKINS, LED_MODES, COLOR_PRESETS, skinSwatch } from "./dronemodel.js";
 import { VARIANTS } from "./modes/survival.js";
 import { TF_ROLES } from "./modes/teamfight.js";
@@ -37,6 +37,19 @@ import { installHangar } from "./hangarui.js";   // 정비소 화면 (s_hangar �
 import { rewardCards } from "./rewardui.js";   // 결과 화면 보상 카드
 import { installTagUI } from "./modes/dronetagui.js";   // 드론 태그 설정·결과 화면 (s_setup·a_start·s_result 를 감싼다)
 import { installCtf, CTF_META } from "./ctfui.js";   // 깃발뺏기 설정 화면 (깃발뺏기일 때만 s_setup·a_start 를 가로챈다)
+import { ATLAS, TILES } from "./menutiles.js";   // 메뉴 그림 타일 아틀라스 좌표 (tools/dev/build-menu-atlas.py)
+// ── 그림 타일 메뉴 (게임 모드 · 연습 · 돌파 작전 · 스토리) ──
+const D_BACK = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>`;
+const D_LOCK = `<svg class="dlock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" role="img" aria-label="잠김"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
+// 아틀라스에서 타일 한 칸을 잘라 보이는 배경 (칸 크기 = 타일 크기, 바깥 칸은 CSS 가 덮어 맞춤)
+function dImg(key) {
+  const [x, y] = TILES[key] || TILES.race, { w, h, tw, th } = ATLAS;
+  return `<span class="dimg" aria-hidden="true" style="background-size:${(w / tw * 100).toFixed(3)}% ${(h / th * 100).toFixed(3)}%;background-position:${(x / (w - tw) * 100).toFixed(3)}% ${(y / (h - th) * 100).toFixed(3)}%"></span>`;
+}
+// 스토리 장 그림: 맵으로 고른다 (그림이 없는 맵은 비슷한 것으로)
+const CH_IMG = { airbase: "story-airbase", factory: "story-factory", city: "story-city", canyon: "story-canyon", vault: "story-vault", frost: "story-frost", spaceport: "story-spaceport", moon: "story-moon",
+  arena: "teamfight", empire: "strike-machine", orbit: "strike-machine", outpost: "strike-machine", foundry: "strike-machine" };
+const chImg = (map) => CH_IMG[map] || (/^ail/.test(map) ? "strike-ail" : "story-airbase");
 // 돌파 작전 1~15: [이름, 난이도, 스테이지, 훈장, 설명] (modes/strike.js 의 OPS 와 같게). 묶음(1~5 / 6~7 / 8~12 / 13~15)마다 그 테마의 지역 맵 또는 기본맵 + 단계별 변형(maps/stagevar.js OP_GROUPS)
 //  ★ 표시 = 묶음 최종전(5·7·12·15)
 const STRIKE_OPS = [
@@ -97,7 +110,7 @@ const SUB = {
   ctf: CTF_META,
   pvp: { name: "PVP", en: "PVP · 대인전", c: "#21d4fd", img: "9-empire", desc: "실시간 대인전 (파츠 능력치 미적용)" },
 };
-const TRAILS = [["off", "끄기"], ["#ffffff", "흰색"], ["#ff5a1f", "주황"], ["#21d4fd", "하늘"], ["#ff2bd6", "분홍"], ["#3dff7c", "초록"]];
+const TRAILS = [["off", "끄기"], ["#ffffff", "흰색"], ["#ff5a1f", "주황"], ["#21d4fd", "하늘"], ["#ff2bd6", "분홍"], ["#3dff7c", "초록"], ["#ffc46a", "귀환 금빛"], ["#ff4a4a", "용광로 불씨"], ["#b98cff", "어미별 보라"]];   // 뒤 셋: 돌파 작전 하드 완주 전용 (garage.js STRIKE_GIFTS)
 // 격납고 외형: 카테고리 · LED 모드 설명 · 미리보기용 설정 조각
 const LOOK_CATS = [["frame", "프레임"], ["canopy", "캐노피"], ["skin", "스킨"], ["preset", "색 조합"], ["paint", "페인트"], ["led", "LED"], ["trail", "연기"], ["cls", "등급"]];
 const LED_DESC = { solid: "늘 같은 밝기로 켜 둔다", off: "LED 를 끈 은밀 비행", blink: "또렷하게 깜빡이는 점멸", rainbow: "무지개색이 천천히 흐른다", breathe: "숨 쉬듯 천천히 밝아졌다 어두워진다", strobe: "짧고 강하게 번쩍이는 스트로브", police: "빨강·파랑이 번갈아 도는 경광등" };
@@ -178,7 +191,12 @@ export class UI {
       if (this.screen === "title" && !["ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight"].includes(e.code)) { e.preventDefault(); this.a_enter(); return; }
       if (e.code === "Escape" && this._rebind) { this._rebind = null; this.game.input.suppressNavUntil = 0; this.redraw(); return; }
       if (e.code === "Escape" && this.root.querySelector("[data-ovl]")) { this.a_ovclose(); return; }
-      if ((this.screen === "main" || this.screen === "group") && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+      // 그림 타일 메뉴: 방향키는 패드처럼 가까운 타일·단추로 (Enter 는 고른 단추를 누른다)
+      if (this.root.querySelector(".dmenu") && !this.root.querySelector("[data-ovl]") && !(e.target instanceof HTMLInputElement)) {
+        const d = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" }[e.code];
+        if (d) { e.preventDefault(); this.game.padui._nav(d); return; }
+      }
+      if (this.screen === "main" && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
         const cards = [...this.root.querySelectorAll(".hcard")], i = cards.indexOf(document.activeElement), d = e.code === "ArrowUp" || e.code === "ArrowLeft" ? -1 : 1;
         if (cards.length) cards[i < 0 ? 0 : (i + d + cards.length) % cards.length].focus();
         e.preventDefault(); return;
@@ -379,7 +397,7 @@ export class UI {
     </div>`;
   }
   a_hub(v) {
-    if (v === "story") { this._group = null; this.sel.mode = "challenge"; this._persist(); return this.show("setup"); }
+    if (v === "story") { this._group = null; this._stDetail = false; this.sel.mode = "challenge"; this.sel.stab = "main"; this._persist(); return this.show("setup"); }
     if (HUB[v]) { this._group = v; this.show("group"); }
   }
   // ── 하위 메뉴: 연습(비행훈련·자유 비행) / 게임(레이싱·트래킹·프리스타일·서바이벌) ──
@@ -398,8 +416,9 @@ export class UI {
     </div>`;
   }
   async _coopJoin() {
-    this.sel.op = (loadRun(campOf(this.sel.camp).id) || { m: 1 }).m;   // 방은 캠페인 + 미션마다: 같은 미션을 할 사람끼리 모인다 (저마다 자기 진행으로)
-    const room = `fpv-strike-${campOf(this.sel.camp).id}-m${this.sel.op}`.toLowerCase().replace(/[^a-z0-9_.-]/g, "");
+    const tier = this._stier();   // 난이도(일반·하드·헬)도 방 이름에: 같은 난이도끼리 모인다
+    this.sel.op = (loadRun(campOf(this.sel.camp).id, tier) || { m: 1 }).m;   // 방은 캠페인 + 미션마다: 같은 미션을 할 사람끼리 모인다 (저마다 자기 진행으로)
+    const room = `fpv-strike-${campOf(this.sel.camp).id}${tier === "normal" ? "" : "-" + tier}-m${this.sel.op}`.toLowerCase().replace(/[^a-z0-9_.-]/g, "");
     this._coopName = (getNick && getNick()) || "파일럿";
     let t = null; try { t = await connect(); } catch (_) { t = null; }
     const st = () => this.root.querySelector("[data-coopst]");
@@ -445,7 +464,7 @@ export class UI {
     const s = this.sel;
     // 모두 같은 캠페인·미션(방 이름) — 저마다 자기 진행(ⓟ·업그레이드·목숨)으로 출격하고 자기 진행을 저장한다
     const op = Math.max(1, Math.min(STRIKE_N, g.op | 0 || s.op || 1)), camp = campOf(s.camp).id;
-    this.game.startSession({ mode: "strike", variant: "strike", camp, run: true, map: campMap(camp, op), difficulty: STRIKE_DIFF[op - 1], op, dda: false,
+    this.game.startSession({ mode: "strike", variant: "strike", camp, tier: this._stier(camp), run: true, map: campMap(camp, op), difficulty: STRIKE_DIFF[op - 1], op, dda: false,
       coop: { ids: g.ids.slice(0, 4), host: hostId, seed: g.sd, name: this._coopName },
       net: { room: C.r, me: C.me, mid: `strike-${g.t}`, host: hostId === C.me, client: null, elapsed: 0 } });
   }
@@ -487,19 +506,38 @@ export class UI {
     this.game.startSession({ mode: "raid", map: "orbit", difficulty: "normal", raid: { spectate: v === "spec", name: (getNick && getNick()) || "파일럿" }, net });
   }
 
-  s_group() {
-    const g = HUB[this._group] || HUB.game;
-    const cards = g.items.map((k, i) => { const m = MODE_META[k] || {}; return this._hcard("sub", k, Object.assign({ name: m.name, en: m.en, c: m.c, desc: m.desc }, SUB[k]), i); }).join("");
-    return `<div class="screen hub group" style="--c:${g.c}">
-      <header class="hhead"><button class="back" data-a="back">← 뒤로</button><h2><span class="en">${g.en}</span>${g.name}</h2></header>
-      <nav class="hcards wide n${g.items.length}" aria-label="${g.name}">${cards}</nav>
+  // 그림 타일 한 칸: 이름 띠(+ 진행) · 잠기면 회색조 + 자물쇠 · 고른 칸은 강조색
+  _dtile(o) {
+    const lk = !!o.locked;
+    return `<button class="dtile${o.cur ? " cur sel" : ""}${lk ? " lk" : ""}"${lk ? " disabled" : ` data-a="${o.act}" data-v="${esc(o.v)}"${o.k ? ` data-k="${o.k}"` : ""}`}${o.cur ? ' aria-current="true"' : ""}>${dImg(o.img)}<span class="dbar"><b>${esc(o.name)}</b>${lk ? D_LOCK : o.sub ? `<small>${esc(o.sub)}</small>` : ""}</span></button>`;
+  }
+  _dscreen(cls, title, body, head = "", foot = "") {
+    return `<div class="screen dmenu ${cls}">
+      <header class="dhead"><button class="dback" data-a="back" aria-label="뒤로">${D_BACK}</button><h1>${title}</h1>${head}</header>
+      ${body}${foot}
     </div>`;
+  }
+  // 하위 메뉴: 게임 모드(레이싱·팀 파이트·돌파 작전·드론 태그·깃발뺏기) / 연습 모드(비행훈련·트릭 연습·자유 비행)
+  s_group() {
+    const s = this.sel;
+    if (this._group === "practice") {
+      const tl = TR.LESSONS.filter((l) => l.course !== "trick"), td = tl.filter(TR.cleared).length;
+      const cur = s.mode === "freestyle" && s.fs === "free" ? "free" : s.mode === "training" ? (s.course === "trick" ? "trick" : "training") : null;
+      const tiles = [["training", MODE_META.training.name, `${td} / ${tl.length}`], ["trick", SUB.trick.name], ["free", SUB.free.name]]
+        .map(([k, name, sub]) => this._dtile({ act: "sub", v: k, name, sub, img: k, cur: cur === k })).join("");
+      return this._dscreen("dm-big dm-practice", HUB.practice.name, `<nav class="dgrid" aria-label="${HUB.practice.name}">${tiles}</nav>`);
+    }
+    const cur = s.mode === "survival" ? (s.svType === "tf" ? "tf" : "strike") : s.mode;
+    const tiles = [["race", MODE_META.race.name, "race"], ["tf", SV_TYPES.tf.name, "teamfight"], ["strike", SV_TYPES.strike.name, "strike"], ["tag", SUB.tag.name, "tag"], ["ctf", CTF_META.name, "ctf"]]
+      .map(([k, name, img]) => this._dtile({ act: "sub", v: k, name, img, cur: cur === k })).join("");
+    return this._dscreen("dm-game", HUB.game.name, `<nav class="dgrid" aria-label="${HUB.game.name}">${tiles}</nav>`);
   }
   a_sub(v) {
     if (v === "raid") return this.show("raid");
     if (v === "survival") v = "pve";   // PVP 는 당분간 뺐다: 서바이벌은 바로 AI 대전 설정으로
     if (v === "pvp") return;   // PVP 는 당분간 막아 둠
     if (v === "pve") v = "survival";
+    if (v === "tf" || v === "strike") { this.sel.mode = "survival"; this.sel.svType = v; this._persist(); return this.show("setup"); }   // 서바이벌의 두 갈래를 바로
     if (v === "free") { this.sel.mode = "freestyle"; this.sel.fs = "free"; }
     else if (v === "trick" || v === "training") { this.sel.mode = "training"; this.sel.course = v === "trick" ? "trick" : null; this.sel.lesson = null; }
     else { this.sel.mode = v; if (v === "freestyle" && this._group === "game") this.sel.fs = "timed"; }
@@ -523,6 +561,8 @@ export class UI {
   a_go(v) { this.show(v); }
   a_back() {
     if (this.game.state === "pause") return this.show("pause");
+    // 스토리: 인연·엔딩 / 장 안쪽(단계·브리핑) → 장 고르기 타일
+    if (this.screen === "setup" && this.sel.mode === "challenge" && ((this.sel.stab || "main") !== "main" || this._stDetail)) { this.sel.stab = "main"; this._stDetail = false; this._persist(); return this.show("setup"); }
     if (this.screen === "setup" && this._group) return this.show("group");   // 하위 메뉴에서 들어왔으면 그리로
     if (this.screen === "pvp") return this._pvBack();
     if (this.screen === "raid") return this.show("group");
@@ -554,6 +594,7 @@ export class UI {
   s_story() {
     if (this.sel.stab === "bond") return this.s_storyBond();
     if (this.sel.stab === "end") return this.s_storyEnd();
+    if (!this._stDetail) return this.s_storyGrid();
     const s = this.sel, m = MODE_META.challenge, { chapters, flat } = story(), prog = progress(), cur = SY.current();
     let ch = chapters.find((c) => c.id === s.chapter);
     if (!ch) ch = cur ? cur.chapter : chapters[chapters.length - 1];
@@ -599,11 +640,11 @@ export class UI {
     if (usesTeam(st)) brief += `<div class="opt"><label>편대</label>${this.seg("team", [[0, "혼자"], [1, "2기 편대"], [3, "4기 편대"]], s.team ?? st.o.team ?? 0)}<div class="hint">윙맨이 늘면 적도 늘어납니다. 권장: ${[0, 1, 3].includes(st.o.team) ? ["혼자", "2기 편대", "", "4기 편대"][st.o.team] : "혼자"}</div></div>`;
     brief += `<div class="opt"><label>비행 모드</label>${this.seg("flightMode", FLIGHT_MODES.map((k) => [k, FLIGHT_MODE_INFO[k].label]), settings.flightMode, "set")}</div>`;
     brief += `<div class="opt"><label>시점</label>${this.seg("camera", Object.entries(CAMERA_NAMES), settings.camera, "set")}</div>`;
+    void chCards;   // 장 고르기는 그림 타일 화면(s_storyGrid)으로 옮겼다
     const body = `<p class="hint2 intro">${esc(SY.chapterIntro(ch))}</p>`
-      + this._step(1, "장 선택", `${ch.no}. ${ch.title}`, `<div class="grid maps">${chCards}</div>`)
-      + this._step(2, ch.routes ? "작전 선택 · 단계" : "단계 선택", `${rt ? rt.name + " · " : ""}${st.no}. ${st.title}`, rtCards + `<div class="stages">${stCards}</div>`)
-      + this._step(3, "브리핑", "", brief)
-      + this._step(4, "동료와의 관계", "", this._bonds() + `<button class="ghost scenebtn" data-a="stab" data-v="bond">♥ 인연 이야기 보러 가기 →</button>`);
+      + this._step(1, ch.routes ? "작전 선택 · 단계" : "단계 선택", `${ch.no}. ${ch.title} · ${rt ? rt.name + " · " : ""}${st.no}. ${st.title}`, rtCards + `<div class="stages">${stCards}</div>`)
+      + this._step(2, "브리핑", "", brief)
+      + this._step(3, "동료와의 관계", "", this._bonds() + `<button class="ghost scenebtn" data-a="stab" data-v="bond">♥ 인연 이야기 보러 가기 →</button>`);
     return `<div class="screen split story${ch.hidden ? " hid" : ""}" style="--c:${ch.hidden === 2 ? "#c060ff" : ch.hidden ? "#ff4a5a" : m.c}">
       <div class="pane" data-scroll>
         <div class="head"><button class="back" data-a="back">← 뒤로</button><h2><span class="en">${ch.hidden ? "HIDDEN" : m.en}</span>${ch.hidden === 2 ? "별의 저편" : ch.hidden ? "에이아 연대기" : "노을의 날개"}</h2><span class="prog">${prog}/${flat.length} 단계</span></div>
@@ -613,6 +654,29 @@ export class UI {
       </div>
       <div class="rcol"><div class="stage" data-stage></div></div>
     </div>`;
+  }
+
+  // 스토리 첫 화면: 장 그림 타일 (본편 8장 + 열린 히든 스토리) · 본편/인연/엔딩 탭
+  s_storyGrid() {
+    const { chapters } = story(), cur = SY.current();
+    const pick = chapters.find((c) => c.id === this.sel.chapter && SY.chapterOpen(c)) || (cur ? cur.chapter : null);
+    const tile = (c) => {
+      const all = c.routes ? c.routes.flatMap((r) => r.stages) : c.stages, done = all.filter(SY.cleared).length;
+      return this._dtile({ act: "stch", v: c.id, name: `${c.no} ${c.title}`, img: chImg(c.map), cur: c === pick, locked: !SY.chapterOpen(c), sub: SY.chapterDone(c) ? "완료" : `${done} / ${all.length}` });
+    };
+    let body = `<div class="dgrid">${chapters.filter((c) => !c.hidden).map(tile).join("")}</div>`;
+    for (const [h, name] of [[1, "에이아 연대기"], [2, "별의 저편"]]) {
+      const cs = chapters.filter((c) => c.hidden === h);
+      if (cs.some((c) => SY.chapterOpen(c))) body += `<h2 class="dsec">${name}</h2><div class="dgrid dsub">${cs.map(tile).join("")}</div>`;
+    }
+    const tabs = `<div class="dtabs" role="tablist">${[["main", "본편"], ["bond", "인연"], ["end", "엔딩"]].map(([k, l]) => `<button role="tab" aria-selected="${k === "main"}" class="${k === "main" ? "on" : ""}" data-a="stab" data-v="${k}">${l}</button>`).join("")}</div>`;
+    return this._dscreen("dm-story", "스토리", `<div class="dscroll" data-scroll>${body}</div>`, tabs);
+  }
+  a_stch(v) {
+    const ch = story().chapters.find((c) => c.id === v);
+    if (!ch || !SY.chapterOpen(ch)) return;
+    if (this.sel.chapter !== v) { this.sel.chapter = v; this.sel.stage = null; this.sel.route = null; }
+    this._stDetail = true; this._persist(); this.show("setup");
   }
 
   _met(n) {
@@ -635,7 +699,7 @@ export class UI {
     const tabs = [["main", "본편 이야기"], ["bond", `♥ 인연${n ? ` <i class="nb">${n}</i>` : ""}`], ["end", `엔딩 ${BD.endingsGot().length}/${BD.ENDINGS.length}`]];
     return `<div class="seg stabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${t === k}" class="${t === k ? "on" : ""}" data-a="stab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
-  a_stab(v) { this.sel.stab = v; this._persist(); this._scroll = null; this.show("setup"); }
+  a_stab(v) { this.sel.stab = v; if (v === "main") this._stDetail = false; this._persist(); this._scroll = null; this.show("setup"); }
   _storyShell(en, title, body, bar) {
     return `<div class="screen split story" style="--c:${MODE_META.challenge.c}">
       <div class="pane" data-scroll>
@@ -812,7 +876,7 @@ export class UI {
       if (!ok.find((mp) => mp.id === s.map)) s.map = (ok.find((mp) => mp.id === s["svMap_" + s.svType]) || ok[0]).id;
       s["svMap_" + s.svType] = s.map;
       // 돌파 작전: 맵은 고르지 않는다 — 캠페인의 다음 미션이 맵을 정한다
-      if (s.variant === "strike") { if (!campOpen(s.camp)) s.camp = CAMPS[0].id; s.camp = campOf(s.camp).id; s.op = (loadRun(s.camp) || { m: 1 }).m; s.map = campMap(s.camp, s.op); }
+      if (s.variant === "strike") { if (!campOpen(s.camp)) s.camp = CAMPS[0].id; s.camp = campOf(s.camp).id; s.tier = this._stier(); s.op = (loadRun(s.camp, s.tier) || { m: 1 }).m; s.map = campMap(s.camp, s.op); return this.s_strikeMenu(); }
     }
     if (s.mode !== "race" && RACE_MAP_LIST.includes(MAPS[s.map])) s.map = MAP_LIST[0].id;   // 레이싱 전용 맵은 레이싱에서만
     if (s.mode !== "freestyle" && TRAIN_MAP_LIST.includes(MAPS[s.map])) s.map = MAP_LIST[0].id;   // 훈련장은 프리스타일(자유 비행)에서만
@@ -865,7 +929,7 @@ export class UI {
         opts += `<div class="opt"><label>제한 시간</label>${this.seg("fleetTime", [[180, "3분"], [300, "5분"], [420, "7분"]], s.fleetTime || 300)}<div class="hint">적 함대 전력을 0으로 만들면 승리</div></div>` + this._diff();
       } else if (s.variant === "strike") {
         opts += `<div class="opt"><label>인원</label>${this.seg("party", [["solo", "혼자 (AI 윙맨 3기)"], ["coop", "협동 (최대 4인)"]], s.party || "solo")}<div class="hint">협동: 같은 방 사람과 함께 출격</div></div>`;
-        const run = loadRun(s.camp), op = s.op;   // 미션은 고르지 않는다: 저장된 진행을 잇거나 미션 1부터
+        const run = loadRun(s.camp, this._stier()), op = s.op;   // 미션은 고르지 않는다: 저장된 진행을 잇거나 미션 1부터
         const oR = groupRegion(s.map, opGroup(op)), oMap = MAPS[strikeMapId(s.map, op)];
         opts += `<div class="opt"><label>미션</label><b>${this._msLabel(op)}</b><div class="hint">${esc(oR ? oR.name : oMap ? oMap.name : map.name)}${run ? ` · ❤ ${run.lives} · ⓟ ${run.pts}` : ""}</div></div>`;
       } else if (s.variant === "tf") {
@@ -894,8 +958,9 @@ export class UI {
     // 돌파 작전: 맵 대신 캠페인 카드 셋 (앞 캠페인의 미션 15를 깨면 다음이 열린다)
     const camps = svT && s.variant === "strike" ? CAMPS.map((c) => { const open = campOpen(c.id), r = open && loadRun(c.id), dn = campDone(c.id);
       return `<button class="card mapcard ${s.camp === c.id ? "sel" : ""}" data-a="sel" data-k="camp" data-v="${c.id}" ${open ? "" : "disabled"}>${this._thumb("map", campMap(c.id, r ? r.m : 1))}<div class="nm">${open ? c.icon : "🔒"} ${c.name}</div><div class="ds">${!open ? `${campOf(c.need).name} 미션 15 완료 시` : r ? `미션 ${r.m} / 15` : dn >= 15 ? "완료 ✔" : "미션 1 / 15"}</div></button>`; }).join("") : "";
+    // 서바이벌(팀 파이트): 종류는 게임 모드 타일에서 고르므로 맵 · 옵션만
     const body = svT
-      ? this._step(1, t2, p2, `<div class="grid wide">${step2}</div>`) + (camps ? this._step(2, "캠페인", campOf(s.camp).name, `<div class="grid maps">${camps}</div>`) : this._step(2, `맵 선택 · ${svT.size}`, map.name, `<div class="grid maps">${maps}</div>`)) + this._step(3, "옵션", "", opts)
+      ? (camps ? this._step(1, "캠페인", campOf(s.camp).name, `<div class="grid maps">${camps}</div>`) : this._step(1, `맵 선택 · ${svT.size}`, map.name, `<div class="grid maps">${maps}</div>`)) + this._step(2, "옵션", "", opts)
       : this._step(1, "맵 선택", map.name, `<div class="grid maps">${maps}</div>`)
       + this._step(2, t2, p2, `<div class="grid wide">${step2}</div>`)
       + this._step(3, "옵션", "", opts);
@@ -909,26 +974,45 @@ export class UI {
       <div class="rcol"><div class="stage" data-stage></div></div>
     </div>`;
   }
+  // 돌파 작전: 진영(지구 → 기계제국 → 에일) 그림 타일 + 처음부터 / 이어하기. 인원(혼자·협동)은 위쪽
+  //  난이도(일반 · 하드 · 헬): 머리줄 오른쪽 탭. 고른 진영에서 아직 안 열린 난이도는 자물쇠 (일반 15 → 하드, 하드 15 → 헬 · 진영마다 따로)
+  //  타일의 진행 숫자는 고른 난이도 기준 — 그 진영에서 그 난이도가 아직 안 열렸으면 일반 진행을 보여 준다 (고르면 일반으로 돌아간다)
+  _stier(camp = this.sel.camp) { const t = tierInfo(this.sel.tier).id; return tierOpen(campOf(camp).id, t) ? t : "normal"; }
+  s_strikeMenu() {
+    const s = this.sel, party = s.party === "coop" ? "coop" : "solo", tier = this._stier();
+    const tiles = CAMPS.map((c) => {
+      const ct = this._stier(c.id), open = campOpen(c.id), r = open && loadRun(c.id, ct), dn = Math.min(STRIKE_N, campDone(c.id, ct));
+      return this._dtile({ act: "sel", k: "camp", v: c.id, name: c.name, img: "strike-" + c.id, cur: s.camp === c.id, locked: !open, sub: r ? `${r.m - 1} / ${STRIKE_N} · 목숨 ${r.lives}` : dn >= STRIKE_N ? "완료" : `${dn} / ${STRIKE_N}` });
+    }).join("");
+    const tiers = `<div class="dtabs dtier" role="group" aria-label="난이도">${TIERS.map((T) => { const ok = tierOpen(s.camp, T.id); return `<button aria-pressed="${T.id === tier}" class="${T.id === tier ? "on" : ""}${ok ? "" : " lk"}" ${ok ? `data-a="sel" data-k="tier" data-v="${T.id}"` : `disabled title="${campOf(s.camp).name} ${tierInfo(T.need).name} 미션 15 완료 시"`}>${ok ? "" : D_LOCK}${T.name}</button>`; }).join("")}</div>`;
+    const head = `${tiers}<div class="dtabs" role="group" aria-label="인원">${[["solo", "혼자"], ["coop", "협동"]].map(([k, l]) => `<button aria-pressed="${k === party}" class="${k === party ? "on" : ""}" data-a="sel" data-k="party" data-v="${k}">${l}</button>`).join("")}</div>`;
+    const run = loadRun(s.camp, tier), armK = `${s.camp}:${tier}`;
+    if (!run) this._newArm = null;
+    const foot = `<div class="dfoot">${run ? `<button class="dbtn" data-a="strikenew">${this._newArm === armK ? "지우고 처음부터?" : "처음부터"}</button><button class="dbtn go" data-a="start">이어하기</button>` : `<button class="dbtn go" data-a="start">시작</button>`}</div>`;
+    return this._dscreen("dm-big dm-strike", SV_TYPES.strike.name, `<nav class="dgrid" aria-label="진영">${tiles}</nav>`, head, foot);
+  }
   // 돌파 작전 미션 이름표 · 출격 단추 (저장된 진행이 있으면 이어하기 / 처음부터, 없으면 시작 하나)
   _msLabel(n) { return `미션 ${n} · ${STRIKE_OPS[n - 1][0]}`; }
   _startBtns() {
-    const s = this.sel, run = s.mode === "survival" && s.variant === "strike" ? loadRun(s.camp) : null;
+    const s = this.sel, run = s.mode === "survival" && s.variant === "strike" ? loadRun(s.camp, this._stier()) : null;
     if (!run) { this._newArm = null; return `<button class="primary" data-a="start">${s.mode === "survival" && s.variant === "strike" ? "미션 1 시작" : "비행 시작"} <span aria-hidden="true">→</span></button>`; }
-    return `<button class="ghost" data-a="strikenew">${this._newArm === s.camp ? "지우고 처음부터?" : "처음부터"}</button><button class="primary" data-a="start">이어하기 (미션 ${run.m}) <span aria-hidden="true">→</span></button>`;
+    return `<button class="ghost" data-a="strikenew">${this._newArm === `${s.camp}:${this._stier()}` ? "지우고 처음부터?" : "처음부터"}</button><button class="primary" data-a="start">이어하기 (미션 ${run.m}) <span aria-hidden="true">→</span></button>`;
   }
   // 처음부터: 한 번 더 누르면 그 캠페인의 진행을 지우고 미션 1로
   a_strikenew() {
     const last = this.game.lastCfg || {}, inMenu = this.screen === "setup", camp = campOf(inMenu ? this.sel.camp : last.camp || this.sel.camp).id;
-    if (inMenu && loadRun(camp) && this._newArm !== camp) { this._newArm = camp; return this.redraw(); }
-    this._newArm = null; wipeRun(camp); this._strikeGo(camp, inMenu ? this.sel.party === "coop" : last.coop);
+    const tier = inMenu ? this._stier(camp) : tierInfo(last.tier || this.sel.tier).id, armK = `${camp}:${tier}`;   // 난이도마다 진행이 따로다
+    if (inMenu && loadRun(camp, tier) && this._newArm !== armK) { this._newArm = armK; return this.redraw(); }
+    this._newArm = null; wipeRun(camp, tier); this._strikeGo(camp, inMenu ? this.sel.party === "coop" : last.coop, tier);
   }
-  a_strikecont() { const last = this.game.lastCfg || {}; this._strikeGo(last.camp || this.sel.camp, last.coop); }
+  a_strikecont() { const last = this.game.lastCfg || {}; this._strikeGo(last.camp || this.sel.camp, last.coop, last.tier); }
   // 저장된 진행(없으면 미션 1)으로 출격 — 미션 번호·맵·난이도는 session 이 진행에서 읽는다 (strikerun.js runCfg). 협동은 대기실로
-  _strikeGo(camp, coop) {
-    camp = campOf(camp).id; const op = (loadRun(camp) || { m: 1 }).m;
-    Object.assign(this.sel, { mode: "survival", svType: "strike", variant: "strike", camp, op, map: campMap(camp, op) }); this.sel.party = coop ? "coop" : "solo"; this._persist();
+  _strikeGo(camp, coop, tier) {
+    camp = campOf(camp).id; if (tier) this.sel.tier = tierInfo(tier).id; tier = this._stier(camp);
+    const op = (loadRun(camp, tier) || { m: 1 }).m;
+    Object.assign(this.sel, { mode: "survival", svType: "strike", variant: "strike", camp, tier, op, map: campMap(camp, op) }); this.sel.party = coop ? "coop" : "solo"; this._persist();
     if (coop) { if (this.game.session) this.game.quit(); return this.show("coop"); }
-    this.game.startSession({ mode: "strike", variant: "strike", camp, run: true, map: this.sel.map, op, difficulty: STRIKE_DIFF[op - 1], dda: false });
+    this.game.startSession({ mode: "strike", variant: "strike", camp, tier, run: true, map: this.sel.map, op, difficulty: STRIKE_DIFF[op - 1], dda: false });
   }
   _diff() { return `<div class="opt"><label>난이도</label><button class="ghost diffbtn" data-a="diffopen">${DIFFICULTY[settings.difficulty].name} <span aria-hidden="true">▸</span></button></div>`; }
 
@@ -944,7 +1028,9 @@ export class UI {
     this._persist();
     this.redraw();
     // 고른 다음 단계가 보이게 내린다 (맵 → 2단계, 2단계 → 옵션)
-    const next = k === "svType" ? 2 : (k === "map" && this.sel.mode === "survival") || k === "camp" ? 3 : k === "map" || k === "chapter" || k === "course" ? 2 : ["track", "subject", "fs", "variant", "mission", "stage", "lesson"].includes(k) ? 3 : 0;
+    let next = k === "svType" ? 2 : (k === "map" && this.sel.mode === "survival") || k === "camp" ? 3 : k === "map" || k === "chapter" || k === "course" ? 2 : ["track", "subject", "fs", "variant", "mission", "stage", "lesson"].includes(k) ? 3 : 0;
+    if (this.sel.mode === "challenge" && (this.sel.stab || "main") === "main") next = k === "stage" ? 2 : 0;   // 스토리 장 안쪽: 단계 → 브리핑
+    else if (this.sel.mode === "survival" && k === "map") next = 2;   // 팀 파이트: 맵 → 옵션
     const stepEl = next && this.root.querySelector(`[data-step="${next}"]`);
     if (stepEl) stepEl.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
@@ -1711,7 +1797,7 @@ export class UI {
   // 돌파 작전 승리 → 같은 맵의 다음 작전으로 바로 (협동은 협동 방으로)
   a_nextop(v) {
     const n = Math.max(1, Math.min(STRIKE_N, v | 0)), last = this.game.lastCfg || {};
-    if (last.run && last.camp) return this._strikeGo(last.camp, last.coop);   // 캠페인 진행: 저장된 다음 미션으로
+    if (last.run && last.camp) return this._strikeGo(last.camp, last.coop, last.tier);   // 캠페인 진행: 저장된 다음 미션으로 (같은 난이도)
     const carry = this._lastStrike && this._lastStrike.carry && this._lastStrike.carry.op === n ? this._lastStrike.carry : null;   // 시험·개발용 (op 지정 출격)
     this.game.startSession({ ...last, op: n, difficulty: STRIKE_DIFF[n - 1], dda: false, carry });
   }
@@ -1735,6 +1821,7 @@ export class UI {
   }
   // 스토리 단계 출격: 처음이면 출격 전 장면부터
   _storyGo(st, force = false) {
+    this._stDetail = true;   // 돌아오면 그 장 안쪽(단계·브리핑)으로
     this.sel.mode = "challenge"; this.sel.chapter = st.chapter.id; this.sel.route = st.route ? st.route.id : null; this.sel.stage = st.id; this._persist();
     const go = () => this.game.startSession(stageConfig(st, usesTeam(st) ? this.sel.team ?? st.o.team ?? 0 : 0));
     const pre = SY.preScene(st);
@@ -1777,7 +1864,7 @@ export class UI {
   a_tostory() {
     const bep = BD.epById((this.game.lastCfg || {}).bond || "");
     if (bep) { Object.assign(this.sel, { mode: "challenge", stab: "bond", bwho: bep.who, bep: bep.id }); this._persist(); this.game.quit(); return this.show("setup"); }
-    this.sel.stab = "main";
+    this.sel.stab = "main"; this._stDetail = true;
     const cur = story().flat.find((x) => x.id === (this.game.lastCfg || {}).story), nx = (cur && SY.cleared(cur) && SY.current()) || cur;
     if (nx) { this.sel.chapter = nx.chapter.id; this.sel.route = nx.route ? nx.route.id : null; this.sel.stage = nx.id; }
     this.sel.mode = "challenge"; this._persist();

@@ -9,7 +9,7 @@ import { toGame } from "./rotate.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const P = (n) => `${Math.round(n).toLocaleString()}P`;
-const TRAILS = { off: "끄기", "#ffffff": "흰색", "#ff5a1f": "주황", "#21d4fd": "하늘", "#ff2bd6": "분홍", "#3dff7c": "초록" };
+const TRAILS = { off: "끄기", "#ffffff": "흰색", "#ff5a1f": "주황", "#21d4fd": "하늘", "#ff2bd6": "분홍", "#3dff7c": "초록", "#ffc46a": "귀환 금빛", "#ff4a4a": "용광로 불씨", "#b98cff": "어미별 보라" };   // 뒤 셋: 돌파 작전 하드 완주 전용
 // 분류: [id, 이름, 묶음]
 const LOOK = [["frame", "프레임"], ["canopy", "덮개"], ["skin", "스킨"], ["preset", "색 조합"], ["paint", "페인트"], ["led", "LED"], ["trail", "꼬리빛"], ["cls", "기체 등급"]];
 const SETS = [["theme", "테마"], ["fx", "무기 효과"]];
@@ -221,6 +221,7 @@ const H = {
       if (kind === "frame") sub = (GP.LOOK_FX.frame[v] && GP.LOOK_FX.frame[v].tag) || "";
       if (kind === "cls") sub = (DRONE_CLASSES[v].desc || "").split(".")[0];
       if (kind === "theme") { const t = GP.THEMES[v]; lock = !own && t.need && !SY.chapterDone(story().chapters.find((c) => c.id === t.need) || { stages: [] }); sub = t.desc; }
+      const gift = GP.giftInfo(kind, v); if (gift) { lock = !own; sub = gift.how.replace("돌파 작전 ", "") + " 보상"; }   // 돌파 작전 하드·헬 완주 전용 (살 수 없다)
       return { kind, v, name: itemName(kind, v), g, own, on: kind === "paint" ? own : on, price: this._lprice(kind, v), sub, lock, thumb: this._ithumb(kind, v) };
     };
     if (cat.startsWith("part.")) {
@@ -323,6 +324,7 @@ const H = {
       if (it.own) btn.push(`<div class="hg-paint">${[["frameColor", "프레임"], ["accentColor", "포인트"], ["propColor", "프로펠러"], ["ledColor", "LED"]].map(([k, l]) => `<label><input type="color" value="${settings.drone[k]}" data-set="drone.${k}"><span>${l}</span></label>`).join("")}</div>`);
       else btn.push(`<button class="primary small buy" data-a="glbuy" ${pts >= it.price ? "" : "disabled"}>구매 · ${P(it.price)}</button>${lack(it.price)}`);
     } else if (it.on) btn.push(`<span class="hg-st eq">✔ 장착 중</span>`);
+    else if (it.lock && GP.giftInfo(kind, v)) btn.push(`<span class="hg-st lk">🔒 ${GP.giftInfo(kind, v).how} 보상</span>`);
     else if (it.lock) btn.push(`<span class="hg-st lk">🔒 ${GP.THEMES[v].need.startsWith("e") ? "에이아 연대기" : "별의 저편"} 클리어 필요</span>`);
     else if (it.own) btn.push(`<button class="primary small" data-a="glapply">${kind === "frame" || kind === "cls" || kind === "theme" ? "장착" : "적용"}</button>`);
     else btn.push(`<button class="primary small buy" data-a="glbuy" ${pts >= it.price ? "" : "disabled"}>구매 · ${P(it.price)}</button>${lack(it.price)}`);

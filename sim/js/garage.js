@@ -204,9 +204,10 @@ export function onResult(cfg, r) {
   if (r.story && r.story.passed && r.story.first) { pts += 100; lines.push({ label: "스토리 첫 클리어", value: "+100P" }); }
   // 돌파 작전: 단계가 오를수록 보상 포인트도 오른다 (작전 1 승리 +50 → 작전 15 승리 +1,500, 첫 승리는 그 절반을 더, 실패해도 단계 비례 약간)
   if (cfg.mode === "strike" && r.strikeOp) {
-    const n = r.strikeOp, k = Math.round(50 + (n - 1) * 100 + (n >= 13 ? 50 : 0));
+    const TK = STRIKE_TIER_PTS[r.strikeTier] || 1, TN = { hard: "하드 ", hell: "헬 " }[r.strikeTier] || "";   // 난이도 포인트 배율 (하드 ×1.5 · 헬 ×2.2)
+    const n = r.strikeOp, k = Math.round((50 + (n - 1) * 100 + (n >= 13 ? 50 : 0)) * TK);
     const sw = !!r.strikeWin, add = sw ? k : Math.round(k * 0.2);
-    pts += add; lines.push({ label: `미션 ${n} ${sw ? "승리" : "참가"}`, value: `+${add}P` });
+    pts += add; lines.push({ label: `${TN}미션 ${n} ${sw ? "승리" : "참가"}`, value: `+${add}P` });
     if (sw && r.strikeFirst) { const f = Math.round(k * 0.5); pts += f; lines.push({ label: "미션 첫 승리", value: `+${f}P` }); }
   }
   addPoints(pts);
@@ -220,7 +221,34 @@ export function onResult(cfg, r) {
   const reward = win && cfg.mode !== "training" && !cfg.training;
   const look = reward ? rollLookDrop(cfg, r) : null;
   const parts = reward ? rollParts(cfg, r) : [];
-  return { pts, lines, notices: takeNotices(), got: takeGains(), drop: look, drops: look ? [look] : [], parts: parts.length ? parts : null };
+  const gift = r.strikeGift ? { t: Date.now(), kind: r.strikeGift.kind, v: r.strikeGift.v, g: gradeOf(r.strikeGift.kind, r.strikeGift.v), gift: 1 } : null;   // 하드·헬 진영 완주 전용 외형 (strike.js 가 이미 지급 — 카드로 보여 준다)
+  if (gift) lines.push({ label: "진영 완주 전용 외형", value: r.strikeGift.name });
+  const drops = [...(gift ? [gift] : []), ...(look ? [look] : [])];
+  return { pts, lines, notices: takeNotices(), got: takeGains(), drop: look, drops, parts: parts.length ? parts : null };
+}
+
+// ── 돌파 작전 난이도 보상 ──
+// 포인트 배율 (strikerun.js TIERS.pts 와 같게)
+export const STRIKE_TIER_PTS = { normal: 1, hard: 1.5, hell: 2.2 };
+// 진영 완주 전용 외형: 하드 15미션 → 그 진영의 꼬리빛, 헬 15미션 → 그 진영의 스킨. 상점에서 살 수 없고 임무 보상으로도 나오지 않는다
+//  (LED 는 넣지 않았다 — 꼬리빛은 한 가지 색으로 고르게 남고, 스킨의 빛나는 줄은 늘 같은 밝기다. 깜빡임 없음)
+export const STRIKE_GIFTS = {
+  "earth:hard": { kind: "trail", v: "#ffc46a", name: "귀환 금빛", how: "돌파 작전 지구 하드 완주" },
+  "machine:hard": { kind: "trail", v: "#ff4a4a", name: "용광로 불씨", how: "돌파 작전 기계제국 하드 완주" },
+  "ail:hard": { kind: "trail", v: "#b98cff", name: "어미별 보라", how: "돌파 작전 에일 하드 완주" },
+  "earth:hell": { kind: "skin", v: "homeline", name: "귀환선", how: "돌파 작전 지구 헬 완주" },
+  "machine:hell": { kind: "skin", v: "forge", name: "용광로", how: "돌파 작전 기계제국 헬 완주" },
+  "ail:hell": { kind: "skin", v: "chorus", name: "합창", how: "돌파 작전 에일 헬 완주" },
+};
+const GIFT_OF = {}; for (const g of Object.values(STRIKE_GIFTS)) GIFT_OF[`${g.kind}:${g.v}`] = g;
+export const giftInfo = (kind, v) => GIFT_OF[`${kind}:${v}`] || null;   // 전용 외형이면 { name, how }
+// 지급 (이미 가졌으면 null). 반환 { kind, v, name }
+export function grantStrikeGift(camp, tier) {
+  const g = STRIKE_GIFTS[`${camp}:${tier}`];
+  if (!g || owns(g.kind, g.v)) return null;
+  S().owned[`${g.kind}:${g.v}`] = 1; changed();
+  notify(`전용 외형 「${g.name}」 획득 — ${g.how}`, "#ffd24a");
+  return { kind: g.kind, v: g.v, name: g.name };
 }
 
 // ── 임무 보상: 승리하면 외형 또는 파츠 하나 (확률·등급표는 grades.js "파츠 보상 · ★ 강화") ──
@@ -231,7 +259,7 @@ export function onResult(cfg, r) {
 //      { kind:"pts", g, pts } (외형 등급을 다 가져 포인트로) · null (꽝)
 export function dropPool(g) {
   const out = [];
-  for (const kind of GR.LOOK_BONUS_KINDS) for (const [v, p] of Object.entries(SHOP[kind].items)) if (p > 0 && gradeOf(kind, v) === g && !owns(kind, v)) out.push({ kind, v });
+  for (const kind of GR.LOOK_BONUS_KINDS) for (const [v, p] of Object.entries(SHOP[kind].items)) if (p > 0 && gradeOf(kind, v) === g && !owns(kind, v) && !giftInfo(kind, v)) out.push({ kind, v });   // 돌파 작전 전용 외형은 뽑히지 않는다
   return out;
 }
 export function partPool(g) {
@@ -340,9 +368,10 @@ export const SHOP = {
     micro: 350, plus: 400, squash: 450, lowrider: 500, vtail: 550, cinewhoop: 600, hrace: 650, lr7: 700, y6: 800, wedge: 850, octo: 950 } },
   canopy: { name: "캐노피", items: { pod: 0, racer: 200, battery: 200, cine: 250 } },
   skin: { name: "스킨", items: { solid: 0, stripe: 250, camo: 300, hazard: 350, carbon: 400, flame: 500,
-    matte: 0, gradient: 200, checker: 250, digital: 300, tiger: 350, splatter: 350, hex: 400, dazzle: 450, neon: 550, circuit: 600, chrome: 700 } },
+    matte: 0, gradient: 200, checker: 250, digital: 300, tiger: 350, splatter: 350, hex: 400, dazzle: 450, neon: 550, circuit: 600, chrome: 700,
+    homeline: 900, forge: 900, chorus: 900 } },   // 돌파 작전 헬 완주 전용 (STRIKE_GIFTS — 값은 등급 표시용, 살 수 없다)
   led: { name: "LED", items: { solid: 0, off: 0, blink: 120, rainbow: 450, breathe: 150, strobe: 200, police: 300 } },
-  trail: { name: "연기 꼬리", items: { off: 0, "#ffffff": 100, "#ff5a1f": 200, "#21d4fd": 200, "#ff2bd6": 200, "#3dff7c": 200 } },
+  trail: { name: "연기 꼬리", items: { off: 0, "#ffffff": 100, "#ff5a1f": 200, "#21d4fd": 200, "#ff2bd6": 200, "#3dff7c": 200, "#ffc46a": 300, "#ff4a4a": 300, "#b98cff": 300 } },   // 뒤 셋: 돌파 작전 하드 완주 전용
   preset: { name: "색 조합", items: { 0: 0, 1: 150, 2: 150, 3: 200, 4: 150, 5: 250, 6: 150, 7: 200, 8: 0, 9: 200, 10: 250, 11: 0, 12: 250, 13: 200, 14: 250, 15: 300 } },
   paint: { name: "커스텀 페인트", items: { on: 600 } },
 };
@@ -426,6 +455,7 @@ export const priceOf = (kind, v) => SHOP[kind].items[v];
 export function buy(kind, v) {
   const p = priceOf(kind, v);
   if (owns(kind, v)) return true;
+  if (giftInfo(kind, v)) return false;   // 돌파 작전 전용 외형은 살 수 없다
   if (!spend(p)) return false;
   S().owned[`${kind}:${v}`] = 1; changed();
   return true;

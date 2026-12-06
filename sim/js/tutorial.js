@@ -51,7 +51,7 @@ export class Tutorial {
     requestAnimationFrame(() => {
       if (this.ui.screen !== name || this.el || this.ui.vn.el) return;
       if (name === "main") { if (!this.done("welcome")) this.welcome(); else if (!this.done("main")) this.tour("main"); }
-      else if (name === "setup" && this.ui.sel.mode === "challenge" && (this.ui.sel.stab || "main") === "main" && !this.done("story")) this.tour("story");
+      else if (name === "setup" && this.ui.sel.mode === "challenge" && (this.ui.sel.stab || "main") === "main" && this.ui._stDetail && !this.done("story")) this.tour("story");   // 장 고르기 타일이 아니라 장 안쪽에서
       else if (name === "hangar" && !this.done("hangar")) this.tour("hangar");
     });
   }
@@ -86,7 +86,7 @@ export class Tutorial {
     ];
     if (part === "story") return [
       { sel: ".stabs", title: "본편 · 인연 · 엔딩", html: "<p><b>본편</b>은 장과 단계, <b>인연</b>은 동료 한 사람씩의 개별 이야기와 전용 임무, <b>엔딩</b>은 지금까지 본 결말 목록입니다.</p>" },
-      { sel: '[data-step="1"]', title: "장 고르기", html: "<p>장을 끝내면 다음 장이 열립니다. <b>⑂ 갈림길</b> 표시가 있는 장은 작전안을 골라 서로 다른 임무를 겪습니다.</p>" },
+      { sel: '[data-step="1"]', title: "단계 고르기", html: "<p>단계를 깨면 다음 단계가, 장을 끝내면 다음 장이 열립니다. 갈림길이 있는 장은 작전안을 골라 서로 다른 임무를 겪습니다.</p>" },
       { sel: ".objs", title: "임무 목표 읽는 법", html: "<p>단계마다 목표가 <b>3~4개</b> 있고, 그중 <b>2~3개</b>만 달성하면 통과입니다(위에 필요한 개수가 적혀 있어요).</p><p><b>★ 핵심</b> 목표는 반드시 달성해야 합니다. 핵심을 놓치면 나머지를 다 해도 실패예요.</p><p>비행 중에는 오른쪽 목록에 <b>✔</b> 달성 · <b>●</b> 유지 중 · <b>✖</b> 실패 · <b>○</b> 판정 대기로 표시됩니다.</p>" },
       { sel: ".brief .scenebtn, .brief", title: "출격 전 장면과 선택", html: "<p>출격 전 대화 장면에서 고른 선택지가 <b>작전을 바꾸기도</b> 합니다(⚑ 작전 변경: 윙맨·적 규모·목표). 동료 이름이 붙은 선택지는 그 동료와의 관계를 깊게 합니다.</p>" },
       { sel: ".startbar .primary", title: "출격", html: "<p>준비가 되면 출격! 실패해도 몇 번이든 다시 도전할 수 있고, 별 3개 평가를 노려 볼 수 있습니다.</p>" },

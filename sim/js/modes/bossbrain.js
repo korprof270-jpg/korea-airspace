@@ -127,7 +127,14 @@ export class BossBrain {
   // 보스가 지금 표적을 보나 (몸 가운데 = 맞는 곳에서, 0.25초 기억)
   _sees(t) { return !!t && seen(this.c, this.a, t, this.a.pos, this.a.unit || null, this.m.s.time); }
   // 단계별 패턴 목록: 테마 보스는 정의 + 맵 대표 패턴, 원래 보스는 기존 목록 + 맵 대표 패턴
+  //  난이도(m.tier.add — 하드 "cross" · 헬 "cross"+"bloom", bosspatterns.js): 스테이지 보스는 2·3단계(헬은 1단계부터 첫 패턴), 중간 보스는 3단계(헬은 2단계부터)에 끼워 넣는다
   _sets() {
+    const S = this._sets0(), add = (this.m.tier && this.m.tier.add) || [];
+    if (!add.length) return S;
+    const hell = add.length > 1, from = this.stage ? 1 : hell ? 1 : 2;
+    return S.map((L, i) => { const A = i >= from ? add : this.stage && hell && i === 0 ? add.slice(0, 1) : []; if (!A.length) return L; const o = L.filter((k) => !A.includes(k)); o.splice(Math.min(1, o.length), 0, ...A); return o; });
+  }
+  _sets0() {
     const T = this.T, sig = (this.th.sig || []).filter((k) => compatible(k, this.type, !!T));
     const uniq = (L) => [...new Set(L)];
     if (this.G) return [this.G.p1, this.G.p2, this.G.p3];
@@ -221,7 +228,7 @@ export class BossBrain {
     if (!FREE.has(k) && !this._sees(this._target())) { this.patT = 0.6; return; }   // 공정한 사선: 보이지 않으면 기다린다 (그동안 거점을 옮긴다)
     this.pi++;
     const opN = (this.m.op && this.m.op.n) || 1;
-    this.patT = (ph === 3 ? 3.2 : ph === 2 ? 4.6 : 6.2) * (this.stage ? 1 : 1.25) * (1 - Math.min(0.2, (opN - 1) * 0.015));   // 뒤 작전일수록 조금 잦게
+    this.patT = (ph === 3 ? 3.2 : ph === 2 ? 4.6 : 6.2) * (this.stage ? 1 : 1.25) * (1 - Math.min(0.2, (opN - 1) * 0.015)) * ((this.m.tier && this.m.tier.pat) || 1);   // 뒤 작전일수록 조금 잦게 · 난이도(하드·헬): 공격 간격 단축
     this._start(k);
     this._combo(k);
   }
@@ -234,8 +241,10 @@ export class BossBrain {
   // 패턴 겹치기: 작전 4부터, 뒤 작전·어려움·3단계일수록 자주 — 큰 패턴과 함께 가벼운 패턴 하나(보스를 옮기지 않는 것)를 동시에
   _comboK() {
     const op = this.m.op || {}, n = op.n || 1, hard = op.diff === "hard" || ((this.m.s.cfg || {}).difficulty === "hard");
-    if (n <= 3 || !this.T) return 0;
-    let k = ((n - 3) / 12) * 0.5 + (hard ? 0.12 : 0) + (this.ph === 3 ? 0.18 : this.ph === 2 ? 0.06 : 0);
+    const tc = (this.m.tier && this.m.tier.combo) || 0;   // 난이도(하드·헬): 패턴 겹치기가 잦아진다 (미션 1~3 에서도 조금)
+    if (!this.T) return 0;
+    if (n <= 3) return tc * (this.stage ? 0.6 : 0.3);
+    let k = ((n - 3) / 12) * 0.5 + (hard ? 0.12 : 0) + (this.ph === 3 ? 0.18 : this.ph === 2 ? 0.06 : 0) + tc;
     if (!this.stage) k *= 0.5;
     return Math.min(0.7, k);
   }
@@ -307,7 +316,7 @@ export class BossBrain {
     this._say(k);
     const t = this._target(), fl = this._fl(k);
     if (k === "barrage") {
-      const n = this.ph === 3 ? 14 : this.ph === 2 ? 11 : 8;
+      const n = Math.round((this.ph === 3 ? 14 : this.ph === 2 ? 11 : 8) * ((this.m.tier && this.m.tier.dense) || 1));   // 난이도: 탄막 밀도
       fx.orb(this, this._muz(), _v.set(0, 0, 0), (a.radius || 3) * 0.45 + 1, fl.col, 0.85, 0.05);
       this.act = { k, t: 0, n: 0, step() {
         if (this.t < 0.85) return true;

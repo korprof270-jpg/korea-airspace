@@ -14,7 +14,7 @@ const mul32 = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // 작전·단계 세기 0~1: 작전 번호가 대부분, 작전 안 단계가 조금
-export const tierOf = (m, si = m.si) => { const p = ((m.op.n || 1) - 1) / 14, q = m.N > 1 ? Math.max(0, si) / (m.N - 1) : 0; return Math.min(1, Math.max(0, p * 0.75 + q * 0.25 + (m.alertTier || 0))); };   // alertTier: 침투 전면 경보 (strikeinfil.js)
+export const tierOf = (m, si = m.si) => { const p = ((m.op.n || 1) - 1) / 14, q = m.N > 1 ? Math.max(0, si) / (m.N - 1) : 0; return Math.min(1, Math.max(0, p * 0.75 + q * 0.25 + (m.alertTier || 0) + (m.tierUp || 0))); };   // alertTier: 침투 전면 경보 (strikeinfil.js)
 // 적 수 배율: 작전 배율(op.cnt) × 작전 안 뒤 단계일수록 (첫 단계 +0% → 마지막 단계 +20%(작전 1) ~ +45%(작전 15))
 export const cntK = (m, si = m.si) => { const p = ((m.op.n || 1) - 1) / 14, q = m.N > 1 ? Math.max(0, si) / (m.N - 1) : 0; return m.op.cnt * (1 + q * (0.2 + 0.25 * p)) * (m.alertCnt || 1); };
 
@@ -153,7 +153,7 @@ export class StrikeAmbush {
         if (!(onPath && dA < tr + 60) && !(dA < tr * 0.6 && pr.s > 40)) continue;
         if (live < 0) live = c.actors.reduce((n, a) => n + (a.team === 1 && a.alive ? 1 : 0), 0);
         if (live > CAP) continue;   // 적이 이미 많다: 조금 미룬다
-        if (this._spring(ab, P, pr)) { ab.st = "live"; ab.t = 0; live += ab.acts.length; this.log.push({ si: this.leg.si, kind: ab.kind, n: ab.acts.length, at: ab.at.clone(), pos: ab.acts.map((a) => a.pos.clone()) }); }
+        if (this._spring(ab, P, pr)) { ab.st = "live"; ab.t = 0; live += ab.acts.length; if (m.comms) m.comms.ev("ambush"); this.log.push({ si: this.leg.si, kind: ab.kind, n: ab.acts.length, at: ab.at.clone(), pos: ab.acts.map((a) => a.pos.clone()) }); }
       } else if (ab.st === "live") {
         ab.t += dt;
         ab.acts = ab.acts.filter((a) => a.alive);

@@ -402,6 +402,7 @@ export class ThemedBoss {
     return Math.max(0, m);
   }
   _aimTurret(tur, tgt, dt, rate) {
+    if (!tur.parent) return;   // 포탑 부위가 부서져 떨어져 나간 뒤
     tur.parent.updateWorldMatrix(true, false);
     _v.copy(tgt.pos); tur.parent.worldToLocal(_v);
     const want = Math.atan2(-(_v.x - tur.position.x), -(_v.z - tur.position.z));
