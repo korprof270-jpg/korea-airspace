@@ -1,5 +1,13 @@
 // 게임패드용 메뉴 보조: 연결 표시 칩 · 연결/해제 알림 · 십자키/스틱으로 메뉴 이동 + 확인/뒤로
+import { isRotated } from "./rotate.js";
 // 메뉴(#ui)와 대화 장면(.vn)의 버튼을 화면 위치 기준으로 옮겨 다닌다 (가장 가까운 방향의 요소로)
+// 요소 위치를 게임 좌표로: 폰 세로에서 화면을 90° 돌려 그리면(rotate.js) 화면 좌표의 아래쪽이 게임의 오른쪽이다
+function gRect(el) {
+  const r = el.getBoundingClientRect();
+  if (!isRotated()) return r;
+  const W = document.documentElement.clientWidth;
+  return { left: r.top, right: r.bottom, top: W - r.right, bottom: W - r.left, width: r.height, height: r.width };
+}
 const FOCUSABLE = "button:not([disabled]), select, input[type=range], input[type=checkbox], [data-a]";
 
 export class PadUI {
@@ -140,11 +148,11 @@ export class PadUI {
 
   // 방향으로 가장 가까운 요소: 진행 방향 거리 + 옆으로 벗어난 정도(가중)
   _near(el, items, dir) {
-    const a = el.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+    const a = gRect(el), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
     let best = null, bs = Infinity;
     for (const o of items) {
       if (o === el) continue;
-      const b = o.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
+      const b = gRect(o), bx = b.left + b.width / 2, by = b.top + b.height / 2;
       let main, side;
       if (dir === "up") { main = a.top - b.bottom; side = Math.abs(bx - ax); if (by >= ay - 2) continue; }
       else if (dir === "down") { main = b.top - a.bottom; side = Math.abs(bx - ax); if (by <= ay + 2) continue; }
