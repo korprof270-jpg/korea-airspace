@@ -41,7 +41,7 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
     chk(s.screen === "setup" && s.mode === "race" && !s.dm, "레이싱 → 모드 설정");
     await back(); s = await st(); chk(s.screen === "main", "뒤로 → 첫 페이지");
     await click('.hcard[data-v="mission"]'); s = await st(); t = await cards();
-    chk(s.screen === "group" && s.ml && t.map((x) => x.name).join(",") === "돌파 작전", `미션 → 미션 목록: ${t.map((x) => x.name).join(",")}`);
+    chk(s.screen === "group" && s.ml && t.map((x) => x.name).join(",") === "돌파 작전,드론 태그,미로찾기,함대전", `미션 → 미션 목록: ${t.map((x) => x.name).join(",")}`);
     await back(); s = await st(); chk(s.screen === "main", "뒤로 → 첫 페이지");
 
     // ── 서바이벌 = 팀 파이트: ① 맵 → ② 옵션

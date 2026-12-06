@@ -36,6 +36,8 @@ import { isFighter } from "./fighters.js";
 import { installHangar } from "./hangarui.js";   // 정비소 화면 (s_hangar 를 덮어쓴다)
 import { rewardCards } from "./rewardui.js";   // 결과 화면 보상 카드
 import { installTagUI } from "./modes/dronetagui.js";   // 드론 태그 설정·결과 화면 (s_setup·a_start·s_result 를 감싼다)
+import { installMazeUI } from "./modes/mazeui.js";   // 미로찾기 설정·결과 화면
+import { installFleetWar, FW_META } from "./fleetwarui.js";   // 함대전 성계도 화면 (미션)
 import { installCtf, CTF_META } from "./ctfui.js";   // 깃발뺏기 설정 화면 (깃발뺏기일 때만 s_setup·a_start 를 가로챈다)
 import { ATLAS, TILES } from "./menutiles.js";   // 메뉴 그림 타일 아틀라스 좌표 (tools/dev/build-menu-atlas.py)
 // ── 그림 타일 메뉴 (연습 · 돌파 작전 · 스토리) + 게임 모드 카드 메뉴 ──
@@ -98,7 +100,7 @@ const HUB = {
   story: { name: "스토리 모드", en: "STORY", c: "#3dd68c", img: "4-story", desc: "노을의 날개 · 갈림길마다 작전 선택" },
   // 첫 페이지: 연습 · 스토리 · 레이싱 · 미션 · 서바이벌 (게임 모드 묶음은 풀었다. 코드는 남겨 둠)
   race: { name: "레이싱", en: "RACING", c: "#ff5a1f", img: "1-race", desc: "게이트를 지나 결승선까지" },
-  mission: { name: "미션", en: "MISSION", c: "#35ff7a", img: "6-vault", desc: "작전을 하나씩 돌파", items: ["strike", "tag"] },   // 미션 종류를 한 줄씩 쌓는다 — 새 미션 모드는 이 목록 끝(아래)에 붙인다
+  mission: { name: "미션", en: "MISSION", c: "#35ff7a", img: "6-vault", desc: "작전을 하나씩 돌파", items: ["strike", "tag", "maze", "fleetwar"] },   // 미션 종류를 한 줄씩 쌓는다 — 새 미션 모드는 이 목록 끝(아래)에 붙인다
   survival: { name: "서바이벌", en: "SURVIVAL", c: "#ff3d5a", img: "2-combat", desc: "팀 파이트" },
   game: { name: "게임 모드", en: "GAME", c: "#ff5a1f", img: "2-combat", desc: "레이싱·공중전으로 겨루기", items: ["race", "mission", "survival"], hidden: true },   // 드론 태그·깃발뺏기는 메뉴에서 뺐다 (코드는 남겨 둠)   // 트래킹·프리스타일은 메뉴에서 숨김 (코드는 남겨 둠) //   // 레이드는 메뉴에서 뺐다 (사용자 요청)
 };
@@ -110,6 +112,8 @@ const SUB = {
   race: { img: "1-race" }, tracking: { img: "5-tracking" }, freestyle: { img: "3-freestyle" }, survival: { img: "2-combat" },
   pve: { name: "PVE", en: "PVE · AI 대전", c: "#ff3d5a", img: "2-combat", desc: "AI 드론과 싸우는 서바이벌" },
   tag: { name: "드론 태그", en: "DRONE TAG", c: "#ffc23a", img: "11-ail", desc: "링 점령전 · 15단계" },
+  maze: { name: "미로찾기", en: "MAZE", c: "#5ad1ff" },   // 미로찾기 (modes/mazeui.js)
+  fleetwar: FW_META,   // 함대전 (fleetwarui.js)
   ctf: CTF_META,
   mission: { name: "미션", en: "MISSION", c: "#35ff7a" },
   strike: { name: "돌파 작전", en: "STRIKE", c: "#35ff7a" },
@@ -536,7 +540,7 @@ export class UI {
     // 게임 모드: 메인 메뉴와 같은 카드(hcard) 넉 장을 2x2 로 (한 줄씩 쌓으면 띠가 얇아 그림을 알아볼 수 없다) — 레이싱 · 서바이벌 · 드론 태그 · 깃발뺏기. 그림은 모드별 인게임 컨셉샷(아틀라스), 글자는 이름만
     //  게임 모드(레이싱 · 미션 · 서바이벌)와 미션(돌파 작전 …)은 메인 메뉴처럼 한 줄씩 쌓는다
     const G = HUB[this._group] && HUB[this._group].items && this._group !== "practice" ? HUB[this._group] : HUB.game;
-    const pic = { mission: "strike", survival: "teamfight" };
+    const pic = { mission: "strike", survival: "teamfight", fleetwar: "story-moon" };
     const cards = G.items.map((k, i) => { const m = Object.assign({}, MODE_META[k], SUB[k]);
       return `<button class="hcard" style="--c:${m.c};--d:${i * 70}ms" data-a="sub" data-v="${k}"><span class="hbg hpic" aria-hidden="true">${dImg(pic[k] || k)}</span><span class="hshade" aria-hidden="true"></span><span class="htx"><b>${esc(m.name)}</b></span><span class="hgo" aria-hidden="true">→</span></button>`; }).join("");
     return `<div class="screen hub group" style="--c:${G.c}">
@@ -1894,4 +1898,6 @@ export class UI {
 Object.assign(UI.prototype, PvpUI);   // PVP 메뉴 화면 (pvpui.js)
 installHangar(UI);
 installTagUI(UI);
+installMazeUI(UI);
+installFleetWar(UI);
 installCtf(UI);
