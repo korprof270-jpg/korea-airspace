@@ -96,10 +96,11 @@ const TITLE_SLIDES = [["1-race", "레이싱 · 석양의 항만"], ["2-combat", 
 const HUB = {
   practice: { name: "연습 모드", en: "PRACTICE", c: "#ffd24a", img: "7-training", desc: "조작을 익히는 곳", items: ["training", "trick", "free"] },
   story: { name: "스토리 모드", en: "STORY", c: "#3dd68c", img: "4-story", desc: "노을의 날개 · 갈림길마다 작전 선택" },
-  game: { name: "게임 모드", en: "GAME", c: "#ff5a1f", img: "2-combat", desc: "레이싱·공중전으로 겨루기", items: ["race", "mission", "survival"] },   // 드론 태그·깃발뺏기는 메뉴에서 뺐다 (코드는 남겨 둠)   // 트래킹·프리스타일은 메뉴에서 숨김 (코드는 남겨 둠) //   // 레이드는 메뉴에서 뺐다 (사용자 요청)
-  survival: { name: "서바이벌", en: "SURVIVAL", c: "#ff3d5a", img: "2-combat", items: ["pve"], back: "game", hidden: true },   // PVP 메뉴 제외
-  // 미션: 게임 모드 안의 둘째 카드. 미션 종류를 한 줄씩 쌓는다 — 새 미션 모드는 이 목록 끝(아래)에 붙인다
-  mission: { name: "미션", en: "MISSION", c: "#35ff7a", img: "2-combat", items: ["strike"], back: "game", hidden: true },
+  // 첫 페이지: 연습 · 스토리 · 레이싱 · 미션 · 서바이벌 (게임 모드 묶음은 풀었다. 코드는 남겨 둠)
+  race: { name: "레이싱", en: "RACING", c: "#ff5a1f", img: "1-race", desc: "게이트를 지나 결승선까지" },
+  mission: { name: "미션", en: "MISSION", c: "#35ff7a", img: "6-vault", desc: "작전을 하나씩 돌파", items: ["strike"] },   // 미션 종류를 한 줄씩 쌓는다 — 새 미션 모드는 이 목록 끝(아래)에 붙인다
+  survival: { name: "서바이벌", en: "SURVIVAL", c: "#ff3d5a", img: "2-combat", desc: "팀 파이트" },
+  game: { name: "게임 모드", en: "GAME", c: "#ff5a1f", img: "2-combat", desc: "레이싱·공중전으로 겨루기", items: ["race", "mission", "survival"], hidden: true },   // 드론 태그·깃발뺏기는 메뉴에서 뺐다 (코드는 남겨 둠)   // 트래킹·프리스타일은 메뉴에서 숨김 (코드는 남겨 둠) //   // 레이드는 메뉴에서 뺐다 (사용자 요청)
 };
 const SUB = {
   training: { img: "7-training" },
@@ -393,15 +394,16 @@ export class UI {
   s_main() {
     const sp = progress(), tp = TR.progress();
     const hubs = Object.entries(HUB).filter(([, h]) => !h.hidden).map(([id, h], i) => this._hcard("hub", id, Object.assign({}, h,
-      id === "story" ? { badge: `${sp} / ${story().flat.length} 단계` } : id === "practice" ? { badge: `훈련 ${tp} / ${TR.LESSONS.length}`, list: h.items.map((k) => SUB[k].name || MODE_META[k].name) } : { list: h.items.map((k) => (MODE_META[k] || SUB[k] || {}).name) }), i)).join("");
+      id === "story" ? { badge: `${sp} / ${story().flat.length} 단계` } : id === "practice" ? { badge: `훈련 ${tp} / ${TR.LESSONS.length}`, list: h.items.map((k) => SUB[k].name || MODE_META[k].name) } : h.items ? { list: h.items.map((k) => (MODE_META[k] || SUB[k] || {}).name) } : {}), i)).join("");
     return `<div class="screen hub">
       <header class="hhead"><div class="logo"><b>FPV</b> PROJECT</div>
         <span class="hicons"><button class="hpts" data-a="gq" title="포인트 · 퀘스트">◆ ${GP.points().toLocaleString()}P${(() => { const q = GP.quests(); const n = [...q.daily, ...q.weekly].filter((x) => !x.done).length; return n ? `<i>${n}</i>` : ""; })()}</button><button class="hic" data-a="go" data-v="hangar" title="격납고 (커스텀·업그레이드)" aria-label="격납고">🛠</button><button class="hic" data-a="go" data-v="settings" title="설정" aria-label="설정">⚙</button><button class="hic" data-a="go" data-v="help" title="조작법" aria-label="조작법">🎮</button></span></header>
-      <nav class="hcards wide" aria-label="메뉴">${hubs}</nav>
+      <nav class="hcards wide n5" aria-label="메뉴">${hubs}</nav>
     </div>`;
   }
   a_hub(v) {
     if (v === "story") { this._group = null; this._stDetail = false; this.sel.mode = "challenge"; this.sel.stab = "main"; this._persist(); return this.show("setup"); }
+    if (v === "race" || v === "survival") { this._group = null; return this.a_sub(v); }   // 첫 페이지 카드에서 바로 설정으로 (뒤로 = 첫 페이지)
     if (HUB[v]) { this._group = v; this.show("group"); }
   }
   // ── 하위 메뉴: 연습(비행훈련·자유 비행) / 게임(레이싱·트래킹·프리스타일·서바이벌) ──
