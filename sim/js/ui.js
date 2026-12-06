@@ -96,8 +96,10 @@ const TITLE_SLIDES = [["1-race", "레이싱 · 석양의 항만"], ["2-combat", 
 const HUB = {
   practice: { name: "연습 모드", en: "PRACTICE", c: "#ffd24a", img: "7-training", desc: "조작을 익히는 곳", items: ["training", "trick", "free"] },
   story: { name: "스토리 모드", en: "STORY", c: "#3dd68c", img: "4-story", desc: "노을의 날개 · 갈림길마다 작전 선택" },
-  game: { name: "게임 모드", en: "GAME", c: "#ff5a1f", img: "2-combat", desc: "레이싱·공중전으로 겨루기", items: ["race", "survival", "tag", "ctf"] },   // 트래킹·프리스타일은 메뉴에서 숨김 (코드는 남겨 둠) //   // 레이드는 메뉴에서 뺐다 (사용자 요청)
+  game: { name: "게임 모드", en: "GAME", c: "#ff5a1f", img: "2-combat", desc: "레이싱·공중전으로 겨루기", items: ["race", "mission", "survival"] },   // 드론 태그·깃발뺏기는 메뉴에서 뺐다 (코드는 남겨 둠)   // 트래킹·프리스타일은 메뉴에서 숨김 (코드는 남겨 둠) //   // 레이드는 메뉴에서 뺐다 (사용자 요청)
   survival: { name: "서바이벌", en: "SURVIVAL", c: "#ff3d5a", img: "2-combat", items: ["pve"], back: "game", hidden: true },   // PVP 메뉴 제외
+  // 미션: 게임 모드 안의 둘째 카드. 미션 종류를 한 줄씩 쌓는다 — 새 미션 모드는 이 목록 끝(아래)에 붙인다
+  mission: { name: "미션", en: "MISSION", c: "#35ff7a", img: "2-combat", items: ["strike"], back: "game", hidden: true },
 };
 const SUB = {
   training: { img: "7-training" },
@@ -108,6 +110,8 @@ const SUB = {
   pve: { name: "PVE", en: "PVE · AI 대전", c: "#ff3d5a", img: "2-combat", desc: "AI 드론과 싸우는 서바이벌" },
   tag: { name: "드론 태그", en: "DRONE TAG", c: "#ffc23a", img: "11-ail", desc: "링 점령전 · 15단계" },
   ctf: CTF_META,
+  mission: { name: "미션", en: "MISSION", c: "#35ff7a" },
+  strike: { name: "돌파 작전", en: "STRIKE", c: "#35ff7a" },
   pvp: { name: "PVP", en: "PVP · 대인전", c: "#21d4fd", img: "9-empire", desc: "실시간 대인전 (파츠 능력치 미적용)" },
 };
 const TRAILS = [["off", "끄기"], ["#ffffff", "흰색"], ["#ff5a1f", "주황"], ["#21d4fd", "하늘"], ["#ff2bd6", "분홍"], ["#3dff7c", "초록"], ["#ffc46a", "귀환 금빛"], ["#ff4a4a", "용광로 불씨"], ["#b98cff", "어미별 보라"]];   // 뒤 셋: 돌파 작전 하드 완주 전용 (garage.js STRIKE_GIFTS)
@@ -528,20 +532,24 @@ export class UI {
       return this._dscreen("dm-big dm-practice", HUB.practice.name, `<nav class="dgrid" aria-label="${HUB.practice.name}">${tiles}</nav>`);
     }
     // 게임 모드: 메인 메뉴와 같은 카드(hcard) 넉 장을 2x2 로 (한 줄씩 쌓으면 띠가 얇아 그림을 알아볼 수 없다) — 레이싱 · 서바이벌 · 드론 태그 · 깃발뺏기. 그림은 모드별 인게임 컨셉샷(아틀라스), 글자는 이름만
-    const cards = HUB.game.items.map((k, i) => { const m = Object.assign({}, MODE_META[k], SUB[k]);
-      return `<button class="hcard" style="--c:${m.c};--d:${i * 70}ms" data-a="sub" data-v="${k}"><span class="hbg hpic" aria-hidden="true">${dImg(k)}</span><span class="hshade" aria-hidden="true"></span><span class="htx"><b>${esc(m.name)}</b></span><span class="hgo" aria-hidden="true">→</span></button>`; }).join("");
-    return `<div class="screen hub group" style="--c:${HUB.game.c}">
-      <header class="hhead"><button class="back" data-a="back">← 뒤로</button><h2>${HUB.game.name}</h2></header>
-      <nav class="hcards wide n4" aria-label="${HUB.game.name}">${cards}</nav>
+    //  게임 모드(레이싱 · 미션 · 서바이벌)와 미션(돌파 작전 …)은 메인 메뉴처럼 한 줄씩 쌓는다
+    const G = HUB[this._group] && HUB[this._group].items && this._group !== "practice" ? HUB[this._group] : HUB.game;
+    const pic = { mission: "strike", survival: "teamfight" };
+    const cards = G.items.map((k, i) => { const m = Object.assign({}, MODE_META[k], SUB[k]);
+      return `<button class="hcard" style="--c:${m.c};--d:${i * 70}ms" data-a="sub" data-v="${k}"><span class="hbg hpic" aria-hidden="true">${dImg(pic[k] || k)}</span><span class="hshade" aria-hidden="true"></span><span class="htx"><b>${esc(m.name)}</b></span><span class="hgo" aria-hidden="true">→</span></button>`; }).join("");
+    return `<div class="screen hub group" style="--c:${G.c}">
+      <header class="hhead"><button class="back" data-a="back">← 뒤로</button><h2>${G.name}</h2></header>
+      <nav class="hcards wide${G === HUB.mission ? " mlist" : ""}" aria-label="${G.name}">${cards}</nav>
     </div>`;
   }
   a_sub(v) {
     if (v === "raid") return this.show("raid");
+    if (v === "mission") { this._group = "mission"; return this.show("group"); }   // 미션 카드 → 미션 종류 목록
     if (v === "survival") v = "pve";   // PVP 는 당분간 뺐다: 서바이벌은 바로 AI 대전 설정으로
     if (v === "pvp") return;   // PVP 는 당분간 막아 둠
     if (v === "pve") v = "survival";
     if (v === "tf" || v === "strike") { this.sel.mode = "survival"; this.sel.svType = v; this._persist(); return this.show("setup"); }   // 서바이벌의 두 갈래를 바로 (메뉴에는 없다. 시험·바로가기용)
-    if (v === "survival") this.sel.svType = "tf";   // 서바이벌 카드: 늘 '미션 종류' 단계(팀 파이트 · 돌파 작전)부터. 돌파 작전을 고르면 그림 타일 화면으로 넘어간다
+    if (v === "survival") this.sel.svType = "tf";   // 서바이벌 카드 = 팀 파이트 (돌파 작전은 미션 카드로 옮겼다)
     if (v === "free") { this.sel.mode = "freestyle"; this.sel.fs = "free"; }
     else if (v === "trick" || v === "training") { this.sel.mode = "training"; this.sel.course = v === "trick" ? "trick" : null; this.sel.lesson = null; }
     else { this.sel.mode = v; if (v === "freestyle" && this._group === "game") this.sel.fs = "timed"; }
@@ -568,7 +576,7 @@ export class UI {
     // 스토리: 인연·엔딩 / 장 안쪽(단계·브리핑) → 장 고르기 타일
     if (this.screen === "setup" && this.sel.mode === "challenge" && ((this.sel.stab || "main") !== "main" || this._stDetail)) { this.sel.stab = "main"; this._stDetail = false; this._persist(); return this.show("setup"); }
     // 돌파 작전 그림 타일 → 서바이벌 '미션 종류' 단계 (팀 파이트 쪽이 펼쳐진다)
-    if (this.screen === "setup" && this.sel.mode === "survival" && this.sel.svType === "strike") { this.sel.svType = "tf"; this._group = "game"; this._scroll = null; this._persist(); return this.show("setup"); }
+    if (this.screen === "setup" && this.sel.mode === "survival" && this.sel.svType === "strike") { this._group = "mission"; this._scroll = null; return this.show("group"); }   // 돌파 작전 → 미션 목록
     if (this.screen === "setup" && this._group) return this.show("group");   // 하위 메뉴에서 들어왔으면 그리로
     if (this.screen === "pvp") return this._pvBack();
     if (this.screen === "raid") return this.show("group");
@@ -967,7 +975,9 @@ export class UI {
     const camps = svT && s.variant === "strike" ? CAMPS.map((c) => { const open = campOpen(c.id), r = open && loadRun(c.id), dn = campDone(c.id);
       return `<button class="card mapcard ${s.camp === c.id ? "sel" : ""}" data-a="sel" data-k="camp" data-v="${c.id}" ${open ? "" : "disabled"}>${this._thumb("map", campMap(c.id, r ? r.m : 1))}<div class="nm">${open ? c.icon : "🔒"} ${c.name}</div><div class="ds">${!open ? `${campOf(c.need).name} 미션 15 완료 시` : r ? `미션 ${r.m} / 15` : dn >= 15 ? "완료 ✔" : "미션 1 / 15"}</div></button>`; }).join("") : "";
     // 서바이벌: ① 미션 종류(팀 파이트 · 돌파 작전) → ② 맵 → ③ 옵션. 돌파 작전을 고르면 위에서 그림 타일 화면(s_strikeMenu)으로 넘어간다
-    const body = svT
+    const body = svT && s.variant === "tf"   // 서바이벌(팀 파이트): ① 맵 → ② 옵션 (미션 종류 단계 없음)
+      ? this._step(1, `맵 선택 · ${svT.size}`, map.name, `<div class="grid maps">${maps}</div>`) + this._step(2, "옵션", "", opts)
+      : svT
       ? this._step(1, t2, p2, `<div class="grid wide kinds">${step2}</div>`) + (camps ? this._step(2, "캠페인", campOf(s.camp).name, `<div class="grid maps">${camps}</div>`) : this._step(2, `맵 선택 · ${svT.size}`, map.name, `<div class="grid maps">${maps}</div>`)) + this._step(3, "옵션", "", opts)
       : this._step(1, "맵 선택", map.name, `<div class="grid maps">${maps}</div>`)
       + this._step(2, t2, p2, `<div class="grid wide">${step2}</div>`)
@@ -1036,7 +1046,7 @@ export class UI {
     this._persist();
     this.redraw();
     // 고른 다음 단계가 보이게 내린다 (맵 → 2단계, 2단계 → 옵션)
-    let next = k === "svType" ? 2 : (k === "map" && this.sel.mode === "survival") || k === "camp" ? 3 : k === "map" || k === "chapter" || k === "course" ? 2 : ["track", "subject", "fs", "variant", "mission", "stage", "lesson"].includes(k) ? 3 : 0;
+    let next = k === "svType" ? 2 : (k === "map" && this.sel.mode === "survival") ? (this.sel.variant === "tf" ? 2 : 3) : k === "camp" ? 3 : k === "map" || k === "chapter" || k === "course" ? 2 : ["track", "subject", "fs", "variant", "mission", "stage", "lesson"].includes(k) ? 3 : 0;
     if (this.sel.mode === "challenge" && (this.sel.stab || "main") === "main") next = k === "stage" ? 2 : 0;   // 스토리 장 안쪽: 단계 → 브리핑
     const stepEl = next && this.root.querySelector(`[data-step="${next}"]`);
     if (stepEl) stepEl.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });

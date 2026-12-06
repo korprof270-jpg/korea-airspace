@@ -1295,3 +1295,6 @@ body.rot .hub.group .hcards.wide.n4 { grid-template-columns: repeat(2, minmax(0,
 #holo .hb { min-width: 0; flex: 1; }
 #holo .hn { font-weight: 800; font-size: 0.86em; letter-spacing: 0.02em; margin-bottom: 0.12em; text-shadow: 0 0 6px rgba(0, 0, 0, 0.6); }
 #holo .ht { font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; }
+
+/* 미션 목록: 메인 메뉴 한 칸 높이로 위에서부터 쌓는다 (새 미션 모드는 아래에 붙는다) */
+.hcards.wide.mlist { grid-template-rows: none; grid-auto-rows: 92px; align-content: start; }
