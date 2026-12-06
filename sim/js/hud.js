@@ -522,7 +522,7 @@ export class Hud {
     this.fade(1);
     // 조종석 효과 (1인칭 시점): HUD 맨 아래층
     if (pl.camMode === "fpv") { if (this._ckS !== session) { this._ckS = session; this.cockpit = new Cockpit(); } this.cockpit.draw(this, session, dt); this.fade(1); }
-    this.obj = null;
+    this.obj = null; this.objRect = null;
     if (this.lvl === "off") { this._warnings(session); return; }
 
     const mode = session.mode;

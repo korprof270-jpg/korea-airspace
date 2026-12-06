@@ -1452,7 +1452,7 @@ export class StrikeMode extends CombatMode {
       if (this._sayK !== key && me.alive) { this._sayK = key; h.say(under ? `↑ 지상으로 · 수직구 ${left}m` : `→ ${st.name} ${left}m`, M.css); }
       if (me.alive && this.target) h.cue(this.target, s.camera, { color: M.css, dist: left, bare: true, big: true });   // 크고 고정된 화살표 + 거리 + 가장자리 표지 (hud._bigCue)
     }
-    if (this.state === "run" && !this.out && !s.cfg.objectives) h.objLine(this._objText(), M.css);   // 오른쪽 위 지금 목표 한 줄 (스토리 목표 체크리스트가 있으면 그쪽이 대신)
+    if (this.state === "run" && !this.out && !s.cfg.objectives) h.objLine(this._objText(), M.css, `${M.icon || ""} ${Math.min(this.N, this.si + 1)}/${this.N}`);   // 위 가운데 지금 목표 (스토리 목표 체크리스트가 있으면 그쪽이 대신)
     if (this.phase === "fight" && st.type === "infil" && this.inf) this.inf.hud(h, cx, u);   // 탐지 막대 (글자 없음 — strikeinfil.js)
     if (this.phase === "fight" && this.mx && !this.mx.done) {   // 장치 임무 진행 막대
       const D = this._devHud(), bw = 260 * u, bx = cx - bw / 2, by = L.t + 70 * u;   // 나침반 바로 아래 (위 작전 판을 없앴다)
