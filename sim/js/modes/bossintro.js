@@ -92,11 +92,12 @@ export class BossIntro {
         _v.set(x, y, z);
         if (!best) best = { p: _v.clone(), r };
         if (w.col.blocked(_v, 1) || !w.col.visible(_v, this.look, 1.5, a.unit || null)) continue;
-        best = { p: _v.clone(), r }; r > 0 && (this.camOk = true);
+        best = { p: _v.clone(), r }; this.camOk = true;
         break;
       }
       if (this.camOk) break;
     }
+    this.lookOff = this.look.clone().sub(P);
     this.camP = best.p; this.camD = new V3().subVectors(this.look, best.p).normalize();
   }
 
@@ -108,9 +109,9 @@ export class BossIntro {
   }
   // 유닛 갱신 뒤에: 등장 동작을 얹는다. e: 0(시작) → 1(제자리)
   post(e, dt) {
-    const o = this.obj, off = this.off.set(0, 0, 0);
+    const o = this.obj, off = this.off.set(0, 0, 0), b = this.base;
+    if (o) { b.p.copy(o.position); b.q.copy(o.quaternion); b.s.copy(o.scale); this.P.copy(b.p); this.look.copy(b.p).add(this.lookOff); }   // 컷 중에도 조금 움직이는 보스(궤도 비행)를 따라간다
     if (!o || this.style === "none" || e >= 1) { this._events(1, dt); return; }
-    const b = this.base; b.p.copy(o.position); b.q.copy(o.quaternion); b.s.copy(o.scale);
     let rx = 0, ry = 0, rz = 0, sy = 1, sxz = 1;
     const st = this.style, Hd = this.Hd, HIT = 0.62;
     if (st === "drop" || st === "biped") {

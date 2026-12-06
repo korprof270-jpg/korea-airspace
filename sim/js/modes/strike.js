@@ -1431,10 +1431,10 @@ export class StrikeMode extends CombatMode {
   hud(h) {
     const u = h.u, L = h.L, me = this.me, s = this.s, st = this.st;
     drawCombatHud(this.combat, h);
+    if (this.comms) this.comms.draw(h, !this.cut && !!st && !this.out && !(this.shop && this.shop.open));   // 작전 통신: 왼쪽 홀로그램 패널 (DOM — 숨길 때도 여기서)
     if (this.cut || !st) return;
     this.hudCountdown(h);
     if (h.lvl === "off") return;
-    if (this.comms && !this.out && !(this.shop && this.shop.open)) this.comms.draw(h);   // 작전 중 통신 한 줄 (왼쪽 위 ⓟ 판 아래)
     const cx = L.cx, M = MT[st.type];
     // 위 가운데 작전 판(작전·STAGE·목숨·구역 설명·점수)·지나온 임무·혼자/윙맨 구성 줄은 없앴다 (사용자 결정: 화면 글자 줄이기)
     if (!this.out) {
@@ -1529,6 +1529,7 @@ export class StrikeMode extends CombatMode {
     for (const b of this.brains) b._cleanup();
     if (this.shop) this.shop.dispose();
     if (this.perks) this.perks.dispose();
+    if (this.comms) this.comms.dispose();
     if (this.amb) this.amb.dispose();
     if (this.ng) this.ng.dispose();
     super.dispose();

@@ -10,6 +10,7 @@ import { mergeStatic } from "./mergemodel.js";
 import { makeMech } from "./titan.js";
 import { modelHigh } from "./modeltier.js";
 import { hiTank, hiWalker, hiShip } from "./unitdetail.js";   // 높음 품질 전용 잔 부품
+import { Tactics, SHIP } from "./unittactics.js";   // 움직이며 쏘기 · 포위 · 엄호 · 지원 요청 · 함선 기동
 
 const V3 = THREE.Vector3;
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _q = new THREE.Quaternion();
@@ -75,6 +76,7 @@ export class Units {
   constructor(combat) {
     this.c = combat; this.w = combat.w; this.s = combat.s;
     this.list = []; this.debris = [];
+    this.tac = new Tactics(this);   // 0.5초마다 한 번 판단 (unittactics.js)
   }
 
   // type: tank | aa | frigate | cruiser | mech | titan | siege
@@ -183,7 +185,8 @@ export class Units {
     const fx = -Math.sin(u.yaw), fz = -Math.cos(u.yaw), nx = g.position.x + fx * speed * dt, nz = g.position.z + fz * speed * dt;
     const gy = w.h(nx, nz);
     _a.set(nx + fx * probe, gy + probe * 0.9 + 1, nz + fz * probe);
-    if (Math.abs(gy - g.position.y) > probe * 0.25 + 0.4 || w.col.blocked(_a, probe * 0.45)) { u.stuck += dt; return 0; }
+    w.col.skip = u; const hitB = w.col.blocked(_a, probe * 0.45); w.col.skip = null;   // 제 몸체 상자는 무시 (큰 차체는 제 상자에 걸려 영영 못 움직였다)
+    if (Math.abs(gy - g.position.y) > probe * 0.25 + 0.4 || hitB) { u.stuck += dt; return 0; }
     g.position.set(nx, gy, nz); u.stuck = Math.max(0, u.stuck - dt * 0.5);
     return speed;
   }
@@ -202,10 +205,12 @@ export class Units {
 
   update(dt) {
     const c = this.c;
+    this.tac.update(dt);
     for (const u of this.list) {
       u.t += dt;
       u.cut = !!this.s.mode.cut;
       for (const k in u.cool) u.cool[k] -= dt;
+      if (u.tac && u.tac.on && u.tac.fireK !== 1 && u.cool.gun > 0) u.cool.gun -= dt * (u.tac.fireK - 1);   // 엄호 조는 조금 빨리, 다가가는 조는 조금 느리게 쏜다
       if (!u.root.alive && !u.dead) { u.dead = true; u.deadT = 0; for (const p of u.parts) if (p.alive) c.kill(p, null); if (u.onDeath) u.onDeath(); }
       if (u.dead) { u.deadT += dt; if (u.dying) u.dying(dt); continue; }
       if (!u.root.targetable) continue;
@@ -288,7 +293,7 @@ function makeTank(U, o, vk = "tank") {
   if (vk === "lighttank") { B(tur, 0.5, 0.3, 0.8, dark, 0.55, 1.0, -0.6); K1.gun(tur, 0.07, 1.6, rub, 0.55, 1.0, -0.9); C(tur, 0.5, 0.5, 0.1, steel, 0.2, 1.35, 0.9, 0.5, 0, 0, 10); }   // 경전차: 동축 기관포 + 레이더 접시
   const muzzle = new V3();
   u.update = (dt) => {
-    U.walk(u, dt, V.speed || 4.5, V.turn || 0.8, 7, 3.2 * S);
+    U.tac.drive(u, dt, V.speed || 4.5, V.turn || 0.8, 7, 3.2 * S);   // 교전 중: 전술 자리로 (아니면 예전 순찰 U.walk)
     if (V.front) {   // 정면에서 맞으면 장갑이 대부분 막는다
       const me = U.c.player; if (me) { _a.copy(me.pos).sub(g.position); const f = -Math.sin(u.yaw) * _a.x - Math.cos(u.yaw) * _a.z; u.root.armor = f > _a.length() * 0.5 ? V.front : 1; }
     }
@@ -408,8 +413,8 @@ function makeAA(U, o, vk = "aa") {
       } else if (Math.random() < dt * 8) U.c.fx.ring(sh.p, 0xff5a3a, 11, 0.3);
     }
     if (shieldM) { const me = U.c.player; if (me) { _a.copy(me.pos).sub(u.root.pos); const fw = new V3(0, 0, -1).applyAxisAngle(new V3(0, 1, 0), u.yaw + u.ty); u.root.armor = fw.dot(_a.normalize()) > 0.35 ? 0.15 : 1; } shieldM.material.opacity = 0.25 + 0.12 * Math.sin(u.t * 6); }
-    const v = U.walk(u, dt, 3.2, 1.2, 6, 2.6 * S);
-    u.ph += dt * (v > 0 ? 5 : 0);
+    const v = U.tac.stride(u, dt, 3.2, 1.2, 6, 2.6 * S);
+    u.ph += dt * Math.min(9, v * 1.56);   // 걸음 빠르기는 속도에 맞춘다 (3.2 m/s 에서 예전과 같다)
     legs.forEach((l, i) => { const a = Math.sin(u.ph + i * Math.PI) * (v > 0 ? 0.5 : 0); l.th.rotation.x = a; l.kn.rotation.x = Math.max(0, -a) * 1.2; });
     hip.position.y = 3.6 + Math.abs(Math.sin(u.ph)) * 0.12;
     u.root.pos.copy(g.position); u.root.pos.y += 4.4 * S;
@@ -549,6 +554,7 @@ function makeShip(U, o, big, vk) {
   const kL = V.L || 1, Lh = (big ? 46 : 28) * kL, Wd = (big ? 9 : 6.5) * Math.sqrt(kL), Ht = (big ? 5 : 4) * Math.sqrt(kL);
   const home = o.home || o.pos || new V3(0, 0, 0), alt = Math.max(w.h(home.x, home.z) + (big ? 46 : 36), (o.pos ? o.pos.y : 0));
   const u = { group: g, parts: [], home: new V3(home.x, Math.min(alt, w.ceiling - 12), home.z), ang: Math.random() * 6.28, R: Math.min(w.size * 0.45, big ? 85 : 65), range: 130, yaw: 0 };
+  const u0type = vk || (big ? "cruiser" : "frigate");
   w.scene.add(g);
   shipHull(g, Lh, Wd, Ht, big, hullM, dark, trim, eng, u);
   const hit = grp(g), hitC = w.rider(hit, [[0, 0, 0, Wd * 0.5, Ht * 0.5, Lh * 0.4], [0, Ht * 0.9, Lh * 0.12, Wd * 0.25, Ht * 0.5, Lh * 0.08], [0, 0, -Lh * 0.44, Wd * 0.36, Ht * 0.4, Lh * 0.11]], "enemy");
@@ -573,8 +579,7 @@ function makeShip(U, o, big, vk) {
   });
   const mz = new V3(), tw = new V3(), inv = new THREE.Matrix4(), probe = new V3();
   // 지금 자리와 조금 앞 궤도에서 선체가 지형·건물에 닿지 않는 가장 낮은 고도 (자기 몸체 상자는 무시)
-  const safeAlt = (ang) => {
-    const px = u.home.x + Math.cos(ang) * u.R, pz = u.home.z + Math.sin(ang) * u.R, yaw = Math.atan2(Math.sin(ang), -Math.cos(ang));
+  const safeAltAt = (px, pz, yaw) => {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw), top = w.ceiling - Ht - 6;
     let y = u.home.y;
     for (let k = -2; k <= 2; k++) {
@@ -586,15 +591,40 @@ function makeShip(U, o, big, vk) {
     }
     return Math.min(y, top);
   };
+  const safeAlt = (ang) => safeAltAt(u.home.x + Math.cos(ang) * u.R, u.home.z + Math.sin(ang) * u.R, Math.atan2(Math.sin(ang), -Math.cos(ang)));
   u.alt = safeAlt(u.ang);
-  const drones = [];
+  const drones = [], SP = SHIP[u0type] || SHIP.frigate, base = 5.5 * (V.speed || 1);
   u.update = (dt) => {
-    u.ang += (5.5 * (V.speed || 1) / u.R) * dt;
-    const px = u.home.x + Math.cos(u.ang) * u.R, pz = u.home.z + Math.sin(u.ang) * u.R;
-    if ((u.altT = (u.altT || 0) - dt) <= 0) { u.altT = 0.3; u.altWant = Math.max(safeAlt(u.ang), safeAlt(u.ang + 18 / u.R), safeAlt(u.ang + 36 / u.R)); }
+    // 기동(unittactics.js): 표적이 있으면 그 둘레를 돌며 현측을 보이고, 없으면 예전 궤도(home 둘레 반지름 R, 각 u.ang)를 따라간다.
+    //  K = 자유 기동 상태 { x, z, yaw, v }. 밖에서 u.ang 을 바꾸면(strike.js 가 등장 자리를 옮길 때) 그 궤도 자리에서 다시 시작한다. 보스·아군 함선은 예전 궤도 그대로
+    let K = u.kin; const free = U.tac.shipFree(u);
+    if (free && (!K || K.ang !== u.ang)) K = u.kin = { x: u.home.x + Math.cos(u.ang) * u.R, z: u.home.z + Math.sin(u.ang) * u.R, yaw: Math.atan2(Math.sin(u.ang), -Math.cos(u.ang)), v: base, bank: 0, ang: u.ang };
+    if (!free) K = u.kin = null;
+    u.ang += (base / u.R) * dt;
+    let px, pz, bank = 0;
+    if (!K) {
+      px = u.home.x + Math.cos(u.ang) * u.R; pz = u.home.z + Math.sin(u.ang) * u.R;
+      if ((u.altT = (u.altT || 0) - dt) <= 0) { u.altT = 0.3; u.altWant = Math.max(safeAlt(u.ang), safeAlt(u.ang + 18 / u.R), safeAlt(u.ang + 36 / u.R)); }
+      u.yaw = Math.atan2(Math.sin(u.ang), -Math.cos(u.ang));
+    } else {
+      K.ang = u.ang;
+      const T = u.tac; let wy, wv, tr = SP.turn;
+      if (T && T.on && T.wy !== undefined) { wy = T.wy; wv = T.wv; }
+      else {   // 궤도 위 조금 앞의 점을 따라간다
+        const la = u.ang + 16 / u.R, cx = u.home.x + Math.cos(la) * u.R - K.x, cz = u.home.z + Math.sin(la) * u.R - K.z;
+        wy = Math.atan2(-cx, -cz); wv = base * clamp(Math.hypot(cx, cz) / 16, u.R < 20 ? 0 : 0.6, 1.8); tr = Math.max(tr, (base / u.R) * 1.6);
+      }
+      const dy = clamp(wrap(wy - K.yaw), -tr * dt, tr * dt);
+      K.yaw += dy; K.v += clamp(wv - K.v, -3 * dt, 4 * dt);
+      const lim = w.size - 20;
+      K.x = clamp(K.x - Math.sin(K.yaw) * K.v * dt, -lim, lim); K.z = clamp(K.z - Math.cos(K.yaw) * K.v * dt, -lim, lim);
+      K.bank += (clamp((dy / Math.max(dt, 1e-3)) / tr, -1, 1) * 0.13 - K.bank) * Math.min(1, dt * 1.2);   // 선회하는 쪽으로 천천히 기운다
+      px = K.x; pz = K.z; u.yaw = K.yaw; bank = K.bank;
+      if ((u.altT = (u.altT || 0) - dt) <= 0) { u.altT = 0.3; const fx = -Math.sin(K.yaw), fz = -Math.cos(K.yaw); u.altWant = Math.max(safeAltAt(px, pz, K.yaw), safeAltAt(px + fx * 18, pz + fz * 18, K.yaw), safeAltAt(px + fx * 36, pz + fz * 36, K.yaw)); }
+    }
     u.alt += clamp(u.altWant - u.alt, -6 * dt, 9 * dt);   // 앞에 산·건물이 있으면 미리 떠오르고, 지나가면 천천히 내려온다
     g.position.set(px, u.alt + Math.sin(u.t * 0.4) * 2, pz);
-    u.yaw = Math.atan2(Math.sin(u.ang), -Math.cos(u.ang)); g.rotation.set(0, u.yaw, Math.sin(u.t * 0.5) * 0.04 - 0.06);
+    g.rotation.set(0, u.yaw, Math.sin(u.t * 0.5) * 0.04 - 0.06 + bank);
     if (u.radar) u.radar.rotation.y += dt * 1.6;   // 경고등은 켜진 채 그대로 (깜박임 없음)
     if (u.flames) for (let i = 0; i < u.flames.length; i++) u.flames[i].scale.z = 1 + 0.08 * Math.sin(u.t * 2.1 + i * 1.7) + 0.04 * Math.sin(u.t * 3.4 + i);
     // 피해 연기: 60% 아래 함교 뒤에서 한 줄기, 30% 아래 고물에서 한 줄기 더 + 가끔 작은 불티

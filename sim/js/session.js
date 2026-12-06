@@ -104,6 +104,7 @@ export class Session {
     pl.update(dt, ctl);
     mode.update(dt);
     this.world.update(dt);
+    if (mode.lateUpdate) mode.lateUpdate(dt);   // 보스 등장 컷: 모든 갱신이 끝난 뒤 등장 동작·컷 카메라 (combatmode.js)
     pl.updateCamera(dt, this.camera);
     if (this.debugCam) {
       // mix(0~1)가 있으면 조종사 시점과 컷 카메라 사이를 섞는다 (보스 등장 컷: 부드럽게 갔다가 돌아온다 — bossintro.js)

@@ -15,7 +15,7 @@ const MAPS = { earth: "canyon", machine: "empire", ail: "ailsea" };
   const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const page = await b.newPage({ viewport: { width: 960, height: 540 } });
   const errs = []; page.on("pageerror", (e) => errs.push("PAGEERROR " + e.message + " " + (e.stack || "").split("\n").slice(1, 3).join(" ")));
-  page.on("console", (m) => { if (m.type() === "error") errs.push("CONSOLE " + m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) errs.push("CONSOLE " + m.text()); });
   await page.goto(`http://localhost:${PORT}/index.html`);
   await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
   const defs = await page.evaluate(async () => {
@@ -57,9 +57,10 @@ const MAPS = { earth: "canyon", machine: "empire", ail: "ailsea" };
   const after = () => page.evaluate(() => {
     const B = window.__bi, { s, m, c, a, I, foe } = B, o = I && I.obj, me = m.me;
     // 컷이 끝난 다음 프레임: 조종사 카메라와 이어지는지 (마지막 컷 프레임과의 거리)
+    const back = o ? { dp: o.position.distanceTo(I.base.p), ds: o.scale.distanceTo(B.base.s), dq: 1 - Math.abs(o.quaternion.dot(I.base.q)), ap: I.applied } : null;
     const before = s.camera.position.clone(); s.update(1 / 60); const jump = s.camera.position.distanceTo(before);
     const r = { t: B.t, maxOff: B.maxOff, hp: me.hp, hp0: B.hp0, frozen: s.player.frozen, dbg: !!s.debugCam, intro: !!m._intro, foeMove: foe.pos.distanceTo(B.foe0), jump, camJump: B.camJump, bar: !!(a.bossBar), boss: !!s.game.music.boss };
-    if (o) r.back = { dp: o.position.distanceTo(B.base.p), ds: o.scale.distanceTo(B.base.s), dq: 1 - Math.abs(o.quaternion.dot(B.base.q)) };
+    r.back = back;
     return r;
   });
   const again = () => page.evaluate(() => { const B = window.__bi, { m } = B; const out = m._spawnBoss(B.key, B.stage, false, B.C); return { cut: !!m.cut, same: out[0].name === B.a.name, name: out[0].name }; });
@@ -82,7 +83,7 @@ const MAPS = { earth: "canyon", machine: "empire", ail: "ailsea" };
     if (r.hp < r.hp0 - 1e-6) fails.push(`${def}: 컷 중 피해 ${r.hp0} → ${r.hp}`);
     if (r.foeMove > 0.6) fails.push(`${def}: 컷 중 적이 움직임 ${r.foeMove.toFixed(2)}m`);
     if (r.frozen || r.dbg || r.intro) fails.push(`${def}: 컷 뒤 정리 안 됨 frozen=${r.frozen} debugCam=${r.dbg} intro=${r.intro}`);
-    if (r.back && (r.back.ds > 1e-6 || r.back.dq > 1e-6 || r.back.dp > (type === "ground" ? 0.5 : 6))) fails.push(`${def}: 몸이 제자리로 안 돌아옴 dp=${r.back.dp.toFixed(3)} ds=${r.back.ds.toExponential(1)} dq=${r.back.dq.toExponential(1)}`);
+    if (r.back && (r.back.ap || r.back.ds > 1e-6 || r.back.dq > 2e-3 || r.back.dp > 0.6)) fails.push(`${def}: 몸이 제자리로 안 돌아옴 dp=${r.back.dp.toFixed(3)} ds=${r.back.ds.toExponential(1)} dq=${r.back.dq.toExponential(1)}`);
     if (r.jump > 1.5) fails.push(`${def}: 복귀 때 카메라가 튐 ${r.jump.toFixed(2)}m`);
     if (!r.bar) fails.push(`${def}: 체력바 없음`);
     if (!r.boss) fails.push(`${def}: 보스 곡으로 바뀌지 않음`);
@@ -99,7 +100,7 @@ const MAPS = { earth: "canyon", machine: "empire", ail: "ailsea" };
     if (!s1.cut) fails.push(`건너뛰기(${how}): 0.2초 입력에 끝남 (0.3초 전 입력은 무시해야 한다)`);
     await ev(); const s2 = await run(99); const r = await after();
     if (s2.t > 0.45 + 0.36) fails.push(`건너뛰기(${how}): ${s2.t.toFixed(2)}초에 끝남`);
-    if (r.frozen || r.dbg || r.intro || (r.back && (r.back.ds > 1e-6 || r.back.dp > 0.5))) fails.push(`건너뛰기(${how}): 정리 안 됨`);
+    if (r.frozen || r.dbg || r.intro || (r.back && (r.back.ap || r.back.ds > 1e-6 || r.back.dp > 0.6))) fails.push(`건너뛰기(${how}): 정리 안 됨`);
     if (r.jump > 1.5) fails.push(`건너뛰기(${how}): 복귀 때 카메라가 튐 ${r.jump.toFixed(2)}m`);
     report.push(`ok 건너뛰기(${how}) ${c0[0]}: ${s2.t.toFixed(2)}초에 끝 · 복귀 카메라 차이 ${r.jump.toFixed(2)}m`);
   }

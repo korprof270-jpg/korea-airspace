@@ -10,13 +10,17 @@
 //      에일: 어미별 네 끝에 노래가 닿지 않는 둥지가 남았다 → 둥지를 비울 때마다 모아가 공명탑을 세우고 → 섬 한가운데 가장 오래된 것을 재운다
 //    하드·헬은 같은 이야기의 뒤(다시 모인 잔존 병력 · 마지막 예비 병력): 시작·끝 줄만 바뀐다
 //  · 표시: 한 번에 한 줄, SHOW 초(서서히 나타났다 사라진다 — 깜빡임 없음), 겹치면 대기열(최대 QMAX, 오래 기다린 줄은 버린다)
-//    자리: 왼쪽 위 ⓟ 판 바로 아래 (가운데 조준·목표 줄·아래 계기와 겹치지 않는다). 보스 컷신 동안은 멈춘다
+//    모양: 왼쪽 작은 홀로그램 패널 (DOM #holo, sim.css) — 화자 얼굴(전신 그림을 CSS 배경으로 잘라 씀 · portraits.faceCrop) + 이름 + 말
+//      진영색 반투명 · 얇은 테두리 · 움직이지 않는 스캔라인. 등장·퇴장은 투명도와 작은 옆 이동만 (점멸·지지직 없음)
+//    자리: 왼쪽 위 ⓟ 판 아래. 터치는 회피 버튼 기본 자리(위쪽 168~222px · 30~84px) 아래로 내린다. 보스 컷신 동안은 멈추고 숨는다
 //  · 설정: settings.hud.comms (HUD 항목 "작전 통신 문구") — 끄면 아무 줄도 뜨지 않는다
 import { settings } from "../config.js";
 import { CAST } from "../story.js";
+import { faceCrop } from "../portraits.js";
 
 const FONT = `"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif`;   // hud.js 와 같은 글꼴 (폭 재기용)
 export const SHOW = 2.8, FADE_IN = 0.3, FADE_OUT = 0.45, GAP = 0.25, QMAX = 4;
+const HOLO = { earth: "95,232,255", machine: "130,200,255", ail: "190,150,255" };   // 홀로그램 바탕색 (진영색, r,g,b)
 export const SPEAKERS = {
   earth: { c: "서하린", o: "윤채아" },
   machine: { c: "진세라", o: "유리" },
@@ -267,24 +271,43 @@ export class StrikeComms {
     this.cur = Object.assign(this.q.shift(), { t: 0 });
     this.log.push({ who: this.cur.who, text: this.cur.text, at: +this.clock.toFixed(2) }); if (this.log.length > 80) this.log.shift();
   }
-  // 그리기: 왼쪽 위 ⓟ 판 아래 한 줄 — 이름(인물 색) + 말. 서서히 나타나고 서서히 사라진다
-  draw(h) {
-    const c = this.cur;
-    if (!c || !this.on || this.m.cut || h.lvl === "off") return;
-    const u = h.u, L = h.L, g = h.g;
+  // 그리기: 왼쪽 홀로그램 패널. show = 지금 보여도 되는가 (컷신·관전·업그레이드 창·HUD 끔이면 거짓 → 숨긴다)
+  draw(h, show = true) {
+    const c = this.cur, m = this.m;
+    if (!c || !show || !this.on || m.cut || h.lvl === "off" || (m.s.game && m.s.game.state !== "play")) return this.hide();
+    const u = h.u, L = h.L;
     let k = Math.min(1, c.t / FADE_IN, (SHOW - c.t) / FADE_OUT); k = Math.max(0, k); k = k * k * (3 - 2 * k);
-    const maxW = Math.min(h.W * 0.56, 470 * u);
-    let size = 13;
-    const meas = () => { g.font = `800 ${Math.max(11.5 * u, 8.5)}px ${FONT}`; const nw = g.measureText(c.who).width; g.font = `600 ${Math.max(size * u, 8.5)}px ${FONT}`; return [nw, g.measureText(c.text).width]; };
-    let [nw, tw] = meas();
-    while (nw + tw + 34 * u > maxW && size > 10) { size -= 0.5; [nw, tw] = meas(); }
-    const w = nw + tw + 34 * u, ph = 22 * u, x = L.l, y = L.t + 52 * u + (1 - k) * 4 * u;
-    const a0 = g.globalAlpha;
-    g.globalAlpha = a0 * k;
-    h.plate(x, y, w, ph, { fill: "rgba(8,12,26,0.74)", accent: c.col, skew: 0.08 });
-    h.text(c.who, x + 12 * u, y + ph / 2 + 0.5 * u, { size: 11.5, base: "middle", bold: true, color: c.col, shadow: false });
-    h.text(c.text, x + 12 * u + nw + 10 * u, y + ph / 2 + 0.5 * u, { size, base: "middle", bold: false, color: "#eef6ff", shadow: false });
-    g.globalAlpha = a0;
-    this.rect = { x, y, w, h: ph };
+    const el = this._el(); if (!el) return;
+    const fs = Math.max(10.5, Math.min(15, 18 * u)), w = Math.max(200, Math.min(380, 384 * u)), box = Math.round(fs * 3.9);
+    let y = L.t + 52 * u;
+    if (L.touch) y = Math.max(y, (h.safe ? h.safe.t : 0) + 92);   // 회피 버튼 기본 자리 아래
+    const key = `${c.who}|${c.text}|${box}`;
+    if (this._key !== key) {
+      this._key = key;
+      const f = faceCrop(c.who, box);
+      el.querySelector(".hf").style.cssText = f ? `width:${box}px;height:${box}px;background-image:url("${f.url}");background-size:${f.size};background-position:${f.pos}` : `width:${box}px;height:${box}px`;
+      el.querySelector(".hn").textContent = c.who; el.querySelector(".hn").style.color = c.col;
+      el.querySelector(".ht").textContent = c.text;
+    }
+    const st = el.style, ky = `${Math.round(L.l)}|${Math.round(y)}|${w}|${fs}`;
+    if (this._lay !== ky) { this._lay = ky; st.left = `${Math.round(L.l)}px`; st.top = `${Math.round(y)}px`; st.width = `${Math.round(w)}px`; st.fontSize = `${fs.toFixed(1)}px`; }
+    const kk = Math.round(k * 50) / 50;
+    if (this._k !== kk) { this._k = kk; st.opacity = String(kk); st.transform = `translateX(${((kk - 1) * 10).toFixed(1)}px)`; }
+    if (st.display === "none") st.display = "";
+    this.rect = { x: L.l, y, w, h: el.offsetHeight || box + 10 };
   }
+  _el() {
+    if (this.el) return this.el;
+    if (typeof document === "undefined") return null;
+    const el = (this.el = document.createElement("div"));
+    el.id = "holo"; el.setAttribute("aria-hidden", "true");
+    el.innerHTML = `<div class="hf"></div><div class="hb"><div class="hn"></div><div class="ht"></div></div>`;
+    el.style.setProperty("--hc", HOLO[this.camp] || HOLO.earth);
+    el.style.opacity = "0";
+    const hud = document.getElementById("hud");
+    if (hud && hud.parentNode) hud.parentNode.insertBefore(el, hud.nextSibling); else document.body.appendChild(el);   // HUD 캔버스 바로 위, 터치 버튼·메뉴 아래
+    return el;
+  }
+  hide() { if (this.el && this.el.style.display !== "none") { this.el.style.display = "none"; this.el.style.opacity = "0"; this._k = 0; } this.rect = null; }
+  dispose() { if (this.el) { this.el.remove(); this.el = null; } }
 }

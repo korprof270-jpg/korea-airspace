@@ -79,12 +79,19 @@ export class CombatMode extends Mode {
     // 등장 동작: 카메라가 반쯤 갔을 때 시작해 돌아오기 직전에 끝난다. 건너뛰면 곧바로 제자리
     const t0 = k.tIn * 0.5, T = Math.max(0.2, k.dur - k.tOut - t0 - (k.mid ? 0.1 : 0.2));
     const e = k.skipped ? 1 : Math.max(0, Math.min(1, (k.t - t0) / T));
+    k.e = e;
     I.pre();
     this._cutUnits(dt);
     if (!a.unit && a.model) a.model.position.copy(a.pos);
-    if (I.T && !a.unit) for (const sp of I.T.M.spin) sp.obj.rotation.y += sp.sp * dt;   // 비행 보스: 회전익은 컷 동안에도 돈다 (두뇌는 멈춰 있다)
-    I.post(e, dt);
-    s.debugCam = I.cam(k.mix, k.t / k.dur);
+    if (!s.debugCam) s.debugCam = I.cam(k.mix, k.t / k.dur);
+  }
+  // 모드의 갱신이 모두 끝난 뒤(session.js): 보이는 몸에 등장 동작을 얹고 컷 카메라를 놓는다.
+  // 모드별 update 가 컷 중에도 보스를 조금 옮길 수 있으므로(궤도 비행·걸어 들어오기) 맨 마지막에 얹어야 덮어쓰이지 않는다
+  lateUpdate(dt) {
+    const k = this.cut, I = this._intro;
+    if (!k || !I || I.k !== k) return;
+    I.post(k.e || 0, dt);
+    this.s.debugCam = I.cam(k.mix, k.t / k.dur);
   }
 
   // 벽·지면 충돌은 추락 대신 피해
