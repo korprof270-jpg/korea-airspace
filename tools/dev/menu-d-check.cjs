@@ -109,17 +109,30 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
     await click('.hcard[data-v="game"]');
     await page.evaluate(() => { document.activeElement && document.activeElement.blur(); window.__game.padui._clear(); });
     const foc = () => page.evaluate(() => (document.activeElement || {}).dataset ? document.activeElement.dataset.v : null);
-    const col1 = await page.evaluate(() => { const c = [...document.querySelectorAll(".gcard")]; return c[0].getBoundingClientRect().top !== c[1].getBoundingClientRect().top; });   // 세로 창: 한 줄로 쌓인다
+    // 카드 배치: 가로 화면 2x2 · 터치 없는 세로 창은 한 줄 · 돌려 그린 화면(rot)은 방향키가 화면 기준이라 한 바퀴 돌며 확인
+    const rot = await page.evaluate(() => document.body.classList.contains("rot"));
+    const col1 = !rot && await page.evaluate(() => { const c = [...document.querySelectorAll(".gcard")]; return c[0].getBoundingClientRect().top !== c[1].getBoundingClientRect().top; });
     await page.keyboard.press("ArrowRight"); await page.waitForTimeout(40);
     chk((await foc()) === "race", `첫 방향키 = 첫 카드 (고른 모드가 없을 때 · ${await foc()})`);
-    const walk = col1 ? [["ArrowDown", "survival"], ["ArrowDown", "tag"], ["ArrowDown", "ctf"], ["ArrowUp", "tag"], ["ArrowUp", "survival"]] : [["ArrowRight", "survival"], ["ArrowDown", "ctf"], ["ArrowLeft", "tag"], ["ArrowUp", "race"], ["ArrowRight", "survival"]];
-    const got = []; for (const [key] of walk) { await page.keyboard.press(key); await page.waitForTimeout(40); got.push(await foc()); }
-    chk(got.join(",") === walk.map((x) => x[1]).join(","), `방향키로 카드 사이 이동: ${got.join(" → ")}`);
+    const press = async (key) => { await page.keyboard.press(key); await page.waitForTimeout(40); return foc(); };
+    if (rot) {
+      const seen = new Set(["race"]), ring = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"]; let cur = "race";
+      for (let i = 0; i < 16 && !(seen.size === 4 && cur === "survival"); i++) { cur = await press(ring[i % 4]); seen.add(cur); }
+      chk(seen.size === 4 && cur === "survival", `방향키로 카드 넉 장을 모두 돈다 (돌려 그린 화면): ${[...seen].join(" · ")}`);
+    } else {
+      const walk = col1 ? [["ArrowDown", "survival"], ["ArrowDown", "tag"], ["ArrowDown", "ctf"], ["ArrowUp", "tag"], ["ArrowUp", "survival"]] : [["ArrowRight", "survival"], ["ArrowDown", "ctf"], ["ArrowLeft", "tag"], ["ArrowUp", "race"], ["ArrowRight", "survival"]];
+      const got = []; for (const [key] of walk) got.push(await press(key));
+      chk(got.join(",") === walk.map((x) => x[1]).join(","), `방향키로 카드 사이 이동: ${got.join(" → ")}`);
+    }
     await page.keyboard.press("Enter"); await page.waitForTimeout(80); s = await st();
     chk(s.screen === "setup" && s.mode === "survival" && s.sv === "tf", "Enter → 서바이벌 설정");
     await page.keyboard.press("Escape"); await page.waitForTimeout(80); s = await st(); chk(s.screen === "group", "Esc → 게임 모드");
-    await page.evaluate((c1) => { const p = window.__game.padui; p._nav("up"); p._nav(c1 ? "up" : "left"); }, col1);   // 첫 입력 = 강조 카드(서바이벌), 다음 → 레이싱 await page.evaluate(() => window.__game.padui._nav("ok")); await page.waitForTimeout(80); s = await st();
-    chk(s.screen === "setup" && s.mode === "race", `게임패드 이동·확인 → ${s.mode} 설정`);
+    // 게임패드: 첫 입력 = 강조 카드(서바이벌) → 레이싱까지 옮겨 확인 단추
+    const padAt = await page.evaluate(() => { const p = window.__game.padui, at = () => (p.cur && p.cur.isConnected ? p.cur.dataset.v : null); document.activeElement && document.activeElement.blur(); p._clear();
+      p._nav("up"); const first = at(); for (const d of ["left", "up", "right", "down", "left", "up", "right", "down"]) { if (at() === "race") break; p._nav(d); } return [first, at()]; });
+    chk(padAt[0] === "survival" && padAt[1] === "race", `게임패드 첫 입력 = 강조 카드, 방향으로 이동 (${padAt.join(" → ")})`);
+    await page.evaluate(() => window.__game.padui._nav("ok")); await page.waitForTimeout(80); s = await st();
+    chk(s.screen === "setup" && s.mode === "race", `게임패드 확인 → ${s.mode} 설정`);
     await page.evaluate(() => window.__game.padui._nav("back")); await page.waitForTimeout(80); s = await st(); chk(s.screen === "group", "게임패드 뒤로 → 게임 모드");
     await page.keyboard.press("Escape"); await page.waitForTimeout(80);
 
