@@ -72,6 +72,7 @@ export const HUD_ITEMS = [
   ["pathGuide", "길 안내선", "돌파 작전의 길 안내 화살표"],
   ["enemyOutline", "적 윤곽선 빛", "적 둘레의 붉은 테두리"],
   ["enemyMark", "적 위치 표시 강화", "적 표식·화면 밖 화살표·위협 방향"],
+  ["comms", "작전 통신 문구", "돌파 작전 중 아군 통신 한 줄 (왼쪽 위)"],
 ];
 // 한 번에 바꾸는 HUD 프리셋
 export const HUD_PRESETS = {
@@ -83,7 +84,7 @@ export const HUD_PRESETS = {
 export function applyHudPreset(id) {
   const p = HUD_PRESETS[id];
   if (!p) return;
-  for (const [k] of HUD_ITEMS) if (k !== "enemyOutline" && k !== "enemyMark") settings.hud[k] = p.on ? p.on.includes(k) : true;   // 적 윤곽선·적 위치 표시는 계기가 아니라 프리셋과 무관
+  for (const [k] of HUD_ITEMS) if (k !== "enemyOutline" && k !== "enemyMark" && k !== "comms") settings.hud[k] = p.on ? p.on.includes(k) : true;   // 적 윤곽선·적 위치 표시는 계기가 아니라 프리셋과 무관
   settings.hud.density = "full";
   save();
 }
@@ -124,7 +125,7 @@ export const DEFAULTS = {
   // HUD 표시 항목 (설정에서 켜고 끔). density: full | minimal | off, opacity 0.3~1, scale 0.8~1.3
   hud: {
     sticks: true, speed: true, altitude: true, distance: true, mode: true, horizon: true, compass: true, radar: true, gateArrow: true,
-    throttle: true, guideLine: true, pathGuide: true, enemyOutline: false, enemyMark: true, density: "full", opacity: 1, scale: 1,
+    throttle: true, guideLine: true, pathGuide: true, enemyOutline: false, enemyMark: true, comms: true, density: "full", opacity: 1, scale: 1,
   },
   // 화면 효과: 흔들림 세기(0~1.5), 색 번쩍임 세기(0~1), 진동(게임패드·모바일)
   // reduceMotion: 슬로모션·히트스톱·보스 등장 카메라 회전을 끄고 흔들림을 크게 줄인다 (기기의 '동작 줄이기' 설정이 기본값)

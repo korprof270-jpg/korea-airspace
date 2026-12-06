@@ -1202,6 +1202,10 @@ body.nocur, body.nocur * { cursor: none !important; }
 .dtabs { flex: none; display: flex; gap: 2px; border-radius: 10px; background: var(--tsub); }
 .dtabs button { height: 44px; min-width: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: none; color: #c9d1dc; font-size: 14px; font-weight: 500; }
 .dtabs button.on { background: #eef2f7; color: #0b0f17; font-weight: 700; }
+/* 돌파 작전 난이도 탭 (일반 · 하드 · 헬): 인원 탭 왼쪽. 잠긴 난이도는 흐리게 + 자물쇠 */
+.dtabs.dtier { margin-right: 6px; }
+.dtabs button.lk { color: #6b7686; cursor: default; display: inline-flex; align-items: center; gap: 4px; }
+.dtabs button.lk .dlock { width: 13px; height: 13px; }
 .dgrid { flex: 1; min-height: 0; display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
 .dtile { position: relative; overflow: hidden; container-type: size; min-width: 0; min-height: 0; padding: 0; border: 2px solid var(--tline); border-radius: 14px;
   background: #121826; color: #dfe5ec; text-align: left; transition: border-color 0.15s; }

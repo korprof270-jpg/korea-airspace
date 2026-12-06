@@ -9,6 +9,9 @@
 //  tdash 변신 돌진: 지나갈 길에 옅은 광선(1.2초) → 그 길로 아주 빠르게 꿰뚫고, 지나간 자리에 잠깐 불길이 남는다
 //  carpet 융단 폭격: 표적을 가로지르는 경고 원 줄 → 보스가 그 줄 위를 지나며 차례로 터뜨린다 (보스보다 높으면 안전)
 //  ringsaw 고리 칼날: 표적 높이에 빛 고리(띠)가 생겨 바깥으로 퍼진다 — 위나 아래로 비켜라 (3단계는 두 겹)
+//  난이도 전용 (돌파 작전 하드·헬 — strikerun.js TIERS.add, 어느 차체든 쓴다):
+//   cross 십자 포화(하드~): 표적 쪽을 포함한 네 갈래 옅은 예고 광선(1.3초) → 그 선으로 한꺼번에 쏜다. 헬·3단계는 45° 돌려 한 번 더 (광선 사이로 비켜라)
+//   bloom 탄막 고리(헬): 충전 구(0.9초) → 느린 빛 구슬 고리를 세 겹(3단계 네 겹)으로 내보낸다. 겹마다 반 칸씩 어긋난다 (틈으로 빠지거나 높이를 바꿔라)
 //  모든 예고는 서서히 짙어지고 서서히 사라진다 (깜박임·화면 번쩍임 없음)
 import * as THREE from "../../vendor/three.module.min.js";
 
@@ -20,11 +23,12 @@ export const PAT_BASE = {
   wall: { name: "방패벽 — 옆이나 뒤로 돌아라!", col: 0x6ad0ff }, grab: { name: "집게 돌진 — 띠 밖으로!", col: 0xff6a3a },
   pods: { name: "꼬투리 포위 — 가운데에서 벗어나라!", col: 0xd080ff }, tdash: { name: "변신 돌진 — 광선 밖으로!", col: 0xff7a30 },
   carpet: { name: "융단 폭격 — 경고 원 밖으로!", col: 0xff6a2a }, ringsaw: { name: "고리 칼날 — 위아래로 비켜라!", col: 0xffd060 },
+  cross: { name: "십자 포화 — 광선 사이로!", col: 0xff4a6a }, bloom: { name: "탄막 고리 — 틈으로 빠져나가라!", col: 0xff7ad0, kind: "orb" },
 };
 // 패턴마다 쓸 수 있는 차체 (T: 테마 보스만) — bossdefs COMPAT 에 더해진다
 export const PAT_COMPAT = { rail: ["groundT", "shipT", "airT"], tail: ["groundT", "shipT", "airT"], downdraft: ["airT", "shipT"], split: ["groundT"], wall: ["groundT"], grab: ["groundT"], pods: ["groundT", "shipT", "airT"], tdash: ["airT"], carpet: ["airT", "shipT"], ringsaw: ["groundT", "shipT", "airT"] };
 // 이 패턴 동안은 두뇌가 거점 이동을 멈춘다 (패턴이 직접 옮기거나 제자리에서 버틴다)
-export const PAT_HOLD = new Set(["grab", "tdash", "wall", "carpet", "downdraft", "rail"]);
+export const PAT_HOLD = new Set(["grab", "tdash", "wall", "carpet", "downdraft", "rail", "cross"]);
 // 함께 겹쳐 쓸 수 있는 가벼운 패턴 (높은 작전·어려움: 큰 패턴과 동시에) — 보스를 옮기지 않는 것만
 export const OVERLAY = ["rain", "column", "mines", "lob", "ringsaw", "pods", "cloud"];
 
@@ -313,6 +317,63 @@ export const PATTERNS = {
       }
       return spots.some((s) => !s.done) || tt < T0 + DUR;
     }, end() { T.goto = null; T.snap = false; } };
+  },
+
+  // ── 십자 포화 (하드·헬) ──
+  _p_cross(t, fl, mid) {
+    if (!t) return;
+    const self = this, fx = this.fx, c = this.c, a = this.a, LEN = mid ? 90 : 130, WARN = mid ? 1.5 : 1.3, FIRE = 0.35;
+    const hell = !!(this.m.tier && this.m.tier.add && this.m.tier.add.length > 1), rounds = !mid && (hell || this.ph === 3) ? 2 : 1;
+    const from = new V3(), d0 = new V3(), dirs = [0, 1, 2, 3].map(() => new V3()), lens = [0, 0, 0, 0];
+    this._anchorPos("muzzle", from);
+    d0.copy(t.pos).sub(from); const hd = Math.max(6, Math.hypot(d0.x, d0.z)), base = Math.atan2(d0.x, d0.z), pitch = Math.max(-0.9, Math.min(0.6, Math.atan2(d0.y, hd)));
+    let beams = [];
+    const aim = (rot) => { for (let i = 0; i < 4; i++) { const ang = base + rot + i * Math.PI / 2; dirs[i].set(Math.sin(ang) * Math.cos(pitch), Math.sin(pitch), Math.cos(ang) * Math.cos(pitch)); lens[i] = self._rayLen(from, dirs[i], LEN); } };
+    const tele = (w) => { beams = dirs.map((d, i) => fx.beam(self, from, d, lens[i], 0.3, fl.col, w, 99, 0.45)); };
+    aim(0); tele(WARN);
+    this.act = { k: "cross", t: 0, n: 0, t0: 0, w: WARN, fired: false, hit: new Set(), step() {
+      const tt = this.t - this.t0;
+      if (tt >= this.w && !this.fired) {
+        this.fired = true; this.n++; this.hit.clear();
+        for (let i = 0; i < 4; i++) { fx.setBeam(beams[i], from, dirs[i], lens[i], 1.5); c.fx.muzzle(from, dirs[i], fl.col, 2.2); }
+        c.snd.play("elaser", c.volAt(from), c.panAt(from), 0.6);
+      }
+      if (this.fired && tt < this.w + FIRE) {
+        for (const o of c.actors) { if (!self._ok(o) || this.hit.has(o)) continue;
+          for (let i = 0; i < 4; i++) if (segDist(o.pos, from, dirs[i], lens[i]) < 1.7 + (o.radius || 1) && self._reach(from, o)) { this.hit.add(o); c.damage(o, mid ? 22 : 30, a, o.pos); break; } }
+      }
+      if (this.fired && tt >= this.w + FIRE) {
+        for (const b of beams) fx.release(b); beams = [];
+        if (this.n >= rounds) return tt < this.w + FIRE + 0.3;
+        if (tt >= this.w + FIRE + 0.5) { this.t0 = this.t; this.w = 1.0; this.fired = false; aim(Math.PI / 4); tele(1.0); }   // 45° 돌려 한 번 더 (짧은 예고)
+      }
+      return true;
+    }, end() { for (const b of beams) fx.release(b); } };
+  },
+
+  // ── 탄막 고리 (헬) ──
+  _p_bloom(t, fl, mid) {
+    if (!t) return;
+    const self = this, fx = this.fx, c = this.c, a = this.a, N = mid ? 8 : 10, WAVES = mid ? 2 : this.ph === 3 ? 4 : 3, SP = 19, CH = 0.9, GAPT = 0.75;
+    const from = new V3(), d0 = new V3(), v = new V3();
+    fx.orb(this, this._muz(), _v.set(0, 0, 0), (a.radius || 3) * 0.4 + 1.2, fl.col, CH, 0.05);
+    let base = 0, pitch = 0;
+    this.act = { k: "bloom", t: 0, n: 0, step() {
+      if (this.t < CH + this.n * GAPT) return true;
+      if (this.n >= WAVES) return false;
+      self._anchorPos("muzzle", from);
+      if (this.n === 0) { const tp = t.alive ? t.pos : a.pos; d0.copy(tp).sub(from); base = Math.atan2(d0.x, d0.z); pitch = Math.max(-0.9, Math.min(0.5, Math.atan2(d0.y, Math.max(6, Math.hypot(d0.x, d0.z))))); }
+      const off = (this.n % 2) * (Math.PI / N);   // 겹마다 반 칸 어긋나게 — 첫 겹은 구슬 하나가 표적 쪽으로
+      for (let i = 0; i < N; i++) {
+        const ang = base + off + (i / N) * Math.PI * 2;
+        v.set(Math.sin(ang) * Math.cos(pitch), Math.sin(pitch), Math.cos(ang) * Math.cos(pitch)).multiplyScalar(SP);
+        fx.proj(self, from, v, { kind: fl.kind || "orb", color: fl.col, size: 1.15, grav: 0, life: 5.5, hitR: 1.5, spin: 1.5, ground: true,
+          onHit: (p, o) => { if (self._reach(p, o)) { c.damage(o, mid ? 12 : 15, a, p); c.fx.burst(p, fl.col, 8, 6, 0.4, 0.3, 2); } } });
+      }
+      c.snd.play("elaser", c.volAt(from) * 0.7, c.panAt(from), 1.3);
+      this.n++;
+      return true;
+    } };
   },
 
   // ── 고리 칼날 ──

@@ -249,7 +249,7 @@ export class StrikeGimmicks {
     this.marks = new THREE.Points(geo, this.markMat); this.marks.frustumCulled = false; this.marks.renderOrder = 5; this.marks.userData.keep = true;
     this.w.scene.add(this.marks);
   }
-  log(k, what, o = {}) { this.ev.push(Object.assign({ k, what, t: +this.s.time.toFixed(2) }, o)); if (this.ev.length > 200) this.ev.shift(); }
+  log(k, what, o = {}) { if ((what === "down" || what === "boom") && o.foes > 0 && this.m && this.m.comms) this.m.comms.ev("gim"); this.ev.push(Object.assign({ k, what, t: +this.s.time.toFixed(2) }, o)); if (this.ev.length > 200) this.ev.shift(); }
 
   // ── 스테이지: 앞 스테이지 것을 거두고 이번 구역에 놓는다 (같은 구역·종류면 그대로 둔다 — 최종전 2단계 등) ──
   stage() {

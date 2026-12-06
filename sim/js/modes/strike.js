@@ -35,7 +35,8 @@ import { SUP, S_KEYS, S_MAX, S_COST, S_MS, SV, StrikePerks } from "./strikeperks
 import { baseOf } from "../maps/stagevar.js";
 import { indoorPick, indoorSpace, indoorTheme, themeFor, DEFS as BDEFS } from "./bossdefs.js";
 import { lineOpen } from "../fairfire.js";
-import { loadRun, markLives, clearRun, failRun, campOf, RUN_LIVES, M1_PTS } from "./strikerun.js";   // 캠페인(진영)마다 미션 1→15 진행 저장
+import { loadRun, markLives, clearRun, failRun, campOf, tierInfo, RUN_LIVES, M1_PTS } from "./strikerun.js";   // 캠페인(진영)마다 미션 1→15 진행 저장 · 난이도 단계(일반·하드·헬)
+import { StrikeComms } from "./strikecomms.js";   // 작전 중 통신 한 줄 (진영마다 지휘·관제 인물이 이야기를 잇는다)
 
 const mul32 = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const KINDS = { tank: ["tank", "tank", "lighttank", "heavytank", "missiletank"], robot: ["aa", "sniperbot", "shieldbot", "mortarbot"], ship: ["frigate", "destroyer", "destroyer"] };
@@ -158,9 +159,12 @@ export class StrikeMode extends CombatMode {
     // 캠페인(cfg.camp: 지구 → 기계제국 → 에일): 뒤 캠페인일수록 적 체력·수가 조금 더 (strikerun.js CAMPS). 협동도 모두 같은 값
     this.camp = cfg.camp ? campOf(cfg.camp) : null;
     if (this.camp && (this.camp.hp !== 1 || this.camp.cnt !== 1)) this.op = { ...this.op, hp: this.op.hp * this.camp.hp, cnt: this.op.cnt * this.camp.cnt };
-    this.duration = 3600; this.title = `미션 ${this.op.n} · ${this.op.name}`;
+    // 난이도(cfg.tier: 일반·하드·헬 — strikerun.js TIERS): 적 체력·수(여기) · 적 피해(start) · 적 구성(tierUp → strikeambush tierOf) · 보스 패턴(bossbrain 이 m.tier 를 읽는다). 목숨·회복은 같다
+    this.tier = tierInfo(cfg.tier); this.tierUp = this.tier.elite;
+    if (this.tier.id !== "normal") this.op = { ...this.op, hp: this.op.hp * this.tier.hp, cnt: Math.min(2.1, this.op.cnt * this.tier.cnt) };   // 적 수 배율은 2.1 까지 (보통·낮음 그래픽 성능)
+    this.duration = 3600; this.title = `${this.tier.id === "normal" ? "" : this.tier.name + " · "}미션 ${this.op.n} · ${this.op.name}`;
     this.cmap = baseOf(session.campaign || session.map.id);   // 작전을 고른 기본맵 (지역 맵에서 날아도 기록·이어 가기는 이 맵 기준)
-    this.recKey = this.camp ? `strike:${this.camp.id}:m${this.op.n}` : `strike:${this.cmap}:op${this.op.n}`;
+    this.recKey = (this.camp ? `strike:${this.camp.id}:m${this.op.n}` : `strike:${this.cmap}:op${this.op.n}`) + (this.tier.id === "normal" ? "" : `:${this.tier.id}`);
     this.si = -1; this.picks = ["fight"]; this.pickIdx = [0]; this.usedZ = new Set(); this.lives = LIVES; this.cleared = 0; this.kills = 0;
     this.phase = "rest"; this.list = []; this.wave = 0; this.brains = []; this.extras = [];
     this.co = cfg.coop || null;
@@ -172,7 +176,7 @@ export class StrikeMode extends CombatMode {
     this.alN = 0; this.alMine = 0; this.rfN = 0; this.cp = 0; this.stealth = 0; this.shT = 0;
     // 진행(cfg.run + cfg.camp — 협동도 저마다 자기 진행): 저장된 ⓟ·업그레이드·목숨으로 시작하고, 미션 성공·실패 때 저장한다. cfg.carry: 시험용
     this.runOn = !!(cfg.run && this.camp); this.cont = 0;
-    const rs = this.runOn ? loadRun(this.camp.id) : null;
+    const rs = this.runOn ? loadRun(this.camp.id, this.tier.id) : null;
     if (rs && rs.m === this.op.n) { this.carry = rs; this.cont = rs.cont; }
     else this.carry = cfg.carry && cfg.carry.op === this.op.n && cfg.carry.map === this.cmap ? cfg.carry : null;
     if (this.carry) this.lives = clamp(this.carry.lives | 0 || LIVES, 1, LIVES);
@@ -182,6 +186,8 @@ export class StrikeMode extends CombatMode {
     const s = this.s, w = s.world, mc = s.map.combat;
     const c = this.initCombat({ baseStats: true, onKill: (a, k) => this._onKill(a, k), onDamage: (a, amt, k) => this._onDmg(a, amt, k), spawnPoint: (a) => this._spawn(a), botGoal: (a) => this._botGoal(a) });
     this.ng.attach(c);
+    if (this.tier.dmg !== 1) c.diff = { ...c.diff, dmg: c.diff.dmg * this.tier.dmg };   // 난이도: 적이 주는 피해
+    this.comms = this.camp ? new StrikeComms(this) : null;   // 작전 중 통신 (진영 진행일 때만 — 진영 없이 맵만 고른 시험 판은 옛 사령부 무전)
     // 미리 놓인 적(a.calm — 교전 전): 스스로 표적을 잡지 않고 제자리 둘레만 돈다. 윙맨도 먼저 건드리지 않는다. 내 조준·사격은 그대로 (맞히면 교전 시작)
     { const h0 = c.hostile.bind(c); c.hostile = (a, b) => (this.calmOn && (a.calm || (b.calm && a !== c.player)) ? false : h0(a, b)); }
     const me = this.me;
@@ -470,7 +476,7 @@ export class StrikeMode extends CombatMode {
     this.s.hud.toast(by ? `${by}님이 살려 줬습니다! 목숨 1개로 다시 출격` : "부활! 목숨 1개로 다시 출격", "#8cff4a", 2.4, 26); this.s.game.sound.play("lap");
   }
   // 진행 저장: 미션 도중 줄어든 목숨을 바로 적는다 (0이면 '격추된 채' 표시 — 그대로 나가면 실패로 처리)
-  _runLives() { if (this.runOn && this.state !== "done" && this.snap) markLives(this.camp.id, this.op.n, this.snap, this.lives); }
+  _runLives() { if (this.comms && this.lives > 0) this.comms.ev("life", { low: this.lives <= 2 }); if (this.runOn && this.state !== "done" && this.snap) markLives(this.camp.id, this.op.n, this.snap, this.lives, this.tier.id); }
   _lifeDraw() {
     const rb = this.reviveBtn;
     if (rb) { const L = this._downMates(); rb.style.display = L.length ? "flex" : "none"; if (L.length) { rb.querySelector("[data-lv]").textContent = `${L[0].name} 살리기${L.length > 1 ? ` (관전 ${L.length}명)` : ""}`; rb.style.opacity = this.me.aos.pts >= REVIVE_COST ? "1" : "0.55"; } }
@@ -861,6 +867,8 @@ export class StrikeMode extends CombatMode {
   }
   _orders(si) {
     const st = this.st, M = MT[st.type];
+    // 진영 진행: 사령부 무전 패널(아래 가운데) 대신 통신 한 줄 — 첫 스테이지는 작전 목적(이야기), 그 뒤는 지휘관이 다음 구역을 한 줄로 (strikecomms.js)
+    if (this.comms) { if (si === 0 && !st.surfB) this.comms.ev("start"); else this.comms.ev("order", { type: st.type, name: st.name, last: !!(st.last || st.surfA || st.surfB) }); return; }
     if (st.surfA) return this._say(["구역 확보. 마지막 관문, 빗물 저류조로 이동하라. 지하에 남은 적 병력을 모두 쓸어내라.", "저류조를 비우면 비상 수직구로 지상에 오른다. 적 본진은 지상이다."]);
     if (st.surfB) return this._say(["저류조 확보. 지상으로, 저류조 동쪽 비상 수직구. 잠시 정비하고 올라가라.", st.type === "siege" ? "지상에 오르는 즉시 공성 개시. 외곽 방공 포대부터." : "지상에 오르는 즉시 최종 결전. 전 화력 집중."]);
     if (st.last) return this._say([st.type === "siege" ? "구역 확보. 적 본진 요새로 이동하라. 들어서는 즉시 공성 개시, 외곽 방공 포대부터." : "구역 확보. 적 본진 성문 앞으로 이동하라. 마지막 결전, 전 화력 집중."]);
@@ -891,6 +899,7 @@ export class StrikeMode extends CombatMode {
     if (T !== "fight") this.s.hud.toast("적 발견 — 교전 시작", "#ff8a3a", 2.2, 24);
     this.s.hud.toast(line || `${MT[T].name} 개시`, MT[T].css, 3, 26);
     this.s.game.sound.play("warn");
+    if (this.comms && !this.st.surfB) this.comms.ev("enter", { type: T });
     // 미리 놓을 때 미뤄 둔 무전·보스 등장 연출
     { const Q = this.preSay; this.preSay = null; if (Q) for (const [L, d] of Q) this._say(L, d); }
     { const B = this.preBoss; this.preBoss = null; if (B && B[0][0] && B[0][0].alive) this._bossAnnounce(B[0], B[1], B[2]); }
@@ -1041,6 +1050,7 @@ export class StrikeMode extends CombatMode {
   _bossAnnounce(out, isBoss, final) {
     if (this._sayQ) { this.preBoss = [out, isBoss, final]; return out; }   // 미리 배치 중: 등장 연출(컷신·체력바)은 교전 시작 때
     if (out[0]) {
+      if (this.comms) this.comms.ev(final ? "final" : isBoss ? "boss" : "mid");
       if (isBoss) this.bossIntro(out[0], out[0].name, final ? `미션 ${this.op.n} · 최종 보스` : `${this.st.name} · 스테이지 보스`, false);
       else { out[0].bossBar = { name: out[0].name, mid: true }; this.s.hud.toast(`⚠ 중간 보스 · ${out[0].name}`, "#ff8a3a", 2, 26); this.s.game.sound.play("warn"); }
     }
@@ -1132,7 +1142,7 @@ export class StrikeMode extends CombatMode {
       if (!this._infSaid && this.me.alive) { this._infSaid = 1; this.s.hud.say(this.tight ? "붉은 빛을 피해라" : "붉은 그물 아래로 낮게", "#ff8a7a"); }
       if (ev === "small" || ev === "full") { if (this.auth) this._alarm(ev === "full"); else this.ng.setField("al", (this.alMine += ev === "full" ? 100 : 1)); }
       else if (ev === "wave" && this.auth) this._reinforce();
-      if (ev === "full") this.s.hud.say("⚠ 경보", "#ff5a5a");
+      if (ev === "full") { this.s.hud.say("⚠ 경보", "#ff5a5a"); if (this.comms) this.comms.ev("alarm"); }
     }
     if (this.auth && !this.list.some((a) => a.node && a.alive)) this._cleared();
   }
@@ -1277,7 +1287,7 @@ export class StrikeMode extends CombatMode {
     }
     if (a.stBoss && !this.bossDead) this._won();
   }
-  _won() { this.bossDead = true; this.endT = 3.5; this.s.hud.toast(this.st && this.st.type === "siege" && this.st.final ? "요새 함락 — 작전 성공!" : "최종 보스 격파 — 작전 성공!", "#35ff7a", 3, 32); this.s.game.sound.play("bigkill"); }
+  _won() { this.bossDead = true; this.endT = 3.5; if (this.comms) this.comms.ev("clear"); this.s.hud.toast(this.st && this.st.type === "siege" && this.st.final ? "요새 함락 — 작전 성공!" : "최종 보스 격파 — 작전 성공!", "#35ff7a", 3, 32); this.s.game.sound.play("bigkill"); }
 
   update(dt) {
     super.update(dt);
@@ -1291,6 +1301,7 @@ export class StrikeMode extends CombatMode {
     { const lv = this.me.aos.up.shield, me = this.me;   // 실드 발생기: 주기적으로 실드
       if (lv > 0 && me.alive && (this.shT -= dt) <= 0) { this.shT = SV.shInt(lv); me.shield = Math.max(me.shield || 0, SV.shAmt(lv) * (1 + (this.combat.L.shieldK || 0))); me.shieldT = Math.max(me.shieldT || 0, 8); this.perks.onShieldCharge(me); } }
     this.perks.update(dt);
+    if (this.comms) this.comms.update(dt);
     if (this.amb) this.amb.update(dt);
     if (!this.calmOn) for (const b of this.brains) { b.update(dt); if (b.farT !== undefined) this._bossIn(b, dt); }   // 미리 놓인 보스는 교전 전까지 가만히
     this.brains = this.brains.filter((b) => b.alive);
@@ -1410,6 +1421,7 @@ export class StrikeMode extends CombatMode {
     if (this.cut || !st) return;
     this.hudCountdown(h);
     if (h.lvl === "off") return;
+    if (this.comms && !this.out && !(this.shop && this.shop.open)) this.comms.draw(h);   // 작전 중 통신 한 줄 (왼쪽 위 ⓟ 판 아래)
     const cx = L.cx, M = MT[st.type];
     // 위 가운데 작전 판(작전·STAGE·목숨·구역 설명·점수)·지나온 임무·혼자/윙맨 구성 줄은 없앴다 (사용자 결정: 화면 글자 줄이기)
     if (!this.out) {
@@ -1469,22 +1481,26 @@ export class StrikeMode extends CombatMode {
     if (this.state === "done") return;
     const me = this.me, win = this.bossDead, sc = Math.round(me.score + (win ? this.lives * 1000 : 0)), mid = this.cmap;
     const rec = submitRecord(this.recKey, sc);
-    let medal = 0, first = false, cont = null;
+    let medal = 0, first = false, cont = null, gift = null;
+    const TI = this.tier;
     const n = this.op.n, nx = win && n < OPS.length ? n + 1 : 0;
     if (win) {
-      if (this.runOn) first = clearRun(this.camp.id, n, Math.floor(me.aos.pts), me.aos.up, this.lives, this.cont);   // 다음 미션으로 (ⓟ·업그레이드·목숨 그대로) · 15를 깨면 다음 캠페인이 열린다
-      medal = this.op.medal ? this.op.medal + (first ? 1 : 0) : 0;
-      if (medal) GP.addMedals(medal, `돌파 작전 미션 ${n} 승리`);
-    } else if (this.runOn) cont = this.lives > 0 ? "retry" : failRun(this.camp.id, n, this.snap);   // 목숨 0 → "cont": 이어하기(1회) · "over": 미션 1부터. 목숨이 남은 실패는 그 미션 다시("retry")
+      if (this.runOn) first = clearRun(this.camp.id, n, Math.floor(me.aos.pts), me.aos.up, this.lives, this.cont, TI.id);   // 다음 미션으로 (ⓟ·업그레이드·목숨 그대로) · 15를 깨면 다음 캠페인이 열린다
+      medal = this.op.medal ? Math.ceil(this.op.medal * TI.medal) + (first ? 1 : 0) : 0;   // 난이도 훈장 배율 (올림)
+      if (medal) GP.addMedals(medal, `돌파 작전 ${TI.id === "normal" ? "" : TI.name + " "}미션 ${n} 승리`);
+      if (this.runOn && n >= OPS.length && TI.id !== "normal") gift = GP.grantStrikeGift(this.camp.id, TI.id);   // 하드·헬 진영 완주: 전용 외형 (처음 한 번)
+    } else if (this.runOn) cont = this.lives > 0 ? "retry" : failRun(this.camp.id, n, this.snap, TI.id);   // 목숨 0 → "cont": 이어하기(1회) · "over": 미션 1부터. 목숨이 남은 실패는 그 미션 다시("retry")
     this.finish({
       // 결과 화면 버튼: next 다음 미션 · cont 이어하기/미션 1부터 · done 캠페인 끝 · carry 시험용(다음 미션으로 가져갈 것)
-      strike: { op: n, win, map: mid, camp: this.camp ? this.camp.id : null, run: this.runOn, coop: !!(this.co && this.ng.online), next: nx, name: nx ? OPS[nx - 1].name : "", cont, done: win && !nx,
+      strike: { op: n, win, map: mid, camp: this.camp ? this.camp.id : null, tier: TI.id, run: this.runOn, coop: !!(this.co && this.ng.online), next: nx, name: nx ? OPS[nx - 1].name : "", cont, done: win && !nx,
         carry: nx ? { op: nx, map: mid, pts: Math.floor(me.aos.pts), up: { ...me.aos.up }, lives: clamp(this.lives, 1, LIVES) } : null },
-      strikeOp: n, strikeWin: win, strikeFirst: first,   // 정비소 포인트 보상(garage.onResult)이 미션 단계로 올린다
-      title: win ? "작전 성공!" : "작전 실패", sub: `미션 ${n} · ${this.op.name} · 스테이지 ${Math.min(this.N, this.si + 1)}/${this.N}`, win, record: win && rec,
+      strikeOp: n, strikeWin: win, strikeFirst: first, strikeTier: TI.id, strikeGift: gift,   // 난이도 배율 · 완주 전용 외형 (garage.onResult · 보상 카드)
+        // 정비소 포인트 보상(garage.onResult)이 미션 단계로 올린다
+      title: win ? "작전 성공!" : "작전 실패", sub: `${TI.id === "normal" ? "" : TI.name + " · "}미션 ${n} · ${this.op.name} · 스테이지 ${Math.min(this.N, this.si + 1)}/${this.N}`, win, record: win && rec,
       stars: win ? (this.lives >= 3 ? 3 : this.lives >= 2 ? 2 : 1) : 0,
       lines: [{ label: "점수", value: `${sc}` }, { label: "격추", value: `${this.kills}` }, { label: "남은 목숨", value: `${this.lives}` },
         ...(medal ? [{ label: "훈장", value: `🎖 +${medal}` }] : []),
+        ...(gift ? [{ label: `${this.camp.name} ${TI.name} 완주`, value: `전용 외형 「${gift.name}」` }] : []),
         { label: "걸린 시간", value: fmtTime(this.time) }, { label: "최고 기록", value: `${records[this.recKey] || sc}` }],
     });
   }
