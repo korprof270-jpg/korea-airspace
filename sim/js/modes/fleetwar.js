@@ -654,7 +654,7 @@ export class FleetWarMode extends CombatMode {
       win, title: win ? (b.atk === 0 ? `${FW.PLANETS[b.p].name} 점령` : `${FW.PLANETS[b.p].name} 방어 성공`) : b.atk === 0 ? "공격 실패" : `${FW.PLANETS[b.p].name} 함락`,
       sub: this.title,
       lines: [{ label: "남은 함선", value: fmt(mine) }, { label: "잃은 함선", value: `${lost}척` }, { label: "격침", value: `${sunk}척` }, { label: "내가 격침", value: `${this.myKills}척` }],
-      fleetwar: { win, over, p: b.p },
+      fleetwar: { win, over, p: b.p, sunk, my: this.myKills, diff: this.cfg.difficulty || "normal" },
     });
   }
 

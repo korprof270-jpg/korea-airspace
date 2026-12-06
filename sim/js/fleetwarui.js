@@ -3,6 +3,7 @@
 //  · 내가 낀 전투가 생기면 창이 뜬다: 출격(실시간 전투, modes/fleetwar.js) 또는 자동 전투
 //  · 전투 결과 화면에는 '성계도로' 단추를 넣는다. 진행은 fleetwarcore.js 가 records 에 저장한다 (이어 하기)
 import * as FW from "./fleetwarcore.js";
+import * as GP from "./garage.js";
 import { battleCfg } from "./modes/fleetwar.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -66,7 +67,8 @@ const CSS = `
 `;
 
 const T = {
-  _fwState() { return FW.load(); },
+  // 성계 통일 보상은 한 전쟁에 한 번 (어느 길로 끝나든 성계도를 열 때 지급)
+  _fwState() { const st = FW.load(); if (st && st.over === "win" && !st.paid) { st.paid = 1; FW.store(st); GP.addPoints(Math.round(GP.FW_WIN_PTS * (GP.FW_PTS_K[st.diff] || 1)), "성계 통일"); } return st; },
   s_fleetwar() {
     const u = (this._fw = this._fw || { sel: null, dst: null, diff: "normal" });
     const st = this._fwState();
@@ -177,7 +179,12 @@ const T = {
   },
   a_fwcancel(v) { const st = this._fwState(); if (st && this._fw.sel !== null) { FW.cancel(st, this._fw.sel, v | 0); FW.store(st); } this.redraw(); },
   a_fwend() { const st = this._fwState(); if (!st) return; this._fw.dst = null; this._fw.sel = null; FW.endTurn(st); this.redraw(); },
-  a_fwauto() { const st = this._fwState(); if (!st || !st.battle) return; this._fw.res = FW.resolve(st); this.redraw(); },
+  a_fwauto() {
+    const st = this._fwState(); if (!st || !st.battle) return;
+    const r = (this._fw.res = FW.resolve(st)), mineWin = r && (r.atk === 0 ? r.win : !r.win);
+    if (r) GP.addPoints(Math.round(GP.FW_AUTO_PTS[mineWin ? 1 : 0] * (GP.FW_PTS_K[st.diff] || 1)), "자동 전투");   // 직접 출격보다 적게
+    this.redraw();
+  },
   a_fwok() { this._fw.res = null; this.redraw(); },
   a_fwfly() {
     const st = this._fwState(); if (!st || !st.battle) return;
