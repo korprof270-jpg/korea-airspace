@@ -185,7 +185,7 @@ export class Units {
     const fx = -Math.sin(u.yaw), fz = -Math.cos(u.yaw), nx = g.position.x + fx * speed * dt, nz = g.position.z + fz * speed * dt;
     const gy = w.h(nx, nz);
     _a.set(nx + fx * probe, gy + probe * 0.9 + 1, nz + fz * probe);
-    w.col.skip = u; const hitB = w.col.blocked(_a, probe * 0.45); w.col.skip = null;   // 제 몸체 상자는 무시 (큰 차체는 제 상자에 걸려 영영 못 움직였다)
+    w.col.skip = this.tac.boss(u) ? null : u; const hitB = w.col.blocked(_a, probe * 0.45); w.col.skip = null;   // 제 몸체 상자는 무시 (중전차는 제 상자에 걸려 영영 못 움직였다). 보스는 bossbrain 이 옮기므로 예전 그대로
     if (Math.abs(gy - g.position.y) > probe * 0.25 + 0.4 || hitB) { u.stuck += dt; return 0; }
     g.position.set(nx, gy, nz); u.stuck = Math.max(0, u.stuck - dt * 0.5);
     return speed;

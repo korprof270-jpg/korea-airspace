@@ -8,11 +8,11 @@
 //  · 엄호: 전열을 두 조로 나눠 4.5초씩 번갈아 — 한 조가 다가가는 동안 다른 조는 거리를 지키며 조금 빨리 쏜다 (다가가는 조는 조금 느리게 → 합친 화력은 비슷)
 //  · 대형: 방패 로봇은 가장 가까이(앞), 포격 로봇은 가장 가까운 방패 로봇 뒤 28m, 미사일 전차·저격 로봇은 멀리서 — 표적이 다가오면 물러난다
 //    경전차는 표적 둘레를 계속 돈다. 중전차는 멈추면 앞 장갑을 표적 쪽으로. 저격 로봇은 쏘고 나면 자리를 옮긴다
-//  · 엄폐: 뒤쪽 유닛이 맞거나 체력이 낮으면 표적에게서 가려지는 가까운 자리(둘레 8곳만 살핀다)로 3.5초 숨었다가 다시 나온다
+//  · 엄폐: 뒤쪽 유닛이 맞거나 체력이 낮으면 표적에게서 가려지는 가까운 자리(둘레 6곳만 살핀다)로 3.5초 숨었다가 다시 나온다
 //  · 함선: 표적 둘레를 돌며 옆구리(현측)를 보인다. 여러 척이면 도는 방향을 엇갈려 양쪽에서 감싼다. 구축함은 뱃머리로 돌진(어뢰) ↔ 이탈을 번갈아,
 //    기함은 주포 빔을 쏘기 전에 뱃머리를 표적 쪽으로 꺾어 들고(예고가 된다), 항모는 거리를 벌린다. 궤도 중심(home)에서 멀리 벗어나지 않는다
 //  · 탄속·예고 시간·피해는 건드리지 않는다. 난이도(쉬움·보통·어려움 + 돌파 작전 하드·헬)는 호의 폭·움직이는 빠르기·엄호 사격 배율만 바꾼다
-//  · 보스(isStageBoss·isMidBoss — bossbrain.js 가 직접 옮긴다)·행진 유닛·플레이어 편 함선은 예전 그대로
+//  · 보스(isStageBoss·isMidBoss — bossbrain.js 가 직접 옮긴다)·행진 유닛·플레이어 편 함선·중립 거점 함선(AOS)은 예전 그대로
 import * as THREE from "../vendor/three.module.min.js";
 import { clamp } from "./config.js";
 
@@ -86,7 +86,8 @@ export class Tactics {
       for (const o of L) {
         const O = o.tac;
         if (o === u || o.root.team !== u.root.team || !(O.sees || (O.hit && O.focus)) || !O.focus || !O.focus.alive) continue;
-        const d = Math.hypot(o.group.position.x - u.group.position.x, o.group.position.z - u.group.position.z);
+        let d = Math.hypot(o.group.position.x - u.group.position.x, o.group.position.z - u.group.position.z);
+        if (O.focus === T.focus) d *= 0.5;   // 쫓던 표적을 쉽게 바꾸지 않는다
         if (d < bd) { bd = d; best = O.focus; }
       }
       if (best) { if (T.focus !== best) this.stat.calls++; T.focus = best; T.fT = Math.max(T.fT, now + 6); }
@@ -142,7 +143,7 @@ export class Tactics {
       T.spdK = spd * (T.cov ? 1.15 : 1);
       if (T.cov) { T.goal = T.goal || { x: 0, z: 0 }; T.goal.x = T.cov.x; T.goal.z = T.cov.z; continue; }
       // 자리: 맵 안 · 본진에서 너무 멀지 않게 · 서 있을 수 있는 곳 (안 되면 거리·방위를 조금 바꿔 본다)
-      const leash = u.leash || (indoor ? 70 : 150), lim = w.size - 18;
+      const leash = u.leash || (u.root.isNeutral ? 45 : indoor ? 70 : 150), lim = w.size - 18;   // 중립 거점 감시자(AOS)는 제 거점 둘레에서만
       let ok = false, x = 0, z = 0;
       for (let i = 0; i < 5 && !ok; i++) {
         const r = R + (i === 1 ? 14 : i === 2 ? -14 : 0), bb = b + (i === 3 ? 0.4 : i === 4 ? -0.4 : 0);
@@ -161,15 +162,15 @@ export class Tactics {
     w.col.skip = u; const b = w.col.blocked(_p, 1.4); w.col.skip = null;
     return !b;
   }
-  // 표적에게서 가려지는 가까운 자리 (둘레 8곳 · 18~30m)
+  // 표적에게서 가려지는 가까운 자리 (둘레 6곳 · 18~30m)
   _cover(u, F) {
     const w = this.U.w, g = u.group.position, a0 = Math.random() * 6.283;
-    for (let i = 0; i < 8; i++) {
-      const a = a0 + i * 0.785, r = 18 + (i % 3) * 6, x = g.x + Math.cos(a) * r, z = g.z + Math.sin(a) * r;
+    for (let i = 0; i < 6; i++) {
+      const a = a0 + i * 1.047, r = 18 + (i % 3) * 6, x = g.x + Math.cos(a) * r, z = g.z + Math.sin(a) * r;
       if (Math.abs(x) > w.size - 18 || Math.abs(z) > w.size - 18 || !this._stand(u, x, z)) continue;
       const y = w.h(x, z); if (Math.abs(y - g.y) > 5) continue;
-      _p.set(x, y + 3.5, z); _q.set(F.x, F.y, F.z);
-      if (!w.col.visible(_p, _q, 2, u)) return { x, z };
+      _p.set(x, y + 3.5, z); _q.set(F.x, F.y, F.z).sub(_p); const L = _q.length(); _q.multiplyScalar(Math.min(1, 60 / Math.max(1, L))).add(_p);   // 가까운 60m 만 본다 (가림막은 곁에 있어야 쓸모 있다)
+      if (!w.col.visible(_p, _q, 3, u)) return { x, z };
     }
     return null;
   }
@@ -256,5 +257,5 @@ export class Tactics {
     });
   }
   // 이 함선이 스스로 기동하나 (보스·플레이어 편은 예전 궤도 그대로)
-  shipFree(u) { const me = this.U.c.player; return !!(SHIP[u.type] && me && u.root.team !== me.team && !this.boss(u)); }
+  shipFree(u) { const me = this.U.c.player; return !!(SHIP[u.type] && me && u.root.team !== me.team && !u.root.isNeutral && !this.boss(u)); }
 }

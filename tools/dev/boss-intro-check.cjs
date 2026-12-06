@@ -23,7 +23,7 @@ const MAPS = { earth: "canyon", machine: "empire", ail: "ailsea" };
     return Object.keys(D.DEFS).filter((k) => !D.DEFS[k].grid && !(D.DEFS[k].base && D.DEFS[k].mid)).map((k) => { const d = D.DEFS[k]; return [k, d.type, d.arch, !!d.mid, !!d.indoor, Object.entries(d.fac || { machine: 1 }).sort((x, y) => y[1] - x[1])[0][0]]; });
   });
   // 소환 (컷은 그대로 둔다). 조종사 옆에 적 드론 하나: 컷 동안 쏘지도 움직이지도 않아야 한다
-  const spawn = (def, type, mid, indoor, fac) => page.evaluate(async ([def, key, stage, map, op]) => {
+  const spawn = (def, type, mid, indoor, fac, wake = false) => page.evaluate(async ([def, key, stage, map, op, wake]) => {
     const g = window.__game; g.ui.hide(); g.frame = () => {};
     if (g.session) { g.session.dispose(); g.session = null; }
     const { Session } = await import("/js/session.js");
@@ -38,11 +38,14 @@ const MAPS = { earth: "canyon", machine: "empire", ail: "ailsea" };
     const foe = c.spawnBot({ kind: "grunt", team: 1, pos: s.player.body.pos.clone().addScaledVector(m.axis, 14), temp: true });
     for (let i = 0; i < 20; i++) s.update(1 / 60);
     me.invulnerable = false;
-    const out = m._spawnBoss(key, stage, false, C), a = out[0], br = m.brains.find((x) => x.a === a), I = m._intro, k = m.cut;
+    if (wake) m._sayQ = true;   // 미리 놓인 보스: 등장 연출은 교전 시작 때 (strike.js 가 하는 그대로)
+    const out = m._spawnBoss(key, stage, false, C), a = out[0];
+    if (wake) { const B = m.preBoss; m._sayQ = null; m.preBoss = null; for (let i = 0; i < 30; i++) s.update(1 / 60); B[0][0].introWake = true; m._bossAnnounce(B[0], B[1], B[2]); }
+    const br = m.brains.find((x) => x.a === a), I = m._intro, k = m.cut;
     const o = I && I.obj;
     window.__bi = { s, m, c, a, br, I, k, foe, key, stage, C, hp0: me.hp, foe0: foe.pos.clone(), base: o ? { p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() } : null, maxOff: 0, frames: 0, t: 0, camJump: 0, lastCam: null, tight: !!m.tight };
     return { cut: !!k, intro: !!I, style: I && I.style, arch: I && I.arch, dur: k && k.dur, mid: k && k.mid, name: a.name, themed: !!(br && br.T), def: br && br.T && br.T.key, frozen: s.player.frozen, tight: !!m.tight, camOk: !!(I && I.camOk) };
-  }, [def, indoor ? "giant" : CH[type][mid ? 1 : 0], !mid, indoor ? "city" : MAPS[fac] || "empire", indoor ? 6 : 9]);
+  }, [def, indoor ? "giant" : CH[type][mid ? 1 : 0], !mid, indoor ? "city" : MAPS[fac] || "empire", indoor ? 6 : 9, wake]);
   // 컷을 t 초까지(또는 끝날 때까지) 돌린다
   const run = (until) => page.evaluate((until) => {
     const B = window.__bi, { s, m, I } = B, o = I && I.obj;
@@ -90,6 +93,19 @@ const MAPS = { earth: "canyon", machine: "empire", ail: "ailsea" };
     const ag = await again();
     if (ag.same && ag.cut) fails.push(`${def}: 같은 보스인데 컷이 또 나옴`);
     report.push(`ok ${tag} ${r0.name} · ${r0.style} · ${r.t.toFixed(2)}초 · 최대 이동 ${r.maxOff.toFixed(1)}m · 복귀 카메라 차이 ${r.jump.toFixed(2)}m · 카메라 자리 ${r0.camOk ? "보임" : "막힘(대체)"} · 재등장 컷 ${ag.same ? (ag.cut ? "있음(오류)" : "없음") : "다른 이름"}`);
+  }
+  // 미리 놓인(교전 전부터 서 있던) 보스: 하늘·땅속이 아니라 제자리에서 깨어난다
+  if (!ONLY.length || ONLY.includes("wake")) for (const d of ["b_colossus", "b_halo"]) {
+    const c0 = defs.find((c) => c[0] === d); if (!c0) continue;
+    const r0 = await spawn(c0[0], c0[1], c0[3], c0[4], c0[5], true);
+    if (!r0.cut || r0.style !== "wake") { fails.push(`깨어남(${d}): 컷 ${r0.cut} · 동작 ${r0.style}`); continue; }
+    const marks = [0.5, 0.85, 1.2, 1.5];
+    for (let i = 0; i < 4; i++) { await run(marks[i]); await page.screenshot({ path: `${OUT}/boss-intro-wake-${c0[2]}-${i + 1}.png` }); }
+    await run(99); const r = await after();
+    if (r.maxOff < 1) fails.push(`깨어남(${d}): 동작이 보이지 않음 ${r.maxOff.toFixed(2)}`);
+    if (r.maxOff > 12) fails.push(`깨어남(${d}): 너무 크게 움직임 ${r.maxOff.toFixed(1)}m (제자리에서 깨어나야 한다)`);
+    if (r.frozen || r.dbg || r.intro || r.hp < r.hp0 - 1e-6) fails.push(`깨어남(${d}): 정리·피해 문제`);
+    report.push(`ok 깨어남 ${d}: wake · ${r.t.toFixed(2)}초 · 최대 이동 ${r.maxOff.toFixed(1)}`);
   }
   // 건너뛰기: 0.2초의 입력은 무시 · 0.6초에 키 → 0.35초 안에 끝 · 탭도 같다
   if (!ONLY.length) for (const how of ["key", "tap"]) {

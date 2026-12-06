@@ -53,7 +53,7 @@ export class CombatMode extends Mode {
     }
     if (this._intro) this._intro.end();
     const k = (this.cut = { t: 0, dur: mid ? 1.1 : 2.0, tIn: mid ? 0.25 : 0.35, tOut: mid ? 0.35 : 0.5, mixRaw: 0, mix: 0, out: false, a, name, sub, mid });
-    this._intro = new BossIntro(this, k);
+    try { this._intro = new BossIntro(this, k); } catch (e) { this._intro = null; }   // 연출을 만들지 못하면 컷 없이 바로 전투
     s.player.frozen = true;
     snd.play("bossalarm", mid ? 0.7 : 1);
     try { const mus = s.game.music; if (mus && mus.setBoss) mus.setBoss(true); } catch (_) { /* 보스 곡 전환 실패는 무시 */ }   // 보스 곡은 등장과 함께 (컷 동안에는 combat.update 가 돌지 않는다)

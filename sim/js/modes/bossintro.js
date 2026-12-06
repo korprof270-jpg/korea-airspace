@@ -7,6 +7,7 @@
 //      burrow  땅을 뚫고 솟아오른다 (crawler·borer·serpent·centipede·scorpion) — 솟는 동안 흙먼지·파편
 //      descend 구름 위에서 천천히 내려온다 (warden·gyro·blimp·swarm·hive + 일반 함선)
 //      flyin   먼 곳에서 기울여 날아 들어와 기수를 든다 (raptor·heli·tilt·wing·morph + 일반 드론 보스)
+//      wake    교전 전부터 서 있던(미리 놓인) 보스: 제자리에서 웅크렸다 일어선다 / 떠오르며 수평을 잡는다 (a.introWake)
 //  · 화면 번쩍임·섬광 없음: 레터박스는 서서히 들어오고, 효과는 먼지·파편·카메라 흔들림뿐
 //  · 건너뛰기: 화면 탭 · 아무 키 · 사격 버튼. 같은 이름의 보스는 한 판에 한 번만 컷을 보여 준다
 import * as THREE from "../../vendor/three.module.min.js";
@@ -49,8 +50,10 @@ export class BossIntro {
     this.gy = gy; this.alt = this.P.y - gy;
     let st = T ? STYLE[T.def.arch] || (T.type === "ground" ? "drop" : T.type === "ship" ? "descend" : "flyin") : null;
     if (!st) st = !this.obj || a.static || a.kind === "core" || a.kind === "turret" ? "none" : a.unit ? ((br && br.type === "ship") || this.alt > 14 ? "descend" : "drop") : "flyin";
+    if (a.introWake && st !== "none") st = "wake";   // 교전 전부터 서 있던(미리 놓인) 보스: 하늘·땅속에서 오지 않고 제자리에서 깨어난다
+    this.land = st === "wake" ? !!a.unit && !((br && br.type === "ship") || this.alt > 14) : st === "drop" || st === "biped" || st === "burrow";
     this.style = st; this.arch = T ? T.def.arch : a.unit ? "unit" : a.botKind || a.kind;
-    this.ground = st === "drop" || st === "biped" || st === "burrow";
+    this.ground = this.land;
     // 실내: 방 높이 안에서만 움직인다
     const indoor = !!(br && br.indoor) || !!(w.def && w.def.space && w.def.space(this.P.x, this.P.z));
     const sp = indoor ? indoorSpace(w, this.P.x, this.P.z) : null, room = sp ? Math.max(1, sp.ceil - this.P.y - this.H * (this.ground ? 1.05 : 0.6)) : 1e9;
@@ -126,6 +129,9 @@ export class BossIntro {
         if (e >= HIT) sy = 0.7 + 0.3 * up; else sy = 1 - 0.3 * sm((e - 0.3) / (HIT - 0.3));   // 웅크려 내려와 일어선다
         ry = -1.25 * this.side * (1 - sm((e - HIT + 0.08) / (1 - HIT + 0.04)));                 // 몸을 돌려 세운다
       } else rx = 0.1 * (1 - f);
+    } else if (st === "wake") {
+      if (this.land) { const up = outBack(e / 0.62); sy = 0.78 + 0.22 * up; sxz = 1 + 0.05 * (1 - up); rx = 0.13 * (1 - sm(e / 0.62)); ry = -0.5 * this.side * (1 - sm(e / 0.8)); }   // 웅크렸다 일어서며 돌아본다
+      else { const f = outCubic(e); off.y = -Math.min(this.H * 0.45, 7) * (1 - f); rz = 0.2 * this.side * (1 - sm(e)); rx = 0.12 * (1 - f); }                                             // 가라앉아 있다가 떠오르며 수평을 잡는다
     } else if (st === "burrow") {
       const x = clamp(e / 0.86, 0, 1), f = 1 - (1 - x) * (1 - x), sh = (1 - f) * this.R * 0.045;
       off.y = -this.H * 1.08 * (1 - f);
@@ -157,6 +163,13 @@ export class BossIntro {
       for (let i = 0; i < n; i++) { const an = Math.random() * 6.283, r = rr * (0.6 + Math.random() * 0.5); _v.set(P.x + Math.cos(an) * r, 0, P.z + Math.sin(an) * r); _v.y = this.w.h(_v.x, _v.z, gy + 1) + 0.4; fx.dust(_v, 2, sz, sp, this.dustC, 1.5); }
     };
     if (st === "none") { if (!ev.hit && e >= 0.5) { ev.hit = true; snd.play("bossthud", 0.6 * vol); } return; }
+    if (st === "wake") {
+      if (!ev.hit && e >= 0.5) {
+        ev.hit = true; snd.play("bossthud", (this.land ? 0.8 : 0.55) * vol, 0, this.land ? 1 : 1.15); s.feel.addTrauma(this.k.mid ? 0.15 : 0.28);
+        if (this.land || this.alt < 40) ringDust(Math.round(10 * K) + 2, clamp(R * 0.42, 1.2, 4.5), clamp(R * 0.7, 3, 9), R * 0.9);
+      }
+      return;
+    }
     if (!ev.start) {
       ev.start = true;
       if (st === "burrow") snd.play("bossrumble", 0.9 * vol);

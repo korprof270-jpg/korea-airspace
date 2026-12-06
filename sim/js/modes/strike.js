@@ -915,7 +915,7 @@ export class StrikeMode extends CombatMode {
     if (this.comms && !this.st.surfB) this.comms.ev("enter", { type: T });
     // 미리 놓을 때 미뤄 둔 무전·보스 등장 연출
     { const Q = this.preSay; this.preSay = null; if (Q) for (const [L, d] of Q) this._say(L, d); }
-    { const B = this.preBoss; this.preBoss = null; if (B && B[0][0] && B[0][0].alive) this._bossAnnounce(B[0], B[1], B[2]); }
+    { const B = this.preBoss; this.preBoss = null; if (B && B[0][0] && B[0][0].alive) { B[0][0].introWake = true; this._bossAnnounce(B[0], B[1], B[2]); } }   // introWake: 이미 서 있던 보스는 제자리에서 깨어나는 등장 동작 (bossintro.js)
   }
   _rng(extra = 0) { const r = (this.R = mul32((this.seed ^ (this.si * 7919 + this.wave * 104729 + extra * 31337)) >>> 0)); this.rr = (a, b) => a + r() * (b - a); this.rp = (L) => L[Math.floor(r() * L.length)]; }
   _rngS(x) { const r = (this.R = mul32((this.seed ^ Math.imul(x, 2654435761)) >>> 0)); this.rr = (a, b) => a + r() * (b - a); this.rp = (L) => L[Math.floor(r() * L.length)]; }
