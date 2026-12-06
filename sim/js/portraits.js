@@ -237,6 +237,17 @@ export const artDx = (who, expr = "normal") => {
 // 무대 진영: 같은 편은 같은 쪽에 선다 (연합 = 왼쪽, 제국·적 = 오른쪽). 한 장면에 한 편뿐이면 서로 마주 본다
 export const ENEMY = new Set(["에이아", "바르가", "아샤", "니르바", "카르타", "은하"]);
 export const teamOf = (who) => (ENEMY.has(who) ? "e" : "a");
+// 얼굴 자르기 (작전 통신 홀로그램): 전신 그림에서 머리 둘레 정사각형. [가로 중심(그림 폭 비율), 세로 중심(그림 높이 비율), 한 변(그림 높이 비율)]
+//  인물마다 머리 크기·자리가 달라 눈으로 맞춘 값 (그림을 바꾸면 다시 맞춘다). 표에 없는 인물은 METRICS 의 몸통 중심 위쪽을 쓴다
+const FACE_BOX = { harin: [0.475, 0.155, 0.14], chaea: [0.345, 0.09, 0.14], sera: [0.417, 0.08, 0.13], yuri: [0.476, 0.15, 0.19], asha: [0.531, 0.115, 0.14], moa: [0.45, 0.145, 0.2] };
+// → CSS 배경으로 자르기: 상자 한 변 box(px) 일 때 { url, size, pos } (background-size · background-position 에 그대로)
+export function faceCrop(who, box) {
+  const A = ART[who]; if (!A) return null;
+  const m = METRICS[`${A.id}_normal`] || [0.5, 0.5], f = FACE_BOX[A.id] || [m[1], 0.1, 0.16 / ((A.sc || 1) * 1.05)];
+  const H = box / f[2], W = H * m[0];   // 그림을 이만큼 키우면 머리 상자가 box 가 된다
+  const x = f[0] * W - box / 2, y = f[1] * H - box / 2;
+  return { url: `img/story/chars/${A.id}_normal.${A.ext || "png"}`, size: `${W.toFixed(1)}px ${H.toFixed(1)}px`, pos: `${(-x).toFixed(1)}px ${(-y).toFixed(1)}px` };
+}
 export function portrait(who, expr = "normal") {
   const A = ART[who];
   if (A) return `img/story/chars/${A.id}_${(A.exprs || ["normal"]).includes(expr) ? expr : "normal"}.${A.ext || "png"}`;

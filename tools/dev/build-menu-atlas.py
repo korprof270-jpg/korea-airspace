@@ -11,7 +11,8 @@ OUT_IMG = os.path.join(ROOT, "sim", "img", "menu", "tiles.webp")
 OUT_JS = os.path.join(ROOT, "sim", "js", "menutiles.js")
 NAMES = ["race", "teamfight", "strike", "tag", "ctf", "training", "trick", "free",
          "story-airbase", "story-factory", "story-city", "story-canyon", "story-vault", "story-frost", "story-spaceport", "story-moon",
-         "strike-earth", "strike-machine", "strike-ail"]
+         "strike-earth", "strike-machine", "strike-ail",
+         "survival"]   # 게임 모드 카드(서바이벌). 새 그림은 끝에 붙인다 (앞 칸 좌표가 안 바뀌게)
 TW, TH, PAD, COLS = 640, 296, 4, 4
 CW, CH = TW + PAD * 2, TH + PAD * 2
 rows = (len(NAMES) + COLS - 1) // COLS

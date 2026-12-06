@@ -20,4 +20,5 @@ export const TILES = {
   "strike-earth": [4, 1220],
   "strike-machine": [652, 1220],
   "strike-ail": [1300, 1220],
+  "survival": [1948, 1220],
 };

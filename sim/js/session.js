@@ -21,6 +21,7 @@ import { portrait, hasArt } from "./portraits.js";
 import { CAST } from "./story.js";
 import * as GP from "./garage.js";
 import { metrics, judge } from "./objectives.js";
+const _cp = new THREE.Vector3(), _cq = new THREE.Quaternion();
 
 const MODES = { race: RaceMode, tracking: TrackingMode, freestyle: FreestyleMode, survival: SurvivalMode, challenge: ChallengeMode, training: TrainingMode, conquest: ConquestMode, pvp: PvpMode };
 // 다른 모듈이 새 게임 모드를 붙일 때 (예: 점령전 AOS): registerMode("aos", AosMode)
@@ -103,8 +104,17 @@ export class Session {
     pl.update(dt, ctl);
     mode.update(dt);
     this.world.update(dt);
+    if (mode.lateUpdate) mode.lateUpdate(dt);   // 보스 등장 컷: 모든 갱신이 끝난 뒤 등장 동작·컷 카메라 (combatmode.js)
     pl.updateCamera(dt, this.camera);
-    if (this.debugCam) { this.camera.position.fromArray(this.debugCam.pos); this.camera.lookAt(...this.debugCam.look); this.camera.fov = this.debugCam.fov || 60; this.camera.updateProjectionMatrix(); }
+    if (this.debugCam) {
+      // mix(0~1)가 있으면 조종사 시점과 컷 카메라 사이를 섞는다 (보스 등장 컷: 부드럽게 갔다가 돌아온다 — bossintro.js)
+      const d = this.debugCam, cam = this.camera, k = d.mix === undefined ? 1 : Math.max(0, Math.min(1, d.mix));
+      if (k < 1) { _cp.copy(cam.position); _cq.copy(cam.quaternion); }
+      const f0 = cam.fov;
+      cam.position.fromArray(d.pos); cam.lookAt(...d.look); cam.fov = d.fov || 60;
+      if (k < 1) { cam.position.lerpVectors(_cp, cam.position, k); cam.quaternion.slerpQuaternions(_cq, cam.quaternion, k); cam.fov = f0 + (cam.fov - f0) * k; }
+      cam.updateProjectionMatrix();
+    }
     this.feel.update(dt0, this.camera);   // 컷신 카메라에도 흔들림이 얹히도록 그 뒤에
     this.camera.updateMatrixWorld();
     this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();

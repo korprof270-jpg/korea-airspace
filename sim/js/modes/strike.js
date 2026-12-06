@@ -35,7 +35,7 @@ import { SUP, S_KEYS, S_MAX, S_COST, S_MS, SV, StrikePerks } from "./strikeperks
 import { baseOf } from "../maps/stagevar.js";
 import { indoorPick, indoorSpace, indoorTheme, themeFor, DEFS as BDEFS } from "./bossdefs.js";
 import { lineOpen } from "../fairfire.js";
-import { loadRun, markLives, clearRun, failRun, campOf, tierInfo, RUN_LIVES, M1_PTS } from "./strikerun.js";   // 캠페인(진영)마다 미션 1→15 진행 저장 · 난이도 단계(일반·하드·헬)
+import { loadRun, markLives, markWallet, wipeCount, clearRun, failRun, campOf, tierInfo, RUN_LIVES, M1_PTS } from "./strikerun.js";   // 캠페인(진영)마다 미션 1→15 진행 저장 · 난이도 단계(일반·하드·헬)
 import { StrikeComms } from "./strikecomms.js";   // 작전 중 통신 한 줄 (진영마다 지휘·관제 인물이 이야기를 잇는다)
 
 const mul32 = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -177,6 +177,7 @@ export class StrikeMode extends CombatMode {
     // 진행(cfg.run + cfg.camp — 협동도 저마다 자기 진행): 저장된 ⓟ·업그레이드·목숨으로 시작하고, 미션 성공·실패 때 저장한다. cfg.carry: 시험용
     this.runOn = !!(cfg.run && this.camp); this.cont = 0;
     const rs = this.runOn ? loadRun(this.camp.id, this.tier.id) : null;
+    this._wipe0 = wipeCount();
     if (rs && rs.m === this.op.n) { this.carry = rs; this.cont = rs.cont; }
     else this.carry = cfg.carry && cfg.carry.op === this.op.n && cfg.carry.map === this.cmap ? cfg.carry : null;
     if (this.carry) this.lives = clamp(this.carry.lives | 0 || LIVES, 1, LIVES);
@@ -404,7 +405,7 @@ export class StrikeMode extends CombatMode {
   wantBuy(key) {
     const me = this.me, D = me.aos, c = this.cost(me, key);
     if (!(D.pts >= c)) return false;
-    D.pts -= c; D.up[key]++; this._applyStats();
+    D.pts -= c; D.up[key]++; this._applyStats(); this._saveRun();
     const lv = D.up[key], mi = S_MS.indexOf(lv);
     if (mi >= 0) { const [n, d] = UP[key].ms[mi]; this.s.hud.toast(`★ ${UP[key].name} Lv${lv} · ${n} 해금 — ${d}`, UP[key].color, 3, 22); }   // 특수 효과 해금
     else this.s.hud.toast(`${UP[key].name} Lv${lv}`, UP[key].color, 1, 20);   // 효과음은 업그레이드 창이 낸다
@@ -427,7 +428,7 @@ export class StrikeMode extends CombatMode {
     const D = this.me.aos;
     if (this.lives >= LIFE_MAX) { this.s.hud.toast(`목숨은 최대 ${LIFE_MAX}개까지`, "#ffb02e", 1.2, 18); return false; }
     if (!(D.pts >= LIFE_COST)) { this.s.hud.toast(`ⓟ가 부족합니다 (${LIFE_COST}ⓟ 필요)`, "#ffb02e", 1.2, 18); this.s.game.sound.play("click"); return false; }
-    D.pts -= LIFE_COST; this.lives++;   // 산 목숨은 미션을 깨야 저장된다
+    D.pts -= LIFE_COST; this.lives++; this._saveRun();   // 산 목숨도 ⓟ와 함께 바로 저장
     this.s.hud.toast(`목숨 +1 (남은 목숨 ${this.lives})`, "#ff6b8a", 1.4, 22); this.s.game.sound.play("pickup");
     return true;
   }
@@ -438,7 +439,7 @@ export class StrikeMode extends CombatMode {
     if (!list.length) { this.s.hud.toast("관전 중인 팀원이 없습니다", "#9fb4c8", 1.2, 18); return false; }
     if (!(D.pts >= REVIVE_COST)) { this.s.hud.toast(`ⓟ가 부족합니다 (${REVIVE_COST}ⓟ 필요)`, "#ffb02e", 1.2, 18); this.s.game.sound.play("click"); return false; }
     const t = list[0];
-    D.pts -= REVIVE_COST; this.rvN = (this.rvN || 0) + 1;
+    D.pts -= REVIVE_COST; this.rvN = (this.rvN || 0) + 1; this._saveRun();
     (this.rvPend || (this.rvPend = {}))[t.id] = this.s.time + 4;   // 응답이 오기 전 같은 팀원을 두 번 사지 않게
     this.ng.setField("rv", [t.id, this.rvN]);
     this.s.hud.toast(`${t.name} 구조 요청 — 곧 다시 출격합니다`, "#8cff4a", 1.6, 22); this.s.game.sound.play("pickup");
@@ -476,7 +477,18 @@ export class StrikeMode extends CombatMode {
     this.s.hud.toast(by ? `${by}님이 살려 줬습니다! 목숨 1개로 다시 출격` : "부활! 목숨 1개로 다시 출격", "#8cff4a", 2.4, 26); this.s.game.sound.play("lap");
   }
   // 진행 저장: 미션 도중 줄어든 목숨을 바로 적는다 (0이면 '격추된 채' 표시 — 그대로 나가면 실패로 처리)
-  _runLives() { if (this.comms && this.lives > 0) this.comms.ev("life", { low: this.lives <= 2 }); if (this.runOn && this.state !== "done" && this.snap) markLives(this.camp.id, this.op.n, this.snap, this.lives, this.tier.id); }
+  _runLives() { if (this.comms && this.lives > 0) this.comms.ev("life", { low: this.lives <= 2 }); if (this.runOn && this.state !== "done" && this.snap) { markLives(this.camp.id, this.op.n, this.snap, this.lives, this.tier.id); this._saveRun(); } }
+  // 진행 저장(미션 도중): 지금의 ⓟ·업그레이드·목숨 → 이어하기·다음 미션·앱 재시작 뒤에도 그대로. snap 도 맞춰 실패 뒤 이어하기(failRun)가 같은 상태로
+  _saveRun(quit) {
+    if (!this.runOn || this.state === "done" || !this.snap || !this.me || !this.me.aos || this.lives <= 0) return;
+    const w = { pts: Math.floor(this.me.aos.pts), up: { ...this.me.aos.up }, lives: this.lives };
+    if (quit) {   // 나갈 때: 바뀐 것이 있고, 그 사이 진행이 지워지거나(처음부터) 다른 미션으로 바뀌지 않았을 때만
+      const S = this.snap, same = w.pts === S.pts && w.lives === S.lives && Object.keys(w.up).every((k) => w.up[k] === (S.up[k] | 0));
+      const cur = loadRun(this.camp.id, this.tier.id);
+      if (same || wipeCount() !== this._wipe0 || (cur ? cur.m !== this.op.n : this.op.n !== 1)) return;   // 판 도중 '처음부터'로 지웠으면 되살리지 않는다
+    }
+    Object.assign(this.snap, w); markWallet(this.camp.id, this.op.n, this.snap, w, this.tier.id);
+  }
   _lifeDraw() {
     const rb = this.reviveBtn;
     if (rb) { const L = this._downMates(); rb.style.display = L.length ? "flex" : "none"; if (L.length) { rb.querySelector("[data-lv]").textContent = `${L[0].name} 살리기${L.length > 1 ? ` (관전 ${L.length}명)` : ""}`; rb.style.opacity = this.me.aos.pts >= REVIVE_COST ? "1" : "0.55"; } }
@@ -491,6 +503,7 @@ export class StrikeMode extends CombatMode {
   _go(si, stOver) {   // stOver: 같은 스테이지 안의 다음 단계 (묶음 최종전 2단계 — _goSurf)
     const prevZi = this.st && this.st.zi !== undefined ? this.st.zi : -1;
     this._preDrop();   // 교전 없이 건너뛴 구역에 미리 놓였던 적은 거둔다 (협동 손님이 뒤따라올 때 등)
+    if (si > 0 && !stOver) this._saveRun();   // 스테이지 통과: 번 ⓟ·산 업그레이드를 저장 (앱을 꺼도 이어하기에 남는다)
     this.si = si; this.st = stOver || this._stageOf(si); this.picks[si] = this.st.type; this.mx = null;
     this.s.world.def._surf = !!this.st.surf;   // 지상 광장 최종전: 지상 자리 고르기(def.land)가 광장 바닥만 고른다
     this._clearGfx(); this._mxFree();
@@ -902,7 +915,7 @@ export class StrikeMode extends CombatMode {
     if (this.comms && !this.st.surfB) this.comms.ev("enter", { type: T });
     // 미리 놓을 때 미뤄 둔 무전·보스 등장 연출
     { const Q = this.preSay; this.preSay = null; if (Q) for (const [L, d] of Q) this._say(L, d); }
-    { const B = this.preBoss; this.preBoss = null; if (B && B[0][0] && B[0][0].alive) this._bossAnnounce(B[0], B[1], B[2]); }
+    { const B = this.preBoss; this.preBoss = null; if (B && B[0][0] && B[0][0].alive) { B[0][0].introWake = true; this._bossAnnounce(B[0], B[1], B[2]); } }   // introWake: 이미 서 있던 보스는 제자리에서 깨어나는 등장 동작 (bossintro.js)
   }
   _rng(extra = 0) { const r = (this.R = mul32((this.seed ^ (this.si * 7919 + this.wave * 104729 + extra * 31337)) >>> 0)); this.rr = (a, b) => a + r() * (b - a); this.rp = (L) => L[Math.floor(r() * L.length)]; }
   _rngS(x) { const r = (this.R = mul32((this.seed ^ Math.imul(x, 2654435761)) >>> 0)); this.rr = (a, b) => a + r() * (b - a); this.rp = (L) => L[Math.floor(r() * L.length)]; }
@@ -1052,6 +1065,7 @@ export class StrikeMode extends CombatMode {
     if (out[0]) {
       if (this.comms) this.comms.ev(final ? "final" : isBoss ? "boss" : "mid");
       if (isBoss) this.bossIntro(out[0], out[0].name, final ? `미션 ${this.op.n} · 최종 보스` : `${this.st.name} · 스테이지 보스`, false);
+      else if (!this.ng.online) { const k0 = this.cut; this.bossIntro(out[0], out[0].name, "중간 보스", true); if (this.cut && this.cut !== k0) this.cut.msg = `⚠ 중간 보스 · ${out[0].name}`; }   // 중간 보스: 짧은 등장 컷(약 1초). 온라인 협동은 이름만
       else { out[0].bossBar = { name: out[0].name, mid: true }; this.s.hud.toast(`⚠ 중간 보스 · ${out[0].name}`, "#ff8a3a", 2, 26); this.s.game.sound.play("warn"); }
     }
     return out;
@@ -1418,10 +1432,10 @@ export class StrikeMode extends CombatMode {
   hud(h) {
     const u = h.u, L = h.L, me = this.me, s = this.s, st = this.st;
     drawCombatHud(this.combat, h);
+    if (this.comms) this.comms.draw(h, !this.cut && !!st && !this.out && !(this.shop && this.shop.open));   // 작전 통신: 왼쪽 홀로그램 패널 (DOM — 숨길 때도 여기서)
     if (this.cut || !st) return;
     this.hudCountdown(h);
     if (h.lvl === "off") return;
-    if (this.comms && !this.out && !(this.shop && this.shop.open)) this.comms.draw(h);   // 작전 중 통신 한 줄 (왼쪽 위 ⓟ 판 아래)
     const cx = L.cx, M = MT[st.type];
     // 위 가운데 작전 판(작전·STAGE·목숨·구역 설명·점수)·지나온 임무·혼자/윙맨 구성 줄은 없앴다 (사용자 결정: 화면 글자 줄이기)
     if (!this.out) {
@@ -1439,10 +1453,10 @@ export class StrikeMode extends CombatMode {
       if (this._sayK !== key && me.alive) { this._sayK = key; h.say(under ? `↑ 지상으로 · 수직구 ${left}m` : `→ ${st.name} ${left}m`, M.css); }
       if (me.alive && this.target) h.cue(this.target, s.camera, { color: M.css, dist: left, bare: true, big: true });   // 크고 고정된 화살표 + 거리 + 가장자리 표지 (hud._bigCue)
     }
-    if (this.state === "run" && !this.out && !s.cfg.objectives) h.objLine(this._objText(), M.css);   // 오른쪽 위 지금 목표 한 줄 (스토리 목표 체크리스트가 있으면 그쪽이 대신)
+    if (this.state === "run" && !this.out && !s.cfg.objectives) h.objLine(this._objText(), M.css, `${M.icon || ""} ${Math.min(this.N, this.si + 1)}/${this.N}`);   // 위 가운데 지금 목표 (스토리 목표 체크리스트가 있으면 그쪽이 대신)
     if (this.phase === "fight" && st.type === "infil" && this.inf) this.inf.hud(h, cx, u);   // 탐지 막대 (글자 없음 — strikeinfil.js)
     if (this.phase === "fight" && this.mx && !this.mx.done) {   // 장치 임무 진행 막대
-      const D = this._devHud(), bw = 260 * u, bx = cx - bw / 2, by = L.t + 70 * u;   // 나침반 바로 아래 (위 작전 판을 없앴다)
+      const D = this._devHud(), bw = 260 * u, bx = cx - bw / 2, by = L.t + 70 * u;   // 나침반 바로 아래 (목표 판은 나침반 위)
       h.g.fillStyle = "rgba(0,0,0,0.5)"; h.g.fillRect(bx, by, bw, 9 * u); h.g.fillStyle = D.warn ? "#ff5a3a" : M.css; h.g.fillRect(bx, by, bw * clamp(D.bar, 0, 1), 9 * u);
       let hy = by + 24 * u;
       if (D.bar2 !== undefined) {   // 방어 임무: 시간 막대 + 처치 점수 막대 (먼저 차는 쪽으로 확보)
@@ -1451,6 +1465,7 @@ export class StrikeMode extends CombatMode {
         hy = by + 52 * u;
       }
       if (D.hint) h.text(D.hint, cx, hy, { size: 12, align: "center", bold: true, color: D.warn ? "#ff8a5a" : M.css });
+      h.topEnd = Math.max(h.topEnd || 0, D.hint ? hy + 6 * u : hy - 14 * u);   // 보스 체력 바는 이 아래로
     }
     // 보스 공격 예고 글자 띠는 없앴다 (가운데 글자 없음 — 보스 예고 연출·위협 호가 대신)
     if (this.out) { h.text(`관전 중${this.specT ? ` · ${this.specT.name}` : ""} · [발사] 다른 팀원`, cx, h.H * 0.8, { size: 15, align: "center", bold: true, color: "#9fd8ff" }); h.text(me.aos.pts >= REVIVE_COST ? `내 ${REVIVE_COST}ⓟ로 부활하거나, 팀원이 살려 주면 다시 출격합니다` : `팀원이 ${REVIVE_COST}ⓟ로 살려 주면 다시 출격합니다 (내 ⓟ ${Math.floor(me.aos.pts)}/${REVIVE_COST})`, cx, h.H * 0.8 + 20 * u, { size: 12, align: "center", color: "#8cff4a" }); }
@@ -1506,6 +1521,7 @@ export class StrikeMode extends CombatMode {
   }
 
   dispose() {
+    this._saveRun(true);   // 미션 도중 나가기: 지금의 ⓟ·업그레이드·목숨을 진행에 남긴다 (끝난 판은 _end 가 이미 적었다)
     if (this.s.world && this.s.world.def) this.s.world.def._surf = false;   // 지상 결전 표시를 다음 판에 남기지 않는다
     if (this.siteGone) for (const f of this.siteGone) f();
     if (this.revBtn) { this.revBtn.remove(); this.revBtn = null; }
@@ -1515,6 +1531,7 @@ export class StrikeMode extends CombatMode {
     for (const b of this.brains) b._cleanup();
     if (this.shop) this.shop.dispose();
     if (this.perks) this.perks.dispose();
+    if (this.comms) this.comms.dispose();
     if (this.amb) this.amb.dispose();
     if (this.ng) this.ng.dispose();
     super.dispose();

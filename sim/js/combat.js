@@ -977,7 +977,11 @@ export class Combat {
       if ((this._intT = (this._intT || 0) - dt) <= 0) {
         this._intT = 0.25;
         let near = 0, boss = false;
-        for (const a of this.actors) if (a.alive && a !== p && a.kind === "bot" && this.hostile(p, a)) { if (a.pos.distanceToSquared(p.pos) < 160 * 160) near++; if (a.bossBar || a.botKind === "boss") boss = true; }
+        for (const a of this.actors) if (a.alive && a !== p && this.hostile(p, a)) {
+          if (a.kind === "bot") { if (a.pos.distanceToSquared(p.pos) < 160 * 160) near++; if (a.botKind === "boss") boss = true; }
+          if ((a.bossBar && a.targetable !== false) || a.raidBoss || a.isStageBoss || a.stBoss) boss = true;   // 지상·함선·요새 보스도 보스 곡 (기체 보스만 세던 것을 넓힘)
+        }
+        if (boss) this._bossHold = 3; else if (this._bossHold > 0) { this._bossHold -= 0.25; boss = true; }   // 쓰러진 뒤 3초는 보스 곡을 이어 간다
         const hit = this.s.time - (p.hurtAt || -99) < 3 ? 0.25 : 0;
         const mus = this.s.game.music;
         if (mus && mus.setBoss) mus.setBoss(boss && !this.frozen);   // 보스가 살아 있으면 보스 곡

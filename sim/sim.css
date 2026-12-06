@@ -255,6 +255,7 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
 
 /* ── 모드 설정: 왼쪽 옵션 패널 + 오른쪽 3D 무대 ── */
 .split .pane { width: min(620px, 56vw); flex: none; overflow-y: auto; min-height: 0; padding-right: 6px; }
+.split .head .back { min-height: 44px; }   /* 터치 대상 44px */
 .split .head h2 { display: flex; align-items: baseline; gap: 10px; font-size: clamp(22px, 2.6vw, 30px); font-weight: 900; }
 .split .head h2 .en { font-size: 12px; letter-spacing: 0.16em; color: var(--c); font-weight: 800; }
 .split .startbar { background: linear-gradient(180deg, transparent, rgba(7, 10, 24, 0.97) 38%); }
@@ -1188,7 +1189,7 @@ body.nocur, body.nocur * { cursor: none !important; }
 .seg.opgrid .opg.reg { color: #cfe8ff; }
 @media (max-width: 420px) { .seg.opgrid button { font-size: 10.5px; padding: 5px 1px; } .seg.opgrid .opg { font-size: 9.5px; padding: 3px 3px; } }
 
-/* ── 그림 타일 메뉴 (게임 모드 · 연습 모드 · 돌파 작전 · 스토리) ──
+/* ── 그림 타일 메뉴 (연습 모드 · 돌파 작전 · 스토리) + 게임 모드 카드 메뉴 ──
    844x390 기준. 타일 그림은 img/menu/tiles.webp 한 장(아틀라스)을 잘라 쓴다 (ui.js dImg) */
 #ui > .screen.dmenu { --ta: #ff8a3d; --tline: #1a202b; --tbar: rgba(8, 11, 18, 0.86); --tsub: #151b26;
   gap: 10px; overflow: hidden; background: #0b0f17; color: #eef2f7;
@@ -1209,7 +1210,7 @@ body.nocur, body.nocur * { cursor: none !important; }
 .dgrid { flex: 1; min-height: 0; display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
 .dtile { position: relative; overflow: hidden; container-type: size; min-width: 0; min-height: 0; padding: 0; border: 2px solid var(--tline); border-radius: 14px;
   background: #121826; color: #dfe5ec; text-align: left; transition: border-color 0.15s; }
-.dtile .dimg { position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; width: max(100cqw, 216.22cqh); height: max(100cqh, 46.25cqw); translate: -50% -50%;
+.dtile .dimg, .hpic .dimg, .kpic .dimg { position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; width: max(100cqw, 216.22cqh); height: max(100cqh, 46.25cqw); translate: -50% -50%;
   background-image: url(img/menu/tiles.webp); background-repeat: no-repeat; }
 .dtile .dbar { position: absolute; left: 0; right: 0; bottom: 0; min-height: 46px; padding: 0 14px; display: flex; align-items: center; gap: 8px; background: var(--tbar); }
 .dtile .dbar b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 21px; font-weight: 900; letter-spacing: -0.02em; }
@@ -1223,10 +1224,16 @@ body.nocur, body.nocur * { cursor: none !important; }
 .dtile.lk { cursor: default; }
 .dtile.lk .dimg { filter: grayscale(1) brightness(0.45); }
 .dtile.lk .dbar { color: #8b95a3; }
-/* 게임 모드: 위 3칸 · 아래 2칸 */
-.dm-game .dgrid { gap: 10px; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
-.dm-game .dtile { grid-column: span 2; border-radius: 12px; }
-.dm-game .dtile:nth-child(n + 4) { grid-column: span 3; }
+/* 게임 모드: 메인 메뉴와 같은 카드(.hcard) 넉 장을 2x2 (.hcards.wide.n4). 그림만 아틀라스 컨셉샷 */
+.hcard .hbg.hpic { background: none; overflow: hidden; container-type: size; }
+body.rot .hub.group .hcards.wide.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* 폰 세로(돌려 그린 화면)도 가로 화면처럼 2x2 */
+.hub.group .hhead .back { min-height: 44px; }
+/* 서바이벌 '미션 종류' 단계의 그림 카드 (모드 설정 화면 안) */
+.card.kindcard { padding: 8px 8px 12px; }
+.card.kindcard .kpic { display: block; position: relative; overflow: hidden; container-type: size; aspect-ratio: 640 / 296; margin-bottom: 9px; border: 2px solid var(--ink); border-radius: 10px; background: #18214a; }
+.card.kindcard .nm { padding: 0 4px; font-size: 17px; }
+.split .grid.wide.kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-height: 500px) { .card.kindcard .kpic { aspect-ratio: 3 / 1; } }
 /* 연습 · 돌파 작전: 큰 3칸, 이름 아래 진행 */
 .dm-big .dbar { min-height: 62px; padding: 10px 16px 12px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; }
 .dm-big .dbar b { max-width: 100%; font-size: 24px; }
@@ -1252,7 +1259,7 @@ body.nocur, body.nocur * { cursor: none !important; }
 @media (min-width: 1000px) and (min-height: 600px) {
   #ui > .screen.dmenu { gap: 14px; padding: calc(env(safe-area-inset-top) + 22px) calc(env(safe-area-inset-right) + 36px) calc(env(safe-area-inset-bottom) + 30px) calc(env(safe-area-inset-left) + 36px); }
   .dhead h1 { font-size: 28px; }
-  .dgrid, .dm-game .dgrid, .dm-story .dgrid { gap: 14px; }
+  .dgrid, .dm-story .dgrid { gap: 14px; }
   .dm-story .dgrid { grid-auto-rows: calc((100cqh - 14px) / 2); }
   .dtile .dbar { min-height: 54px; padding: 0 18px; }
   .dtile .dbar b { font-size: 24px; }
@@ -1267,14 +1274,24 @@ body.nocur, body.nocur * { cursor: none !important; }
 /* 세로 화면(터치 기기는 rotate.js 가 화면을 가로로 돌리므로 그 밖의 경우만): 위아래로 쌓고 화면째 스크롤 */
 @media (max-aspect-ratio: 4/5) {
   body:not(.rot) #ui > .screen.dmenu { overflow-y: auto; padding-left: calc(env(safe-area-inset-left) + 16px); padding-right: calc(env(safe-area-inset-right) + 16px); }
-  body:not(.rot) .dgrid, body:not(.rot) .dm-game .dgrid { flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: 160px; }
-  body:not(.rot) .dm-game .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 132px; }
-  body:not(.rot) .dm-game .dtile, body:not(.rot) .dm-game .dtile:nth-child(n + 4) { grid-column: auto; }
-  body:not(.rot) .dm-game .dtile:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  body:not(.rot) .dm-game .dtile .dbar b { font-size: 19px; }
+  body:not(.rot) .dgrid { flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: 160px; }
   body:not(.rot) .dm-story .dscroll { flex: none; overflow: visible; container-type: normal; }
   body:not(.rot) .dm-story .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 112px; height: auto; }
   body:not(.rot) .dfoot .dbtn { flex: 1; }
   body:not(.rot) .dtabs button { padding: 0 12px; }
 }
 @media (prefers-reduced-motion: reduce) { #ui > .screen.dmenu { animation: none; } .dtile { transition: none; } }
+
+/* 돌파 작전 작전 통신: 왼쪽 작은 홀로그램 패널 (strikecomms.js — 자리·크기·투명도는 JS가 정한다)
+   진영색(--hc: r,g,b) 반투명 · 얇은 테두리 · 움직이지 않는 스캔라인. 애니메이션·점멸 없음 */
+#holo { position: fixed; left: 0; top: 0; display: flex; align-items: center; gap: 0.6em; box-sizing: border-box; pointer-events: none; user-select: none;
+  padding: 0.4em 0.7em 0.4em 0.4em; font-size: 11.5px; line-height: 1.25; color: #e8fbff; opacity: 0; --hc: 95,232,255;
+  background: linear-gradient(100deg, rgba(var(--hc), 0.2), rgba(6, 16, 26, 0.5) 70%);
+  border: 1px solid rgba(var(--hc), 0.5); border-radius: 3px; box-shadow: 0 0 10px rgba(var(--hc), 0.16), inset 0 0 12px rgba(var(--hc), 0.08); overflow: hidden; }
+#holo::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(var(--hc), 0.07) 0 1px, transparent 1px 3px); }
+#holo .hf { flex: none; position: relative; border: 1px solid rgba(var(--hc), 0.55); border-radius: 2px; background-color: rgba(var(--hc), 0.1); background-repeat: no-repeat; filter: saturate(0.8) brightness(1.06); opacity: 0.92; }
+#holo .hf::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(var(--hc), 0.08), rgba(var(--hc), 0.22)); }
+#holo .hb { min-width: 0; flex: 1; }
+#holo .hn { font-weight: 800; font-size: 0.86em; letter-spacing: 0.02em; margin-bottom: 0.12em; text-shadow: 0 0 6px rgba(0, 0, 0, 0.6); }
+#holo .ht { font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; }

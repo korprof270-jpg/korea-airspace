@@ -95,6 +95,54 @@ const SH = path.join(__dirname, "shots");
     return T.flush();
   }));
 
+  // 2b) 이어하기: 미션 도중 산 업그레이드·남은 ⓟ·목숨을 함께 저장 (다음 미션 · 나갔다 다시 · 앱 재시작 · 실패 뒤 이어하기), 처음부터는 지운다
+  say(await page.evaluate(() => {
+    const { R, C, chk } = T; T.clear();
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    let m = T.run("earth", "normal"); const me = () => m.me.aos;
+    me().pts += 2000; m.wantBuy("fire"); m.wantBuy("fire"); m.wantBuy("armor");
+    const w1 = { pts: Math.floor(me().pts), up: { ...me().up } };
+    let rec = C.records["strikeCamp:earth"];
+    chk(rec && rec.m === 1 && rec.pts === w1.pts && same(rec.up, w1.up), `업그레이드를 사면 바로 저장: ⓟ ${rec && rec.pts} · 레이저 ${rec && rec.up.fire} · 장갑 ${rec && rec.up.armor}`);
+    me().pts += 333;   // 산 뒤에 번 ⓟ → 나가기(dispose) 때 함께 저장
+    const w2 = Math.floor(me().pts);
+    m = T.run("earth", "normal");   // 나갔다가 다시 (이어하기)
+    chk(m.op.n === 1 && Math.floor(me().pts) === w2 && same(me().up, w1.up), `나갔다 이어하기: 미션 1 처음부터, ⓟ ${Math.floor(me().pts)} · 업그레이드 그대로`);
+    // 앱 재시작: 저장된 기록을 디스크 형식(JSON)으로 되살려도 같다
+    const disk = JSON.parse(JSON.stringify(C.records["strikeCamp:earth"])); delete C.records["strikeCamp:earth"]; C.records["strikeCamp:earth"] = disk;
+    m.lives = 5; m._runLives();
+    m = T.run("earth", "normal");
+    chk(same(me().up, w1.up) && Math.floor(me().pts) === w2 && m.lives === 5, `앱 재시작 뒤 이어하기: 업그레이드·ⓟ·목숨(5) 그대로`);
+    // 목숨 사기: ⓟ와 목숨이 함께 저장 (ⓟ만 줄고 목숨은 사라지는 일 없음)
+    me().pts += 600; m.buyLife(); rec = C.records["strikeCamp:earth"];
+    chk(rec.lives === 6 && rec.pts === Math.floor(me().pts), `목숨 사기: 목숨 ${rec.lives} · ⓟ ${rec.pts} 함께 저장`);
+    // 다음 미션
+    m.wantBuy("missile"); const w3 = { pts: Math.floor(me().pts), up: { ...me().up } };
+    T.win(); m = T.run("earth", "normal");
+    chk(m.op.n === 2 && same(me().up, w3.up) && Math.floor(me().pts) === w3.pts, `다음 미션(2): 업그레이드·ⓟ 그대로 (미사일 ${me().up.missile})`);
+    // 실패 뒤 이어하기(1회): 미션 도중 산 업그레이드도 남는다
+    me().pts += 900; m.wantBuy("shield"); const w4 = { up: { ...me().up } };
+    m.lives = 0; m._runLives(); m._end(); T.shown();
+    m = T.run("earth", "normal");
+    chk(m.op.n === 2 && m.cont === 1 && m.lives === R.CONT_LIVES && same(me().up, w4.up), `목숨 0 → 이어하기: 미션 2 · 목숨 ${m.lives} · 실드 ${me().up.shield} 그대로`);
+    // 난이도마다 따로
+    chk(!R.loadRun("earth", "hard"), "하드 진행은 건드리지 않는다");
+    // 처음부터 → 지움
+    R.wipeRun("earth"); window.__game.session.mode.state = "done";
+    m = T.run("earth", "normal");
+    chk(m.op.n === 1 && me().pts === R.M1_PTS && Object.values(me().up).every((v) => v === 0), `처음부터: 미션 1 · ⓟ ${me().pts} · 업그레이드 0`);
+    // 진행을 지운 뒤 나가도 되살아나지 않는다
+    me().pts += 500; R.wipeRun("earth"); m = T.run("earth", "normal");
+    chk(me().pts === R.M1_PTS, "처음부터 누른 뒤 판을 나가도 지운 진행이 되살아나지 않는다");
+    // 옛 세이브(미션 시작 상태만 적힌 기록)도 그대로 읽힌다
+    T.clear(); C.records["strikeCamp:earth"] = { v: 1, m: 4, pts: 1200, up: { fire: 3 }, lives: 6, cont: 0 };
+    m = T.run("earth", "normal");
+    chk(m.op.n === 4 && me().pts === 1200 && me().up.fire === 3 && m.lives === 6, "옛 세이브 형식 그대로 이어진다");
+    window.__game.session.mode.state = "done"; T.clear();
+    C.records["strikeCampOp:earth"] = 15; C.records["strikeCampOp:earth:hard"] = 15;   // 다음 시험(보스 난이도)이 쓰는 해금 상태로 되돌린다
+    return T.flush();
+  }));
+
   // 3) 보스: 간격 단축 · 추가 패턴 (하드 cross · 헬 cross+bloom) · 약점 구조 유지
   for (const tier of ["normal", "hard", "hell"]) {
     say(await page.evaluate((tier) => {
@@ -207,7 +255,12 @@ const SH = path.join(__dirname, "shots");
   say(await page.evaluate(() => {
     const { C, CM, chk } = T, m = window.__game.session.mode, cm = m.comms, h = window.__game.session.hud;
     const r = cm.rect, L = h.L;
-    chk(r && r.x >= 0 && r.y < h.H * 0.25 && r.x + r.w < L.cx - 40 * h.u && r.h <= 24 * h.u, `자리: 왼쪽 위 한 줄 (x ${Math.round(r.x)}~${Math.round(r.x + r.w)}, y ${Math.round(r.y)}, 높이 ${Math.round(r.h)}px / 화면 ${h.W}x${h.H}) — 가운데·아래와 겹치지 않는다`);
+    chk(r && r.x >= 0 && r.y < h.H * 0.45 && r.x + r.w < L.cx - 40 * h.u && r.w <= 245 && r.h <= 80, `자리: 왼쪽 홀로그램 패널 (x ${Math.round(r.x)}~${Math.round(r.x + r.w)}, y ${Math.round(r.y)}~${Math.round(r.y + r.h)} / 화면 ${h.W}x${h.H}) — 가운데·아래와 겹치지 않는다`);
+    { const el = document.getElementById("holo"), f = el && el.querySelector(".hf"), cs = el && getComputedStyle(el), fr = f && f.getBoundingClientRect();
+      chk(el && el.querySelector(".hn").textContent === cm.cur.who && el.querySelector(".ht").textContent === cm.cur.text && /harin_normal\.webp/.test(f.style.backgroundImage) && fr.width > 30, `홀로그램: 얼굴(전신 그림을 CSS 배경으로 자름 ${Math.round(fr && fr.width)}px) + 이름 + 말`);
+      chk(cs && cs.animationName === "none" && getComputedStyle(el, "::after").animationName === "none", "홀로그램: 애니메이션 없음 (스캔라인 고정)");
+      const dz = document.querySelector("#touch .b-dodge"), d0 = dz && dz.getBoundingClientRect(), hr = el.getBoundingClientRect();
+      chk(!d0 || !d0.width || d0.bottom <= hr.top || d0.left >= hr.right, `홀로그램이 회피 버튼(기본 자리)과 겹치지 않는다 (버튼 아래 ${d0 ? Math.round(d0.bottom) : "-"} ≤ 패널 위 ${Math.round(hr.top)})`); }
     T.step(Math.ceil((CM.SHOW + CM.GAP) * 30) + 3);
     chk(cm.cur && cm.cur.who === "윤채아", `${CM.SHOW}초 뒤 다음 줄: "${cm.cur && cm.cur.who} — ${cm.cur && cm.cur.text}"`);
     const t0 = cm.log[0].at, t1 = cm.log[1].at;
