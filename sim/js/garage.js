@@ -238,9 +238,9 @@ export function onResult(cfg, r) {
 // ── 돌파 작전 난이도 보상 ──
 // 포인트 배율 (strikerun.js TIERS.pts 와 같게)
 export const STRIKE_TIER_PTS = { normal: 1, hard: 1.5, hell: 2.2 };
-// 함대전 포인트: 난이도 배율 · 자동 전투(승/패) · 성계 통일
+// 함대전 포인트: 난이도 배율 · 자동 전투 한 라운드(패/승) · 성계 통일
 export const FW_PTS_K = { easy: 0.8, normal: 1, hard: 1.4 };
-export const FW_AUTO_PTS = [80, 300], FW_WIN_PTS = 5000;
+export const FW_AUTO_PTS = [60, 200], FW_WIN_PTS = 5000;   // 자동 전투는 라운드마다 (적과 싸운 전선이 있을 때 · 하나라도 이기면 200)
 // 진영 완주 전용 외형: 하드 15미션 → 그 진영의 꼬리빛, 헬 15미션 → 그 진영의 스킨. 상점에서 살 수 없고 임무 보상으로도 나오지 않는다
 //  (LED 는 넣지 않았다 — 꼬리빛은 한 가지 색으로 고르게 남고, 스킨의 빛나는 줄은 늘 같은 밝기다. 깜빡임 없음)
 export const STRIKE_GIFTS = {

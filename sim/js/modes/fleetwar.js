@@ -1,9 +1,9 @@
-// 함대전 전투 (게임 모드 "fleetwar") — 성계도(fleetwarcore.js)에서 벌어진 전투 하나를 실시간으로 치른다. cfg.fw = { p, mine, theirs, plat, atk, style }
-//  · 우주 전장(전용 맵 fw_space): 양쪽 함대(초계함·순양함·전함·방어 포대)가 전열을 이루어 포격전. 내 드론은 그 사이를 날며 싸운다
+// 함대전 전투 (게임 모드 "fleetwar") — 성계도(fleetwarcore.js)의 전선 하나를 실시간으로 치른다. cfg.fw = { p, atk, mine: [{ id, k, s, hk, dk }], theirs: [...], plat: [내 포대, 상대 포대], style }
+//  · 우주 전장(전용 맵 fw_space): 양쪽 함대(초계함 … 기함 · 방어 포대, ★ 단계만큼 크고 세다)가 전열을 이루어 포격전. 내 드론은 그 사이를 날며 싸운다
 //  · 화면에 뜨는 함선은 품질 단계마다 한계가 있고(높음 12 · 보통 9 · 낮음 6척/편), 넘는 함선은 예비로 남아 빈자리가 나면 뛰어든다
 //  · 함대 명령 네 가지: 집중(조준한 적함을 모두가 노린다) · 돌격(붙어서 싸운다: 화력↑ 피해↑) · 교전(기본) · 방어(물러나 버틴다: 피해↓)
 //    화면 아래 가운데 단추 또는 [T][Y][U][O]
-//  · 끝: 한쪽 함선이 모두 가라앉으면 끝. 5분이 지나면 남은 전력으로 판정. 남은 함선 수가 성계도로 돌아간다
+//  · 끝: 한쪽 함선이 모두 가라앉으면 끝. 5분이 지나면 남은 전력으로 판정. 승패와 남은 함선이 성계도 정산(FW.finishRound)으로 돌아간다
 //  · 그리기: 선체는 종류마다 InstancedMesh(재질 4개) — 함선 수와 상관없이 그리기 호출이 늘지 않는다. 포탄·광선은 풀을 돌려 쓴다
 //  · 번쩍임 없음: 폭발은 그 자리의 빛만, 화면 전체 섬광·슬로모션·점멸은 쓰지 않는다
 import * as THREE from "../../vendor/three.module.min.js";
@@ -48,19 +48,16 @@ const SPACE = {
 };
 MAPS[SPACE.id] = SPACE;
 
-// ── 함선 제원 ──  hp · 축척 · 속도 · 사거리 · 한 번 쏠 때 포탄 수 · 재장전 · 포탄 한 발 피해
-const SPEC = {
-  cv: { name: "초계함", hp: 700, sc: 0.72, big: false, spd: 16, turn: 0.42, rng: 190, n: 3, cd: 1.3, dmg: 6, pw: 1 },
-  cr: { name: "순양함", hp: 1800, sc: 1.2, big: false, spd: 11, turn: 0.28, rng: 250, n: 4, cd: 1.9, dmg: 13, pw: 3 },
-  bb: { name: "전함", hp: 4400, sc: 1.9, big: true, spd: 7, turn: 0.18, rng: 320, n: 6, cd: 2.6, dmg: 22, pw: 8 },
-  pl: { name: "방어 포대", hp: 1500, sc: 1.7, big: false, spd: 0, turn: 0.5, rng: 300, n: 4, cd: 2.2, dmg: 12.5, pw: 2 },
-};
+// ── 함선 제원은 fleetwarcore.js (SHIPS · PLAT) ──
+const SPEC = { ...FW.SHIPS, pl: FW.PLAT };
+const STAR_SC = [1, 1, 1.12, 1.26];
 const TIER = { low: { cap: 6, shot: 90, deco: 14, bot: [2, 3] }, med: { cap: 9, shot: 170, deco: 30, bot: [3, 4] }, high: { cap: 12, shot: 280, deco: 54, bot: [4, 6] } };
 const SHOT_V = 300, TIME_LIMIT = 300;
 const TCOL = { ally: 0x7fd0ff, eia: 0xff6a4a, ail: 0xd070ff };
 const ORDERS = { focus: "집중", charge: "돌격", engage: "교전", hold: "방어" };
 const OK = { charge: { rng: 0.5, out: 1.2, inn: 1.25, spd: 1.3 }, engage: { rng: 0.82, out: 1, inn: 1, spd: 1 }, hold: { rng: 1, out: 0.9, inn: 0.7, spd: 0.9 } };
 const DIFF_K = { easy: 0.8, normal: 1, hard: 1.2 };
+const S_heal = (sh) => sh.S.heal > 0;
 const NAMES = { ally: "연합", eia: "기계 함대", ail: "에일" };
 
 // ── 하늘: 싸우는 행성(빛깔 = 성계도의 그 행성)이 발아래를 채우고, 사방에 별. 가벼운 셰이더 하나 ──
@@ -147,9 +144,10 @@ class Armada {
     this.platMat = toonMat({ color: 0xffffff, vertexColors: true, spec: 0.4, shine: 60 });
     this.ships = []; this.t = 0;
     this.order = ["engage", "engage"]; this.focus = [null, null]; this.focusT = [0, 0]; this.focusCD = 0;
-    this.reserve = [{ ...fw.mine }, { ...fw.theirs }];
-    this.lost = [FW.fleet(), FW.fleet()];
-    this.plat = [fw.atk === 0 ? 0 : fw.plat, fw.atk === 0 ? fw.plat : 0];
+    const big1st = (L) => L.slice().sort((a, b) => SPEC[b.k].pw * b.s - SPEC[a.k].pw * a.s);
+    this.reserve = [big1st(fw.mine), big1st(fw.theirs)];   // 아직 뜨지 않은 함선 (큰 것부터)
+    this.lost = [0, 0];
+    this.plat = [fw.plat[0] | 0, fw.plat[1] | 0];
     this.arriveT = [3, 3];
     this.batches = {};
     const scene = this.w.scene;
@@ -205,16 +203,16 @@ class Armada {
     this.flakT = 2; this.cmdT = 5; this.sepT = 0;
     // 처음 배치: 포대 → 큰 함선부터
     for (const side of [0, 1]) for (let i = 0; i < this.plat[side]; i++) this._spawn(side, "pl", false, i);
-    for (const side of [0, 1]) { let n = 0; for (const k of FW.KEYS) while (this.reserve[side][k] > 0 && n < this.T.cap && this._spawn(side, k, false, n)) { this.reserve[side][k]--; n++; } }
+    for (const side of [0, 1]) { let n = 0; while (this.reserve[side].length && n < this.T.cap && this._spawn(side, this.reserve[side][0].k, false, n, this.reserve[side][0])) { this.reserve[side].shift(); n++; } }
   }
 
   _slot(side, type, i) {
     const sg = side ? 1 : -1, row = i % 3, colI = Math.floor(i / 3), lat = (colI % 2 ? 1 : -1) * Math.ceil(colI / 2) * 150 + (row - 1) * 46;
     if (type === "pl") return new V3(sg * 360, MID + (i - 1) * 90, (i - 1) * 170);
-    return new V3(sg * (200 + row * 62 + (type === "bb" ? 50 : type === "cv" ? -36 : 0)), MID + (row - 1) * 84 + (colI % 2 ? 22 : -22), clamp(lat, -400, 400));
+    return new V3(sg * (200 + row * 62 + (SPEC[type].big ? 50 : SPEC[type].pw <= 1 ? -36 : 0)), MID + (row - 1) * 84 + (colI % 2 ? 22 : -22), clamp(lat, -400, 400));
   }
   // 함선 하나 띄우기. warp: 전장 뒤쪽에서 뛰어든다
-  _spawn(side, type, warp, slotI) {
+  _spawn(side, type, warp, slotI, unit) {
     const S = SPEC[type], bk = side + (type === "pl" ? "p" : S.big ? "b" : "s"), B = this.batches[bk];
     if (!B || !B.free.length) return null;
     const idx = B.free.pop(), sg = side ? 1 : -1, st = this.style[side];
@@ -222,15 +220,15 @@ class Armada {
     const i = slotI ?? this.ships.filter((x) => x.side === side && x.type !== "pl").length;
     const home = this._slot(side, type, i), node = new THREE.Object3D();
     this.w.scene.add(node);
-    const hp = S.hp * (side ? this.dk : 1);
-    const actor = this.c.addProp(node, { name: `${NAMES[st]} ${S.name}`, team: side, radius: (type === "pl" ? 15 * S.sc : B.L * S.sc * 0.36), hp, maxHp: hp, static: true, targetable: !!side, flagship: true, armor: 1 });
+    const star = unit ? unit.s : 1, hp = S.hp * (unit ? FW.STAR_HP[star] * unit.hk : 1) * (side ? this.dk : 1);
+    const actor = this.c.addProp(node, { name: `${NAMES[st]} ${S.name}${star > 1 ? " " + "★".repeat(star) : ""}`, team: side, radius: (type === "pl" ? 15 * S.sc : B.L * S.sc * STAR_SC[star] * 0.36), hp, maxHp: hp, static: true, targetable: !!side, flagship: true, armor: 1 });
     actor.ai = { lastHit: null, lastHitT: 0 };
-    const sc = S.sc, hi = this.q === "high";
+    const sc = S.sc * STAR_SC[star], hi = this.q === "high";
     const boxes = type === "pl" ? B.boxes : hi ? B.boxes.slice(0, S.big ? 6 : 2) : [[0, 0, 0, B.W * 0.42, B.H * 0.32, B.L * 0.44]];
     const cols = this.w.rider(node, boxes.map((b) => [b[0], b[1], b[2], b[3] * sc, b[4] * sc, b[5] * sc]), side ? "enemy" : "mover");
     for (const cc of cols) cc.owner = actor;
     actor.colliders = cols;
-    const sh = { side, type, S, B, idx, sg, actor, node, home, pos: home.clone(), vel: new V3(), yaw: side ? PI / 2 : -PI / 2, roll: 0, pitch: 0, tgt: null, tgtT: rnd(0, 1), cool: rnd(1, 3), beamT: rnd(6, 12), orb: Math.random() < 0.5 ? 1 : -1,
+    const sh = { side, type, S, B, idx, sg, actor, unit: unit || null, dk: unit ? FW.STAR_DMG[star] * unit.dk : 1, healT: 1, node, home, pos: home.clone(), vel: new V3(), yaw: side ? PI / 2 : -PI / 2, roll: 0, pitch: 0, tgt: null, tgtT: rnd(0, 1), cool: rnd(1, 3), beamT: rnd(6, 12), orb: Math.random() < 0.5 ? 1 : -1,
       alive: true, slotI: i, deadT: 0, warpT: warp ? 1.1 : 0, sc, R: (type === "pl" ? 16 * sc : B.L * sc * 0.5), smokeT: 0, bob: rnd(0, 6.28), lastHp: hp };
     if (warp) { sh.pos.x = sg * 560; sh.vel.set(-sg * 60, 0, 0); this.fx.ring(sh.pos, TCOL[st], 30 * sc + 14, 0.8); }
     actor.fwShip = sh;
@@ -259,10 +257,10 @@ class Armada {
 
   alive(side, movingOnly = false) { let n = 0; for (const sh of this.ships) if (sh.alive && sh.side === side && !(movingOnly && sh.type === "pl")) n++; return n; }
   // 남은 함선 (예비 포함): 성계도로 돌아갈 수
-  survivors(side) { const f = { ...this.reserve[side] }; for (const sh of this.ships) if (sh.alive && sh.side === side && sh.type !== "pl") f[sh.type]++; return f; }
+  survivors(side) { const f = this.reserve[side].map((u) => u.id); for (const sh of this.ships) if (sh.alive && sh.side === side && sh.unit) f.push(sh.unit.id); return f; }
   platsLeft(side) { let n = 0; for (const sh of this.ships) if (sh.alive && sh.side === side && sh.type === "pl") n++; return n; }
-  strength(side) { let p = FW.power(this.reserve[side]); for (const sh of this.ships) if (sh.alive && sh.side === side) p += sh.S.pw * (0.35 + 0.65 * sh.actor.hp / sh.actor.maxHp); return p; }
-  total(side) { return FW.count(this.reserve[side]) + this.alive(side); }
+  strength(side) { let p = this.reserve[side].reduce((a, u) => a + SPEC[u.k].pw * u.s, 0); for (const sh of this.ships) if (sh.alive && sh.side === side) p += sh.S.pw * (sh.unit ? sh.unit.s : 1) * (0.35 + 0.65 * sh.actor.hp / sh.actor.maxHp); return p; }
+  total(side) { return this.reserve[side].length + this.alive(side); }
 
   setOrder(side, o) { if (OK[o]) this.order[side] = o; }
   setFocus(side, sh, dur = 22) { if (!sh || !sh.alive || sh.side === side) return false; this.focus[side] = sh; this.focusT[side] = dur; return true; }
@@ -292,7 +290,7 @@ class Armada {
       if (!sh.alive) { if (sh.deadT > 0) this._dying(sh, dt); continue; }
       if (sh.actor.hp <= 0 || !sh.actor.alive) { this._sink(sh); continue; }
       this._move(sh, dt, live);
-      if (live && sh.warpT <= 0) this._fire(sh, dt, me);
+      if (live && sh.warpT <= 0) { this._fire(sh, dt, me); if (S_heal(sh) && (sh.healT -= dt) <= 0) { sh.healT = 1; this._heal(sh); } }
       // 크게 상한 함선: 연기
       if (sh.actor.hp < sh.actor.maxHp * 0.45 && (sh.smokeT -= dt) <= 0) { sh.smokeT = this.q === "low" ? 0.9 : 0.45; if (sh.pos.distanceToSquared(this.s.camera.position) < 500 * 500) this.fx.smoke(_a.set(rnd(-0.3, 0.3) * sh.R, rnd(0, 4), rnd(-0.6, 0.6) * sh.R).applyAxisAngle(UP, sh.yaw).add(sh.pos), 2.5 + sh.sc * 4, 2.2, 0.1, 1.5); }
       this._place(sh);
@@ -320,16 +318,16 @@ class Armada {
   // 예비 함선: 빈자리가 나면 뒤에서 뛰어든다
   _reinforce(dt) {
     for (const side of [0, 1]) {
-      if (!FW.count(this.reserve[side]) || this.alive(side, true) >= this.T.cap) { this.arriveT[side] = Math.min(this.arriveT[side], 2.5); continue; }
+      if (!this.reserve[side].length || this.alive(side, true) >= this.T.cap) { this.arriveT[side] = Math.min(this.arriveT[side], 2.5); continue; }
       if ((this.arriveT[side] -= dt) > 0) continue;
       this.arriveT[side] = 4;
-      const k = FW.KEYS.find((x) => this.reserve[side][x] > 0 && this.batches[side + (SPEC[x].big ? "b" : "s")].free.length);
-      if (!k) continue;
+      const u = this.reserve[side].find((x) => this.batches[side + (SPEC[x.k].big ? "b" : "s")].free.length);
+      if (!u) continue;
       // 가라앉은 함선이 쓰던 자리 가운데 빈 곳
       const used = new Set(this.ships.filter((x) => x.alive && x.side === side && x.type !== "pl").map((x) => x.slotI));
       let si = 0; while (used.has(si)) si++;
-      const sh = this._spawn(side, k, true, si);
-      if (sh) { this.reserve[side][k]--; if (side === 0) this.mode.note("증원 도착", "#7fd0ff"); }
+      const sh = this._spawn(side, u.k, true, si, u);
+      if (sh) { this.reserve[side].splice(this.reserve[side].indexOf(u), 1); if (side === 0) this.mode.note("증원 도착", "#7fd0ff"); }
     }
   }
 
@@ -366,6 +364,12 @@ class Armada {
     sh.roll += (clamp(-dy * 0.5, -0.16, 0.16) - sh.roll) * Math.min(1, dt * 0.9);
     sh.pitch += (clamp(sh.vel.y * 0.02, -0.08, 0.08) - sh.pitch) * Math.min(1, dt * 0.8);
   }
+  // 수리함: 1초마다 가장 많이 상한 아군 함선을 고친다
+  _heal(sh) {
+    let best = null, bk = 0.98;
+    for (const o of this.ships) if (o.alive && o.side === sh.side && o.type !== "pl") { const k = o.actor.hp / o.actor.maxHp; if (k < bk) { bk = k; best = o; } }
+    if (best) best.actor.hp = Math.min(best.actor.maxHp, best.actor.hp + sh.S.heal * (sh.unit ? sh.unit.s : 1));
+  }
   // 겹친 함선은 서로 밀어낸다
   _separate() {
     const L = this.ships;
@@ -398,15 +402,15 @@ class Armada {
         const hit = Math.random() < acc;
         this._hullPoint(sh, _c); this._hullPoint(t, _d);
         if (!hit) _d.add(_b.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(t.R * 1.3 + 14)).addScaledVector(_b.copy(_d).sub(_c).normalize(), 120);
-        this._shot(sh, t, _c, _d, col, 0.9 + S.pw * 0.2, 16 + S.pw * 3, S.dmg * O.out * (sh.side ? this.dk : 1), i * 0.07, hit);
+        this._shot(sh, t, _c, _d, col, 0.9 + S.pw * 0.2, 16 + S.pw * 3, S.dmg * sh.dk * O.out * (sh.side ? this.dk : 1), i * 0.07, hit);
       }
       if (sh.pos.distanceToSquared(this.s.camera.position) < 260 * 260) this.c.snd.playAt("elaser", sh.pos, this.s.camera, 0.35, 0.6 + 0.25 / S.pw, 260);
     }
-    // 전함 주포 광선
-    if (sh.type === "bb" && (sh.beamT -= dt) <= 0 && d < S.rng * 1.3) {
+    // 전함·기함 주포 광선
+    if (S.beam && (sh.beamT -= dt) <= 0 && d < S.rng * 1.3) {
       const b = this.beams.find((x) => !x.on);
       sh.beamT = rnd(9, 13);
-      if (b) { b.on = true; b.t = 0; b.src = sh; b.tgt = t; b.done = false; b.m.material.color.set(TCOL[this.style[sh.side]]); b.dmg = 240 * O.out * (sh.side ? this.dk : 1); }
+      if (b) { b.on = true; b.t = 0; b.src = sh; b.tgt = t; b.done = false; b.m.material.color.set(TCOL[this.style[sh.side]]); b.dmg = S.beam * sh.dk * O.out * (sh.side ? this.dk : 1); }
     }
   }
   _hurt(t, dmg, src) {
@@ -488,7 +492,7 @@ class Armada {
     sh.alive = false; sh.deadT = 0.001; sh.actor.hp = 0;
     if (sh.actor.alive) { sh.actor.alive = false; if (this.c.lock === sh.actor) { this.c.lock = null; this.c.lockT = 0; } }
     sh.actor.targetable = false; sh.node.visible = false;
-    if (sh.type !== "pl") this.lost[sh.side][sh.type]++;
+    if (sh.type !== "pl") this.lost[sh.side]++;
     for (const b of this.beams) if (b.on && b.src === sh) { b.on = false; b.m.visible = false; }
     const near = sh.pos.distanceToSquared(this.s.camera.position) < 700 * 700;
     if (near) { this.fx.explosion(sh.pos, 2 + sh.sc * 3); this.fx.ring(sh.pos, 0xffd9b0, sh.R * 1.6, 0.9); }
@@ -527,7 +531,8 @@ class Armada {
 export class FleetWarMode extends CombatMode {
   constructor(session, cfg) {
     super(session, cfg);
-    const st = FW.load(), b = cfg.fw || (st && st.battle ? battleCfg(st) : null) || { p: 3, atk: 0, mine: FW.fleet(3, 2, 1), theirs: FW.fleet(3, 2, 1), plat: 0, style: "eia", diff: "normal" };
+    const mk = (...ks) => ks.map((k, i) => ({ id: -1 - i, k, s: 1, hk: 1, dk: 1 }));
+    const b = cfg.fw || { p: 3, atk: 0, mine: mk("bb", "cr", "cr", "cv"), theirs: mk("bb", "cr", "cr", "cv"), plat: [0, 0], style: "eia", diff: "normal" };
     this.fw = b;
     cfg.faction = b.style === "ail" ? "ail" : undefined;
     this.title = `${FW.PLANETS[b.p].name} ${b.atk === 0 ? "공격" : "방어"}`;
@@ -546,8 +551,9 @@ export class FleetWarMode extends CombatMode {
     // 함재 드론: 우리 편대와 적 편대
     const T = this.arm.T, dk = DIFF_K[this.fw.diff] || 1;
     this.bots = [[], []];
-    for (let i = 0; i < T.bot[0]; i++) this.bots[0].push(c.spawnBot({ kind: "ace", team: 0, respawns: true, name: `편대 ${i + 1}`, pos: this._spawnPt({ team: 0 }).pos }));
-    const ne = Math.round(T.bot[1] * (dk > 1 ? 1.25 : dk < 1 ? 0.75 : 1));
+    const air = (L) => Math.min(2, L.filter((u) => SPEC[u.k].tr.includes("air")).length);   // 항모·기함 한 척마다 함재 드론 +1 (둘까지)
+    for (let i = 0; i < T.bot[0] + air(this.fw.mine); i++) this.bots[0].push(c.spawnBot({ kind: "ace", team: 0, respawns: true, name: `편대 ${i + 1}`, pos: this._spawnPt({ team: 0 }).pos }));
+    const ne = Math.round(T.bot[1] * (dk > 1 ? 1.25 : dk < 1 ? 0.75 : 1)) + air(this.fw.theirs);
     for (let i = 0; i < ne; i++) this.bots[1].push(c.spawnBot({ kind: i % 3 === 2 ? "jet" : i % 4 === 3 ? "ace" : "grunt", team: 1, respawns: true, pos: this._spawnPt({ team: 1 }).pos }));
     this._buildCmd();
   }
@@ -634,27 +640,20 @@ export class FleetWarMode extends CombatMode {
   forceEnd(win = null) { if (this.state === "done") return; if (this.state === "countdown") { this.state = "run"; } this._end(win); }
 
   _end(win) {
-    const A = this.arm, b = this.fw;
-    let mine = A.survivors(0), theirs = A.survivors(1), pl = A.platsLeft(b.atk === 0 ? 1 : 0);
-    if (win === null) {
-      // 시간 종료: 남은 전력끼리 자동 전투로 마무리
-      const r = b.atk === 0 ? FW.autoResolve(mine, theirs, pl) : FW.autoResolve(theirs, mine, pl);
-      mine = b.atk === 0 ? r.af : r.df; theirs = b.atk === 0 ? r.df : r.af;
-      win = b.atk === 0 ? r.win : !r.win;
-    } else if (win) theirs = FW.fleet(); else mine = FW.fleet();
-    if (win && !FW.count(mine)) { if (b.atk === 0) win = false; }   // 공격 쪽이 한 척도 남지 않으면 점령할 수 없다
-    const atkWin = b.atk === 0 ? win : !win;
-    // 성계도에 반영 (이 전투가 아직 대기 중일 때만)
+    const A = this.arm, b = this.fw, name = FW.PLANETS[b.p].name;
+    if (win === null) { const s0 = A.strength(0), s1 = A.strength(1); win = s0 === s1 ? b.atk !== 0 : s0 > s1; }   // 시간 종료: 남은 전력으로 판정 (같으면 지키는 쪽)
+    const mine = win ? A.survivors(0) : [], theirs = win ? [] : A.survivors(1);
+    if (win && !mine.length && b.atk === 0) win = false;   // 공격 쪽이 한 척도 남지 않으면 점령할 수 없다
+    const sunk = Math.min(b.theirs.length, A.lost[1]);
+    // 성계도 정산 (이 전선이 아직 대기 중일 때만) — 나머지 전선은 자동으로 풀린다
     const st = FW.load();
-    let over = null;
-    if (st && st.battle && st.battle.p === b.p && !this.cfg.fwTest) { FW.resolve(st, { win: atkWin, af: b.atk === 0 ? mine : theirs, df: b.atk === 0 ? theirs : mine }); over = st.over; }
-    const lost = FW.count(b.mine) - FW.count(mine), sunk = FW.count(b.theirs) - FW.count(theirs);
-    const fmt = (f) => FW.KEYS.filter((k) => f[k]).map((k) => `${FW.CLS[k].name} ${f[k]}`).join(" · ") || "없음";
+    let over = null, round = false;
+    if (st && st.phase === "pick" && st.pend && st.pend.fronts.some((f) => f.p === b.p) && !this.cfg.fwTest) { st.stats.sunk += sunk; FW.finishRound(st, { p: b.p, win, a: mine, b: theirs }); over = st.over; round = true; }
     this.finish({
-      win, title: win ? (b.atk === 0 ? `${FW.PLANETS[b.p].name} 점령` : `${FW.PLANETS[b.p].name} 방어 성공`) : b.atk === 0 ? "공격 실패" : `${FW.PLANETS[b.p].name} 함락`,
+      win, title: win ? (b.atk === 0 ? `${name} 점령` : `${name} 방어 성공`) : b.atk === 0 ? `${name} 공격 실패` : `${name} 함락`,
       sub: this.title,
-      lines: [{ label: "남은 함선", value: fmt(mine) }, { label: "잃은 함선", value: `${lost}척` }, { label: "격침", value: `${sunk}척` }, { label: "내가 격침", value: `${this.myKills}척` }],
-      fleetwar: { win, over, p: b.p, sunk, my: this.myKills, diff: this.cfg.difficulty || "normal" },
+      lines: [{ label: "남은 함선", value: `${win ? mine.length : 0}척` }, { label: "잃은 함선", value: `${Math.min(b.mine.length, A.lost[0])}척` }, { label: "격침", value: `${sunk}척` }, { label: "내가 격침", value: `${this.myKills}척` }],
+      fleetwar: { win, over, round, p: b.p, sunk, my: this.myKills, diff: this.cfg.difficulty || b.diff || "normal" },
     });
   }
 
@@ -700,14 +699,6 @@ export class FleetWarMode extends CombatMode {
     if (this.sky) this.sky.dispose();
     super.dispose();
   }
-}
-
-// 성계도의 대기 중 전투 → 출격 설정
-export function battleCfg(st) {
-  const b = st.battle;
-  if (!b) return null;
-  const mine = b.atk === 0;
-  return { p: b.p, atk: b.atk, mine: { ...(mine ? b.af : b.df) }, theirs: { ...(mine ? b.df : b.af) }, plat: b.plat, style: (mine ? b.def : b.atk) === 2 ? "ail" : "eia", diff: st.diff };
 }
 
 registerMode("fleetwar", FleetWarMode);

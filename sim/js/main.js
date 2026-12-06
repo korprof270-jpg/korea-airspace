@@ -313,7 +313,8 @@ class Game {
     } else {
       this.input.update(dt);
       this.input.flush();
-      if (!["title", "main", "group", "pvp"].includes(this.ui.screen)) {   // 사진 배경 화면(타이틀·메인·하위 메뉴)에서는 3D 를 그리지 않는다
+      if (this.ui.fwFrame && this.ui.fwFrame(dt)) { /* 함대전 성계도: 메뉴 3D 대신 홀로그램을 그린다 (fleetwarui.js) */ }
+      else if (!["title", "main", "group", "pvp"].includes(this.ui.screen)) {   // 사진 배경 화면(타이틀·메인·하위 메뉴)에서는 3D 를 그리지 않는다
         this.menu.update(dt, innerWidth / innerHeight);
         this.draw(this.menu.scene, this.menu.camera);
         this._autoQuality(t - this._lastT);

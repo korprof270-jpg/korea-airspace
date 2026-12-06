@@ -1,199 +1,323 @@
-// 함대전 메뉴: 성계도 화면 (ui.js 의 UI 클래스에 덧붙인다 — installFleetWar). ui.js 쪽은 카드 하나와 이 설치 호출만 둔다
-//  · 설정 화면(sel.mode === "fleetwar") = 성계도. 행성을 눌러 고르고, 이어진 행성을 누르면 이동(전체 · 절반). '턴 종료'로 진행
-//  · 내가 낀 전투가 생기면 창이 뜬다: 출격(실시간 전투, modes/fleetwar.js) 또는 자동 전투
-//  · 전투 결과 화면에는 '성계도로' 단추를 넣는다. 진행은 fleetwarcore.js 가 records 에 저장한다 (이어 하기)
+// 함대전 메뉴 화면 (ui.js 의 UI 클래스에 덧붙인다 — installFleetWar). ui.js 쪽은 카드 하나와 이 설치 호출만 둔다
+//  · 설정 화면(sel.mode === "fleetwar") = 성계도 홀로그램(fleetwarholo.js) + 상점 · 대기 칸 · 전선 패널
+//  · 준비: 상점 카드를 눌러 구입 → 행성을 눌러 전선을 고르고 대기 칸의 함선을 누르면 그 전선에 배치 (끌어다 행성에 놓아도 된다). 전선의 함선을 누르면 대기 칸으로
+//  · '전투 시작' → 싸움이 벌어진 전선 목록: 한 곳에 출격(실시간, modes/fleetwar.js)하거나 모두 자동 → 홀로그램 전투 재생 → 라운드 결과
+//  · 진행은 fleetwarcore.js 가 records 에 저장한다 (이어 하기)
 import * as FW from "./fleetwarcore.js";
 import * as GP from "./garage.js";
-import { battleCfg } from "./modes/fleetwar.js";
+import { Holo, HOLO_BLOOM } from "./fleetwarholo.js";
+import "./modes/fleetwar.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const SIDE = ["#4aa8ff", "#ff5a4a", "#b58cff"], SNAME = ["연합", "기계 함대", "에일 수비대"];
-const W = 1000, H = 500;
-const px = (p) => [70 + p.x * (W - 140), 46 + p.y * (H - 110)];
-const comp = (f) => FW.KEYS.filter((k) => f[k]).map((k) => `<span class="fk"><i class="k-${k}"></i>${f[k]}</span>`).join("") || `<span class="fk none">–</span>`;
-const compTxt = (f) => FW.KEYS.filter((k) => f[k]).map((k) => `${FW.CLS[k].name} ${f[k]}`).join(" · ") || "없음";
+const SIDE = ["#4fe0ff", "#ff6a4a", "#9aa6ff"], SNAME = ["연합", "기계 함대", "에일 수비대"];
+const TIERC = ["", "#9fb0c6", "#5fe08a", "#4fa8ff", "#c58cff", "#ffd24a"];
+const pw = (x) => (Math.round(x * 10) / 10).toFixed(1);
 
 const CSS = `
-.fwscr{background:radial-gradient(120% 90% at 50% 40%,#0c1630 0%,#060a16 70%,#03050c 100%);color:#e8f0ff;overflow:hidden!important}
-.fwscr .fwh{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 12px) 4px calc(env(safe-area-inset-left) + 12px);flex:none}
-.fwscr .fwh h2{margin:0;font-size:18px;font-weight:900}
-.fwscr .fwh .tg{font-size:13px;font-weight:800;color:#9fb0c6;padding:4px 9px;border-radius:8px;background:rgba(255,255,255,.07)}
-.fwscr .fwh .tg b{color:#fff}
-.fwscr .fwh .sp{flex:1}
-.fwscr button{font:inherit;cursor:pointer}
-.fwscr .bk,.fwscr .gh{min-height:44px;min-width:44px;padding:0 12px;border-radius:10px;border:2px solid #0b0f1a;background:rgba(20,30,54,.9);color:#e8f0ff;font-weight:800;font-size:13px}
-.fwscr .fwb{flex:1;min-height:0;display:flex;gap:8px;padding:0 calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 10px)}
-.fwscr .fwmap{flex:1;min-width:0;position:relative}
-.fwscr .fwmap svg{width:100%;height:100%;display:block;touch-action:manipulation}
-.fwscr .fwside{flex:none;width:228px;display:flex;flex-direction:column;gap:6px;min-height:0}
-.fwscr .fwcard{border:2px solid #0b0f1a;border-radius:12px;background:rgba(14,20,36,.9);padding:9px 10px;overflow-y:auto;flex:1;min-height:0}
-.fwscr .fwcard h3{margin:0 0 2px;font-size:17px;display:flex;align-items:center;gap:7px}
-.fwscr .fwcard h3 small{font-size:11.5px;font-weight:800;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.1);color:#cfe0f5}
-.fwscr .fwcard .ow{font-size:12px;font-weight:800;margin-bottom:6px}
-.fwscr .fwcard .row{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:4px 0;border-top:1px solid rgba(255,255,255,.07)}
-.fwscr .fwcard .row span{color:#9fb0c6;flex:none}.fwscr .fwcard .row b{text-align:right}
-.fwscr .fwcard .hint{font-size:12px;color:#9fb0c6;margin-top:6px}
-.fwscr .fwcard .ord{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12.5px;font-weight:700;margin-top:5px;padding:3px 3px 3px 8px;border-radius:8px;background:rgba(74,168,255,.14)}
-.fwscr .fwcard .ord button{min-width:40px;min-height:40px;border:0;background:none;color:#ff9a8a;font-size:17px;font-weight:900}
-.fwscr .fwcard .log{font-size:12px;color:#cfe0f5;padding:2px 0}
-.fwscr .mv{display:flex;gap:6px;margin-top:8px}
-.fwscr .mv button{flex:1;min-height:44px;border-radius:10px;border:2px solid #0b0f1a;background:#1d4f86;color:#fff;font-weight:900;font-size:14px}
-.fwscr .mv button.x{flex:none;width:52px;background:rgba(40,50,74,.9);color:#cfd8e8}
-.fwscr .end{min-height:48px;border-radius:12px;border:2px solid #0b0f1a;background:#35c46a;color:#04140a;font-weight:900;font-size:16px;box-shadow:0 3px 0 #0b0f1a;flex:none}
-.fwscr .end:disabled{opacity:.4}
-.fwscr .fk{display:inline-flex;align-items:center;gap:3px;margin-left:7px;font-weight:800}
-.fwscr .fk i{display:inline-block;background:currentColor;clip-path:polygon(0 50%,30% 0,100% 20%,100% 80%,30% 100%)}
-.fwscr .fk .k-bb{width:20px;height:10px}.fwscr .fk .k-cr{width:15px;height:8px}.fwscr .fk .k-cv{width:10px;height:6px}
-.fwscr .fwov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(3,5,12,.72);z-index:5;padding:10px}
-.fwscr .fwbox{width:min(520px,100%);max-height:100%;overflow-y:auto;border:2px solid #0b0f1a;border-radius:14px;background:#0f1830;padding:14px 16px;box-shadow:0 6px 0 #0b0f1a}
-.fwscr .fwbox h3{margin:0 0 8px;font-size:20px;text-align:center}
-.fwscr .vs{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin-bottom:10px}
-.fwscr .vs .sd{border-radius:10px;padding:8px 10px;background:rgba(255,255,255,.06);border-left:4px solid var(--sc);font-size:13px}
-.fwscr .vs .sd b{display:block;font-size:13px;color:var(--sc);margin-bottom:3px}
-.fwscr .vs .sd .pw{font-size:22px;font-weight:900;color:#fff}
-.fwscr .vs .sd .cm{font-size:12px;color:#cfe0f5}
-.fwscr .vs em{font-style:normal;font-weight:900;color:#7f8da3}
-.fwscr .btns{display:flex;gap:8px}
-.fwscr .btns button{flex:1;min-height:48px;border-radius:12px;border:2px solid #0b0f1a;font-weight:900;font-size:15px;background:rgba(40,54,84,.95);color:#e8f0ff;box-shadow:0 3px 0 #0b0f1a}
-.fwscr .btns button.go{background:#35c46a;color:#04140a}
-.fwscr .seg2{display:flex;gap:6px;margin:6px 0 12px}
-.fwscr .seg2 button{flex:1;min-height:44px;border-radius:10px;border:2px solid #0b0f1a;background:rgba(40,54,84,.95);color:#cfd8e8;font-weight:800}
-.fwscr .seg2 button.on{background:#1d4f86;color:#fff;border-color:#7fd0ff}
-.fwscr .fwbox p{margin:0 0 10px;font-size:13px;color:#cfe0f5;text-align:center}
-.fwscr svg text{font-family:inherit;pointer-events:none}
-.fwscr svg .hit{cursor:pointer}
-@media (max-height:430px){.fwscr .fwh h2{font-size:16px}.fwscr .fwside{width:212px}.fwscr .fwcard{padding:7px 9px}.fwscr .end{min-height:44px}}
-@media (max-width:620px){.fwscr .fwb{flex-direction:column}.fwscr .fwside{width:auto;flex:none;max-height:46%}}
+.fwscr{color:#e4f1ff;overflow:hidden!important;--cy:#4fd8ff;--ln:rgba(79,216,255,.28);--pn:rgba(5,12,26,.93)}
+.fwscr button{font:inherit;cursor:pointer;color:inherit}
+.fwscr .fwh{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 5px) calc(env(safe-area-inset-right) + 10px) 5px calc(env(safe-area-inset-left) + 10px);flex:none;background:linear-gradient(180deg,rgba(3,8,18,.95),rgba(3,8,18,.6));border-bottom:1px solid var(--ln)}
+.fwscr .fwh h2{margin:0 4px 0 0;font-size:17px;font-weight:900;letter-spacing:.02em}
+.fwscr .tg{font-size:12.5px;font-weight:800;color:#8fb2d6;padding:4px 9px;border-radius:7px;background:rgba(79,216,255,.08);border:1px solid var(--ln);white-space:nowrap}
+.fwscr .tg b{color:#fff}
+.fwscr .tg.gold b{color:#ffd24a}.fwscr .tg.gold small{color:#8fb2d6;font-weight:700;margin-left:4px}
+.fwscr .sp{flex:1}
+.fwscr .hpb{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:900}
+.fwscr .hpb i{display:block;width:74px;height:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}
+.fwscr .hpb i u{display:block;height:100%;background:var(--c);border-radius:4px}
+.fwscr .hpb span{color:var(--c);min-width:20px;text-align:center}
+.fwscr .hpb em{font-style:normal;color:#5d7896;font-size:11px}
+.fwscr .bk,.fwscr .gh{min-height:40px;min-width:44px;padding:0 12px;border-radius:9px;border:1px solid var(--ln);background:rgba(10,24,48,.9);font-weight:800;font-size:13px}
+.fwscr .fwb{flex:1;min-height:0;display:flex}
+.fwscr .fwl{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.fwscr .fwholo{flex:1;min-height:0;position:relative;touch-action:none;overflow:hidden;background:repeating-linear-gradient(180deg,rgba(120,200,255,.035) 0 1px,transparent 1px 3px)}
+.fwscr .fwlab{position:absolute;left:0;top:0;transform:translate(-999px,0);pointer-events:none;text-align:center;white-space:nowrap;font-size:12px;font-weight:900;text-shadow:0 0 6px #020611,0 1px 2px #020611;line-height:1.15}
+.fwscr .fwlab b{display:block;color:var(--c)}
+.fwscr .fwlab b small{font-size:10px;color:#9fc0e0;font-weight:700;margin-left:3px}
+.fwscr .fwlab span{display:inline-block;font-size:11px;padding:0 5px;border-radius:5px;background:rgba(3,8,18,.7);margin-top:1px}
+.fwscr .fwlab span i{font-style:normal}
+.fwscr .fwtr{position:absolute;left:8px;top:6px;display:flex;gap:4px;flex-wrap:wrap;pointer-events:none;max-width:calc(100% - 16px)}
+.fwscr .fwtr span{font-size:11px;font-weight:800;padding:3px 7px;border-radius:6px;background:rgba(3,8,18,.72);border:1px solid rgba(255,255,255,.1);color:#6d86a3}
+.fwscr .fwtr span.on{color:var(--c);border-color:var(--c)}
+.fwscr .fwtr span b{margin-left:3px}
+.fwscr .fwmsg{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);padding:6px 12px;border-radius:8px;background:rgba(3,8,18,.9);border:1px solid var(--ln);font-size:12.5px;font-weight:800;color:#ffd9a0;pointer-events:none;white-space:nowrap}
+.fwscr .fwskip{position:absolute;right:8px;bottom:8px;min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--ln);background:rgba(10,24,48,.9);font-weight:800;font-size:13px}
+.fwscr .fwdock{flex:none;display:flex;flex-direction:column;gap:5px;padding:6px calc(8px) calc(env(safe-area-inset-bottom) + 6px) calc(env(safe-area-inset-left) + 8px);background:var(--pn);border-top:1px solid var(--ln)}
+.fwscr .fwdock.off{pointer-events:none;opacity:.45}
+.fwscr .fwrow{display:flex;gap:5px;align-items:stretch}
+.fwscr .fwrow>label{flex:none;width:30px;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;color:#6d8fb5;writing-mode:vertical-rl;letter-spacing:.1em}
+.fwscr .card{flex:1 1 0;min-width:0;height:48px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:0 6px;border-radius:8px;border:1px solid var(--tc);background:linear-gradient(180deg,rgba(18,34,62,.95),rgba(8,16,32,.95));text-align:left;overflow:hidden}
+.fwscr .card>span{display:flex;align-items:center;gap:5px;justify-content:space-between;width:100%}
+.fwscr .card .sh{transform:scale(.8);transform-origin:left center;margin-right:-4px}
+.fwscr .card:disabled{opacity:.4}
+.fwscr .card.sold{border-style:dashed;border-color:rgba(255,255,255,.1);background:none}
+.fwscr .card .nm{flex:1;font-size:12.5px;font-weight:900;white-space:nowrap}
+.fwscr .card .tt{overflow:hidden;min-width:0;font-size:10px;font-weight:800;white-space:nowrap;letter-spacing:-.03em}
+.fwscr .card .co{font-size:11.5px;font-weight:900;color:#ffd24a;flex:none}
+.fwscr .act{flex:none;width:66px;height:48px;border-radius:8px;border:1px solid var(--ln);background:rgba(10,24,48,.95);font-size:11.5px;font-weight:800;line-height:1.25}
+.fwscr .act b{display:block;color:#ffd24a;font-size:12px}
+.fwscr .act:disabled{opacity:.4}
+.fwscr .act.on{background:#7a2a20;border-color:#ff8a70}
+.fwscr .slot{flex:none;width:50px;height:46px;border-radius:8px;border:1px dashed rgba(120,170,220,.22)}
+.fwscr .fwu{flex:none;width:50px;height:46px;border-radius:8px;border:1px solid var(--tc);background:linear-gradient(180deg,rgba(18,34,62,.95),rgba(8,16,32,.95));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;position:relative;touch-action:none}
+.fwscr .fwu.foe{border-color:rgba(255,106,74,.5);background:rgba(50,14,10,.7)}
+.fwscr .fwu.neu{border-color:rgba(181,140,255,.5);background:rgba(30,16,50,.7)}
+.fwscr .fwu small{font-size:10px;font-weight:800;line-height:1;white-space:nowrap}
+.fwscr .fwu .st{position:absolute;left:0;right:0;top:1px;font-size:8.5px;line-height:1;color:#ffd24a;text-align:center;letter-spacing:-1px}
+.fwscr .fwu.drag{opacity:.35}
+.fwscr .sh{display:block;flex:none;background:var(--tc);clip-path:polygon(0 50%,22% 8%,100% 26%,100% 74%,22% 92%)}
+.fwscr .sh.k-cv{width:20px;height:9px}.fwscr .sh.k-dd{width:24px;height:6px;clip-path:polygon(0 50%,100% 0,100% 100%)}
+.fwscr .sh.k-sp{width:14px;height:14px;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.fwscr .sh.k-cr{width:26px;height:11px}.fwscr .sh.k-ca{width:30px;height:9px;clip-path:polygon(0 20%,100% 0,100% 100%,0 80%)}
+.fwscr .sh.k-bb{width:32px;height:14px}.fwscr .sh.k-fl{width:36px;height:16px;clip-path:polygon(0 50%,18% 0,100% 14%,86% 50%,100% 86%,18% 100%)}
+.fwscr .sh.k-pl{width:14px;height:14px;clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}
+.fwscr .fwside{flex:none;width:226px;display:flex;flex-direction:column;gap:6px;min-height:0;padding:6px calc(env(safe-area-inset-right) + 8px) calc(env(safe-area-inset-bottom) + 6px) 8px;background:var(--pn);border-left:1px solid var(--ln)}
+.fwscr .fwcard{flex:1;min-height:0;overflow-y:auto}
+.fwscr .fwcard h3{margin:0;font-size:17px;display:flex;align-items:center;gap:6px;color:var(--c)}
+.fwscr .fwcard h3 small{font-size:11px;font-weight:800;padding:2px 6px;border-radius:5px;background:rgba(255,255,255,.08);color:#cfe0f5}
+.fwscr .fwcard .bn{font-size:11.5px;color:#8fb2d6;font-weight:700;margin:1px 0 5px}
+.fwscr .fwcard .hd{display:flex;justify-content:space-between;align-items:baseline;font-size:11.5px;font-weight:800;color:#8fb2d6;margin:5px 0 3px;padding-top:4px;border-top:1px solid rgba(255,255,255,.07)}
+.fwscr .fwcard .hd b{color:var(--c);font-size:13px}
+.fwscr .fwcard .us{display:flex;gap:3px;flex-wrap:wrap;min-height:46px}
+.fwscr .fwcard .us .none{font-size:11.5px;color:#5d7896;align-self:center}
+.fwscr .fwcard .nt{font-size:11.5px;color:#ffb48a;font-weight:700;margin-top:5px}
+.fwscr .go{flex:none;min-height:48px;border-radius:10px;border:1px solid #9ff0ff;background:linear-gradient(180deg,#2ab8e8,#157aa8);color:#02131c;font-weight:900;font-size:16px}
+.fwscr .go:disabled{opacity:.4}
+.fwscr .go small{display:block;font-size:10.5px;font-weight:800;opacity:.8}
+.fwscr .fwov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(2,6,14,.55);z-index:5;padding:8px}
+.fwscr .fwbox{width:min(500px,100%);max-height:100%;overflow-y:auto;border:1px solid var(--cy);border-radius:12px;background:rgba(6,14,30,.96);padding:12px 14px}
+.fwscr .fwbox h3{margin:0 0 8px;font-size:18px;text-align:center}
+.fwscr .fwbox p{margin:0 0 10px;font-size:12.5px;color:#b9d2ec;text-align:center;line-height:1.45}
+.fwscr .btns{display:flex;gap:8px;margin-top:8px}
+.fwscr .btns button{flex:1;min-height:46px;border-radius:10px;border:1px solid var(--ln);font-weight:900;font-size:15px;background:rgba(18,36,66,.95)}
+.fwscr .btns button.pri{border-color:#9ff0ff;background:linear-gradient(180deg,#2ab8e8,#157aa8);color:#02131c}
+.fwscr .seg2{display:flex;gap:6px;margin:4px 0 8px}
+.fwscr .seg2 button{flex:1;min-height:44px;border-radius:9px;border:1px solid var(--ln);background:rgba(18,36,66,.95);color:#b9d2ec;font-weight:800}
+.fwscr .seg2 button.on{background:#14507a;color:#fff;border-color:#9ff0ff}
+.fwscr .fr{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid rgba(255,255,255,.07);font-size:13px;font-weight:800}
+.fwscr .fr .n{flex:none;width:92px;color:var(--c)}.fwscr .fr .n small{display:block;font-size:10.5px;color:#8fb2d6}
+.fwscr .fr .vs{flex:1;display:flex;align-items:center;gap:5px;min-width:0}
+.fwscr .fr .vs i{flex:1;height:8px;border-radius:4px;background:#ff6a4a;overflow:hidden;display:block}
+.fwscr .fr .vs i u{display:block;height:100%;background:#4fd8ff}
+.fwscr .fr .vs b{flex:none;min-width:26px;text-align:center}
+.fwscr .fr button{flex:none;min-width:64px;min-height:44px;border-radius:9px;border:1px solid #9ff0ff;background:linear-gradient(180deg,#2ab8e8,#157aa8);color:#02131c;font-weight:900;font-size:14px}
+.fwscr .fr .rs{flex:1;text-align:right}.fwscr .fr .dm{flex:none;min-width:44px;text-align:right;font-size:12px;color:#8fb2d6}
+.fwscr .sum{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:800;color:#b9d2ec;padding-top:6px;border-top:1px solid rgba(255,255,255,.07)}
+.fwscr .sum b{color:#ffd24a}
+.fwghost{position:fixed;z-index:99;pointer-events:none;width:50px;height:46px;border-radius:8px;border:1px solid #9ff0ff;background:rgba(18,50,84,.9);display:flex;align-items:center;justify-content:center;transform:translate(-50%,-70%)}
+.fwghost .sh{display:block;background:#9ff0ff;width:26px;height:11px;clip-path:polygon(0 50%,22% 8%,100% 26%,100% 74%,22% 92%)}
+@media (max-width:620px){.fwscr .fwb{flex-direction:column}.fwscr .fwside{width:auto;max-height:36%;border-left:0;border-top:1px solid var(--ln)}.fwscr .tg.opt{display:none}}
 `;
+
+// 함선 칩 (대기 칸 · 전선). cls: "" 내 것 · "foe" · "neu"
+const chip = (u, attr = "", cls = "") => { const S = u.k === "pl" ? FW.PLAT : FW.SHIPS[u.k]; return `<${attr ? "button" : "span"} class="fwu ${cls}" style="--tc:${cls === "foe" ? SIDE[1] : cls === "neu" ? SIDE[2] : TIERC[S.cost || 1]}" ${attr} aria-label="${S.name}${u.s > 1 ? ` ★${u.s}` : ""}">${u.s > 1 ? `<span class="st">${"★".repeat(u.s)}</span>` : ""}<i class="sh k-${u.k}"></i><small>${u.n ? `포대 ${u.n}` : S.name}</small></${attr ? "button" : "span"}>`; };
+const traitTxt = (k) => FW.SHIPS[k].tr.map((t) => `<span style="color:${FW.TRAITS[t].c}">${FW.TRAITS[t].name}</span>`).join(" ");
 
 const T = {
   // 성계 통일 보상은 한 전쟁에 한 번 (어느 길로 끝나든 성계도를 열 때 지급)
   _fwState() { const st = FW.load(); if (st && st.over === "win" && !st.paid) { st.paid = 1; FW.store(st); GP.addPoints(Math.round(GP.FW_WIN_PTS * (GP.FW_PTS_K[st.diff] || 1)), "성계 통일"); } return st; },
-  s_fleetwar() {
-    const u = (this._fw = this._fw || { sel: null, dst: null, diff: "normal" });
-    const st = this._fwState();
-    const head = (extra = "") => `<div class="fwh"><button class="bk" data-a="back" aria-label="뒤로">←</button><h2>함대전</h2>${extra}</div>`;
-    if (!st) {
-      return `<div class="screen fwscr"><style>${CSS}</style>${head()}<div class="fwb"><div class="fwmap">${this._fwMap(FW.newState("normal"), u, true)}
-        <div class="fwov"><div class="fwbox"><h3>행성 7개를 모두 차지하라</h3><p>함대를 옮겨 행성을 점령하고, 전투에는 직접 출격할 수 있습니다. 수도를 잃으면 패배합니다.</p>
-        <div class="seg2">${FW.DIFFS.map(([k, n]) => `<button data-a="fwdiff" data-v="${k}" class="${u.diff === k ? "on" : ""}">${n}</button>`).join("")}</div>
-        <div class="btns"><button class="go" data-a="fwstart">시작</button></div></div></div></div></div></div>`;
-    }
-    if (u.sel !== null && !st.planets[u.sel]) u.sel = null;
-    const P = st.planets, sel = u.sel, busy = !!st.battle || !!st.over;
-    let ov = "";
-    if (u.confirmNew) {
-      ov = `<div class="fwov"><div class="fwbox"><h3>새 전쟁</h3><p>지금 진행을 지우고 처음부터 시작합니다.</p><div class="btns"><button data-a="fwnewno">취소</button><button class="go" data-a="fwnewyes">새로 시작</button></div></div></div>`;
-    } else if (u.res) {
-      const r = u.res, mineAtk = r.atk === 0, won = mineAtk ? r.win : !r.win;
-      ov = `<div class="fwov"><div class="fwbox"><h3>${esc(FW.PLANETS[r.p].name)} ${won ? (mineAtk ? "점령" : "방어 성공") : mineAtk ? "공격 실패" : "함락"}</h3>
-        <div class="vs"><div class="sd" style="--sc:${SIDE[0]}"><b>남은 함선</b><div class="cm">${compTxt(mineAtk ? r.ra : r.rd)}</div></div><em>VS</em><div class="sd" style="--sc:${SIDE[mineAtk ? r.def : r.atk]}"><b>남은 함선</b><div class="cm">${compTxt(mineAtk ? r.rd : r.ra)}</div></div></div>
-        <div class="btns"><button class="go" data-a="fwok">확인</button></div></div></div>`;
-    } else if (st.battle) {
-      const b = st.battle, mineAtk = b.atk === 0, mf = mineAtk ? b.af : b.df, tf = mineAtk ? b.df : b.af, ts = mineAtk ? b.def : b.atk;
-      const mp = FW.power(mf) + (mineAtk ? 0 : b.plat * FW.PLAT_PW), tp = FW.power(tf) + (mineAtk ? b.plat * FW.PLAT_PW : 0);
-      ov = `<div class="fwov"><div class="fwbox"><h3>${esc(FW.PLANETS[b.p].name)} ${mineAtk ? "공격" : "방어"}</h3>
-        <div class="vs"><div class="sd" style="--sc:${SIDE[0]}"><b>${SNAME[0]}</b><div class="pw">${mp}</div><div class="cm">${compTxt(mf)}${!mineAtk && b.plat ? ` · 포대 ${b.plat}` : ""}</div></div><em>VS</em>
-        <div class="sd" style="--sc:${SIDE[ts]}"><b>${SNAME[ts]}</b><div class="pw">${tp}</div><div class="cm">${compTxt(tf)}${mineAtk && b.plat ? ` · 포대 ${b.plat}` : ""}</div></div></div>
-        <div class="btns"><button data-a="fwauto">자동 전투</button><button class="go" data-a="fwfly">출격</button></div></div></div>`;
-    } else if (st.over) {
-      ov = `<div class="fwov"><div class="fwbox"><h3>${st.over === "win" ? "성계 통일 — 승리" : "수도 함락 — 패배"}</h3>
-        <p>${st.turn}턴 · 전투 ${st.stats.battles}회 · 격침 ${st.stats.sunk}척 · 손실 ${st.stats.lost}척</p>
-        <div class="btns"><button class="go" data-a="fwnewyes">새 전쟁</button></div></div></div>`;
-    }
-    // 옆 패널
-    let card = "";
-    if (sel === null) {
-      card = `<h3>성계도</h3>${st.log.length ? st.log.slice(-6).map((l) => `<div class="log">· ${esc(l)}</div>`).join("") : `<div class="hint">우리 행성을 누른 뒤, 이어진 행성을 눌러 함대를 보냅니다.</div>`}`;
-    } else {
-      const p = P[sel], D = FW.PLANETS[sel], tr = FW.TRAIT[D.trait], av = p.owner === 0 ? FW.avail(st, sel) : null;
-      card = `<h3>${esc(D.name)}<small>${tr.name}</small></h3><div class="ow" style="color:${SIDE[p.owner]}">${SNAME[p.owner]}</div>
-        <div class="row"><span>함대</span><b>${compTxt(p.g)}</b></div>
-        ${tr.plat ? `<div class="row"><span>방어 포대</span><b>${tr.plat}</b></div>` : ""}
-        <div class="row"><span>턴마다</span><b>${p.owner === 2 ? "–" : FW.PROD[D.trait]}</b></div>`;
-      if (p.owner === 0 && !busy) {
-        if (u.dst !== null) card += `<div class="hint"><b style="color:#fff">${esc(D.name)} → ${esc(FW.PLANETS[u.dst].name)}</b></div><div class="mv"><button data-a="fwmove" data-v="1">전체</button><button data-a="fwmove" data-v="0.5">절반</button><button class="x" data-a="fwmove" data-v="0" aria-label="취소">✕</button></div>`;
-        else if (FW.count(av)) card += `<div class="hint">보낼 곳을 누르세요 · 남은 함선 ${FW.count(av)}</div>`;
-        for (const o of st.orders) if (o.from === sel) card += `<div class="ord"><span>→ ${esc(FW.PLANETS[o.to].name)} · ${FW.count(o.f)}척</span><button data-a="fwcancel" data-v="${o.to}" aria-label="명령 취소">✕</button></div>`;
-      }
-    }
-    const tags = `<span class="tg"><b>${st.turn}</b>턴</span><span class="tg">행성 <b>${FW.owned(st, 0)}</b> / 7</span><span class="sp"></span><button class="gh" data-a="fwnew">새 전쟁</button>`;
-    return `<div class="screen fwscr"><style>${CSS}</style>${head(tags)}
-      <div class="fwb"><div class="fwmap">${this._fwMap(st, u, false)}${ov}</div>
-      <div class="fwside"><div class="fwcard">${card}</div><button class="end" data-a="fwend" ${busy ? "disabled" : ""}>턴 종료</button></div></div></div>`;
+
+  // 홀로그램에 넘길 상태: 준비 단계의 지금 배치
+  _fwView(st, u) {
+    const prep = st.phase === "prep" && !st.over && !u.play && !u.report;
+    return { planets: st.planets.map((P, i) => {
+      const pl = FW.platforms(st, i), a = FW.at(st, 0, i), e = FW.at(st, 1, i), g = !e.length && P.owner === 2 ? P.g : [];
+      return { owner: P.owner, sel: u.sel === i, can: prep && FW.canPlace(st, 0, i),
+        a: { side: 0, list: a, plat: P.owner === 0 ? pl : 0 },
+        b: { side: e.length ? 1 : P.owner === 2 ? 2 : 1, list: e.length ? e : g, plat: P.owner === 1 || (P.owner === 2 && g.length) ? pl : 0 } };
+    }) };
+  },
+  // 전투 재생용: 라운드가 시작될 때의 모습
+  _fwPre(st, u, rep) {
+    const v = this._fwView(st, u);
+    for (const p of v.planets) { p.b = { side: 1, list: [], plat: 0 }; p.sel = false; p.can = false; }
+    for (const f of rep.fronts) { const p = v.planets[f.p]; p.owner = f.own0; p.a = { side: f.as || 0, list: f.a, plat: f.plat[0] }; p.b = { side: f.bs, list: f.b, plat: f.plat[1] }; }
+    for (let i = 0; i < 7; i++) if (!rep.fronts.some((f) => f.p === i) && st.planets[i].owner !== 0) { const P = st.planets[i]; v.planets[i].a = { side: 0, list: [], plat: 0 }; v.planets[i].b = { side: P.owner, list: P.owner === 2 ? P.g : [], plat: P.owner === 2 && !P.g.length ? 0 : FW.platforms(st, i) }; }
+    return v;
+  },
+  _fwPlay(rep) {
+    const u = this._fw, st = FW.load();
+    if (!rep || !st) return this.redraw();
+    u.play = rep; u.report = null;
+    this.redraw();
+    this._holo.sync(this._fwPre(st, u, rep));
+    this._holo.play(rep, () => { u.play = null; u.report = rep; if (this.screen === "setup" && this.sel.mode === "fleetwar") this.redraw(); });
   },
 
-  // 성계도 그림 (SVG): 항로 · 이동 명령 화살표 · 행성(주인 색 고리, 함선 수)
-  _fwMap(st, u, dim) {
-    const P = st.planets, sel = u.sel, nb = sel !== null && P[sel].owner === 0 && !st.battle && !st.over ? FW.neighbors(sel) : [];
-    let s = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="성계도"${dim ? ' style="opacity:.35"' : ""}><defs>`;
-    FW.PLANETS.forEach((D, i) => { s += `<radialGradient id="fwg${i}" cx="35%" cy="32%" r="75%"><stop offset="0" stop-color="hsl(${D.hue} 70% 72%)"/><stop offset="0.55" stop-color="hsl(${D.hue} 55% 42%)"/><stop offset="1" stop-color="hsl(${D.hue} 60% 14%)"/></radialGradient>`; });
-    s += `<marker id="fwar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7fd0ff"/></marker></defs>`;
-    // 별 먼지 (고정)
-    for (let i = 0; i < 60; i++) { const x = (i * 197.3) % W, y = (i * 113.7 + (i % 7) * 31) % H; s += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${i % 5 ? 0.9 : 1.6}" fill="#9fb8ff" opacity="${i % 3 ? 0.25 : 0.5}"/>`; }
-    for (const [a, b] of FW.LANES) {
-      const [x1, y1] = px(FW.PLANETS[a]), [x2, y2] = px(FW.PLANETS[b]);
-      const hot = sel !== null && (a === sel || b === sel) && nb.length;
-      s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot ? "#7fd0ff" : "#3a4a6a"}" stroke-width="${hot ? 4 : 3}" stroke-dasharray="${hot ? "" : "2 9"}" stroke-linecap="round" opacity="${hot ? 0.8 : 0.9}"/>`;
+  s_fleetwar() {
+    const u = (this._fw = this._fw || { sel: 0, diff: "normal" });
+    if (!this._holo) { this._holo = new Holo(); this._fwInput(); }
+    const st = this._fwState(), head = (extra = "") => `<div class="fwh"><button class="bk" data-a="back" aria-label="뒤로">←</button><h2>함대전</h2>${extra}</div>`;
+    this._fwLab = null;
+    if (!st) {
+      this._holo.sync(this._fwView(FW.newState("normal"), { sel: -1 }));
+      return `<div class="screen fwscr"><style>${CSS}</style>${head()}<div class="fwb"><div class="fwl"><div class="fwholo">${this._fwLabels(null)}</div>
+        <div class="fwov"><div class="fwbox"><h3>행성 7개의 전선</h3><p>함선을 사서 전선에 배치하면 라운드마다 모든 전선이 한꺼번에 싸웁니다.<br>같은 함선 3척은 ★로 합쳐지고, 전선 한 곳에는 직접 출격할 수 있습니다.</p>
+        <div class="seg2">${FW.DIFFS.map(([k, n]) => `<button data-a="fwdiff" data-v="${k}" class="${u.diff === k ? "on" : ""}">${n}</button>`).join("")}</div>
+        <div class="btns"><button class="pri" data-a="fwstart">시작</button></div></div></div></div></div></div>`;
     }
-    for (const o of st.orders) {
-      const [x1, y1] = px(FW.PLANETS[o.from]), [x2, y2] = px(FW.PLANETS[o.to]), d = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / d, uy = (y2 - y1) / d;
-      const ax = x1 + ux * 58, ay = y1 + uy * 58, bx = x2 - ux * 64, by = y2 - uy * 64, mx = (ax + bx) / 2, my = (ay + by) / 2;
-      s += `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#7fd0ff" stroke-width="7" marker-end="url(#fwar)" stroke-linecap="round"/><circle cx="${mx}" cy="${my}" r="18" fill="#0f2a4a" stroke="#7fd0ff" stroke-width="2.5"/><text x="${mx}" y="${my + 7}" text-anchor="middle" font-size="20" font-weight="900" fill="#fff">${FW.count(o.f)}</text>`;
+    if (!(u.sel >= 0 && u.sel < 7)) u.sel = 0;
+    if (u.play && u.play !== st.last) u.play = null;
+    if (u.report && u.report !== st.last) u.report = null;
+    const S = st.sides[0], sel = u.sel, P = st.planets[sel], D = FW.PLANETS[sel], prep = st.phase === "prep" && !st.over && !u.play && !u.report;
+    if (!u.play) this._holo.sync(this._fwView(st, u));
+    // ── 겹쳐 뜨는 창 ──
+    let ov = "";
+    if (u.confirmNew) ov = `<div class="fwov"><div class="fwbox"><h3>새 전쟁</h3><p>지금 진행을 지우고 처음부터 시작합니다.</p><div class="btns"><button data-a="fwnewno">취소</button><button class="pri" data-a="fwnewyes">새로 시작</button></div></div></div>`;
+    else if (u.play) ov = "";
+    else if (u.report) {
+      const r = u.report, rows = r.fronts.map((f) => {
+        const mine = f.a.length && !f.as, lostMine = f.own0 === 0 && f.own1 !== 0, took = f.own0 !== 0 && f.own1 === 0;
+        const txt = took ? "점령" : lostMine ? "함락" : mine ? (f.win ? "방어 성공" : f.own0 === 0 ? "함락" : "공격 실패") : f.own0 === 0 ? "방어 성공" : f.own1 === 1 && f.own0 !== 1 ? "적이 점령" : "적 공격 실패";
+        const good = took || (f.own0 === 0 && f.own1 === 0), bad = lostMine || (mine && !f.win);
+        return `<div class="fr" style="--c:${SIDE[f.own1]}"><span class="n">${esc(FW.PLANETS[f.p].name)}${f.flown ? "<small>출격</small>" : ""}</span><span class="rs" style="color:${good ? "#7fe0a0" : bad ? "#ff9a8a" : "#b9d2ec"}">${txt}</span><span class="dm">${f.dmg[0] ? `나 −${f.dmg[0]}` : f.dmg[1] ? `적 −${f.dmg[1]}` : ""}</span></div>`;
+      }).join("");
+      const inc = r.inc;
+      ov = `<div class="fwov"><div class="fwbox"><h3>${r.over ? (r.over === "win" ? "승리" : "패배") : `${r.round}라운드 결과`}</h3>${rows || `<p>전투 없음</p>`}
+        <div class="sum"><span>지휘력 ${r.hp0[0]} → <b style="color:${SIDE[0]}">${st.hp[0]}</b> · 적 ${r.hp0[1]} → <b style="color:${SIDE[1]}">${st.hp[1]}</b></span>${inc ? `<span>수입 <b>+${inc.total}</b> (기본 ${inc.base}${inc.interest ? ` · 이자 ${inc.interest}` : ""}${inc.planet ? ` · 행성 ${inc.planet}` : ""}${inc.win ? ` · 승리 ${inc.win}` : ""})</span>` : ""}</div>
+        <div class="btns"><button class="pri" data-a="fwok">확인</button></div></div></div>`;
+    } else if (st.over) {
+      ov = `<div class="fwov"><div class="fwbox"><h3>${st.over === "win" ? "성계 통일 — 승리" : st.planets[0].owner !== 0 ? "수도 함락 — 패배" : "지휘력 소진 — 패배"}</h3>
+        <p>${st.round}라운드 · 전선 승리 ${st.stats.won} · 패배 ${st.stats.lost} · 출격 ${st.stats.flown}회</p>
+        <div class="btns"><button class="pri" data-a="fwnewyes">새 전쟁</button></div></div></div>`;
+    } else if (st.phase === "pick" && st.pend) {
+      const rows = st.pend.fronts.filter(FW.joinable).map((f) => { const [a, b] = FW.frontPower(f);
+        return `<div class="fr" style="--c:${SIDE[f.own]}"><span class="n">${esc(FW.PLANETS[f.p].name)}<small>${f.own === 0 ? "방어" : "공격"} · ${SNAME[f.bs]}</small></span><span class="vs"><b style="color:${SIDE[0]}">${pw(a)}</b><i><u style="width:${Math.round((a / (a + b)) * 100)}%"></u></i><b style="color:${SIDE[f.bs]}">${pw(b)}</b></span><button data-a="fwfly" data-v="${f.p}">출격</button></div>`; }).join("");
+      ov = `<div class="fwov"><div class="fwbox"><h3>전투 ${st.round}라운드</h3>${rows}<div class="btns"><button data-a="fwauto">모두 자동</button></div></div></div>`;
     }
-    FW.PLANETS.forEach((D, i) => {
-      const [x, y] = px(D), p = P[i], c = SIDE[p.owner], r = D.trait === "capital" ? 42 : 35, on = sel === i, tgt = nb.includes(i), n = FW.count(p.g);
-      s += `<g>`;
-      if (tgt) s += `<circle cx="${x}" cy="${y}" r="${r + 15}" fill="none" stroke="#7fd0ff" stroke-width="2.5" stroke-dasharray="5 6" opacity="0.9"/>`;
-      if (on) s += `<circle cx="${x}" cy="${y}" r="${r + 13}" fill="none" stroke="#fff" stroke-width="3"/>`;
-      s += `<circle cx="${x}" cy="${y}" r="${r + 6}" fill="none" stroke="${c}" stroke-width="5"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#fwg${i})"/>`;
-      s += `<g transform="translate(${x} ${y}) scale(1.3) translate(${-x} ${-y})">`;
-      if (D.trait === "fort") s += `<path d="M${x - 11} ${y + 9}v-15h6v5h4v-5h6v5h-4v-5h10v15z" transform="translate(-3 0)" fill="#fff" opacity="0.9"/>`;
-      else if (D.trait === "yard") s += `<path d="M${x - 13} ${y + 2}l8 -9h14l4 9l-4 7h-16z" fill="#fff" opacity="0.9"/>`;
-      else if (D.trait === "mine") s += `<path d="M${x} ${y - 12}l11 12l-11 12l-11 -12z" fill="#fff" opacity="0.9"/>`;
-      else s += `<path d="M${x} ${y - 14}l4 9l10 1l-7.5 7l2.5 10l-9 -5.5l-9 5.5l2.5 -10l-7.5 -7l10 -1z" fill="#fff" opacity="0.92"/>`;
-      s += `</g>`;
-      s += `<text x="${x}" y="${y + r + 30}" text-anchor="middle" font-size="21" font-weight="900" fill="#e8f0ff" stroke="#03050c" stroke-width="4" paint-order="stroke">${esc(D.name)}</text>`;
-      s += `<g transform="translate(${x + r - 2} ${y - r + 2})"><circle r="19" fill="#0b0f1a" stroke="${c}" stroke-width="3"/><text y="7.5" text-anchor="middle" font-size="22" font-weight="900" fill="#fff">${n}</text></g>`;
-      s += `<circle class="hit" cx="${x}" cy="${y}" r="${r + 20}" fill="transparent" data-a="fwp" data-v="${i}"/></g>`;
-    });
-    return s + `</svg>`;
+    // ── 특성 ──
+    const tc = FW.traitCounts(st, 0);
+    const traits = FW.TRAIT_KEYS.map((k) => { const TR = FW.TRAITS[k], n = tc[k], l = FW.traitLevel(k, n), next = TR.at[Math.min(l, TR.at.length - 1)];
+      return `<span class="${l ? "on" : ""}" style="--c:${TR.c}">${TR.name}<b>${n}/${next}</b>${l ? ` +${Math.round(TR.v[l - 1] * 100)}%` : ""}</span>`; }).join("");
+    // ── 상점 · 대기 칸 ──
+    const lc = FW.lvlCost(st, 0), cap = FW.fleetCap(st, 0), dep = FW.deployed(st, 0), bn = FW.bench(st);
+    const shop = S.shop.map((k, i) => { if (!k) return `<span class="card sold"></span>`; const Sh = FW.SHIPS[k];
+      return `<button class="card" style="--tc:${TIERC[Sh.cost]}" data-a="fwbuy" data-v="${i}" ${S.gold < Sh.cost ? "disabled" : ""}><span><i class="sh k-${k}"></i><span class="nm">${Sh.name}</span></span><span><span class="tt">${traitTxt(k)}</span><span class="co">◆${Sh.cost}</span></span></button>`; }).join("");
+    const bench = bn.map((x) => chip(x, `data-a="fwu" data-v="${x.id}" data-b="1"`)).join("") + Array.from({ length: Math.max(0, FW.BENCH_CAP - bn.length) }, () => `<span class="slot"></span>`).join("");
+    const dock = `<div class="fwdock${prep ? "" : " off"}">
+      <div class="fwrow">${shop}<button class="act" data-a="fwroll" ${S.gold < FW.REROLL ? "disabled" : ""}>새로 고침<b>◆${FW.REROLL}</b></button><button class="act" data-a="fwlvl" ${!lc || S.gold < lc ? "disabled" : ""}>한도 +1<b>${lc ? `◆${lc}` : "최대"}</b></button></div>
+      <div class="fwrow">${bench}<span class="sp"></span><button class="act${u.sell ? " on" : ""}" data-a="fwsell">판매<b>${u.sell ? "함선 선택" : "끔"}</b></button></div></div>`;
+    // ── 전선 패널 ──
+    const mine = FW.at(st, 0, sel), foe = FW.at(st, 1, sel), gar = !foe.length && P.owner === 2 ? P.g : [], pl = FW.platforms(st, sel), can = FW.canPlace(st, 0, sel);
+    const m0 = FW.listPower(mine, P.owner === 0 ? pl : 0), opp = foe.length ? foe : gar, oPl = P.owner === 1 || (P.owner === 2 && gar.length) ? pl : 0, m1 = FW.listPower(opp, oPl);
+    const plat = (n, cls) => (n ? chip({ k: "pl", s: 1, n }, "", cls) : "");
+    const card = `<h3 style="--c:${SIDE[P.owner]}">${esc(D.name)}<small>${FW.TRAIT[D.trait].name}</small></h3><div class="bn">${SNAME[P.owner]} · ${FW.TRAIT[D.trait].txt}</div>
+      <div class="hd" style="--c:${SIDE[0]}"><span>내 함대 ${mine.length}/${FW.FRONT_CAP}</span><b>${pw(m0)}</b></div>
+      <div class="us">${mine.map((x) => chip(x, `data-a="fwu" data-v="${x.id}"`)).join("") + plat(P.owner === 0 ? pl : 0, "")}${!mine.length && !(P.owner === 0 && pl) ? `<span class="none">${can ? "대기 칸의 함선을 누르면 배치" : "배치 불가"}</span>` : ""}</div>
+      <div class="hd" style="--c:${SIDE[foe.length ? 1 : P.owner === 2 ? 2 : 1]}"><span>${foe.length ? SNAME[1] : gar.length ? SNAME[2] : "상대"}</span><b>${pw(m1)}</b></div>
+      <div class="us">${opp.map((x) => chip(x, "", foe.length ? "foe" : "neu")).join("") + plat(oPl, foe.length || P.owner === 1 ? "foe" : "neu")}${!opp.length && !oPl ? `<span class="none">없음</span>` : ""}</div>
+      ${!can ? `<div class="nt">${sel === FW.HOME[1] && P.owner === 1 ? "이웃 행성 둘을 모두 차지해야 공격할 수 있습니다" : "내 행성과 이어진 곳이 아닙니다"}</div>` : ""}`;
+    const io = FW.income(st, 0);
+    const hpv = u.play ? u.play.hp0 : st.hp, hp = (i, n) => `<span class="hpb" style="--c:${SIDE[i]}"><em>${n}</em><i><u style="width:${Math.round((hpv[i] / FW.START_HP) * 100)}%"></u></i><span>${hpv[i]}</span></span>`;
+    const tags = `<span class="tg"><b>${u.play ? u.play.round : st.round}</b> 라운드</span>${hp(0, "나")}${hp(1, "적")}<span class="tg opt">행성 <b>${FW.owned(st, 0)}</b>/7</span><span class="sp"></span><span class="tg gold"><b>◆ ${u.play ? u.play.gold0 : S.gold}</b>${u.play ? "" : `<small>+${io.total}</small>`}</span><button class="gh" data-a="fwnew">새 전쟁</button>`;
+    const msg = u.msg && performance.now() - u.msgT < 1800 ? `<div class="fwmsg">${esc(u.msg)}</div>` : "";
+    return `<div class="screen fwscr"><style>${CSS}</style>${head(tags)}
+      <div class="fwb"><div class="fwl"><div class="fwholo">${this._fwLabels(st)}<div class="fwtr">${traits}</div>${msg}${u.play ? `<button class="fwskip" data-a="fwskip">건너뛰기</button>` : ""}</div>${dock}${ov}</div>
+      <div class="fwside"><div class="fwcard">${card}</div><button class="go" data-a="fwgo" ${prep ? "" : "disabled"}>전투 시작<small>함대 ${dep}/${cap}</small></button></div></div></div>`;
   },
+  // 행성 이름표 (자리는 fwFrame 이 매 프레임 맞춘다)
+  _fwLabels(st) {
+    return FW.PLANETS.map((D, i) => {
+      const P = st ? st.planets[i] : { owner: i === 0 ? 0 : i === 6 ? 1 : 2, g: [] };
+      let pwr = "";
+      if (st && !(this._fw.play)) {
+        const pl = FW.platforms(st, i), a = FW.at(st, 0, i), e = FW.at(st, 1, i), g = !e.length && P.owner === 2 ? P.g : [];
+        const pa = FW.listPower(a, P.owner === 0 && (a.length || e.length) ? pl : 0), pb = FW.listPower(e.length ? e : g, (P.owner === 1 && (a.length || e.length)) || (P.owner === 2 && g.length) ? pl : 0);
+        if (pa || pb) pwr = `<span>${pa ? `<i style="color:${SIDE[0]}">${pw(pa)}</i>` : ""}${pa && pb ? " : " : ""}${pb ? `<i style="color:${SIDE[e.length ? 1 : P.owner === 2 ? 2 : 1]}">${pw(pb)}</i>` : ""}</span>`;
+      }
+      return `<div class="fwlab" data-p="${i}" style="--c:${SIDE[P.owner]}"><b>${esc(D.name)}<small>${FW.TRAIT[D.trait].name}</small></b>${pwr}</div>`;
+    }).join("");
+  },
+  // main.js 가 메뉴 3D 대신 부른다: 함대전 화면이면 홀로그램을 그리고 true
+  fwFrame(dt) {
+    if (this.screen !== "setup" || this.sel.mode !== "fleetwar" || !this._holo) return false;
+    const el = this.root.querySelector(".fwholo"); if (!el) return false;
+    const r = el.getBoundingClientRect(), H = this._holo;
+    H.frame(Math.min(0.05, dt), { x: r.left, y: r.top, w: Math.max(50, r.width), h: Math.max(50, r.height) }, innerWidth, innerHeight);
+    const labs = this._fwLab || (this._fwLab = [...el.querySelectorAll(".fwlab")]), o = {};
+    for (const L of labs) { H.screen(+L.dataset.p, o); L.style.transform = `translate(${Math.round(o.x - r.left)}px,${Math.round(o.y - r.top + o.r * 1.25 + 3)}px) translateX(-50%)`; }
+    this.game.draw(H.scene, H.camera, HOLO_BLOOM, 1);
+    return true;
+  },
+  // 홀로그램 입력: 끌어서 돌리기 · 두 손가락/휠 확대 · 눌러서 고르기 / 대기 칸 함선을 행성으로 끌어다 놓기
+  _fwInput() {
+    const pts = new Map(); let moved = 0, pinch = 0, drag = null;
+    const inHolo = (e) => this.screen === "setup" && this.sel.mode === "fleetwar" && e.target.closest && e.target.closest(".fwholo") && !e.target.closest("button, .fwbox");
+    this.root.addEventListener("pointerdown", (e) => {
+      const b = e.target.closest && e.target.closest(".fwu[data-b]");
+      if (b && this.sel.mode === "fleetwar") { drag = { id: +b.dataset.v, x: e.clientX, y: e.clientY, el: b, ghost: null }; return; }
+      if (!inHolo(e)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) moved = 0; pinch = 0;
+    });
+    addEventListener("pointermove", (e) => {
+      if (drag) {
+        if (!drag.ghost && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 12) { drag.ghost = document.createElement("div"); drag.ghost.className = "fwghost"; drag.ghost.innerHTML = `<i class="sh"></i>`; document.body.appendChild(drag.ghost); drag.el.classList.add("drag"); }
+        if (drag.ghost) { drag.ghost.style.left = e.clientX + "px"; drag.ghost.style.top = e.clientY + "px"; }
+        return;
+      }
+      const p = pts.get(e.pointerId); if (!p) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+      if (pts.size >= 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) this._holo.zoomBy(pinch / Math.max(1, d)); pinch = d; moved = 99; }
+      else { moved += Math.abs(dx) + Math.abs(dy); if (moved > 8) this._holo.drag(dx, dy); }
+    });
+    const up = (e) => {
+      if (drag) {
+        const d = drag; drag = null;
+        if (d.ghost) { d.ghost.remove(); d.el.classList.remove("drag"); this._fwSkipClick = performance.now(); const el = document.elementFromPoint(e.clientX, e.clientY); if (el && el.closest(".fwholo")) { const i = this._holo.pick(e.clientX, e.clientY); if (i >= 0) this._fwPlace(d.id, i); } }
+        return;
+      }
+      if (!pts.has(e.pointerId)) return;
+      pts.delete(e.pointerId); pinch = 0;
+      if (!pts.size && moved <= 8 && e.type === "pointerup") { if (this._fw.play) return this._holo.skip(); const i = this._holo.pick(e.clientX, e.clientY); if (i >= 0) { this.game.sound.play("click"); this.a_fwp(i); } }
+    };
+    addEventListener("pointerup", up); addEventListener("pointercancel", up);
+    this.root.addEventListener("wheel", (e) => { if (inHolo(e)) { e.preventDefault(); this._holo.zoomBy(e.deltaY > 0 ? 1.08 : 0.93); } }, { passive: false });
+  },
+  _fwErr(msg) { const u = this._fw; if (msg) { u.msg = msg; u.msgT = performance.now(); clearTimeout(u.msgTm); u.msgTm = setTimeout(() => { const e = this.root.querySelector(".fwmsg"); if (e) e.remove(); }, 1800); } else u.msg = ""; return !msg; },
+  _fwDo(fn) { const st = this._fwState(); if (!st) return; const ok = this._fwErr(fn(st)); if (ok) { if (st.note) { this._fwErr(st.note); st.note = ""; } FW.store(st); } this.redraw(); },
+  _fwPlace(id, p) { this._fw.sel = p; this._fwDo((st) => FW.place(st, id, p)); },
 
   a_fwdiff(v) { this._fw.diff = v; this.redraw(); },
-  a_fwstart() { FW.store(FW.newState(this._fw.diff)); Object.assign(this._fw, { sel: 0, dst: null, res: null, confirmNew: false }); this.redraw(); },
+  a_fwstart() { FW.store(FW.newState(this._fw.diff)); Object.assign(this._fw, { sel: 0, play: null, report: null, confirmNew: false, sell: false, msg: "" }); this.redraw(); },
   a_fwnew() { this._fw.confirmNew = true; this.redraw(); },
   a_fwnewno() { this._fw.confirmNew = false; this.redraw(); },
-  a_fwnewyes() { FW.clear(); Object.assign(this._fw, { sel: null, dst: null, res: null, confirmNew: false }); this.redraw(); },
-  a_fwp(v) {
-    const st = this._fwState(), u = this._fw, i = v | 0;
-    if (!st || st.battle || st.over) return;
-    if (u.sel !== null && u.sel !== i && st.planets[u.sel].owner === 0 && FW.neighbors(u.sel).includes(i) && FW.count(FW.avail(st, u.sel)) + st.orders.filter((o) => o.from === u.sel && o.to === i).length > 0) u.dst = i;
-    else { u.sel = u.sel === i && u.dst === null ? null : i; u.dst = null; }
-    this.redraw();
+  a_fwnewyes() { FW.clear(); Object.assign(this._fw, { sel: 0, play: null, report: null, confirmNew: false, sell: false, msg: "" }); this.redraw(); },
+  a_fwp(v) { this._fw.sel = v | 0; this.redraw(); },
+  a_fwbuy(v) { this._fwDo((st) => FW.buy(st, v | 0)); },
+  a_fwroll() { this._fwDo((st) => FW.reroll(st)); },
+  a_fwlvl() { this._fwDo((st) => FW.levelUp(st)); },
+  a_fwsell() { this._fw.sell = !this._fw.sell; this.redraw(); },
+  // 함선 칩: 판매 중이면 판다 · 대기 칸의 함선은 고른 전선으로 · 전선의 함선은 대기 칸으로
+  a_fwu(v) {
+    if (performance.now() - (this._fwSkipClick || 0) < 300) return;
+    const u = this._fw, id = +v;
+    this._fwDo((st) => { const x = st.sides[0].units.find((q) => q.id === id); if (!x) return ""; if (u.sell) return FW.sell(st, id); return x.at < 0 ? FW.place(st, id, u.sel) : FW.bench(st).length >= FW.BENCH_CAP ? "대기 칸이 가득 찼습니다" : FW.place(st, id, -1); });
   },
-  a_fwmove(v) {
-    const st = this._fwState(), u = this._fw, part = +v;
-    if (st && u.sel !== null && u.dst !== null) { if (part > 0) { FW.order(st, u.sel, u.dst, part); FW.store(st); } else u.sel = u.dst; }   // ✕ = 보내지 않고 그 행성을 본다
-    u.dst = null; this.redraw();
+  a_fwgo() {
+    const st = this._fwState(); if (!st || st.phase !== "prep" || st.over) return;
+    this._fw.sell = false;
+    FW.startBattle(st);
+    if (st.phase === "pick") this.redraw(); else this._fwPlay(st.last);   // 출격할 전선이 없으면 바로 재생
   },
-  a_fwcancel(v) { const st = this._fwState(); if (st && this._fw.sel !== null) { FW.cancel(st, this._fw.sel, v | 0); FW.store(st); } this.redraw(); },
-  a_fwend() { const st = this._fwState(); if (!st) return; this._fw.dst = null; this._fw.sel = null; FW.endTurn(st); this.redraw(); },
   a_fwauto() {
-    const st = this._fwState(); if (!st || !st.battle) return;
-    const r = (this._fw.res = FW.resolve(st)), mineWin = r && (r.atk === 0 ? r.win : !r.win);
-    if (r) GP.addPoints(Math.round(GP.FW_AUTO_PTS[mineWin ? 1 : 0] * (GP.FW_PTS_K[st.diff] || 1)), "자동 전투");   // 직접 출격보다 적게
-    this.redraw();
+    const st = this._fwState(); if (!st || st.phase !== "pick") return;
+    const rep = FW.finishRound(st, null);
+    if (rep) { const fights = rep.fronts.filter((f) => f.fight && f.bs === 1 && !f.as), won = fights.some((f) => f.win); if (fights.length) GP.addPoints(Math.round(GP.FW_AUTO_PTS[won ? 1 : 0] * (GP.FW_PTS_K[st.diff] || 1)), "자동 전투"); }   // 직접 출격보다 적게
+    this._fwPlay(rep);
   },
-  a_fwok() { this._fw.res = null; this.redraw(); },
-  a_fwfly() {
-    const st = this._fwState(); if (!st || !st.battle) return;
-    this.game.startSession({ mode: "fleetwar", map: "fw_space", fw: battleCfg(st), difficulty: st.diff });
+  a_fwskip() { this._holo.skip(); },
+  a_fwok() { this._fw.report = null; this.redraw(); },
+  a_fwfly(v) {
+    const st = this._fwState(), cfg = st && FW.battleCfg(st, v | 0); if (!cfg) return;
+    this.game.startSession({ mode: "fleetwar", map: "fw_space", fw: cfg, difficulty: st.diff });
   },
+  // 전투 결과 화면 → 성계도: 방금 끝난 라운드를 재생한다
   a_fwmap() {
     this.sel.mode = "fleetwar"; this._persist(); this._group = "mission";
-    if (this._fw) Object.assign(this._fw, { sel: null, dst: null, res: null });
     this.game.quit(); this.show("setup");
+    const st = FW.load();
+    if (st && st.last && st.last.flown >= 0 && this._fw && this._fw.seen !== st.last.round) { this._fw.sel = st.last.flown; this._fwPlay(st.last); }
+    if (st && st.last) this._fw.seen = st.last.round;
   },
 };
 
