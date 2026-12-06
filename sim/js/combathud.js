@@ -47,7 +47,7 @@ export function drawBossCut(h, k) {
   const inK = clamp((k.t - 0.25) / 0.35, 0, 1) * e;
   const ease = (x) => 1 - Math.pow(1 - x, 3);
   if (inK > 0.01) {
-    const cy = H * 0.7, bh = (k.mid ? 64 : 84) * u, off = (1 - ease(inK)) * -36 * u;
+    const bh = (k.mid ? 58 : 80) * u, cy = H - H * 0.11 - bh / 2 - 4 * u, off = (1 - ease(inK)) * -36 * u;
     g.save(); g.translate(off, 0);
     h.fade(0.88 * inK);
     g.fillStyle = "rgba(8,10,20,0.86)"; g.fillRect(0, cy - bh / 2, W, bh);
@@ -59,14 +59,14 @@ export function drawBossCut(h, k) {
     g.restore();
   }
   h.fade(clamp((k.t - 0.3) / 0.3, 0, 1) * e);
-  if (!k.out) h.text(`탭 · 아무 키 — 건너뛰기`, W - 18 * u, H - bar - 10 * u, { size: 12, align: "right", color: "#9aa8bc" });
+  if (!k.out) h.text(`탭 · 아무 키 — 건너뛰기`, W - 18 * u, bar + 16 * u, { size: 12, align: "right", color: "#9aa8bc" });
   h.fade(1);
 }
 
 // 보스 체력바: 위 가운데 넓게 (살아 있는 보스 모두, 위에서 아래로 쌓는다)
 function bossBars(c, h) {
   const u = h.u, L = h.L, W = h.W;
-  let y = L.subY + 30 * u;
+  let y = Math.max(L.subY + 30 * u, (h.topEndPrev || 0) + 20 * u);   // 위 가운데 목표 판·장치 막대가 있으면 그 아래로 (겹치지 않고 위아래로 나란히)
   for (const a of c.actors) {
     if (!a.alive || !a.bossBar || !a.targetable) continue;
     const bw = Math.min(460 * u, W * 0.5), x = W / 2 - bw / 2, col = a.bossBar.mid ? "#ffb02e" : "#ff3d4d", k = a.hp / a.maxHp;

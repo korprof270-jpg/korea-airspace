@@ -65,7 +65,7 @@ const MAPS = { earth: "canyon", machine: "empire", ail: "ailsea" };
   });
   const again = () => page.evaluate(() => { const B = window.__bi, { m } = B; const out = m._spawnBoss(B.key, B.stage, false, B.C); return { cut: !!m.cut, same: out[0].name === B.a.name, name: out[0].name }; });
   const fails = [], report = [], seenArch = new Set();
-  const cases = defs.filter((c) => !ONLY.length || ONLY.includes(c[0]));
+  const cases = defs.filter((c) => !ONLY.length || ONLY.includes(c[0])).sort((x, y) => x[3] - y[3]);   // 사진은 스테이지 보스 것으로 (중간 보스는 뒤에)
   for (const [def, type, arch, mid, indoor, fac] of cases) {
     const r0 = await spawn(def, type, mid, indoor, fac);
     const tag = `${def} [${type}/${arch}${mid ? "/mid" : ""}${indoor ? "/indoor" : ""}]`;

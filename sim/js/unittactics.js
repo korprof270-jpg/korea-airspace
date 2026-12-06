@@ -10,7 +10,7 @@
 //    경전차는 표적 둘레를 계속 돈다. 중전차는 멈추면 앞 장갑을 표적 쪽으로. 저격 로봇은 쏘고 나면 자리를 옮긴다
 //  · 엄폐: 뒤쪽 유닛이 맞거나 체력이 낮으면 표적에게서 가려지는 가까운 자리(둘레 8곳만 살핀다)로 3.5초 숨었다가 다시 나온다
 //  · 함선: 표적 둘레를 돌며 옆구리(현측)를 보인다. 여러 척이면 도는 방향을 엇갈려 양쪽에서 감싼다. 구축함은 뱃머리로 돌진(어뢰) ↔ 이탈을 번갈아,
-//    기함은 주포 빔을 쏘기 전에 뱃머리를 표적 쪽으로 돌리고(예고가 된다), 항모는 거리를 벌린다. 궤도 중심(home)에서 멀리 벗어나지 않는다
+//    기함은 주포 빔을 쏘기 전에 뱃머리를 표적 쪽으로 꺾어 들고(예고가 된다), 항모는 거리를 벌린다. 궤도 중심(home)에서 멀리 벗어나지 않는다
 //  · 탄속·예고 시간·피해는 건드리지 않는다. 난이도(쉬움·보통·어려움 + 돌파 작전 하드·헬)는 호의 폭·움직이는 빠르기·엄호 사격 배율만 바꾼다
 //  · 보스(isStageBoss·isMidBoss — bossbrain.js 가 직접 옮긴다)·행진 유닛·플레이어 편 함선은 예전 그대로
 import * as THREE from "../vendor/three.module.min.js";
@@ -23,22 +23,22 @@ const TICK = 0.5, HOLD = 9, CALL = 170, PHASE = 4.5;
 
 // R 표적과의 거리(m) · spd 교전 중 속도 배율(순찰 속도 기준) · jink 옆걸음 폭(m) · flank 전열(호 위 자리) · back 후열(멀리서, 다가오면 물러남)
 export const GROUND = {
-  tank: { R: 55, spd: 1.45, jink: 8, flank: 1 },
-  lighttank: { R: 38, spd: 1.4, jink: 0, circle: 0.55 },
-  heavytank: { R: 42, spd: 1.4, jink: 4, flank: 1, face: 1 },
+  tank: { R: 60, spd: 1.45, jink: 8, flank: 1 },
+  lighttank: { R: 44, spd: 1.4, jink: 0, circle: 0.55 },
+  heavytank: { R: 48, spd: 1.4, jink: 4, flank: 1, face: 1 },
   missiletank: { R: 105, spd: 1.4, jink: 7, back: 1 },
-  aa: { R: 58, spd: 1.9, jink: 8, flank: 1 },
+  aa: { R: 66, spd: 1.9, jink: 8, flank: 1 },
   sniperbot: { R: 125, spd: 1.75, jink: 6, back: 1, scoot: 1 },
-  shieldbot: { R: 28, spd: 2.2, jink: 5, flank: 1, van: 1 },
+  shieldbot: { R: 34, spd: 2.2, jink: 5, flank: 1, van: 1 },
   mortarbot: { R: 100, spd: 1.6, jink: 6, back: 1, tail: 1 },
 };
 // D 표적 둘레를 도는 거리 · v 교전 속도(m/s) · turn 선회(rad/s) · run 돌진↔이탈 · bow 주포 전에 뱃머리를 돌린다 · shy 거리를 벌린다
 export const SHIP = {
-  frigate: { D: 72, v: 9.5, turn: 0.38 },
-  destroyer: { D: 80, v: 13, turn: 0.6, run: 1 },
-  cruiser: { D: 92, v: 7.5, turn: 0.24 },
+  frigate: { D: 78, v: 9.5, turn: 0.38 },
+  destroyer: { D: 85, v: 13, turn: 0.6, run: 1 },
+  cruiser: { D: 98, v: 7.5, turn: 0.24 },
   carrier: { D: 135, v: 6, turn: 0.16, shy: 1 },
-  flagship: { D: 108, v: 6, turn: 0.17, bow: 1 },
+  flagship: { D: 112, v: 6, turn: 0.17, bow: 1 },
 };
 
 export class Tactics {
@@ -47,7 +47,7 @@ export class Tactics {
   // 공격성 0.6(쉬움)~1.2(헬): 호의 폭 · 속도 · 엄호 사격 배율
   agg() { const c = this.U.c, m = c.s.mode; return clamp((c.diff && c.diff.bot) || 0.8, 0.6, 1) + (m && m.tier && m.tier.elite ? m.tier.elite * 0.5 : 0); }
   boss(u) { const r = u.root; return !!(r.isStageBoss || r.isMidBoss || r.stBoss || r.bossBar || u.march); }
-  _st(u) { return u.tac || (u.tac = { on: false, focus: null, fT: 0, hp: u.root.hp, sgn: this.n++ % 2 ? 1 : -1, ph: Math.random() * 6.283, fireK: 1, spdK: 1, covCD: 0, cg: 0, dn: 0 }); }
+  _st(u) { return u.tac || (u.tac = { on: false, focus: null, fT: 0, hp: u.root.hp, sgn: this.n++ % 2 ? 1 : -1, ph: Math.random() * 6.283, fireK: 1, spdK: 1, covCD: 0, cg: 0, dn: 0, wT: 0, scT: 0 }); }
 
   update(dt) {
     if ((this.acc += dt) < TICK) return;
@@ -115,7 +115,7 @@ export class Tactics {
     const arc = Math.min((2.45 + (agg - 0.6) * 4.6), 0.9 * (0.7 + 0.5 * agg) * (n - 1));   // 쉬움 140° · 보통 193° · 어려움 245° · 헬 300° 까지
     fl.sort((a, b) => wrap(a.tac.b - b0) - wrap(b.tac.b - b0));
     fl.forEach((u, j) => { u.tac.sb = b0 + (n > 1 ? (j / (n - 1) - 0.5) * arc : 0); u.tac.team = j % 2; });
-    const phase = Math.floor(now / PHASE) % 2, coverK = 1 + 0.25 * (agg - 0.6) / 0.6;
+    const phase = Math.floor(now / PHASE) % 2, coverK = 0.95 + 0.25 * (agg - 0.6) / 0.6;   // 엄호 조 사격 배율: 쉬움 0.95 · 보통 1.03 · 어려움 1.12 · 헬 1.2 (다가가는 조는 0.8)
     let covered = false;
     for (const u of L) {
       const T = u.tac, P = GROUND[u.type], g = u.group.position, low = u.root.hp < u.root.maxHp * 0.35;
@@ -125,10 +125,10 @@ export class Tactics {
       if (P.flank) {
         b = T.sb;
         if (n > 1) {
-          if (T.team === phase) { R *= 0.85; spd *= 1.15; T.fireK = 0.9; }                       // 다가가는 조
+          if (T.team === phase) { R *= 0.85; spd *= 1.15; T.fireK = 0.8; }                       // 다가가는 조
           else { R = clamp(T.d, R, Math.max(R, u.range - 12)); T.fireK = coverK; }                // 엄호 조: 사거리 안이면 거리를 지키며 쏜다
         }
-      } else if (P.circle) b = T.b + T.sgn * P.circle;                                             // 경전차: 표적 둘레를 돈다
+      } else if (P.circle) { b = T.b + T.sgn * P.circle; T.fireK = 0.85; }                                            // 경전차: 표적 둘레를 돈다
       else if (P.tail) {                                                                          // 포격 로봇: 가장 가까운 방패 로봇 뒤
         let van = null, vd = 1e9;
         for (const o of L) if (GROUND[o.type].van) { const d = Math.hypot(o.group.position.x - g.x, o.group.position.z - g.z); if (d < vd) { vd = d; van = o; } }
@@ -188,7 +188,8 @@ export class Tactics {
   }
   // 막혔다: 옆으로 돌아가는 임시 목표 (좌우를 번갈아, 거듭 막히면 더 멀리)
   _detour(u, fx, fz) {
-    const T = u.tac, g = u.group.position, sd = ++T.dn % 2 ? T.sgn : -T.sgn, r = 10 + 4 * Math.min(T.dn, 4);
+    const T = u.tac, g = u.group.position, sd = Math.floor(T.dn++ / 2) % 2 ? -T.sgn : T.sgn, r = 10 + 4 * Math.min(T.dn, 4);   // 같은 쪽으로 두 번, 그래도 막히면 반대쪽
+    if (T.dn > 5) { T.dn = 0; T.wT = this.U.c.s.time + 4; u.goal = null; return; }   // 거듭 막힌다 → 4초 동안 예전 순찰 걸음(아무 쪽)으로 빠져나온다
     T.det = { x: g.x + (-fz * sd - fx * 0.3) * r, z: g.z + (fx * sd - fz * 0.3) * r, t: this.U.c.s.time + 2.2 };
     u.stuck = 0;
   }
@@ -197,16 +198,16 @@ export class Tactics {
   // 전차: 차체를 목표 쪽으로 돌려 전진, 목표가 바로 뒤면 후진. 닿으면 표적 쪽으로 차체를 돌린다
   drive(u, dt, speed, turnRate, reach, probe) {
     const T = u.tac, U = this.U;
-    if (!T || !T.on || !T.goal) return U.walk(u, dt, speed, turnRate, reach, probe);
+    if (!T || !T.on || !T.goal || U.c.s.time < T.wT) return U.walk(u, dt, speed, turnRate, reach, probe);
     if (u.goalT > 0) u.goalT -= dt;
     const g = u.group, q = this._aim(u), dx = q.x - g.position.x, dz = q.z - g.position.z, d = Math.hypot(dx, dz);
-    if (d < 2.5) { if (GROUND[u.type].face || !T.det) u.yaw = turn(u.yaw, Math.atan2(-(T.fx - g.position.x), -(T.fz - g.position.z)), turnRate * dt); g.rotation.y = u.yaw; return 0; }
+    if (d < 1) { if (GROUND[u.type].face || !T.det) u.yaw = turn(u.yaw, Math.atan2(-(T.fx - g.position.x), -(T.fz - g.position.z)), turnRate * dt); g.rotation.y = u.yaw; return 0; }
     let want = Math.atan2(-dx, -dz), sg = 1;
     if (Math.abs(wrap(want - u.yaw)) > 2.2 && d < 28) { sg = -1; want = wrap(want + PI); }
     u.yaw = turn(u.yaw, want, turnRate * 1.5 * dt); g.rotation.y = u.yaw;
     const df = Math.abs(wrap(want - u.yaw));
-    if (df > 1.0) return 0;
-    const v = Math.min(speed * T.spdK * (sg < 0 ? 0.6 : 1) * Math.max(0.35, Math.cos(df)), d / Math.max(dt, 1e-3));
+    if (df > 1.3) return 0;
+    const v = Math.min(speed * T.spdK * (sg < 0 ? 0.6 : 1) * Math.max(0.3, Math.cos(df)), Math.max(1.5, d * 1.5));   // 자리 가까이서는 천천히 (뚝 서지 않게)
     const fx = -Math.sin(u.yaw) * sg, fz = -Math.cos(u.yaw) * sg;
     if (!this.step(u, fx, fz, v * dt, probe)) { u.stuck = (u.stuck || 0) + dt; if (u.stuck > 0.7) this._detour(u, fx, fz); return 0; }
     u.stuck = Math.max(0, (u.stuck || 0) - dt * 0.5); if ((T.okT = (T.okT || 0) + dt) > 3) { T.okT = 0; T.dn = 0; }
@@ -215,13 +216,13 @@ export class Tactics {
   // 보행 로봇: 어느 쪽으로든 걷는다(옆걸음·뒷걸음은 조금 느리게). 몸은 걷는 쪽으로 천천히 돈다
   stride(u, dt, speed, turnRate, reach, probe) {
     const T = u.tac, U = this.U;
-    if (!T || !T.on || !T.goal) return U.walk(u, dt, speed, turnRate, reach, probe);
+    if (!T || !T.on || !T.goal || U.c.s.time < T.wT) return U.walk(u, dt, speed, turnRate, reach, probe);
     if (u.goalT > 0) u.goalT -= dt;
     const g = u.group, q = this._aim(u), dx = q.x - g.position.x, dz = q.z - g.position.z, d = Math.hypot(dx, dz);
-    if (d < 2) { u.yaw = turn(u.yaw, Math.atan2(-(T.fx - g.position.x), -(T.fz - g.position.z)), turnRate * dt); g.rotation.y = u.yaw; return 0; }
+    if (d < 0.8) { u.yaw = turn(u.yaw, Math.atan2(-(T.fx - g.position.x), -(T.fz - g.position.z)), turnRate * dt); g.rotation.y = u.yaw; return 0; }
     const want = Math.atan2(-dx, -dz);
     u.yaw = turn(u.yaw, want, turnRate * 1.6 * dt); g.rotation.y = u.yaw;
-    const df = Math.abs(wrap(want - u.yaw)), v = Math.min(speed * T.spdK * (df < 0.7 ? 1 : df < 1.8 ? 0.72 : 0.55), d / Math.max(dt, 1e-3));
+    const df = Math.abs(wrap(want - u.yaw)), v = Math.min(speed * T.spdK * (df < 0.7 ? 1 : df < 1.8 ? 0.72 : 0.55), Math.max(1.2, d * 1.5));
     const fx = dx / d, fz = dz / d;
     if (!this.step(u, fx, fz, v * dt, probe)) { u.stuck = (u.stuck || 0) + dt; if (u.stuck > 0.6) this._detour(u, fx, fz); return 0; }
     u.stuck = Math.max(0, (u.stuck || 0) - dt * 0.5); if ((T.okT = (T.okT || 0) + dt) > 3) { T.okT = 0; T.dn = 0; }
@@ -241,10 +242,10 @@ export class Tactics {
       if (err > 0.5) v *= 1.35;                                                                    // 멀면 서둘러 다가온다
       if (P.run) {                                                                                 // 구축함: 뱃머리 돌진(어뢰) ↔ 이탈
         if (!T.mode) { T.mode = "run"; T.mT = now + 8; }
-        if (T.mode === "run" && (d < 48 || now > T.mT)) { T.mode = "break"; T.mT = now + 7; }
+        if (T.mode === "run" && (d < 55 || now > T.mT)) { T.mode = "break"; T.mT = now + 7; }
         else if (T.mode === "break" && now > T.mT) { T.mode = "run"; T.mT = now + 8; }
         if (T.mode === "run") { dx = -ox + tx * 0.15; dz = -oz + tz * 0.15; v *= 1.4; }
-      } else if (P.bow && ((u.cool.beam || 0) < 2.8 || u.beamT > 0)) { dx = -ox; dz = -oz; v *= d < D * 0.7 ? 0.25 : 0.55; }   // 기함: 주포 전에 뱃머리를 돌린다
+      } else if (P.bow && ((u.cool.beam || 0) < 2.2 || u.beamT > 0)) { dx = tx * 0.55 - ox * 0.85; dz = tz * 0.55 - oz * 0.85; v *= 0.6; }   // 기함: 주포를 쏘기 전에 뱃머리를 표적 쪽으로 꺾어 든다 (느려진다)
       else if (P.shy && d < 85 * kD) { dx = ox + tx * 0.3; dz = oz + tz * 0.3; v *= 1.4; }          // 항모: 물러난다
       // 다른 함선과 겹치지 않게 · 궤도 중심에서 멀리 가지 않게 · 맵 안
       for (const o of U.list) { if (o === u || !SHIP[o.type] || o.dead) continue; const ex = g.x - o.group.position.x, ez = g.z - o.group.position.z, e = Math.hypot(ex, ez); if (e < 60 && e > 0.1) { const k = (1 - e / 60) * 1.6; dx += (ex / e) * k; dz += (ez / e) * k; } }

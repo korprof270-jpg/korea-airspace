@@ -87,7 +87,9 @@ export function loadRun(c, t) {
   return tidy(st);
 }
 export function saveRun(c, st, t) { records[key(c, t)] = tidy(st); save(); }
-export function wipeRun(c, t) { migrate(c); records[key(c, t)] = 0; save(); }
+let _wipes = 0;   // '처음부터'로 지운 횟수 (판 도중 지웠으면 그 판을 나갈 때 진행을 되살리지 않는다 — strike._saveRun)
+export const wipeCount = () => _wipes;
+export function wipeRun(c, t) { migrate(c); records[key(c, t)] = 0; _wipes++; save(); }
 export const runMission = (c, t) => { const st = loadRun(c, t); return st ? st.m : 1; };
 
 // 미션 도중 목숨이 줄었다 (snap = 그 미션을 시작할 때의 { pts, up, lives, cont }). 산 목숨은 미션을 깨야 저장된다

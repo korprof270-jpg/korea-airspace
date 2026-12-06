@@ -403,37 +403,34 @@ export class Hud {
     return s;
   }
 
-  // 지금 목표 (위 가운데, 나침반 바로 위): 작은 표지(임무 아이콘 · 구역 n/N) + 목표 "다음 구역 340m" · "연쇄 1/3" · "거점 사수 40%" · "보스 격파"
-  //  고정 색·고정 자리. 목표 종류가 바뀌면 0.3초 동안 서서히 나타날 뿐 (숫자만 바뀌면 그대로 — 깜빡임 없음)
+  // 지금 목표 (위 가운데, 나침반 바로 위 — 예전 위 가운데 목표·작전 판 모양: 기운 판 + 색 띠 + 흰 글자). 늘 떠 있다
+  //  (나침반 아래는 오른쪽 위 적 소개 줄·장치 막대·보스 체력 바가 쓰므로 그 위 빈자리에 둔다)
+  //  작은 표지(임무 아이콘 · 구역 n/N) + 목표 "다음 구역 340m" · "연쇄 1/3" · "거점 사수 40%" · "보스 격파"
+  //  고정 색·고정 자리, 서서히 나타나기·깜빡임 없음. 아래에 쌓이는 것(장치 막대·보스 체력 바)은 objRect / topEnd 를 보고 내려간다
   //  터치: 오른쪽 위 버튼 줄과 겹치지 않게 폭을 줄인다 (모자라면 표지를 빼고, 그래도 모자라면 글자를 줄인다)
   objLine(text, color = "#e8f4ff", tag = "") {
     if (!text || this.lvl === "off") return;
     const u = this.u, L = this.L, g = this.g;
-    const head = text.replace(/[\d.]+\s*(m|km|%|초)?/g, "#");   // 숫자만 바뀌면 다시 나타나게 하지 않는다
-    if (head !== this._olK) { this._olK = head; this._olT = this.t; }
-    const k = clamp((this.t - this._olT) / 0.3, 0, 1);
     let half = Math.min(250 * u, L.cx - L.l);
-    if (L.touch) {   // 오른쪽 위 터치 버튼 줄의 왼쪽 끝 (1초마다 다시 잰다 — 버튼을 옮길 수 있다)
+    if (L.touch) {   // 오른쪽 위 터치 버튼 줄의 왼쪽 끝 (1초마다 다시 잰다 — 버튼을 옮길 수 있다). 판이 그 줄보다 아래면 상관없다
       if (!(this.t - (this._tbT ?? -9) < 1)) { this._tbT = this.t; const e = typeof document !== "undefined" && document.querySelector("#touch:not([hidden]) .tbtns.top"); const r = e && e.getBoundingClientRect(); this._tbL = r && r.width ? r.left : 0; }
       if (this._tbL > L.cx) half = Math.min(half, this._tbL - L.cx - 8);
     }
-    const th = Math.max(30 * u, 19), pad = 12 * u, gap = 8 * u;
-    let size = 17, tsz = 12;
-    const fs = (sz, b) => `${b ? 800 : 700} ${Math.max(sz * u, 8.5)}px ${FONT}`;
+    const th = Math.max(26 * u, 18), pad = 12 * u, gap = 8 * u;
+    let size = 15, tsz = 11;
+    const fs = (sz, b) => `${b ? 800 : 600} ${Math.max(sz * u, 8.5)}px ${FONT}`;
     const mw = () => { g.font = fs(size, true); const a = g.measureText(text).width; g.font = fs(tsz); return [a, tag ? g.measureText(tag).width : 0]; };
     let [w1, w2] = mw();
     const total = () => w1 + (tag ? w2 + gap : 0) + pad * 2;
     if (total() > half * 2) { tag = ""; w2 = 0; }
-    while (total() > half * 2 && size > 12) { size -= 0.5; [w1, w2] = mw(); }
+    while (total() > half * 2 && size > 11) { size -= 0.5; [w1, w2] = mw(); }
     const w = total(), x = L.cx - w / 2, y = L.t + 3 * u;
-    const a0 = g.globalAlpha;
-    g.globalAlpha = a0 * (0.35 + 0.65 * k);
-    this.plate(x, y, w, th, { fill: PLATE_HI, accent: color, skew: 0.18, lw: 2, aw: 4 });
+    this.plate(x, y, w, th, { fill: PLATE_HI, accent: color, skew: 0.2, lw: 2, aw: 4 });
     let tx = x + pad + 2 * u;
     if (tag) { this.text(tag, tx, y + th / 2 + 1 * u, { size: tsz, base: "middle", bold: false, color: "#9fb4c8", shadow: false }); tx += w2 + gap; }
-    this.text(text, tx, y + th / 2 + 1 * u, { size, base: "middle", color, shadow: false });
-    g.globalAlpha = a0;
+    this.text(text, tx, y + th / 2 + 1 * u, { size, base: "middle", color: "#fff", shadow: false });
     this.objRect = { x, y, w, h: th };
+    this.topEnd = Math.max(this.topEnd || 0, y + th);
   }
 
   // 큰 방향 화살표 (화면 밖·뒤에 있는 목표): 조준선 둘레에 굵은 화살표 하나 + 그 옆에 거리(숫자 m)만,
@@ -522,7 +519,7 @@ export class Hud {
     this.fade(1);
     // 조종석 효과 (1인칭 시점): HUD 맨 아래층
     if (pl.camMode === "fpv") { if (this._ckS !== session) { this._ckS = session; this.cockpit = new Cockpit(); } this.cockpit.draw(this, session, dt); this.fade(1); }
-    this.obj = null; this.objRect = null;
+    this.obj = null; this.objRect = null; this.topEndPrev = this.topEnd || 0; this.topEnd = 0;   // topEnd: 위 가운데에 쌓인 판의 아래 끝 (보스 체력 바가 그 아래로 — 다음 프레임에 읽는다)
     if (this.lvl === "off") { this._warnings(session); return; }
 
     const mode = session.mode;

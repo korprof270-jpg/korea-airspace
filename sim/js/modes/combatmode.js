@@ -77,7 +77,7 @@ export class CombatMode extends Mode {
     k.mix = still ? 1 : k.mixRaw * k.mixRaw * (3 - 2 * k.mixRaw);
     if (!I) return this._cutEnd();
     // 등장 동작: 카메라가 반쯤 갔을 때 시작해 돌아오기 직전에 끝난다. 건너뛰면 곧바로 제자리
-    const t0 = k.tIn * 0.5, T = Math.max(0.2, k.dur - k.tOut - t0 - (k.mid ? 0.1 : 0.2));
+    const t0 = k.mid ? 0.08 : k.tIn * 0.5, T = Math.max(0.2, k.dur - k.tOut - t0 - (k.mid ? 0.06 : 0.2));
     const e = k.skipped ? 1 : Math.max(0, Math.min(1, (k.t - t0) / T));
     k.e = e;
     I.pre();

@@ -81,10 +81,11 @@ export class BossIntro {
   _cam() {
     const a = this.a, w = this.w, P = this.P, H = this.H, pp = this.s.player.body.pos;
     const R0 = a.cutR || (a.radius || 4) * 2.2 + 5, base = Math.atan2(pp.x - P.x, pp.z - P.z);
-    const ly = this.ground ? P.y + H * 0.48 : P.y + (this.T ? H * 0.1 : 0);
+    const ly = this.ground ? P.y + H * 0.54 : P.y + (this.T ? H * 0.1 : 0);
     this.look = new V3(P.x, ly, P.z);
     let best = null;
-    for (const r of [R0 * 1.25, R0 * 0.85, R0 * 0.55]) {
+    const r0 = Math.max(R0 * 1.25, this.ground ? H * 1.7 : this.R * 3.6);   // 몸 전체가 화면에 들어오는 거리 (키 큰 이족형·큰 함선)
+    for (const r of [r0, r0 * 0.72, r0 * 0.48]) {
       for (const da of [0.5 * this.side, -0.5 * this.side, 1.15 * this.side, -1.15 * this.side, 0, Math.PI]) {
         const an = base + da, x = P.x + Math.sin(an) * r, z = P.z + Math.cos(an) * r;
         let y = this.ground ? P.y + Math.max(2.2, H * 0.2) : P.y - Math.min(H * 0.35, 8);
@@ -98,6 +99,7 @@ export class BossIntro {
       if (this.camOk) break;
     }
     this.lookOff = this.look.clone().sub(P);
+    this.camOff = best.p.clone().sub(P);
     this.camP = best.p; this.camD = new V3().subVectors(this.look, best.p).normalize();
   }
 
@@ -110,7 +112,7 @@ export class BossIntro {
   // 유닛 갱신 뒤에: 등장 동작을 얹는다. e: 0(시작) → 1(제자리)
   post(e, dt) {
     const o = this.obj, off = this.off.set(0, 0, 0), b = this.base;
-    if (o) { b.p.copy(o.position); b.q.copy(o.quaternion); b.s.copy(o.scale); this.P.copy(b.p); this.look.copy(b.p).add(this.lookOff); }   // 컷 중에도 조금 움직이는 보스(궤도 비행)를 따라간다
+    if (o) { b.p.copy(o.position); b.q.copy(o.quaternion); b.s.copy(o.scale); this.P.copy(b.p); this.look.copy(b.p).add(this.lookOff); if (!this.ground) this.camP.copy(b.p).add(this.camOff); }   // 컷 중에도 조금 움직이는 보스(궤도 비행)를 따라간다
     if (!o || this.style === "none" || e >= 1) { this._events(1, dt); return; }
     let rx = 0, ry = 0, rz = 0, sy = 1, sxz = 1;
     const st = this.style, Hd = this.Hd, HIT = 0.62;
@@ -125,7 +127,7 @@ export class BossIntro {
         ry = -1.25 * this.side * (1 - sm((e - HIT + 0.08) / (1 - HIT + 0.04)));                 // 몸을 돌려 세운다
       } else rx = 0.1 * (1 - f);
     } else if (st === "burrow") {
-      const f = outCubic(e / 0.86), sh = (1 - f) * this.R * 0.045;
+      const x = clamp(e / 0.86, 0, 1), f = 1 - (1 - x) * (1 - x), sh = (1 - f) * this.R * 0.045;
       off.y = -this.H * 1.08 * (1 - f);
       off.x = Math.sin(e * 61) * sh; off.z = Math.cos(e * 47) * sh;
       rx = -0.16 * (1 - f); rz = 0.05 * Math.sin(e * 23) * (1 - f);
