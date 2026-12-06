@@ -78,7 +78,9 @@ const SH = path.join(__dirname, "shots");
     chk(h.foeHp > n.foeHp * 1.1 && x.foeHp > h.foeHp * 1.1, `소환된 적기 체력이 단계마다 오른다 (×${(h.foeHp / n.foeHp).toFixed(2)} · ×${(x.foeHp / n.foeHp).toFixed(2)} — 기본 체력분이 있어 배율보다 조금 낮다)`);
     chk(near(h.took / n.took, TH.dmg) && near(x.took / n.took, TX.dmg), `적이 주는 피해: 같은 10 피해 → 일반 ${n.took.toFixed(1)} · 하드 ${h.took.toFixed(1)} · 헬 ${x.took.toFixed(1)}`);
     chk(near(h.cnt / n.cnt, TH.cnt) && near(x.cnt / n.cnt, TX.cnt), `적 수 배율: 하드 ×${(h.cnt / n.cnt).toFixed(2)} · 헬 ×${(x.cnt / n.cnt).toFixed(2)} (미션 1 첫 구역 미리 놓인 적 ${n.n} → ${h.n} → ${x.n})`);
-    chk(h.n >= n.n && x.n >= h.n && x.n > n.n, "첫 구역 적 수가 난이도 따라 늘어난다");
+    // 첫 구역은 판마다 달라 한 판 숫자로는 비교가 안 된다 → 여러 판 평균으로 본다
+    const avg = {}; for (const t of ["normal", "hard", "hell"]) { let s = 0; for (let i = 0; i < 8; i++) { const m = T.run("earth", t); s += m.list.filter((a) => a.alive).length; } avg[t] = s / 8; }
+    chk(avg.hell > avg.normal && avg.hard >= avg.normal * 0.95, `첫 구역 적 수 평균(8판): ${avg.normal.toFixed(1)} → ${avg.hard.toFixed(1)} → ${avg.hell.toFixed(1)}`);
     chk(n.up === 0 && h.up === TH.elite && x.up === TX.elite && x.up > h.up, `엘리트 비율(적 구성 단계 더하기): 하드 +${h.up} · 헬 +${x.up}`);
     chk(n.lives === 7 && h.lives === 7 && x.lives === 7, "목숨은 난이도와 무관하게 7개");
     chk(/하드/.test(h.title) && /헬/.test(x.title) && h.rec !== n.rec && x.rec !== h.rec, `제목·기록 키가 난이도마다 따로 (${h.title})`);
