@@ -33,6 +33,8 @@ const CAMP = pos[0] || "earth", TIER = pos[1] || "hard", M0 = +(pos[2] || 1), N 
       const pw = c._playerWeapons.bind(c);
       c._playerWeapons = (dt) => { const t = B.tgt; if (t && t.alive) { const d = pl.body.pos.distanceTo(t.pos), q = t.pos.clone().addScaledVector(t.vel || new V3(), d / 300); pl.aimDir.copy(q).sub(pl.body.pos).normalize(); pl.aimPos.copy(pl.body.pos); } return pw(dt); };
       const ih = g.input.isHeld.bind(g.input); g.input.isHeld = (k) => (k === "fire" ? !!(B.tgt && B.tgt.alive && B.fire) : ih(k));
+      B.src = {}; const dm = c.damage.bind(c); c.damage = (a, amt, att, pt) => { if (a === m.me && a.alive) { const h = a.hp + (a.shield || 0); dm(a, amt, att, pt); if (!att && !B.stk) B.stk = new Error().stack.split("\n").slice(2, 5).join(" | "); const k = att ? (att.bossBar ? "보스" : att.unit ? "지상·함선" : att.kind || "기타") : "지형·기믹"; B.src[k] = (B.src[k] || 0) + Math.max(0, h - a.hp - (a.shield || 0)); return; } return dm(a, amt, att, pt); };
+      m.onImpact = () => {};   // 자동 조종이 벽·적에 스치는 충돌 피해는 뺀다 (사람 조작과 무관)
       B.s = s; B.m = m; B.t0 = m.time; B.stuck = 0; B.lastKills = 0; B.buyT = 0; B.dmgIn = 0; B.deaths = 0; B.lives0 = m.lives;
       // 사고 추락 방지(자동 조종이 벽에 스치는 것)는 실제 조작과 무관 — 충돌 피해만 뺀다
       return { n: m.op.n, lives: m.lives, pts: Math.floor(m.me.aos.pts), map: s.map.id };
@@ -48,7 +50,7 @@ const CAMP = pos[0] || "earth", TIER = pos[1] || "hard", M0 = +(pos[2] || 1), N 
         for (const k of K) { const cost = m.cost(me, k); if (me.aos.pts - (m.lives <= 3 ? 500 : 0) >= cost) { m.wantBuy(k); break; } }
       }
       if (me.alive && !m.cut) {
-        B.th += dt * 0.42;
+        B.th += dt * (Math.sin(m.time * 0.9) > 0.3 ? 0.03 : 0.2);   // 느리게 돌다가 가끔 거의 멈춘다 (평범한 사람만큼 맞게)
         const C0 = m.target || body.pos;
         let tgt = null, bd = 1e9;
         if (m.phase === "fight") for (const o of c.actors) {
@@ -106,7 +108,7 @@ const CAMP = pos[0] || "earth", TIER = pos[1] || "hard", M0 = +(pos[2] || 1), N 
       }
       return { done: m.state === "done" };
     };
-    B.stat = () => { const m = B.m, me = m.me; return { n: m.op.n, state: m.state, win: !!m.bossDead, si: m.si, N: m.N, phase: m.phase, type: m.st && m.st.type, lives: m.lives, kills: m.kills, t: Math.round(m.time - B.t0), pts: Math.floor(me.aos.pts), up: Object.values(me.aos.up).join(""), dmgIn: Math.round(B.dmgIn), deaths: B.deaths, hp: Math.round(me.hp), left: m.list.filter((a) => a.alive).length, boss: (m.list.find((a) => a.alive && a.bossBar) || {}).name, bossHp: (() => { const b = m.list.find((a) => a.alive && a.bossBar); return b ? Math.round(100 * b.hp / b.maxHp) : null; })() }; };
+    B.stat = () => { const m = B.m, me = m.me; return { n: m.op.n, state: m.state, win: !!m.bossDead, si: m.si, N: m.N, phase: m.phase, type: m.st && m.st.type, lives: m.lives, kills: m.kills, t: Math.round(m.time - B.t0), pts: Math.floor(me.aos.pts), up: Object.values(me.aos.up).join(""), dmgIn: Math.round(B.dmgIn), src: Object.entries(B.src).map(([k, v]) => `${k} ${Math.round(v)}`).join(" / "), stk: B.stk, deaths: B.deaths, hp: Math.round(me.hp), left: m.list.filter((a) => a.alive).length, boss: (m.list.find((a) => a.alive && a.bossBar) || {}).name, bossHp: (() => { const b = m.list.find((a) => a.alive && a.bossBar); return b ? Math.round(100 * b.hp / b.maxHp) : null; })() }; };
   }, [CAMP, TIER, M0, GEAR]);
   let cleared = 0;
   for (let i = 0; i < N; i++) {
@@ -118,7 +120,7 @@ const CAMP = pos[0] || "earth", TIER = pos[1] || "hard", M0 = +(pos[2] || 1), N 
       if (r.done || r.why) break;
     }
     const tag = last.win ? "✓ 성공" : r.why ? `… 멈춤(${r.why})` : "✗ 실패";
-    console.log(`[${CAMP} ${TIER}] 미션 ${st.n} (${st.map}) ${tag} · 게임 ${last.t}초 · 실제 ${Math.round((Date.now() - t0) / 1000)}초 · 목숨 ${st.lives}→${last.lives} · 격추 ${last.kills} · 받은 피해 ${last.dmgIn} · 추락 ${last.deaths} · ⓟ ${last.pts} · 업 ${last.up}${last.win ? "" : ` · 스테이지 ${last.si + 1}/${last.N} ${last.type} ${last.phase} 남은 적 ${last.left}${last.boss ? ` · ${last.boss} ${last.bossHp}%` : ""}`}`);
+    console.log(`[${CAMP} ${TIER}] 미션 ${st.n} (${st.map}) ${tag} · 게임 ${last.t}초 · 실제 ${Math.round((Date.now() - t0) / 1000)}초 · 목숨 ${st.lives}→${last.lives} · 격추 ${last.kills} · 받은 피해 ${last.dmgIn} (${last.src}) · 추락 ${last.deaths} · ⓟ ${last.pts} · 업 ${last.up}${last.win ? "" : ` · 스테이지 ${last.si + 1}/${last.N} ${last.type} ${last.phase} 남은 적 ${last.left}${last.boss ? ` · ${last.boss} ${last.bossHp}%` : ""}`}`);
     if (!last.win) break;
     cleared++;
   }

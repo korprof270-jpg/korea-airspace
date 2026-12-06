@@ -31,8 +31,8 @@ export const campOf = (id) => CAMPS.find((c) => c.id === id) || CAMPS[0];
 //  일반은 옛 키 그대로(records["strikeCamp:<진영>"]) → 옛 세이브가 일반 진행으로 이어진다. 하드·헬은 키 뒤에 ":hard" · ":hell"
 export const TIERS = [
   { id: "normal", name: "일반", icon: "", hp: 1, dmg: 1, cnt: 1, elite: 0, pat: 1, combo: 0, dense: 1, add: [], pts: 1, medal: 1, luck: 0 },
-  { id: "hard", name: "하드", icon: "🔥", need: "normal", hp: 1.5, dmg: 1.5, cnt: 1.2, elite: 0.2, pat: 0.82, combo: 0.15, dense: 1.25, add: ["cross"], pts: 1.5, medal: 1.5, luck: 0.3 },
-  { id: "hell", name: "헬", icon: "💀", need: "hard", hp: 2.2, dmg: 2.2, cnt: 1.4, elite: 0.4, pat: 0.68, combo: 0.3, dense: 1.5, add: ["cross", "bloom"], pts: 2.2, medal: 2, luck: 0.6 },
+  { id: "hard", name: "하드", icon: "🔥", need: "normal", hp: 1.4, dmg: 1.5, cnt: 1.2, elite: 0.2, pat: 0.82, combo: 0.15, dense: 1.25, add: ["cross"], pts: 1.5, medal: 1.5, luck: 0.3 },
+  { id: "hell", name: "헬", icon: "💀", need: "hard", hp: 1.9, dmg: 2.1, cnt: 1.35, elite: 0.4, pat: 0.68, combo: 0.3, dense: 1.5, add: ["cross", "bloom"], pts: 2.2, medal: 2, luck: 0.6 },
 ];
 export const tierInfo = (id) => TIERS.find((t) => t.id === id) || TIERS[0];
 const sfx = (t) => { const T = tierInfo(t); return T.id === "normal" ? "" : `:${T.id}`; };

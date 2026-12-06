@@ -1,0 +1,331 @@
+// 돌파 작전 난이도 단계(일반 → 하드 → 헬) · 작전 중 통신 · 전용 보상 시험
+//  해금 순서(진영마다) · 옛 세이브 옮기기 · 난이도별 배율(체력·수·피해·구성·보스 간격) · 하드/헬 보스 추가 패턴 발동 · 통신 문구 표시·대기열·끄기 · 보상(포인트·훈장·운·전용 외형) · 메뉴 탭
+//  사용: node tools/dev/strike-tier-check.cjs [--port=8767]   (스크린샷: tools/dev/shots/strike-tier-*.png)
+const { chromium } = require("playwright");
+const path = require("path");
+const PORT = ((process.argv.find((a) => a.startsWith("--port=")) || "").split("=")[1]) || "8767";
+const SH = path.join(__dirname, "shots");
+(async () => {
+  const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  const page = await b.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  const errs = []; page.on("pageerror", (e) => errs.push(e.message + " " + (e.stack || "").split("\n")[1]));
+  await page.goto(`http://localhost:${PORT}/index.html`);
+  await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
+  let fails = 0;
+  const say = (r) => { for (const [ok, t] of r) { console.log(`${ok ? "✓" : "✗"} ${t}`); if (!ok) fails++; } };
+  await page.evaluate(async () => {
+    const g = window.__game; g.frame = () => {}; g.ui.hide();
+    const { Session } = await import("/js/session.js");
+    const T = (window.T = { R: await import("/js/modes/strikerun.js"), C: await import("/js/config.js"), GP: await import("/js/garage.js"), GR: await import("/js/grades.js"), CM: await import("/js/modes/strikecomms.js"), SY: await import("/js/story.js"), THREE: await import("/vendor/three.module.min.js"), out: [] });
+    T.chk = (ok, t) => T.out.push([!!ok, t]);
+    T.flush = () => T.out.splice(0);
+    T.clear = () => { for (const k of Object.keys(T.C.records)) if (k.startsWith("strike")) delete T.C.records[k]; };
+    T.start = (cfg) => { if (g.session) { g.session.dispose(); g.session = null; } const s = (g.session = new Session(g, (g.lastCfg = cfg))); g.state = "play"; for (let i = 0; i < 500 && s.mode.state !== "run"; i++) s.update(1 / 30); return s.mode; };
+    T.run = (camp, tier) => T.start({ mode: "strike", variant: "strike", camp, tier, run: true, dda: false });
+    T.step = (n = 1) => { const s = g.session; for (let i = 0; i < n; i++) s.update(1 / 30); };
+    T.shown = () => { const s = g.session; for (let i = 0; i < 80 && !s.resultShown; i++) s.update(1 / 30); return s.mode.result; };
+    T.win = () => { const m = g.session.mode; m.bossDead = true; m._end(); return T.shown(); };
+  });
+
+  // 1) 해금 순서 · 세이브 옮기기
+  say(await page.evaluate(() => {
+    const { R, C, chk } = T; T.clear();
+    chk(R.TIERS.map((t) => t.id).join() === "normal,hard,hell", "난이도 셋: 일반 · 하드 · 헬");
+    chk(R.tierOpen("earth", "normal") && !R.tierOpen("earth", "hard") && !R.tierOpen("earth", "hell"), "처음: 지구 일반만 열림");
+    C.records["strikeCampOp:earth"] = 14;
+    chk(!R.tierOpen("earth", "hard"), "지구 일반 14까지: 하드 잠김");
+    C.records["strikeCampOp:earth"] = 15;
+    chk(R.tierOpen("earth", "hard") && !R.tierOpen("earth", "hell"), "지구 일반 15 → 지구 하드 열림 · 헬은 잠김");
+    chk(R.tierOpen("machine", "normal") && !R.tierOpen("machine", "hard"), "기계제국: 일반은 열리고(지구 15) 하드는 잠김 — 진영마다 따로");
+    C.records["strikeCampOp:earth:hard"] = 15;
+    chk(R.tierOpen("earth", "hell") && !R.tierOpen("machine", "hell"), "지구 하드 15 → 지구 헬 열림 (다른 진영은 그대로)");
+    const cfg = R.runCfg({ mode: "strike", run: true, camp: "machine", tier: "hell" });
+    chk(cfg.tier === "normal", "잠긴 난이도로 출격 설정 → 일반으로 (runCfg)");
+    // 진행은 난이도마다 따로
+    R.saveRun("earth", { m: 4, pts: 900, up: { laser: 2 }, lives: 5, cont: 0 }, "hard");
+    R.saveRun("earth", { m: 9, pts: 300, up: {}, lives: 7, cont: 0 });
+    chk(R.loadRun("earth", "hard").m === 4 && R.loadRun("earth").m === 9 && !R.loadRun("earth", "hell"), "진행 저장: 일반 미션 9 · 하드 미션 4 · 헬 없음 (서로 건드리지 않는다)");
+    chk(R.runCfg({ mode: "strike", run: true, camp: "earth", tier: "hard" }).op === 4, "하드 출격 → 하드 진행의 미션 4");
+    R.wipeRun("earth", "hard");
+    chk(!R.loadRun("earth", "hard") && R.loadRun("earth").m === 9, "하드 '처음부터' → 일반 진행은 그대로");
+    // 옛 세이브: (a) 맵마다 작전을 고르던 때의 기록 (b) 난이도가 생기기 전의 진영 진행 → 둘 다 일반 진행으로
+    T.clear(); C.records["strikeOp:city"] = 6;
+    const a = R.loadRun("earth");
+    chk(a && a.m === 7 && R.campDone("earth") === 6 && R.campDone("earth", "hard") === 0 && !R.loadRun("earth", "hard"), "옛 기록(strikeOp:city=6) → 지구 일반 미션 7부터 · 하드/헬 기록 없음");
+    T.clear(); C.records["strikeCamp:machine"] = { v: 1, m: 11, pts: 4321, up: { armor: 7 }, lives: 3, cont: 1 }; C.records["strikeCampOp:machine"] = 10; C.records["strikeCampOp:earth"] = 15;
+    const o = R.loadRun("machine");
+    chk(o.m === 11 && o.pts === 4321 && o.lives === 3 && o.cont === 1 && o.up.armor === 7, "난이도 이전 세이브(strikeCamp:machine) → 일반 진행으로 그대로 이어진다");
+    chk(JSON.stringify(Object.keys(C.records).filter((k) => /:(hard|hell)$/.test(k))) === "[]", "옮기기는 하드·헬 키를 만들지 않는다");
+    return T.flush();
+  }));
+
+  // 2) 난이도별 배율
+  say(await page.evaluate(() => {
+    const { R, C, chk } = T; T.clear();
+    C.records["strikeCampOp:earth"] = 15; C.records["strikeCampOp:earth:hard"] = 15;
+    const V = {};
+    for (const t of ["normal", "hard", "hell"]) {
+      const m = T.run("earth", t), c = m.combat, me = m.me;
+      const foe = c.spawnBot({ kind: "grunt", team: 1, pos: me.pos.clone().add(new T.THREE.Vector3(30, 20, 0)), temp: true, hpScale: m.lvl });
+      me.hp = me.maxHp; me.shield = 0; me.spawnGodT = 0; const h0 = me.hp; c.damage(me, 10, foe, me.pos); const took = h0 - me.hp;
+      const grunts = m.list.filter((a) => a.alive);
+      V[t] = { hp: m.op.hp, cnt: m.op.cnt, lvl: m.lvl, dmg: c.diff.dmg, took, up: m.tierUp, n: grunts.length, foeHp: foe.maxHp, lives: m.lives, title: m.title, tier: m.tier, rec: m.recKey };
+      c.removeActor(foe);
+    }
+    const n = V.normal, h = V.hard, x = V.hell, TH = R.tierInfo("hard"), TX = R.tierInfo("hell"), near = (a, b) => Math.abs(a - b) < 0.02 * Math.max(1, Math.abs(b));
+    T.V = V;
+    chk(near(h.hp / n.hp, TH.hp) && near(x.hp / n.hp, TX.hp), `적 체력 배율: 하드 ×${(h.hp / n.hp).toFixed(2)} · 헬 ×${(x.hp / n.hp).toFixed(2)} (실제 적기 최대 체력 ${Math.round(n.foeHp)} → ${Math.round(h.foeHp)} → ${Math.round(x.foeHp)})`);
+    chk(h.foeHp > n.foeHp * 1.1 && x.foeHp > h.foeHp * 1.1, `소환된 적기 체력이 단계마다 오른다 (×${(h.foeHp / n.foeHp).toFixed(2)} · ×${(x.foeHp / n.foeHp).toFixed(2)} — 기본 체력분이 있어 배율보다 조금 낮다)`);
+    chk(near(h.took / n.took, TH.dmg) && near(x.took / n.took, TX.dmg), `적이 주는 피해: 같은 10 피해 → 일반 ${n.took.toFixed(1)} · 하드 ${h.took.toFixed(1)} · 헬 ${x.took.toFixed(1)}`);
+    chk(near(h.cnt / n.cnt, TH.cnt) && near(x.cnt / n.cnt, TX.cnt), `적 수 배율: 하드 ×${(h.cnt / n.cnt).toFixed(2)} · 헬 ×${(x.cnt / n.cnt).toFixed(2)} (미션 1 첫 구역 미리 놓인 적 ${n.n} → ${h.n} → ${x.n})`);
+    chk(h.n >= n.n && x.n >= h.n && x.n > n.n, "첫 구역 적 수가 난이도 따라 늘어난다");
+    chk(n.up === 0 && h.up === TH.elite && x.up === TX.elite && x.up > h.up, `엘리트 비율(적 구성 단계 더하기): 하드 +${h.up} · 헬 +${x.up}`);
+    chk(n.lives === 7 && h.lives === 7 && x.lives === 7, "목숨은 난이도와 무관하게 7개");
+    chk(/하드/.test(h.title) && /헬/.test(x.title) && h.rec !== n.rec && x.rec !== h.rec, `제목·기록 키가 난이도마다 따로 (${h.title})`);
+    return T.flush();
+  }));
+  // 엘리트 비율: 역할 뽑기 분포
+  say(await page.evaluate(async () => {
+    const { chk } = T, A = await import("/js/modes/strikeambush.js");
+    const frac = (up) => { const m = { op: { n: 5 }, N: 4, si: 1, tierUp: up }, t = A.tierOf(m); let e = 0; for (let i = 0; i < 2000; i++) { const k = A.rolePick("drone", t, (i + 0.5) / 2000); if (k !== "grunt" && k !== "kamikaze") e++; } return e / 2000; };
+    const a = frac(0), h = frac(T.R.tierInfo("hard").elite), x = frac(T.R.tierInfo("hell").elite);
+    chk(h > a + 0.05 && x > h + 0.05, `엘리트(에이스·방패·저격·스텔스) 비율 — 미션 5: 일반 ${(a * 100).toFixed(0)}% · 하드 ${(h * 100).toFixed(0)}% · 헬 ${(x * 100).toFixed(0)}%`);
+    return T.flush();
+  }));
+
+  // 3) 보스: 간격 단축 · 추가 패턴 (하드 cross · 헬 cross+bloom) · 약점 구조 유지
+  for (const tier of ["normal", "hard", "hell"]) {
+    say(await page.evaluate((tier) => {
+      const { chk, THREE } = T, m = T.run("earth", tier), c = m.combat, me = m.me, V3 = THREE.Vector3;
+      // 교전 상태로 만들고 최종 보스를 직접 세운다
+      m._launch && m.phase === "rest" && m._launch(); T.step(5);
+      const L = m._spawnBoss("twin", true, true); m._push(L); if (m.cut && m.endCut) m.endCut();
+      for (let i = 0; i < 200 && m.cut; i++) T.step();
+      const boss = L[0], br = m.brains.find((q) => q.a === boss);
+      const sets = br.sets.map((s) => s.join(","));
+      const has = (i, k) => br.sets[i].includes(k);
+      if (tier === "normal") chk(!br.sets.flat().includes("cross") && !br.sets.flat().includes("bloom"), "일반: 보스 패턴 목록에 난이도 전용 패턴 없음");
+      if (tier === "hard") chk(!has(0, "cross") && has(1, "cross") && has(2, "cross") && !br.sets.flat().includes("bloom"), `하드: 2·3단계에 십자 포화(cross) — ${sets[1]}`);
+      if (tier === "hell") chk(has(0, "cross") && has(1, "cross") && has(1, "bloom") && has(2, "bloom"), `헬: 1단계부터 십자 포화, 2·3단계에 탄막 고리(bloom) — ${sets[1]}`);
+      // 간격: 패턴이 끝난 뒤 다음 패턴까지 (같은 단계·같은 미션)
+      const pat = (m.tier && m.tier.pat) || 1;
+      me.invulnerable = true;
+      const keep = () => { me.hp = me.maxHp; };
+      // 자연 발동: 보스 체력 60%(2단계)에서 최대 150초 돌려 어떤 패턴이 나오는지 · 간격 재기
+      boss.hp = boss.maxHp * 0.6; br.shieldDone = true;
+      const seen = {}, gaps = []; let lastEnd = -1, prev = null, t = 0;
+      for (let i = 0; i < 30 * 150; i++) {
+        keep(); boss.hp = Math.max(boss.hp, boss.maxHp * 0.6); T.step(); t += 1 / 30;
+        const k = br.act && br.act.k !== "morph" ? br.act.k : null;
+        if (k && !prev) { seen[k] = (seen[k] || 0) + 1; if (lastEnd >= 0) gaps.push(t - lastEnd); }
+        if (!k && prev) lastEnd = t;
+        prev = k;
+        if (tier !== "normal" && seen.cross && (tier !== "hell" || seen.bloom) && gaps.length >= 4) break;
+        if (tier === "normal" && gaps.length >= 5) break;
+      }
+      const gap = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0;
+      T.gap = T.gap || {}; T.gap[tier] = gap;
+      chk(gaps.length >= 3, `${tier}: 2단계 패턴 사이 평균 ${gap.toFixed(2)}초 (배율 ${pat}) · 나온 패턴 ${JSON.stringify(seen)}`);
+      if (tier === "hard") chk(seen.cross > 0 && T.gap.hard < T.gap.normal * 0.95, `하드: 십자 포화가 실제로 발동 · 간격 ${T.gap.normal.toFixed(2)} → ${T.gap.hard.toFixed(2)}초`);
+      if (tier === "hell") chk(seen.cross > 0 && seen.bloom > 0 && T.gap.hell < T.gap.hard, `헬: 십자 포화·탄막 고리 발동 · 간격 ${T.gap.hard.toFixed(2)} → ${T.gap.hell.toFixed(2)}초`);
+      if (tier !== "normal") {
+        // 십자 포화 맞는지 / 피할 수 있는지: 광선 위에 서 있으면 맞고, 예고 동안 사이로 비키면 안 맞는다
+        const fire = (dodge) => {
+          if (br.act) br._endAct(); if (br.act2) br._endAct2();
+          me.invulnerable = false; me.spawnGodT = 0; me.dodgeT = 0; me.hp = me.maxHp; me.shield = 0;
+          const P = br._pos().clone(); const p0 = new V3(P.x + 40, boss.pos.y, P.z);
+          const B = g0.session.player.body; B.pos.copy(p0); B.vel.set(0, 0, 0); me.pos.copy(p0);
+          br._start("cross"); const A = br.act; let hit = 0, k = A && A.k;
+          for (let i = 0; i < 30 * 5 && br.act === A; i++) {
+            const h0 = me.hp;
+            if (dodge) { const d = new V3().copy(p0).sub(boss.pos); const ang = Math.atan2(d.x, d.z) + Math.PI / 8 * (A.n >= 1 || A.fired ? 1 : 1); const r = Math.hypot(d.x, d.z); const q = new V3(boss.pos.x + Math.sin(ang) * r, p0.y, boss.pos.z + Math.cos(ang) * r); B.pos.copy(q); me.pos.copy(q); } else { B.pos.copy(p0); me.pos.copy(p0); }
+            B.vel.set(0, 0, 0); br.moveT = 9;
+            br.act.t += 1 / 30; if (br.act.step(1 / 30) === false) br._endAct();
+            br.fx.update(1 / 30, (T.ft = (T.ft || 1e6) + 1), c.actors);
+            if (me.hp < h0) hit += h0 - me.hp; me.hp = me.maxHp;
+          }
+          me.invulnerable = true;
+          return { k, hit };
+        };
+        const g0 = window.__game;
+        const a = fire(false), d = fire(true);
+        chk(a.k === "cross" && a.hit > 0, `${tier}: 십자 포화 — 광선 위에 있으면 맞는다 (피해 ${a.hit.toFixed(0)})`);
+        chk(d.hit === 0, `${tier}: 십자 포화 — 예고 동안 광선 사이(22.5°)로 비키면 안 맞는다 (피해 ${d.hit.toFixed(0)})`);
+      }
+      if (tier === "hell") {
+        if (br.act) br._endAct();
+        const before = br.fx.projs.filter((p) => p.on).length; br._start("bloom"); const A = br.act; let max = 0;
+        for (let i = 0; i < 30 * 5 && br.act === A; i++) { br.act.t += 1 / 30; if (br.act.step(1 / 30) === false) br._endAct(); max = Math.max(max, br.fx.projs.filter((p) => p.on).length); }
+        chk(A.k === "bloom" && max - before >= 20, `헬: 탄막 고리 — 빛 구슬 ${max - before}개가 고리로 나간다`);
+      }
+      // 약점·히트 판정 구조는 그대로: 부위(약점) 수가 일반과 같다
+      const parts = br.T && br.T.P ? br.T.P.list.length : -1;
+      T.parts = T.parts || {}; T.parts[tier] = `${boss.name}|${parts}|${boss.radius && boss.radius.toFixed(1)}`;
+      if (tier !== "normal") chk(T.parts[tier] === T.parts.normal, `${tier}: 보스 약점·크기 구조는 일반과 같다 (${T.parts[tier]})`);
+      return T.flush();
+    }, tier));
+    if (tier !== "normal") {
+      // 십자 포화 예고 장면
+      await page.evaluate((tier) => {
+        const g = window.__game, s = g.session, m = s.mode, br = m.brains.find((q) => q.a.stBoss), THREE = T.THREE, me = m.me;
+        if (br.act) br._endAct();
+        const P = br._pos(), B = s.player.body; B.pos.set(P.x + 55, P.y + 16, P.z + 20); B.vel.set(0, 0, 0);
+        B.quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(B.pos, new THREE.Vector3(P.x, P.y + 10, P.z), new THREE.Vector3(0, 1, 0)));
+        br._start(tier === "hell" ? "bloom" : "cross");
+        for (let i = 0; i < (tier === "hell" ? 62 : 34); i++) { B.pos.set(P.x + 55, P.y + 16, P.z + 20); B.vel.set(0, 0, 0); B.quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(B.pos, new THREE.Vector3(br._pos().x, br._pos().y + 10, br._pos().z), new THREE.Vector3(0, 1, 0))); me.hp = me.maxHp; s.update(1 / 30); }
+        s.render();
+      }, tier);
+      await page.screenshot({ path: path.join(SH, `strike-tier-boss-${tier}.png`) });
+    }
+  }
+
+  // 4) 통신: 화자 · 한 줄씩 · 대기열 · 끄기 · 글자 수
+  say(await page.evaluate(() => {
+    const { R, C, CM, SY, chk } = T; T.clear(); C.settings.hud.comms = true;
+    // 자료 검사: 진영마다 15미션 시작·끝 줄, 화자는 아군 인물만, 한 줄 길이
+    const ally = new Set(["서하린", "윤채아", "진세라", "유리", "아샤", "모아"]); let n = 0, long = [], bad = [];
+    const each = (camp, L) => { for (const x of [].concat(L || [])) { if (typeof x !== "string") continue; n++; const [r, t] = x.split("|"); const who = CM.SPEAKERS[camp][r]; if (!ally.has(who) || !SY.CAST[who]) bad.push(x); if (t.replace("{n}", "").length > 28) long.push(`${t}(${t.length})`); } };
+    const walk = (camp, o) => { if (typeof o === "string" || Array.isArray(o) && typeof o[0] === "string") return each(camp, o); if (o && typeof o === "object") for (const v of Object.values(o)) walk(camp, v); };
+    for (const camp of ["earth", "machine", "ail"]) { walk(camp, CM.COMMS[camp]); chk(CM.COMMS[camp].m.length === 15 && CM.COMMS[camp].m.every((m) => m.s.length >= 1 && m.s.length <= 2 && m.e), `${camp}: 15미션 모두 시작 1~2줄 · 끝 1줄`); }
+    chk(!bad.length, `화자는 모두 아군 스토리 인물 (${n}줄) ${bad.join(" / ")}`);
+    chk(!long.length, `한 줄 28자 이하 ${long.join(" / ")}`);
+    const sp = Object.values(CM.SPEAKERS).map((s) => `${s.c}·${s.o}`);
+    chk(new Set(Object.values(CM.SPEAKERS).flatMap((s) => [s.c, s.o])).size === 6, `진영마다 지휘·관제가 다르다: ${sp.join(" / ")}`);
+    for (const camp of ["earth", "machine", "ail"]) for (const t of ["hard", "hell"]) { let ok = true; for (let i = 1; i <= 15; i++) { const s = CM.storyLines(camp, t, i, "start"), e = CM.storyLines(camp, t, i, "clear"); if (s.length !== 1 || e.length !== 1 || !s[0] || !e[0] || s[0] === CM.COMMS[camp].m[i - 1].s[0]) ok = false; } chk(ok, `${camp} ${t}: 15미션 시작·끝 변주 줄`); }
+    // 표시
+    const m = T.run("earth", "normal"), cm = m.comms, s = window.__game.session;
+    chk(!!cm && !s.cfg.radio, "진영 진행: 통신 줄 사용 · 아래쪽 사령부 무전 패널은 쓰지 않는다");
+    T.step(60);
+    chk(cm.cur && cm.cur.who === "서하린" && cm.cur.text === "오메가는 끝났는데 저놈들은 안 멈췄어.", `미션 시작: "${cm.cur && cm.cur.who} — ${cm.cur && cm.cur.text}"`);
+    chk(cm.q.length === 1 && cm.q[0].who === "윤채아", "둘째 줄(윤채아)은 대기열에서 기다린다 — 한 번에 한 줄");
+    return T.flush();
+  }));
+  await page.evaluate(() => { window.__game.session.render(); });
+  await page.screenshot({ path: path.join(SH, "strike-tier-comms-start.png") });
+  say(await page.evaluate(() => {
+    const { C, CM, chk } = T, m = window.__game.session.mode, cm = m.comms, h = window.__game.session.hud;
+    const r = cm.rect, L = h.L;
+    chk(r && r.x >= 0 && r.y < h.H * 0.25 && r.x + r.w < L.cx - 40 * h.u && r.h <= 24 * h.u, `자리: 왼쪽 위 한 줄 (x ${Math.round(r.x)}~${Math.round(r.x + r.w)}, y ${Math.round(r.y)}, 높이 ${Math.round(r.h)}px / 화면 ${h.W}x${h.H}) — 가운데·아래와 겹치지 않는다`);
+    T.step(Math.ceil((CM.SHOW + CM.GAP) * 30) + 3);
+    chk(cm.cur && cm.cur.who === "윤채아", `${CM.SHOW}초 뒤 다음 줄: "${cm.cur && cm.cur.who} — ${cm.cur && cm.cur.text}"`);
+    const t0 = cm.log[0].at, t1 = cm.log[1].at;
+    chk(t1 - t0 >= CM.SHOW && t1 - t0 < CM.SHOW + 0.6, `줄 사이 ${(t1 - t0).toFixed(2)}초 (표시 ${CM.SHOW}초 + 틈)`);
+    // 사건 줄: 진입 · 경보 · 매복 · 보스 · 목숨 · 다음 구역
+    T.step(100); cm.q.length = 0; cm.cur = null;
+    const evs = [["enter", { type: "infil" }], ["alarm", {}], ["ambush", {}], ["boss", {}], ["order", { type: "fight", name: "천변" }], ["life", {}]];
+    const got = evs.map(([e, o]) => cm.ev(e, o));
+    chk(got.slice(0, 4).every(Boolean), "사건(구역 진입·경보·매복·보스)마다 한 줄씩 들어간다");
+    chk(cm.q.length <= CM.QMAX, `대기열은 최대 ${CM.QMAX}줄 (지금 ${cm.q.length})`);
+    chk(!cm.ev("alarm"), "같은 사건(경보)은 잇달아 되풀이하지 않는다");
+    const n0 = cm.log.length; T.step(Math.ceil((CM.SHOW + CM.GAP) * 30 * 2.2));
+    const two = cm.log.slice(n0);
+    chk(two.length >= 2 && two.every((x, i) => !i || x.at - two[i - 1].at >= CM.SHOW), `대기열에서 차례로: ${two.map((x) => x.text).join(" → ")}`);
+    cm.q.length = 0; cm.cur = null; cm.ev("order", { type: "fight", name: "천변" }); T.step(12);
+    chk(cm.cur && /천변/.test(cm.cur.text), `다음 구역 한 줄: "${cm.cur && cm.cur.text}"`);
+    // 오래 기다린 줄은 버린다
+    cm.q.length = 0; cm.cur = null; cm.push("o|시험 줄", { ttl: 0.5 }); cm.push("o|앞 줄", { front: true }); T.step(Math.ceil((CM.SHOW + CM.GAP) * 30) + 20);
+    chk(!cm.log.some((x) => x.text === "시험 줄"), "제때 못 나간 줄(유효 0.5초)은 버린다");
+    // 끄기
+    C.settings.hud.comms = false; cm.q.length = 0; cm.cur = null;
+    const off = cm.ev("boss") || cm.ev("start") || cm.push("o|꺼진 줄"); T.step(40);
+    chk(!off && !cm.cur && !cm.q.length, "설정(HUD 항목 '작전 통신 문구')을 끄면 아무 줄도 뜨지 않는다");
+    chk(C.HUD_ITEMS.some((x) => x[0] === "comms") && C.DEFAULTS.hud.comms === true, "설정 화면 HUD 항목에 토글 '작전 통신 문구' (기본 켜짐)");
+    C.settings.hud.comms = true;
+    return T.flush();
+  }));
+  // 실제 흐름에서 뜨는지: 구역 진입 · 보스
+  say(await page.evaluate(() => {
+    const { chk } = T, m = T.run("ail", "normal"), cm = m.comms;
+    T.step(20); m._launch(); T.step(Math.ceil(30 * 11));
+    const L = cm.log.map((x) => `${x.who}:${x.text}`);
+    chk(cm.log.length >= 3 && cm.log[0].who === "아샤" && cm.log.some((x) => x.who === "모아"), `에일 미션 1 흐름: ${L.join(" → ")}`);
+    cm.q.length = 0; cm.cur = null; const B = m._spawnBoss("twin", true, true); m._push(B); for (let i = 0; i < 300 && m.cut; i++) T.step(); T.step(20);
+    chk(cm.cur || cm.log.length > L.length, `보스 등장 줄: "${(cm.cur || cm.log[cm.log.length - 1]).text}"`);
+    return T.flush();
+  }));
+  await page.evaluate(() => { const s = window.__game.session; s.render(); });
+  await page.screenshot({ path: path.join(SH, "strike-tier-comms-boss.png") });
+
+  // 5) 보상: 포인트·훈장 배율 · 상위 등급 확률 · 완주 전용 외형
+  say(await page.evaluate(() => {
+    const { R, C, GP, GR, chk } = T; T.clear();
+    for (const c of ["earth", "machine", "ail"]) { C.records[`strikeCampOp:${c}`] = 15; C.records[`strikeCampOp:${c}:hard`] = 14; }
+    const pts = (tier, n = 5) => { const r = GP.onResult({ mode: "strike", variant: "strike" }, { win: true, stars: 3, strikeOp: n, strikeWin: true, strikeFirst: false, strikeTier: tier, strike: { op: n, tier } }); return r.lines.find((l) => /미션 5/.test(l.label)).value; };
+    const pn = pts("normal"), ph = pts("hard"), px = pts("hell");
+    chk(pn === "+450P" && ph === "+675P" && px === "+990P", `미션 5 승리 포인트: 일반 ${pn} · 하드 ${ph} · 헬 ${px}`);
+    const L = (tier) => GR.dropLuck({ mode: "strike", variant: "strike", op: 5, difficulty: "normal" }, { stars: 3, strikeTier: tier, strike: { op: 5, tier } });
+    const w = (tier) => GR.partDropWeights(L(tier)), lw = (tier) => GR.dropWeights(L(tier));
+    chk(L("hard") > L("normal") && L("hell") > L("hard"), `보상 운: 일반 ${L("normal").toFixed(2)} · 하드 ${L("hard").toFixed(2)} · 헬 ${L("hell").toFixed(2)}`);
+    const pc = (x) => (x * 100).toFixed(1) + "%";
+    chk(w("hell")[4] > w("hard")[4] && w("hard")[4] > w("normal")[4] && w("hell")[3] > w("normal")[3], `파츠 영웅/전설 확률: 일반 ${pc(w("normal")[3])}/${pc(w("normal")[4])} · 하드 ${pc(w("hard")[3])}/${pc(w("hard")[4])} · 헬 ${pc(w("hell")[3])}/${pc(w("hell")[4])}`);
+    chk(lw("hell")[4] > lw("normal")[4], `외형 전설 확률: 일반 ${pc(lw("normal")[4])} · 하드 ${pc(lw("hard")[4])} · 헬 ${pc(lw("hell")[4])}`);
+    // 훈장: 미션 5 (기본 2)
+    const medal = (tier) => { R.saveRun("earth", { m: 5, pts: 0, up: {}, lives: 7, cont: 0 }, tier); if (tier !== "normal") C.records[`strikeCampOp:earth${tier === "normal" ? "" : ":" + tier}`] = 14; else C.records["strikeCampOp:earth"] = 15; if (tier === "hell") C.records["strikeCampOp:earth:hard"] = 15; const m0 = GP.medals(); T.run("earth", tier); T.win(); return GP.medals() - m0; };
+    C.records["strikeCampOp:earth:hell"] = 14;
+    const mn = medal("normal"), mh = medal("hard"), mx = medal("hell");
+    chk(mn === 2 && mh === 3 && mx === 4, `미션 5 훈장(첫 승리 아님): 일반 ${mn} · 하드 ${mh} · 헬 ${mx}`);
+    // 전용 외형: 하드 15 완주 → 꼬리빛, 헬 15 완주 → 스킨 (진영마다)
+    const names = [];
+    for (const camp of ["earth", "machine", "ail"]) for (const tier of ["hard", "hell"]) {
+      const G = GP.STRIKE_GIFTS[`${camp}:${tier}`];
+      C.records[`strikeCampOp:${camp}:hard`] = tier === "hard" ? 14 : 15; if (tier === "hell") C.records[`strikeCampOp:${camp}:hell`] = 14;
+      R.saveRun(camp, { m: 15, pts: 0, up: {}, lives: 7, cont: 0 }, tier);
+      const had = GP.owns(G.kind, G.v), pool0 = [0, 1, 2, 3, 4].flatMap((g) => GP.dropPool(g)).some((x) => x.kind === G.kind && x.v === G.v), buy0 = GP.buy(G.kind, G.v);
+      const m = T.run(camp, tier), r = T.win();
+      const card = r.reward && (r.reward.drops || []).find((d) => d.gift);
+      names.push(`${camp} ${tier}: ${G.kind === "trail" ? "꼬리빛" : "스킨"} 「${G.name}」`);
+      chk(!had && !pool0 && !buy0 && GP.owns(G.kind, G.v) && r.strikeGift && r.strikeGift.v === G.v && card && card.v === G.v && R.campDone(camp, tier) === 15, `${camp} ${tier} 완주 → 전용 ${G.kind} 「${G.name}」 지급 (그 전에는 없음 · 뽑기에 안 나옴 · 살 수 없음) + 보상 카드`);
+      if (tier === "hard") chk(R.tierOpen(camp, "hell"), `${camp} 하드 완주 → 헬 열림`);
+    }
+    // 다시 깨도 중복 지급 없음
+    R.saveRun("earth", { m: 15, pts: 0, up: {}, lives: 7, cont: 0 }, "hell"); T.run("earth", "hell"); const r2 = T.win();
+    chk(!r2.strikeGift, "이미 받은 전용 외형은 다시 주지 않는다");
+    // 일반 완주에는 전용 외형 없음
+    R.saveRun("earth", { m: 15, pts: 0, up: {}, lives: 7, cont: 0 }); T.run("earth", "normal"); chk(!T.win().strikeGift, "일반 완주에는 전용 외형이 없다");
+    T.names = names;
+    return T.flush();
+  }));
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: path.join(SH, "strike-tier-reward.png") });
+
+  // 6) 메뉴: 난이도 탭 (잠금 · 고르기 · 진행 따로)
+  say(await page.evaluate(async () => {
+    const { R, C, chk } = T, g = window.__game; T.clear();
+    if (g.session) { g.session.dispose(); g.session = null; } g.state = "menu";
+    C.records["strikeCampOp:earth"] = 15; R.saveRun("earth", { m: 3, pts: 500, up: {}, lives: 6, cont: 0 }, "hard");
+    Object.assign(g.ui.sel, { mode: "survival", svType: "strike", variant: "strike", camp: "earth", tier: "normal", party: "solo" });
+    g.ui.show("setup");
+    const q = (s) => [...g.ui.root.querySelectorAll(s)];
+    let tabs = q(".dtier button");
+    chk(tabs.length === 3 && tabs.map((b) => b.textContent.trim()).join() === "일반,하드,헬", "돌파 작전 화면 머리줄에 난이도 탭 일반 · 하드 · 헬");
+    chk(!tabs[0].disabled && !tabs[1].disabled && tabs[2].disabled && !!tabs[2].querySelector(".dlock") && tabs[0].classList.contains("on"), "지구: 일반(고름) · 하드(열림) · 헬(자물쇠)");
+    chk(q(".dhead .dtabs").length === 2 && q(".dhead .dtabs")[1].textContent.includes("혼자"), "혼자/협동 전환은 그대로 (난이도 탭과 나란히)");
+    const hr = g.ui.root.querySelector(".dhead").getBoundingClientRect(), tr = q(".dhead .dtabs").map((e) => e.getBoundingClientRect()), h1 = g.ui.root.querySelector(".dhead h1").getBoundingClientRect();
+    const r1 = document.createRange(); r1.selectNodeContents(g.ui.root.querySelector(".dhead h1")); const tw = r1.getBoundingClientRect();
+    chk(tr[0].right <= tr[1].left + 1 && tr[1].right <= hr.right + 1 && tw.right <= tr[0].left, `머리줄 안에서 겹치지 않는다 (제목 ~${Math.round(tw.right)} · 난이도 ${Math.round(tr[0].left)}~${Math.round(tr[0].right)} · 인원 ${Math.round(tr[1].left)}~${Math.round(tr[1].right)} / ${innerWidth})`);
+    tabs[1].click(); tabs = q(".dtier button");
+    chk(g.ui.sel.tier === "hard" && tabs[1].classList.contains("on"), "하드 탭을 누르면 하드로");
+    const sub = q(".dtile")[0].textContent;
+    chk(/2 \/ 15/.test(sub) && /이어하기/.test(g.ui.root.querySelector(".dfoot").textContent), `타일·단추가 하드 진행을 보여 준다 (${sub.trim()})`);
+    q('.dtile')[1].click();
+    chk(g.ui.sel.camp === "machine" && g.ui._stier() === "normal" && q(".dtier button")[1].disabled, "기계제국(하드 잠김)을 고르면 일반으로 돌아가고 하드 탭은 자물쇠");
+    q('.dtile')[0].click(); q(".dtier button")[1].click();
+    return T.flush();
+  }));
+  await page.screenshot({ path: path.join(SH, "strike-tier-menu.png") });
+  say(await page.evaluate(async () => {
+    const { R, chk } = T, g = window.__game;
+    g.ui.root.querySelector('.dfoot [data-a="start"]').click();
+    for (let i = 0; i < 50 && !g.session; i++) await new Promise((r) => setTimeout(r, 100));
+    const s = g.session, m = s && s.mode;
+    chk(m && m.tier.id === "hard" && m.op.n === 3 && s.cfg.tier === "hard", `이어하기 → 하드 미션 3으로 출격 (${m && m.title})`);
+    if (g.session) { g.quit ? g.quit() : (g.session.dispose(), g.session = null); }
+    return T.flush();
+  }));
+
+  console.log("전용 보상:", (await page.evaluate(() => T.names)).join(" · "));
+  if (errs.length) { console.log("page errors:\n" + errs.slice(0, 8).join("\n")); fails += errs.length; }
+  console.log(fails ? `strike-tier-check: 실패 ${fails}건` : "strike-tier-check: all ok");
+  await b.close();
+  process.exit(fails ? 1 : 0);
+})();

@@ -221,7 +221,7 @@ export class StrikeComms {
   // m: StrikeMode (m.camp 진영 · m.tier 난이도 · m.op.n 미션)
   constructor(m) {
     this.m = m; this.camp = m.camp ? m.camp.id : null; this.C = this.camp ? COMMS[this.camp] : null;
-    this.q = []; this.cur = null; this.gap = 0; this.clock = 0; this.last = {}; this.log = []; this.rn = 0;
+    this.q = []; this.cur = null; this.gap = 1.2; this.clock = 0; this.last = {}; this.log = []; this.rn = 0;
   }
   get on() { return !!this.C && !(settings.hud && settings.hud.comms === false); }
   _pick(L) { L = asList(L); return L.length ? L[this.rn++ % L.length] : null; }   // 차례로 돌려 쓴다 (같은 줄이 잇달아 나오지 않게 · 난수 없음 — 협동 씨앗을 건드리지 않는다)
@@ -246,7 +246,7 @@ export class StrikeComms {
     if (ev === "clear") { this.q.length = 0; if (this.cur && this.cur.t < SHOW - FADE_OUT) this.cur.t = SHOW - FADE_OUT; return this.push(storyLines(this.camp, tier, n, "clear")[0], { ttl: 30, keep: true }); }
     if (ev === "final") { const L = storyLines(this.camp, tier, n, "final"); return this.push(L.length ? L[0] : this._pick(P.boss), { ttl: 12, keep: true }); }
     if (ev === "order") { const k = o.last ? "last" : DEVK.has(o.type) ? "dev" : o.type; return this.push(this._pick(P.order[k] || P.order.fight), { n: o.name, ttl: 12 }); }
-    if (ev === "enter") { const k = DEVK.has(o.type) ? "dev" : o.type; return this.push(this._pick(P.enter[k] || P.enter.fight), { ttl: 6 }); }
+    if (ev === "enter") { const k = DEVK.has(o.type) ? "dev" : o.type; return this.push(this._pick(P.enter[k] || P.enter.fight), { ttl: 10 }); }
     if (ev === "alarm") return cool("alarm", 20) ? false : this.push(this._pick(P.alarm), { ttl: 5, front: true });
     if (ev === "ambush") return cool("ambush", 25) ? false : this.push(this._pick(P.ambush), { ttl: 5, front: true });
     if (ev === "gim") return cool("gim", 45) ? false : this.push(this._pick(P.gim), { ttl: 4 });
