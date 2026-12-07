@@ -1,20 +1,55 @@
-// 함대전 균형 점검 — 규칙만 돌린다(화면 없음). 내 쪽도 규칙대로 움직이는 봇(runToEnd: 기본 배치 → 턴마다 명령·실행)으로 전쟁을 여러 번 치른다
-//  사용: node tools/dev/fleetwar-bot.mjs [전쟁 수=40]
-const FW = await import(new URL("../../sim/js/fleetwarcore.js", import.meta.url).href);
-const N = +process.argv[2] || 40;
-// 지형 비율
-if (process.argv.includes("map")) for (let p = 0; p < 7; p++) { const M = FW.map(p), n = {}; for (const t of M.t) n[FW.TK[t]] = (n[FW.TK[t]] || 0) + 1; console.log(FW.PLANETS[p].name.padEnd(8), Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(" · ")); }
-function shop(st) { for (let k = 0; k < 20; k++) { const ks = ["gun", "fl", "wing", "hull"].filter((x) => FW.upCost(st, x)).sort((a, b) => FW.upCost(st, a) - FW.upCost(st, b)); if (!ks.length || FW.upgrade(st, ks[0])) break; } }
-for (const [diff, name] of FW.DIFFS) {
-  let wars = 0, rounds = 0, wins = 0, T = 0, tmin = 1e9, tmax = 0, planets = 0, time = 0; const pw = Array(7).fill(0), pn = Array(7).fill(0);
-  for (let s = 0; s < N; s++) {
-    const st = FW.newState(diff, 1000 + s * 77);
-    while (!st.over) {
-      const p = [0, 1, 2, 3, 4, 5, 6].find((i) => FW.isOpen(st, i)); FW.enter(st, p); shop(st);
-      const B = FW.newBattle(st, true); FW.runToEnd(B); const r = FW.finishBattle(st, B);
-      rounds++; pn[p]++; T += B.turn; tmin = Math.min(tmin, B.turn); tmax = Math.max(tmax, B.turn); if (r.why === "time") time++; if (r.win) { wins++; pw[p]++; }
+// 함대전 균형 점검: 규칙 봇이 전역을 끝까지 돌린다 (화면 없이 fleetwarcore.js 만).  node tools/dev/fleetwar-bot.mjs [판 수]
+//  봇: 전략은 후보 가운데 아무거나 · 에너지가 차면 카드를 쓴다 · 나갈 수 있으면 전선의 전장으로 출격한다(80~110초 걸리고 skill 확률로 이긴다)
+//  skill 0 = 출격하지 않는다(전역이 저절로 흐를 때의 승률)
+globalThis.localStorage = { getItem() { return null; }, setItem() {} };
+const FW = await import("../../sim/js/fleetwarcore.js");
+const N = +process.argv[2] || 60;
+let seed = 12345; const R = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+
+function makeBot(st, skill) {
+  let busy = 0;
+  return (T) => {
+    // 카드
+    for (let i = 0; i < FW.HAND; i++) {
+      const di = T.hand[i]; if (di < 0) continue; const k = T.deck[di], C = FW.CARDS[k]; if (T.energy < C.cost) continue;
+      let sec = -1;
+      if (C.sec) {
+        let bs = -1e9;
+        for (const s of T.S) {
+          const [a, b] = FW.forces(T, s.i); let v = -1e9;
+          if (k === "push") v = (a > 0 || s.own === 1) && s.own !== 1 ? 50 - Math.abs(s.c - 40) : -1e9;
+          else if (k === "strike") v = b > 0 && a > 0 && FW.visible(T, s.i) ? b : -1e9;
+          else if (k === "jam" || k === "hold") v = a > 0 && b > 0 ? b - a + 1 : -1e9;
+          else if (k === "rush") v = b > 0 && a > 0 && a < b ? 1 : -1e9;
+          else if (k === "scan") v = !FW.visible(T, s.i) && T.energy >= 5 ? 0 : -1e9;
+          if (v > bs) { bs = v; sec = s.i; }
+        }
+        if (sec < 0 || bs < -1e8) continue;
+      } else if (k === "repair" && T.F.filter((f) => f.side === 0 && !f.dead && f.str < 0.7).length < 3) continue;
+      else if (k === "reserve" && !T.F.some((f) => f.side === 0 && f.dead) && T.energy < FW.E_MAX) continue;
+      FW.playCard(T, i, sec);
     }
-    if (st.over === "win") wars++; planets += FW.conquered(st);
+    // 출격
+    if (!skill) return;
+    if (T.sortie) { if (T.t >= busy) FW.sortieEnd(st, R() < skill ? "win" : R() < 0.6 ? "fail" : "abort"); return; }
+    let best = -1, bs = -1e9;
+    for (const s of T.S) { if (FW.canSortie(T, s.i)) continue; const [a, b] = FW.forces(T, s.i); const v = (s.hq === 2 ? 30 : 0) + (s.hq === 1 ? 60 : 0) + (s.own !== 1 ? 20 : 0) + (b > 0 ? 15 : 0) - Math.abs(s.c - 10) * 0.3 + R() * 10; if (v > bs) { bs = v; best = s.i; } }
+    if (best >= 0 && FW.sortieStart(st, best)) busy = T.t + 80 + R() * 30;
+  };
+}
+function run(diff, p, skill) {
+  let win = 0, hq = 0, time = 0, goals = 0, sw = 0, dsec = 0;
+  for (let i = 0; i < N; i++) {
+    const st = FW.newState(diff, (R() * 2 ** 31) | 0); for (let j = 0; j < p; j++) { st.done[j] = 1; st.deck.push(FW.CKEYS[(R() * FW.CKEYS.length) | 0]); }
+    FW.enter(st, p); const T = st.th; FW.choose(st, T.strats[(R() * 3) | 0]);
+    FW.runToEnd(st, makeBot(st, skill));
+    const c = FW.count(T), w = T.over.win, why = T.over.why, t = T.t; if (T.sortie) FW.sortieEnd(st, "abort");
+    const rep = FW.finishTheater(st);
+    if (w) win++; if (why === "hq") hq++; time += t; goals += rep.goals; sw += rep.swon; dsec += c[0] - c[1];
   }
-  console.log(`${name}: 판 승률 ${(wins / rounds * 100).toFixed(0)}% (${wins}/${rounds}) · 정복 ${wars}/${N} · 평균 점령 ${(planets / N).toFixed(1)} · 한 판 ${(T / rounds).toFixed(1)}턴 (${tmin}~${tmax}) · 턴 한도 판정 ${time} · 행성별 ${pw.map((w, i) => (pn[i] ? Math.round(w / pn[i] * 100) : "-")).join(" ")}`);
+  return `${String(Math.round((win / N) * 100)).padStart(3)}%(${String(Math.round((hq / N) * 100)).padStart(2)}/${Math.round(time / N / 60)}m/g${(goals / N).toFixed(1)})`;
+}
+for (const skill of [0, 0.7]) {
+  console.log(`\n출격 승률 ${skill} — 승률(본진으로 끝난 비율/평균 시간/달성 목표)`);
+  for (const [d] of FW.DIFFS) console.log(d.padEnd(7), [0, 1, 2, 3, 4, 5, 6].map((p) => run(d, p, skill)).join(" "));
 }
