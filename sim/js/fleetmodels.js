@@ -384,3 +384,83 @@ function finishShip(g, meshes, o) {
   Object.assign(g.userData, { meshes, turrets: o.turrets, L: o.L, W: o.W, H: o.H, boxes: o.boxes, parts: o.parts || null, hangar: o.hangar, launch: o.launch, search: sl, coneGeo, coneMat });
   return g;
 }
+
+// ── 초거대 전함 (함대전의 기함, 길이 약 440 m — 순양함의 7배): 긴 쐐기 선체 · 계단식 성채 · 함교 탑 · 양옆 격납 선체 · 엔진 일곱 · 배 밑 주포 ──
+//  style: "ally"(흰 선체 · 파랑) · "eia"(검은 강철 · 빨강) · "ail"(보라). 다른 함선과 같은 네 재질로 합친다(그리기 호출 4회 + 포탑 2회)
+//  창문·띠 빛은 늘 같은 밝기(깜빡임 없음). userData = { meshes, turrets, L, W, H, boxes }
+export function megaShip(style, mats, seed = 1) {
+  const g = new THREE.Group(), A = kit(), R = rng(seed * 3571 + 29);
+  const P = style === "ally" ? { hull: 0xdfe5ee, plate: 0x8d97a8, dark: 0x1d2129, acc: 0x2f6fb0, line: 0x5c6472, win: 0x9fe4ff, thr: 0x58c8ff, glow: 0x4aa8ff }
+    : style === "eia" ? { hull: 0x2b2f3a, plate: 0x4a505e, dark: 0x15171c, acc: 0x8a1a26, line: 0x0c0d10, win: 0xff6a4a, thr: 0xff7a3a, glow: 0xff2a3a }
+      : { hull: 0x4a2466, plate: 0x7a3a8a, dark: 0x1a0c22, acc: 0x9a4ab8, line: 0x2a1238, win: 0x6affd8, thr: 0xd060ff, glow: 0xd070ff };
+  // 선체
+  A.metal(box(64, 36, 250), P.hull, [0, 0, 15]);
+  A.metal(wedge(64, 36, 130, 0.16, 0.34, -4), P.hull, [0, 0, -175]);
+  A.metal(box(40, 14, 280), P.plate, [0, -24, 10]);
+  A.metal(wedge(40, 14, 96, 0.2, 0.5, 3), P.plate, [0, -24, -178]);
+  A.matte(box(60, 0.8, 244), P.dark, [0, 18.4, 16]);
+  A.metal(wedge(30, 0.6, 110, 0.2, 1), P.acc, [0, 17.2, -168], [0.108, 0, 0]);       // 이물 갑판 띠
+  for (const z of [-62, 118]) A.metal(box(64.6, 4, z < 0 ? 34 : 12), P.acc, [0, 12, z]);   // 선체를 두른 색 띠
+  for (let z = -100; z <= 136; z += 18) A.matte(box(60.2, 0.3, 0.7), P.line, [0, 18.9, z]);
+  // 성채(계단식) · 함교 탑
+  A.metal(wedge(48, 14, 190, 0.7, 0.8, -1.4), P.hull, [0, 25.6, 40]);
+  A.metal(wedge(34, 12, 124, 0.72, 0.8, -1.2), P.plate, [0, 38.6, 66]);
+  A.metal(box(24, 30, 36), P.hull, [0, 59.6, 92]);
+  A.metal(box(42, 7, 20), P.hull, [0, 76, 88]);
+  A.metal(box(30, 5, 14), P.plate, [0, 82, 90]);
+  A.glow(box(38, 1.8, 0.6), P.win, [0, 76.4, 77.8], null, null, 1.8);
+  A.glow(box(26, 1.2, 0.6), P.win, [0, 82.4, 82.8], null, null, 1.6);
+  for (let y = 48; y <= 70; y += 5.5) for (const x of [-1, 1]) A.glow(box(0.5, 1.1, 26), P.win, [x * 12.2, y, 92], null, null, 1.3);
+  A.metal(cylY(9, 9, 0.9, 18), P.plate, [0, 85.4, 96]); A.matte(cylY(1.6, 1.6, 3, 8), P.dark, [0, 84, 96]);     // 레이더 원판
+  for (const [x, z, h] of [[0, 104, 34], [-9, 100, 20], [9, 100, 20]]) { A.matte(cylY(0.5, 1, h, 6), P.dark, [x, 84.6 + h / 2, z]); for (let k = 1; k <= 3; k++) A.matte(box(9 - k * 2, 0.4, 0.4), P.dark, [x, 84.6 + h * (0.3 + k * 0.18), z]); A.fx(sph(1.3, 8, 6), x ? 0xffffff : 0xff3030, [x, 85.4 + h, z], [1, 0, 3, 1], null, null, 2.6); }
+  // 양옆 격납 선체 · 옆구리 홈과 창문 줄
+  for (const x of [-1, 1]) {
+    A.metal(box(14, 20, 170), P.plate, [x * 38, -4, 30]);
+    A.metal(wedge(14, 20, 56, 0.3, 0.55, 0), P.plate, [x * 38, -4, -83]);
+    A.metal(box(14.4, 2.4, 150), P.acc, [x * 38, 4.4, 34]);
+    A.glow(box(0.5, 7, 64), P.win, [x * 45.1, -5, 24], null, null, 1.5);                 // 격납고 입구의 빛
+    A.matte(box(0.6, 9, 68), P.dark, [x * 45.05, -5, 24]);
+    for (let z = -6; z <= 54; z += 12) A.matte(box(0.9, 9.4, 1.2), P.plate, [x * 45.2, -5, z]);
+    A.matte(box(0.6, 3.4, 236), P.dark, [x * 32.1, 9, -4 + 15]);
+    A.glow(box(0.5, 0.7, 226), P.glow, [x * 32.3, 9, 11], null, null, 1.9);
+    for (const y of [-11, -5, 1]) for (let z = -104; z <= 136; z += 6) { if (y < 4 && z > -56 && z < 116) continue; if (R() < 0.22) continue; A.glow(box(0.4, 1.2, 3.2), P.win, [x * 32.15, y, z], null, null, 1.15); }
+    for (let z = -50; z <= 110; z += 6) if (R() > 0.2) A.glow(box(0.4, 1.1, 3.2), P.win, [x * 45.1, 2, z], null, null, 1.1);
+    for (let z = -40; z <= 120; z += 6) if (R() > 0.25) A.glow(box(0.4, 1.1, 3.2), P.win, [x * 23.6, 27, z], null, null, 1.1);
+    panelLines(A, P.line, 0, 0, [-17, 17], -100, 136, 14, x * 32.06, 0.25);
+    A.metal(box(2.4, 30, 44), P.acc, [x * 22, 36, 168], [0.25, 0, -x * 0.3]);              // 등지느러미
+    A.glow(box(0.6, 1.4, 34), P.glow, [x * 24.4, 46, 171], [0.25, 0, -x * 0.3], null, 1.6);
+    A.fx(sph(1.8, 8, 6), x < 0 ? 0xff2a2a : 0x2aff6a, [x * 46, 7, -50], [1, 0, 3, 1], null, null, 2.4);   // 항해등
+  }
+  // 갑판·성채 위 구조물
+  for (let i = 0; i < 150; i++) {
+    const t = R(), z = -104 + R() * 236, onTier = z > -40 && R() < 0.5, x = (R() * 2 - 1) * (onTier ? 20 : 27), y = onTier ? 32.6 : 18.8;
+    if (!onTier && Math.abs(x) < 9 && z < -20) continue;                                    // 주포탑 줄은 비운다
+    if (onTier && Math.abs(x) < 16 && z > 8) continue;
+    const w = 2 + R() * 6, h = 0.8 + R() * 3.4, l = 2 + R() * 9, c = [P.plate, P.hull, P.line][(R() * 3) | 0];
+    if (t < 0.75) A.metal(box(w, h, l), c, [x, y + h / 2, z]); else { A.matte(cylZ(0.9, 0.9, l * 1.6, 6), c, [x, y + 0.9, z]); }
+  }
+  // 배 밑 주포 (선체 길이의 절반)
+  A.metal(box(12, 8, 150), P.plate, [0, -34, -60]);
+  A.matte(cylZ(4.6, 4.6, 190, 12), P.dark, [0, -37, -128]);
+  for (let z = -200; z <= -60; z += 28) A.metal(cylZ(6, 6, 4, 12), P.plate, [0, -37, z]);
+  A.glow(cylZ(3.2, 3.2, 1, 12), P.glow, [0, -37, -223.4], null, null, 2.2);
+  A.glow(box(1, 1, 120), P.glow, [0, -29.4, -60], null, null, 1.6);
+  // 기관부
+  A.metal(box(78, 46, 56), P.plate, [0, 0, 168]);
+  A.metal(box(78.4, 5, 56.4), P.acc, [0, 16, 168]);
+  for (let z = 146; z <= 192; z += 7) A.matte(box(78.6, 0.5, 0.8), P.line, [0, -8, z]);
+  for (const [x, y, r, len] of [[-24, 0, 10, 74], [0, 2, 11.5, 86], [24, 0, 10, 74], [-13, 16, 5, 40], [13, 16, 5, 40], [-13, -15, 5, 40], [13, -15, 5, 40]]) {
+    A.matte(cylZ(r * 1.05, r * 1.3, 12, 16, true), P.dark, [x, y, 200]);
+    A.matte(new THREE.TorusGeometry(r * 1.28, r * 0.09, 6, 18), P.line, [x, y, 205.6]);
+    addFlame(A, x, y, 204, r * 0.9, len, P.thr, 0);
+  }
+  const turrets = [];
+  for (const z of [-96, -66, -36]) mount(turrets, 0, 18.8, z, 0, 5.2);
+  mount(turrets, 0, 32.6, -24, 0, 4.4);
+  for (const x of [-1, 1]) for (const z of [-64, -32, 0, 66, 98]) mount(turrets, x * 38, 6, z, x, 3.4);
+  for (const z of [34, 92]) mount(turrets, 0, -31, z, 0, 4.2, true);
+  const meshes = A.bake(g, mats);
+  Object.assign(g.userData, { meshes, turrets, L: 440, W: 92, H: 100, mega: true,
+    boxes: [[0, 0, 15, 32, 18, 125], [0, -2, -172, 14, 10, 62], [0, -27, 0, 20, 10, 140], [0, 30, 45, 22, 12, 92], [0, 62, 90, 16, 24, 18], [0, 0, 168, 39, 23, 28], [-38, -4, 26, 7, 10, 90], [38, -4, 26, 7, 10, 90]] });
+  return g;
+}
