@@ -37,7 +37,7 @@ import { installHangar } from "./hangarui.js";   // 정비소 화면 (s_hangar �
 import { rewardCards } from "./rewardui.js";   // 결과 화면 보상 카드
 import { installTagUI } from "./modes/dronetagui.js";   // 드론 태그 설정·결과 화면 (s_setup·a_start·s_result 를 감싼다)
 import { installMazeUI } from "./modes/mazeui.js";   // 미로찾기 설정·결과 화면
-import { installFleetWar, FW_META } from "./fleetwarui.js";   // 함대전 성계도 화면 (미션)
+import { installFleetWar, FW_META } from "./fleetwarui.js";   // 함대전 성계도 · 행성 판 (미션)
 import { installCtf, CTF_META } from "./ctfui.js";   // 깃발뺏기 설정 화면 (깃발뺏기일 때만 s_setup·a_start 를 가로챈다)
 import { ATLAS, TILES } from "./menutiles.js";   // 메뉴 그림 타일 아틀라스 좌표 (tools/dev/build-menu-atlas.py)
 // ── 그림 타일 메뉴 (연습 · 돌파 작전 · 스토리) + 게임 모드 카드 메뉴 ──

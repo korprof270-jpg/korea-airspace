@@ -210,14 +210,6 @@ export function onResult(cfg, r) {
     pts += add; lines.push({ label: `${TN}미션 ${n} ${sw ? "승리" : "참가"}`, value: `+${add}P` });
     if (sw && r.strikeFirst) { const f = Math.round(k * 0.5); pts += f; lines.push({ label: "미션 첫 승리", value: `+${f}P` }); }
   }
-  // 함대전: 파츠·외형 대신 포인트를 크게 준다 (승리 600 · 패배 150 + 격침 수, 난이도 배율)
-  if (cfg.mode === "fleetwar" && r.fleetwar) {
-    const F = r.fleetwar, K = FW_PTS_K[F.diff] || 1, sw = !!F.win;
-    const base = Math.round((sw ? 600 : 150) * K), sk = Math.round((F.sunk || 0) * (sw ? 25 : 15) * K), my = Math.round((F.my || 0) * (sw ? 60 : 40) * K);
-    pts += base + sk + my; lines.push({ label: `함대전 ${sw ? "승리" : "참전"}`, value: `+${base}P` });
-    if (sk) lines.push({ label: `격침 ${F.sunk}척`, value: `+${sk}P` });
-    if (my) lines.push({ label: `내가 격침 ${F.my}척`, value: `+${my}P` });
-  }
   addPoints(pts);
   ev("finish");
   if (win) ev("win");
@@ -226,7 +218,7 @@ export function onResult(cfg, r) {
   if (r.story && r.story.passed && r.story.first) ev("story");
   if (r.training && r.training.passed) ev("lesson");
   claimParts();   // 지난 판에서 못 받은 파츠가 있으면 먼저 받는다
-  const reward = win && cfg.mode !== "training" && !cfg.training && cfg.mode !== "fleetwar";   // 함대전은 포인트만
+  const reward = win && cfg.mode !== "training" && !cfg.training;
   const look = reward ? rollLookDrop(cfg, r) : null;
   const parts = reward ? rollParts(cfg, r) : [];
   const gift = r.strikeGift ? { t: Date.now(), kind: r.strikeGift.kind, v: r.strikeGift.v, g: gradeOf(r.strikeGift.kind, r.strikeGift.v), gift: 1 } : null;   // 하드·헬 진영 완주 전용 외형 (strike.js 가 이미 지급 — 카드로 보여 준다)
@@ -238,9 +230,9 @@ export function onResult(cfg, r) {
 // ── 돌파 작전 난이도 보상 ──
 // 포인트 배율 (strikerun.js TIERS.pts 와 같게)
 export const STRIKE_TIER_PTS = { normal: 1, hard: 1.5, hell: 2.2 };
-// 함대전 포인트: 난이도 배율 · 자동 전투 한 라운드(패/승) · 성계 통일
+// 함대전 포인트(보상은 포인트만 — fleetwarui.js 가 준다): 난이도 배율 · 한 라운드(패/승, 행성이 바깥일수록 ×(1 + 0.2 × 순번)) · 행성 점령(×(1 + 0.25 × 순번)) · 태양계 정복(한 전쟁에 한 번)
 export const FW_PTS_K = { easy: 0.8, normal: 1, hard: 1.4 };
-export const FW_AUTO_PTS = [60, 200], FW_WIN_PTS = 5000;   // 자동 전투는 라운드마다 (적과 싸운 전선이 있을 때 · 하나라도 이기면 200)
+export const FW_ROUND_PTS = [60, 220], FW_PLANET_PTS = 500, FW_WIN_PTS = 5000;
 // 진영 완주 전용 외형: 하드 15미션 → 그 진영의 꼬리빛, 헬 15미션 → 그 진영의 스킨. 상점에서 살 수 없고 임무 보상으로도 나오지 않는다
 //  (LED 는 넣지 않았다 — 꼬리빛은 한 가지 색으로 고르게 남고, 스킨의 빛나는 줄은 늘 같은 밝기다. 깜빡임 없음)
 export const STRIKE_GIFTS = {
