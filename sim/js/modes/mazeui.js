@@ -1,5 +1,5 @@
 // 미로찾기 메뉴: ui.js 의 UI 클래스에 화면·동작을 덧붙인다 (installMazeUI). ui.js 쪽은 미션 목록의 카드 하나와 이 설치 호출만 둔다
-//  설정 화면(sel.mode === "maze"): 역할(탈출 · 추격) → 단계 12칸(잠김·별) + 고른 단계의 미로 그림 → 시작
+//  설정 화면(sel.mode === "maze"): 역할(탈출 · 추격) → 단계 12칸(잠김·별) + 고른 단계의 미로 그림(층마다 평면도 하나) → 시작
 //  결과 화면: 이긴 단계면 '다음 단계', 늘 '단계 목록으로'
 import { TILES } from "../menutiles.js";
 import { MAZE_N, ROLES, STAGES, mazeStars, mazeBest, mazeUnlocked, mazeSvg } from "./mazelevels.js";
@@ -32,13 +32,13 @@ const T = {
         .mazescr .mlv.on{border-color:var(--c);box-shadow:0 3px 0 #0b0f1a,inset 0 0 0 1px var(--c);background:color-mix(in srgb,var(--c) 20%,rgba(14,20,36,.9))}
         .mazescr .mlv.lock{opacity:.45;cursor:not-allowed}
         .mazescr .minfo{display:flex;align-items:center;gap:14px;margin-top:12px;padding:10px 12px;border:2px solid #0b0f1a;border-radius:12px;background:rgba(14,20,36,.88)}
-        .mazescr .mzmap{width:104px;height:104px;flex:none}
+        .mazescr .mzmap{height:104px;width:auto;max-width:176px;flex:none}
         .mazescr .mgo{margin-left:auto;flex:none;min-height:48px;padding:0 22px;font-size:17px;background:linear-gradient(135deg,color-mix(in srgb,var(--c) 80%,#fff),var(--c))}
         .mazescr .mchips{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px}
         .mazescr .mchips span{display:flex;gap:6px;align-items:baseline} .mazescr .mchips i{font-style:normal;color:#9fb0c6} .mazescr .mchips b{font-size:17px}
         .mazescr .mchips .bt{color:#ffd24a}
         .mazescr .seg button{min-height:44px;min-width:96px}
-        @media (max-height:500px){.mazescr .mlv{min-height:48px}.mazescr .mzmap{width:84px;height:84px}.mazescr .mgrid{gap:6px;margin-top:8px}.mazescr .minfo{margin-top:8px;padding:6px 10px}}
+        @media (max-height:500px){.mazescr .mlv{min-height:48px}.mazescr .mzmap{height:84px;max-width:150px}.mazescr .mgrid{gap:6px;margin-top:8px}.mazescr .minfo{margin-top:8px;padding:6px 10px}}
       </style>
       <div class="pane" data-scroll>
         <div class="head"><button class="back" data-a="back">← 뒤로</button><h2><span class="en">MAZE</span>미로찾기</h2></div>
