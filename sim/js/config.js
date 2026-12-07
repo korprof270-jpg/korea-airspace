@@ -2,7 +2,7 @@
 const KEY = "haneulgil-fpv-v1";
 
 // 게임 버전: 업데이트할 때마다 올린다 (첫 화면 왼쪽 아래에 표시)
-export const VERSION = "V2.01";
+export const VERSION = "V2.02";
 
 export const FLIGHT_MODES = ["ACRO", "HORIZON", "ANGLE", "ALTHOLD", "LOITER"];
 export const FLIGHT_MODE_INFO = {
@@ -107,7 +107,7 @@ export const DEFAULTS = {
   angleLimit: 50,           // ANGLE/HORIZON 최대 기울기(°)
   loiterSpeed: 14,          // LOITER 최대 수평 속도(m/s)
   camTilt: 25,              // FPV 카메라 상향 각도(°)
-  fov: 92,
+  fov: 105,
   camera: "fpv",            // fpv | chase | los
   gamepad: {
     layout: "auto",         // auto: 연결된 패드 종류(Xbox·PS·Switch·RC)에 맞춘 축 배치 | custom: 아래 axes 를 직접 지정
@@ -162,6 +162,8 @@ export const settings = deepMerge(structuredClone(DEFAULTS), stored.settings || 
 // 예전 설정 옮기기: '알아서 낮추기'(qualityAuto)가 켜져 있었거나 그 값이 없던 설정은 '자동'으로, 직접 고른 품질은 그대로
 if (stored.settings && stored.settings.quality && stored.settings.quality !== "auto" && stored.settings.qualityAuto !== false) settings.quality = "auto";
 delete settings.qualityAuto;
+// 시야각 기본값을 92°→105°로 넓혔다: 예전 기본값 그대로 쓰던 설정만 새 기본값으로, 직접 바꾼 값은 유지
+if (stored.settings && stored.settings.fov === 92) settings.fov = DEFAULTS.fov;
 export const QUALITY_NAMES = { auto: "자동", low: "낮음", med: "보통", high: "높음" };
 // 예전에 축을 직접 바꿔 둔 사용자는 '직접 지정'으로 유지
 if (stored.settings && stored.settings.gamepad && stored.settings.gamepad.layout === undefined && stored.settings.gamepad.axes
