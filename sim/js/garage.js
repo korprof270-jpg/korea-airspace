@@ -230,6 +230,9 @@ export function onResult(cfg, r) {
 // ── 돌파 작전 난이도 보상 ──
 // 포인트 배율 (strikerun.js TIERS.pts 와 같게)
 export const STRIKE_TIER_PTS = { normal: 1, hard: 1.5, hell: 2.2 };
+// 함대전 포인트(보상은 포인트만 — fleetwarui.js 가 준다): 난이도 배율 · 한 판(패/승, 행성이 바깥일수록 ×(1 + 0.2 × 순번)) · 행성 점령(×(1 + 0.25 × 순번)) · 태양계 정복(한 전쟁에 한 번)
+export const FW_PTS_K = { easy: 0.8, normal: 1, hard: 1.4 };
+export const FW_ROUND_PTS = [60, 220], FW_PLANET_PTS = 500, FW_WIN_PTS = 5000;
 // 진영 완주 전용 외형: 하드 15미션 → 그 진영의 꼬리빛, 헬 15미션 → 그 진영의 스킨. 상점에서 살 수 없고 임무 보상으로도 나오지 않는다
 //  (LED 는 넣지 않았다 — 꼬리빛은 한 가지 색으로 고르게 남고, 스킨의 빛나는 줄은 늘 같은 밝기다. 깜빡임 없음)
 export const STRIKE_GIFTS = {

@@ -252,7 +252,7 @@ export class MazeMode extends Mode {
       this.cellPos(a.to, 3 + Math.sin(this.time * 0.9 + a.ph) * 0.6, _v);
       this._fly(a, _v, a.tired > 0 ? S.spd * 0.6 : a.flee ? S.spd * 1.1 : S.spd, dt);
     }
-    if (this.time >= S.time) return this._end(false);
+    if (this.time >= S.time) return this._end(true);   // 시간을 버티면(탈출자 둘이 빠져나가기 전에) 승리
     // 남은 탈출자가 모자라 더는 못 채우는 경우는 없다(need = 전체 - 1, 둘이 나가면 패배)
   }
 
