@@ -12,21 +12,21 @@ function makeBot(st, skill) {
     // 카드
     for (let i = 0; i < FW.HAND; i++) {
       const di = T.hand[i]; if (di < 0) continue; const k = T.deck[di], C = FW.CARDS[k]; if (T.energy < C.cost) continue;
-      let sec = -1;
-      if (C.sec) {
-        let bs = -1e9;
-        for (const s of T.S) {
-          const [a, b] = FW.forces(T, s.i); let v = -1e9;
-          if (k === "push") v = (a > 0 || s.own === 1) && s.own !== 1 ? 50 - Math.abs(s.c - 40) : -1e9;
-          else if (k === "strike") v = b > 0 && a > 0 && FW.visible(T, s.i) ? b : -1e9;
-          else if (k === "jam" || k === "hold") v = a > 0 && b > 0 ? b - a + 1 : -1e9;
-          else if (k === "rush") v = b > 0 && a > 0 && a < b ? 1 : -1e9;
-          else if (k === "scan") v = !FW.visible(T, s.i) && T.energy >= 5 ? 0 : -1e9;
-          if (v > bs) { bs = v; sec = s.i; }
-        }
-        if (sec < 0 || bs < -1e8) continue;
-      } else if (k === "repair" && T.F.filter((f) => f.side === 0 && !f.dead && f.str < 0.7).length < 3) continue;
-      else if (k === "reserve" && !T.F.some((f) => f.side === 0 && f.dead) && T.energy < FW.E_MAX) continue;
+      let sec = -1, bs = -1e9;
+      for (const S of T.S) {
+        if (FW.cardOk(T, k, S.i) || S.fx[k] > T.t) continue;
+        const [a, b] = FW.forces(T, S.i), fight = a > 0 && b > 0; let v = -1e9;
+        if (k === "fire" || k === "surge") v = fight ? 2 - Math.abs(a - b) : -1e9;
+        else if (k === "guard" || k === "jam") v = fight ? b - a + 1 : -1e9;
+        else if (k === "repair") v = a > 0 ? T.F.filter((f) => f.side === 0 && !f.dead && f.at === S.i && f.str < 0.7).length - 0.5 : -1e9;
+        else if (k === "rush") v = fight && a < b ? 1 : -1e9;
+        else if (k === "strike") v = b > 0 ? b : -1e9;
+        else if (k === "smoke") v = b > a && S.own !== -1 ? 1 + b - a : -1e9;
+        else if (k === "snare") v = b > 1 && S.own === -1 ? b : -1e9;
+        else if (k === "scan") v = fight && T.energy >= 4 ? a : -1e9;
+        if (v > bs) { bs = v; sec = S.i; }
+      }
+      if (sec < 0 || bs <= 0) continue;
       FW.playCard(T, i, sec);
     }
     // 출격

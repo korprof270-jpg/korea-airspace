@@ -15,7 +15,7 @@
 //  · 저장: records.fleetwar (v 7 — 예전 저장은 버린다). 전역은 st.th 에 통째로 담겨 있다(이어 하기)
 import { records, save } from "./config.js";
 
-export const VER = 7, MW = 60, MH = 64, NT = MW * MH, SX = Math.sqrt(3), SZ = 1.5;
+export const VER = 8, MW = 60, MH = 64, NT = MW * MH, SX = Math.sqrt(3), SZ = 1.5;
 export const XM = (MW - 0.5) * SX, ZM = (MH - 1) * SZ;
 export const DIFFS = [["easy", "쉬움"], ["normal", "보통"], ["hard", "어려움"]];
 // 타일 지형: spd 이동 · rng 사거리 · dout 주는 피해 · din 받는 피해 · rate 공격 속도 · regen 초당 내구(비율, 음수면 깎인다) · hide 은폐 · mine 기뢰 · block 통행 불가 · dh 고도 보정
@@ -126,7 +126,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // ── 난이도 · 수치 ──
 //  n 적 함대 전력 배율 · lives 지휘력 · agg 적 공세 · tac 적 전술 간격 배율 · fpv 출격 전투의 적 세기
-const DK = { easy: { n: 0.92, lives: 5, agg: 0.9, tac: 1.5, fpv: 0.8 }, normal: { n: 1.27, lives: 4, agg: 1, tac: 1, fpv: 1 }, hard: { n: 1.74, lives: 3, agg: 1.1, tac: 0.75, fpv: 1.2 } };
+const DK = { easy: { n: 0.92, lives: 5, agg: 0.9, tac: 1.5, fpv: 0.8 }, normal: { n: 1.52, lives: 4, agg: 1, tac: 1, fpv: 1 }, hard: { n: 2.2, lives: 3, agg: 1.1, tac: 0.75, fpv: 1.2 } };
 const FOE_K = [0.74, 0.92, 0.95, 0.98, 1.02, 1.05, 1.02], NSEC = [6, 7, 7, 8, 8, 9, 10], NFOE = [5, 5, 6, 6, 7, 7, 8], NALLY = [5, 5, 6, 6, 7, 7, 8];
 export const durOf = (p) => 780 + p * 20;
 export const KD = 0.0085, TAU = 46, CAP_T = 34, OWN_AT = 50, FLEE = 0.26, BACK = 0.72, REGEN = 0.007, RESPAWN = 55, SPD = 1.9, THINK = 2.5;
@@ -184,19 +184,22 @@ export const GOALS = {
   keep: { name: () => "전장을 하나도 내주지 않기", n: () => 1 },
 };
 export const GOAL_PTS = 150, GOAL_TIERS = [[4, 400], [8, 800], [12, 1500], [16, 2500], [20, 4000]];   // 목표 하나마다 · 전쟁 전체 달성 수 단계(수, 포인트)
-// 전술 카드: cost 에너지 · rar 0 일반 1 희귀 2 영웅 · sec 1 = 고른 전장에 쓴다
+// 전술 카드: 전장에 끌어다 놓는다. buff 1 = 그 전장의 아군에게 · 0 = 그 전장의 적에게. dur 초 동안 그 전장의 싸움에 얹힌다 (mods). 같은 효과는 시간만 다시 채운다
 export const CARDS = {
-  push: { name: "화력 지원", cost: 1, rar: 0, sec: 1, txt: "우세 +12" },
-  scan: { name: "정찰", cost: 1, rar: 0, sec: 1, txt: "전장 정보 90초" },
-  rush: { name: "급속 전개", cost: 1, rar: 0, sec: 1, txt: "가까운 함대 급파" },
-  hold: { name: "사수", cost: 1, rar: 0, sec: 1, txt: "아군 피해 −40% · 45초" },
-  strike: { name: "궤도 포격", cost: 2, rar: 1, sec: 1, txt: "적 함대 전력 −15%" },
-  jam: { name: "교란", cost: 2, rar: 1, sec: 1, txt: "적 화력 −30% · 60초" },
-  repair: { name: "재정비", cost: 2, rar: 1, txt: "모든 함대 전력 +15%" },
-  reserve: { name: "예비대", cost: 3, rar: 2, txt: "본진에 새 함대" },
+  fire: { name: "화력 집중", cost: 1, rar: 0, sec: 1, buff: 1, dur: 45, ic: "✦", txt: "아군 화력 +35%" },
+  guard: { name: "방어 태세", cost: 1, rar: 0, sec: 1, buff: 1, dur: 60, ic: "⬢", txt: "아군 피해 −40%" },
+  repair: { name: "야전 수리", cost: 1, rar: 0, sec: 1, buff: 1, dur: 45, ic: "✚", txt: "아군 전력 회복" },
+  rush: { name: "급속 전개", cost: 1, rar: 0, sec: 1, buff: 1, dur: 40, ic: "➤", txt: "아군 이동 2배 · 증원 호출" },
+  scan: { name: "정찰", cost: 1, rar: 0, sec: 1, buff: 0, dur: 90, ic: "◉", txt: "시야 확보 · 적 피해 +15%" },
+  smoke: { name: "연막", cost: 1, rar: 0, sec: 1, buff: 0, dur: 45, ic: "☁", txt: "적 점령 속도 절반" },
+  jam: { name: "교란", cost: 2, rar: 1, sec: 1, buff: 0, dur: 60, ic: "≋", txt: "적 화력 −30%" },
+  snare: { name: "항로 봉쇄", cost: 2, rar: 1, sec: 1, buff: 0, dur: 60, ic: "⊘", txt: "적 이동 절반 · 수리 불가" },
+  strike: { name: "궤도 포격", cost: 2, rar: 1, sec: 1, buff: 0, dur: 30, ic: "☄", txt: "적 전력 −8% · 지속 피해" },
+  surge: { name: "총공세", cost: 3, rar: 2, sec: 1, buff: 1, dur: 40, ic: "▲", txt: "아군 화력 +25% · 우세 변화 +50%" },
 };
+export const FOE_TAC = { strike: "포격", push: "공세", reserve: "증원" };   // 적 전술 이름
 export const CKEYS = Object.keys(CARDS);
-const START_DECK = ["push", "push", "scan", "rush", "hold", "strike", "jam", "repair"];
+const START_DECK = ["fire", "fire", "guard", "repair", "scan", "smoke", "jam", "strike"];
 
 // ── 저장 ──
 export function load() { const s = records.fleetwar; return s && s.v === VER ? s : null; }
@@ -218,7 +221,7 @@ export function isOpen(st, i) { if (st.done[i] || st.over) return false; let n =
 // 전장 자리: 아래 가운데 = 내 본진, 위 = 적 본진. 사이에 줄지어 놓고 조금씩 흩는다
 const ROWS = { 4: [2, 2], 5: [2, 1, 2], 6: [2, 2, 2], 7: [2, 3, 2], 8: [3, 2, 3] };
 function genSectors(o, p) {
-  const M = map(p), n = NSEC[p], S = [], put = (x, z, hq) => S.push({ i: S.length, x, z, hq, c: hq === 1 ? 100 : hq === 2 ? -100 : 0, own: hq === 1 ? 1 : hq === 2 ? -1 : 0, nb: [], scanT: 0, jamT: 0, holdT: 0, objs: [], k: "open", name: "" });
+  const M = map(p), n = NSEC[p], S = [], put = (x, z, hq) => S.push({ i: S.length, x, z, hq, c: hq === 1 ? 100 : hq === 2 ? -100 : 0, own: hq === 1 ? 1 : hq === 2 ? -1 : 0, nb: [], fx: {}, objs: [], k: "open", name: "" });
   put(TXA[M.start], TZA[M.start], 1);
   const bi = ri(o, 3); put(TXA[M.bases[bi]], TZA[M.bases[bi]], 2);
   const rows = ROWS[n - 2];
@@ -278,7 +281,7 @@ export function choose(st, k) {
   if (k === "flank") {
     // 적 본진과 이어진 전장 가운데 내 본진에서 가장 먼 곳에 함대 둘이 먼저 가 있다
     const c = T.S.filter((s) => !s.hq && s.nb.includes(1)).sort((a, b) => hops(T, b.i, 0) - hops(T, a.i, 0) || Math.abs(b.x - XM / 2) - Math.abs(a.x - XM / 2))[0];
-    if (c) { c.c = 60; c.own = 1; c.scanT = 60; const L = T.F.filter((f) => f.side === 0 && !f.flag).slice(-2); for (const f of L) f.at = c.i; for (const f of T.F) if (f.side === 1 && f.at === c.i && !f.flag) f.at = 1; }
+    if (c) { c.c = 60; c.own = 1; c.fx.scan = 60; const L = T.F.filter((f) => f.side === 0 && !f.flag).slice(-2); for (const f of L) f.at = c.i; for (const f of T.F) if (f.side === 1 && f.at === c.i && !f.flag) f.at = 1; }
   } else if (k === "supply") T.energy = E_MAX;
   place(T, 1);
   return true;
@@ -291,7 +294,22 @@ export const power = (f) => (f.dead ? 0 : f.pw * f.str);
 // 전장 s 의 [아군, 적] 전력(와 있는 함대만)
 export function forces(T, s) { let a = 0, b = 0; for (const f of T.F) if (!f.dead && f.at === s && f.to < 0) { if (f.side) b += power(f); else a += power(f); } return [a, b]; }
 // 보이는가: 아군 전장 · 아군 함대가 있는 전장 · 아군 전장과 이어진 전장 · 정찰한 전장
-export function visible(T, s) { const S = T.S[s]; if (S.own === 1 || S.scanT > T.t) return true; for (const f of T.F) if (!f.dead && f.side === 0 && f.at === s && f.to < 0) return true; for (const j of S.nb) if (T.S[j].own === 1) return true; return false; }
+export function visible(T, s) { const S = T.S[s]; if (S.own === 1 || S.fx.scan > T.t) return true; for (const f of T.F) if (!f.dead && f.side === 0 && f.at === s && f.to < 0) return true; for (const j of S.nb) if (T.S[j].own === 1) return true; return false; }
+// 전장 s 에 걸린 효과가 싸움에 주는 보정 (상한 있음). a* = 아군 · b* = 적
+export function mods(T, s) {
+  const F = T.S[s].fx, t = T.t, o = (k) => F[k] > t;
+  return { aAtk: Math.min(1.6, (o("fire") ? 1.35 : 1) * (o("surge") ? 1.25 : 1)), aDef: o("guard") ? 0.6 : 1, aReg: o("repair") ? 1 : 0, aFast: o("rush") ? 2 : 1,
+    bAtk: o("jam") ? 0.7 : 1, bDef: o("scan") ? 1.15 : 1, bSlow: o("snare") ? 0.5 : 1, burn: o("strike") ? 1 : 0, bCap: o("smoke") ? 0.5 : 1, ctl: o("surge") ? 1.5 : 1 };
+}
+// 전장 s 에 지금 걸린 효과: [{ k, left, dur }]
+export function effects(T, s) { const out = [], F = T.S[s].fx; for (const k in F) if (CARDS[k] && F[k] > T.t) out.push({ k, left: F[k] - T.t, dur: CARDS[k].dur }); return out; }
+// 카드 k 를 전장 s 에 놓을 수 있는가: 되면 "", 안 되면 까닭
+export function cardOk(T, k, s) {
+  const C = CARDS[k], S = T.S[s]; if (!C || !S) return "전장에 끌어다 놓으세요";
+  if (C.buff) { if (S.own !== 1 && !T.F.some((f) => f.side === 0 && !f.dead && (f.at === s || f.to === s))) return "아군이 없는 전장입니다"; }
+  else if (k !== "scan" && !visible(T, s)) return "보이지 않는 전장입니다";
+  return "";
+}
 export const count = (T) => { let a = 0, b = 0; for (const s of T.S) { if (s.own === 1) a++; else if (s.own === -1) b++; } return [a, b]; };
 // 출격할 수 있는가: 아군 함대가 와 있거나 아군 전장과 이어진 전장 (조용한 아군 전장은 빼고)
 export function canSortie(T, s) {
@@ -386,23 +404,25 @@ export function step(T, dt) {
   // 이동 · 되살아나기
   for (const f of T.F) {
     if (f.dead) { if (T.t >= f.respT) { f.dead = 0; f.str = 0.65; f.at = f.side ? 1 : 0; f.to = -1; f.st = "idle"; const S = T.S[f.at]; f.x = S.x; f.z = S.z + (f.side ? -7 : 7); ev(T, { t: "warp", f: f.id }); } continue; }
-    if (f.to >= 0) { const A = T.S[f.at], B = T.S[f.to]; f.pg += (dt * SPD * f.fast) / Math.max(8, Math.hypot(A.x - B.x, A.z - B.z)); if (f.pg >= 1) { f.at = f.to; f.to = -1; f.pg = 0; f.fast = 1; } }
+    if (f.to >= 0) { const A = T.S[f.at], B = T.S[f.to]; f.pg += (dt * SPD * f.fast * (f.side ? (A.fx.snare > T.t || B.fx.snare > T.t ? 0.5 : 1) : (A.fx.rush > T.t || B.fx.rush > T.t ? 2 : 1))) / Math.max(8, Math.hypot(A.x - B.x, A.z - B.z)); if (f.pg >= 1) { f.at = f.to; f.to = -1; f.pg = 0; f.fast = 1; } }
   }
   // 전장마다: 교전 · 우세도 · 수리
   for (const S of T.S) {
     let a = 0, b = 0, na = 0, nb = 0;
     for (const f of T.F) if (!f.dead && f.at === S.i && f.to < 0) { if (f.side) { b += power(f); nb++; } else { a += power(f); na++; } }
-    const M = SMOD[S.k] || SMOD.open, atk = M.atk || 1;
+    const M = SMOD[S.k] || SMOD.open, atk = M.atk || 1, X = mods(T, S.i);
     if (a > 0 && b > 0) {
-      const jam = S.jamT > T.t ? 0.7 : 1, hold = S.holdT > T.t ? 0.6 : 1, defA = (S.own === 1 ? (M.def || 1) * (SK(T, "wall") ? 0.75 : 1) : 1) * hold, defB = S.own === -1 ? M.def || 1 : 1;
-      const da = KD * b * atk * jam * defA * dt, db = KD * a * atk * defB * dt;
+      const defA = (S.own === 1 ? (M.def || 1) * (SK(T, "wall") ? 0.75 : 1) : 1) * X.aDef, defB = (S.own === -1 ? M.def || 1 : 1) * X.bDef, ae = a * X.aAtk, be = b * X.bAtk;
+      const da = KD * be * atk * defA * dt, db = KD * ae * atk * defB * dt;
       for (const f of T.F) if (!f.dead && f.at === S.i && f.to < 0) { hitFleet(T, f, (f.side ? db / nb : da / na) / f.pw); if (!f.dead) f.eng = 1; }
-      addControl(T, S.i, ((a - b) / (a + b)) * (100 / TAU) * dt * (a > b && SK(T, "spear") ? 1.3 : 1));
+      const d = ((ae - be) / (ae + be)) * (100 / TAU) * dt;
+      addControl(T, S.i, d > 0 ? d * X.ctl * (SK(T, "spear") ? 1.3 : 1) : d * X.bCap);
     } else {
-      if (a > 0) addControl(T, S.i, Math.min(1, a) * (100 / CAP_T) * dt * (SK(T, "spear") && S.own !== 1 ? 1.3 : 1));
-      else if (b > 0) addControl(T, S.i, -Math.min(1, b) * (100 / CAP_T) * dt);
-      for (const f of T.F) if (!f.dead && f.at === S.i && f.to < 0) { f.eng = -1; const me = f.side ? -1 : 1; if (S.own === me && f.str < 1) f.str = Math.min(1, f.str + REGEN * (M.reg || 1) * (f.side === 0 && SK(T, "wall") ? 1.5 : 1) * dt); }
+      if (a > 0) addControl(T, S.i, Math.min(1, a) * (100 / CAP_T) * dt * X.ctl * (SK(T, "spear") && S.own !== 1 ? 1.3 : 1));
+      else if (b > 0) addControl(T, S.i, -Math.min(1, b) * (100 / CAP_T) * dt * X.bCap);
+      for (const f of T.F) if (!f.dead && f.at === S.i && f.to < 0) { f.eng = -1; const me = f.side ? -1 : 1; if (S.own === me && f.str < 1 && !(f.side && X.bSlow < 1)) f.str = Math.min(1, f.str + REGEN * (M.reg || 1) * (f.side === 0 && SK(T, "wall") ? 1.5 : 1) * dt); }
     }
+    if (X.aReg || X.burn) for (const f of T.F) if (!f.dead && f.at === S.i && f.to < 0) { if (f.side) { if (X.burn) hitFleet(T, f, 0.004 * dt); } else if (X.aReg && f.str < 1) f.str = Math.min(1, f.str + 0.012 * dt); }
     if (T.over) break;
   }
   // 판단
@@ -419,16 +439,11 @@ export function playCard(T, i, sec = -1) {
   const di = T.hand[i], k = di >= 0 ? T.deck[di] : null; if (!k) return "";
   const C = CARDS[k];
   if (T.energy < C.cost) return "에너지가 모자랍니다";
-  if (C.sec && !(sec >= 0 && sec < T.S.length)) return "전장을 고르세요";
-  const S = C.sec ? T.S[sec] : null;
-  if (k === "rush") { const L = T.F.filter((f) => f.side === 0 && !f.dead && !f.flag && f.to < 0 && f.at !== sec && f.st !== "fix" && T.S[f.at].nb.includes(sec)).sort((x, y) => forces(T, x.at)[1] - forces(T, y.at)[1] || y.str - x.str); if (!L.length) return "보낼 함대가 없습니다"; go(T, L[0], sec, 2.2); L[0].tk = 8; }
-  else if (k === "strike") { if (!visible(T, sec)) return "보이지 않는 전장입니다"; let n = 0; for (const f of T.F) if (f.side === 1 && !f.dead && f.at === sec && f.to < 0) { hitFleet(T, f, 0.15); n++; } if (!n) return "적 함대가 없습니다"; }
-  else if (k === "push") { if (!(forces(T, sec)[0] > 0 || S.own === 1)) return "아군이 없는 전장입니다"; addControl(T, sec, 12); }
-  else if (k === "scan") S.scanT = T.t + 90;
-  else if (k === "jam") S.jamT = T.t + 60;
-  else if (k === "hold") S.holdT = T.t + 45;
-  else if (k === "repair") { for (const f of T.F) if (f.side === 0 && !f.dead) f.str = Math.min(1, f.str + 0.15); }
-  else if (k === "reserve") { const d = T.F.find((f) => f.side === 0 && f.dead); if (d) d.respT = T.t; else if (T.F.filter((f) => f.side === 0).length < 10) { const f = mkFleet(T, 0, 0, 1); f.str = 0.8; f.x = T.S[0].x; f.z = T.S[0].z + 7; ev(T, { t: "warp", f: f.id }); } else return "함대가 가득 찼습니다"; }
+  const why = cardOk(T, k, sec); if (why) return why;
+  const S = T.S[sec];
+  S.fx[k] = T.t + C.dur;
+  if (k === "strike") { for (const f of T.F) if (f.side === 1 && !f.dead && f.at === sec && f.to < 0) hitFleet(T, f, 0.08); }
+  else if (k === "rush") { const L = T.F.filter((f) => f.side === 0 && !f.dead && !f.flag && f.to < 0 && f.at !== sec && f.st !== "fix" && T.S[f.at].nb.includes(sec)).sort((x, y) => forces(T, x.at)[1] - forces(T, y.at)[1] || y.str - x.str); if (L.length) { go(T, L[0], sec, 1.4); L[0].tk = 8; } }
   T.energy -= C.cost; T.hand[i] = -1; T.refill.push({ i, t: T.t + REFILL }); T.used++;
   ev(T, { t: "tac", k, s: sec, side: 0 });
   return "";
@@ -440,7 +455,7 @@ export function sortieStart(st, s) {
   const T = st.th; if (!T || canSortie(T, s)) return null;
   const S = T.S[s], [a, b] = forces(T, s), K = DK[T.diff];
   T.sortie = { s, obj: S.objs[ri(T, S.objs.length)], foe: clamp((0.75 + b * 0.22 + (S.hq === 2 ? 0.25 : 0) + T.p * 0.04) * K.fpv, 0.6, 1.9), ally: clamp(0.6 + a * 0.25, 0.5, 1.6), t0: T.t };
-  S.scanT = Math.max(S.scanT, T.t + 60); st.stats.sorties++;
+  S.fx.scan = Math.max(S.fx.scan || 0, T.t + 60); st.stats.sorties++;
   return T.sortie;
 }
 // 출격 끝: res = "win" | "fail"(격추) | "abort"(철수). 돌려주는 값 = { res, s, obj, dc(우세도 변화), own0, own1 }
@@ -452,7 +467,7 @@ export function sortieEnd(st, res) {
     if (res === "win") {
       for (const f of T.F) if (f.side === 1 && !f.dead && f.at === q.s && f.to < 0) hitFleet(T, f, SORTIE_HIT * (raid ? 1.4 : 1));
       addControl(T, q.s, SORTIE_WIN * (raid ? 1.4 : 1));
-      T.swon++; st.stats.swon++; if (q.obj === "ace") { T.aces++; S.jamT = T.t + 60; } if (q.obj === "base") T.bases++;
+      T.swon++; st.stats.swon++; if (q.obj === "ace") { T.aces++; S.fx.jam = T.t + 60; } if (q.obj === "base") T.bases++;
       if (q.obj === "block") for (const f of T.F) if (f.side === 1 && f.dead) f.respT += 40;
       T.sortieCd = T.t + 4;
     } else { if (res === "fail") addControl(T, q.s, -SORTIE_FAIL); T.sortieCd = T.t + SORTIE_CD[res === "fail" ? 1 : 0] * (raid ? 0.5 : 1); }

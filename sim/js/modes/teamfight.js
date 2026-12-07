@@ -33,7 +33,7 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 const CALL = ["독수리", "송골매", "참매", "물수리"];
 
 // ── 길찾기: 맵이 정한 격자(tf.nav)에서 막히지 않은 점을 모아 이웃끼리 시야가 트이면 잇고 A* ──
-class TFNav {
+export class TFNav {
   constructor(world, cfg) {
     this.col = world.col;
     const { step, ys, lim } = cfg, P = (this.pts = []);

@@ -13,7 +13,7 @@ import { TF_ROLES } from "./modes/teamfight.js";
 // 팀 파이트 맵: 맵 재디자인으로 넓어져도 원래 팀 파이트에 쓰던 맵은 그대로 고를 수 있게 한다 (전장은 맵 가운데 진영 좌표를 쓴다)
 const TF_MAPS = new Set(["city", "orbit", "empire", "outpost", "foundry", "spaceport", "ailsea", "ailwood", "ailsky"]);
 const SV_TYPES = {
-  tf: { name: "팀 파이트", icon: "⚔️", variant: "tf", size: "전용 맵", pool: TF_MAP_LIST, fit: () => true, desc: "레이저 태그처럼 짧고 분명한 3판 2선승 팀전. 가운데 비콘을 차지하거나 상대를 전멸시키면 이깁니다 (전용 맵 2곳)" },
+  tf: { name: "팀 파이트", icon: "⚔️", variant: "tf", size: "전용 맵", pool: TF_MAP_LIST, fit: () => true, desc: "넓은 단일 맵의 팀전. 숨은 적 기지 3곳을 찾아 부수거나 제한 시간 점수로 겨룹니다" },
   strike: { name: "돌파 작전", icon: "✈️", variant: "strike", size: "보통 크기 이상 맵", fit: (mp) => mp.size >= 230 && mp.size < 460, desc: "캠페인마다 미션 1→15. 목숨 7개" },
   // 공방전은 메뉴에서 뺐다 (사용자 요청)
   // 기지전(AOS)은 메뉴에서 뺐다 (사용자 요청). 업그레이드 창 등 코드는 레이드가 함께 쓴다
@@ -956,9 +956,10 @@ export class UI {
         opts += `<div class="opt"><label>미션</label><b>${this._msLabel(op)}</b><div class="hint">${esc(oR ? oR.name : oMap ? oMap.name : map.name)}${run ? ` · ❤ ${run.lives} · ⓟ ${run.pts}` : ""}</div></div>`;
       } else if (s.variant === "tf") {
         if (!TF_ROLES[s.tfRole]) s.tfRole = "gunner";
+        opts += `<div class="opt"><label>목표</label>${this.seg("svGoal", [["bases", "기지 파괴"], ["score", "점수전"]], s.svGoal === "score" ? "score" : "bases")}</div>`;
         opts += `<div class="opt"><label>역할</label>${this.seg("tfRole", Object.values(TF_ROLES).map((r) => [r.id, `${r.icon} ${r.name}`]), s.tfRole)}<div class="hint">${TF_ROLES[s.tfRole].desc}</div></div>`;
         opts += `<div class="opt"><label>인원</label>${this.seg("tfSize", [[3, "3:3"], [4, "4:4"], [5, "5:5"]], s.tfSize || 4)}<div class="hint">나 + AI 윙맨 대 AI 팀</div></div>` + this._diff();
-        opts += `<p class="hint2">3판 2선승 · 한 판 110초. 중앙 비콘을 차지해 막대를 채우거나 상대를 전멸시키면 이깁니다.</p>`;
+        opts += `<p class="hint2">${s.svGoal === "score" ? "6분 뒤 팀 점수가 높은 쪽이 이깁니다. 숨은 기지를 찾고 부수면 가산점." : "6분 안에 숨은 적 기지 3곳을 모두 부수면 이깁니다. 4m 안으로 다가가면 드러납니다."}</p>`;
       } else if (s.variant === "tdm") {
         opts += `<p class="hint2">5분 팀전. 팀 점수가 높은 쪽이 승리합니다.</p>`;
       } else {
@@ -982,7 +983,7 @@ export class UI {
       return `<button class="card mapcard ${s.camp === c.id ? "sel" : ""}" data-a="sel" data-k="camp" data-v="${c.id}" ${open ? "" : "disabled"}>${this._thumb("map", campMap(c.id, r ? r.m : 1))}<div class="nm">${open ? c.icon : "🔒"} ${c.name}</div><div class="ds">${!open ? `${campOf(c.need).name} 미션 15 완료 시` : r ? `미션 ${r.m} / 15` : dn >= 15 ? "완료 ✔" : "미션 1 / 15"}</div></button>`; }).join("") : "";
     // 서바이벌: ① 미션 종류(팀 파이트 · 돌파 작전) → ② 맵 → ③ 옵션. 돌파 작전을 고르면 위에서 그림 타일 화면(s_strikeMenu)으로 넘어간다
     const body = svT && s.variant === "tf"   // 서바이벌(팀 파이트): ① 맵 → ② 옵션 (미션 종류 단계 없음)
-      ? this._step(1, `맵 선택 · ${svT.size}`, map.name, `<div class="grid maps">${maps}</div>`) + this._step(2, "옵션", "", opts)
+      ? this._step(1, "옵션", map.name, opts)
       : svT
       ? this._step(1, t2, p2, `<div class="grid wide kinds">${step2}</div>`) + (camps ? this._step(2, "캠페인", campOf(s.camp).name, `<div class="grid maps">${camps}</div>`) : this._step(2, `맵 선택 · ${svT.size}`, map.name, `<div class="grid maps">${maps}</div>`)) + this._step(3, "옵션", "", opts)
       : this._step(1, "맵 선택", map.name, `<div class="grid maps">${maps}</div>`)
@@ -1070,7 +1071,7 @@ export class UI {
     else if (s.mode === "freestyle") cfg.session = s.fs;
     // 서바이벌: 공방전(전·후반 각 5분) · 적 수 고정 · 실력에 따라 자동 난이도
     else if (s.mode === "survival" && s.variant === "strike" && s.party === "coop") return this.show("coop");
-    else if (s.mode === "survival") Object.assign(cfg, { variant: s.variant, bots: s.variant === "assault" ? 8 : s.variant === "tdm" ? 7 : 6, time: s.variant === "assault" ? 360 : 300, noDirector: s.variant === "tdm", difficulty: "normal", dda: true }, s.variant === "strike" ? { mode: "strike", op: s.op || 1, difficulty: STRIKE_DIFF[(s.op || 1) - 1], dda: false } : s.variant === "tf" ? { bots: 0, time: 0, noDirector: true, dda: false, difficulty: settings.difficulty, role: s.tfRole || "gunner", size: s.tfSize || 4 } : s.variant === "conq" ? { mode: "conquest" } : s.variant === "fleet" ? { time: s.fleetTime || 300, fleetSize: s.fleetSize || 1 } : s.variant === "aos" ? { mode: "aos", map: "stadium", teamSize: s.teamSize || 5, time: s.aosTime || 720, goal: s.aosGoal || 60 } : {});
+    else if (s.mode === "survival") Object.assign(cfg, { variant: s.variant, bots: s.variant === "assault" ? 8 : s.variant === "tdm" ? 7 : 6, time: s.variant === "assault" ? 360 : 300, noDirector: s.variant === "tdm", difficulty: "normal", dda: true }, s.variant === "strike" ? { mode: "strike", op: s.op || 1, difficulty: STRIKE_DIFF[(s.op || 1) - 1], dda: false } : s.variant === "tf" ? { bots: 0, time: 0, noDirector: true, dda: false, difficulty: settings.difficulty, role: s.tfRole || "gunner", size: s.tfSize || 4, goal: s.svGoal === "score" ? "score" : "bases" } : s.variant === "conq" ? { mode: "conquest" } : s.variant === "fleet" ? { time: s.fleetTime || 300, fleetSize: s.fleetSize || 1 } : s.variant === "aos" ? { mode: "aos", map: "stadium", teamSize: s.teamSize || 5, time: s.aosTime || 720, goal: s.aosGoal || 60 } : {});
     else if (s.mode === "training") {
       const l = TR.LESSONS.find((x) => x.id === s.lesson);
       if (!l || !TR.unlocked(l)) return;

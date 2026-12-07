@@ -14,8 +14,8 @@ const SIZE = [[4, 4], [5, 4], [5, 5], [5, 5], [6, 5], [6, 6], [6, 6], [7, 6], [7
 //  (점 수에 따라 정해지는 값 — 탈출 par, 추격 time·par — 은 layoutOf 가 채운다)
 const E = (n) => { const [w, h] = SIZE[n - 1];
   return { n, w, h, foes: 1 + Math.floor(n / 3), spd: +(5.2 + n * 0.38).toFixed(2), sight: 3 + (n > 4) + (n > 8), big: 2 + (n > 4) + (n > 8), power: +(7 - n * 0.25).toFixed(2), lives: 3 }; };
-const C = (n) => { const [w, h] = SIZE[n - 1], foes = Math.min(5, 2 + Math.floor(n / 3));
-  return { n, w, h, foes, spd: +(4.8 + n * 0.28).toFixed(2), big: 1 + (n > 4) + (n > 8), need: foes }; };
+const C = (n) => { const [w, h] = SIZE[n - 1], foes = 1 + ((n - 1) >> 2);   // 탈출자가 많거나 빠르면 쫓아 볼 틈도 없이 점이 동난다 — 내버려 둬도 45초는 넘게 걸리게 잡은 값
+  return { n, w, h, foes, spd: +(4.2 + n * 0.2).toFixed(2), big: 1 + (n > 4) + (n > 8), need: foes }; };
 export const STAGES = { esc: Array.from({ length: MAZE_N }, (_, i) => E(i + 1)), chase: Array.from({ length: MAZE_N }, (_, i) => C(i + 1)) };
 
 export const mazeStars = (r, n) => records[`${ROLES[r].key}:${n}`] | 0;
@@ -111,15 +111,15 @@ export function layoutOf(role, n) {
   if (layouts.has(key)) return layouts.get(key);
   const M = mazeOf(n), S = { ...STAGES[role][n - 1] }, esc = role === "esc", me = esc ? M.start : M.far;
   const D = M.dist(me);
-  const foes = esc ? M.spread(S.foes, [me], 5).map((c) => (D[c] >= 4 ? c : M.far)) : M.spread(S.foes, [me], 9);
-  const big = new Set(M.spread(S.big, [me], 3)), dots = [];
+  const bigs = M.spread(S.big, [me], 3), big = new Set(bigs), dots = [];
+  const foes = esc ? M.spread(S.foes, [me, ...bigs], 5).map((c) => (D[c] >= 4 ? c : M.far)) : M.spread(S.foes, [me, ...bigs], 9);   // 상대는 나와 큰 점에서 떨어진 곳에서 출발
   for (let c = 0; c < M.N; c++) {
     if (c !== me) dots.push({ x: M.cx(c), z: M.cz(c), a: c, b: -1, big: big.has(c) });
     if (M.open[c] & 2) dots.push({ x: M.cx(c) + CELL / 2, z: M.cz(c), a: c, b: c + 1, big: false });
     if (M.open[c] & 4) dots.push({ x: M.cx(c), z: M.cz(c) + CELL / 2, a: c, b: c + M.w, big: false });
   }
   if (esc) S.par = Math.round(15 + dots.length * 1.5);
-  else { S.time = Math.round(25 + (dots.length * CELL / 2) / (S.spd * S.foes) * 2.6); S.par = Math.round(S.time * 0.55); }
+  else { S.time = Math.round(15 + (dots.length * CELL / 2) / (S.spd * S.foes) * 2.5); S.par = Math.round(S.time * 0.55); }
   const out = { M, S, me, foes, dots };
   layouts.set(key, out);
   return out;

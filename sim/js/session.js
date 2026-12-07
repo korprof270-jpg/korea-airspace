@@ -13,6 +13,7 @@ import { TrackingMode } from "./modes/tracking.js";
 import { FreestyleMode } from "./modes/freestyle.js";
 import { SurvivalMode } from "./modes/survival.js";
 import { TeamFightMode } from "./modes/teamfight.js";
+import { SurvivalHuntMode } from "./modes/svhunt.js";
 import { ChallengeMode } from "./modes/challenge.js";
 import { TrainingMode } from "./modes/training.js";
 import { ConquestMode } from "./modes/conquest.js";
@@ -51,7 +52,7 @@ export class Session {
     this._slow = null;
     this.result = null;
     this.resultTimer = 0;
-    this.mode = new (cfg.mode === "survival" && cfg.variant === "tf" ? TeamFightMode : MODES[cfg.mode])(this, cfg);   // 팀 파이트(레이저 태그풍 · 전용 맵)는 서바이벌의 별도 모드 클래스
+    this.mode = new (cfg.mode === "survival" && cfg.variant === "tf" ? (this.map.tf && this.map.tf.hunt ? SurvivalHuntMode : TeamFightMode) : MODES[cfg.mode])(this, cfg);   // 팀 파이트(레이저 태그풍 · 전용 맵)는 서바이벌의 별도 모드 클래스
     if (cfg.title) this.mode.title = cfg.title;   // 스토리 단계 이름
     GP.setToast((t, c) => this.hud.toast(t, c, 2, 18));   // 퀘스트·업적 달성 알림
     if (!this.mode.combat && cfg.mode !== "training") this.player.body.boost = 1 + GP.loadout().thrust;   // 모터 업그레이드 (전투 없는 모드)

@@ -46,6 +46,7 @@ class Battle {
     this.style = ["ally", fw.p >= 4 ? "ail" : "eia"]; this.dk = fw.dk;
     this.mats = fleetMats(); this.fxMat = instFx(this.mats.fx);   // 효과 재질의 시간은 흐르게 두지 않는다 (등이 깜빡이지 않는다)
     this.ships = []; this.t = 0; this.batches = {}; this.slotN = [0, 0];
+    this.mod = { aAtk: 1, aDef: 1, aReg: 0, bAtk: 1, bDef: 1, burn: 0 };   // 이 전장에 걸린 전술 카드 효과 (모드가 전역에서 읽어 넣는다)
     const scene = this.w.scene, hi = q === "high", cap = this.T.cap;
     const inst = (geo, mat, n) => { const im = new THREE.InstancedMesh(geo, mat, n); im.frustumCulled = false; im.count = 0; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < n; i++) im.setMatrixAt(i, ZERO); scene.add(im); return im; };
     const mega = [fw.hq === 1, fw.hq === 2];
@@ -173,6 +174,7 @@ class Battle {
     for (const sh of this.ships) {
       if (!sh.alive) { if (sh.deadT > 0) this._dying(sh, dt); continue; }
       if (sh.actor.hp <= 0 || !sh.actor.alive) { this._sink(sh); continue; }
+      if (live) { const X = this.mod, a = sh.actor; if (sh.side === 0 && X.aReg) a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.01 * dt); else if (sh.side === 1 && X.burn && a.hp > a.maxHp * 0.15) a.hp -= a.maxHp * 0.004 * dt; }   // 야전 수리 · 궤도 포격
       this._move(sh, dt, live);
       if (live && sh.warpT <= 0 && sh.S.n) this._fire(sh, dt);
       if (sh.actor.hp < sh.actor.maxHp * 0.45 && (sh.smokeT -= dt) <= 0) { sh.smokeT = this.q === "low" ? 0.9 : 0.45; if (sh.pos.distanceToSquared(this.s.camera.position) < 500 * 500) this.fx.smoke(this._hullPoint(sh, _a), 2.5 + sh.ek * 4, 2.2, 0.1, 1.5); }
@@ -236,10 +238,10 @@ class Battle {
   _fire(sh, dt) {
     const S = sh.S, t = sh.tgt;
     if (!t || !t.alive) return;
-    const d = t.pos.distanceTo(sh.pos), k = (sh.force ? 1.15 : SHIP_K) * (sh.side ? this.dk : 1);
+    const X = this.mod, d = t.pos.distanceTo(sh.pos), k = (sh.force ? 1.15 : SHIP_K) * (sh.side ? this.dk * X.bAtk : X.aAtk);
     if ((sh.cool -= dt) <= 0 && d < S.rng * 1.25) {
       sh.cool = S.cd * rnd(0.85, 1.2);
-      const col = TCOL[this.style[sh.side]], acc = clamp(1.15 - d / (S.rng * 2.2), 0.45, 0.9);
+      const col = TCOL[this.style[sh.side]], acc = clamp(1.15 - d / (S.rng * 2.2), 0.45, 0.9) * (sh.side && X.bAtk < 1 ? 0.75 : 1);   // 교란: 적 함포가 덜 맞는다
       for (let i = 0; i < S.n; i++) {
         const hit = Math.random() < acc;
         this._hullPoint(sh, _c); this._hullPoint(t, _d);
@@ -256,7 +258,7 @@ class Battle {
   }
   _hurt(t, dmg, src) {
     if (!t.alive) return;
-    const a = t.actor; a.hp -= dmg;
+    const a = t.actor; a.hp -= dmg * (t.side ? this.mod.bDef : this.mod.aDef);
     if (a.ai && src) { a.ai.lastHit = src.actor; a.ai.lastHitT = 4; }
     if (a.hp <= 0) this._sink(t, src);
   }
@@ -317,7 +319,7 @@ class Battle {
     let best = null, bd = 1e9;
     for (const sh of this.ships) if (sh.alive && sh.side === 1 && sh.warpT <= 0 && sh.S.n) { const d = sh.pos.distanceTo(me.pos) - sh.R; if (d < 150 && d < bd) { bd = d; best = sh; } }
     if (!best) return;
-    const sp = me.vel.length(), p = clamp(0.5 - sp / 55 + (bd < 40 ? 0.12 : 0), 0.07, 0.5);
+    const sp = me.vel.length(), p = clamp(0.5 - sp / 55 + (bd < 40 ? 0.12 : 0), 0.07, 0.5) * this.mod.bAtk;
     for (let i = 0; i < 2; i++) {
       const hit = i === 0 && Math.random() < p;
       this._hullPoint(best, _c);
@@ -548,6 +550,7 @@ export class FleetWarMode extends CombatMode {
       Tt.ev.length = 0;
       if ((this.saveT += dt) > 8) { this.saveT = 0; FW.store(st); }
       if (Tt.over) this._end("abort");
+      if ((this.modT = (this.modT || 0) - dt) <= 0 && Tt.S[this.fw.s]) { this.modT = 0.5; Object.assign(A.mod, FW.mods(Tt, this.fw.s)); this.fxL = FW.effects(Tt, this.fw.s); }
     }
     if (this.state === "countdown") { A.update(dt, false); return; }
     A.update(dt, this.state === "run" && !this.over);
@@ -627,6 +630,7 @@ export class FleetWarMode extends CombatMode {
           if (me) { g.fillStyle = "#fff"; g.fillRect(x - 4 * u, yy, 2 * u, 4 * u); }
         });
       }
+      if (this.fxL && this.fxL.length) { let x = L.l + 62 * u; const y0 = L.t + 46 * u; for (const e of this.fxL) { const C = FW.CARDS[e.k]; h.text(C.ic, x, y0, { size: 13, color: C.buff ? "#7fe6c8" : "#c0a0ff", base: "middle" }); x += 15 * u; } }   // 이 전장에 걸린 전술 효과
       // 목표물 꺾쇠
       const cam = this.s.camera, O = this.O;
       if (this.me.alive && !this.over) {

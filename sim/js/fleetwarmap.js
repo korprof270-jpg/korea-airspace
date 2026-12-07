@@ -538,8 +538,12 @@ export class TheaterMap {
           const y = this.hAt(s.x, s.z);
           for (let i = 0; i < 7; i++) { const a = i * 0.9, rr = i ? 4.4 : 0; _v2.set(s.x + Math.cos(a) * rr, y + 1.2, s.z + Math.sin(a) * rr); _v.set(_v2.x + 4, y + 46, _v2.z - 11); this._shot(1, _v, _v2, e.side ? 0xff6030 : 0xffc860, 0.75, 0.34).t = -i * 0.09; const q = _v2.clone(); this.later.push({ t: 0.1 + i * 0.09, f: () => { this._spr(0, q, 0, 0.3, 0, 1.0, 0.7, 3.4, e.side ? 0xff7040 : 0xffb050, 0.6); this._hit(q, 0xffd9a0, 1.8, 5); this._spr(1, q, 0, 0.5, 0, 2.2, 0.9, 3.0, 0x2a2420, 0.4, 0.2, 0.6); } }); }
           this._ringFx(s.x, s.z, 7, e.side ? 0xff7040 : 0xffd070, 1.1, 1);
-        } else if (s) this._ringFx(s.x, s.z, e.k === "scan" ? 11 : 7, e.k === "jam" ? 0x8f9cff : col, 1.3, 1);
-        else for (const f of T.F) if (!f.dead && f.side === e.side && (f.side === 0 || FW.visible(T, f.at))) this._ringFx(f.x, f.z, 2.6, col, 1.0, 1, this.hAt(f.x, f.z) + 1.4);
+        } else if (s && e.side === 0) {
+          // 카드 효과가 내려앉는다: 위에서 내려오는 빛줄기 하나 + 한 번 퍼지는 고리 (버프 = 푸른빛 · 디버프 = 보랏빛)
+          const C = FW.CARDS[e.k], c2 = C && C.buff ? 0x6fe6c8 : 0xb08cff, y = this.hAt(s.x, s.z);
+          _v2.set(s.x, y + 0.6, s.z); _v.set(s.x, y + 40, s.z); this._shot(1, _v, _v2, c2, 0.7, 0.5);
+          this._ringFx(s.x, s.z, 7.4, c2, 1.3, 1); this._ringFx(s.x, s.z, 4.2, c2, 0.9, 1);
+        } else if (s) this._ringFx(s.x, s.z, 7, col, 1.3, 1);
       }
     }
     T.ev.length = 0;
@@ -704,8 +708,10 @@ export class TheaterMap {
       ring(s.x, y, s.z, 6.2 * Math.max(0.12, Math.abs(s.c) / 100) * 0.86, _c.set(s.c >= 0 ? OWNC[2] : OWNC[0]).multiplyScalar(0.3));   // 안쪽 고리: 우세도
       if (on) ring(s.x, y + 0.02, s.z, 6.9, _c.set(0xe8f6ff).multiplyScalar(0.8));
       if (s.hq) ring(s.x, y + 0.05, s.z, 7.6, _c.set(OWNC[s.own + 1]).multiplyScalar(0.3));
-      if (s.holdT > T.t) ring(s.x, y + 0.1, s.z, 5.2, _c.set(0x6fe08a).multiplyScalar(0.45));
-      if (s.jamT > T.t) ring(s.x, y + 0.1, s.z, 4.8, _c.set(0x8f9cff).multiplyScalar(0.45));
+      { let nb = 0, nd = 0; for (const k in s.fx) if (s.fx[k] > T.t && FW.CARDS[k]) { if (FW.CARDS[k].buff) nb++; else nd++; }   // 걸린 효과: 버프 고리(푸른빛) · 디버프 고리(보랏빛)
+        if (nb) ring(s.x, y + 0.1, s.z, 5.2, _c.set(0x6fe6c8).multiplyScalar(0.3 + 0.12 * Math.min(nb, 3)));
+        if (nd) ring(s.x, y + 0.1, s.z, 4.6, _c.set(0xb08cff).multiplyScalar(0.3 + 0.12 * Math.min(nd, 3))); }
+      if (this.drop && this.drop[s.i]) ring(s.x, y + 0.14, s.z, 7.2, _c.set(0xffe9a8).multiplyScalar(s.i === this.hov ? 1 : 0.4));   // 카드를 끄는 동안: 놓을 수 있는 전장 (가리킨 곳은 밝게)
     }
     // 함대
     for (const f of T.F) {
