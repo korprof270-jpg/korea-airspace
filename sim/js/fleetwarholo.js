@@ -1,7 +1,7 @@
 // 함대전 성계도 홀로그램 — 태양계 행성 7개와 항로를 홀로그램으로 그린다 (fleetwarui.js 가 쓴다)
 //  · 행성은 저마다의 빛깔·크기·생김새 그대로(그림 파일 없이 캔버스에 그려 만든 무늬): Mercury 회색 크레이터 · Venus 주황 구름 · Earth 바다·대륙·구름 + 달 · Mars 붉은 땅 + 극관
 //    Jupiter 줄무늬 + 대적점 · Saturn 고리 · Neptune 짙은 파랑 + 폭풍 띠. 가장자리 빛(주인 색: 나 하늘 · 적 빨강 · 중립 보라)과 고정 주사선으로 홀로그램 느낌을 낸다
-//    같은 무늬를 행성 판(fleetwarboard.js)의 배경 행성에도 쓴다 → planetTexture · ringTexture
+//    같은 무늬를 행성 맵(fleetwarmap.js)의 배경 행성에도 쓴다 → planetTexture · ringTexture
 //  · 따로 캔버스를 만들지 않는다: 메뉴 3D 대신 게임 렌더러로 이 장면을 그린다 (main.js → ui.fwFrame). 화면에서 차지할 자리(rect)에 맞춰 시점 중심을 옮긴다
 //  · 끌어서 돌리기 · 두 손가락/휠로 확대 · 눌러서 행성 고르기 (입력은 fleetwarui.js 가 받아 drag/zoom/pick 을 부른다)
 //  · 행성 상태: 점령 = 아군 색 테두리 빛 + 아군 색 고리 · 열림 = 바닥의 금빛 고리 · 잠김 = 어두운 적색
