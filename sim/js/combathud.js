@@ -458,19 +458,23 @@ function reticle(c, h) {
   const x = _s.x, y = _s.y, t = s.time;
   const aim = !!c.aim, hot = !!p.overheated, lockK = c.lock ? clamp(c.lockT / LOCK_T, 0, 1) : 0, hit = clamp((c.hitMark || 0) / 0.32, 0, 1);
   const col = hot ? "#ff6a3a" : c.killMark > 0.8 ? "#ff3b3b" : hit > 0.5 ? (c.hitKind === "shield" ? "#bff4ff" : "#fff6c8") : aim ? "#ff6a3a" : "#ffffff";
-  const gap = (aim ? 5 : 8) * u + hit * 3 * u, len = (aim ? 14 : 12) * u;
-
-  // 평소(표적 없음)는 가는 반투명 십자, 표적이 걸리거나 명중·과열이면 또렷하게
+  // 미래적 조준선: 끊어진 고리(대각 네 호) + 사방 짧은 눈금 + 가운데 점. 모두 고정 밝기
+  const R = (aim ? 13 : 12) * u + hit * 3 * u, tk = (aim ? 9 : 7) * u;
   const idle = !aim && !hot && hit <= 0 && !(c.killMark > 0), ra = idle ? 0.92 : 1;
   g.save(); g.translate(x, y);
   if (hot) g.rotate(Math.PI / 4);
   g.beginPath();
-  g.moveTo(gap, 0); g.lineTo(gap + len, 0); g.moveTo(-gap, 0); g.lineTo(-gap - len, 0);
-  g.moveTo(0, gap); g.lineTo(0, gap + len); g.moveTo(0, -gap); g.lineTo(0, -gap - len);
-  h.thin(col, (idle ? 2.6 : 3.2) * u, ra);
+  for (let i = 0; i < 4; i++) { const a0 = Math.PI / 4 + i * Math.PI / 2; g.moveTo(Math.cos(a0 - 0.52) * R, Math.sin(a0 - 0.52) * R); g.arc(0, 0, R, a0 - 0.52, a0 + 0.52); }
+  h.thin(col, (idle ? 2.2 : 2.8) * u, ra);
+  g.beginPath();
+  g.moveTo(R + 4 * u, 0); g.lineTo(R + 4 * u + tk, 0); g.moveTo(-R - 4 * u, 0); g.lineTo(-R - 4 * u - tk, 0);
+  g.moveTo(0, R + 4 * u); g.lineTo(0, R + 4 * u + tk); g.moveTo(0, -R - 4 * u); g.lineTo(0, -R - 4 * u - tk);
+  h.thin(col, (idle ? 2.4 : 3) * u, ra);
   g.restore();
-  g.beginPath(); g.arc(x, y, (idle ? 3 : 3.6) * u, 0, 7);
-  { const a0 = g.globalAlpha; g.globalAlpha = a0 * ra; g.lineWidth = 2 * u; g.strokeStyle = "rgba(0,0,0,0.75)"; g.stroke(); g.fillStyle = col; g.fill(); g.globalAlpha = a0; }
+  { const r = (idle ? 3.4 : 4) * u, a0 = g.globalAlpha;   // 가운데: 속이 빈 작은 마름모 + 점
+    g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath();
+    g.globalAlpha = a0 * ra; g.lineWidth = 3.4 * u; g.strokeStyle = "rgba(0,0,0,0.7)"; g.stroke(); g.lineWidth = 1.6 * u; g.strokeStyle = col; g.stroke();
+    g.beginPath(); g.arc(x, y, 1.3 * u, 0, 7); g.fillStyle = col; g.fill(); g.globalAlpha = a0; }
 
   // 조준 중: 표적을 감싸는 회전 꺾쇠
   if (aim && !hot) {
