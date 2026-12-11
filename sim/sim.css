@@ -1222,6 +1222,7 @@ body.nocur, body.nocur * { cursor: none !important; }
 .hseg button .nb { font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 999px; background: #ff4a5a; color: #fff; }
 .hseg button:focus-visible { outline: 3px solid var(--c); outline-offset: 2px; }
 /* 목록: 한 줄씩 쌓고 길면 스크롤 (가로 넘침 없음) */
+.lm .hcards.wide.lst, .lm .lscroll .hcards.wide { grid-template-columns: minmax(0, 1fr); }
 .lm .hcards.wide.lst { grid-auto-rows: auto; grid-template-rows: none; align-content: start; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding: 2px 10px 12px 2px; margin-right: -10px; }
 .lm .lscroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding: 2px 10px 12px 2px; margin-right: -10px; }
 .lm .lscroll .hcards.wide { flex: none; display: grid; grid-template-rows: none; grid-auto-rows: auto; gap: clamp(8px, 1.4vw, 14px); }
