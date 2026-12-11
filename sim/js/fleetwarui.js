@@ -1,20 +1,23 @@
 // 함대전 메뉴 화면 (ui.js 의 UI 클래스에 덧붙인다 — installFleetWar). ui.js 쪽은 카드 하나와 이 설치 호출만 둔다
-//  · 성계도(sel.mode === "fleetwar"): 태양계 홀로그램(fleetwarholo.js) + 옆의 행성 목록. 열린 행성을 누르면 시점이 그 행성으로 날아들고(접근) 행성 맵으로 넘어간다
-//  · 행성 맵(fleetwarmap.js) 준비 = 배치: 3D 지형을 둘러보고(타일을 누르면 지형 이름) 내 함선을 누른 뒤 시작 구역(밝게 표시된 아래쪽)의 칸을 눌러 자리를 정한다
-//    아래 칸에서 편대 강화와 카드(새 카드 · 덱 강화)를 고친 뒤 전투 시작
-//  · 전투(턴제): 명령 단계 — 내 함선을 눌러 고르고(전체 단추) 타일을 누르면 그리로 갈 길이 잡힌다 · 보이는 적을 누르면 쫓아가 친다 · 집결 = 주 전함 곁으로 · 후퇴 = 시작점으로
-//    전술 카드는 누르면 바로 쓰고, 지점 카드는 카드를 누른 뒤 맵의 타일을 누른다. 실행을 누르면 한 턴(9초, ×2 면 절반) 동안 저절로 이동·교전하고 다시 명령 단계로 돌아온다
-//    시점: 한 손가락/왼쪽 끌기 = 옮기기 · 두 손가락 = 돌리기·확대·기울이기 · 오른쪽 끌기 = 돌리기·기울이기 · 휠 = 확대 · ⌖ = 처음 시점. 작은 지도를 누르면 그리로 옮긴다
-//    키보드: 방향키/WASD 옮기기 · Q/E 돌리기 · R/V 기울이기 · +/− 확대 · 0 처음 시점 · Space 실행 · 1~4 카드 · F 전체 · G 집결 · B 후퇴 · 마우스 오른쪽 단추 = 이동
-//  · 진행은 fleetwarcore.js 가 records 에 저장한다 (이어 하기 — 전투 중이었다면 그 턴의 명령 단계부터). 보상은 포인트만 (garage.js FW_*)
+//  · 성계도(sel.mode === "fleetwar"): 태양계 홀로그램(fleetwarholo.js) + 옆의 행성 목록. 열린 행성을 누르면 시점이 그 행성으로 날아들고(접근) 전역 맵으로 넘어간다
+//  · 전역 맵(fleetwarmap.js): 처음에 지휘관이 내놓은 전략 셋 가운데 하나를 고른다(달성 목표 셋도 함께 보여 준다). 고르면 전역이 흐르기 시작한다
+//    전장을 누르면 옆 칸에 정보(우세도 · 양쪽 함대 · 지형 · 승리 조건 후보)가 뜨고 '지원 출격' 으로 직접 들어간다(시점이 그 전장으로 파고든 뒤 드론 전투 — modes/fleetwar.js)
+//    전술 카드: 손패의 카드를 끌어 전장 위에 놓는다 — 아군에게 거는 것(버프)과 적에게 거는 것(디버프). 그 전장의 싸움에 일정 시간 얹힌다. 끄는 동안 놓을 수 있는 전장이 밝아지고, 밖에 놓으면 손패로 돌아온다
+//    (전장을 고른 채 카드를 누르거나 1~4 키를 눌러도 된다). 전장 이름표 아래의 작은 둥근 표지 = 걸린 효과와 남은 시간. ⏸ = 멈춤
+//    시점: 한 손가락/왼쪽 끌기 = 옮기기 · 두 손가락 = 돌리기·확대·기울이기 · 오른쪽 끌기 = 돌리기·기울이기 · 휠 = 확대 · 옆 단추 = 탑 · 사선 · 저각 · 추적 · 처음
+//    키보드: 방향키/WASD 옮기기 · Q/E 돌리기 · R/V 기울이기 · +/− 확대 · 0 처음 시점 · Space 멈춤 · 1~4 카드 · Enter 출격
+//  · 전역이 끝나면(시간 종료 · 본진 점령) 결과 창: 포인트(판 · 점령 · 달성 목표 · 목표 단계). 태양계를 모두 정복하면 포인트와 함께 파츠 하나를 골라 받는다(한 전쟁에 한 번)
+//  · 진행은 fleetwarcore.js 가 records 에 저장한다 (이어 하기 — 전역은 몇 초마다 통째로)
 import * as FW from "./fleetwarcore.js";
 import * as GP from "./garage.js";
 import { Holo, HOLO_BLOOM } from "./fleetwarholo.js";
-import { HexMap, mapBloom, miniColors } from "./fleetwarmap.js";
+import { TheaterMap, mapBloom } from "./fleetwarmap.js";
+import { fwMapId } from "./maps/fwzones.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const RARC = ["#9fb4cc", "#4fa8ff", "#c58cff"];
-const XM = FW.XM, ZM = FW.ZM, MINI_W = (2 * FW.MW + 1) * 2, MINI_H = FW.MH * 2;
+const RARC = ["#9fb4cc", "#4fa8ff", "#c58cff"], OWNC = { 1: "#4fe0ff", 0: "#ffc860", [-1]: "#ff6a50" }, OWNN = { 1: "아군", 0: "교착", [-1]: "적" };
+const clock = (t) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, "0")}`;
+const SORTIE_PTS = 30;
 
 const CSS = `
 .fwscr{color:#e4f1ff;overflow:hidden!important;--cy:#4fd8ff;--ln:rgba(79,216,255,.28);--pn:rgba(5,12,26,.93);position:relative}
@@ -24,6 +27,7 @@ const CSS = `
 .fwscr .fwh h2 small{font-size:11.5px;color:#ffb48a;margin-left:5px;font-weight:800}
 .fwscr .tg{font-size:12.5px;font-weight:800;color:#8fb2d6;padding:4px 9px;border-radius:7px;background:rgba(79,216,255,.08);border:1px solid var(--ln);white-space:nowrap}
 .fwscr .tg b{color:#fff}.fwscr .tg.gold b{color:#ffd24a}.fwscr .tg.life b{color:#ff8a7a;letter-spacing:1px}.fwscr .tg.life i{font-style:normal;color:#3d5068;letter-spacing:1px}
+.fwscr .tg.sc b:first-child{color:#4fe0ff}.fwscr .tg.sc b:last-child{color:#ff6a50}.fwscr .tg.tm b{font-variant-numeric:tabular-nums}.fwscr .tg.tm.end b{color:#ff8a7a}
 .fwscr .sp{flex:1}
 .fwscr .bk,.fwscr .gh{min-height:40px;min-width:44px;padding:0 12px;border-radius:9px;border:1px solid var(--ln);background:rgba(10,24,48,.9);font-weight:800;font-size:13px;white-space:nowrap}
 .fwscr .gh.on{background:#14507a;border-color:#9ff0ff}
@@ -34,24 +38,26 @@ const CSS = `
 .fwscr .fwlab{position:absolute;left:0;top:0;transform:translate(-999px,0);z-index:1;pointer-events:none;text-align:center;white-space:nowrap;font-size:12px;font-weight:900;text-shadow:0 0 6px #020611,0 1px 2px #020611;line-height:1.15;transition:opacity .35s}
 .fwscr .fwlab b{display:block;color:var(--c)}
 .fwscr .fwlab span{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:5px;background:rgba(3,8,18,.7);margin-top:1px;color:#cfe0f5}
-.fwscr .fwmsg{position:absolute;left:50%;top:30px;transform:translateX(-50%);padding:6px 12px;border-radius:8px;background:rgba(3,8,18,.9);border:1px solid var(--ln);font-size:12.5px;font-weight:800;color:#ffd9a0;pointer-events:none;white-space:nowrap;z-index:2}
+.fwscr .fwlab.sec b{font-size:11.5px}.fwscr .fwlab.sec.on b{color:#fff}
+.fwscr .fwlab .cb{display:block;width:54px;height:5px;margin:2px auto 0;border-radius:3px;background:#ff6a50;overflow:hidden;border:1px solid rgba(2,6,17,.8)}
+.fwscr .fwlab .cb u{display:block;height:100%;background:#4fe0ff;width:50%}
+.fwscr .fwmsg{position:absolute;left:50%;top:10px;transform:translateX(-50%);padding:6px 12px;border-radius:8px;background:rgba(3,8,18,.9);border:1px solid var(--ln);font-size:12.5px;font-weight:800;color:#ffd9a0;pointer-events:none;white-space:nowrap;z-index:2}
 .fwscr .fwdock{flex:none;display:flex;gap:5px;align-items:stretch;padding:5px 8px calc(env(safe-area-inset-bottom) + 5px) calc(env(safe-area-inset-left) + 8px);background:var(--pn);border-top:1px solid var(--ln);position:relative;z-index:3}
-.fwscr .tab{flex:none;width:46px;height:50px;border-radius:8px;border:1px solid var(--ln);background:rgba(10,24,48,.95);font-size:12px;font-weight:800;color:#8fb2d6}
-.fwscr .tab.on{background:#14507a;color:#fff;border-color:#9ff0ff}
-.fwscr .card{flex:1 1 0;min-width:0;height:50px;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:0 7px;border-radius:8px;border:1px solid var(--tc,var(--ln));background:linear-gradient(180deg,rgba(18,34,62,.95),rgba(8,16,32,.95));text-align:left;overflow:hidden;position:relative}
+.fwscr .card{flex:1 1 0;min-width:0;height:52px;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:0 7px;border-radius:8px;border:1.5px solid var(--tc,var(--ln));background:linear-gradient(180deg,rgba(18,34,62,.95),rgba(8,16,32,.95));text-align:left;overflow:hidden;position:relative}
 .fwscr .card>span{display:flex;align-items:center;gap:5px;justify-content:space-between;width:100%}
 .fwscr .card:disabled{opacity:.42}
-.fwscr .card.sold{border-style:dashed;border-color:rgba(255,255,255,.1);background:none}
+.fwscr .fwhand .card{touch-action:none;transition:opacity .2s}
+.fwscr .card .ic{flex:none;font-size:12px;color:var(--kc)}
+.fwscr .fwghost{position:fixed;z-index:8;pointer-events:none;margin:0;box-shadow:0 6px 18px rgba(0,0,0,.5);opacity:.94}
+.fwscr .fwlab .fxs{display:flex;gap:2px;justify-content:center;margin-top:2px;font-style:normal}
+.fwscr .fwlab .fxs i{width:17px;height:17px;border-radius:50%;font-style:normal;font-size:10px;line-height:17px;color:#fff;text-shadow:none;background:radial-gradient(#0a1424 56%,transparent 60%),conic-gradient(var(--fc) calc(var(--p) * 1%),rgba(255,255,255,.16) 0)}
+.fwscr .fwlab.sec b{transition:color .25s,text-shadow .25s}
+.fwscr .fwlab.drop b{color:#ffe9a8}.fwscr .fwlab.hov b{color:#fff;text-shadow:0 0 8px #ffd24a,0 0 3px #020611}
+.fwscr .inf .ob span.b{background:rgba(111,230,200,.12);color:#9ff0d8;border-color:rgba(111,230,200,.3)}.fwscr .inf .ob span.d{background:rgba(176,140,255,.12);color:#d0bcff;border-color:rgba(176,140,255,.3)}
 .fwscr .card .nm{flex:1;font-size:12.5px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fwscr .card .tt{overflow:hidden;min-width:0;font-size:10px;font-weight:700;white-space:nowrap;letter-spacing:-.03em;color:#9fc0e0;text-overflow:ellipsis}
-.fwscr .card .co{font-size:11.5px;font-weight:900;color:#ffd24a;flex:none}
 .fwscr .card .en{flex:none;min-width:18px;height:18px;border-radius:9px;background:#1b6fa0;color:#fff;font-size:11.5px;font-weight:900;text-align:center;line-height:18px}
-.fwscr .card .lv{font-size:10px;color:#ffd24a;font-weight:900;flex:none}
-.fwscr .card.hand{height:56px;border-width:1.5px}
-.fwscr .card.hand.arm{background:linear-gradient(180deg,#6a5416,#3a2c08);border-color:#ffe08a}
 .fwscr .card.empty{border-style:dashed;border-color:rgba(255,255,255,.12);background:none}
-.fwscr .act{flex:none;width:58px;height:50px;border-radius:8px;border:1px solid var(--ln);background:rgba(10,24,48,.95);font-size:11.5px;font-weight:800;line-height:1.25}
-.fwscr .act b{display:block;color:#ffd24a;font-size:12px}.fwscr .act:disabled{opacity:.4}
 .fwscr .fwside{flex:none;width:214px;display:flex;flex-direction:column;gap:5px;min-height:0;padding:6px calc(env(safe-area-inset-right) + 8px) calc(env(safe-area-inset-bottom) + 6px) 8px;background:var(--pn);border-left:1px solid var(--ln);position:relative;z-index:3;transition:opacity .35s}
 .fwscr .fwcard{flex:1;min-height:0;overflow-y:auto}
 .fwscr .kv{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:800;color:#8fb2d6;padding:4px 0;border-top:1px solid rgba(255,255,255,.07)}
@@ -59,8 +65,21 @@ const CSS = `
 .fwscr .pl{display:flex;align-items:center;gap:6px;width:100%;min-height:40px;padding:0 8px;margin-bottom:3px;border-radius:8px;border:1px solid rgba(120,170,220,.2);background:rgba(12,24,46,.8);font-size:13px;font-weight:900;text-align:left}
 .fwscr .pl b{flex:1;color:var(--c)}.fwscr .pl small{font-size:11px;color:#8fb2d6;font-weight:800}
 .fwscr .pl.open{border-color:#ffd24a}.fwscr .pl:disabled{opacity:.55}
+.fwscr .sl{display:flex;align-items:center;gap:6px;width:100%;min-height:30px;padding:0 7px;margin-bottom:3px;border-radius:7px;border:1px solid rgba(120,170,220,.16);background:rgba(12,24,46,.8);font-size:11.5px;font-weight:800;text-align:left}
+.fwscr .sl b{flex:1;color:var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fwscr .sl .cb,.fwscr .inf .cb{flex:none;display:block;width:46px;height:6px;border-radius:3px;background:#ff6a50;overflow:hidden}
+.fwscr .sl .cb u,.fwscr .inf .cb u{display:block;height:100%;background:#4fe0ff}
+.fwscr .inf h4{margin:0 0 4px;font-size:15px;font-weight:900;color:var(--c);display:flex;align-items:center;gap:6px}
+.fwscr .inf h4 small{font-size:11px;color:#cfe0f5;font-weight:800;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.08)}
+.fwscr .inf .cb{width:100%;height:8px;margin:2px 0 5px}
+.fwscr .inf .ob{display:flex;flex-wrap:wrap;gap:3px;padding:3px 0 2px}
+.fwscr .inf .ob span{font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:5px;background:rgba(255,210,74,.12);color:#ffe08a;border:1px solid rgba(255,210,74,.25)}
+.fwscr .go{flex:none;min-height:44px;border-radius:10px;border:1px solid #9ff0ff;background:linear-gradient(180deg,#2ab8e8,#157aa8);color:#02131c;font-size:15px;font-weight:900}
+.fwscr .go:disabled{opacity:.5;background:rgba(10,24,48,.95);color:#8fb2d6;border-color:var(--ln)}
+.fwscr .gl{font-size:11px;font-weight:800;color:#8fb2d6;display:flex;gap:5px;padding:2px 0;align-items:center}
+.fwscr .gl i{font-style:normal;color:#3d5068}.fwscr .gl.ok{color:#bff5c8}.fwscr .gl.ok i{color:#6fe08a}.fwscr .gl span{flex:1}.fwscr .gl em{font-style:normal;color:#e4f1ff}
 .fwscr .fwov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(2,6,14,.6);z-index:6;padding:8px}
-.fwscr .fwbox{width:min(480px,100%);max-height:100%;overflow-y:auto;border:1px solid var(--cy);border-radius:12px;background:rgba(6,14,30,.96);padding:12px 14px}
+.fwscr .fwbox{width:min(520px,100%);max-height:100%;overflow-y:auto;border:1px solid var(--cy);border-radius:12px;background:rgba(6,14,30,.96);padding:12px 14px}
 .fwscr .fwbox h3{margin:0 0 8px;font-size:19px;text-align:center;text-transform:none;letter-spacing:0}
 .fwscr .fwbox p{margin:0 0 8px;font-size:12.5px;color:#b9d2ec;text-align:center;line-height:1.45}
 .fwscr .btns{display:flex;gap:8px;margin-top:8px}
@@ -69,56 +88,44 @@ const CSS = `
 .fwscr .seg2{display:flex;gap:5px;flex:none}
 .fwscr .seg2 button{flex:1;min-height:42px;border-radius:9px;border:1px solid var(--ln);background:rgba(18,36,66,.95);color:#b9d2ec;font-weight:800;font-size:13px}
 .fwscr .seg2 button.on{background:#14507a;color:#fff;border-color:#9ff0ff}
-.fwscr .fwdk{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}
-.fwscr .fwdk .card{height:48px;flex:none}
-.fwscr .bh{position:absolute;left:8px;right:8px;top:6px;display:flex;align-items:center;gap:8px;pointer-events:none;z-index:2;font-size:12px;font-weight:900}
-.fwscr .bh .bar{flex:1;height:9px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden;display:flex}
-.fwscr .bh .bar u{display:block;height:100%;transition:width .3s}
-.fwscr .bh .bar.me u{background:#4fe0ff}.fwscr .bh .bar.foe{justify-content:flex-end}.fwscr .bh .bar.foe u{background:#ff5a40}
-.fwscr .bh .tm{min-width:62px;text-align:center;padding:2px 8px;border-radius:7px;background:rgba(3,8,18,.8);border:1px solid var(--ln)}
+.fwscr .st3{display:flex;gap:6px}
+.fwscr .st3 button{flex:1;min-width:0;min-height:74px;padding:6px 8px;border-radius:10px;border:1.5px solid var(--ln);background:linear-gradient(180deg,rgba(18,40,72,.95),rgba(8,16,32,.95));text-align:left}
+.fwscr .st3 button b{display:block;font-size:15px;font-weight:900;color:#7fe6ff;margin-bottom:3px}
+.fwscr .st3 button span{display:block;font-size:11px;font-weight:700;color:#b9d2ec;line-height:1.35}
+.fwscr .pk{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:5px}
+.fwscr .pk button{min-height:44px;padding:4px 8px;border-radius:8px;border:1.5px solid var(--tc,var(--ln));background:rgba(12,24,46,.9);text-align:left}
+.fwscr .pk button b{display:block;font-size:12.5px;font-weight:900}.fwscr .pk button span{font-size:10.5px;color:#9fc0e0;font-weight:700}
+.fwscr .pk button.on{background:#14507a;border-color:#fff}
 .fwscr .enr{flex:none;width:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:900;color:#8fd8ff}
 .fwscr .enr div{display:flex;gap:2px}.fwscr .enr i{display:block;width:7px;height:16px;border-radius:2px;background:rgba(255,255,255,.12)}.fwscr .enr i.on{background:#4fd8ff}
 .fwscr .fwfade{position:absolute;inset:0;background:#02050c;opacity:0;pointer-events:none;z-index:5;transition:opacity .35s ease}
 .fwscr .fwfade.on{opacity:1}
-.fwscr .fwfade.out{animation:fwfo .6s ease-out both}
+.fwscr .fwfade.out{animation:fwfo .7s ease-out both}
 @keyframes fwfo{from{opacity:1}to{opacity:0}}
-.fwscr.appr .fwside,.fwscr.appr .fwlab{opacity:0}
-@media (max-width:620px){.fwscr .fwb{flex-direction:column}.fwscr .fwside{width:auto;max-height:38%;border-left:0;border-top:1px solid var(--ln)}.fwscr .tg.opt{display:none}}
-
-.fwscr .act.go{width:84px;border-color:#9ff0ff;background:linear-gradient(180deg,#2ab8e8,#157aa8);color:#02131c;font-size:14px;font-weight:900}
-.fwscr .act.on{background:#14507a;border-color:#9ff0ff}
-.fwscr .card.hand{height:56px}
-.fwscr .fwmini{position:absolute;right:8px;top:26px;width:46px;height:145px;border:1px solid var(--ln);border-radius:6px;background:rgba(3,8,18,.82);z-index:2;touch-action:none;image-rendering:pixelated}
-.fwscr .fwholo.prep .fwmini{top:8px}
-.fwscr .bh .bar.foe.unk u{background:#5d6f8c}
-.fwscr .bh{right:62px}
-.fwscr .tp{position:absolute;left:8px;right:62px;top:21px;height:3px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden;z-index:2;pointer-events:none}
-.fwscr .tp u{display:block;height:100%;width:0;background:#ffd24a;transition:width .15s linear}
-.fwscr .fwvw{position:absolute;right:8px;top:178px;width:46px;height:40px;border-radius:8px;border:1px solid var(--ln);background:rgba(10,24,48,.9);font-size:18px;z-index:2}
-.fwscr .fwholo.prep .fwvw{top:160px}
-.fwscr .act.go:disabled{opacity:.5;background:rgba(10,24,48,.95);color:#8fb2d6;border-color:var(--ln)}
-@media (min-height:560px){.fwscr .fwmini{width:64px;height:202px}.fwscr .fwvw{top:236px;width:64px}.fwscr .fwholo.prep .fwvw{top:218px}.fwscr .bh,.fwscr .tp{right:80px}}
+.fwscr.appr .fwside,.fwscr.appr .fwlab,.fwscr.appr .fwvw,.fwscr.appr .fwdock{opacity:0}
+.fwscr .fwvw{position:absolute;right:6px;top:6px;display:flex;flex-direction:column;gap:4px;z-index:2;transition:opacity .35s}
+.fwscr .fwvw button{width:42px;height:34px;border-radius:8px;border:1px solid var(--ln);background:rgba(10,24,48,.86);font-size:11.5px;font-weight:800;color:#cfe0f5}
+@media (max-width:620px){.fwscr .fwb{flex-direction:column}.fwscr .fwside{width:auto;max-height:36%;border-left:0;border-top:1px solid var(--ln)}.fwscr .tg.opt{display:none}}
+@media (max-height:420px){.fwscr .fwvw button{height:30px}.fwscr .card{height:46px}}
 `;
 
-// 작은 지도 그림 버퍼(크기가 같으면 다시 쓴다)
-let MINI_IM = null;
-const u8 = (g, W, H) => (MINI_IM && MINI_IM.width === W && MINI_IM.height === H ? MINI_IM : (MINI_IM = g.createImageData(W, H)));
 const lives = (st) => `<span class="tg life"><b>${"♥".repeat(Math.max(0, st.lives))}</b><i>${"♥".repeat(Math.max(0, FW.maxLives(st) - st.lives))}</i></span>`;
+const goalLine = (g) => `<div class="gl${g.ok ? " ok" : ""}"><i>${g.ok ? "◆" : "◇"}</i><span>${FW.GOALS[g.k].name(g.n)}</span>${g.n > 1 ? `<em>${Math.min(g.v || 0, g.n)}/${g.n}</em>` : ""}</div>`;
+// 아직 없는 파츠 목록 [{ slot, v, name, tag, g }]
+function partsLeft() { const out = []; for (const slot of GP.SLOTS) for (const [v, V] of Object.entries(GP.PARTS[slot].variants)) if (V.price > 0 && !GP.variantOwns(slot, v)) out.push({ slot, v, name: V.name, tag: V.tag || "", sn: GP.PARTS[slot].short }); return out; }
 
 const T = {
-  // 태양계 정복 보상은 한 전쟁에 한 번
+  // 태양계 정복 포인트는 한 전쟁에 한 번
   _fwState() { const st = FW.load(); if (st && st.over === "win" && !st.paid) { st.paid = 1; FW.store(st); GP.addPoints(Math.round(GP.FW_WIN_PTS * (GP.FW_PTS_K[st.diff] || 1)), "태양계 정복"); } return st; },
-  _fwU() { return this._fw || (this._fw = { diff: "normal", tab: "fleet", B: null, P: null, pKey: "", sel: new Set(), speed: 1, arm: -1, report: null, confirmNew: false, deck: false, msg: "", appr: -1, fadeIn: false, acc: 0, endT: 0, keys: new Set(), miniT: 0, hudT: 0, foeSeen: false }); },
+  _fwU() { return this._fw || (this._fw = { diff: "normal", report: null, confirmNew: false, msg: "", appr: -1, fadeIn: false, acc: 0, endT: 0, keys: new Set(), hudT: 0, saveT: 0, paused: false, speed: 1, pick: null, launching: false }); },
   _fwHead(inner, back = "back") { return `<div class="fwh"><button class="bk" data-a="${back}" aria-label="뒤로">←</button>${inner}</div>`; },
-  _fwMsg() { const u = this._fw; return u.msg && performance.now() - u.msgT < 2000 ? `<div class="fwmsg">${esc(u.msg)}</div>` : ""; },
-  _fwSay(msg) { const u = this._fw; if (!msg) return true; u.msg = msg; u.msgT = performance.now(); const h = this.root.querySelector(".fwholo"); if (h) { let e = h.querySelector(".fwmsg"); if (!e) { e = document.createElement("div"); e.className = "fwmsg"; h.appendChild(e); } e.textContent = msg; clearTimeout(u.msgTm); u.msgTm = setTimeout(() => { const q = this.root.querySelector(".fwmsg"); if (q) q.remove(); }, 2000); } return false; },
+  _fwMsg() { const u = this._fw; return u.msg && performance.now() - u.msgT < 2400 ? `<div class="fwmsg">${esc(u.msg)}</div>` : ""; },
+  _fwSay(msg) { const u = this._fw; if (!msg) return true; u.msg = msg; u.msgT = performance.now(); const h = this.root.querySelector(".fwholo"); if (h) { let e = h.querySelector(".fwmsg"); if (!e) { e = document.createElement("div"); e.className = "fwmsg"; h.appendChild(e); } e.textContent = msg; clearTimeout(u.msgTm); u.msgTm = setTimeout(() => { const q = this.root.querySelector(".fwmsg"); if (q) q.remove(); }, 2400); } return false; },
 
   s_fleetwar() {
     const u = this._fwU(), st = this._fwState();
     this._fwLab = null;
-    if (u.B && (!st || st.at < 0)) u.B = null;
-    if (!u.B && st && st.at >= 0 && !st.over && st.bat) { u.B = FW.restore(st); if (u.B) { u.sel.clear(); Object.assign(u, { arm: -1, acc: 0, endT: 0, hudT: 0, handKey: "", deck: false, foeSeen: u.B.bb[1].seen, ph: "cmd" }); if (this._map) this._map.reset(); } else { st.bat = null; FW.store(st); } }
-    if (st && st.at >= 0 && !st.over) return u.B ? this._fwBattleHtml(st, u) : this._fwPrepHtml(st, u);
+    if (st && st.at >= 0 && !st.over && st.th) return this._fwTheaterHtml(st, u);
     return this._fwMapHtml(st, u);
   },
 
@@ -133,98 +140,98 @@ const T = {
     const rows = FW.PLANETS.map((D, i) => { const s = state(i); return `<button class="pl ${s}" style="--c:${col[s]}" data-a="fwp" data-v="${i}" ${s === "open" ? "" : "disabled"}><b>${D.name}</b><small>${s === "done" ? "점령" : `위협 ${i + 1}`}</small></button>`; }).join("");
     let ov = "";
     if (u.confirmNew) ov = `<div class="fwov"><div class="fwbox"><h3>새 전쟁</h3><p>지금 진행을 지우고 처음부터 다시 시작합니다.</p><div class="btns"><button data-a="fwnewno">취소</button><button class="pri" data-a="fwnewyes">새로 시작</button></div></div></div>`;
-    else if (u.report) ov = this._fwReport(st, u.report);
-    else if (st && st.over) ov = `<div class="fwov"><div class="fwbox"><h3>${st.over === "win" ? "태양계 정복" : "지휘력 소진 — 패배"}</h3><p>행성 ${FW.conquered(st)}/7 · 승 ${st.stats.won} · 패 ${st.stats.lost}</p><div class="btns"><button class="pri" data-a="fwnewyes">새 전쟁</button></div></div></div>`;
-    const tags = st ? `<span class="tg">정복 <b>${FW.conquered(st)}</b>/7</span>${lives(st)}<span class="sp"></span><span class="tg gold"><b>◆ ${st.gold}</b></span><button class="gh" data-a="fwnew">새 전쟁</button>` : `<span class="tg">행성 선택</span>`;
-    const diff = st ? `<div class="kv"><span>난이도</span><b>${FW.DIFFS.find((d) => d[0] === st.diff)[1]}</b></div>` : `<div class="seg2">${FW.DIFFS.map(([k, n]) => `<button data-a="fwdiff" data-v="${k}" class="${u.diff === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
+    else if (u.report) ov = this._fwReport(u.report);
+    else if (st && st.over === "win" && !st.part) ov = this._fwPartPick(u);
+    else if (st && st.over) ov = `<div class="fwov"><div class="fwbox"><h3>${st.over === "win" ? "태양계 정복" : "지휘력 소진 — 패배"}</h3><p>행성 ${FW.conquered(st)}/7 · 승 ${st.stats.won} · 패 ${st.stats.lost} · 달성 목표 ${st.goals}</p><div class="btns"><button class="pri" data-a="fwnewyes">새 전쟁</button></div></div></div>`;
+    const nt = st && FW.GOAL_TIERS[st.tier];
+    const tags = st ? `<span class="tg">정복 <b>${FW.conquered(st)}</b>/7</span>${lives(st)}<span class="tg gold opt">목표 <b>${st.goals}</b>${nt ? `/${nt[0]}` : ""}</span><span class="sp"></span><button class="gh" data-a="fwnew">새 전쟁</button>` : `<span class="tg">행성 선택</span>`;
+    const diff = st ? `<div class="kv"><span>난이도</span><b>${FW.DIFFS.find((d) => d[0] === st.diff)[1]}</b></div>${nt ? `<div class="kv"><span>목표 ${nt[0]}개</span><b style="color:#ffd24a">+${Math.round(nt[1] * (GP.FW_PTS_K[st.diff] || 1))}P</b></div>` : ""}` : `<div class="seg2">${FW.DIFFS.map(([k, n]) => `<button data-a="fwdiff" data-v="${k}" class="${u.diff === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
     return `<div class="screen fwscr"><style>${CSS}</style>${this._fwHead(`<h2>함대전</h2>${tags}`)}<div class="fwb"><div class="fwl"><div class="fwholo map">${labs}${this._fwMsg()}</div></div>
       <div class="fwside"><div class="fwcard">${rows}</div>${diff}</div></div><div class="fwfade"></div>${ov}</div>`;
   },
-  _fwReport(st, r) {
-    const D = FW.PLANETS[r.p], g = r.gold;
-    const title = r.over === "win" ? "태양계 정복" : r.took ? `${D.name} 점령` : r.over === "lose" ? "지휘력 소진 — 패배" : "패배";
+  _fwReport(r) {
+    const D = FW.PLANETS[r.p];
+    const title = r.over === "win" ? "태양계 정복" : r.took ? `${D.name} 점령` : r.over === "lose" ? "지휘력 소진 — 패배" : `${D.name} 패배`;
     const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
     return `<div class="fwov"><div class="fwbox"><h3 style="color:${r.win ? "#7fe6ff" : "#ff9a8a"}">${title}</h3>
-      ${kv(D.name, `${r.win ? "승" : "패"} · ${r.turn}턴${r.why === "time" ? " · 판정" : ""}`)}
-      ${kv("격침", `기함 ${r.lost[1]}`)}${kv("손실", `기함 ${r.lost[0]}`)}
-      ${kv("골드", `<i style="color:#ffd24a">+${g.total}</i>`)}${kv("포인트", `+${r.pts}P`)}
+      ${kv("전장", `<i style="color:#4fe0ff">${r.sec[0]}</i> : <i style="color:#ff6a50">${r.sec[1]}</i>${r.why === "hq" ? " · 본진 점령" : ""}`)}
+      ${r.goalList.map((g) => goalLine({ ...g, v: g.ok ? g.n : 0 })).join("")}
+      ${kv("포인트", `<i style="color:#ffd24a">+${r.pts}P</i>`)}${r.gpts ? kv(`달성 목표 ${r.goals}`, `+${r.gpts}P`) : ""}${r.tpts ? kv("목표 단계 보상", `+${r.tpts}P`) : ""}
       ${r.card ? kv("새 카드", FW.CARDS[r.card].name) : ""}${!r.win && !r.over ? kv("지휘력", `${"♥".repeat(Math.max(0, r.lives))}`) : ""}
-      <div class="btns"><button class="pri" data-a="${r.over ? "fwnewyes" : "fwok"}">${r.over ? "새 전쟁" : r.took ? "성계도로" : "다시 준비"}</button></div></div></div>`;
+      <div class="btns"><button class="pri" data-a="fwok">${r.over === "lose" ? "확인" : "성계도로"}</button></div></div></div>`;
+  },
+  // 정복 보상: 아직 없는 파츠 가운데 하나를 고른다
+  _fwPartPick(u) {
+    const L = partsLeft(), pk = u.pick;
+    if (!L.length) return `<div class="fwov"><div class="fwbox"><h3>태양계 정복</h3><p>모든 파츠를 이미 갖고 있습니다.</p><div class="btns"><button class="pri" data-a="fwpartgo">+2000P 받기</button></div></div></div>`;
+    return `<div class="fwov"><div class="fwbox"><h3 style="color:#7fe6ff">태양계 정복 — 파츠 선택</h3><div class="pk">${L.map((q) => `<button data-a="fwpart" data-v="${q.slot}:${q.v}" class="${pk === q.slot + ":" + q.v ? "on" : ""}"><b>${esc(q.name)}</b><span>${q.sn} · ${esc(q.tag)}</span></button>`).join("")}</div>
+      <div class="btns"><button class="pri" data-a="fwpartgo" ${pk ? "" : "disabled"}>받기</button></div></div></div>`;
   },
 
-  // ── 행성 맵: 준비(배치) ──
+  // ── 전역 맵 ──
   _fwMapView(st) {
     const q = this.game.q;
     if (this._map && this._map.q !== q) { this._map.dispose(); this._map = null; }
-    if (!this._map) this._map = new HexMap(this.game.renderer, q);
+    if (!this._map) this._map = new TheaterMap(this.game.renderer, q);
     this._fwInput();
-    const mp = this._map, fresh = mp.p !== st.at;
-    mp.setPlanet(st.at);
-    if (fresh) { mp.hover = -1; this._fwMiniC = miniColors(st.at); }
+    const mp = this._map;
+    if (mp.p !== st.at || mp.seed !== st.th.seed) { mp.p = -1; mp.setPlanet(st.at); mp.reset(); mp.seed = st.th.seed; }
+    mp.T = st.th;
     return mp;
   },
-  // 준비 화면의 전투(배치 단계에서 멈춰 있다). 편대나 적이 바뀌면 다시 만든다 — 배치는 st.dep 에 남아 있다
-  _fwPreview(st, u) { const key = `${st.at}|${st.foe.seed}|${Object.values(st.fleet.up).join()}`; if (key !== u.pKey || !u.P) { u.pKey = key; u.P = FW.newBattle(st, true); if (this._map) this._map.reset(); } return u.P; },
-  _fwPrepHtml(st, u) {
-    const p = st.at, D = FW.PLANETS[p]; this._fwMapView(st); this._fwPreview(st, u);
-    u.sel.clear(); u.arm = -1;
-    let dock = "";
-    if (u.tab === "card") {
-      dock = st.cshop.map((k, i) => { if (!k) return `<span class="card sold"></span>`; const C = FW.CARDS[k], n = FW.CARD_BUY[C.rar]; return `<button class="card" style="--tc:${RARC[C.rar]}" data-a="fwcbuy" data-v="${i}" ${st.gold < n ? "disabled" : ""}><span><span class="nm">${C.name}</span><span class="co">◆${n}</span></span><span><span class="tt">${C.txt}</span></span></button>`; }).join("")
-        + `<button class="act" data-a="fwdeck">덱<b>${st.deck.length}/${FW.DECK_MAX}</b></button>`;
-    } else dock = Object.keys(FW.UPS).map((k) => { const c = FW.upCost(st, k), U = FW.UPS[k]; return `<button class="card" data-a="fwup" data-v="${k}" ${!c || st.gold < c ? "disabled" : ""}><span><span class="nm">${U.name}</span><span class="co">${c ? `◆${c}` : "최대"}</span></span><span><span class="tt">${U.txt}</span><span class="lv">${st.fleet.up[k]}단계</span></span></button>`; }).join("");
-    const tabs = [["fleet", "편대"], ["card", "카드"]].map(([k, n]) => `<button class="tab${u.tab === k ? " on" : ""}" data-a="fwtab" data-v="${k}">${n}</button>`).join("");
+  _fwSecInfo(Tt, s) {
+    const S = Tt.S[s], vis = FW.visible(Tt, s), [a, b] = FW.forces(Tt, s), na = Tt.F.filter((f) => f.side === 0 && !f.dead && f.at === s && f.to < 0).length, nb = Tt.F.filter((f) => f.side === 1 && !f.dead && f.at === s && f.to < 0).length;
+    const why = FW.canSortie(Tt, s), cd = Tt.sortieCd > Tt.t ? Math.ceil(Tt.sortieCd - Tt.t) : 0, M = FW.sectorMod(S);
+    const str = (v) => (v <= 0 ? "없음" : v < 0.8 ? "약함" : v < 1.8 ? "보통" : v < 3 ? "강함" : "매우 강함");
+    const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+    return `<div class="inf" style="--c:${OWNC[S.own]}"><h4>${esc(S.name)}<small>${OWNN[S.own]}</small></h4><span class="cb"><u style="width:${Math.round((S.c + 100) / 2)}%"></u></span>
+      ${kv("아군", na ? `${na}함대 · ${str(a)}` : "없음")}${kv("적", vis ? (nb ? `${nb}함대 · ${str(b)}` : "없음") : "알 수 없음")}${M.txt ? kv("지형", M.txt) : ""}
+      ${FW.effects(Tt, s).length ? `<div class="ob">${FW.effects(Tt, s).map((e) => `<span class="${FW.CARDS[e.k].buff ? "b" : "d"}">${FW.CARDS[e.k].name} ${Math.ceil(e.left / 5) * 5}</span>`).join("")}</div>` : ""}
+      <div class="kv"><span>승리 조건 후보</span><b>${S.objs.length}</b></div>${vis ? `<div class="ob">${S.objs.map((k) => `<span>${FW.OBJ[k].name}</span>`).join("")}</div>` : ""}</div>
+      <span class="sp"></span><button class="go" data-a="fwsortie" ${why ? "disabled" : ""}>${cd ? `재정비 ${cd}` : why && why !== "재정비 중입니다" ? esc(why.replace("입니다", "")) : "지원 출격"}</button>`;
+  },
+  _fwSideHtml(st, u) {
+    const Tt = st.th, mp = this._map, s = mp ? mp.sel : -1;
+    if (s >= 0 && Tt.S[s]) return this._fwSecInfo(Tt, s);
+    return `<div class="fwcard">${Tt.S.map((S) => `<button class="sl" style="--c:${OWNC[S.own]}" data-a="fwsec" data-v="${S.i}"><b>${esc(S.name)}</b><span class="cb"><u style="width:${Math.round((S.c + 100) / 2)}%"></u></span></button>`).join("")}</div>
+      <div>${Tt.goals.map(goalLine).join("")}</div>`;
+  },
+  _fwHandHtml(Tt) {
+    return Tt.hand.map((di, i) => { const k = di >= 0 ? Tt.deck[di] : null; if (!k) return `<span class="card empty"></span>`; const C = FW.CARDS[k];
+      return `<button class="card" style="--tc:${RARC[C.rar]};--kc:${C.buff ? "#7fe6c8" : "#c0a0ff"}" data-a="fwcard" data-v="${i}" data-k="${k}" data-c="${C.cost}"><span><span class="ic">${C.ic}</span><span class="nm">${C.name}</span><span class="en">${C.cost}</span></span><span><span class="tt">${C.txt}</span></span></button>`; }).join("");
+  },
+  _fwTheaterHtml(st, u) {
+    const p = st.at, D = FW.PLANETS[p], Tt = st.th; this._fwMapView(st);
+    const [a, b] = FW.count(Tt), left = Tt.dur - Tt.t;
+    const tags = `${lives(st)}<span class="tg sc"><b>${a}</b> : <b>${b}</b></span><span class="tg tm${left < 60 ? " end" : ""}"><b>${clock(left)}</b></span>${Tt.strat ? `<span class="tg opt">${FW.STRATS[Tt.strat].name}</span>` : ""}<span class="sp"></span><button class="gh${u.paused ? " on" : ""}" data-a="fwpause" aria-label="멈춤">${u.paused ? "▶" : "⏸"}</button>`;
     let ov = "";
-    if (u.deck) ov = `<div class="fwov"><div class="fwbox"><h3>덱 ${st.deck.length}/${FW.DECK_MAX}</h3><div class="fwdk">${st.deck.map((c, i) => { const C = FW.CARDS[c.k], n = FW.cardUpCost(c); return `<button class="card" style="--tc:${RARC[C.rar]}" data-a="fwcup" data-v="${i}" ${!n || st.gold < n ? "disabled" : ""}><span><span class="nm">${C.name}</span><span class="en">${C.cost}</span></span><span><span class="tt">Lv${c.lv} · ${C.txt}</span><span class="co">${n ? `강화 ◆${n}` : "최대"}</span></span></button>`; }).join("")}</div><div class="btns"><button class="pri" data-a="fwdeck">닫기</button></div></div></div>`;
-    if (u.report) ov = this._fwReport(st, u.report);
-    const tags = `${lives(st)}<span class="tg opt">적 태세 <b>${FW.STANCE[st.foe.stance].name}</b></span><span class="tg opt"><b>${FW.turnsOf(p)}</b>턴</span><span class="sp"></span><span class="tg gold"><b>◆ ${st.gold}</b></span>`;
-    const fade = u.fadeIn ? " out" : ""; u.fadeIn = false;
+    if (!Tt.strat) ov = `<div class="fwov"><div class="fwbox"><h3>${D.name} 전역 — 전략</h3><div class="st3">${Tt.strats.map((k) => `<button data-a="fwstrat" data-v="${k}"><b>${FW.STRATS[k].name}</b><span>${FW.STRATS[k].txt}</span></button>`).join("")}</div>
+      <div style="margin-top:8px">${Tt.goals.map(goalLine).join("")}</div><div class="kv"><span>목표 하나마다</span><b style="color:#ffd24a">+${Math.round(FW.GOAL_PTS * (GP.FW_PTS_K[st.diff] || 1))}P</b></div></div></div>`;
+    const vw = [["top", "탑"], ["obl", "사선"], ["low", "저각"], ["chase", "추적"], ["home", "⌖"]].map(([k, n]) => `<button data-a="fwview" data-v="${k}"${k === "home" ? ' aria-label="처음 시점"' : ""}>${n}</button>`).join("");
+    const labs = Tt.S.map((S) => `<div class="fwlab sec" data-s="${S.i}" style="--c:${OWNC[S.own]}"><b>${esc(S.name)}</b><i class="cb"><u></u></i><em class="fxs"></em></div>`).join("");
+    const fade = u.fadeIn ? " out" : ""; u.fadeIn = false; u.sideKey = ""; u.handKey = Tt.hand.join();
     return `<div class="screen fwscr"><style>${CSS}</style>${this._fwHead(`<h2>${D.name}<small>위협 ${p + 1}</small></h2>${tags}`, "fwleave")}
-      <div class="fwb"><div class="fwl"><div class="fwholo bd prep"><canvas class="fwmini" width="${MINI_W}" height="${MINI_H}"></canvas><button class="fwvw" data-a="fwview" aria-label="처음 시점">⌖</button>${this._fwMsg()}</div><div class="fwdock">${tabs}${dock}<button class="act go" data-a="fwgo">전투 시작</button></div></div></div><div class="fwfade${fade}"></div>${ov}</div>`;
+      <div class="fwb"><div class="fwl"><div class="fwholo bd">${labs}<div class="fwvw">${vw}</div>${this._fwMsg()}</div>
+      <div class="fwdock"><div class="enr"><div>${Array.from({ length: FW.E_MAX }, () => "<i></i>").join("")}</div>에너지</div><div class="fwhand" style="flex:1;display:flex;gap:5px;min-width:0">${this._fwHandHtml(Tt)}</div></div></div>
+      <div class="fwside">${this._fwSideHtml(st, u)}</div></div><div class="fwfade${fade}"></div>${ov}</div>`;
+  },
+  // 전역 화면의 숫자·단추·옆 칸만 고친다 (화면을 통째로 다시 그리지 않는다)
+  _fwHud(st, u) {
+    const Tt = st.th, R = this.root, mp = this._map, [a, b] = FW.count(Tt), left = Tt.dur - Tt.t;
+    const hk = Tt.hand.join(); if (hk !== u.handKey) { u.handKey = hk; const h = R.querySelector(".fwhand"); if (h) h.innerHTML = this._fwHandHtml(Tt); }
+    for (const c of R.querySelectorAll(".card[data-c]")) c.disabled = Tt.energy < +c.dataset.c || !Tt.strat || !!Tt.over;
+    R.querySelectorAll(".enr i").forEach((e, i) => e.classList.toggle("on", i < Tt.energy));
+    const sc = R.querySelectorAll(".tg.sc b"); if (sc.length === 2) { sc[0].textContent = a; sc[1].textContent = b; }
+    const tm = R.querySelector(".tg.tm"); if (tm) { tm.firstChild.textContent = clock(left); tm.classList.toggle("end", left < 60); }
+    for (const L of this._fwLab || []) { const S = Tt.S[+L.dataset.s]; if (!S) continue; L.style.setProperty("--c", OWNC[S.own]); L.classList.toggle("on", S.i === mp.sel); L.querySelector("u").style.width = Math.round((S.c + 100) / 2) + "%";
+      const E = FW.effects(Tt, S.i), fk = E.map((e) => e.k + Math.ceil((e.left / e.dur) * 25)).join();   // 걸린 효과 표지 + 남은 시간 고리
+      if (L._fk !== fk) { L._fk = fk; L.querySelector(".fxs").innerHTML = E.map((e) => `<i style="--p:${Math.ceil((e.left / e.dur) * 25) * 4};--fc:${FW.CARDS[e.k].buff ? "#6fe6c8" : "#b08cff"}">${FW.CARDS[e.k].ic}</i>`).join(""); } }
+    // 옆 칸: 내용이 달라졌을 때만 다시 쓴다
+    const s = mp.sel, key = s >= 0 ? `${s}|${Tt.S[s].own}|${Math.round(Tt.S[s].c / 4)}|${FW.forces(Tt, s).map((v) => Math.round(v * 4)).join()}|${FW.visible(Tt, s)}|${FW.canSortie(Tt, s)}|${Math.ceil(Math.max(0, Tt.sortieCd - Tt.t))}|${FW.effects(Tt, s).map((e) => e.k + Math.ceil(e.left / 5)).join()}` : "L" + Tt.S.map((S) => S.own + ":" + Math.round(S.c / 4)).join() + Tt.goals.map((g) => g.v + "" + g.ok).join();
+    if (key !== u.sideKey) { u.sideKey = key; const e = R.querySelector(".fwside"); if (e) e.innerHTML = this._fwSideHtml(st, u); }
   },
 
-  // ── 행성 맵: 전투 ──
-  _fwHandHtml(u) {
-    const B = u.B;
-    return B.hand.map((di, i) => { if (di < 0) return `<span class="card hand empty"></span>`; const c = B.deck[di], C = FW.CARDS[c.k];
-      return `<button class="card hand${u.arm === i ? " arm" : ""}" style="--tc:${RARC[C.rar]}" data-a="fwcard" data-v="${i}" data-c="${C.cost}"><span><span class="nm">${C.name}</span><span class="en">${C.cost}</span></span><span><span class="tt">${C.pt ? "◎ " : ""}${C.txt}</span><span class="lv">${c.lv > 1 ? "Lv" + c.lv : ""}</span></span></button>`; }).join("");
-  },
-  _fwBattleHtml(st, u) {
-    const p = st.at, D = FW.PLANETS[p], B = u.B, run = B.phase === "run"; this._fwMapView(st);
-    const tags = `<span class="sp"></span><button class="gh${u.speed > 1 ? " on" : ""}" data-a="fwspeed">×${u.speed}</button><button class="gh" data-a="fwskip">건너뛰기</button>`;
-    return `<div class="screen fwscr"><style>${CSS}</style>${this._fwHead(`<h2>${D.name}<small>위협 ${p + 1}</small></h2>${tags}`)}
-      <div class="fwb"><div class="fwl"><div class="fwholo bd"><div class="bh"><span style="color:#7fe6ff">아군</span><span class="bar me"><u style="width:100%"></u></span><span class="tm">턴 ${B.turn}/${B.turns}</span><span class="bar foe${u.foeSeen ? "" : " unk"}"><u style="width:100%"></u></span><span style="color:#ff9a8a">적</span></div><div class="tp"><u></u></div>
-      <canvas class="fwmini" width="${MINI_W}" height="${MINI_H}"></canvas><button class="fwvw" data-a="fwview" aria-label="처음 시점">⌖</button></div>
-      <div class="fwdock"><div class="enr"><div>${Array.from({ length: FW.E_MAX }, () => "<i></i>").join("")}</div>에너지</div><div class="fwhand" style="flex:1;display:flex;gap:5px;min-width:0">${this._fwHandHtml(u)}</div>
-      <button class="act" data-a="fwall">전체</button><button class="act" data-a="fwrally">집결</button><button class="act" data-a="fwback">후퇴</button><button class="act go" data-a="fwexec" ${run ? "disabled" : ""}>${run ? "진행" : "실행"}</button></div></div></div><div class="fwfade"></div></div>`;
-  },
-  // 전투 화면의 숫자·단추 상태만 고친다 (화면을 통째로 다시 그리지 않는다)
-  _fwHud(u) {
-    const B = u.B, R = this.root, key = B.hand.join() + "|" + u.arm, cmd = B.phase === "cmd" && !B.over;
-    if (key !== u.handKey) { u.handKey = key; const h = R.querySelector(".fwhand"); if (h) h.innerHTML = this._fwHandHtml(u); }
-    for (const b of R.querySelectorAll(".card.hand[data-c]")) b.disabled = !cmd || B.energy < +b.dataset.c;
-    R.querySelectorAll(".enr i").forEach((e, i) => e.classList.toggle("on", i < B.energy));
-    const tm = R.querySelector(".bh .tm"); if (tm) tm.textContent = `턴 ${B.turn}/${B.turns}`;
-    const tp = R.querySelector(".tp u"); if (tp) tp.style.width = (cmd ? 0 : Math.min(100, (B.tt / FW.TURN_T) * 100)) + "%";
-    const a = R.querySelector(".bar.me u"), b = R.querySelector(".bar.foe u"), fb = B.bb[1];
-    if (fb.seen && !u.foeSeen) { u.foeSeen = true; this._fwSay("적 주 전함 발견"); const w = R.querySelector(".bar.foe"); if (w) w.classList.remove("unk"); }
-    if (a) a.style.width = Math.round((Math.max(0, B.bb[0].hp) / B.bb[0].max) * 100) + "%"; if (b && u.foeSeen) b.style.width = Math.round((Math.max(0, fb.hp) / fb.max) * 100) + "%";
-    const all = R.querySelector('[data-a="fwall"]'); if (all) all.classList.toggle("on", u.sel.size > 0);
-    const go = R.querySelector('[data-a="fwexec"]'); if (go) { go.disabled = !cmd; go.textContent = cmd ? "실행" : "진행"; }
-    for (const k of ["fwrally", "fwback"]) { const e = R.querySelector(`[data-a="${k}"]`); if (e) e.disabled = !cmd; }
-  },
-  // 작은 지도(위가 적 쪽): 타일(안개) · 함선 · 지금 보는 범위
-  _fwMini(B, mp, cv) {
-    const g = cv.getContext("2d"), W = cv.width, H = cv.height, C = this._fwMiniC, vis = B.vis, im = u8(g, W, H), d = im.data, K = [0, 0.3, 1];
-    d.fill(0); for (let i = 3; i < d.length; i += 4) d[i] = 255;
-    for (let i = 0; i < FW.NT; i++) { const r = FW.trow(i), x0 = (2 * FW.tcol(i) + (r & 1)) * 2, v = vis[i], k = K[v]; for (let y = r * 2; y < r * 2 + 2; y++) for (let x = x0; x < x0 + 4; x++) { const o = (y * W + x) * 4; d[o] = v ? C[i * 3] * k + 8 : 6; d[o + 1] = v ? C[i * 3 + 1] * k + 10 : 9; d[o + 2] = v ? C[i * 3 + 2] * k + 16 : 16; } }
-    g.putImageData(im, 0, 0);
-    const kx = W / (XM + FW.SX), kz = H / (ZM + FW.SZ), X = (x) => (x + FW.SX / 2) * kx, Z = (z) => (z + FW.SZ / 2) * kz;
-    for (const s of B.units) { if (!s.alive || (s.side && !s.seen)) continue; const q = s.k === "bb" ? 9 : 6; g.fillStyle = s.side ? "#ff5a40" : "#7fe6ff"; g.fillRect(X(s.x) - q / 2, Z(s.z) - q / 2, q, q); }
-    const P = mp.viewPoly(); g.strokeStyle = "rgba(255,255,255,.85)"; g.lineWidth = 2; g.beginPath(); for (let k = 0; k < 4; k++) k ? g.lineTo(X(P[k * 2]), Z(P[k * 2 + 1])) : g.moveTo(X(P[0]), Z(P[1])); g.closePath(); g.stroke();
-  },
-
-  // main.js 가 메뉴 3D 대신 부른다: 함대전 화면이면 성계도나 행성 맵을 그리고 true
+  // main.js 가 메뉴 3D 대신 부른다: 함대전 화면이면 성계도나 전역 맵을 그리고 true
   fwFrame(dt) {
     if (this.screen !== "setup" || this.sel.mode !== "fleetwar") return false;
     const el = this.root.querySelector(".fwholo"); if (!el) return false;
@@ -236,53 +243,49 @@ const T = {
       if (!el.isConnected) return true;   // 접근이 끝나 화면이 바뀌었다
       const labs = this._fwLab || (this._fwLab = [...el.querySelectorAll(".fwlab")]);
       for (const L of labs) { const i = +L.dataset.p; H.screen(i, o); L.style.transform = `translate(${Math.round(o.x - r.left)}px,${Math.round(o.y - r.top - o.r * (i === 5 ? 1.5 : 1.15) - 4)}px) translate(-50%,-100%)`; }
-      if (u.appr >= 0) { const f = this.root.querySelector(".fwfade"); if (f) f.classList.toggle("on", H.appK > 0.84); }   // 접근 끝자락: 어둡게 잦아든 뒤 행성 맵이 밝아진다
+      if (u.appr >= 0) { const f = this.root.querySelector(".fwfade"); if (f) f.classList.toggle("on", H.appK > 0.84); }   // 접근 끝자락: 어둡게 잦아든 뒤 전역 맵이 밝아진다
       this.game.draw(H.scene, H.camera, HOLO_BLOOM, 1);
       return true;
     }
-    const mp = this._map, B = u.B || u.P; if (!mp || !B) return false;
+    const mp = this._map, st = FW.load(), Tt = st && st.th; if (!mp || !Tt) return false;
     if (mp.q !== this.game.q) { this.redraw(); return true; }   // 품질이 바뀌었다: 맵을 다시 만든다
-    if (u.B) {
-      if (!B.over) {
-        if (B.phase === "run") { u.acc += dt * u.speed; while (u.acc >= 0.1 && !B.over && B.phase === "run") { FW.step(B, 0.1); u.acc -= 0.1; } }
-        // 턴이 끝났다: 다음 명령 단계 (이 시점을 저장해 둔다)
-        if (u.ph === "run" && B.phase === "cmd") { u.acc = 0; u.hudT = 0; this._fwSave(); this._fwSay(B.turn === B.turns ? "마지막 턴" : `턴 ${B.turn}`); }
-        u.ph = B.phase;
-      } else if ((u.endT += dt) > 2.6) { this._fwFinish(); return true; }
-      for (const e of B.ev) if (e.t === "card" && e.side === 1) this._fwSay(`적 전술 · ${FW.CARDS[e.k].name}`);
-      mp.events(B);
-      for (const id of u.sel) if (!B.units[id].alive) u.sel.delete(id);
-      if ((u.hudT -= dt) <= 0) { u.hudT = 0.15; this._fwHud(u); }
+    // 전역 진행: 전략을 골랐고 멈추지 않았으면 흐른다
+    if (Tt.strat && !Tt.over && !u.paused && !u.launching) { u.acc += dt * u.speed; let n = 0; while (u.acc >= 0.2 && !Tt.over && n++ < 40) { FW.step(Tt, 0.2); u.acc -= 0.2; } if ((u.saveT += dt) > 6) { u.saveT = 0; FW.store(st); } }
+    for (const e of Tt.ev) {
+      if (e.t === "tac" && e.side === 1) this._fwSay(`적 ${FW.FOE_TAC[e.k] || "전술"}${e.s >= 0 ? " · " + Tt.S[e.s].name : ""}`);
+      else if (e.t === "own" && e.own) this._fwSay(`${Tt.S[e.s].name} — ${e.own === 1 ? "아군 점령" : "적 점령"}`);
+      else if (e.t === "goal") this._fwSay(`목표 달성 · ${FW.GOALS[e.k].name(Tt.goals.find((g) => g.k === e.k).n)}`);
     }
+    mp.events(Tt);
+    if (Tt.over && !u.launching && (u.endT += dt) > 1.8) { this._fwFinish(); return true; }
+    if ((u.hudT -= dt) <= 0) { u.hudT = 0.2; this._fwHud(st, u); }
     // 키보드로 시점 옮기기 · 돌리기 · 기울이기
     if (u.keys.size) { const k = u.keys, h = (a, b) => (k.has(a) || k.has(b) ? 1 : 0), v = mp.d * 0.9 * dt; mp.move((h("ArrowRight", "KeyD") - h("ArrowLeft", "KeyA")) * v, (h("ArrowUp", "KeyW") - h("ArrowDown", "KeyS")) * v); mp.rotate((h("KeyE", "KeyE") - h("KeyQ", "KeyQ")) * dt * 1.4, (h("KeyR", "KeyR") - h("KeyV", "KeyV")) * dt * 0.9); }
-    mp.frame(dt, rect, innerWidth, innerHeight, B, u.sel);
-    if ((u.miniT -= dt) <= 0) { u.miniT = 0.2; const cv = el.querySelector(".fwmini"); if (cv) this._fwMini(B, mp, cv); }
+    mp.frame(dt, rect, innerWidth, innerHeight, Tt);
+    // 전장 이름표
+    const labs = this._fwLab || (this._fwLab = [...el.querySelectorAll(".fwlab.sec")]), far = mp.d > 120 || mp.diveT >= 0;
+    for (const L of labs) { mp.secScreen(+L.dataset.s, o); const off = o.z > 1 || far || o.x < r.left - 40 || o.x > r.right + 40 || o.y < r.top + 6 || o.y > r.bottom + 30; L.style.transform = off ? "translate(-999px,0)" : `translate(${Math.round(o.x - r.left)}px,${Math.round(o.y - r.top)}px) translate(-50%,-100%)`; }
+    // 출격 진입: 끝자락에 어둡게 잦아든 뒤 드론 전투로
+    if (u.launching) { const f = this.root.querySelector(".fwfade"); if (f) f.classList.toggle("on", mp.diveK > 0.72); if (mp.diveK >= 1 && !u.started) { u.started = true; this._fwLaunch(); } }
     this.game.draw(mp.scene, mp.camera, u.bloom && u.bloomQ === mp.q ? u.bloom : (u.bloomQ = mp.q, u.bloom = mapBloom(mp.q)), 1);
     return true;
   },
-  // 턴 시작 시점의 전투를 저장한다 (이어 하기)
-  _fwSave() { const u = this._fw, st = FW.load(); if (!u.B || !st || st.at < 0) return; st.bat = FW.snap(u.B); FW.store(st); },
-  // 입력: 끌기 = 옮기기(성계도는 돌리기) · 두 손가락 = 돌리기·확대·기울이기 · 오른쪽 끌기 = 돌리기 · 휠 = 확대 · 눌러서 고르기/명령
+  // 입력: 끌기 = 옮기기(성계도는 돌리기) · 두 손가락 = 돌리기·확대·기울이기 · 오른쪽 끌기 = 돌리기 · 휠 = 확대 · 눌러서 고르기
   _fwInput() {
     if (this._fwIn) return; this._fwIn = true;
     const pts = new Map(); let moved = 0, pinch = 0, ang = 0, cy = 0, rot = false;
     const on = () => this.screen === "setup" && this.sel.mode === "fleetwar";
-    const inHolo = (e) => on() && e.target.closest && e.target.closest(".fwholo") && !e.target.closest("button, .fwbox, .fwmini");
+    const inHolo = (e) => on() && e.target.closest && e.target.closest(".fwholo") && !e.target.closest("button, .fwbox");
     const isMap = () => !this.root.querySelector(".fwholo.map");
     const view = () => (isMap() ? this._map : this._holo);
-    const mini = (e) => { const cv = e.target.closest && e.target.closest(".fwmini"); if (!cv || !this._map) return false; const r = cv.getBoundingClientRect(); this._map.focus(((e.clientX - r.left) / r.width) * (XM + FW.SX) - FW.SX / 2, ((e.clientY - r.top) / r.height) * (ZM + FW.SZ) - FW.SZ / 2); return true; };
-    let miniOn = false;
     this.root.addEventListener("pointerdown", (e) => {
       if (on() && this._fw.appr >= 0) { this._holo.skipApproach(); return; }
-      if (on() && mini(e)) { miniOn = true; return; }
+      if (on() && this._fw.launching) { this._map.skipDive(); return; }
       if (!inHolo(e) || e.button === 1) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) { moved = 0; rot = e.button === 2; } pinch = 0;
     });
     addEventListener("pointermove", (e) => {
-      if (miniOn) { if (!mini(e)) miniOn = false; return; }
-      const p = pts.get(e.pointerId);
-      if (!p) { const u = this._fw; if (on() && u && this._map && e.pointerType === "mouse") this._map.hover = (u.B ? u.arm >= 0 : u.sel.size) && inHolo(e) ? this._map.pickTile(e.clientX, e.clientY) : -1; return; }
+      const p = pts.get(e.pointerId); if (!p) return;
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
       const V = view(); if (!V) return;
       if (pts.size >= 2) {
@@ -292,12 +295,48 @@ const T = {
       } else { moved += Math.abs(dx) + Math.abs(dy); if (moved > 8) { if (!isMap()) V.drag(dx, dy); else if (rot) V.rotate(-dx * 0.006, dy * 0.005); else V.pan(dx, dy); } }
     });
     const up = (e) => {
-      miniOn = false;
       if (!pts.has(e.pointerId)) return;
       pts.delete(e.pointerId); pinch = 0;
-      if (!pts.size && moved <= 8 && e.type === "pointerup" && on()) this._fwTap(e.clientX, e.clientY, rot);
+      if (!pts.size && moved <= 8 && e.type === "pointerup" && on()) this._fwTap(e.clientX, e.clientY);
     };
     addEventListener("pointerup", up); addEventListener("pointercancel", up);
+    // 전술 카드 끌어다 놓기: 손패의 카드를 잡아 끌면 카드가 따라오고, 놓을 수 있는 전장이 밝아진다. 전장 위에서 놓으면 쓰고, 그 밖이면 손패로 돌아간다 (시점은 움직이지 않는다)
+    let dg = null;
+    const dgEnd = (drop) => {
+      const d = dg, mp = this._map, u = this._fw; dg = null; if (!d) return;
+      if (!d.on) return;
+      u.dragT = performance.now();
+      const s = drop && mp ? mp.hov : -1, st = FW.load(), Tt = st && st.th;
+      if (mp) { mp.drop = null; mp.hov = -1; }
+      for (const L of this.root.querySelectorAll(".fwlab.sec")) L.classList.remove("drop", "hov");
+      const why = s >= 0 && Tt ? FW.playCard(Tt, d.i, s) : "x", g = d.ghost;
+      if (!why) { this.game.sound.play("confirm"); u.hudT = 0; g.style.transition = "transform .25s ease-in, opacity .25s"; g.style.opacity = "0"; g.style.transform += " scale(.4)"; }   // 놓였다: 카드가 그 자리에서 잦아든다
+      else { if (why !== "x") this._fwSay(why); g.style.transition = "transform .22s ease-out, opacity .22s"; g.style.transform = "translate(0px,0px)"; }   // 취소: 손패로 돌아간다
+      setTimeout(() => { g.remove(); if (d.el.isConnected) d.el.style.opacity = ""; }, 260);
+    };
+    this.root.addEventListener("pointerdown", (e) => {
+      const c = on() && e.target.closest && e.target.closest(".fwhand .card[data-c]"); if (!c || c.disabled || dg || this._fw.launching) return;
+      dg = { i: +c.dataset.v, k: c.dataset.k, el: c, x0: e.clientX, y0: e.clientY, on: false, id: e.pointerId };
+    });
+    addEventListener("pointermove", (e) => {
+      if (!dg || e.pointerId !== dg.id) return;
+      const mp = this._map, st = FW.load(), Tt = st && st.th; if (!mp || !Tt) return void (dg = null);
+      if (!dg.on) {
+        if (Math.hypot(e.clientX - dg.x0, e.clientY - dg.y0) < 8) return;
+        const r = dg.el.getBoundingClientRect(), g = dg.el.cloneNode(true);
+        g.classList.add("fwghost"); g.removeAttribute("data-a"); Object.assign(g.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+        this.root.querySelector(".fwscr").appendChild(g); dg.ghost = g; dg.on = true; dg.el.style.opacity = ".3";
+        mp.drop = Tt.S.map((S) => !FW.cardOk(Tt, dg.k, S.i)); mp.hov = -1;
+        for (const L of this.root.querySelectorAll(".fwlab.sec")) L.classList.toggle("drop", !!mp.drop[+L.dataset.s]);
+      }
+      dg.ghost.style.transform = `translate(${e.clientX - dg.x0}px,${e.clientY - dg.y0}px) scale(.9)`;
+      const h = this.root.querySelector(".fwholo"), hr = h && h.getBoundingClientRect();
+      let s = hr && e.clientX >= hr.left && e.clientX <= hr.right && e.clientY >= hr.top && e.clientY <= hr.bottom ? mp.pickSector(e.clientX, e.clientY) : -1;
+      if (s >= 0 && !mp.drop[s]) s = -1;
+      if (s !== mp.hov) { mp.hov = s; for (const L of this.root.querySelectorAll(".fwlab.sec")) L.classList.toggle("hov", +L.dataset.s === s); }
+    });
+    addEventListener("pointerup", (e) => { if (dg && e.pointerId === dg.id) dgEnd(true); });
+    addEventListener("pointercancel", (e) => { if (dg && e.pointerId === dg.id) dgEnd(false); });
     this.root.addEventListener("wheel", (e) => { if (inHolo(e)) { e.preventDefault(); const V = view(); if (V) V.zoomBy(e.deltaY > 0 ? 1.1 : 0.91); } }, { passive: false });
     this.root.addEventListener("contextmenu", (e) => { if (inHolo(e)) e.preventDefault(); });
     const PAN = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "KeyR", "KeyV"];
@@ -306,53 +345,30 @@ const T = {
       if (PAN.includes(e.code)) { u.keys.add(e.code); e.preventDefault(); return; }
       if (e.code === "Equal" || e.code === "NumpadAdd") return void this._map.zoomBy(0.88);
       if (e.code === "Minus" || e.code === "NumpadSubtract") return void this._map.zoomBy(1.14);
-      if (e.code === "Digit0" || e.code === "Home") return void this.a_fwview();
-      if (!u.B || e.repeat) return;
-      if (e.code === "Space") { e.preventDefault(); this.a_fwexec(); }
+      if (e.code === "Digit0" || e.code === "Home") return void this.a_fwview("home");
+      if (e.repeat) return;
+      if (e.code === "Space") { e.preventDefault(); this.a_fwpause(); }
+      else if (e.code === "Enter") this.a_fwsortie();
       else if (/^Digit[1-4]$/.test(e.code)) this.a_fwcard(+e.code.slice(5) - 1);
-      else if (e.code === "KeyF") this.a_fwall(); else if (e.code === "KeyG") this.a_fwrally(); else if (e.code === "KeyB") this.a_fwback();
     });
     addEventListener("keyup", (e) => { if (this._fw) this._fw.keys.delete(e.code); });
     addEventListener("blur", () => { if (this._fw) this._fw.keys.clear(); });
   },
-  // 타일 이름 한 줄 (못 본 타일은 미확인)
-  _fwTile(B, i) { const T = FW.tileType(B.M, i), gone = T.mine && !B.mine[i], h = `고도 ${Math.round(B.M.h[i] * 10)}`; this._fwSay(!B.vis[i] ? "미확인" : gone ? `${FW.TT.open.name} · ${h}` : T.txt === "효과 없음" ? `${T.name} · ${h}` : `${T.name} · ${T.txt} · ${h}`); },
-  _fwTap(x, y, moveOnly) {
+  _fwTap(x, y) {
     const u = this._fw;
     if (this.root.querySelector(".fwholo.map")) { const i = this._holo.pick(x, y); if (i >= 0) { this.game.sound.play("click"); this.a_fwp(i); } return; }
-    const mp = this._map, st = FW.load(); if (!mp || !st || st.at < 0) return;
-    const tile = mp.pickTile(x, y), B = u.B;
-    // 배치: 내 함선을 누르고 시작 구역의 칸을 누른다
-    if (!B) {
-      const P = u.P; if (!P) return;
-      const mine = mp.pickShip(x, y, P.units, 0);
-      if (mine >= 0 && !(u.sel.size && tile >= 0 && !u.sel.has(mine) && P.units[mine].ti !== tile && moveOnly)) { this.game.sound.play("click"); const had = u.sel.has(mine); u.sel.clear(); if (!had) u.sel.add(mine); mp.hover = -1; return; }
-      if (u.sel.size && tile >= 0) { if (this._fwSay(FW.place(P, [...u.sel][0], tile))) { this.game.sound.play("click"); st.dep = FW.deployed(P); FW.store(st); u.sel.clear(); mp.hover = -1; } return; }
-      if (tile >= 0) this._fwTile(P, tile);
-      return;
-    }
-    if (B.over) return;
-    const cmd = B.phase === "cmd";
-    // 지점 카드를 고른 채: 타일에 쓴다
-    if (u.arm >= 0) { if (tile < 0) return; const i = u.arm; u.arm = -1; mp.hover = -1; if (this._fwSay(FW.playCard(B, i, tile))) this.game.sound.play("click"); this._fwHud(u); return; }
-    // 내 함선을 누르면 고르기/빼기 · 고른 채 보이는 적을 누르면 공격 · 타일을 누르면 이동 (명령 단계에만)
-    const dm = {}, df = {}, mine = moveOnly ? -1 : mp.pickShip(x, y, B.units, 0, dm), foe = u.sel.size ? mp.pickShip(x, y, B.units, 1, df) : -1;
-    if (mine >= 0 && !(foe >= 0 && df.d < dm.d)) { this.game.sound.play("click"); u.sel.has(mine) ? u.sel.delete(mine) : u.sel.add(mine); return this._fwHud(u); }
-    if (u.sel.size && cmd) {
-      const to = foe >= 0 ? B.units[foe].ti : tile; if (to < 0) return;
-      if (FW.order(B, [...u.sel], to, { foe, am: foe >= 0 })) this.game.sound.play("click"); else this._fwSay("갈 수 없는 곳입니다");
-      return;
-    }
-    if (tile >= 0) this._fwTile(B, tile);
+    const mp = this._map, st = FW.load(); if (!mp || !st || !st.th || u.launching) return;
+    const s = mp.pickSector(x, y);
+    if (s >= 0) this.game.sound.play("click");
+    mp.sel = s === mp.sel ? -1 : s; u.hudT = 0;
   },
-  _fwDo(fn) { const st = this._fwState(); if (!st) return; const ok = this._fwSay(fn(st)); if (ok) FW.store(st); if (ok) this.redraw(); },
-  _fwReset() { const u = this._fw; u.sel.clear(); Object.assign(u, { tab: "fleet", B: null, P: null, pKey: "", arm: -1, report: null, confirmNew: false, deck: false, msg: "", appr: -1 }); },
+  _fwReset() { const u = this._fw; Object.assign(u, { report: null, confirmNew: false, msg: "", appr: -1, paused: false, launching: false, started: false, pick: null, endT: 0 }); },
 
   a_fwdiff(v) { this._fw.diff = v; this.redraw(); },
   a_fwnew() { this._fw.confirmNew = true; this.redraw(); },
   a_fwnewno() { this._fw.confirmNew = false; this.redraw(); },
   a_fwnewyes() { FW.clear(); this._fwReset(); this.redraw(); },
-  // 행성을 고른다: 열린 행성이면 접근 연출 → 행성 맵
+  // 행성을 고른다: 열린 행성이면 접근 연출 → 전역 맵
   a_fwp(v) {
     const u = this._fwU(), i = v | 0; if (u.appr >= 0 || u.report || u.confirmNew) return;
     let st = this._fwState();
@@ -364,72 +380,95 @@ const T = {
     this._holo.approach(i, () => {
       u.appr = -1;
       const s = FW.load(); if (!s || FW.enter(s, i)) return this.redraw();
-      FW.store(s); Object.assign(u, { tab: "fleet", B: null, arm: -1, fadeIn: true });
+      FW.store(s); Object.assign(u, { fadeIn: true, paused: false, endT: 0, acc: 0, launching: false, started: false });
       if (this._map) this._map.p = -1;
       this.redraw(); this._map.startIntro();
     });
   },
-  a_fwleave() { const u = this._fw; if (u.B) return; this._fwDo((st) => { FW.leave(st); return ""; }); },
-  a_fwtab(v) { this._fw.tab = v; this.redraw(); },
-  a_fwup(v) { this._fwDo((st) => FW.upgrade(st, v)); },
-  a_fwdeck() { this._fw.deck = !this._fw.deck; this.redraw(); },
-  a_fwcup(v) { this._fwDo((st) => FW.cardUp(st, v | 0)); },
-  a_fwcbuy(v) { this._fwDo((st) => FW.cardBuy(st, v | 0)); },
-  a_fwview() { if (this._map) this._map.resetView(); },
-  // 전투 시작: 지금 배치 그대로 첫 명령 단계로
-  a_fwgo() {
-    const u = this._fw, st = this._fwState(); if (!st || st.at < 0 || st.over || u.B) return;
-    u.B = FW.newBattle(st); FW.begin(u.B); u.sel.clear(); Object.assign(u, { arm: -1, acc: 0, endT: 0, hudT: 0, handKey: "", deck: false, foeSeen: false, speed: u.speed || 1, ph: "cmd" });
-    this._map.reset(); this._fwSave();
-    this.redraw();
-  },
-  // 실행: 이번 턴의 명령대로 한 턴이 흘러간다
-  a_fwexec() { const u = this._fw, B = u.B; if (!B || B.over || !FW.execute(B)) return; u.arm = -1; u.acc = 0; u.ph = "run"; this._map.hover = -1; this.game.sound.play("click"); this._fwHud(u); },
+  a_fwleave() { const u = this._fw, st = FW.load(); if (u.launching || !st) return; FW.leave(st); FW.store(st); this.redraw(); },
+  a_fwstrat(v) { const st = FW.load(); if (!st || !st.th || !FW.choose(st, v)) return; FW.store(st); this.game.sound.play("confirm"); if (this._map) this._map.reset(); this.redraw(); },
+  a_fwpause() { const u = this._fw; u.paused = !u.paused; const b = this.root.querySelector('[data-a="fwpause"]'); if (b) { b.textContent = u.paused ? "▶" : "⏸"; b.classList.toggle("on", u.paused); } },
+  a_fwview(v) { const mp = this._map; if (!mp) return; if (v === "home") mp.resetView(); else mp.preset(v); },
+  a_fwsec(v) { const mp = this._map, st = FW.load(); if (!mp || !st || !st.th) return; const S = st.th.S[v | 0]; if (!S) return; mp.sel = S.i; mp.focus(S.x, S.z); if (mp.g.d > 60) mp.g.d = 52; this._fw.hudT = 0; },
   a_fwcard(v) {
-    const u = this._fw, B = u.B, i = v | 0; if (!B || B.over) return;
-    const di = B.hand[i]; if (di < 0) return;
-    const C = FW.CARDS[B.deck[di].k];
-    if (B.phase !== "cmd") return;
-    if (B.energy < C.cost) return void this._fwSay("에너지가 모자랍니다");
-    if (C.pt) { u.arm = u.arm === i ? -1 : i; if (u.arm >= 0) this._fwSay("맵의 지점을 누르세요"); else this._map.hover = -1; }
-    else { u.arm = -1; this._fwSay(FW.playCard(B, i)); }
-    this._fwHud(u);
+    const u = this._fw, st = FW.load(), Tt = st && st.th, i = v | 0; if (!Tt || Tt.over || u.launching) return;
+    const di = Tt.hand[i]; if (di < 0 || di === undefined || performance.now() - (u.dragT || 0) < 350) return;   // 방금 끌어다 놓았으면 누름으로 치지 않는다
+    if (this._fwSay(FW.playCard(Tt, i, this._map.sel))) this.game.sound.play("click");
+    u.hudT = 0;
   },
-  a_fwall() { const u = this._fw, B = u.B; if (!B) return; const L = B.units.filter((x) => x.alive && x.side === 0); if (u.sel.size >= L.length) u.sel.clear(); else for (const x of L) u.sel.add(x.id); this._fwHud(u); },
-  // 집결: 모두 주 전함 곁으로 · 후퇴: 고른 함선(없으면 모두)이 시작점으로
-  a_fwrally() { const B = this._fw.B; if (!B || B.over || B.phase !== "cmd") return; FW.order(B, B.units.filter((x) => x.alive && x.side === 0 && x.k === "fl").map((x) => x.id), B.bb[0].ti); },
-  a_fwback() { const u = this._fw, B = u.B; if (!B || B.over || B.phase !== "cmd") return; FW.retreat(B, u.sel.size ? [...u.sel] : B.units.filter((x) => x.side === 0).map((x) => x.id)); },
-  a_fwspeed() { const u = this._fw; u.speed = u.speed > 1 ? 1 : 2; const b = this.root.querySelector('[data-a="fwspeed"]'); if (b) { b.textContent = "×" + u.speed; b.classList.toggle("on", u.speed > 1); } },
-  a_fwskip() { const u = this._fw; if (!u.B) return; if (!u.B.over) FW.runToEnd(u.B); this._fwFinish(); },
-  // 전투 끝: 정산 · 포인트 · 결과 창
+  // 지원 출격: 고른 전장으로 시점이 파고든 뒤 드론 전투로 넘어간다
+  a_fwsortie() {
+    const u = this._fw, st = FW.load(), Tt = st && st.th, mp = this._map; if (!Tt || !mp || u.launching || mp.sel < 0) return;
+    const why = FW.canSortie(Tt, mp.sel); if (why) return void this._fwSay(why);
+    u.launching = true; u.started = false; u.sortieSec = mp.sel;
+    const scr = this.root.querySelector(".fwscr"); if (scr) scr.classList.add("appr");
+    this.game.sound.play("confirm");
+    mp.dive(mp.sel, 1.5);
+  },
+  _fwLaunch() {
+    const u = this._fw, st = FW.load(), q = st && FW.sortieStart(st, u.sortieSec);
+    if (!q) { u.launching = false; return this.redraw(); }
+    FW.store(st);
+    const S = st.th.S[q.s];
+    this.game.startSession({ mode: "fleetwar", map: fwMapId(st.at, S.k, S.i), difficulty: st.diff, fw: { p: st.at, s: q.s, obj: q.obj, foe: q.foe, ally: q.ally, name: S.name, k: S.k, hq: S.hq } });
+  },
+  // 드론 전투가 끝났다(modes/fleetwar.js 가 부른다): 전역 화면으로 돌아온다. rep = FW.sortieEnd 의 결과
+  fwSortieDone(rep) {
+    const u = this._fwU(), st = FW.load();
+    Object.assign(u, { launching: false, started: false, fadeIn: true, acc: 0, endT: 0, hudT: 0 });
+    this.sel.mode = "fleetwar"; this._group = "mission";
+    this.game.quit(); this.show("setup");
+    if (!st || !st.th || !rep) return;
+    FW.store(st);
+    const mp = this._map, S = st.th.S[rep.s];
+    if (mp) { mp.sel = rep.s; mp.riseFrom(rep.s); }
+    if (rep.res === "win") { const pts = Math.round(SORTIE_PTS * (GP.FW_PTS_K[st.diff] || 1)); GP.addPoints(pts, "출격 승리"); this._fwSay(`${FW.OBJ[rep.obj].name} 달성 · ${S.name} 우세 +${rep.dc}${rep.own1 === 1 && rep.own0 !== 1 ? " · 점령" : ""}`); }
+    else this._fwSay(rep.res === "fail" ? `격추 · ${S.name} 우세 ${rep.dc}` : "철수");
+  },
+  // 전역 끝: 정산 · 포인트 · 결과 창
   _fwFinish() {
-    const u = this._fw, B = u.B, st = FW.load(); if (!B || !st) { u.B = null; return this.redraw(); }
-    u.B = null; u.arm = -1; u.sel.clear();
-    const rep = FW.finishBattle(st, B), K = GP.FW_PTS_K[st.diff] || 1;
+    const u = this._fw, st = FW.load(); if (!st || !st.th) return this.redraw();
+    const rep = FW.finishTheater(st); if (!rep) return this.redraw();
+    const K = GP.FW_PTS_K[st.diff] || 1;
+    rep.gpts = Math.round(rep.goals * FW.GOAL_PTS * K); rep.tpts = Math.round(rep.tiers.reduce((a, b) => a + b, 0) * K);
     rep.pts = Math.round(GP.FW_ROUND_PTS[rep.win ? 1 : 0] * K * (1 + 0.2 * rep.p)) + (rep.took ? Math.round(GP.FW_PLANET_PTS * K * (1 + 0.25 * rep.p)) : 0);
     FW.store(st);
-    GP.addPoints(rep.pts, rep.took ? `${FW.PLANETS[rep.p].name} 점령` : "함대전 참전");
-    u.report = rep; u.P = null; u.pKey = ""; this._map.reset(); this._map.hover = -1;
+    GP.addPoints(rep.pts + rep.gpts + rep.tpts, rep.took ? `${FW.PLANETS[rep.p].name} 점령` : "함대전 참전");
+    u.report = rep; u.endT = 0; u.paused = false;
+    if (this._map) this._map.reset();
     this.redraw();
   },
   // 결과 창을 닫는다. 점령했으면 성계도에서 그 행성에 아군 색 고리가 번진다
   a_fwok() { const u = this._fw, r = u.report; u.report = null; this.redraw(); if (r && r.took && this._holo) this._holo.pulse(r.p); },
+  a_fwpart(v) { this._fw.pick = v; this.redraw(); },
+  // 정복 보상 파츠를 받는다 (한 전쟁에 한 번)
+  a_fwpartgo() {
+    const u = this._fw, st = FW.load(); if (!st || st.over !== "win" || st.part) return;
+    const L = partsLeft();
+    if (!L.length) GP.addPoints(2000, "태양계 정복");
+    else { const q = L.find((x) => x.slot + ":" + x.v === u.pick); if (!q) return; GP.grantPart(0, Math.random, { kind: `part.${q.slot}`, v: q.v }); GP.claimParts(); this._fwSay(`${q.name} 획득`); }
+    st.part = 1; FW.store(st); u.pick = null; this.game.sound.play("confirm"); this.redraw();
+  },
 };
 
 export const FW_META = { name: "함대전", en: "FLEET WAR", c: "#4aa8ff" };
 
 export function installFleetWar(UI) {
   Object.assign(UI.prototype, T);
-  const P = UI.prototype, setup = P.s_setup, back = P.a_back;
+  const P = UI.prototype, setup = P.s_setup, back = P.a_back, quit = P.a_quit, restart = P.a_restart, pause = P.s_pause;
   P.s_setup = function (...a) { return this.sel.mode === "fleetwar" ? this.s_fleetwar() : setup.apply(this, a); };
-  // 뒤로: 전투 중엔 고른 카드·함선을 먼저 풀고, 행성 맵 준비 화면에서는 성계도로
+  // 뒤로: 전역 화면에서는 고른 전장을 먼저 풀고, 그다음 성계도로
   P.a_back = function (...a) {
     if (this.screen === "setup" && this.sel.mode === "fleetwar" && this.game.state !== "pause") {
       const u = this._fw, st = FW.load();
-      if (u && u.B && (u.arm >= 0 || u.sel.size)) { if (u.arm >= 0) { u.arm = -1; this._map.hover = -1; } else u.sel.clear(); this._fwHud(u); return; }
-      if (u && u.B) return back.apply(this, a);   // 전투는 그대로 둔 채 메뉴로 (돌아오면 이어서)
-      if (u && u.appr >= 0) return; if (st && st.at >= 0 && !st.over) return this.a_fwleave();
+      if (u && (u.appr >= 0 || u.launching)) return;
+      if (st && st.at >= 0 && !st.over && st.th) { if (this._map && this._map.sel >= 0) { this._map.sel = -1; u.hudT = 0; return; } return this.a_fwleave(); }
     }
     return back.apply(this, a);
   };
+  // 출격 중 일시정지 화면: 나가기 = 철수(전역으로 돌아간다) · 다시 시작은 없다
+  const sortie = (ui) => ui.game.session && ui.game.session.cfg.mode === "fleetwar" && ui.game.session.cfg.fw && !ui.game.session.cfg.fwTest;
+  P.a_quit = function (...a) { if (sortie(this)) return this.game.session.mode.abort(); return quit.apply(this, a); };
+  P.a_restart = function (...a) { if (sortie(this)) return; return restart.apply(this, a); };
+  P.s_pause = function (...a) { const h = pause.apply(this, a); return sortie(this) ? h.replace(/<button data-a="restart">[^<]*<\/button>/, "").replace(/(<button data-a="quit">)[^<]*/, "$1철수") : h; };
 }

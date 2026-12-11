@@ -13,6 +13,7 @@ import "./modes/strike.js";   // 서바이벌 · 돌파 작전 (맵마다 작전
 import "./modes/raid.js";   // 레이드 · 우주 전쟁 (1시간 공동 보스전, 참가·관전)
 import "./modes/dronetag.js";   // 드론 태그 (링 점령전, 15단계)
 import "./modes/maze.js";   // 미로찾기 (탈출 · 추격, 12단계씩)
+import "./modes/fleetwar.js";   // 함대전 지원 출격 (전역 맵의 전장 하나를 드론으로)
 import { UI } from "./ui.js";
 import { PadUI } from "./padui.js";
 import { Perf } from "./perf.js";

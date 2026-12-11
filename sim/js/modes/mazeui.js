@@ -1,8 +1,8 @@
 // 미로찾기 메뉴: ui.js 의 UI 클래스에 화면·동작을 덧붙인다 (installMazeUI). ui.js 쪽은 미션 목록의 카드 하나와 이 설치 호출만 둔다
-//  설정 화면(sel.mode === "maze"): 역할(탈출 · 추격) → 단계 12칸(잠김·별) + 고른 단계의 미로 그림(층마다 평면도 하나) → 시작
+//  설정 화면(sel.mode === "maze"): 역할(탈출 · 추격) → 단계 12칸(잠김·별) + 고른 단계의 미로 그림(점이 깔린 평면도) → 시작
 //  결과 화면: 이긴 단계면 '다음 단계', 늘 '단계 목록으로'
 import { TILES } from "../menutiles.js";
-import { MAZE_N, ROLES, STAGES, mazeStars, mazeBest, mazeUnlocked, mazeSvg } from "./mazelevels.js";
+import { MAZE_N, ROLES, STAGES, mazeStars, mazeBest, mazeUnlocked, mazeSvg, layoutOf } from "./mazelevels.js";
 
 if (!TILES.maze) TILES.maze = TILES.survival;   // 미션 목록 카드 그림: 전용 타일이 없어 실내(격납고) 그림을 같이 쓴다
 
@@ -17,12 +17,12 @@ const T = {
     let maxOpen = 1;
     while (maxOpen < MAZE_N && mazeUnlocked(r, maxOpen + 1)) maxOpen++;
     const key = `mazeLv_${r}`, n = Math.max(1, Math.min(maxOpen, s[key] | 0 || maxOpen)); s[key] = n;
-    const S = list[n - 1], best = mazeBest(r, n);
+    const { S, dots } = layoutOf(r, n), best = mazeBest(r, n);
     const cells = list.map((_, i) => {
       const k = i + 1, open = mazeUnlocked(r, k), st = mazeStars(r, k);
       return `<button class="mlv ${k === n ? "on" : ""} ${open ? "" : "lock"}" data-a="mazelv" data-v="${k}" ${open ? "" : "disabled"} aria-label="${k}단계${open ? "" : " (잠김)"}"><b>${open ? k : "🔒"}</b><span class="stars">${starStr(st)}</span></button>`;
     }).join("");
-    const chips = (r === "esc" ? [["열쇠", S.keys], ["추격자", S.foes], ["목숨", S.lives]] : [["탈출자", S.foes], ["잡기", S.need], ["시간", fmt(S.time)]])
+    const chips = (r === "esc" ? [["점", dots.length], ["추격자", S.foes], ["목숨", S.lives]] : [["점", dots.length], ["탈출자", S.foes], ["시간", fmt(S.time)]])
       .map(([a, b]) => `<span><i>${a}</i><b>${b}</b></span>`).join("");
     return `<div class="screen split mazescr" style="--c:${C}">
       <style>

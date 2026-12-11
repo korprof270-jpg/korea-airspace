@@ -1,27 +1,23 @@
-// 함대전 (미션 모드 "fleetwar") — 규칙만 둔다. 화면·3D 와 무관 (fleetwarui.js · fleetwarholo.js · fleetwarmap.js 가 쓴다)
+// 함대전 (미션 모드 "fleetwar") — 규칙만 둔다. 화면·3D 와 무관 (fleetwarui.js · fleetwarmap.js · modes/fleetwar.js · tools/dev/fleetwar-bot.mjs 가 쓴다)
 //  · 태양계 행성 7개(Mercury … Neptune)를 하나씩 점령한다. 열린 행성 = 아직 점령하지 않은 행성 가운데 안쪽 두 곳. 바깥으로 갈수록 적이 세다(위협 1~7)
-//  · 행성 하나 = 한 판. 세로로 긴 육각 타일 맵(28 × 90 = 2520칸) 하나가 통째로 이어진 지형이고, 행성마다 생김새가 다르다(시드 고정 절차 생성)
-//    아군은 아래(줄 번호가 큰 쪽), 적은 위에서 시작한다. 타일마다 종류(이동 · 은폐 · 사거리 · 피해 · 초당 내구 · 기뢰 · 통행 불가)와 고도가 있다
-//    고도: 높은 곳에서 쏘면 사거리가 늘고(낮은 곳에서 올려 쏘면 준다) · 사이에 높은 능선이 있으면 서로 보이지 않는다 · 오르막은 길 찾기 비용이 든다
-//  · 편대 = 주 전함 1척 + 기함 8척. 기함마다 드론 편대(sq 0~1)가 딸린다 — 드론은 따로 세지 않고 편대 단위로 화력이 줄고 는다
-//  · 턴제: 배치(시작 구역 안에서 자리를 바꾼다) → [명령 단계(멈춘 채 이동·공격·카드) → 실행(TURN_T 초 동안 저절로 이동·교전)] 을 턴 한도까지 되풀이
-//    안개: 내 함선의 시야 안만 보인다. 한 번 본 타일은 흐리게 남고, 적 함선은 지금 시야 안에 있을 때만 보인다
-//  · 승리: 적 주 전함 격침. 패배: 내 주 전함 격침. 턴이 다 되면 남은 전력으로 판정
+//  · 행성 하나 = 전역 하나. 넓은 육각 지형(60 × 64칸, 행성마다 생김새가 다르다 — 시드 고정 절차 생성) 위에 전장 6~10곳이 있고, 전장마다 우세도(−100 적 … +100 아군)가 있다
+//    우세도 ≥ 50 이면 아군 점령, ≤ −50 이면 적 점령, 점령한 쪽의 우세가 0 을 넘어가면 교착. 전장은 항로로 이어져 있다
+//  · 양쪽 함대(함대 하나 = 주력함 + 호위함 + 드론 편대)가 저절로 움직이며 싸운다. 같은 전장에 양쪽이 있으면 서로 전력이 깎이고 우세도가 센 쪽으로 기운다
+//    전력이 바닥난 함대는 물러나 아군 전장에서 고치고, 격파되면 얼마 뒤 본진에서 다시 나온다
+//  · 승리: 제한 시간(행성당 13~15분 — 함대전 화면에 들어와 있는 시간)이 끝났을 때 점령한 전장이 더 많은 쪽. 적 본진을 점령하면 바로 승리, 내 본진을 잃으면 바로 패배
 //    이기면 그 행성 점령. 지면 지휘력이 하나 줄고, 0 이 되면 전쟁이 끝난다
-//  · 전술 카드: 덱에서 네 장을 뽑아 손에 든다. 명령 단계에 에너지로 쓰고(지점을 고르는 카드는 맵의 타일을 누른다), 쓴 자리는 덱에서 다시 채운다
-//  · 적 태세: 정찰(본대는 기다리고 정찰선만 돈다) · 집결(가운데로 모였다가 친다) · 공격(주 전함까지 밀고 온다). 행성 위협이 높을수록 공격적이다
-//  · 저장: records.fleetwar (v 6 — 예전 저장은 버린다). 전투는 턴이 시작될 때마다 st.bat 에 담아 둔다(이어 하기)
+//  · 지휘관 전략: 행성에 들어가면 셋 가운데 하나를 고른다(집중 돌파 · 전선 유지 · 기습 우회 · 드론 강습 · 보급 우선). 전역 방침·보정이 달라진다
+//  · 달성 목표: 행성마다 셋. 전쟁 전체에서 달성한 수에 따라 추가 포인트(GOAL_TIERS)
+//  · 지원 출격: 전장을 골라 직접 드론으로 들어간다(modes/fleetwar.js). 승리 조건은 그 전장의 후보 가운데 하나가 무작위로 주어진다
+//    달성하면 우세도가 크게 오르고 그 전장의 적 함대가 깎인다. 격추되면 조금 내려가고 잠시 다시 나갈 수 없다. 출격 중에도 전역은 계속 흐른다
+//  · 전술 카드: 손패 넷 · 에너지. 고른 전장에 쓰는 지원(화력 지원 · 궤도 포격 · 정찰 · 급속 전개 · 교란 · 사수)과 전체 지원(재정비 · 예비대)
+//  · 시야: 아군 전장 · 아군 함대가 있는 전장 · 아군 전장과 이어진 전장 · 정찰한 전장만 보인다. 나머지 전장의 적 전력은 알 수 없다
+//  · 저장: records.fleetwar (v 7 — 예전 저장은 버린다). 전역은 st.th 에 통째로 담겨 있다(이어 하기)
 import { records, save } from "./config.js";
 
-export const VER = 6, MW = 28, MH = 90, NT = MW * MH, SX = Math.sqrt(3), SZ = 1.5, NFL = 8, DEPLOY_ROWS = 9;
+export const VER = 8, MW = 60, MH = 64, NT = MW * MH, SX = Math.sqrt(3), SZ = 1.5;
 export const XM = (MW - 0.5) * SX, ZM = (MH - 1) * SZ;
 export const DIFFS = [["easy", "쉬움"], ["normal", "보통"], ["hard", "어려움"]];
-const DK = { easy: { n: 1, lives: 5, tac: 0, tk: 1.35 }, normal: { n: 1.45, lives: 4, tac: 0, tk: 1 }, hard: { n: 1.72, lives: 3, tac: 1, tk: 0.75 } };
-export const TURN_T = 9, HIDE_R = 3.6, AREA = 4.3, LEASH = 9, K_DMG = 0.46, RIDGE = 0.9;
-export const E_MAX = 6, E_START = 3, E_RATE = 4.5, HAND = 4, REFILL = 3;
-export const DECK_MAX = 14, UP_COST = [4, 6, 9, 12];
-export const turnsOf = (p) => 24 + p;
-
 // 타일 지형: spd 이동 · rng 사거리 · dout 주는 피해 · din 받는 피해 · rate 공격 속도 · regen 초당 내구(비율, 음수면 깎인다) · hide 은폐 · mine 기뢰 · block 통행 불가 · dh 고도 보정
 export const TT = {
   open: { name: "열린 궤도", txt: "효과 없음" },
@@ -80,21 +76,21 @@ const GEN = [
   // Venus: 두꺼운 구름이 뒤덮고, 사이사이 산성 구름
   (c) => (c.lane(0.5, 0.2, 2.6, 2) ? "lane" : c.n(1, 6) > 0.535 ? "cloud" : c.n(2, 4.2) > 0.64 ? "acid" : "open"),
   // Earth: 중계 위성 무리 · 둥근 기뢰 띠 · 비스듬한 달 그늘 · 우주 쓰레기
-  (c) => { const d = Math.hypot(c.x - 24, (c.z - 62) * 0.8); return c.n(5, 3.2) > 0.72 ? "relay" : Math.abs(d - 15) < 1.2 && c.h(1) < 0.6 ? "mine" : Math.abs(c.w - 1.2 - c.u * 1.5) < 0.18 || Math.abs(c.w - 4.6 + c.u * 1.2) < 0.14 ? "shade" : c.n(2, 4) > 0.68 ? "debris" : c.lane(0.26, 0.1, 2.4, 1) || c.lane(0.76, 0.1, 2, 3) ? "lane" : "open"; },
+  (c) => { const d = Math.hypot(c.x - 52, (c.z - 50) * 0.8); return c.n(5, 3.2) > 0.72 ? "relay" : Math.abs(d - 26) < 1.3 && c.h(1) < 0.6 ? "mine" : Math.abs(c.w - 1.2 - c.u * 1.5) < 0.18 || Math.abs(c.w - 4.6 + c.u * 1.2) < 0.14 ? "shade" : c.n(2, 4) > 0.68 ? "debris" : c.lane(0.26, 0.1, 2.4, 1) || c.lane(0.76, 0.1, 2, 3) ? "lane" : "open"; },
   // Mars: 넓은 먼지 폭풍 · 암석대(메사)와 그늘 · 기뢰 · 협곡 항로
   (c) => { const s = c.n(3, 4.2); return s > 0.735 ? "rock" : s > 0.67 ? "shade" : c.lane(0.5, 0.22, 1.8, 4) ? "lane" : c.n(1, 6.5) > 0.545 ? "dust" : c.n(4, 3) > 0.69 && c.h(2) < 0.65 ? "mine" : "open"; },
   // Jupiter: 가로로 흐르는 폭풍 띠 · 대적점(가운데는 중력 우물) · 자기권 · 띠를 가로지르는 제트 기류(항로)
   (c) => { const e = Math.hypot((c.u - 0.58) / 0.3, (c.w - 3.3) / 0.62), b = Math.sin((c.w + 0.08 * Math.sin(c.u * 9)) * PI * 2.6 + 0.6); return e < 0.42 ? "well" : e < 1 ? "storm" : c.lane(0.2, 0.08, 3, 1) ? "lane" : b > 0.5 && c.n(1, 5) > 0.36 ? "storm" : c.n(2, 5) > 0.6 ? "magnet" : c.n(3, 3) > 0.76 ? "well" : "open"; },
   // Saturn: 비스듬히 지나가는 고리 — 잔해 띠 · 틈(항로) · 빽빽한 띠(얼음 덩어리) · 기뢰 띠 · 양치기 위성의 중력 우물
-  (c) => { const d = Math.hypot(c.x + 60, c.z - 160), b = RINGB[Math.floor((d - 30) / 3.4) % RINGB.length], m = Math.min(Math.hypot(c.x - 36, c.z - 40), Math.hypot(c.x - 10, c.z - 92)); return m < 0.9 ? "rock" : m < 2.9 ? "well" : c.lane(0.55, 0.16, 2.2, 0.7) ? "lane" : b === "lane" ? "lane" : b === "debris" ? (c.h(1) < 0.06 ? "rock" : c.n(1, 3) > 0.3 ? "debris" : "open") : b === "dense" ? (c.h(2) < 0.3 ? "rock" : "debris") : b === "mine" ? (c.h(3) < 0.42 ? "mine" : "open") : "open"; },
+  (c) => { const d = Math.hypot(c.x + 60, c.z - 160), b = RINGB[Math.floor((d - 30) / 3.4) % RINGB.length], m = Math.min(Math.hypot(c.x - 74, c.z - 30), Math.hypot(c.x - 26, c.z - 62)); return m < 0.9 ? "rock" : m < 2.9 ? "well" : c.lane(0.55, 0.16, 2.2, 0.7) ? "lane" : b === "lane" ? "lane" : b === "debris" ? (c.h(1) < 0.06 ? "rock" : c.n(1, 3) > 0.3 ? "debris" : "open") : b === "dense" ? (c.h(2) < 0.3 ? "rock" : "debris") : b === "mine" ? (c.h(3) < 0.42 ? "mine" : "open") : "open"; },
   // Neptune: 얼음 구름(얼음 기둥) · 암모니아 구름 · 비스듬한 폭풍 띠 · 검은 점(중력 우물)
   (c) => { const sb = Math.min(Math.abs(c.w - (1.2 + 1.1 * c.u + 0.12 * Math.sin(c.u * 13))), Math.abs(c.w - (4.9 - 0.9 * c.u + 0.1 * Math.sin(c.u * 9)))), e = Math.hypot((c.u - 0.36) / 0.2, (c.w - 3.3) / 0.36), i = c.n(1, 6); return e < 1 ? "well" : sb < 0.13 ? "storm" : i > 0.555 ? (i > 0.7 && c.h(1) < 0.55 ? "rock" : "ice") : c.n(2, 4.5) > 0.63 ? "cloud" : c.lane(0.78, 0.1, 2, 1) ? "lane" : "open"; },
 ];
 // 바탕 고도: [진폭, 잡음 크기, 모양] — 모양: 계단(메사) · 띠(가로 구름 띠) · 고리 이랑
 const HG = [[2.2, 5.5, 0], [1.5, 7, 0], [1.0, 6, 0], [2.5, 8, 1], [1.3, 7, 2], [0.8, 5, 3], [1.7, 6, 0]];
-const START = (MH - 5) * MW + 13, BASES = [4 * MW + 5, 4 * MW + 14, 4 * MW + 22];
+const START = (MH - 6) * MW + (MW >> 1), BASES = [5 * MW + 14, 5 * MW + 30, 5 * MW + 46];
 const MC = [];
-// 행성 p 의 맵: { t: 타일 지형 번호, h: 타일 고도(월드 길이), start: 내 시작 타일, bases: 적 본진 후보 셋 }
+// 행성 p 의 지형: { t: 타일 지형 번호, h: 타일 고도(월드 길이), start: 내 본진 타일, bases: 적 본진 후보 셋 }
 export function map(p) {
   if (MC[p]) return MC[p];
   const t = new Uint8Array(NT), h = new Float32Array(NT), W0 = 14 * SZ;
@@ -103,93 +99,107 @@ export function map(p) {
     if (HP[2] === 1) e = Math.floor(e * 4.5) / 4.5 * 0.75 + e * 0.25;
     else if (HP[2] === 2) e = e * 0.6 + 0.5 * (0.5 + 0.5 * Math.sin((z / W0 + 0.08 * Math.sin((x / XM) * 9)) * PI * 2.6 + 0.6));
     else if (HP[2] === 3) e = e * 0.6 + 0.9 * (0.5 + 0.5 * Math.sin(((Math.hypot(x + 60, z - 160) - 30) / 3.4) * PI));
-    return e * HP[0];
+    return e * HP[0] * 1.25 + (fbm(x / 34 + 1.3, z / 34 + 8.1, p * 100 + 91) - 0.5) * 3.2;   // 넓은 굽이(큰 기복)
   };
   for (let i = 0; i < NT; i++) {
     const x = TXA[i], z = TZA[i], col = tcol(i), row = trow(i);
     const c = { x, z, u: x / XM, w: z / W0, n: (k, sc) => fbm(x / sc + 31.7, z / sc + 11.3, p * 100 + k), h: (k) => hsh(col, row, p * 100 + k + 50),
-      lane: (u0, amp, fr, ph) => Math.abs(x - (u0 + amp * Math.sin((z / ZM) * fr * 2 * PI + ph)) * XM) < 0.95 };
+      lane: (u0, amp, fr, ph) => Math.abs(x - (u0 + amp * Math.sin((z / ZM) * fr * 2 * PI + ph)) * XM) < 1.3 };
     t[i] = TI[GEN[p](c)];
   }
-  // 시작 구역과 적 본진 후보 둘레는 비운다 · 수리 정거장 셋(내 시작점 뒤 · 가운데 어딘가 둘)
-  for (let i = 0; i < NT; i++) { const r = trow(i); if (r >= MH - DEPLOY_ROWS && TT[TK[t[i]]].block) t[i] = TI.open; if (r < 8 && TT[TK[t[i]]].block) t[i] = TI.open; }
-  for (const b of [START, ...BASES]) for (let i = 0; i < NT; i++) if (hexDist(i, b) <= 2) t[i] = TI.open;
-  const dock = [START + 2 * MW]; t[dock[0]] = TI.dock;
-  for (let k = 0; k < 2; k++) { const mid = (28 + k * 26 + ((hsh(p, k, 7) * 9) | 0)) * MW + 5 + ((hsh(p, k + 2, 7) * 18) | 0); for (const j of NB[mid]) if (TT[TK[t[j]]].block) t[j] = TI.open; t[mid] = TI.dock; dock.push(mid); }
+  // 양쪽 본진 둘레는 비우고 수리 정거장을 둔다
+  for (const b of [START, ...BASES]) for (let i = 0; i < NT; i++) if (hexDist(i, b) <= 3) t[i] = TI.open;
+  const dock = [START]; t[START] = TI.dock;
   const M = (MC[p] = { p, t, h, start: START, bases: BASES, dock });
-  // 본진 후보까지 길이 막혔으면 곧게 뚫는다
-  for (const b of BASES) if (!pathOn(M, null, START, b)) { for (let k = 0; k <= 160; k++) { const j = tileAt(TXA[START] + (TXA[b] - TXA[START]) * k / 160, TZA[START] + (TZA[b] - TZA[START]) * k / 160); if (TT[TK[t[j]]].block) t[j] = TI.open; } }
-  // 고도: 바탕 잡음 + 지형 보정 → 한 번 고르게(암석은 뾰족하게 둔다)
   const raw = new Float32Array(NT);
-  for (let i = 0; i < NT; i++) { const T = TT[TK[t[i]]], k = TK[t[i]]; let e = base(TXA[i], TZA[i]); if (k === "lane") e *= 0.35; else if (k === "dock") e = e * 0.5 + 0.3; e += (T.dh || 0) + (k === "rock" ? hsh(tcol(i), trow(i), p + 9) * 1.5 : k === "ice" ? hsh(tcol(i), trow(i), p + 9) * 0.5 : 0); raw[i] = e; }
-  for (let i = 0; i < NT; i++) { let s = 0; for (const j of NB[i]) s += raw[j]; const k = TK[t[i]] === "rock" ? 0.2 : 0.42; h[i] = Math.max(-1.6, raw[i] * (1 - k) + (s / NB[i].length) * k); }
+  for (let i = 0; i < NT; i++) { const T = TT[TK[t[i]]], k = TK[t[i]]; let e = base(TXA[i], TZA[i]); if (k === "lane") e *= 0.45; else if (k === "dock") e = e * 0.5 + 0.3; e += (T.dh || 0) + (k === "rock" ? hsh(tcol(i), trow(i), p + 9) * 1.5 : k === "ice" ? hsh(tcol(i), trow(i), p + 9) * 0.5 : 0); raw[i] = e; }
+  for (let i = 0; i < NT; i++) { let s = 0; for (const j of NB[i]) s += raw[j]; const k = TK[t[i]] === "rock" ? 0.2 : 0.42; h[i] = Math.max(-2.6, raw[i] * (1 - k) + (s / NB[i].length) * k); }
   return M;
 }
-export const tileType = (M, i) => TT[TK[M.t[i]]];
-export const inDeploy = (M, i) => i >= 0 && i < NT && trow(i) >= MH - DEPLOY_ROWS && !TT[TK[M.t[i]]].block;
-// 두 점 사이에 둘보다 높은 능선이 있으면 false
-function los(M, ax, az, bx, bz, top) {
-  const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 1.3);
-  for (let k = 1; k < n; k++) if (M.h[tileAt(ax + (bx - ax) * k / n, az + (bz - az) * k / n)] > top + RIDGE) return false;
-  return true;
-}
-// 길 찾기(A*): 타일 비용 = 1 / 이동 배율 · 깎이는 지대 +1.5 · 기뢰 +5 · 오르막. 돌려주는 값 = 지나갈 타일들(출발 타일 빼고), 길이 없으면 null
-function pathOn(M, mine, a, b) {
-  if (a === b) return [];
-  const t = M.t, H = M.h; if (TT[TK[t[b]]].block) return null;
-  const g = new Float32Array(NT).fill(1e9), from = new Int16Array(NT).fill(-1), done = new Uint8Array(NT), open = [a]; g[a] = 0;
-  while (open.length) {
-    let bi = 0, bf = 1e9; for (let k = 0; k < open.length; k++) { const f = g[open[k]] + hexDist(open[k], b) * 0.69; if (f < bf) { bf = f; bi = k; } }
-    const cur = open[bi]; open[bi] = open[open.length - 1]; open.pop();
-    if (cur === b) { const out = []; for (let k = b; k !== a; k = from[k]) out.push(k); return out.reverse(); }
-    if (done[cur]) continue; done[cur] = 1;
-    for (const j of NB[cur]) {
-      if (done[j]) continue; const T = TT[TK[t[j]]]; if (T.block) continue;
-      const c = g[cur] + 1 / (T.spd || 1) + (T.regen < 0 ? 1.5 : 0) + (T.mine && (!mine || mine[j]) ? 5 : 0) + Math.max(0, H[j] - H[cur]) * 0.4;
-      if (c < g[j]) { if (g[j] > 1e8) open.push(j); g[j] = c; from[j] = cur; }
-    }
-  }
-  return null;
-}
-// 타일 a 에서 가까운 순서로 지나갈 수 있는 타일 n 개 — 서로 gap 칸 이상 떨어지게 (여럿이 한곳으로 갈 때 자리를 나눈다)
-function spots(M, a, n, gap = 2, ok = null) {
-  const out = [], seen = new Uint8Array(NT), q = [a]; seen[a] = 1;
-  for (let h = 0; h < q.length && out.length < n; h++) { const i = q[h]; if (!TT[TK[M.t[i]]].block && (!ok || ok(i)) && out.every((o) => hexDist(o, i) >= gap)) out.push(i); for (const j of NB[i]) if (!seen[j]) { seen[j] = 1; q.push(j); } }
-  return out;
-}
 
-// 함선: 내구 · 속도(초당 월드 길이) · 시야 · 무장[종류 · 피해 · 재장전 · 사거리 · 발 수]. 기함의 wing = 드론 편대 공격(편대 전력 sq 에 따라 피해가 달라진다)
-export const SHIPS = {
-  bb: { name: "주 전함", hp: 2300, spd: 1.45, sight: 9.5, w: [{ k: "beam", dmg: 54, cd: 2.1, rng: 7.5 }, { k: "msl", dmg: 44, cd: 4.4, rng: 8.5, n: 6 }] },
-  fl: { name: "기함", hp: 430, spd: 2.1, sight: 8.5, w: [{ k: "gun", dmg: 11, cd: 1.1, rng: 5.2 }, { k: "wing", dmg: 30, cd: 3.3, rng: 6.5, n: 1 }] },
-};
-export const UPS = { hull: { name: "전함 선체", txt: "주 전함 내구 +20%" }, gun: { name: "전함 주포", txt: "주 전함 피해 +20%" }, fl: { name: "기함 개장", txt: "기함 내구·피해 +15%" }, wing: { name: "드론 편대", txt: "편대 피해 +15% · 보충 +30%" } };
-// 전술 카드: cost 에너지 · rar 0 일반 1 희귀 2 영웅 · pt 1 = 맵의 지점을 골라 쓴다. 단계마다 효과 +25%
-export const CARDS = {
-  focus: { name: "집중 포화", cost: 1, rar: 0, pt: 1, txt: "지점의 적에게 피해 +30% · 1턴" },
-  guard: { name: "방어 진형", cost: 1, rar: 0, txt: "받는 피해 −35% · 1턴" },
-  ping: { name: "정찰 신호", cost: 1, rar: 0, pt: 1, txt: "지점 둘레 시야 · 1턴" },
-  move: { name: "긴급 기동", cost: 1, rar: 0, txt: "이동 +70% · 1턴" },
-  repair: { name: "긴급 수리", cost: 2, rar: 1, txt: "함선 내구 18% 회복 · 편대 보충" },
-  emp: { name: "EMP", cost: 2, rar: 1, pt: 1, txt: "지점의 적 4초 정지" },
-  salvo: { name: "미사일 사격", cost: 2, rar: 1, pt: 1, txt: "지점의 적 4척에 피해" },
-  boost: { name: "드론 과부하", cost: 2, rar: 1, txt: "기함 공격 속도 +40% · 1턴" },
-  wall: { name: "방벽", cost: 2, rar: 2, txt: "주 전함 보호막 · 1턴" },
-  orbit: { name: "궤도 포격", cost: 3, rar: 2, pt: 1, txt: "잠시 뒤 지점에 큰 피해" },
-};
-export const CKEYS = Object.keys(CARDS), RAR = ["일반", "희귀", "영웅"], CARD_BUY = [2, 4, 6];
-const START_DECK = ["focus", "focus", "guard", "guard", "ping", "move", "repair", "salvo"];
-export const STANCE = { scout: { name: "정찰" }, rally: { name: "집결" }, attack: { name: "공격" } };
-// 태세 수치: scout 정찰선 수 · guard 본진에 남는 기함 · rallyT 접촉이 없어도 움직이기 시작하는 때 · wait 집결 시간 · bb 주 전함도 나선다
-const SP = { scout: { scout: 2, guard: 2, rallyT: 72, wait: 20, bb: 0 }, rally: { scout: 1, guard: 1, rallyT: 36, wait: 18, bb: 0 }, attack: { scout: 0, guard: 0, rallyT: 10, wait: 10, bb: 1 }, auto: { scout: 0, guard: 0, rallyT: 0, wait: 0, bb: 1 } };
-const FOE_CARDS = [["guard", "focus"], ["guard", "focus", "repair"], ["focus", "repair", "salvo", "guard"], ["salvo", "emp", "repair", "boost"], ["salvo", "emp", "boost", "wall", "repair"], ["emp", "salvo", "boost", "wall", "orbit"], ["orbit", "emp", "salvo", "wall", "boost", "repair"]];
-const FOE_K = [0.8, 0.86, 0.92, 0.97, 1, 1.0, 1.03], FOE_TAC = [1, 1, 2, 2, 3, 3, 4], FOE_UP = [0, 1, 1, 2, 2, 2, 3], FOE_ST = [[6, 1, 0], [5, 2, 0], [3, 4, 1], [2, 4, 2], [1, 4, 3], [0, 3, 4], [0, 2, 5]];
-
-// ── 난수 (저장 상태의 seed 를 굴린다) ──
+// ── 난수 (상태의 seed 를 굴린다) ──
 function rnd(o) { let t = (o.seed = (o.seed + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
 const ri = (o, n) => (rnd(o) * n) | 0;
 function wpick(o, keys, w) { let s = 0; for (const x of w) s += x; let v = rnd(o) * s; for (let i = 0; i < keys.length; i++) if ((v -= w[i]) < 0) return keys[i]; return keys[keys.length - 1]; }
 function shuffle(o, a) { for (let i = a.length - 1; i > 0; i--) { const j = ri(o, i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+// ── 난이도 · 수치 ──
+//  n 적 함대 전력 배율 · lives 지휘력 · agg 적 공세 · tac 적 전술 간격 배율 · fpv 출격 전투의 적 세기
+const DK = { easy: { n: 0.92, lives: 5, agg: 0.9, tac: 1.5, fpv: 0.8 }, normal: { n: 1.52, lives: 4, agg: 1, tac: 1, fpv: 1 }, hard: { n: 2.2, lives: 3, agg: 1.1, tac: 0.75, fpv: 1.2 } };
+const FOE_K = [0.74, 0.92, 0.95, 0.98, 1.02, 1.05, 1.02], NSEC = [6, 7, 7, 8, 8, 9, 10], NFOE = [5, 5, 6, 6, 7, 7, 8], NALLY = [5, 5, 6, 6, 7, 7, 8];
+export const durOf = (p) => 780 + p * 20;
+export const KD = 0.0085, TAU = 46, CAP_T = 34, OWN_AT = 50, FLEE = 0.26, BACK = 0.72, REGEN = 0.007, RESPAWN = 55, SPD = 1.9, THINK = 2.5;
+export const E_MAX = 6, E_START = 3, E_RATE = 22, HAND = 4, REFILL = 4, DECK_MAX = 14;
+export const SORTIE_WIN = 56, SORTIE_HIT = 0.35, SORTIE_FAIL = 10, SORTIE_CD = [14, 28];   // 출격 승리 우세도 · 적 함대 전력 손실 · 실패 우세도 · 다시 나가기까지(철수 · 격추)
+
+// 전장 이름: 행성마다 지형 종류 → 이름 (없으면 open)
+const SECN = [
+  { rock: "크레이터 능선", shade: "영구 그늘", glare: "백열 고원", heat: "용암 균열", lane: "저궤도 항로", open: "수성 저궤도" },
+  { cloud: "황산 구름층", acid: "산성 폭풍대", lane: "상층 기류", open: "금성 상층 궤도" },
+  { relay: "중계 위성망", mine: "기뢰 띠", shade: "달 그림자", debris: "우주 쓰레기대", lane: "정지 궤도 항로", open: "지구 저궤도" },
+  { rock: "메사 암석대", shade: "협곡 그늘", dust: "먼지 폭풍대", mine: "포보스 기뢰밭", lane: "마리너 항로", open: "화성 궤도" },
+  { well: "대적점 중심", storm: "폭풍 띠", magnet: "자기권", lane: "제트 기류", open: "목성 상층" },
+  { debris: "고리 잔해대", lane: "카시니 틈", rock: "얼음 암괴대", mine: "기뢰 고리", well: "양치기 위성 궤도", open: "고리 바깥 궤도" },
+  { ice: "얼음 구름대", cloud: "암모니아 구름", storm: "초음속 폭풍대", well: "대흑점", rock: "얼음 기둥 숲", lane: "극궤도 항로", open: "해왕성 외곽" },
+];
+// 전장 지형 보정: def 지키는 쪽이 받는 피해 · atk 양쪽 화력 · reg 수리 · txt 한 줄
+const SMOD = {
+  open: {}, lane: { txt: "이동 빠름" }, dock: { reg: 2, txt: "수리 빠름" }, hq: { reg: 2.2, def: 0.6, txt: "본진 · 수리" },
+  rock: { def: 0.78, txt: "방어 유리" }, debris: { def: 0.8, txt: "방어 유리" }, ice: { def: 0.85, atk: 0.9, txt: "방어 유리" }, shade: { def: 0.82, txt: "은폐" },
+  cloud: { atk: 0.85, txt: "화력 감소" }, dust: { atk: 0.82, txt: "화력 감소" }, storm: { atk: 0.8, txt: "화력 감소" }, acid: { def: 1.15, txt: "피해 증가" }, heat: { def: 1.12, txt: "피해 증가" },
+  glare: { atk: 0.9, txt: "화력 감소" }, magnet: { atk: 0.88, txt: "화력 감소" }, mine: { def: 0.85, txt: "방어 유리" }, well: { atk: 1.12, txt: "화력 증가" }, relay: { atk: 1.15, txt: "화력 증가" },
+};
+// 출격 승리 조건: name · txt(한 줄) · w 전장 지형별 가중(없으면 1)
+export const OBJ = {
+  hunt: { name: "함선 격파", txt: "적 호위함을 격파" },
+  capital: { name: "주력함 격침", txt: "적 주력함을 격침", w: { open: 2, lane: 1.5, hq: 2 } },
+  ace: { name: "적장 격파", txt: "적 지휘관 기체를 격파", w: { storm: 1.6, cloud: 1.6, dust: 1.6, hq: 1.5 } },
+  convoy: { name: "수송선 저격", txt: "빠져나가기 전에 수송선을 격침", w: { lane: 2.5, open: 1.5 } },
+  escort: { name: "수송선 호위", txt: "아군 수송선을 지킨다", w: { lane: 2, dock: 2 } },
+  base: { name: "숨겨진 기지", txt: "후보 가운데 진짜 기지를 파괴", w: { rock: 2.5, debris: 2.2, ice: 2.2, shade: 2.5, well: 1.6 } },
+  hold: { name: "생존", txt: "제한 시간 동안 버틴다", w: { mine: 2, heat: 1.6, acid: 1.6 } },
+  point: { name: "지점 점령", txt: "표시된 지점을 차지", w: { relay: 2, well: 1.6, magnet: 1.6, glare: 1.6 } },
+  relay: { name: "통신탑 파괴", txt: "통신탑을 모두 파괴", w: { relay: 2.5, rock: 1.4, hq: 2, magnet: 1.6 } },
+  block: { name: "증원 차단", txt: "적 증원을 막는다", w: { lane: 2, hq: 1.5, open: 1.3 } },
+};
+export const OKEYS = Object.keys(OBJ);
+export const sectorMod = (S) => SMOD[S.k] || SMOD.open;
+// 지휘관 전략
+export const STRATS = {
+  spear: { name: "집중 돌파", txt: "한 축으로 몰아친다 · 공세 우세 +30%" },
+  wall: { name: "전선 유지", txt: "지키며 버틴다 · 아군 전장 피해 −25% · 수리 +50%" },
+  flank: { name: "기습 우회", txt: "적 후방 전장에 함대 둘이 먼저 자리 잡는다" },
+  raid: { name: "드론 강습", txt: "출격 성과 +40% · 재출격 대기 절반" },
+  supply: { name: "보급 우선", txt: "에너지 +40% · 증원 빠름" },
+};
+// 달성 목표: n(행성 순번) → 필요한 수
+export const GOALS = {
+  sec: { name: (n) => `전장 ${n}곳 점령`, n: (p, ns) => Math.min(ns - 1, Math.ceil(ns * 0.6)) },
+  sortie: { name: (n) => `출격 승리 ${n}회`, n: (p) => 2 + (p > 3 ? 1 : 0) },
+  ace: { name: (n) => `적장 격파 ${n}회`, n: () => 1 },
+  base: { name: () => "숨겨진 기지 파괴", n: () => 1 },
+  hq: { name: () => "3분 넘게 남기고 적 본진 점령", n: () => 1 },
+  kill: { name: (n) => `적 함대 ${n}개 격파`, n: (p) => 3 + (p >> 1) },
+  keep: { name: () => "전장을 하나도 내주지 않기", n: () => 1 },
+};
+export const GOAL_PTS = 150, GOAL_TIERS = [[4, 400], [8, 800], [12, 1500], [16, 2500], [20, 4000]];   // 목표 하나마다 · 전쟁 전체 달성 수 단계(수, 포인트)
+// 전술 카드: 전장에 끌어다 놓는다. buff 1 = 그 전장의 아군에게 · 0 = 그 전장의 적에게. dur 초 동안 그 전장의 싸움에 얹힌다 (mods). 같은 효과는 시간만 다시 채운다
+export const CARDS = {
+  fire: { name: "화력 집중", cost: 1, rar: 0, sec: 1, buff: 1, dur: 45, ic: "✦", txt: "아군 화력 +35%" },
+  guard: { name: "방어 태세", cost: 1, rar: 0, sec: 1, buff: 1, dur: 60, ic: "⬢", txt: "아군 피해 −40%" },
+  repair: { name: "야전 수리", cost: 1, rar: 0, sec: 1, buff: 1, dur: 45, ic: "✚", txt: "아군 전력 회복" },
+  rush: { name: "급속 전개", cost: 1, rar: 0, sec: 1, buff: 1, dur: 40, ic: "➤", txt: "아군 이동 2배 · 증원 호출" },
+  scan: { name: "정찰", cost: 1, rar: 0, sec: 1, buff: 0, dur: 90, ic: "◉", txt: "시야 확보 · 적 피해 +15%" },
+  smoke: { name: "연막", cost: 1, rar: 0, sec: 1, buff: 0, dur: 45, ic: "☁", txt: "적 점령 속도 절반" },
+  jam: { name: "교란", cost: 2, rar: 1, sec: 1, buff: 0, dur: 60, ic: "≋", txt: "적 화력 −30%" },
+  snare: { name: "항로 봉쇄", cost: 2, rar: 1, sec: 1, buff: 0, dur: 60, ic: "⊘", txt: "적 이동 절반 · 수리 불가" },
+  strike: { name: "궤도 포격", cost: 2, rar: 1, sec: 1, buff: 0, dur: 30, ic: "☄", txt: "적 전력 −8% · 지속 피해" },
+  surge: { name: "총공세", cost: 3, rar: 2, sec: 1, buff: 1, dur: 40, ic: "▲", txt: "아군 화력 +25% · 우세 변화 +50%" },
+};
+export const FOE_TAC = { strike: "포격", push: "공세", reserve: "증원" };   // 적 전술 이름
+export const CKEYS = Object.keys(CARDS);
+const START_DECK = ["fire", "fire", "guard", "repair", "scan", "smoke", "jam", "strike"];
 
 // ── 저장 ──
 export function load() { const s = records.fleetwar; return s && s.v === VER ? s : null; }
@@ -197,8 +207,8 @@ export function store(s) { records.fleetwar = s; save(); }
 export function clear() { delete records.fleetwar; save(); }
 
 export function newState(diff = "normal", seed = (Math.random() * 2 ** 31) | 0) {
-  const st = { v: VER, diff: DK[diff] ? diff : "normal", seed, gold: 8, lives: 0, done: [0, 0, 0, 0, 0, 0, 0], rounds: [0, 0, 0, 0, 0, 0, 0], at: -1, foeAt: -1,
-    fleet: { up: { hull: 0, gun: 0, fl: 0, wing: 0 } }, deck: START_DECK.map((k) => ({ k, lv: 1 })), cshop: [], foe: null, dep: null, bat: null, last: null, stats: { won: 0, lost: 0, rounds: 0 }, over: "", paid: 0 };
+  const st = { v: VER, diff: DK[diff] ? diff : "normal", seed, lives: 0, done: [0, 0, 0, 0, 0, 0, 0], tries: [0, 0, 0, 0, 0, 0, 0], at: -1, th: null, deck: START_DECK.slice(),
+    goals: 0, tier: 0, stats: { won: 0, lost: 0, sorties: 0, swon: 0 }, over: "", paid: 0, part: 0 };
   st.lives = DK[st.diff].lives;
   return st;
 }
@@ -207,312 +217,289 @@ export const conquered = (st) => st.done.reduce((a, b) => a + b, 0);
 // 열린 행성: 점령하지 않은 행성 가운데 안쪽 두 곳
 export function isOpen(st, i) { if (st.done[i] || st.over) return false; let n = 0; for (let j = 0; j < i; j++) if (!st.done[j]) n++; return n < 2; }
 
-// ── 판 준비 ──
-function rollCards(st) { const w = CKEYS.map((k) => [5, 3, 1.2][CARDS[k].rar]); st.cshop = [wpick(st, CKEYS, w), wpick(st, CKEYS, w)]; }
-// 적 편대: 강화 · 태세 · 본진 자리(후보 셋 가운데 하나) · 전술
-function genFoe(st, p) {
-  const K = DK[st.diff], lv = Math.max(0, FOE_UP[p] - (st.diff === "easy" ? 1 : 0)), pool = FOE_CARDS[p], tac = [];
-  for (let i = 0, n = FOE_TAC[p] + K.tac; i < n; i++) tac.push({ k: pool[ri(st, pool.length)], t: 3 + i * 11 + ri(st, 5), lv: p >= 5 ? 2 : 1 });
-  return { seed: ri(st, 1e9), up: { hull: lv, gun: lv, fl: Math.max(0, lv - 1), wing: Math.max(0, lv - 1) }, stance: wpick(st, ["scout", "rally", "attack"], FOE_ST[p]), base: ri(st, 3), tac };
+// ── 전역 만들기 ──
+// 전장 자리: 아래 가운데 = 내 본진, 위 = 적 본진. 사이에 줄지어 놓고 조금씩 흩는다
+const ROWS = { 4: [2, 2], 5: [2, 1, 2], 6: [2, 2, 2], 7: [2, 3, 2], 8: [3, 2, 3] };
+function genSectors(o, p) {
+  const M = map(p), n = NSEC[p], S = [], put = (x, z, hq) => S.push({ i: S.length, x, z, hq, c: hq === 1 ? 100 : hq === 2 ? -100 : 0, own: hq === 1 ? 1 : hq === 2 ? -1 : 0, nb: [], fx: {}, objs: [], k: "open", name: "" });
+  put(TXA[M.start], TZA[M.start], 1);
+  const bi = ri(o, 3); put(TXA[M.bases[bi]], TZA[M.bases[bi]], 2);
+  const rows = ROWS[n - 2];
+  rows.forEach((m, r) => { const z = ZM * (0.74 - (0.5 * (r + (rows.length === 2 ? 0.25 : 0))) / (rows.length - (rows.length === 2 ? 0.5 : 1))); for (let k = 0; k < m; k++) put(clamp(XM * ((k + 0.5) / m) + (rnd(o) - 0.5) * XM * 0.16 / m * 2, 9, XM - 9), clamp(z + (rnd(o) - 0.5) * 9, 16, ZM - 16), 0); });
+  // 항로: 가까운 전장 셋까지(너무 멀면 잇지 않는다) + 모두 이어지게
+  const d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), link = (a, b) => { if (a !== b && !a.nb.includes(b.i)) { a.nb.push(b.i); b.nb.push(a.i); } };
+  for (const a of S) { const L = S.filter((b) => b !== a && !(a.hq && b.hq)).sort((x, y) => d(a, x) - d(a, y)); L.slice(0, a.hq ? 2 : 3).forEach((b, k) => { if (k < 2 || d(a, b) < 44) link(a, b); }); }
+  for (;;) { const seen = new Set([0]), q = [0]; for (let h = 0; h < q.length; h++) for (const j of S[q[h]].nb) if (!seen.has(j)) { seen.add(j); q.push(j); } if (seen.size === S.length) break; let best = null, bd = 1e9; for (const a of S) if (seen.has(a.i)) for (const b of S) if (!seen.has(b.i) && d(a, b) < bd) { bd = d(a, b); best = [a, b]; } link(best[0], best[1]); }
+  if (S[0].nb.includes(1)) { S[0].nb.splice(S[0].nb.indexOf(1), 1); S[1].nb.splice(S[1].nb.indexOf(0), 1); }
+  // 지형 종류: 가운데 둘레에서 가장 많은(열린 궤도 말고) 지형. 이름이 겹치면 방위를 붙인다
+  const used = {}, kn = {};
+  for (const s of S) {
+    if (s.hq) { s.k = "hq"; s.name = s.hq === 1 ? "아군 본진" : "적 본진"; }
+    else {
+      const cnt = {}; let tot = 0; for (let i = 0; i < NT; i++) if (Math.hypot(TXA[i] - s.x, TZA[i] - s.z) < 8.5) { const k = TK[M.t[i]]; cnt[k] = (cnt[k] || 0) + 1; tot++; }
+      let bk = "open", bn = tot * 0.3 / (1 + 1.6 * (kn.open || 0)); for (const k in cnt) { const v = cnt[k] / (1 + 1.6 * (kn[k] || 0)); if (k !== "open" && k !== "dock" && SECN[p][k] && cnt[k] > tot * 0.05 && v > bn) { bn = v; bk = k; } } kn[bk] = (kn[bk] || 0) + 1;
+      s.k = bk; s.name = SECN[p][bk] || SECN[p].open; (used[s.name] = used[s.name] || []).push(s);
+    }
+    const ks = OKEYS.filter((k) => !(k === "escort" && s.hq === 2)), w = ks.map((k) => (OBJ[k].w && OBJ[k].w[s.k]) || 1), nob = 2 + (rnd(o) < 0.5 ? 1 : 0);
+    while (s.objs.length < nob) { const k = wpick(o, ks, w); if (!s.objs.includes(k)) s.objs.push(k); }
+  }
+  for (const L of Object.values(used)) if (L.length > 1) { const cx = L.reduce((a, s) => a + s.x, 0) / L.length, cz = L.reduce((a, s) => a + s.z, 0) / L.length, wide = Math.max(...L.map((s) => Math.abs(s.x - cx))) >= Math.max(...L.map((s) => Math.abs(s.z - cz))); const tag = {}; for (const s of L) { let t = wide ? (s.x < cx ? "서" : "동") : s.z < cz ? "북" : "남"; tag[t] = (tag[t] || 0) + 1; s.name += " " + t + (tag[t] > 1 ? tag[t] : ""); } }
+  return S;
 }
-function genRound(st, p) { st.foe = genFoe(st, p); st.foeAt = p; st.dep = null; st.bat = null; rollCards(st); }
+// 전장 a 에서 b 까지 항로 걸음 수 (못 가면 99). pass(s) 가 false 인 전장은 지나지 않는다
+export function hops(T, a, b, pass) { if (a === b) return 0; const D = new Int8Array(T.S.length).fill(-1), q = [a]; D[a] = 0; for (let h = 0; h < q.length; h++) for (const j of T.S[q[h]].nb) if (D[j] < 0 && (!pass || j === b || pass(T.S[j]))) { D[j] = D[q[h]] + 1; if (j === b) return D[j]; q.push(j); } return 99; }
+function mkFleet(T, side, at, pw, flag) { const f = { id: T.F.length, side, at, to: -1, pg: 0, str: 1, pw, flag: flag ? 1 : 0, st: "idle", tk: rnd(T) * THINK, dead: 0, x: 0, z: 0, hx: 0, hz: side ? 1 : -1, fast: 1, eng: -1 }; T.F.push(f); return f; }
+// 전략 후보 셋과 달성 목표 셋 (행성 · 시도마다 다르다)
+function offer(o, p, ns) {
+  const strats = shuffle(o, Object.keys(STRATS)).slice(0, 3), pool = shuffle(o, ["sortie", "ace", "base", "hq", "kill", "keep"]).slice(0, 2);
+  return { strats, goals: ["sec", ...pool].map((k) => ({ k, n: GOALS[k].n(p, ns), v: 0, ok: 0 })) };
+}
+// 행성 p 의 전역을 새로 만든다 (전략을 고르기 전 — T.strat === "")
+function genTheater(st, p) {
+  const K = DK[st.diff], o = { seed: (st.seed ^ Math.imul(p + 1, 0x9e3779b1) ^ Math.imul(st.tries[p] + 1, 0x85ebca6b)) | 0 };
+  const T = { p, seed: o.seed, t: 0, dur: durOf(p), S: genSectors(o, p), F: [], ev: [], strat: "", over: null, energy: E_START, eT: 0, hand: [], pile: [], refill: [], used: 0,
+    sortieCd: 0, sortie: null, foeTac: 50 * K.tac + rnd(o) * 20, lostSec: 0, kills: 0, swon: 0, aces: 0, bases: 0, diff: st.diff, ai: [{ t: 0 }, { t: 1.2 }] };
+  T.seed = o.seed;
+  Object.assign(T, offer(T, p, T.S.length));
+  // 처음 점령: 본진과 이어진 전장은 저마다의 편
+  for (const s of T.S) if (!s.hq) { const a = hops(T, s.i, 0), b = hops(T, s.i, 1); if (a === 1 && b > 1) { s.c = 70; s.own = 1; } else if (b === 1 && a > 1) { s.c = -70; s.own = -1; } }
+  mkFleet(T, 0, 0, 2, 1); mkFleet(T, 1, 1, 2 * K.n * FOE_K[p], 1);
+  const mine = T.S.filter((s) => s.own === 1), theirs = T.S.filter((s) => s.own === -1);
+  for (let i = 0; i < NALLY[p]; i++) mkFleet(T, 0, mine[(i + 1) % mine.length].i, 1);
+  for (let i = 0; i < NFOE[p]; i++) mkFleet(T, 1, theirs[(i + 1) % theirs.length].i, K.n * FOE_K[p]);
+  T.hand = shuffle(T, st.deck.map((_, i) => i)); T.pile = T.hand.splice(HAND); T.deck = st.deck.slice();
+  place(T, 1);
+  return T;
+}
 // 행성으로 들어간다 / 성계도로 나온다
-export function enter(st, p) { if (!isOpen(st, p)) return "아직 갈 수 없습니다"; st.at = p; if (st.foeAt !== p || !st.foe) genRound(st, p); return ""; }
-export function leave(st) { st.at = -1; st.bat = null; }
+export function enter(st, p) { if (!isOpen(st, p)) return "아직 갈 수 없습니다"; st.at = p; if (!st.th || st.th.p !== p || st.th.over) st.th = genTheater(st, p); st.th.ev = []; return ""; }
+export function leave(st) { st.at = -1; }
+// 전략을 고른다 (전역이 흐르기 시작한다)
+export function choose(st, k) {
+  const T = st.th; if (!T || T.strat || !T.strats.includes(k)) return false;
+  T.strat = k;
+  if (k === "flank") {
+    // 적 본진과 이어진 전장 가운데 내 본진에서 가장 먼 곳에 함대 둘이 먼저 가 있다
+    const c = T.S.filter((s) => !s.hq && s.nb.includes(1)).sort((a, b) => hops(T, b.i, 0) - hops(T, a.i, 0) || Math.abs(b.x - XM / 2) - Math.abs(a.x - XM / 2))[0];
+    if (c) { c.c = 60; c.own = 1; c.fx.scan = 60; const L = T.F.filter((f) => f.side === 0 && !f.flag).slice(-2); for (const f of L) f.at = c.i; for (const f of T.F) if (f.side === 1 && f.at === c.i && !f.flag) f.at = 1; }
+  } else if (k === "supply") T.energy = E_MAX;
+  place(T, 1);
+  return true;
+}
+const SK = (T, k) => T.strat === k;
 
-// ── 편대 구성 (돌려주는 값: 안 되면 까닭, 되면 "") ──
-export const upCost = (st, k) => UP_COST[st.fleet.up[k]] || 0;
-export function upgrade(st, k) { const c = upCost(st, k); if (!c) return "최대 단계입니다"; if (st.gold < c) return "골드가 모자랍니다"; st.gold -= c; st.fleet.up[k]++; return ""; }
-export const cardUpCost = (c) => (c.lv >= 3 ? 0 : 3 + c.lv * 2 + CARDS[c.k].rar);
-export function cardUp(st, i) { const c = st.deck[i]; if (!c) return ""; const n = cardUpCost(c); if (!n) return "최대 단계입니다"; if (st.gold < n) return "골드가 모자랍니다"; st.gold -= n; c.lv++; return ""; }
-export function cardBuy(st, slot) { const k = st.cshop[slot]; if (!k) return ""; const n = CARD_BUY[CARDS[k].rar]; if (st.deck.length >= DECK_MAX) return "덱이 가득 찼습니다"; if (st.gold < n) return "골드가 모자랍니다"; st.gold -= n; st.cshop[slot] = null; st.deck.push({ k, lv: 1 }); return ""; }
-
-// ── 전투 ──
-// 유닛: { id, side, k: "bb" | "fl", x, z, hp, max, spd, sight, w: [무장], sq(드론 편대 전력 0~1 · 기함만), path: [타일…], dest, ax·az(머무는 자리), am(가다가 적이 사거리에 들면 멈춰 싸운다), atk(쫓을 적), tgt, seen(상대에게 보인다), … }
-function mkShip(B, side, k, tile, up, n) {
-  const S = SHIPS[k], hk = (k === "bb" ? 1 + 0.2 * up.hull : 1 + 0.15 * up.fl) * n, dk = (k === "bb" ? 1 + 0.2 * up.gun : 1 + 0.15 * up.fl) * n, id = B.units.length;
-  const u = { id, side, k, x: TXA[tile], z: TZA[tile], ti: tile, hp: S.hp * hk, max: S.hp * hk, spd: S.spd, sight: S.sight, rng: S.w[0].rng, sq: k === "fl" ? 1 : 0, sqK: 1 + 0.3 * (up.wing || 0),
-    w: S.w.map((w, i) => ({ k: w.k, dmg: w.dmg * dk * (w.k === "wing" ? 1 + 0.15 * (up.wing || 0) : 1), cd: w.cd, rng: w.rng, n: w.n || 1, t: 0.6 + ((id * 7 + i * 3) % 10) * 0.12 })),
-    path: [], dest: tile, ax: TXA[tile], az: TZA[tile], am: false, atk: -1, chase: false, cap: 0, tgt: -1, seen: false, alive: true, rt: (id % 5) * 0.1, ct: 0, stun: 0, shield: 0, shT: 0, rev: -9, fire: -9, hitT: -9, hx: 0, hz: side ? 1 : -1 };
-  B.units.push(u); return u;
+// ── 전역 진행 ──
+const ev = (T, e) => { if (T.ev.length < 60) T.ev.push(e); };
+export const power = (f) => (f.dead ? 0 : f.pw * f.str);
+// 전장 s 의 [아군, 적] 전력(와 있는 함대만)
+export function forces(T, s) { let a = 0, b = 0; for (const f of T.F) if (!f.dead && f.at === s && f.to < 0) { if (f.side) b += power(f); else a += power(f); } return [a, b]; }
+// 보이는가: 아군 전장 · 아군 함대가 있는 전장 · 아군 전장과 이어진 전장 · 정찰한 전장
+export function visible(T, s) { const S = T.S[s]; if (S.own === 1 || S.fx.scan > T.t) return true; for (const f of T.F) if (!f.dead && f.side === 0 && f.at === s && f.to < 0) return true; for (const j of S.nb) if (T.S[j].own === 1) return true; return false; }
+// 전장 s 에 걸린 효과가 싸움에 주는 보정 (상한 있음). a* = 아군 · b* = 적
+export function mods(T, s) {
+  const F = T.S[s].fx, t = T.t, o = (k) => F[k] > t;
+  return { aAtk: Math.min(1.6, (o("fire") ? 1.35 : 1) * (o("surge") ? 1.25 : 1)), aDef: o("guard") ? 0.6 : 1, aReg: o("repair") ? 1 : 0, aFast: o("rush") ? 2 : 1,
+    bAtk: o("jam") ? 0.7 : 1, bDef: o("scan") ? 1.15 : 1, bSlow: o("snare") ? 0.5 : 1, burn: o("strike") ? 1 : 0, bCap: o("smoke") ? 0.5 : 1, ctl: o("surge") ? 1.5 : 1 };
 }
-// 진형: 주 전함 뒤 가운데, 기함은 앞으로 부채꼴. f = 앞쪽 줄 방향(−1 위 · 1 아래)
-const FORM = [[-3, 2], [3, 2], [-6, 1], [6, 1], [-2, 4], [2, 4], [-8, 3], [8, 3]];
-function formation(M, home, f, ok) {
-  const c0 = tcol(home), r0 = trow(home), used = [home], out = [home];
-  for (const [dc, dr] of FORM) { const c = Math.max(1, Math.min(MW - 2, c0 + dc)), r = Math.max(1, Math.min(MH - 2, r0 + dr * f)); const s = spots(M, r * MW + c, 1, 1, (i) => !used.includes(i) && (!ok || ok(i)))[0]; used.push(s); out.push(s); }
-  return out;
-}
-// st 의 지금 편대로 전투를 만든다(배치 단계에서 멈춰 있다). quiet = 화면 이벤트를 쌓지 않는다(자동 판정용)
-export function newBattle(st, quiet = false) {
-  const p = st.at, F = st.foe, M = map(p), K = DK[st.diff];
-  const B = { p, M, t: 0, tt: 0, turn: 0, turns: turnsOf(p), phase: "deploy", seed: (F.seed ^ 0x5bd1e995) | 0, units: [], ev: [], quiet, auto: false, over: null, energy: E_START, eT: 0, hand: [], pile: [], dis: [], refill: [], deck: st.deck.map((c) => ({ k: c.k, lv: c.lv })),
-    buf: [{}, {}], pend: [], pings: [], tac: F.tac.map((t) => ({ k: t.k, t: t.t, lv: t.lv, done: false })), bb: [null, null], lost: [0, 0], used: 0, vis: new Uint8Array(NT), mine: new Uint8Array(NT), vt: 0, aiT: 0.5, stance: F.stance, visN: 0, ai: [null, null] };
-  for (let i = 0; i < NT; i++) if (TT[TK[M.t[i]]].mine) B.mine[i] = 1;
-  const put = (side, tiles, up, k) => { B.bb[side] = mkShip(B, side, "bb", tiles[0], up, k); for (let i = 1; i <= NFL; i++) mkShip(B, side, "fl", tiles[i], up, k); };
-  const dep = st.dep && st.dep.length === NFL + 1 && new Set(st.dep).size === NFL + 1 && st.dep.every((i) => inDeploy(M, i)) ? st.dep : formation(M, M.start, -1, (i) => inDeploy(M, i));
-  put(0, dep, st.fleet.up, 1);
-  const base = M.bases[F.base % 3]; put(1, formation(M, base, 1), F.up, K.n * FOE_K[p]);
-  const P1 = SP[F.stance], mkAi = (P, home, guess, tk) => ({ P: { ...P, rallyT: P.rallyT * tk, wait: P.wait * tk }, phase: P.rallyT ? "scout" : "attack", T: 0, home, guess, gi: 0, last: null, lastT: -99, contact: -1, rp: -1, tgt: -1, ot: -99, defT: -99 });
-  B.ai[1] = mkAi(P1, base, [M.start, 58 * MW + 14, 40 * MW + 7, 40 * MW + 21], K.tk);
-  B.ai[0] = mkAi(SP.auto, M.start, shuffle(B, M.bases.slice()), 1);
-  B.hand = shuffle(B, st.deck.map((_, i) => i)); B.pile = B.hand.splice(HAND);
-  while (B.hand.length < HAND) B.hand.push(-1);
-  see(B);
-  return B;
-}
-// 배치: 내 함선 id 를 시작 구역의 타일로 옮긴다(다른 함선이 있으면 자리를 바꾼다)
-export function place(B, id, tile) {
-  const u = B.units[id]; if (B.phase !== "deploy" || !u || u.side !== 0) return "";
-  if (!inDeploy(B.M, tile)) return "시작 구역 밖입니다";
-  const set = (v, i) => { v.x = v.ax = TXA[i]; v.z = v.az = TZA[i]; v.ti = v.dest = i; };
-  const o = B.units.find((v) => v.side === 0 && v !== u && v.ti === tile); if (o) set(o, u.ti);
-  set(u, tile); see(B); return "";
-}
-export const deployed = (B) => B.units.filter((u) => u.side === 0).map((u) => u.ti);
-// 배치를 마치고 첫 명령 단계로
-export function begin(B) { if (B.phase !== "deploy") return; B.phase = "cmd"; B.turn = 1; see(B); }
-// 명령 단계 → 실행
-export function execute(B) { if (B.phase !== "cmd" || B.over) return false; B.phase = "run"; B.tt = 0; return true; }
-// 전투를 저장 상태에 담는다 / 꺼낸다 (턴 시작 시점)
-const enc = (a) => { let s = ""; for (let i = 0; i < a.length; i++) s += a[i]; return s; };
-export function snap(B) { const { M, vis, mine, ev: _e, bb, quiet: _q, ...r } = B; return JSON.parse(JSON.stringify({ ...r, vis: enc(vis), mine: enc(mine), bb: bb.map((u) => u.id) })); }
-export function restore(st) {
-  const s = st.bat; if (!s || s.p !== st.at || s.over) return null;
-  try { const B = JSON.parse(JSON.stringify(s)); B.M = map(B.p); B.vis = Uint8Array.from(s.vis, Number); B.mine = Uint8Array.from(s.mine, Number); B.bb = s.bb.map((i) => B.units[i]); B.ev = []; B.quiet = false; B.auto = false; if (B.vis.length !== NT || !B.bb[0] || !B.bb[1]) return null; B.phase = "cmd"; B.tt = 0; return B; } catch (_) { return null; }
-}
-const ev = (B, e) => { if (!B.quiet) B.ev.push(e); };
-const bufOn = (B, side, k) => { const b = B.buf[side][k]; return b && b.until > B.t ? b : null; };
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-function kill(B, u) {
-  if (!u.alive) return;
-  u.alive = false; u.hp = 0; u.sq = 0; u.path.length = 0; ev(B, { t: "die", id: u.id });
-  if (u.k === "fl") B.lost[u.side]++; else B.over = { win: u.side === 1, why: "bb" };
-}
-function hurt(B, src, e, dmg) {
-  let m = 1;
-  if (src) {
-    m = K_DMG;
-    const sz = TT[TK[B.M.t[src.ti]]]; if (sz.dout) m *= sz.dout;
-    const fc = bufOn(B, src.side, "focus"); if (fc && Math.hypot(e.x - fc.x, e.z - fc.z) <= AREA) m *= 1 + 0.3 * fc.p;
-    src.rev = B.t + 1.5; src.fire = B.t;
-  }
-  const ez = TT[TK[B.M.t[e.ti]]]; if (ez.din) m *= ez.din;
-  const gd = bufOn(B, e.side, "guard"); if (gd) m *= Math.max(0.3, 1 - 0.35 * gd.p);
-  dmg *= m; e.hitT = B.t;
-  if (e.shield > 0) { const a = Math.min(e.shield, dmg); e.shield -= a; dmg -= a; }
-  e.hp -= dmg;
-  if (e.hp <= 0) kill(B, e); else if (e.k === "fl") e.sq = Math.min(e.sq, e.hp / e.max + 0.25);
-}
-// 시야: 내 타일 안개(0 못 봄 · 1 본 적 있음 · 2 지금 보임)와 양쪽 유닛의 "상대에게 보인다"
-function see(B) {
-  const U = B.units, vis = B.vis, t = B.M.t, H = B.M.h; let n = 0;
-  for (let i = 0; i < NT; i++) if (vis[i] === 2) vis[i] = 1;
-  for (let k = B.pings.length - 1; k >= 0; k--) if (B.pings[k].until <= B.t) B.pings.splice(k, 1);
-  const mark = (x, z, r) => { const r2 = r * r, i0 = Math.max(0, Math.floor((z - r) / SZ)) * MW, i1 = Math.min(MH, Math.ceil((z + r) / SZ) + 1) * MW; for (let i = i0; i < i1; i++) { const dx = TXA[i] - x, dz = TZA[i] - z; if (dx * dx + dz * dz <= r2) vis[i] = 2; } };
-  for (const u of U) if (u.alive && u.side === 0) mark(u.x, u.z, u.sight);
-  for (const q of B.pings) mark(q.x, q.z, q.r);
-  for (let i = 0; i < NT; i++) if (vis[i]) n++;
-  B.visN = n;
-  const pg1 = bufOn(B, 1, "ping");
-  for (const e of U) {
-    if (!e.alive) continue;
-    let s = e.rev > B.t; const hide = TT[TK[t[e.ti]]].hide;
-    if (!s && e.side === 0 && pg1) s = true;
-    if (!s && e.side === 1) for (const q of B.pings) if (Math.hypot(e.x - q.x, e.z - q.z) <= q.r) { s = true; break; }
-    if (!s) for (const o of U) if (o.alive && o.side !== e.side && dist(o, e) <= (hide ? HIDE_R : o.sight) && los(B.M, o.x, o.z, e.x, e.z, Math.max(H[o.ti], H[e.ti]))) { s = true; break; }
-    e.seen = s;
-  }
-}
-function pick(B, u) {
-  let best = -1, bs = 1e9; const fc = bufOn(B, u.side, "focus");
-  for (const e of B.units) {
-    if (!e.alive || e.side === u.side || !e.seen) continue;
-    let s = dist(u, e); if (s > u.sight + 1) continue;
-    if (fc && Math.hypot(e.x - fc.x, e.z - fc.z) <= AREA) s -= 3;
-    if (s < bs) { bs = s; best = e.id; }
-  }
-  return best;
-}
-// 고도 차에 따른 사거리 배율: 높은 데서 내려 쏘면 늘고, 올려 쏘면 준다
-export const highK = (M, a, b) => Math.max(0.88, Math.min(1.2, 1 + 0.07 * (M.h[a] - M.h[b])));
-// 이동 명령: ids 의 함선을 tile 로(여럿이면 둘레 타일에 나눠 선다). o = { side, am, foe(쫓을 적 id), cap(속도 맞춤) }
-export function order(B, ids, tile, o = {}) {
-  const side = o.side || 0, L = ids.map((id) => B.units[id]).filter((u) => u && u.alive && u.side === side); if (!L.length || B.over) return 0;
-  L.sort((a, b) => (a.k === "bb" ? 0 : 1) - (b.k === "bb" ? 0 : 1));
-  const S = spots(B.M, tile, L.length, L.length > 1 ? 2 : 1), free = S.slice(); let n = 0;
-  for (const u of L) {
-    if (!free.length) break;
-    let bi = 0; if (u.k !== "bb" || L.length === 1) { let bd = 1e9; free.forEach((s, i) => { const d = Math.hypot(TXA[s] - u.x, TZA[s] - u.z); if (d < bd) { bd = d; bi = i; } }); }
-    const s = free.splice(bi, 1)[0], pth = pathOn(B.M, B.mine, u.ti, s); if (!pth) continue;
-    u.path = pth; u.dest = s; u.ax = TXA[s]; u.az = TZA[s]; u.am = !!o.am; u.atk = o.foe >= 0 ? o.foe : -1; u.chase = false; u.cap = o.cap || 0; u.ct = 0; n++;
-  }
-  return n;
-}
-export const retreat = (B, ids) => order(B, ids, B.M.start);
-// 멈춤: 가던 길을 버리고 제자리를 지킨다
-export function halt(B, ids) { for (const id of ids) { const u = B.units[id]; if (u && u.alive && u.side === 0) { u.path.length = 0; u.atk = -1; u.chase = false; u.dest = u.ti; u.ax = u.x; u.az = u.z; } } }
-// 카드 효과 (양쪽이 같이 쓴다). x·z = 지점
-function effect(B, side, k, lv, x, z) {
-  const p = 1 + 0.25 * (lv - 1), foe = (f) => { for (const e of B.units) if (e.alive && e.side !== side && Math.hypot(e.x - x, e.z - z) <= AREA) f(e); }, mine = (f) => { for (const e of B.units) if (e.alive && e.side === side) f(e); };
-  const T1 = B.t + TURN_T + 0.05;
-  ev(B, { t: "card", side, k, x, z });
-  if (k === "focus") B.buf[side].focus = { until: T1, x, z, p };
-  else if (k === "guard") B.buf[side].guard = { until: T1, p };
-  else if (k === "ping") { if (side === 0) { B.pings.push({ x, z, r: 9.5 * Math.sqrt(p), until: T1 }); see(B); } else B.buf[1].ping = { until: T1, p }; }
-  else if (k === "move") B.buf[side].move = { until: T1, p };
-  else if (k === "repair") mine((e) => { e.hp = Math.min(e.max, e.hp + e.max * 0.18 * p); if (e.k === "fl") e.sq = Math.min(1, e.sq + 0.35 * p); });
-  else if (k === "emp") foe((e) => { e.stun = Math.max(e.stun, (e.k === "bb" ? 2 : 4) * p); });
-  else if (k === "salvo") { const L = []; foe((e) => L.push(e)); L.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)); for (const e of L.slice(0, 4)) { ev(B, { t: "missile", side, b: e.id }); hurt(B, null, e, 95 * p); } }
-  else if (k === "boost") B.buf[side].boost = { until: T1, p };
-  else if (k === "wall") { const b = B.bb[side]; if (b.alive) { b.shield = 420 * p; b.shT = T1; } }
-  else if (k === "orbit") B.pend.push({ t: B.t + 2, side, x, z, p });
-}
-// 손패 i 의 카드를 쓴다(명령 단계에만). 지점 카드면 tile 이 있어야 한다
-export function playCard(B, i, tile = -1) {
-  if (B.over) return "";
-  if (B.phase !== "cmd" && !B.auto) return "명령 단계에만 쓸 수 있습니다";
-  const di = B.hand[i], c = di >= 0 && B.deck[di]; if (!c) return "";
-  const C = CARDS[c.k];
-  if (B.energy < C.cost) return "에너지가 모자랍니다";
-  if (C.pt && !(tile >= 0 && tile < NT)) return "지점을 고르세요";
-  B.energy -= C.cost; B.hand[i] = -1; B.dis.push(di); B.refill.push({ i, t: B.t + REFILL }); B.used++;
-  effect(B, 0, c.k, c.lv, C.pt ? TXA[tile] : 0, C.pt ? TZA[tile] : 0);
+// 전장 s 에 지금 걸린 효과: [{ k, left, dur }]
+export function effects(T, s) { const out = [], F = T.S[s].fx; for (const k in F) if (CARDS[k] && F[k] > T.t) out.push({ k, left: F[k] - T.t, dur: CARDS[k].dur }); return out; }
+// 카드 k 를 전장 s 에 놓을 수 있는가: 되면 "", 안 되면 까닭
+export function cardOk(T, k, s) {
+  const C = CARDS[k], S = T.S[s]; if (!C || !S) return "전장에 끌어다 놓으세요";
+  if (C.buff) { if (S.own !== 1 && !T.F.some((f) => f.side === 0 && !f.dead && (f.at === s || f.to === s))) return "아군이 없는 전장입니다"; }
+  else if (k !== "scan" && !visible(T, s)) return "보이지 않는 전장입니다";
   return "";
 }
-// ── 편대 판단 (적은 늘 · 내 쪽은 자동 진행일 때만). 1초에 한 번 ──
-function roam(B, side) { for (let k = 0; k < 20; k++) { const i = (side ? 18 + ri(B, 54) : 8 + ri(B, 50)) * MW + 2 + ri(B, MW - 4); if (!TT[TK[B.M.t[i]]].block) return i; } return B.M.start; }
-function think(B, side) {
-  const A = B.ai[side], P = A.P, U = B.units, bb = B.bb[side]; if (!bb.alive) return;
-  const fl = U.filter((u) => u.alive && u.side === side && u.k === "fl"), foes = U.filter((e) => e.alive && e.side !== side && e.seen);
-  if (foes.length) { let f = foes.find((e) => e.k === "bb"); if (!f) { let bd = 1e9; for (const e of foes) { const d = dist(e, bb); if (d < bd) { bd = d; f = e; } } } A.last = { x: f.x, z: f.z }; A.lastT = B.t; if (A.contact < 0) A.contact = B.t; }
-  // 본진이 위협받으면(주 전함 가까이에 적이 보이면) 흩어진 기함을 불러들인다. 위협이 사라지면 하던 일로 돌아간다
-  if (!P.bb) {
-    if (foes.some((e) => dist(e, bb) < 15)) { A.defT = B.t; if (B.t - A.ot > 4) { A.ot = B.t; A.tgt = -1; order(B, fl.map((u) => u.id), bb.ti, { side, am: true }); } return; }
-    if (B.t - A.defT < 6) return;
-  }
-  const att = fl.slice(0, Math.max(0, fl.length - P.guard)), ids = att.map((u) => u.id);
-  if (A.phase === "scout") {
-    for (const u of fl.slice(0, P.scout)) if (!u.path.length && !u.chase) order(B, [u.id], roam(B, side), { side, am: true });
-    if ((A.contact >= 0 && B.t - A.contact > 2) || B.t > P.rallyT) { A.phase = "rally"; A.T = B.t; A.rp = -1; }
-  } else if (A.phase === "rally") {
-    if (A.rp < 0) { const g = A.last ? tileAt(A.last.x, A.last.z) : A.guess[0], k = 0.3; A.rp = spots(B.M, tileAt(TXA[A.home] + (TXA[g] - TXA[A.home]) * k, TZA[A.home] + (TZA[g] - TZA[A.home]) * k), 1)[0]; order(B, ids, A.rp, { side, am: true }); }
-    if (B.t - A.T > P.wait || att.every((u) => Math.hypot(u.x - TXA[A.rp], u.z - TZA[A.rp]) < 6)) { A.phase = "attack"; A.T = B.t; }
-  } else if (A.phase === "attack") {
-    if (!att.length && !P.bb) { A.phase = "defend"; return; }
-    let tgt;
-    if (A.last && B.t - A.lastT < 25) tgt = tileAt(A.last.x, A.last.z);
-    else {
-      const lead = P.bb ? bb : att[0] || bb;
-      if (Math.hypot(lead.x - TXA[A.guess[A.gi]], lead.z - TZA[A.guess[A.gi]]) < 5.5) { A.gi++; if (A.gi >= A.guess.length) A.guess.push(roam(B, side)); }
-      tgt = A.guess[A.gi];
-    }
-    if (tgt !== A.tgt || B.t - A.ot > 5) { A.tgt = tgt; A.ot = B.t; order(B, P.bb ? [bb.id, ...ids] : ids, tgt, { side, am: true, cap: P.bb ? bb.spd * 1.12 : 0 }); }
+export const count = (T) => { let a = 0, b = 0; for (const s of T.S) { if (s.own === 1) a++; else if (s.own === -1) b++; } return [a, b]; };
+// 출격할 수 있는가: 아군 함대가 와 있거나 아군 전장과 이어진 전장 (조용한 아군 전장은 빼고)
+export function canSortie(T, s) {
+  const S = T.S[s], [a, b] = forces(T, s);
+  if (T.over || !T.strat) return "지금은 나갈 수 없습니다";
+  if (T.sortieCd > T.t) return "재정비 중입니다";
+  if (S.own === 1 && S.c >= 100 && b <= 0) return "조용한 전장입니다";
+  if (!(a > 0 || S.own === 1 || S.nb.some((j) => T.S[j].own === 1))) return "너무 깊은 전장입니다";
+  return "";
+}
+// 함대 자리: 전장 가운데를 사이에 두고 편끼리 줄지어 선다 (아군은 내 본진 쪽). snap = 바로 그 자리에 놓는다
+function place(T, snap, dt = 0) {
+  const n = T.S.map(() => [0, 0]);
+  for (const f of T.F) {
+    if (f.dead) continue;
+    const S = T.S[f.at], sg = f.side ? -1 : 1, k = n[f.at][f.side]++, col = ((k + 1) >> 1) * (k & 1 ? 1 : -1), row = (k / 5) | 0;
+    let gx = S.x + col * 4.6 + (row ? 2.3 : 0), gz = S.z + sg * (4.2 + row * 4.4 + Math.abs(col) * 0.5);
+    gx = clamp(gx, 2, XM - 2); gz = clamp(gz, 2, ZM - 2);
+    if (f.to >= 0) { const D = T.S[f.to], dx = D.x - S.x, dz = D.z - S.z, e = f.pg * f.pg * (3 - 2 * f.pg); gx += dx * e; gz += dz * e; }
+    if (snap) { f.x = gx; f.z = gz; continue; }
+    const dx = gx - f.x, dz = gz - f.z, d = Math.hypot(dx, dz), v = Math.min(d, SPD * 2.2 * dt);
+    if (d > 0.01) { f.x += (dx / d) * v; f.z += (dz / d) * v; if (d > 0.4) { f.hx = dx / d; f.hz = dz / d; } }
   }
 }
-// 자동 진행일 때 내 카드
-function autoCards(B) {
-  const bb = B.bb[0], foes = B.units.filter((e) => e.alive && e.side === 1 && e.seen), mine = B.units.filter((e) => e.alive && e.side === 0), hpK = mine.reduce((a, u) => a + u.hp, 0) / mine.reduce((a, u) => a + u.max, 0);
-  const fight = foes.length && mine.some((u) => u.tgt >= 0 && B.t - u.fire < 2.5); let f = foes.find((e) => e.k === "bb") || foes[0];
-  for (let i = 0; i < HAND; i++) {
-    const di = B.hand[i]; if (di < 0) continue; const k = B.deck[di].k, C = CARDS[k]; if (B.energy < C.cost) continue;
-    let ok = false, tile = -1;
-    if (k === "repair") ok = hpK < 0.72; else if (k === "guard") ok = fight && B.t - bb.hitT < 2; else if (k === "wall") ok = B.t - bb.hitT < 2 && bb.hp < bb.max * 0.7 && bb.shield <= 0;
-    else if (k === "boost") ok = fight; else if (k === "move") ok = !foes.length && B.t > 4 && !bufOn(B, 0, "move");
-    else if (k === "ping") { ok = !foes.length && B.t > 15 && !B.pings.length; tile = B.ai[0].guess[Math.min(B.ai[0].guess.length - 1, B.ai[0].gi)]; }
-    else if (k === "focus") { ok = fight && !bufOn(B, 0, "focus"); if (f) tile = f.ti; }
-    else if (f) { ok = fight; tile = f.ti; }
-    if (ok && !playCard(B, i, tile)) return;
+function setOwn(T, S, own) {
+  if (S.own === own) return;
+  const was = S.own; S.own = own;
+  if (was === 1) T.lostSec++;
+  ev(T, { t: "own", s: S.i, own, was });
+  if (S.hq === 2 && own === 1) T.over = { win: true, why: "hq" };
+  else if (S.hq === 1 && own === -1) T.over = { win: false, why: "hq" };
+}
+export function addControl(T, s, d) { const S = T.S[s]; if (S.hq && d * (S.hq === 1 ? -1 : 1) > 0) d *= 0.55; S.c = clamp(S.c + d, -100, 100); if (S.c >= OWN_AT) setOwn(T, S, 1); else if (S.c <= -OWN_AT) setOwn(T, S, -1); else if ((S.own === 1 && S.c < 0) || (S.own === -1 && S.c > 0)) setOwn(T, S, 0); }
+function killFleet(T, f) { f.dead = 1; f.str = 0; f.to = -1; f.st = "idle"; f.respT = T.t + RESPAWN * (f.side === 0 && SK(T, "supply") ? 0.6 : 1) * (f.flag ? 1.5 : 1); if (f.side) T.kills++; ev(T, { t: "die", f: f.id, x: f.x, z: f.z, side: f.side }); }
+function hitFleet(T, f, d) { if (f.dead) return; f.str -= d; if (f.str <= 0.03) killFleet(T, f); }
+function go(T, f, to, fast = 1) { if (to === f.at) return; f.to = to; f.pg = 0; f.fast = fast; }
+// 편 side 의 함대 판단: 지키기 · 치기 · 앞으로 나가기 · 물러나 고치기
+function think(T, f) {
+  const side = f.side, me = side ? -1 : 1, S = T.S[f.at], [a, b] = forces(T, f.at), mine = side ? b : a, foe = side ? a : b, hqI = side ? 1 : 0, foeHq = side ? 0 : 1;
+  const agg = side ? DK[T.diff].agg * (0.9 + T.p * 0.03) : SK(T, "wall") ? 0.75 : 1;
+  // 물러나기: 전력이 바닥나면 가까운 아군 전장으로
+  if (f.st === "fix") { if (f.str >= BACK) f.st = "idle"; else if (S.own === me && foe <= 0) return; }
+  if (f.str < FLEE && !(f.flag && f.at === hqI)) {
+    f.st = "fix";
+    if (S.own === me && foe <= 0) return;
+    let best = -1, bs = 1e9; for (const j of S.nb) { const N = T.S[j], fo = forces(T, j)[side ? 0 : 1]; const sc = (N.own === me ? 0 : 5) + fo * 3 + hops(T, j, hqI); if (sc < bs) { bs = sc; best = j; } }
+    if (best >= 0) go(T, f, best);
+    return;
+  }
+  if (foe > 0 && !(f.st === "fix")) { if (!(mine < foe * 0.45 && S.own !== me)) return; }   // 싸우는 중 (크게 밀리는 남의 전장이면 빠진다)
+  if (f.flag) { if (f.at !== hqI) go(T, f, T.S[f.at].nb.slice().sort((x, y) => hops(T, x, hqI) - hops(T, y, hqI))[0]); return; }   // 기함은 본진을 지킨다
+  // 머무는 값: 전선의 아군 전장을 혼자 지키고 있으면 높다
+  const front = (N) => N.nb.some((j) => T.S[j].own !== me), alone = (j) => !T.F.some((o) => o !== f && !o.dead && o.side === side && (o.to < 0 ? o.at === j : o.to === j));
+  let bestV = S.own === me ? (front(S) ? (alone(f.at) ? 1.05 : 0.45) : 0.05) : S.c * me < OWN_AT ? 1.3 : 0.3, best = -1;
+  if (S.hq && S.own === me && alone(f.at)) bestV = 1.6;
+  const spearPath = !side && SK(T, "spear") ? T.spear || (T.spear = spearRoute(T)) : null;
+  for (const j of S.nb) {
+    const N = T.S[j], fr = forces(T, j), nf = fr[side ? 0 : 1], nm = fr[side ? 1 : 0], going = T.F.filter((o) => o !== f && !o.dead && o.side === side && o.to === j).length, seen = side ? true : visible(T, j);
+    let v;
+    if (N.own === me) v = nf > 0 || T.F.some((o) => !o.dead && o.side !== side && o.to === j) ? 1.5 + (N.hq ? 2 : 0) - nm * 0.25 - going * 0.3 : front(N) && !front(S) ? 0.5 - (nm + going) * 0.12 : hops(T, j, foeHq) < hops(T, f.at, foeHq) && !front(S) ? 0.25 : -1;
+    else { v = (1.0 + (N.hq ? 0.5 : 0) - (seen ? nf : 0.9) * 0.55 + Math.min(2, nm + going) * 0.28 + (N.own === 0 ? 0.15 : 0)) * agg; if (spearPath && spearPath.includes(j)) v *= 1.45; if (nf > (nm + going * 0.8 + f.str * f.pw) * 1.5) v -= 0.6; }
+    v += rnd(T) * 0.16;
+    if (v > bestV) { bestV = v; best = j; }
+  }
+  if (best >= 0) go(T, f, best, T.S[best].k === "lane" || S.k === "lane" ? 1.3 : 1);
+}
+// 집중 돌파의 축: 내 본진에서 적 본진까지 가장 짧은 길
+function spearRoute(T) { const D = T.S.map((s) => hops(T, s.i, 1)), out = []; let cur = 0; while (cur !== 1 && out.length < 12) { cur = T.S[cur].nb.slice().sort((a, b) => D[a] - D[b] || T.S[a].c - T.S[b].c)[0]; out.push(cur); } return out; }
+// 적 전술: 가끔 포격 · 화력 지원 · 예비대
+function foeTactic(T) {
+  const K = DK[T.diff], r = rnd(T);
+  T.foeTac = T.t + (62 + rnd(T) * 30) * K.tac * (1 - T.p * 0.03);
+  if (r < 0.4) { let best = -1, bs = 0; T.S.forEach((s) => { const [a, b] = forces(T, s.i); if (a > 0 && b > 0 && a > bs) { bs = a; best = s.i; } }); if (best >= 0) { for (const f of T.F) if (f.side === 0 && f.at === best && f.to < 0 && !f.dead) hitFleet(T, f, 0.14); ev(T, { t: "tac", k: "strike", s: best, side: 1 }); return; } }
+  if (r < 0.75) { const L = T.S.filter((s) => s.own !== -1 && forces(T, s.i)[1] > 0); if (L.length) { const s = L[ri(T, L.length)]; addControl(T, s.i, -14); ev(T, { t: "tac", k: "push", s: s.i, side: 1 }); return; } }
+  const d = T.F.find((f) => f.side === 1 && f.dead); if (d) { d.respT = T.t; ev(T, { t: "tac", k: "reserve", s: 1, side: 1 }); }
+}
+function goalTick(T) {
+  const [a] = count(T), left = T.dur - T.t;
+  for (const g of T.goals) {
+    const v = g.k === "sec" ? a : g.k === "sortie" ? T.swon : g.k === "ace" ? T.aces : g.k === "base" ? T.bases : g.k === "kill" ? T.kills : g.k === "hq" ? (T.over && T.over.win && T.over.why === "hq" && left >= 180 ? 1 : 0) : g.k === "keep" ? (T.lostSec ? 0 : T.over && T.over.win ? 1 : 0) : 0;
+    if (g.k === "sec") g.v = Math.max(g.v, v); else g.v = v;
+    if (!g.ok && g.v >= g.n) { g.ok = 1; ev(T, { t: "goal", k: g.k }); }
   }
 }
-
-// 실행 단계를 dt 만큼 진행한다. 한 턴(TURN_T)이 차면 다음 명령 단계로 넘어가고, 턴 한도를 넘기면 남은 전력으로 판정한다
-export function step(B, dt) {
-  if (B.over || B.phase !== "run") return;
-  B.t += dt; B.tt += dt;
-  const U = B.units, M = B.M, mt = M.t;
-  // 에너지 · 손패
-  if (B.energy < E_MAX && (B.eT += dt) >= E_RATE) { B.eT -= E_RATE; B.energy++; }
-  for (let i = B.refill.length - 1; i >= 0; i--) { const r = B.refill[i]; if (B.t < r.t) continue; if (!B.pile.length) B.pile = shuffle(B, B.dis.splice(0)); if (B.pile.length) { B.hand[r.i] = B.pile.pop(); ev(B, { t: "draw", i: r.i }); } B.refill.splice(i, 1); }
-  // 적 전술: 처음 마주친 뒤로 차례차례. 지점 카드는 보이는 내 함선(주 전함 먼저)에 쓴다
-  const A1 = B.ai[1];
-  if (A1.contact >= 0) for (const tc of B.tac) { if (tc.done || B.t - A1.contact < tc.t) continue; const C = CARDS[tc.k]; let f = null; if (C.pt) { const L = U.filter((e) => e.alive && e.side === 0 && e.seen); f = L.find((e) => e.k === "bb") || L[0]; if (!f) continue; } tc.done = true; effect(B, 1, tc.k, tc.lv, f ? f.x : 0, f ? f.z : 0); }
-  for (let i = B.pend.length - 1; i >= 0; i--) { const q = B.pend[i]; if (B.t < q.t) continue; B.pend.splice(i, 1); ev(B, { t: "strike", side: q.side, x: q.x, z: q.z }); for (const e of U) if (e.alive && e.side !== q.side && Math.hypot(e.x - q.x, e.z - q.z) <= AREA) hurt(B, null, e, (e.k === "bb" ? 300 : 210) * q.p); if (B.over) return; }
-  if ((B.vt -= dt) <= 0) { B.vt = 0.3; see(B); }
-  if ((B.aiT -= dt) <= 0) { B.aiT = 1; think(B, 1); if (B.auto) { think(B, 0); autoCards(B); } }
-  for (let i = 0; i < U.length; i++) {
-    const u = U[i]; if (!u.alive) continue;
-    const ti = tileAt(u.x, u.z);
-    if (ti !== u.ti) { u.ti = ti; if (B.mine[ti]) { B.mine[ti] = 0; ev(B, { t: "mine", id: u.id, i: ti }); hurt(B, null, u, u.max * (u.k === "bb" ? 0.045 : 0.09)); if (!u.alive) { if (B.over) return; continue; } } }
-    const T = TT[TK[mt[ti]]];
-    if (T.regen) u.hp = Math.max(Math.min(u.hp, 1), Math.min(u.max, u.hp + u.max * T.regen * dt));
-    if (u.k === "fl" && B.t - u.fire > 4) u.sq = Math.min(Math.max(u.sq, Math.min(1, u.hp / u.max + 0.1)), u.sq + 0.022 * u.sqK * dt * (T.regen > 0 ? 4 : 1));   // 싸우지 않는 동안 드론을 다시 채운다
-    if (u.shield > 0 && B.t > u.shT) u.shield = 0;
-    if (u.stun > 0) { u.stun -= dt; continue; }
-    if ((u.rt -= dt) <= 0) { u.rt = 0.5; u.tgt = pick(B, u); }
-    let e = u.tgt >= 0 ? U[u.tgt] : null; if (e && (!e.alive || !e.seen)) { e = null; u.tgt = -1; u.rt = 0; }
-    const rk = (T.rng || 1) * (e ? highK(M, ti, e.ti) : 1), d = e ? dist(u, e) : 0, r0 = u.rng * rk;
-    // 쫓기: 공격 명령을 받았거나, 서 있는데 머무는 자리 가까이에 적이 보이면 사거리까지 다가간다
-    if (u.atk >= 0 && (!U[u.atk].alive || !U[u.atk].seen)) { u.atk = -1; u.path.length = 0; u.ax = u.x; u.az = u.z; }
-    const ch = u.atk >= 0 ? U[u.atk] : (!u.path.length || u.chase) && e && Math.hypot(e.x - u.ax, e.z - u.az) < LEASH ? e : null;
-    if (ch) {
-      if (dist(u, ch) > r0 * 0.85) { if ((u.ct -= dt) <= 0) { u.ct = 1; const pth = pathOn(M, B.mine, ti, ch.ti); if (pth) { u.path = pth; u.chase = true; } } }
-      else if (u.chase || u.atk >= 0) { u.path.length = 0; u.chase = false; }
-    } else if (u.chase) { u.chase = false; u.path.length = 0; }
-    else if (!u.path.length && !e && Math.hypot(u.x - u.ax, u.z - u.az) > 1.6 && (u.ct -= dt) <= 0) { u.ct = 1.5; const pth = pathOn(M, B.mine, ti, tileAt(u.ax, u.az)); if (pth) u.path = pth; }
-    // 이동: 타일 가운데에서 가운데로
-    if (u.path.length && !(u.am && e && d <= r0 * 0.9)) {
-      let sp = u.spd * (T.spd || 1) * (bufOn(B, u.side, "move") ? 1.7 : 1); if (u.cap && sp > u.cap) sp = u.cap;
-      let left = sp * dt;
-      while (left > 0 && u.path.length) {
-        const j = u.path[0], dx = TXA[j] - u.x, dz = TZA[j] - u.z, q = Math.hypot(dx, dz);
-        if (q <= left) { u.x = TXA[j]; u.z = TZA[j]; left -= q; u.path.shift(); }
-        else { u.x += (dx / q) * left; u.z += (dz / q) * left; u.hx = dx / q; u.hz = dz / q; left = 0; }
-      }
+// 전역을 dt 초 진행한다 (전략을 고르기 전 · 끝난 뒤에는 흐르지 않는다)
+export function step(T, dt) {
+  if (T.over || !T.strat) return;
+  T.t += dt;
+  // 에너지 · 손패 채우기
+  if (T.energy < E_MAX) { T.eT += dt * (SK(T, "supply") ? 1.4 : 1); if (T.eT >= E_RATE) { T.eT -= E_RATE; T.energy++; } } else T.eT = 0;
+  for (let k = T.refill.length - 1; k >= 0; k--) if (T.refill[k].t <= T.t) { const r = T.refill.splice(k, 1)[0]; if (!T.pile.length) { T.pile = shuffle(T, T.deck.map((_, i) => i).filter((i) => !T.hand.includes(i))); } if (T.pile.length) T.hand[r.i] = T.pile.shift(); }
+  // 이동 · 되살아나기
+  for (const f of T.F) {
+    if (f.dead) { if (T.t >= f.respT) { f.dead = 0; f.str = 0.65; f.at = f.side ? 1 : 0; f.to = -1; f.st = "idle"; const S = T.S[f.at]; f.x = S.x; f.z = S.z + (f.side ? -7 : 7); ev(T, { t: "warp", f: f.id }); } continue; }
+    if (f.to >= 0) { const A = T.S[f.at], B = T.S[f.to]; f.pg += (dt * SPD * f.fast * (f.side ? (A.fx.snare > T.t || B.fx.snare > T.t ? 0.5 : 1) : (A.fx.rush > T.t || B.fx.rush > T.t ? 2 : 1))) / Math.max(8, Math.hypot(A.x - B.x, A.z - B.z)); if (f.pg >= 1) { f.at = f.to; f.to = -1; f.pg = 0; f.fast = 1; } }
+  }
+  // 전장마다: 교전 · 우세도 · 수리
+  for (const S of T.S) {
+    let a = 0, b = 0, na = 0, nb = 0;
+    for (const f of T.F) if (!f.dead && f.at === S.i && f.to < 0) { if (f.side) { b += power(f); nb++; } else { a += power(f); na++; } }
+    const M = SMOD[S.k] || SMOD.open, atk = M.atk || 1, X = mods(T, S.i);
+    if (a > 0 && b > 0) {
+      const defA = (S.own === 1 ? (M.def || 1) * (SK(T, "wall") ? 0.75 : 1) : 1) * X.aDef, defB = (S.own === -1 ? M.def || 1 : 1) * X.bDef, ae = a * X.aAtk, be = b * X.bAtk;
+      const da = KD * be * atk * defA * dt, db = KD * ae * atk * defB * dt;
+      for (const f of T.F) if (!f.dead && f.at === S.i && f.to < 0) { hitFleet(T, f, (f.side ? db / nb : da / na) / f.pw); if (!f.dead) f.eng = 1; }
+      const d = ((ae - be) / (ae + be)) * (100 / TAU) * dt;
+      addControl(T, S.i, d > 0 ? d * X.ctl * (SK(T, "spear") ? 1.3 : 1) : d * X.bCap);
     } else {
-      // 서 있을 때(가다가 멈춰 싸울 때도) 같은 편끼리 겹치지 않게 살짝 민다
-      for (let j = 0; j < U.length; j++) { const m = U[j]; if (m === u || !m.alive || m.side !== u.side) continue; const dx = u.x - m.x, dz = u.z - m.z, q = Math.hypot(dx, dz), lim = u.k === "bb" || m.k === "bb" ? 2.6 : 1.7; if (q < lim && q > 0.001) { const nx = u.x + (dx / q) * (lim - q) * 0.3, nz = u.z + (dz / q) * (lim - q) * 0.3; if (!TT[TK[mt[tileAt(nx, nz)]]].block && nx > -0.5 && nz > -0.5 && nx < MW * SX && nz < (MH - 0.5) * SZ) { u.x = nx; u.z = nz; } } }
+      if (a > 0) addControl(T, S.i, Math.min(1, a) * (100 / CAP_T) * dt * X.ctl * (SK(T, "spear") && S.own !== 1 ? 1.3 : 1));
+      else if (b > 0) addControl(T, S.i, -Math.min(1, b) * (100 / CAP_T) * dt * X.bCap);
+      for (const f of T.F) if (!f.dead && f.at === S.i && f.to < 0) { f.eng = -1; const me = f.side ? -1 : 1; if (S.own === me && f.str < 1 && !(f.side && X.bSlow < 1)) f.str = Math.min(1, f.str + REGEN * (M.reg || 1) * (f.side === 0 && SK(T, "wall") ? 1.5 : 1) * dt); }
     }
-    if (e) { u.fx = (e.x - u.x) / (d || 1); u.fz = (e.z - u.z) / (d || 1); }
-    // 사격
-    const rate = dt * (T.rate || 1) * (u.k === "fl" && bufOn(B, u.side, "boost") ? 1.4 : 1);
-    for (const w of u.w) {
-      w.t -= rate;
-      if (e && w.t <= 0 && d <= w.rng * rk + 0.1) {
-        w.t = w.cd; ev(B, { t: "shot", a: u.id, b: e.id, k: w.k, n: w.n });
-        if (w.k === "wing") { hurt(B, u, e, w.dmg * (0.3 + 0.7 * u.sq)); u.sq = Math.max(0.12, u.sq - (e.k === "bb" ? 0.06 : 0.04)); } else hurt(B, u, e, w.dmg);
-        if (B.over) return; if (!e.alive) break;
-      }
-    }
+    if (X.aReg || X.burn) for (const f of T.F) if (!f.dead && f.at === S.i && f.to < 0) { if (f.side) { if (X.burn) hitFleet(T, f, 0.004 * dt); } else if (X.aReg && f.str < 1) f.str = Math.min(1, f.str + 0.012 * dt); }
+    if (T.over) break;
   }
-  if (B.tt >= TURN_T - 1e-6) {
-    B.tt = 0; B.turn++; see(B);
-    if (B.turn > B.turns) { const a = power(B, 0), b = power(B, 1); B.over = { win: a > b, why: "time" }; B.turn = B.turns; }
-    else { B.phase = "cmd"; ev(B, { t: "turn" }); }
-  }
+  // 판단
+  if (!T.over) for (const f of T.F) if (!f.dead && f.to < 0 && (f.tk -= dt) <= 0) { f.tk = THINK * (0.8 + rnd(T) * 0.4); think(T, f); }
+  if (!T.over && T.t >= T.foeTac) foeTactic(T);
+  place(T, 0, dt);
+  // 시간 종료: 점령한 전장 수로 판정 (같으면 우세도 합)
+  if (!T.over && T.t >= T.dur) { const [a, b] = count(T); let sum = 0; for (const s of T.S) sum += s.c; T.over = { win: a > b || (a === b && sum > 0), why: "time" }; }
+  goalTick(T);
 }
-// 남은 전력 (0~1): 주 전함 절반 · 기함 절반
-export function power(B, side) {
-  let bb = 0, hp = 0, mx = 0;
-  for (const u of B.units) { if (u.side !== side) continue; if (u.k === "bb") bb = Math.max(0, u.hp) / u.max; else { mx += u.max; hp += u.alive ? u.hp : 0; } }
-  return bb * 0.5 + (mx ? hp / mx : 0) * 0.5;
+// 손패 i 의 카드를 쓴다. 전장 카드면 sec 이 있어야 한다. 돌려주는 값: 안 되면 까닭, 되면 ""
+export function playCard(T, i, sec = -1) {
+  if (T.over || !T.strat) return "";
+  const di = T.hand[i], k = di >= 0 ? T.deck[di] : null; if (!k) return "";
+  const C = CARDS[k];
+  if (T.energy < C.cost) return "에너지가 모자랍니다";
+  const why = cardOk(T, k, sec); if (why) return why;
+  const S = T.S[sec];
+  S.fx[k] = T.t + C.dur;
+  if (k === "strike") { for (const f of T.F) if (f.side === 1 && !f.dead && f.at === sec && f.to < 0) hitFleet(T, f, 0.08); }
+  else if (k === "rush") { const L = T.F.filter((f) => f.side === 0 && !f.dead && !f.flag && f.to < 0 && f.at !== sec && f.st !== "fix" && T.S[f.at].nb.includes(sec)).sort((x, y) => forces(T, x.at)[1] - forces(T, y.at)[1] || y.str - x.str); if (L.length) { go(T, L[0], sec, 1.4); L[0].tk = 8; } }
+  T.energy -= C.cost; T.hand[i] = -1; T.refill.push({ i, t: T.t + REFILL }); T.used++;
+  ev(T, { t: "tac", k, s: sec, side: 0 });
+  return "";
 }
-// 끝까지 자동으로 (건너뛰기 · 균형 점검): 내 쪽도 규칙대로 움직인다
-export function runToEnd(B) { B.quiet = true; B.auto = true; B.ev.length = 0; if (B.phase === "deploy") begin(B); for (let i = 0; i < 9000 && !B.over; i++) { if (B.phase === "cmd") execute(B); step(B, 0.1); } return B.over; }
 
-// ── 정산 ── 돌려주는 보고: { p, round, win, why, turn, lost: [내 기함, 적 기함], gold: { base, win, planet, total }, took(점령), card(새 카드), over, lives }
-export function finishBattle(st, B) {
-  const p = st.at, win = !!(B.over && B.over.win), rep = { p, round: st.rounds[p] + 1, win, why: B.over ? B.over.why : "", turn: B.turn, lost: B.lost.slice(), used: B.used, took: false, card: "", over: "", pw: [power(B, 0), power(B, 1)] };
-  st.rounds[p]++; st.stats.rounds++; st.bat = null;
-  const g = { base: 4, win: win ? 3 : 0, planet: 0 };
-  if (win) {
-    st.stats.won++; st.done[p] = 1; rep.took = true; g.planet = 2 + p; st.at = -1; st.foe = null; st.foeAt = -1; st.dep = null;
-    const pool = CKEYS.filter((k) => CARDS[k].rar > 0);
-    if (st.deck.length < DECK_MAX) { rep.card = pool[ri(st, pool.length)]; st.deck.push({ k: rep.card, lv: 1 }); }
-    if (conquered(st) >= 7) { st.over = "win"; rep.over = "win"; }
-  } else { st.stats.lost++; st.lives--; if (st.lives <= 0) { st.over = "lose"; rep.over = "lose"; st.at = -1; } }
-  g.total = g.base + g.win + g.planet; st.gold += g.total; rep.gold = g; rep.lives = st.lives;
-  if (!rep.took && !st.over) { const dep = st.dep; genRound(st, p); st.dep = dep; }
-  st.last = rep;
+// ── 출격 ──
+// 전장 s 로 출격한다: 승리 조건을 후보 가운데서 뽑는다. 돌려주는 값 = { s, obj, foe(적 세기 0.6~1.8), ally } (안 되면 null)
+export function sortieStart(st, s) {
+  const T = st.th; if (!T || canSortie(T, s)) return null;
+  const S = T.S[s], [a, b] = forces(T, s), K = DK[T.diff];
+  T.sortie = { s, obj: S.objs[ri(T, S.objs.length)], foe: clamp((0.75 + b * 0.22 + (S.hq === 2 ? 0.25 : 0) + T.p * 0.04) * K.fpv, 0.6, 1.9), ally: clamp(0.6 + a * 0.25, 0.5, 1.6), t0: T.t };
+  S.fx.scan = Math.max(S.fx.scan || 0, T.t + 60); st.stats.sorties++;
+  return T.sortie;
+}
+// 출격 끝: res = "win" | "fail"(격추) | "abort"(철수). 돌려주는 값 = { res, s, obj, dc(우세도 변화), own0, own1 }
+export function sortieEnd(st, res) {
+  const T = st.th, q = T && T.sortie; if (!q) return null;
+  T.sortie = null;
+  const S = T.S[q.s], c0 = S.c, own0 = S.own, raid = SK(T, "raid");
+  if (!T.over) {
+    if (res === "win") {
+      for (const f of T.F) if (f.side === 1 && !f.dead && f.at === q.s && f.to < 0) hitFleet(T, f, SORTIE_HIT * (raid ? 1.4 : 1));
+      addControl(T, q.s, SORTIE_WIN * (raid ? 1.4 : 1));
+      T.swon++; st.stats.swon++; if (q.obj === "ace") { T.aces++; S.fx.jam = T.t + 60; } if (q.obj === "base") T.bases++;
+      if (q.obj === "block") for (const f of T.F) if (f.side === 1 && f.dead) f.respT += 40;
+      T.sortieCd = T.t + 4;
+    } else { if (res === "fail") addControl(T, q.s, -SORTIE_FAIL); T.sortieCd = T.t + SORTIE_CD[res === "fail" ? 1 : 0] * (raid ? 0.5 : 1); }
+    goalTick(T);
+  }
+  return { res, s: q.s, obj: q.obj, dc: Math.round(S.c - c0), own0, own1: S.own };
+}
+
+// ── 전역 끝 정산 ──
+// 돌려주는 값 = { p, win, why, took(점령), over("" | "win" | "lose"), sec: [아군, 적], goals(이번에 달성한 수), goalList, tiers: [새로 넘은 단계 포인트…], card(새 카드), lives }
+export function finishTheater(st) {
+  const T = st.th; if (!T || !T.over || T.closed) return null;
+  T.closed = 1; goalTick(T);
+  const p = T.p, win = T.over.win, sec = count(T), got = T.goals.filter((g) => g.ok).length, tiers = [];
+  st.goals += got;
+  while (st.tier < GOAL_TIERS.length && st.goals >= GOAL_TIERS[st.tier][0]) tiers.push(GOAL_TIERS[st.tier++][1]);
+  let card = null;
+  if (win) { st.done[p] = 1; st.stats.won++; if (st.deck.length < DECK_MAX) { const o = { seed: T.seed ^ 0x51ed }; card = wpick(o, CKEYS, CKEYS.map((k) => [5, 3, 2][CARDS[k].rar])); st.deck.push(card); } if (conquered(st) === 7) st.over = "win"; }
+  else { st.lives--; st.stats.lost++; st.tries[p]++; if (st.lives <= 0) st.over = "lose"; }
+  const rep = { p, win, why: T.over.why, took: win, over: st.over, sec, goals: got, goalList: T.goals.map((g) => ({ k: g.k, n: g.n, ok: g.ok })), tiers, card, lives: st.lives, t: Math.round(T.t), swon: T.swon };
+  st.at = -1; st.th = null;
   return rep;
+}
+// 시험·봇용: 전략을 고르고 끝까지 돌린다. bot(T) 를 주면 1초마다 부른다
+export function runToEnd(st, bot, dt = 0.5) { const T = st.th; if (!T.strat) choose(st, T.strats[0]); let acc = 0; while (!T.over) { step(T, dt); T.ev.length = 0; if (bot && (acc += dt) >= 1) { acc = 0; bot(T); } } }
+// 타일마다 어느 전장인가(가장 가까운 전장) + 전장 경계 타일인가. { sec: Uint8Array, edge: Uint8Array }
+const STC = new Map();
+export function sectorTiles(T) {
+  let o = STC.get(T.seed); if (o) return o;
+  const sec = new Uint8Array(NT), edge = new Uint8Array(NT);
+  for (let i = 0; i < NT; i++) { let b = 0, bd = 1e9; for (const s of T.S) { const d = (TXA[i] - s.x) ** 2 + (TZA[i] - s.z) ** 2; if (d < bd) { bd = d; b = s.i; } } sec[i] = b; }
+  for (let i = 0; i < NT; i++) for (const j of NB[i]) if (sec[j] !== sec[i]) { edge[i] = 1; break; }
+  if (STC.size > 6) STC.clear();
+  STC.set(T.seed, (o = { sec, edge })); return o;
 }

@@ -13,7 +13,7 @@ import { TF_ROLES } from "./modes/teamfight.js";
 // 팀 파이트 맵: 맵 재디자인으로 넓어져도 원래 팀 파이트에 쓰던 맵은 그대로 고를 수 있게 한다 (전장은 맵 가운데 진영 좌표를 쓴다)
 const TF_MAPS = new Set(["city", "orbit", "empire", "outpost", "foundry", "spaceport", "ailsea", "ailwood", "ailsky"]);
 const SV_TYPES = {
-  tf: { name: "팀 파이트", icon: "⚔️", variant: "tf", size: "전용 맵", pool: TF_MAP_LIST, fit: () => true, desc: "레이저 태그처럼 짧고 분명한 3판 2선승 팀전. 가운데 비콘을 차지하거나 상대를 전멸시키면 이깁니다 (전용 맵 2곳)" },
+  tf: { name: "팀 파이트", icon: "⚔️", variant: "tf", size: "전용 맵", pool: TF_MAP_LIST, fit: () => true, desc: "넓은 단일 맵의 팀전. 숨은 적 기지 3곳을 찾아 부수거나 제한 시간 점수로 겨룹니다" },
   strike: { name: "돌파 작전", icon: "✈️", variant: "strike", size: "보통 크기 이상 맵", fit: (mp) => mp.size >= 230 && mp.size < 460, desc: "캠페인마다 미션 1→15. 목숨 7개" },
   // 공방전은 메뉴에서 뺐다 (사용자 요청)
   // 기지전(AOS)은 메뉴에서 뺐다 (사용자 요청). 업그레이드 창 등 코드는 레이드가 함께 쓴다
@@ -35,13 +35,11 @@ import { connect, getNick } from "./net.js";
 import { isFighter } from "./fighters.js";
 import { installHangar } from "./hangarui.js";   // 정비소 화면 (s_hangar 를 덮어쓴다)
 import { rewardCards } from "./rewardui.js";   // 결과 화면 보상 카드
-import { installTagUI } from "./modes/dronetagui.js";   // 드론 태그 설정·결과 화면 (s_setup·a_start·s_result 를 감싼다)
 import { installMazeUI } from "./modes/mazeui.js";   // 미로찾기 설정·결과 화면
 import { installFleetWar, FW_META } from "./fleetwarui.js";   // 함대전 성계도 · 행성 맵 (미션)
 import { installCtf, CTF_META } from "./ctfui.js";   // 깃발뺏기 설정 화면 (깃발뺏기일 때만 s_setup·a_start 를 가로챈다)
 import { ATLAS, TILES } from "./menutiles.js";   // 메뉴 그림 타일 아틀라스 좌표 (tools/dev/build-menu-atlas.py)
-// ── 그림 타일 메뉴 (연습 · 돌파 작전 · 스토리) + 게임 모드 카드 메뉴 ──
-const D_BACK = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>`;
+// ── 메뉴 그림 (아틀라스 타일) · 잠금 표시 ──
 const D_LOCK = `<svg class="dlock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" role="img" aria-label="잠김"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
 // 아틀라스에서 타일 한 칸을 잘라 보이는 배경 (칸 크기 = 타일 크기, 바깥 칸은 CSS 가 덮어 맞춤)
 function dImg(key) {
@@ -100,7 +98,7 @@ const HUB = {
   story: { name: "스토리 모드", en: "STORY", c: "#3dd68c", img: "4-story", desc: "노을의 날개 · 갈림길마다 작전 선택" },
   // 첫 페이지: 연습 · 스토리 · 레이싱 · 미션 · 서바이벌 (게임 모드 묶음은 풀었다. 코드는 남겨 둠)
   race: { name: "레이싱", en: "RACING", c: "#ff5a1f", img: "1-race", desc: "게이트를 지나 결승선까지" },
-  mission: { name: "미션", en: "MISSION", c: "#35ff7a", img: "6-vault", desc: "작전을 하나씩 돌파", items: ["strike", "tag", "maze", "fleetwar"] },   // 미션 종류를 한 줄씩 쌓는다 — 새 미션 모드는 이 목록 끝(아래)에 붙인다
+  mission: { name: "미션", en: "MISSION", c: "#35ff7a", img: "6-vault", desc: "작전을 하나씩 돌파", items: ["strike", "fleetwar", "maze"] },   // 미션 종류를 한 줄씩 쌓는다 — 새 미션 모드는 이 목록 끝(아래)에 붙인다
   survival: { name: "서바이벌", en: "SURVIVAL", c: "#ff3d5a", img: "2-combat", desc: "팀 파이트" },
   game: { name: "게임 모드", en: "GAME", c: "#ff5a1f", img: "2-combat", desc: "레이싱·공중전으로 겨루기", items: ["race", "mission", "survival"], hidden: true },   // 드론 태그·깃발뺏기는 메뉴에서 뺐다 (코드는 남겨 둠)   // 트래킹·프리스타일은 메뉴에서 숨김 (코드는 남겨 둠) //   // 레이드는 메뉴에서 뺐다 (사용자 요청)
 };
@@ -111,7 +109,6 @@ const SUB = {
   raid: { name: "레이드", en: "RAID · 우주 전쟁", c: "#b44cff", img: "4-story", desc: "매시 정각부터 1시간 열리는 공동 보스전" },
   race: { img: "1-race" }, tracking: { img: "5-tracking" }, freestyle: { img: "3-freestyle" }, survival: { img: "2-combat" },
   pve: { name: "PVE", en: "PVE · AI 대전", c: "#ff3d5a", img: "2-combat", desc: "AI 드론과 싸우는 서바이벌" },
-  tag: { name: "드론 태그", en: "DRONE TAG", c: "#ffc23a", img: "11-ail", desc: "링 점령전 · 15단계" },
   maze: { name: "미로찾기", en: "MAZE", c: "#5ad1ff" },   // 미로찾기 (modes/mazeui.js)
   fleetwar: FW_META,   // 함대전 (fleetwarui.js)
   ctf: CTF_META,
@@ -177,6 +174,7 @@ export class UI {
     this.tab = "control";
     const d = { mode: "race", map: MAP_LIST[0].id, track: null, laps: 3, rivals: 3, subject: null, fs: "timed", variant: "dm", bots: 5, time: 180, mission: MISSIONS[0].id, team: 0 };
     this.sel = Object.assign(d, settings.last || {});
+    if (this.sel.mode === "tag") this.sel.mode = d.mode;   // 메뉴에서 뺀 드론 태그가 저장돼 있으면 기본 모드로
     if (this.sel.mode === "tracking" || (this.sel.mode === "freestyle" && this.sel.fs !== "free")) this.sel.mode = "race";   // 숨긴 모드가 저장돼 있으면 레이싱으로
     if (!MAPS[this.sel.map] || !(MAP_LIST.includes(MAPS[this.sel.map]) || (this.sel.mode === "race" && RACE_MAP_LIST.includes(MAPS[this.sel.map])) || (this.sel.mode === "freestyle" && TRAIN_MAP_LIST.includes(MAPS[this.sel.map])))) this.sel.map = MAP_LIST[0].id;   // 숨긴 맵이 저장돼 있으면 첫 맵으로
 
@@ -200,8 +198,8 @@ export class UI {
       if (this.screen === "title" && !["ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight"].includes(e.code)) { e.preventDefault(); this.a_enter(); return; }
       if (e.code === "Escape" && this._rebind) { this._rebind = null; this.game.input.suppressNavUntil = 0; this.redraw(); return; }
       if (e.code === "Escape" && this.root.querySelector("[data-ovl]")) { this.a_ovclose(); return; }
-      // 그림 타일 메뉴: 방향키는 패드처럼 가까운 타일·단추로 (Enter 는 고른 단추를 누른다)
-      if (this.root.querySelector(".dmenu") && !this.root.querySelector("[data-ovl]") && !(e.target instanceof HTMLInputElement)) {
+      // 하위 메뉴(.lm): 방향키는 패드처럼 가까운 칸·단추로 (Enter 는 고른 단추를 누른다)
+      if (this.root.querySelector(".lm") && !this.root.querySelector("[data-ovl]") && !(e.target instanceof HTMLInputElement)) {
         const d = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" }[e.code];
         if (d) { e.preventDefault(); this.game.padui._nav(d); return; }
       }
@@ -386,13 +384,17 @@ export class UI {
   }
 
   // ── 메인: 연습 · 스토리 · 게임 세 갈래 ──
+  // 카드 한 줄 — 첫 페이지와 모든 하위 메뉴가 같이 쓴다: 색 띠 · 영문 라벨 · 이름 · 설명 · 배경 · 번호 · 오른쪽 원형 단추
+  //  o: { c 색, en, name, desc, badge, list, img(타이틀 그림) | pic(메뉴 아틀라스 키) | thumb(맵 id), no(false 면 번호 없음), k, cur(고른 칸 ✓), locked(잠김) }
   _hcard(act, id, o, i) {
-    return `<button class="hcard" style="--c:${o.c};--img:url(img/title/${o.img}.jpg);--d:${i * 70}ms" data-a="${act}" data-v="${id}">
-      <span class="hbg" aria-hidden="true"></span><span class="hshade" aria-hidden="true"></span>
-      <span class="hno" aria-hidden="true">${String(i + 1).padStart(2, "0")}</span>
-      ${o.badge ? `<span class="hbadge">${o.badge}</span>` : ""}
-      <span class="htx"><small>${o.en}</small><b>${o.name}</b><em>${o.desc}</em>${o.list ? `<span class="hlist">${o.list.map((x) => `<i>${x}</i>`).join("")}</span>` : ""}</span>
-      <span class="hgo" aria-hidden="true">→</span>
+    const lk = !!(o.locked || o.soft);   // locked = 누를 수 없음 · soft = 흐리게 + 자물쇠지만 눌러서 내용은 볼 수 있음
+    const bg = o.route ? `<span class="hbg hroute" aria-hidden="true">${o.route}</span>` : o.pic ? `<span class="hbg hpic" aria-hidden="true">${dImg(o.pic)}</span>` : o.thumb ? `<span class="hbg hthumb" aria-hidden="true">${this._thumb("map", o.thumb)}</span>` : `<span class="hbg" aria-hidden="true"></span>`;
+    const no = o.no === false ? "" : `<span class="hno" aria-hidden="true">${o.no != null ? esc(o.no) : String(i + 1).padStart(2, "0")}</span>`;
+    return `<button class="hcard${o.no === false ? "" : " hasno"}${o.cur ? " cur" : ""}${lk ? " lk" : ""}" style="--c:${o.c};${o.img ? `--img:url(img/title/${o.img}.jpg);` : ""}--d:${Math.min(i, 8) * 70}ms"${o.locked ? " disabled" : ` data-a="${act}" data-v="${esc(id)}"${o.k ? ` data-k="${o.k}"` : ""}`}${o.cur ? ' aria-pressed="true"' : ""}>
+      ${bg}<span class="hshade" aria-hidden="true"></span>${no}
+      ${o.badge ? `<span class="hbadge">${esc(o.badge)}</span>` : ""}
+      <span class="htx"><small>${esc(o.en || "")}</small><b>${esc(o.name)}</b><em>${esc(o.desc || "")}</em>${o.list ? `<span class="hlist">${o.list.map((x) => `<i>${esc(x)}</i>`).join("")}</span>` : ""}</span>
+      <span class="hgo" aria-hidden="true">${lk ? D_LOCK : o.cur ? "✓" : "→"}</span>
     </button>`;
   }
   s_main() {
@@ -415,15 +417,11 @@ export class UI {
   s_coop() {
     const camp = campOf(this.sel.camp);
     setTimeout(() => this._coopJoin(), 0);
-    return `<div class="screen hub group" style="--c:#35ff7a">
-      <header class="hhead"><button class="back" data-a="coopleave">← 나가기</button><h2><span class="en">CO-OP · 돌파 작전</span>협동 대기실</h2></header>
-      <div style="margin:0 24px;max-width:560px">
-        <p class="hint2"><b>${camp.name}</b> · ${this._msLabel(this.sel.op || 1)} · 최대 4인</p>
+    return this._lscreen("lm-coop", "#35ff7a", "CO-OP · 돌파 작전", "협동 대기실", `<div class="lscroll" data-scroll>
+        <p class="hint2"><b>${esc(camp.name)}</b> · ${esc(this._msLabel(this.sel.op || 1))} · 최대 4인</p>
         <div data-coopst class="hint2">연결 중…</div>
         <ol data-cooplist style="font:600 15px 'Noto Sans KR',sans-serif;line-height:1.9;margin:10px 0 14px 18px"></ol>
-        <button class="primary" data-a="coopgo" data-coopgo disabled>출격 시작 →</button>
-      </div>
-    </div>`;
+      </div>`, { back: ["coopleave", "← 나가기"], foot: `<div class="startbar"><span class="sum"></span><button class="primary" data-a="coopgo" data-coopgo disabled>출격 시작 →</button></div>` });
   }
   async _coopJoin() {
     const tier = this._stier();   // 난이도(일반·하드·헬)도 방 이름에: 같은 난이도끼리 모인다
@@ -488,11 +486,7 @@ export class UI {
       ["spec", { name: "관전", en: "SPECTATE", c: "#21d4fd", img: "4-story", desc: "싸우지 않고 보스와 참가자들을 따라다니며 지켜봅니다. [발사] 버튼으로 대상을 바꿉니다.", list: ["보스·참가자 시점 전환", "피해 순위판"] }],
     ].map(([k, o], i) => this._hcard("raidgo", k, o, i)).join("");
     setTimeout(() => this._raidStatus(), 0);
-    return `<div class="screen hub group" style="--c:#b44cff">
-      <header class="hhead"><button class="back" data-a="back">← 뒤로</button><h2><span class="en">RAID · 우주 전쟁</span>레이드</h2></header>
-      <p class="hint2" style="margin:0 24px 10px">이번 레이드: 웨이브 ${wv}/6 · 정각까지 ${Math.floor(left / 60)}분 ${left % 60}초<br><span data-raidst>온라인 방 확인 중…</span></p>
-      <nav class="hcards wide n2" aria-label="레이드">${cards}</nav>
-    </div>`;
+    return this._lscreen("lm-raid", "#b44cff", "RAID · 우주 전쟁", "레이드", `<p class="hint2">이번 레이드: 웨이브 ${wv}/6 · 정각까지 ${Math.floor(left / 60)}분 ${left % 60}초<br><span data-raidst>온라인 방 확인 중…</span></p>${this._list(cards, "레이드")}`);
   }
   async _raidStatus() {
     const el = this.root.querySelector("[data-raidst]"); if (!el) return;
@@ -516,37 +510,43 @@ export class UI {
     this.game.startSession({ mode: "raid", map: "orbit", difficulty: "normal", raid: { spectate: v === "spec", name: (getNick && getNick()) || "파일럿" }, net });
   }
 
-  // 그림 타일 한 칸: 이름 띠(+ 진행) · 잠기면 회색조 + 자물쇠 · 고른 칸은 강조색
-  _dtile(o) {
-    const lk = !!o.locked;
-    return `<button class="dtile${o.cur ? " cur sel" : ""}${lk ? " lk" : ""}"${lk ? " disabled" : ` data-a="${o.act}" data-v="${esc(o.v)}"${o.k ? ` data-k="${o.k}"` : ""}`}${o.cur ? ' aria-current="true"' : ""}>${dImg(o.img)}<span class="dbar"><b>${esc(o.name)}</b>${lk ? D_LOCK : o.sub ? `<small>${esc(o.sub)}</small>` : ""}</span></button>`;
-  }
-  _dscreen(cls, title, body, head = "", foot = "") {
-    return `<div class="screen dmenu ${cls}">
-      <header class="dhead"><button class="dback" data-a="back" aria-label="뒤로">${D_BACK}</button><h1>${title}</h1>${head}</header>
-      ${body}${foot}
+  // ── 하위 메뉴 공통 틀: 머리줄(← 뒤로 + 영문 라벨·제목 [+ 오른쪽 탭]) · 본문 · 아래 단추줄 (첫 페이지와 같은 .hub 양식) ──
+  _lscreen(cls, c, en, title, body, o = {}) {
+    return `<div class="screen hub lm ${cls}" style="--c:${c}">
+      <header class="hhead"><button class="back" data-a="${o.back ? o.back[0] : "back"}">${o.back ? o.back[1] : "← 뒤로"}</button><h2><span class="en">${esc(en)}</span>${title}</h2>${o.head || ""}</header>
+      ${body}${o.foot || ""}
     </div>`;
   }
-  // 하위 메뉴: 게임 모드(레이싱·서바이벌·드론 태그·깃발뺏기 카드) / 연습 모드(비행훈련·트릭 연습·자유 비행 그림 타일)
+  // 한 줄씩 쌓는 목록 (길면 스크롤)
+  _list(rows, label) { return `<nav class="hcards wide lst" data-scroll aria-label="${esc(label)}">${rows}</nav>`; }
+  // 설정 화면의 단계 한 묶음: STEP · 제목 · 지금 고른 것 + 고르는 줄들
+  _lsec(n, title, pick, html) {
+    return `<section class="lsec" data-step="${n}"><div class="lsh"><small>STEP ${n}</small><h3>${title}</h3>${pick ? `<span class="pick">${esc(pick)}</span>` : ""}</div>${html}</section>`;
+  }
+  // 설정 화면의 고르는 줄 (맵 · 코스 · 과목 …): 첫 페이지 칸과 같은 모양, 고르면 ✓
+  _prow(k, v, on, o, i = 0) { return this._hcard("sel", v, Object.assign({ k, cur: on, no: false }, o), i); }
+  _picks(rows) { return `<div class="hcards wide pick">${rows}</div>`; }
+  _foot(sum, btns) { return `<div class="startbar"><span class="sum">${esc(sum)}</span>${btns}</div>`; }
+  // 머리줄 오른쪽 탭 (단추 묶음): items = [[값, 글자, {on, lock, act, k, title}]]
+  _hseg(label, items, act, k) {
+    return `<div class="hseg" role="group" aria-label="${esc(label)}">${items.map(([v, l, o = {}]) => `<button class="${o.on ? "on" : ""}${o.lock ? " lk" : ""}" aria-pressed="${!!o.on}" ${o.lock ? `disabled title="${esc(o.title || "")}"` : `data-a="${act}" ${k ? `data-k="${k}" ` : ""}data-v="${esc(v)}"`}>${o.lock ? D_LOCK : ""}${l}</button>`).join("")}</div>`;
+  }
+  // 하위 메뉴: 연습(비행훈련·트릭 연습·자유 비행) / 미션(돌파 작전·함대전·미로찾기) — 첫 페이지와 같은 카드 한 줄씩
   s_group() {
     const s = this.sel;
     if (this._group === "practice") {
       const tl = TR.LESSONS.filter((l) => l.course !== "trick"), td = tl.filter(TR.cleared).length;
       const cur = s.mode === "freestyle" && s.fs === "free" ? "free" : s.mode === "training" ? (s.course === "trick" ? "trick" : "training") : null;
-      const tiles = [["training", MODE_META.training.name, `${td} / ${tl.length}`], ["trick", SUB.trick.name], ["free", SUB.free.name]]
-        .map(([k, name, sub]) => this._dtile({ act: "sub", v: k, name, sub, img: k, cur: cur === k })).join("");
-      return this._dscreen("dm-big dm-practice", HUB.practice.name, `<nav class="dgrid" aria-label="${HUB.practice.name}">${tiles}</nav>`);
+      const rows = [["training", MODE_META.training, `훈련 ${td} / ${tl.length}`], ["trick", SUB.trick, ""], ["free", SUB.free, ""]]
+        .map(([k, m, badge], i) => this._hcard("sub", k, { c: m.c, en: m.en, name: m.name, desc: m.desc, pic: k, badge, cur: cur === k }, i)).join("");
+      return this._lscreen("lm-practice", HUB.practice.c, HUB.practice.en, HUB.practice.name, this._list(rows, HUB.practice.name));
     }
-    // 게임 모드: 메인 메뉴와 같은 카드(hcard) 넉 장을 2x2 로 (한 줄씩 쌓으면 띠가 얇아 그림을 알아볼 수 없다) — 레이싱 · 서바이벌 · 드론 태그 · 깃발뺏기. 그림은 모드별 인게임 컨셉샷(아틀라스), 글자는 이름만
-    //  게임 모드(레이싱 · 미션 · 서바이벌)와 미션(돌파 작전 …)은 메인 메뉴처럼 한 줄씩 쌓는다
-    const G = HUB[this._group] && HUB[this._group].items && this._group !== "practice" ? HUB[this._group] : HUB.game;
-    const pic = { mission: "strike", survival: "teamfight", fleetwar: "story-moon" };
-    const cards = G.items.map((k, i) => { const m = Object.assign({}, MODE_META[k], SUB[k]);
-      return `<button class="hcard" style="--c:${m.c};--d:${i * 70}ms" data-a="sub" data-v="${k}"><span class="hbg hpic" aria-hidden="true">${dImg(pic[k] || k)}</span><span class="hshade" aria-hidden="true"></span><span class="htx"><b>${esc(m.name)}</b></span><span class="hgo" aria-hidden="true">→</span></button>`; }).join("");
-    return `<div class="screen hub group" style="--c:${G.c}">
-      <header class="hhead"><button class="back" data-a="back">← 뒤로</button><h2>${G.name}</h2></header>
-      <nav class="hcards wide${G === HUB.mission ? " mlist" : ""}" aria-label="${G.name}">${cards}</nav>
-    </div>`;
+    const G = HUB[this._group] && HUB[this._group].items ? HUB[this._group] : HUB.game;
+    const pic = { strike: "strike", fleetwar: "story-moon", maze: "maze", race: "race", survival: "teamfight", mission: "strike" };
+    const dsc = { strike: "진영 셋의 미션 15개를 차례로 돌파", fleetwar: "성계도에서 행성을 골라 함대를 지휘", maze: "미로 안에서 탈출하거나 추격" };
+    const rows = G.items.map((k, i) => { const m = Object.assign({}, MODE_META[k], SUB[k]);
+      return this._hcard("sub", k, { c: m.c, en: m.en, name: m.name, desc: m.desc || dsc[k], pic: pic[k] || k }, i); }).join("");
+    return this._lscreen("lm-" + (this._group || "game"), G.c, G.en, G.name, this._list(rows, G.name));
   }
   a_sub(v) {
     if (v === "raid") return this.show("raid");
@@ -625,32 +625,15 @@ export class UI {
     let st = list.find((x) => x.id === s.stage);
     if (!st) st = list.find((x) => unlocked(x) && !SY.cleared(x)) || [...list].reverse().find((x) => unlocked(x)) || list[0];
     s.stage = st.id;
-    const card1 = (c) => {
-      const all = c.routes ? c.routes.flatMap((r) => r.stages) : c.stages, done = all.filter(SY.cleared).length, open = SY.chapterOpen(c);
-      return `<button class="card mapcard ${c.id === ch.id ? "sel" : ""} ${open ? "" : "locked"}" data-a="sel" data-k="chapter" data-v="${c.id}">
-        ${this._thumb("map", c.map)}<div class="tag">${open ? (SY.chapterDone(c) ? "✔" : `${done}/${all.length}`) : "🔒"}</div>${c.routes ? `<div class="tag rt">⑂ 갈림길</div>` : ""}
-        <div class="nm"><small>${c.hidden === 2 ? "HIDDEN 2" : c.hidden ? "HIDDEN" : "CHAPTER"} ${c.no} · ${c.en}</small>${c.title}</div><div class="ds">${MAPS[c.map].name}</div></button>`;
-    };
-    const HID = { 1: ["HIDDEN STORY · 에이아 연대기", "기계제국은 왜 태어났는가. 15년 전, 모든 것이 시작된 곳으로.", "휴마 연합의 이야기를 끝까지 마치면 열립니다."],
-      2: ["HIDDEN STORY 2 · 별의 저편", "에일 행성의 함대가 온다. 에이아가 끝내 막으려 했던 전쟁.", "「에이아 연대기」를 끝까지 마치면 열립니다."] };
-    const chCards = chapters.filter((c) => !c.hidden).map(card1).join("") + [1, 2].map((h) => {
-      const cs = chapters.filter((c) => c.hidden === h);
-      if (!cs.length) return "";
-      const op = cs.some((c) => SY.chapterOpen(c));
-      return `<div class="hidhead h${h} ${op ? "open" : ""}"><b>${op ? HID[h][0] : `HIDDEN STORY${h > 1 ? " " + h : ""} · ???`}</b><span>${op ? HID[h][1] : HID[h][2]}</span></div>` + (op ? cs.map(card1).join("") : "");
-    }).join("");
-    const rtCards = ch.routes ? `<div class="routes">${ch.routes.map((r) => {
+    const rtCards = ch.routes ? this._picks(ch.routes.map((r, i) => {
       const done = r.stages.filter(SY.cleared).length, chosen = SY.routeOf(ch) === r.id;
-      return `<button class="card route ${r === rt ? "sel" : ""} ${SY.chapterOpen(ch) ? "" : "locked"}" data-a="sel" data-k="route" data-v="${r.id}">
-        <div class="rk">작전안 ${r.id.toUpperCase()}${chosen ? ` <i>처음 고른 길</i>` : ""}</div><div class="nm">${r.name}</div>
-        <div class="who">동행 · ${esc(r.who)} <span>${done}/${r.stages.length}</span></div></button>`;
-    }).join("")}</div>` : "";
-    const stCards = list.map((x) => {
-      const open = unlocked(x), cl = SY.cleared(x);
-      return `<button class="card stage ${x.id === st.id ? "sel" : ""} ${open ? "" : "locked"} ${cl ? "cleared" : ""}" data-a="sel" data-k="stage" data-v="${x.id}">
-        <span class="sno">${open ? x.no : "🔒"}</span><span class="stx"><b>${x.no}단계 · ${x.title} <span style="font-weight:500;opacity:.75">(${KIND[x.kind]})</span>${x.boss ? (SY.isBoss(x) ? ` <i class="bosstag">BOSS</i>` : ` <i class="bosstag mid">중간 보스</i>`) : ""}</b>${SY.missionMod(x) ? `<small>⚑ 작전 변경</small>` : ""}</span>
-        <span class="stars">${cl ? starStr(stageStars(x)) : open ? "도전" : ""}</span></button>`;
-    }).join("");
+      return this._prow("route", r.id, r === rt, { c: m.c, en: `작전안 ${r.id.toUpperCase()}${chosen ? " · 처음 고른 길" : ""}`, name: r.name, desc: `동행 · ${r.who}`, badge: `${done} / ${r.stages.length}`, soft: !SY.chapterOpen(ch) }, i);
+    }).join("")) : "";
+    const stCards = this._picks(list.map((x, i) => {
+      const open = unlocked(x), cl = SY.cleared(x), n = cl ? stageStars(x) : 0;
+      return this._prow("stage", x.id, x.id === st.id, { c: m.c, en: `${x.no}단계 · ${KIND[x.kind]}${x.boss ? (SY.isBoss(x) ? " · BOSS" : " · 중간 보스") : ""}`, name: x.title, desc: SY.missionMod(x) ? "⚑ 작전 변경" : "",
+        no: String(x.no).padStart(2, "0"), badge: cl ? "★".repeat(n) + "☆".repeat(3 - n) : open ? "도전" : "", soft: !open }, i);
+    }).join(""));
     const open = unlocked(st);
     if (!usesTeam(st)) s.team = s.team || 0;
     const talk = st.talk.map((l) => { const [who, line] = l.includes("|") ? l.split("|") : ["", l]; return `<div class="ln"><b style="color:${SY.CAST[who] || "#dfe7f1"}">${esc(who)}</b><span>${esc(line)}</span></div>`; }).join("");
@@ -660,37 +643,33 @@ export class UI {
     if (usesTeam(st)) brief += `<div class="opt"><label>편대</label>${this.seg("team", [[0, "혼자"], [1, "2기 편대"], [3, "4기 편대"]], s.team ?? st.o.team ?? 0)}<div class="hint">윙맨이 늘면 적도 늘어납니다. 권장: ${[0, 1, 3].includes(st.o.team) ? ["혼자", "2기 편대", "", "4기 편대"][st.o.team] : "혼자"}</div></div>`;
     brief += `<div class="opt"><label>비행 모드</label>${this.seg("flightMode", FLIGHT_MODES.map((k) => [k, FLIGHT_MODE_INFO[k].label]), settings.flightMode, "set")}</div>`;
     brief += `<div class="opt"><label>시점</label>${this.seg("camera", Object.entries(CAMERA_NAMES), settings.camera, "set")}</div>`;
-    void chCards;   // 장 고르기는 그림 타일 화면(s_storyGrid)으로 옮겼다
     const body = `<p class="hint2 intro">${esc(SY.chapterIntro(ch))}</p>`
-      + this._step(1, ch.routes ? "작전 선택 · 단계" : "단계 선택", `${ch.no}. ${ch.title} · ${rt ? rt.name + " · " : ""}${st.no}. ${st.title}`, rtCards + `<div class="stages">${stCards}</div>`)
-      + this._step(2, "브리핑", "", brief)
-      + this._step(3, "동료와의 관계", "", this._bonds() + `<button class="ghost scenebtn" data-a="stab" data-v="bond">♥ 인연 이야기 보러 가기 →</button>`);
-    return `<div class="screen split story${ch.hidden ? " hid" : ""}" style="--c:${ch.hidden === 2 ? "#c060ff" : ch.hidden ? "#ff4a5a" : m.c}">
-      <div class="pane" data-scroll>
-        <div class="head"><button class="back" data-a="back">← 뒤로</button><h2><span class="en">${ch.hidden ? "HIDDEN" : m.en}</span>${ch.hidden === 2 ? "별의 저편" : ch.hidden ? "에이아 연대기" : "노을의 날개"}</h2><span class="prog">${prog}/${flat.length} 단계</span></div>
-        ${this._stabs()}${body}
-        <div class="startbar"><span class="sum">${esc(SY.stageMap(st).name)} · ${ch.no}${rt ? rt.id.toUpperCase() : ""}-${st.no} ${esc(st.title)}</span>
-          <button class="primary" data-a="start" ${open ? "" : "disabled"}>${open ? "출격" : "잠김"} <span aria-hidden="true">→</span></button></div>
-      </div>
-      <div class="rcol"><div class="stage" data-stage></div></div>
-    </div>`;
+      + this._lsec(1, ch.routes ? "작전 선택 · 단계" : "단계 선택", `${ch.no}. ${ch.title} · ${rt ? rt.name + " · " : ""}${st.no}. ${st.title}`, rtCards + stCards)
+      + this._lsec(2, "브리핑", "", brief)
+      + this._lsec(3, "동료와의 관계", "", this._bonds() + `<button class="ghost scenebtn" data-a="stab" data-v="bond">♥ 인연 이야기 보러 가기 →</button>`);
+    return this._lscreen("lm-story lm-detail", ch.hidden === 2 ? "#c060ff" : ch.hidden ? "#ff4a5a" : m.c, ch.hidden ? "HIDDEN" : m.en, ch.hidden === 2 ? "별의 저편" : ch.hidden ? "에이아 연대기" : "노을의 날개",
+      `<div class="lscroll" data-scroll>${body}</div>`,
+      { head: `<span class="hprog">${prog}/${flat.length} 단계</span>${this._stabs()}`,
+        foot: this._foot(`${SY.stageMap(st).name} · ${ch.no}${rt ? rt.id.toUpperCase() : ""}-${st.no} ${st.title}`, `<button class="primary" data-a="start" ${open ? "" : "disabled"}>${open ? "출격" : "잠김"} <span aria-hidden="true">→</span></button>`) });
   }
 
-  // 스토리 첫 화면: 장 그림 타일 (본편 8장 + 열린 히든 스토리) · 본편/인연/엔딩 탭
+  // 스토리 첫 화면: 장 목록 (본편 8장 + 열린 히든 스토리) · 머리줄 오른쪽에 본편/인연/엔딩 탭
   s_storyGrid() {
-    const { chapters } = story(), cur = SY.current();
+    const { chapters } = story(), cur = SY.current(), m = MODE_META.challenge;
     const pick = chapters.find((c) => c.id === this.sel.chapter && SY.chapterOpen(c)) || (cur ? cur.chapter : null);
-    const tile = (c) => {
-      const all = c.routes ? c.routes.flatMap((r) => r.stages) : c.stages, done = all.filter(SY.cleared).length;
-      return this._dtile({ act: "stch", v: c.id, name: `${c.no} ${c.title}`, img: chImg(c.map), cur: c === pick, locked: !SY.chapterOpen(c), sub: SY.chapterDone(c) ? "완료" : `${done} / ${all.length}` });
+    let n = 0;
+    const row = (c) => {
+      const all = c.routes ? c.routes.flatMap((r) => r.stages) : c.stages, done = all.filter(SY.cleared).length, open = SY.chapterOpen(c);
+      return this._hcard("stch", c.id, { c: c.hidden === 2 ? "#c060ff" : c.hidden ? "#ff4a5a" : m.c, en: `${c.hidden ? "HIDDEN" : "CHAPTER"} ${c.no} · ${c.en}`, name: c.title, desc: MAPS[c.map].name,
+        pic: chImg(c.map), no: String(c.no).padStart(2, "0"), badge: open ? (SY.chapterDone(c) ? "완료" : `${done} / ${all.length}`) : "", cur: c === pick, locked: !open }, n++);
     };
-    let body = `<div class="dgrid">${chapters.filter((c) => !c.hidden).map(tile).join("")}</div>`;
+    let rows = chapters.filter((c) => !c.hidden).map(row).join("");
     for (const [h, name] of [[1, "에이아 연대기"], [2, "별의 저편"]]) {
       const cs = chapters.filter((c) => c.hidden === h);
-      if (cs.some((c) => SY.chapterOpen(c))) body += `<h2 class="dsec">${name}</h2><div class="dgrid dsub">${cs.map(tile).join("")}</div>`;
+      if (cs.some((c) => SY.chapterOpen(c))) rows += `<div class="lsh"><small>HIDDEN STORY${h > 1 ? " " + h : ""}</small><h3>${name}</h3></div>` + cs.map(row).join("");
     }
-    const tabs = `<div class="dtabs" role="tablist">${[["main", "본편"], ["bond", "인연"], ["end", "엔딩"]].map(([k, l]) => `<button role="tab" aria-selected="${k === "main"}" class="${k === "main" ? "on" : ""}" data-a="stab" data-v="${k}">${l}</button>`).join("")}</div>`;
-    return this._dscreen("dm-story", "스토리", `<div class="dscroll" data-scroll>${body}</div>`, tabs);
+    const tabs = this._hseg("스토리", [["main", "본편", { on: true }], ["bond", "인연"], ["end", "엔딩"]], "stab");
+    return this._lscreen("lm-story", m.c, m.en, "스토리 모드", this._list(rows, "장 목록"), { head: tabs });
   }
   a_stch(v) {
     const ch = story().chapters.find((c) => c.id === v);
@@ -716,19 +695,11 @@ export class UI {
   // 스토리 화면 위쪽 탭: 본편 · 인연 · 엔딩
   _stabs() {
     const t = this.sel.stab || "main", n = BD.newCount();
-    const tabs = [["main", "본편 이야기"], ["bond", `♥ 인연${n ? ` <i class="nb">${n}</i>` : ""}`], ["end", `엔딩 ${BD.endingsGot().length}/${BD.ENDINGS.length}`]];
-    return `<div class="seg stabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${t === k}" class="${t === k ? "on" : ""}" data-a="stab" data-v="${k}">${l}</button>`).join("")}</div>`;
+    return this._hseg("스토리", [["main", "본편", { on: t === "main" }], ["bond", `♥ 인연${n ? ` <i class="nb">${n}</i>` : ""}`, { on: t === "bond" }], ["end", `엔딩 ${BD.endingsGot().length}/${BD.ENDINGS.length}`, { on: t === "end" }]], "stab");
   }
   a_stab(v) { this.sel.stab = v; if (v === "main") this._stDetail = false; this._persist(); this._scroll = null; this.show("setup"); }
   _storyShell(en, title, body, bar) {
-    return `<div class="screen split story" style="--c:${MODE_META.challenge.c}">
-      <div class="pane" data-scroll>
-        <div class="head"><button class="back" data-a="back">← 뒤로</button><h2><span class="en">${en}</span>${title}</h2><span class="prog">${progress()}/${story().flat.length} 단계</span></div>
-        ${this._stabs()}${body}
-        ${bar}
-      </div>
-      <div class="rcol"><div class="stage" data-stage></div></div>
-    </div>`;
+    return this._lscreen("lm-story", MODE_META.challenge.c, en, title, `<div class="lscroll" data-scroll>${body}</div>`, { head: `<span class="hprog">${progress()}/${story().flat.length} 단계</span>${this._stabs()}`, foot: bar });
   }
 
   // ── 인연: 인물 목록 → 편 목록 → 편 정보 ──
@@ -747,12 +718,12 @@ export class UI {
         ${this._face(n, known, v)}<div><b>${known ? n : "???"}${nw ? ` <i class="new">NEW</i>` : ""}</b><small>관계 ${v} · 이야기 ${done}/${l.length}</small><span class="hearts">${"♥".repeat(lv)}${"♡".repeat(5 - lv)}</span></div></button>`;
     }).join("");
     const known = this._met(who);
-    const rows = list.map((x) => {
-      const open = BD.epOpen(x), done = BD.epDone(x);
-      return `<button class="card stage ${x.id === ep.id ? "sel" : ""} ${open || done ? "" : "locked"} ${done ? "cleared" : ""}" data-a="sel" data-k="bep" data-v="${x.id}">
-        <span class="sno">${open || done ? x.no : "🔒"}</span><span class="stx"><b>${open || done ? esc(x.title) : "잠긴 이야기"}${x.mission ? ` <i class="bosstag mid">임무</i>` : ""}</b><small>${open || done ? esc(x.desc) : esc(BD.hintOf(x).filter((h) => !h[0]).map((h) => h[1]).join(" · "))}</small></span>
-        <span class="stars">${done ? (x.stage ? starStr(BD.epStars(x)) : "✔") : open ? "새 이야기" : ""}</span></button>`;
-    }).join("");
+    const rows = this._picks(list.map((x, i) => {
+      const open = BD.epOpen(x), done = BD.epDone(x), n = done && x.stage ? BD.epStars(x) : 0;
+      return this._prow("bep", x.id, x.id === ep.id, { c: MODE_META.challenge.c, en: x.mission ? "임무" : "이야기", name: open || done ? x.title : "잠긴 이야기",
+        desc: open || done ? x.desc : BD.hintOf(x).filter((h) => !h[0]).map((h) => h[1]).join(" · "), no: String(x.no).padStart(2, "0"),
+        badge: done ? (x.stage ? "★".repeat(n) + "☆".repeat(3 - n) : "✔") : open ? "새 이야기" : "", soft: !(open || done) }, i);
+    }).join(""));
     const open = BD.epOpen(ep), done = BD.epDone(ep), seen = BD.epSeen(ep), avail = open || done;
     let info = `<div class="brief"><div class="bk">인연 · ${esc(known ? who : "???")} ${ep.no}편${ep.stage ? ` · ${KIND[ep.stage.kind]} · ${esc(MAPS[ep.stage.chapter.map].name)}` : " · 이야기"}</div>`;
     info += `<p>${avail ? esc(ep.desc) : "아직 열리지 않은 이야기입니다. 아래 조건을 채우면 열립니다."}</p>`;
@@ -765,9 +736,9 @@ export class UI {
     if (done && BD.bondScene(ep, "post")) info += `<button class="ghost scenebtn" data-a="bondpostplay" data-v="${ep.id}">▶ 임무 뒤 이야기 다시 보기</button>`;
     info += `</div>`;
     const body = `<p class="hint2 intro">동료별 이야기. 장면 속 선택으로 관계가 깊어집니다.</p>`
-      + this._step(1, "동료", `${known ? who : "???"} · 관계 ${rel(who)}`, `<div class="bonds bpick">${cards}</div>`)
-      + this._step(2, "이야기", `${ep.no}편 ${avail ? ep.title : "🔒"}`, `<div class="stages">${rows}</div>`)
-      + this._step(3, "정보", "", info);
+      + this._lsec(1, "동료", `${known ? who : "???"} · 관계 ${rel(who)}`, `<div class="bonds bpick">${cards}</div>`)
+      + this._lsec(2, "이야기", `${ep.no}편 ${avail ? ep.title : "🔒"}`, rows)
+      + this._lsec(3, "정보", "", info);
     const act = !avail ? "잠김" : ep.stage ? (seen ? "출격" : "이야기 보고 출격") : seen ? "다시 보기" : "이야기 보기";
     const bar = `<div class="startbar"><span class="sum">인연 · ${esc(known ? who : "???")} ${ep.no}편 ${avail ? esc(ep.title) : ""}</span>
       <button class="primary" data-a="bondgo" data-v="${ep.id}" ${avail ? "" : "disabled"}>${act} <span aria-hidden="true">→</span></button></div>`;
@@ -812,8 +783,8 @@ export class UI {
       ${ck(st.team >= 15, `노을 밖의 편대 동료들과의 관계 합 ${st.team} <small>(15 이상)</small>`)}</ul>
       <p class="hint2">${fin ? `지금 관계로 마지막 장면을 보면 <b>「${esc(now.title)}」</b>에 닿습니다.` : "본편 8장을 끝내면 관계와 선택에 따라 엔딩이 정해집니다."}</p></div>`;
     const body = `<p class="hint2 intro">결말은 선택과 인연에 따라 달라집니다.</p>`
-      + this._step(1, "엔딩 목록", `${got}/${BD.ENDINGS.length} 수집`, `<div class="ecards">${cards}</div>`)
-      + this._step(2, "엔딩 조건", "", status);
+      + this._lsec(1, "엔딩 목록", `${got}/${BD.ENDINGS.length} 수집`, `<div class="ecards">${cards}</div>`)
+      + this._lsec(2, "엔딩 조건", "", status);
     return this._storyShell("ENDINGS", "엔딩 목록", body, `<div class="startbar"><span class="sum">엔딩 ${got}/${BD.ENDINGS.length} 수집</span><button class="primary" data-a="stab" data-v="main">본편으로 <span aria-hidden="true">→</span></button></div>`);
   }
   a_endplay(v) {
@@ -847,18 +818,16 @@ export class UI {
     const list = TR.lessonsOf(co.id);
     if (!cur) cur = list.find((l) => TR.unlocked(l) && !TR.cleared(l)) || [...list].reverse().find((l) => TR.unlocked(l)) || list[0];
     s.course = co.id; s.lesson = cur.id;
-    const coCards = TR.COURSES.map((c, i) => {
+    const PIC = ["training", "free", "trick", "trick"];
+    const coCards = this._picks(TR.COURSES.map((c, i) => {
       const ls = TR.lessonsOf(c.id), done = ls.filter(TR.cleared).length, open = TR.unlocked(ls[0]);
-      return `<button class="card ${c.id === co.id ? "sel" : ""} ${open ? "" : "locked"}" data-a="sel" data-k="course" data-v="${c.id}">
-        <div class="ic">${["🛫", "🧭", "🌀", "🎬"][i]}</div><div class="tag">${open ? `${done}/${ls.length}` : "🔒"}</div>
-        <div class="nm"><small>${c.en}</small>${c.name}</div><div class="ds">${c.desc}</div></button>`;
-    }).join("");
-    const lCards = list.map((l) => {
-      const open = TR.unlocked(l), cleared = TR.cleared(l);
-      return `<button class="card stage ${l.id === cur.id ? "sel" : ""} ${open ? "" : "locked"} ${cleared ? "cleared" : ""}" data-a="sel" data-k="lesson" data-v="${l.id}">
-        <span class="sno">${open ? l.no : "🔒"}</span><span class="stx"><b>${l.name}</b><small>과제 ${l.tasks.length}개 · 기준 ${l.par}초${l.limit ? ` · 제한 ${l.limit}초` : ""}</small></span>
-        <span class="stars">${cleared ? starStr(TR.lessonStars(l)) : open ? "도전" : ""}</span></button>`;
-    }).join("");
+      return this._prow("course", c.id, c.id === co.id, { c: m.c, en: c.en, name: c.name, desc: c.desc, pic: PIC[i] || "training", badge: open ? `${done} / ${ls.length}` : "", soft: !open }, i);
+    }).join(""));
+    const lCards = this._picks(list.map((l, i) => {
+      const open = TR.unlocked(l), cleared = TR.cleared(l), n = cleared ? TR.lessonStars(l) : 0;
+      return this._prow("lesson", l.id, l.id === cur.id, { c: m.c, en: `과제 ${l.tasks.length}개 · 기준 ${l.par}초${l.limit ? ` · 제한 ${l.limit}초` : ""}`, name: l.name, no: String(l.no).padStart(2, "0"),
+        badge: cleared ? "★".repeat(n) + "☆".repeat(3 - n) : open ? "도전" : "", soft: !open }, i);
+    }).join(""));
     const open = TR.unlocked(cur);
     let brief = `<div class="brief"><div class="bk">${co.en} · ${co.name} ${cur.no}</div><p>${esc(cur.brief)}</p>
       <ol class="tasks">${cur.tasks.map((t) => `<li>${esc(t.text)}</li>`).join("")}</ol>
@@ -868,18 +837,12 @@ export class UI {
     brief += `<div class="opt"><label>시점</label>${this.seg("camera", Object.entries(CAMERA_NAMES), settings.camera, "set")}</div>`;
     if (cur.demo) brief += `<p class="hint2">🎬 시범 비행 후 따라 합니다. 훈련 중 E 키로 다시 봅니다.</p>`;
     brief += `<p class="hint2">ACRO 전용 · 추락하면 출발 지점부터 다시</p>`;
-    const body = this._step(1, "과정 선택", co.name, `<div class="grid c4">${coCards}</div>`)
-      + this._step(2, "과목 선택", `${cur.no}. ${cur.name}`, `<div class="stages">${lCards}</div>`)
-      + this._step(3, "브리핑", "", brief);
-    return `<div class="screen split tr" style="--c:${m.c}">
-      <div class="pane" data-scroll>
-        <div class="head"><button class="back" data-a="back">← 뒤로</button><h2><span class="en">${co.id === "trick" ? "TRICKS" : m.en}</span>${co.id === "trick" ? "트릭 연습" : m.name}</h2><span class="prog">${prog}/${all.length} 과목</span></div>
-        ${body}
-        <div class="startbar"><span class="sum">${esc(co.name)} · ${cur.no}. ${esc(cur.name)} · ACRO</span>
-          <button class="primary" data-a="start" ${open ? "" : "disabled"}>${open ? "훈련 시작" : "잠김"} <span aria-hidden="true">→</span></button></div>
-      </div>
-      <div class="rcol"><div class="stage" data-stage></div></div>
-    </div>`;
+    const body = this._lsec(1, "과정 선택", co.name, coCards)
+      + this._lsec(2, "과목 선택", `${cur.no}. ${cur.name}`, lCards)
+      + this._lsec(3, "브리핑", "", brief);
+    return this._lscreen("lm-train", m.c, co.id === "trick" ? "TRICKS" : m.en, co.id === "trick" ? "트릭 연습" : m.name, `<div class="lscroll" data-scroll>${body}</div>`,
+      { head: `<span class="hprog">${prog}/${all.length} 과목</span>`,
+        foot: this._foot(`${co.name} · ${cur.no}. ${cur.name} · ACRO`, `<button class="primary" data-a="start" ${open ? "" : "disabled"}>${open ? "훈련 시작" : "잠김"} <span aria-hidden="true">→</span></button>`) });
   }
 
   s_setup() {
@@ -902,46 +865,39 @@ export class UI {
     if (s.mode !== "race" && RACE_MAP_LIST.includes(MAPS[s.map])) s.map = MAP_LIST[0].id;   // 레이싱 전용 맵은 레이싱에서만
     if (s.mode !== "freestyle" && TRAIN_MAP_LIST.includes(MAPS[s.map])) s.map = MAP_LIST[0].id;   // 훈련장은 프리스타일(자유 비행)에서만
     const map = MAPS[s.map];
-    const card = (k, v, on, inner, cls = "") => `<button class="card ${cls} ${on ? "sel" : ""}" data-a="sel" data-k="${k}" data-v="${v}">${inner}</button>`;
     // ① 맵 (모든 모드 공통)
-    const maps = (svT && svT.pool || (s.mode === "race" ? [...RACE_MAP_LIST, ...MAP_LIST] : s.mode === "freestyle" ? [...TRAIN_MAP_LIST, ...MAP_LIST] : MAP_LIST)).filter((mp) => !svT || (mp.combat && svT.fit(mp))).map((mp) => {
-      const extra = s.mode === "challenge" ? `<div class="tag">임무 ${cmMissions(mp.id).length}</div>` : "";
-      return card("map", mp.id, s.map === mp.id, `${this._thumb("map", mp.id)}${extra}<div class="nm">${mp.name}</div>${mp.nameOnly ? "" : `<div class="ds">${mp.desc}</div>`}`, "mapcard");
-    }).join("");
+    const maps = (svT && svT.pool || (s.mode === "race" ? [...RACE_MAP_LIST, ...MAP_LIST] : s.mode === "freestyle" ? [...TRAIN_MAP_LIST, ...MAP_LIST] : MAP_LIST)).filter((mp) => !svT || (mp.combat && svT.fit(mp)))
+      .map((mp, i) => this._prow("map", mp.id, s.map === mp.id, { c: m.c, en: "MAP", name: mp.name, desc: mp.nameOnly ? "" : mp.desc, thumb: mp.id }, i)).join("");
     let step2 = "", t2 = "", p2 = "", opts = "";
     if (s.mode === "race") {
       if (!map.tracks.find((t) => t.id === s.track)) s.track = map.tracks[0].id;
       const tr = map.tracks.find((t) => t.id === s.track), loop = tr.loop !== false;
       t2 = "코스 선택"; p2 = tr.name;
-      step2 = map.tracks.map((t) => {
+      step2 = map.tracks.map((t, i) => {
         const best = records[`race:${map.id}:${t.id}:${t.loop === false ? 1 : s.laps}`];
-        return card("track", t.id, s.track === t.id, `${this._route(t.gates.map((g) => [g.p[0], g.p[2]]), t.loop !== false)}<div class="tag">${best ? "최고 " + fmtTime(best) : ""}</div>
-          <div class="nm">${t.name}</div><div class="stars">${starStr(t.level)}</div><div class="ds">${t.race ? "" : t.desc + " · "}${t.loop === false ? "구간 주행" : `게이트 ${t.gates.length}개`}</div>`, "routecard");
+        return this._prow("track", t.id, s.track === t.id, { c: m.c, en: `${"★".repeat(t.level)} · ${t.loop === false ? "구간 주행" : `게이트 ${t.gates.length}개`}`, name: t.name, desc: t.race ? "" : t.desc, badge: best ? "최고 " + fmtTime(best) : "",
+          route: this._route(t.gates.map((g) => [g.p[0], g.p[2]]), t.loop !== false) }, i);
       }).join("");
       if (loop) opts += `<div class="opt"><label>랩 수</label>${this.seg("laps", [[1, "1"], [2, "2"], [3, "3"], [5, "5"]], s.laps)}</div>`;
       opts += `<div class="opt"><label>AI 라이벌</label>${this.seg("rivals", [[0, "없음"], [1, "1"], [3, "3"], [5, "5"]], s.rivals)}</div>` + this._diff();
     } else if (s.mode === "tracking") {
       if (!map.tracking.find((t) => t.id === s.subject)) s.subject = map.tracking[0].id;
       t2 = "피사체 선택"; p2 = map.tracking.find((t) => t.id === s.subject).name;
-      step2 = map.tracking.map((t) => {
+      step2 = map.tracking.map((t, i) => {
         const best = records[`tracking:${map.id}:${t.id}`];
-        return card("subject", t.id, s.subject === t.id, `${this._route(t.path.map((q) => [q[0], q[2]]), t.closed !== false)}<div class="tag">${best ? "최고 " + best + "점" : ""}</div>
-          <div class="nm">${t.name}</div><div class="stars">${starStr(t.level)}</div><div class="ds">${t.desc}</div>`, "routecard");
+        return this._prow("subject", t.id, s.subject === t.id, { c: m.c, en: "★".repeat(t.level), name: t.name, desc: t.desc, badge: best ? "최고 " + best + "점" : "",
+          route: this._route(t.path.map((q) => [q[0], q[2]]), t.closed !== false) }, i);
       }).join("");
       opts += `<p class="hint2">피사체를 화면 가운데, 3~14m 거리에 두세요.</p>`;
     } else if (s.mode === "freestyle") {
       const best = records[`freestyle:${map.id}`];
       t2 = "진행 방식"; p2 = s.fs === "timed" ? "2분 점수 도전" : "자유 비행";
-      step2 = card("fs", "timed", s.fs === "timed", `<div class="ic">⏱</div><div class="tag">${best ? "최고 " + best + "점" : ""}</div><div class="nm">2분 점수 도전</div><div class="ds">제한 시간 안에 묘기와 통과 지점으로 최고 점수에 도전합니다.</div>`)
-        + card("fs", "free", s.fs === "free", `<div class="ic">🕊</div><div class="nm">자유 비행</div><div class="ds">시간 제한 없이 맵을 돌아다니며 연습합니다. Esc 로 끝냅니다.</div>`);
+      step2 = this._prow("fs", "timed", s.fs === "timed", { c: m.c, en: "SCORE ATTACK", name: "2분 점수 도전", desc: "제한 시간 안에 묘기와 통과 지점으로 최고 점수에 도전합니다.", badge: best ? "최고 " + best + "점" : "" }, 0)
+        + this._prow("fs", "free", s.fs === "free", { c: m.c, en: "FREE FLIGHT", name: "자유 비행", desc: "시간 제한 없이 맵을 돌아다니며 연습합니다. Esc 로 끝냅니다." }, 1);
       opts += `<p class="hint2">묘기를 끊기지 않게 이어 콤보 배율을 올리세요.</p>`;
     } else if (s.mode === "survival") {
       t2 = "미션 종류"; p2 = svT.name;
-      step2 = Object.entries(SV_TYPES).map(([id, v]) => {
-        const n = (v.pool || MAP_LIST).filter((mp) => mp.combat && v.fit(mp)).length;
-        void n;
-        return card("svType", id, s.svType === id, `<span class="kpic">${dImg(id === "tf" ? "teamfight" : "strike")}</span><div class="nm">${v.name}</div>`, "kindcard");
-      }).join("");
+      step2 = Object.entries(SV_TYPES).map(([id, v], i) => this._prow("svType", id, s.svType === id, { c: m.c, en: id.toUpperCase(), name: v.name, pic: id === "tf" ? "teamfight" : "strike" }, i)).join("");
       if (s.variant === "aos") {
         opts += `<div class="opt"><label>팀 인원</label>${this.seg("teamSize", [[1, "1:1"], [3, "3:3"], [5, "5:5"]], s.teamSize || 5)}<div class="hint">내 팀은 나 + AI, 상대는 AI</div></div>`;
         opts += `<div class="opt"><label>목표 점수</label>${this.seg("aosGoal", [[40, "40"], [60, "60"], [80, "80"]], s.aosGoal || 60)}<div class="hint">본진 파괴 · 목표 점수 선취 · 시간 종료 시 점수 우세</div></div>`;
@@ -956,64 +912,50 @@ export class UI {
         opts += `<div class="opt"><label>미션</label><b>${this._msLabel(op)}</b><div class="hint">${esc(oR ? oR.name : oMap ? oMap.name : map.name)}${run ? ` · ❤ ${run.lives} · ⓟ ${run.pts}` : ""}</div></div>`;
       } else if (s.variant === "tf") {
         if (!TF_ROLES[s.tfRole]) s.tfRole = "gunner";
+        opts += `<div class="opt"><label>목표</label>${this.seg("svGoal", [["bases", "기지 파괴"], ["score", "점수전"]], s.svGoal === "score" ? "score" : "bases")}</div>`;
         opts += `<div class="opt"><label>역할</label>${this.seg("tfRole", Object.values(TF_ROLES).map((r) => [r.id, `${r.icon} ${r.name}`]), s.tfRole)}<div class="hint">${TF_ROLES[s.tfRole].desc}</div></div>`;
         opts += `<div class="opt"><label>인원</label>${this.seg("tfSize", [[3, "3:3"], [4, "4:4"], [5, "5:5"]], s.tfSize || 4)}<div class="hint">나 + AI 윙맨 대 AI 팀</div></div>` + this._diff();
-        opts += `<p class="hint2">3판 2선승 · 한 판 110초. 중앙 비콘을 차지해 막대를 채우거나 상대를 전멸시키면 이깁니다.</p>`;
+        opts += `<p class="hint2">${s.svGoal === "score" ? "6분 뒤 팀 점수가 높은 쪽이 이깁니다. 숨은 기지를 찾고 부수면 가산점." : "6분 안에 숨은 적 기지 3곳을 모두 부수면 이깁니다. 4m 안으로 다가가면 드러납니다."}</p>`;
       } else if (s.variant === "tdm") {
         opts += `<p class="hint2">5분 팀전. 팀 점수가 높은 쪽이 승리합니다.</p>`;
       } else {
         opts += `<p class="hint2">공격 성공 시 전선 전진, 수비 실패 시 후퇴. 끝까지 밀면 승리.</p>`;
       }
-    } else {
-      const list = cmMissions(s.map);
-      if (!list.find((x) => x.id === s.mission)) s.mission = list[0].id;
-      t2 = "임무 선택"; p2 = MISSIONS.find((x) => x.id === s.mission).name;
-      step2 = list.map((ms) => card("mission", ms.id, s.mission === ms.id, `<div class="ic">${ms.icon}</div><div class="tag stars">${starStr(records[`challenge:${ms.id}`] || 0)}</div>
-          <div class="nm">${ms.name}</div><div class="ds">${ms.desc} · 난이도 ${"●".repeat(ms.level)}</div>`)).join("");
-      opts += `<div class="opt"><label>팀 구성</label>${this.seg("team", [[0, "혼자"], [1, "2기 편대"], [3, "4기 편대"]], s.team)}<div class="hint">윙맨이 늘면 적도 강해집니다</div></div>` + this._diff();
     }
     // ③ 옵션: 모드별 옵션 + 공통 비행 설정
     opts += `<div class="opt"><label>비행 모드</label>${this.seg("flightMode", FLIGHT_MODES.map((k) => [k, FLIGHT_MODE_INFO[k].label]), settings.flightMode, "set")}</div>`;
     opts += `<div class="opt"><label>시점</label>${this.seg("camera", Object.entries(CAMERA_NAMES), settings.camera, "set")}</div>`;
     opts += `<div class="opt"><label>기체</label><button class="ghost" data-a="go" data-v="hangar">🛠 ${esc(DRONE_CLASSES[settings.drone.cls].name)} — 정비소에서 바꾸기</button></div>`;
-    const summary = svT && s.variant === "strike" ? `${campOf(s.camp).name} · ${this._msLabel(s.op)}` : [map.name, p2].filter(Boolean).join(" · ");
-    // 돌파 작전: 맵 대신 캠페인 카드 셋 (앞 캠페인의 미션 15를 깨면 다음이 열린다)
-    const camps = svT && s.variant === "strike" ? CAMPS.map((c) => { const open = campOpen(c.id), r = open && loadRun(c.id), dn = campDone(c.id);
-      return `<button class="card mapcard ${s.camp === c.id ? "sel" : ""}" data-a="sel" data-k="camp" data-v="${c.id}" ${open ? "" : "disabled"}>${this._thumb("map", campMap(c.id, r ? r.m : 1))}<div class="nm">${open ? c.icon : "🔒"} ${c.name}</div><div class="ds">${!open ? `${campOf(c.need).name} 미션 15 완료 시` : r ? `미션 ${r.m} / 15` : dn >= 15 ? "완료 ✔" : "미션 1 / 15"}</div></button>`; }).join("") : "";
-    // 서바이벌: ① 미션 종류(팀 파이트 · 돌파 작전) → ② 맵 → ③ 옵션. 돌파 작전을 고르면 위에서 그림 타일 화면(s_strikeMenu)으로 넘어간다
-    const body = svT && s.variant === "tf"   // 서바이벌(팀 파이트): ① 맵 → ② 옵션 (미션 종류 단계 없음)
-      ? this._step(1, `맵 선택 · ${svT.size}`, map.name, `<div class="grid maps">${maps}</div>`) + this._step(2, "옵션", "", opts)
+    const summary = [map.name, p2].filter(Boolean).join(" · ");
+    // 서바이벌(팀 파이트): 옵션 한 단계 / 그 밖: 맵 → 코스·방식 → 옵션
+    const body = svT && s.variant === "tf"
+      ? this._lsec(1, "옵션", map.name, opts)
       : svT
-      ? this._step(1, t2, p2, `<div class="grid wide kinds">${step2}</div>`) + (camps ? this._step(2, "캠페인", campOf(s.camp).name, `<div class="grid maps">${camps}</div>`) : this._step(2, `맵 선택 · ${svT.size}`, map.name, `<div class="grid maps">${maps}</div>`)) + this._step(3, "옵션", "", opts)
-      : this._step(1, "맵 선택", map.name, `<div class="grid maps">${maps}</div>`)
-      + this._step(2, t2, p2, `<div class="grid wide">${step2}</div>`)
-      + this._step(3, "옵션", "", opts);
-    return `<div class="screen split" style="--c:${m.c}">
-      <div class="pane" data-scroll>
-        <div class="head"><button class="back" data-a="back">← 뒤로</button><h2><span class="en">${m.en}</span>${m.name}</h2></div>
-        ${body}
-        <div class="startbar"><span class="sum">${esc(summary)} · ${esc(DRONE_CLASSES[settings.drone.cls].name)} · ${FLIGHT_MODE_INFO[settings.flightMode].label}</span>
-          ${this._startBtns()}</div>
-      </div>
-      <div class="rcol"><div class="stage" data-stage></div></div>
-    </div>`;
+      ? this._lsec(1, t2, p2, this._picks(step2)) + this._lsec(2, `맵 선택 · ${svT.size}`, map.name, this._picks(maps)) + this._lsec(3, "옵션", "", opts)
+      : this._lsec(1, "맵 선택", map.name, this._picks(maps))
+      + this._lsec(2, t2, p2, this._picks(step2))
+      + this._lsec(3, "옵션", "", opts);
+    return this._lscreen("lm-setup", m.c, m.en, m.name, `<div class="lscroll" data-scroll>${body}</div>`,
+      { foot: this._foot(`${summary} · ${DRONE_CLASSES[settings.drone.cls].name} · ${FLIGHT_MODE_INFO[settings.flightMode].label}`, this._startBtns()) });
   }
   // 돌파 작전: 진영(지구 → 기계제국 → 에일) 그림 타일 + 처음부터 / 이어하기. 인원(혼자·협동)은 위쪽
   //  난이도(일반 · 하드 · 헬): 머리줄 오른쪽 탭. 고른 진영에서 아직 안 열린 난이도는 자물쇠 (일반 15 → 하드, 하드 15 → 헬 · 진영마다 따로)
   //  타일의 진행 숫자는 고른 난이도 기준 — 그 진영에서 그 난이도가 아직 안 열렸으면 일반 진행을 보여 준다 (고르면 일반으로 돌아간다)
   _stier(camp = this.sel.camp) { const t = tierInfo(this.sel.tier).id; return tierOpen(campOf(camp).id, t) ? t : "normal"; }
   s_strikeMenu() {
-    const s = this.sel, party = s.party === "coop" ? "coop" : "solo", tier = this._stier();
-    const tiles = CAMPS.map((c) => {
+    const s = this.sel, party = s.party === "coop" ? "coop" : "solo", tier = this._stier(), m = SUB.strike;
+    const EN = { earth: "EARTH", machine: "MACHINE EMPIRE", ail: "AIL" };
+    const rows = CAMPS.map((c, i) => {
       const ct = this._stier(c.id), open = campOpen(c.id), r = open && loadRun(c.id, ct), dn = Math.min(STRIKE_N, campDone(c.id, ct));
-      return this._dtile({ act: "sel", k: "camp", v: c.id, name: c.name, img: "strike-" + c.id, cur: s.camp === c.id, locked: !open, sub: r ? `${r.m - 1} / ${STRIKE_N} · 목숨 ${r.lives}` : dn >= STRIKE_N ? "완료" : `${dn} / ${STRIKE_N}` });
+      return this._hcard("sel", c.id, { k: "camp", c: m.c, en: EN[c.id] || c.id.toUpperCase(), name: c.name, pic: "strike-" + c.id, cur: s.camp === c.id, locked: !open,
+        desc: open ? `미션 ${STRIKE_N}개를 차례로 돌파` : `${campOf(c.need).name} 미션 ${STRIKE_N} 완료 시 열립니다`,
+        badge: !open ? "" : r ? `${r.m - 1} / ${STRIKE_N} · 목숨 ${r.lives}` : dn >= STRIKE_N ? "완료" : `${dn} / ${STRIKE_N}` }, i);
     }).join("");
-    const tiers = `<div class="dtabs dtier" role="group" aria-label="난이도">${TIERS.map((T) => { const ok = tierOpen(s.camp, T.id); return `<button aria-pressed="${T.id === tier}" class="${T.id === tier ? "on" : ""}${ok ? "" : " lk"}" ${ok ? `data-a="sel" data-k="tier" data-v="${T.id}"` : `disabled title="${campOf(s.camp).name} ${tierInfo(T.need).name} 미션 15 완료 시"`}>${ok ? "" : D_LOCK}${T.name}</button>`; }).join("")}</div>`;
-    const head = `${tiers}<div class="dtabs" role="group" aria-label="인원">${[["solo", "혼자"], ["coop", "협동"]].map(([k, l]) => `<button aria-pressed="${k === party}" class="${k === party ? "on" : ""}" data-a="sel" data-k="party" data-v="${k}">${l}</button>`).join("")}</div>`;
-    const run = loadRun(s.camp, tier), armK = `${s.camp}:${tier}`;
+    const head = this._hseg("난이도", TIERS.map((T) => [T.id, T.name, { on: T.id === tier, lock: !tierOpen(s.camp, T.id), title: `${campOf(s.camp).name} ${tierInfo(T.need).name} 미션 15 완료 시` }]), "sel", "tier")
+      + this._hseg("인원", [["solo", "혼자", { on: party === "solo" }], ["coop", "협동", { on: party === "coop" }]], "sel", "party");
+    const run = loadRun(s.camp, tier);
     if (!run) this._newArm = null;
-    const foot = `<div class="dfoot">${run ? `<button class="dbtn" data-a="strikenew">${this._newArm === armK ? "지우고 처음부터?" : "처음부터"}</button><button class="dbtn go" data-a="start">이어하기</button>` : `<button class="dbtn go" data-a="start">시작</button>`}</div>`;
-    return this._dscreen("dm-big dm-strike", SV_TYPES.strike.name, `<nav class="dgrid" aria-label="진영">${tiles}</nav>`, head, foot);
+    return this._lscreen("lm-strike", m.c, m.en, m.name, this._list(rows, "진영"), { head, foot: this._foot(`${campOf(s.camp).name} · ${tierInfo(tier).name} · ${party === "coop" ? "협동" : "혼자"}`, this._startBtns()) });
   }
   // 돌파 작전 미션 이름표 · 출격 단추 (저장된 진행이 있으면 이어하기 / 처음부터, 없으면 시작 하나)
   _msLabel(n) { return `미션 ${n} · ${STRIKE_OPS[n - 1][0]}`; }
@@ -1070,7 +1012,7 @@ export class UI {
     else if (s.mode === "freestyle") cfg.session = s.fs;
     // 서바이벌: 공방전(전·후반 각 5분) · 적 수 고정 · 실력에 따라 자동 난이도
     else if (s.mode === "survival" && s.variant === "strike" && s.party === "coop") return this.show("coop");
-    else if (s.mode === "survival") Object.assign(cfg, { variant: s.variant, bots: s.variant === "assault" ? 8 : s.variant === "tdm" ? 7 : 6, time: s.variant === "assault" ? 360 : 300, noDirector: s.variant === "tdm", difficulty: "normal", dda: true }, s.variant === "strike" ? { mode: "strike", op: s.op || 1, difficulty: STRIKE_DIFF[(s.op || 1) - 1], dda: false } : s.variant === "tf" ? { bots: 0, time: 0, noDirector: true, dda: false, difficulty: settings.difficulty, role: s.tfRole || "gunner", size: s.tfSize || 4 } : s.variant === "conq" ? { mode: "conquest" } : s.variant === "fleet" ? { time: s.fleetTime || 300, fleetSize: s.fleetSize || 1 } : s.variant === "aos" ? { mode: "aos", map: "stadium", teamSize: s.teamSize || 5, time: s.aosTime || 720, goal: s.aosGoal || 60 } : {});
+    else if (s.mode === "survival") Object.assign(cfg, { variant: s.variant, bots: s.variant === "assault" ? 8 : s.variant === "tdm" ? 7 : 6, time: s.variant === "assault" ? 360 : 300, noDirector: s.variant === "tdm", difficulty: "normal", dda: true }, s.variant === "strike" ? { mode: "strike", op: s.op || 1, difficulty: STRIKE_DIFF[(s.op || 1) - 1], dda: false } : s.variant === "tf" ? { bots: 0, time: 0, noDirector: true, dda: false, difficulty: settings.difficulty, role: s.tfRole || "gunner", size: s.tfSize || 4, goal: s.svGoal === "score" ? "score" : "bases" } : s.variant === "conq" ? { mode: "conquest" } : s.variant === "fleet" ? { time: s.fleetTime || 300, fleetSize: s.fleetSize || 1 } : s.variant === "aos" ? { mode: "aos", map: "stadium", teamSize: s.teamSize || 5, time: s.aosTime || 720, goal: s.aosGoal || 60 } : {});
     else if (s.mode === "training") {
       const l = TR.LESSONS.find((x) => x.id === s.lesson);
       if (!l || !TR.unlocked(l)) return;
@@ -1628,6 +1570,8 @@ export class UI {
         <div class="switches">${HUD_ITEMS.map(([k, label, hint]) => this.sw(`hud.${k}`, label, hint)).join("")}</div>
         <h3>모양</h3>
         ${this.pct("hud.scale", "HUD 크기", 0.8, 1.3, 0.05)}
+        <div class="opt"><label>표적 표시 크기</label>${this.seg("hud.markSize", [[1, "보통"], [1.25, "크게"], [1.5, "아주 크게"]], h.markSize || 1.25, "set")}
+          <div class="hint">적 표식·꺾쇠·화면 밖 화살표·거리 숫자의 크기 (적 위치 표시 강화가 켜져 있을 때)</div></div>
         ${this.pct("hud.opacity", "HUD 불투명도", 0.3, 1, 0.05)}
         <h3>화면 효과</h3>
         ${this.pct("fx.shake", "화면 흔들림", 0, 1.5, 0.05, "충돌·피격·발사 때 흔들림 세기")}
@@ -1897,7 +1841,6 @@ export class UI {
 
 Object.assign(UI.prototype, PvpUI);   // PVP 메뉴 화면 (pvpui.js)
 installHangar(UI);
-installTagUI(UI);
 installMazeUI(UI);
 installFleetWar(UI);
 installCtf(UI);

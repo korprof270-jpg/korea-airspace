@@ -303,18 +303,19 @@ export class Hud {
     const showDist = dist !== undefined && settings.hud.distance !== false;
     if (s.on) {
       // 또렷하게: 먹선 테두리 + 굵은 색선, 거리 숫자는 크게 흰색 (고정 — 깜빡임 없음)
-      const r = 11 * u;
+      const k = this.mk || 1, r = 11 * u * k;
       g.beginPath(); g.moveTo(s.x, s.y - r); g.lineTo(s.x + r, s.y); g.lineTo(s.x, s.y + r); g.lineTo(s.x - r, s.y); g.closePath();
-      this.stroke2(color, 3.5 * u);
-      if (label) this.text(label, s.x, s.y - r - 7 * u, { size: 14, align: "center", color });
-      if (showDist) this.text(`${dist.toFixed(0)}m`, s.x, s.y + r + 18 * u, { size: 16, align: "center", color: "#fff", mono: true });
+      this.stroke2(color, 3.5 * u * Math.min(k, 1.5));
+      if (label) this.text(label, s.x, s.y - r - 7 * u, { size: 14 * k, align: "center", color });
+      if (showDist) this.text(`${dist.toFixed(0)}m`, s.x, s.y + r + 18 * u * k, { size: 16 * k, align: "center", color: "#fff", mono: true });
     } else {
       const a = this._dirAngle(s), e = this.edgePt(a, this._e);
       const x = e.x, y = e.y, top = e.top, bot = e.bot;
-      this.chevron(x, y, a, 16 * u, color, 3);
-      const tx = clamp(x - Math.cos(a) * 34 * u, 70 * u, this.W - 70 * u), ty = clamp(y - Math.sin(a) * 28 * u + 4 * u, top, this.H - bot);
+      const k = this.mk || 1;
+      this.chevron(x, y, a, 16 * u * k, color, 3);
+      const tx = clamp(x - Math.cos(a) * 34 * u * k, 70 * u, this.W - 70 * u), ty = clamp(y - Math.sin(a) * 28 * u * k + 4 * u, top, this.H - bot);
       const txt = label && showDist ? `${label} ${dist.toFixed(0)}m` : label || (showDist ? `${dist.toFixed(0)}m` : "");
-      if (txt) this.text(txt, tx, ty, { size: 14, align: "center", color });
+      if (txt) this.text(txt, tx, ty, { size: 14 * k, align: "center", color });
     }
     return s;
   }
@@ -331,20 +332,20 @@ export class Hud {
   }
 
   // 대상 주위 사각 브래킷
-  bracket(p, cam, radius, color, label) {
+  bracket(p, cam, radius, color, label, k = 1, lw = 2) {
     const s = this._s2;
     this.project(p, cam, s);
     if (!s.on || this.lvl === "off") return null;
     const d = cam.position.distanceTo(p);
-    const px = clamp((radius / Math.max(d, 0.5)) * (this.H / (2 * Math.tan((cam.fov * Math.PI) / 360))), 10 * this.u, this.H * 0.4);
+    const px = clamp((radius / Math.max(d, 0.5)) * (this.H / (2 * Math.tan((cam.fov * Math.PI) / 360))), 10 * this.u * k, this.H * 0.4);
     const g = this.g, c = px * 0.4;
     g.beginPath();
     for (let i = 0; i < 4; i++) {
       const sx = i === 0 || i === 3 ? -1 : 1, sy = i < 2 ? -1 : 1;
       g.moveTo(s.x + sx * px, s.y + sy * (px - c)); g.lineTo(s.x + sx * px, s.y + sy * px); g.lineTo(s.x + sx * (px - c), s.y + sy * px);
     }
-    this.stroke2(color, 2 * this.u);
-    if (label) this.text(label, s.x, s.y - px - 7 * this.u, { size: 12, align: "center", color });
+    this.stroke2(color, lw * this.u);
+    if (label) this.text(label, s.x, s.y - px - 7 * this.u * k, { size: 12 * k, align: "center", color });
     s.px = px;
     return s;
   }

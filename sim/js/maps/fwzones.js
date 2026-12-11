@@ -1,0 +1,171 @@
+// 함대전 출격 전장 — 전역 맵의 전장 하나를 드론으로 치르는 우주 공간. 행성(7) × 지형 틀(5) × 변형(3) 을 한 파일에서 만들어 낸다
+//  · fwMapId(p, k, i): 행성 p · 전장 지형 k(fleetwarcore 의 전장 종류) · 전장 번호 i → 맵 id. 처음 부를 때 MAPS 에 올린다 (메뉴 맵 목록에는 나오지 않는다)
+//  · 틀: field 암석·얼음·잔해 지대(큰 덩이 사이로 숨는다) · cloud 구름·먼지·폭풍(빛깔 짙은 안개와 구름 뭉치) · open 열린 궤도(난파선 조각) · lane 항로(표지 부표 줄) · post 거점(정거장 뼈대)
+//  · 배경: 그 행성이 제 무늬로 크게 걸린다(전장마다 방향·크기가 다르다) · 위성 · 고리 · 별(고정된 점)
+//  · 바닥은 보이지 않는다 (낮게 내려가면 모드가 밀어 올린다). 가운데 고도 = FW_MID
+import * as THREE from "../../vendor/three.module.min.js";
+import { MAPS } from "./index.js";
+import { modelHigh } from "../modeltier.js";
+import { planetTexture, ringTexture, ringGeo } from "../fleetwarholo.js";
+import { PLANETS } from "../fleetwarcore.js";
+
+const V3 = THREE.Vector3, PI = Math.PI;
+export const FW_MID = 320, FW_SIZE = 760;
+// R·D: 배경 행성의 반지름·거리 · sunI·disc: 햇빛 세기·해 크기(태양에서 멀수록 작고 어둡다) · atm: 대기 테두리 빛 · rock: 떠다니는 바위 빛깔 · tint: 구름·안개 빛깔
+const VIS = [
+  { R: 900, D: 2700, sunC: 0xfff0d2, sunI: 4.6, disc: 8, hemi: 0.8, hs: 0xffe6c0, hg: 0x70604c, atm: [0.5, 0.45, 0.4, 0.12], rock: [0x6f675c, 0x5a5560, 0x7a6e60], tint: 0x6a5238, exp: 1.0 },
+  { R: 1500, D: 2900, sunC: 0xfff2d8, sunI: 4.0, disc: 4.2, hemi: 0.95, hs: 0xffe2a8, hg: 0x8a6a3a, atm: [1.0, 0.8, 0.4, 0.75], rock: [0x8a7650, 0x6f5f48, 0x9a8458], tint: 0x8a6a2c, exp: 1.0 },
+  { R: 1500, D: 2900, sunC: 0xfff4e4, sunI: 3.5, disc: 2.6, hemi: 0.85, hs: 0x9fc0ff, hg: 0x4a6aa0, atm: [0.35, 0.6, 1.0, 0.8], rock: [0x6f675c, 0x5a5560, 0x7a6e60], tint: 0x3a5a86, exp: 1.0 },
+  { R: 1150, D: 2800, sunC: 0xffeedd, sunI: 3.1, disc: 1.9, hemi: 0.8, hs: 0xffc8a8, hg: 0x7a4a36, atm: [1.0, 0.55, 0.4, 0.35], rock: [0x8a5038, 0x6c4030, 0x9a5c40], tint: 0x8a4630, exp: 1.02 },
+  { R: 1900, D: 3200, sunC: 0xfff0e0, sunI: 2.7, disc: 1.1, hemi: 0.9, hs: 0xffe0b8, hg: 0x8a6a4a, atm: [1.0, 0.85, 0.65, 0.3], rock: [0x7a6a58, 0x5e5248, 0x8a7460], tint: 0x8a6444, exp: 1.06 },
+  { R: 580, D: 2450, sunC: 0xfff0dc, sunI: 2.5, disc: 0.9, hemi: 0.9, hs: 0xf0e0b8, hg: 0x7a6c4c, atm: [1.0, 0.9, 0.65, 0.3], rock: [0xc8d2dc, 0xa8b4c2, 0xdfe6ee], tint: 0x8a7c58, exp: 1.08 },
+  { R: 1300, D: 2900, sunC: 0xe8f0ff, sunI: 2.2, disc: 0.6, hemi: 1.0, hs: 0x8fb0ff, hg: 0x34509a, atm: [0.4, 0.6, 1.0, 0.7], rock: [0x8fa6c8, 0x6f86a8, 0xb4c6e0], tint: 0x3a56a0, exp: 1.12 },
+];
+// 전장 지형 → 틀
+const TPL = { rock: "field", debris: "field", ice: "field", shade: "field", mine: "field", cloud: "cloud", dust: "cloud", storm: "cloud", acid: "cloud", heat: "cloud", glare: "cloud",
+  open: "open", lane: "lane", dock: "post", hq: "post", relay: "post", well: "post", magnet: "post" };
+// 변형마다 행성이 걸리는 방향 · 해 방향
+const DIRS = [[[0.62, -0.3, -0.72], [-0.55, 0.4, -0.73]], [[-0.5, -0.42, -0.76], [0.6, 0.5, -0.62]], [[0.2, -0.58, -0.79], [-0.62, 0.36, 0.7]]];
+const hsh = (n) => { n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); n = Math.imul(n ^ (n >>> 12), 0x297a2d39); return ((n ^ (n >>> 15)) >>> 0) / 4294967296; };
+
+// 배경: 행성(무늬 + 햇빛 받는 쪽/그늘 + 대기 테두리) · 고리 · 위성 · 사방의 별
+function backdrop(w, i, v, near) {
+  const V = VIS[i], sun = w.sunDir.clone(), list = [], tex = [], hi = modelHigh(), _a = new V3();
+  const ball = (R, pi, atm, seg) => {
+    const t = planetTexture(pi, pi === 7 ? 128 : w.quality === "low" ? 512 : 1024); tex.push(t);
+    return new THREE.Mesh(new THREE.SphereGeometry(R, seg, Math.round(seg * 0.6)), new THREE.ShaderMaterial({
+      fog: false, uniforms: { map: { value: t }, sunDir: { value: sun }, atm: { value: new THREE.Vector4(...atm) } },
+      vertexShader: `varying vec3 vN; varying vec3 vW; varying vec2 vU; void main(){ vU = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+      fragmentShader: `varying vec3 vN; varying vec3 vW; varying vec2 vU; uniform sampler2D map; uniform vec3 sunDir; uniform vec4 atm;
+        void main(){
+          vec3 n = normalize(vN), c = pow(texture2D(map, vU).rgb, vec3(1.3));
+          float l = dot(n, sunDir), k = (0.05 + 0.95 * smoothstep(-0.12, 0.42, l)) * 0.6;
+          float f = 1.0 - max(dot(n, normalize(cameraPosition - vW)), 0.0);
+          vec3 col = c * k + atm.rgb * atm.a * (pow(f, 2.6) * 0.9 + pow(f, 7.0) * 0.6) * smoothstep(-0.25, 0.3, l);
+          gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }));
+  };
+  const dir = new V3(...DIRS[v][0]).normalize(), C = new V3(0, FW_MID, 0);
+  const planet = ball(V.R, i, V.atm, hi ? 96 : 64);
+  planet.position.copy(C).addScaledVector(dir, V.D * near); planet.lookAt(C); planet.rotateX(i === 5 ? 0.42 : i === 3 ? 0.5 : i === 4 || i === 6 ? -0.1 : 0.12); planet.rotateZ([0.03, 0.05, 0.41, 0.44, 0.05, -0.2, 0.3][i]);
+  list.push(planet);
+  if (i === 5) {
+    const rt = ringTexture(); tex.push(rt);
+    const ring = new THREE.Mesh(ringGeo(V.R * 1.28, V.R * 2.3, 128), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: { map: { value: rt } },
+      vertexShader: "varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: "uniform sampler2D map; varying vec2 vU; void main(){ vec4 c = texture2D(map, vU); gl_FragColor = vec4(c.rgb * 0.9, c.a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }));
+    ring.renderOrder = -3; planet.add(ring);
+  }
+  const moons = { 2: [[170, [-0.55, 0.3, -0.78], 3300]], 3: [[70, [0.1, 0.16, -0.98], 2500, 1.25], [42, [-0.3, 0.4, -0.86], 3200, 1.1]], 4: [[60, [-0.5, 0.12, -0.86], 3300], [44, [-0.2, 0.35, -0.9], 3500]], 6: [[110, [-0.45, 0.25, -0.86], 3200]] }[i] || [];
+  for (const [r, d, D, sq] of moons) { const m = ball(r, 7, [0.5, 0.5, 0.5, 0.05], 20); _a.set(...d); if (v === 1) _a.x *= -1; if (v === 2) _a.z *= -1; m.position.copy(C).addScaledVector(_a.normalize(), D); if (sq) m.scale.set(sq, 0.85, 1); list.push(m); }
+  const N = 1500, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), c = new THREE.Color();
+  let sd = 9781 + i * 7 + v; const r = () => ((sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let k = 0; k < N; k++) {
+    const uu = r() * 2 - 1, a = r() * PI * 2, q = Math.sqrt(1 - uu * uu), RR = 3700;
+    pos[k * 3] = Math.cos(a) * q * RR; pos[k * 3 + 1] = uu * RR; pos[k * 3 + 2] = Math.sin(a) * q * RR;
+    c.setHSL(r() < 0.2 ? 0.08 : r() < 0.4 ? 0.75 : 0.6, 0.5, 0.25 + r() * r() * 0.6); col.set([c.r, c.g, c.b], k * 3);
+  }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(pos, 3)); sg.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  const stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false }));
+  stars.renderOrder = -5; list.push(stars);
+  for (const m of list) { m.frustumCulled = false; w.scene.add(m); }
+  planet.renderOrder = -4;
+  w.disposables.push({ dispose() { for (const t of tex) t.dispose(); } });
+}
+
+// 구름 뭉치: 카메라를 보는 부드러운 판 여러 장 (인스턴스 한 묶음 = 그리기 한 번). 가까이 가면 옅어진다. 움직이지 않는다
+function puffs(w, list, color, alpha) {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  const o = new Float32Array(list.length * 4), sh = new Float32Array(list.length);
+  list.forEach((p, i) => { o.set(p, i * 4); sh[i] = 0.55 + hsh(i * 31 + 7) * 0.45; });
+  g.setAttribute("off", new THREE.InstancedBufferAttribute(o, 4)); g.setAttribute("shade", new THREE.InstancedBufferAttribute(sh, 1));
+  g.instanceCount = list.length;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { col: { value: new THREE.Color(color) }, al: { value: alpha } },
+    vertexShader: `attribute vec4 off; attribute float shade; varying vec2 vU; varying float vK; varying float vS;
+      void main(){ vU = position.xy; vec4 mv = viewMatrix * vec4(off.xyz, 1.0); float d = -mv.z; vK = smoothstep(off.w * 0.5, off.w * 2.2, d) * (1.0 - smoothstep(1800.0, 3000.0, d)); vS = shade; mv.xy += position.xy * off.w; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 col; uniform float al; varying vec2 vU; varying float vK; varying float vS;
+      void main(){ float r = dot(vU, vU); float a = (1.0 - smoothstep(0.0, 1.0, r)); a *= a; gl_FragColor = vec4(col * vS * (0.75 + 0.35 * (vU.y * 0.5 + 0.5)), a * al * vK);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }` }));
+  m.frustumCulled = false; m.renderOrder = 2; w.scene.add(m);
+  w.disposables.push({ dispose() { g.dispose(); m.material.dispose(); } });
+}
+
+function build(w, p, k, v) {
+  const V = VIS[p], T = TPL[k] || "open", r = w.rand, lo = w.quality === "low", M = FW_MID;
+  const rock = (x, y, z, s, c) => w.blob(x, y, z, s * (0.8 + r() * 0.5), s * (0.6 + r() * 0.4), s * (0.8 + r() * 0.5), c ?? V.rock[(r() * 3) | 0], { mat: "std:rock", grad: [0.55, 1.12] });
+  // 가운데 띠(양쪽 함대 사이)에 덩이를 뿌린다. 함대가 서는 자리(x ±240 언저리)는 비운다
+  const scatter = (n, s0, s1, xr, yr, c) => { for (let i = 0; i < n; i++) { const x = (r() * 2 - 1) * xr, z = (r() * 2 - 1) * 520, y = M + (r() * 2 - 1) * yr; if (Math.abs(Math.abs(x) - 250) < 70 && Math.abs(z) < 200) continue; rock(x, y, z, s0 + r() * r() * (s1 - s0), c); } };
+  w.col.setTerrain(() => 0);
+  if (T === "field") {
+    const ice = k === "ice" || p === 5 || p === 6, dark = k === "shade";
+    const c = dark ? [0x3a3c46, 0x2e3038, 0x464852] : ice ? [0xc8d6e6, 0xa4b6cc, 0xe2ecf6] : V.rock;
+    scatter(lo ? 26 : 44, 6, 26, 170, 190, undefined);
+    for (let i = 0; i < 5; i++) rock((i - 2) * 62 + (r() - 0.5) * 40, M + (r() * 2 - 1) * 150, (r() * 2 - 1) * 420, 46 + r() * 34, c[i % 3]);   // 숨을 만한 큰 덩이
+    for (let i = 0; i < (lo ? 16 : 30); i++) rock((r() * 2 - 1) * 620, M + (r() * 2 - 1) * 260, (r() < 0.5 ? -1 : 1) * (540 + r() * 160), 10 + r() * 30, c[i % 3]);   // 가장자리 띠
+    if (k === "mine") for (let i = 0; i < 14; i++) { const x = (r() * 2 - 1) * 150, y = M + (r() * 2 - 1) * 150, z = (r() * 2 - 1) * 460; w.sph(x, y, z, 3.2, 0x2a2e36, { mat: "std:panel" }); w.sph(x, y, z, 3.5, 0xff5a3a, { mat: "glow", col: false, sy: 0.16 }); for (const d of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) w.pipe(x - d[0] * 5, y - d[1] * 5, z - d[2] * 5, x + d[0] * 5, y + d[1] * 5, z + d[2] * 5, 0.35, 0x3a3f4a, { col: false }); }
+    if (k === "debris") for (let i = 0; i < 16; i++) w.box((r() * 2 - 1) * 180, M + (r() * 2 - 1) * 170, (r() * 2 - 1) * 480, 6 + r() * 22, 1 + r() * 3, 4 + r() * 12, [0x4a505c, 0x3a3f4a, 0x5a6270][i % 3], { rx: r() * 80 - 40, ry: r() * 360, rz: r() * 60 - 30, mat: "std:panel" });
+    puffs(w, Array.from({ length: lo ? 10 : 18 }, () => [(r() * 2 - 1) * 500, M + (r() * 2 - 1) * 200, (r() * 2 - 1) * 600, 90 + r() * 120]), dark ? 0x1a1c26 : ice ? 0x9fb6d0 : V.tint, 0.16);
+  } else if (T === "cloud") {
+    const c = { acid: 0xb8a23c, heat: 0xc8683a, storm: 0x5a6688, glare: 0xd8c8a0, dust: 0xa87850 }[k] ?? V.tint;
+    const L = [];
+    for (let i = 0; i < (lo ? 34 : 64); i++) { const band = i % 3; L.push([(r() * 2 - 1) * 620, M + [-150, 20, 170][band] + (r() * 2 - 1) * 46, (r() * 2 - 1) * 680, 80 + r() * 150]); }   // 세 층으로 깔린 구름
+    for (let i = 0; i < (lo ? 8 : 14); i++) L.push([(r() * 2 - 1) * 200, M + (r() * 2 - 1) * 170, (r() * 2 - 1) * 480, 40 + r() * 50]);
+    puffs(w, L, c, k === "storm" ? 0.5 : 0.4);
+    scatter(lo ? 8 : 14, 8, 30, 160, 170, undefined);
+    if (k === "storm" || k === "dust") for (let i = 0; i < 6; i++) { const x = (r() * 2 - 1) * 150, z = (r() * 2 - 1) * 440, y0 = M - 190 + r() * 60, h = 180 + r() * 160; for (let j = 0; j < 5; j++) rock(x + (r() - 0.5) * 16, y0 + (j + 0.5) * h / 5, z + (r() - 0.5) * 16, 13 + r() * 9); }   // 구름을 뚫고 선 기둥
+  } else if (T === "open" || T === "lane") {
+    scatter(lo ? 6 : 10, 6, 20, 150, 170, undefined);
+    // 난파선 조각: 꺾인 선체 판과 뼈대
+    for (let i = 0; i < 4; i++) {
+      const x = (i - 1.5) * 70 + (r() - 0.5) * 30, y = M + (r() * 2 - 1) * 140, z = (r() * 2 - 1) * 400, ry = r() * 360, L = 50 + r() * 50;
+      w.box(x, y, z, 12 + r() * 8, 9 + r() * 6, L, 0x3e444f, { ry, rx: r() * 24 - 12, rz: r() * 30 - 15, mat: "std:panel", tile: 8 });
+      w.box(x + 6, y + 8, z + 4, 5, 5, L * 0.5, 0x545c6a, { ry: ry + 8, rz: 20, mat: "std:panel", tile: 6 });
+      for (let j = 0; j < 3; j++) w.pipe(x - 14, y + j * 4, z - L * 0.3 + j * 12, x + 16, y + 6 + j * 3, z - L * 0.2 + j * 14, 0.6, 0x2c3038, { col: false });
+    }
+    if (T === "lane") for (let i = -6; i <= 6; i++) for (const sx of [-1, 1]) { const x = sx * 46, y = M + 30 + Math.sin(i * 0.5) * 12, z = i * 76; w.box(x, y, z, 2.2, 5, 2.2, 0x3a4250, { mat: "std:panel", tile: 2 }); w.sph(x, y + 6.4, z, 1.5, sx < 0 ? 0x6fe0ff : 0xffc860, { mat: "glow", col: false }); }   // 항로 표지 (늘 켜진 등)
+    puffs(w, Array.from({ length: lo ? 8 : 14 }, () => [(r() * 2 - 1) * 600, M + (r() * 2 - 1) * 240, (r() * 2 - 1) * 640, 120 + r() * 160]), V.tint, 0.1);
+  } else {
+    // 거점: 가운데의 버려진 정거장 뼈대 — 고리 · 축 · 격납 블록 · 접시 안테나
+    const y = M - 20, st = 0x5a6474, dk = 0x343a46, gl = k === "well" || k === "magnet" ? 0xb070ff : 0x6fe0ff;
+    w.cyl(0, y - 70, 0, 9, 180, st, { mat: "std:panel", tile: 8 });
+    w.cyl(0, y + 110, 0, 4, 60, dk, { mat: "std:panel" }); w.sph(0, y + 174, 0, 3, gl, { mat: "glow", col: false });
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * PI * 2, b = ((i + 1) / 12) * PI * 2, R = 96; w.pipe(Math.cos(a) * R, y + 20, Math.sin(a) * R, Math.cos(b) * R, y + 20, Math.sin(b) * R, 4.5, st, { mat: "std:panel" }); if (i % 3 === 0) w.pipe(0, y + 20, 0, Math.cos(a) * R, y + 20, Math.sin(a) * R, 2.2, dk); if (i % 2) w.sph(Math.cos(a) * R, y + 26, Math.sin(a) * R, 1.6, gl, { mat: "glow", col: false }); }
+    for (let i = 0; i < 4; i++) { const a = i * PI / 2 + 0.4; w.box(Math.cos(a) * 44, y - 30 - i * 14, Math.sin(a) * 44, 30, 16, 22, [0x48505e, 0x586272][i % 2], { ry: -a * 57.3, mat: "std:panel", tile: 6 }); }
+    w.cyl(0, y - 96, 0, 26, 5, dk, { rt: 4, mat: "std:panel" });
+    for (const sz of [-1, 1]) { w.box(0, y - 44, sz * 150, 14, 10, 150, 0x3c424e, { mat: "std:panel", tile: 8 }); w.box(0, y - 34, sz * 220, 46, 3, 40, 0x4c5462, { mat: "std:panel", tile: 6 }); }   // 양쪽 계류 팔
+    scatter(lo ? 6 : 10, 6, 22, 170, 180, undefined);
+    puffs(w, Array.from({ length: lo ? 8 : 12 }, () => [(r() * 2 - 1) * 600, M + (r() * 2 - 1) * 240, (r() * 2 - 1) * 640, 120 + r() * 160]), V.tint, 0.1);
+  }
+  backdrop(w, p, v, T === "cloud" ? 0.8 : T === "post" ? 1.1 : 1);
+}
+
+function def(p, k, v) {
+  const V = VIS[p], T = TPL[k] || "open", cloud = T === "cloud", tint = new THREE.Color(V.tint);
+  const fc = cloud ? tint.clone().multiplyScalar(0.22).getHex() : 0x05070f;
+  return {
+    id: `fw_${p}_${k}_${v}`, name: PLANETS[p].name, desc: "", size: FW_SIZE, ceiling: 640, seed: 733 + p * 97 + v * 13 + k.length * 7 + k.charCodeAt(0), fwPlanet: p,
+    env: {
+      stars: true, cloud: 0, noWind: true, noShadow: true,
+      sky: cloud ? { top: 0x000004, horizon: tint.clone().multiplyScalar(0.16).getHex(), bottom: tint.clone().multiplyScalar(0.07).getHex() } : { top: 0x000004, horizon: 0x03040c, bottom: 0x000000 },
+      sunDir: DIRS[v][1], sunColor: V.sunC, sun: V.sunI * (k === "shade" ? 0.55 : k === "glare" ? 1.25 : 1), sunDisc: V.disc,
+      hemi: V.hemi * (k === "shade" ? 0.6 : 1), hemiSky: V.hs, hemiGround: V.hg, toon: { sun: 0.66, fill: 0.3 },
+      fog: cloud ? { color: fc, near: 260, far: 2400 } : { color: fc, near: 1000, far: 3800 }, exposure: V.exp, glow: 2.0, bloom: { strength: 0.34, radius: 0.5, threshold: 0.92 }, look: { scatter: 0.06, shafts: 0.08 },
+    },
+    spawn: { pos: [-300, FW_MID, 0], yaw: -90 },
+    thumb: { pos: [-260, FW_MID + 60, 240], look: [200, FW_MID - 60, -200] },
+    combat: { blue: [-300, 0], red: [300, 0] },
+    build(w) { build(w, p, k, v); },
+  };
+}
+export function fwMapId(p, k, i = 0) {
+  if (!TPL[k]) k = "open";
+  const v = ((i % 3) + 3) % 3, id = `fw_${p}_${k}_${v}`;
+  if (!MAPS[id]) MAPS[id] = def(p, k, v);
+  return id;
+}
