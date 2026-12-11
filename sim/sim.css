@@ -466,7 +466,6 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
 .hub .hhead h2 .en { font-size: 12px; font-weight: 800; letter-spacing: 0.22em; color: var(--c); }
 .hcards { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(10px, 1.8vw, 22px); }
 .hcards.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.hcards.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .hcard { position: relative; overflow: hidden; isolation: isolate; text-align: left; color: #fff; border: 2px solid var(--ink); border-radius: 22px; padding: 0;
   min-height: 0; box-shadow: 0 6px 0 var(--ink), 0 18px 40px rgba(0, 0, 0, 0.35); cursor: pointer;
   transition: transform 0.22s cubic-bezier(.2, .8, .2, 1), box-shadow 0.22s, border-color 0.22s; animation: hIn 0.6s cubic-bezier(.2, .8, .2, 1) both; animation-delay: var(--d); }
@@ -510,16 +509,12 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
 /* 폰 세로·좁은 화면: 위아래로 쌓는다 */
 @media (max-width: 640px) and (min-height: 501px) {
   #ui > .screen.hub { overflow-y: auto; }
-  .hcards, .hcards.n2, .hcards.n4 { grid-template-columns: 1fr; grid-auto-rows: minmax(150px, 1fr); }
+  .hcards, .hcards.n2 { grid-template-columns: 1fr; grid-auto-rows: minmax(150px, 1fr); }
 }
-@media (max-width: 900px) and (min-width: 641px) { .hcards.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 900px) and (max-height: 500px) { .hcards.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } .hcards.n4 .htx em { -webkit-line-clamp: 3; } }
 @media (prefers-reduced-motion: reduce) { .hcard, .hcard .hbg { animation: none; transition: none; } }
-.hcards.n4 .htx em { -webkit-line-clamp: 3; }
 
 /* 가로형 카드: 위아래로 쌓고, 글은 왼쪽에 */
 .hcards.wide { grid-template-columns: 1fr; grid-auto-rows: minmax(0, 1fr); }
-.hcards.wide.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .hcards.wide .hcard .hshade { background: linear-gradient(90deg, rgba(6, 9, 20, 0.94) 0%, rgba(6, 9, 20, 0.78) 32%, rgba(6, 9, 20, 0.15) 70%, rgba(6, 9, 20, 0.05) 100%),
   linear-gradient(90deg, color-mix(in srgb, var(--c) 28%, transparent) 0%, transparent 40%); }
 .hcards.wide .hcard::before { left: 0; top: 0; bottom: 0; right: auto; width: 6px; height: auto; }
@@ -531,7 +526,6 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
 .hcards.wide .hcard:hover .hgo, .hcards.wide .hcard:focus-visible .hgo { transform: translateX(6px); }
 .hcards.wide .hcard:hover, .hcards.wide .hcard:focus-visible { transform: translateX(6px); }
 .hcards.wide .hcard .htx b { font-size: clamp(24px, 4.4vh, 40px); }
-.hcards.wide.n4 .hcard .htx { width: 78%; } .hcards.wide.n4 .hcard .hno { display: none; }
 .hub .hhead .hicons { margin-left: auto; display: flex; gap: 8px; }
 .hub .hic { width: 40px; height: 40px; border-radius: 12px; border: 2px solid var(--ink); background: rgba(20, 28, 54, 0.85); font-size: 18px; box-shadow: 0 3px 0 var(--ink); }
 .hub .hic:hover { background: rgba(40, 54, 96, 0.95); }
@@ -543,7 +537,7 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
   .hcards.wide .hcard .hno { font-size: 34px; }
   .hub .hic { width: 32px; height: 32px; font-size: 15px; border-radius: 9px; }
 }
-@media (max-width: 640px) { .hcards.wide .hcard .htx { width: 80%; } .hcards.wide .hcard .hno { display: none; } .hcards.wide.n4 { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .hcards.wide .hcard .htx { width: 80%; } .hcards.wide .hcard .hno { display: none; } }
 @media (max-height: 500px) { .hcards.wide .hcard .hno { right: 60px; } .hcards.wide .hcard .hbadge { right: 12px; } .hcards.wide .hcard .hgo { right: 14px; } }
 .grid.c4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 900px) { .grid.c4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -1189,98 +1183,10 @@ body.nocur, body.nocur * { cursor: none !important; }
 .seg.opgrid .opg.reg { color: #cfe8ff; }
 @media (max-width: 420px) { .seg.opgrid button { font-size: 10.5px; padding: 5px 1px; } .seg.opgrid .opg { font-size: 9.5px; padding: 3px 3px; } }
 
-/* ── 그림 타일 메뉴 (연습 모드 · 돌파 작전 · 스토리) + 게임 모드 카드 메뉴 ──
-   844x390 기준. 타일 그림은 img/menu/tiles.webp 한 장(아틀라스)을 잘라 쓴다 (ui.js dImg) */
-#ui > .screen.dmenu { --ta: #ff8a3d; --tline: #1a202b; --tbar: rgba(8, 11, 18, 0.86); --tsub: #151b26;
-  gap: 10px; overflow: hidden; background: #0b0f17; color: #eef2f7;
-  padding: calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 22px) calc(env(safe-area-inset-bottom) + 20px) calc(env(safe-area-inset-left) + 22px);
-  animation: dIn 0.18s ease-out both; }
-@keyframes dIn { from { opacity: 0; } to { opacity: 1; } }
-.dhead { flex: none; height: 44px; display: flex; align-items: center; gap: 6px; }
-.dhead h1 { margin: 0; flex: 1; min-width: 0; font-size: 24px; font-weight: 900; letter-spacing: -0.02em; white-space: nowrap; }
-.dback { flex: none; width: 44px; height: 44px; margin-left: -10px; padding: 0; border: 0; border-radius: 10px; background: none; color: #c9d1dc; display: grid; place-items: center; }
-.dback:hover { background: var(--tsub); }
-.dtabs { flex: none; display: flex; gap: 2px; border-radius: 10px; background: var(--tsub); }
-.dtabs button { height: 44px; min-width: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: none; color: #c9d1dc; font-size: 14px; font-weight: 500; }
-.dtabs button.on { background: #eef2f7; color: #0b0f17; font-weight: 700; }
-/* 돌파 작전 난이도 탭 (일반 · 하드 · 헬): 인원 탭 왼쪽. 잠긴 난이도는 흐리게 + 자물쇠 */
-.dtabs.dtier { margin-right: 6px; }
-.dtabs button.lk { color: #6b7686; cursor: default; display: inline-flex; align-items: center; gap: 4px; }
-.dtabs button.lk .dlock { width: 13px; height: 13px; }
-.dgrid { flex: 1; min-height: 0; display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
-.dtile { position: relative; overflow: hidden; container-type: size; min-width: 0; min-height: 0; padding: 0; border: 2px solid var(--tline); border-radius: 14px;
-  background: #121826; color: #dfe5ec; text-align: left; transition: border-color 0.15s; }
-.dtile .dimg, .hpic .dimg, .kpic .dimg { position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; width: max(100cqw, 216.22cqh); height: max(100cqh, 46.25cqw); translate: -50% -50%;
+/* 그림 조각: 메뉴 아틀라스(img/menu/tiles.webp)에서 한 칸을 잘라 카드 배경으로 (ui.js dImg) */
+.hpic .dimg { position: absolute; left: 50%; top: 50%; width: max(100cqw, 216.22cqh); height: max(100cqh, 46.25cqw); translate: -50% -50%;
   background-image: url(img/menu/tiles.webp); background-repeat: no-repeat; }
-.dtile .dbar { position: absolute; left: 0; right: 0; bottom: 0; min-height: 46px; padding: 0 14px; display: flex; align-items: center; gap: 8px; background: var(--tbar); }
-.dtile .dbar b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 21px; font-weight: 900; letter-spacing: -0.02em; }
-.dtile .dbar small { flex: none; font-size: 14px; font-weight: 500; color: #c9d1dc; }
-.dtile .dlock { flex: none; width: 18px; height: 18px; }
-.dtile:not(:disabled):hover { border-color: #3a4558; }
-.dtile:focus-visible { outline: 3px solid var(--ta); outline-offset: 2px; }
-.dtile.cur { border-color: var(--ta); }
-.dtile.cur .dbar { background: var(--ta); color: #0b0f17; }
-.dtile.cur .dbar small { color: #0b0f17; }
-.dtile.lk { cursor: default; }
-.dtile.lk .dimg { filter: grayscale(1) brightness(0.45); }
-.dtile.lk .dbar { color: #8b95a3; }
-/* 게임 모드: 메인 메뉴와 같은 카드(.hcard) 넉 장을 2x2 (.hcards.wide.n4). 그림만 아틀라스 컨셉샷 */
 .hcard .hbg.hpic { background: none; overflow: hidden; container-type: size; }
-body.rot .hub.group .hcards.wide.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* 폰 세로(돌려 그린 화면)도 가로 화면처럼 2x2 */
-.hub.group .hhead .back { min-height: 44px; }
-/* 서바이벌 '미션 종류' 단계의 그림 카드 (모드 설정 화면 안) */
-.card.kindcard { padding: 8px 8px 12px; }
-.card.kindcard .kpic { display: block; position: relative; overflow: hidden; container-type: size; aspect-ratio: 640 / 296; margin-bottom: 9px; border: 2px solid var(--ink); border-radius: 10px; background: #18214a; }
-.card.kindcard .nm { padding: 0 4px; font-size: 17px; }
-.split .grid.wide.kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (max-height: 500px) { .card.kindcard .kpic { aspect-ratio: 3 / 1; } }
-/* 연습 · 돌파 작전: 큰 3칸, 이름 아래 진행 */
-.dm-big .dbar { min-height: 62px; padding: 10px 16px 12px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; }
-.dm-big .dbar b { max-width: 100%; font-size: 24px; }
-.dm-big .dtile.lk .dbar { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
-.dm-strike { gap: 12px !important; }
-.dfoot { flex: none; display: flex; gap: 10px; justify-content: flex-end; }
-.dbtn { height: 48px; padding: 0 26px; border: 0; border-radius: 10px; background: var(--tsub); color: #eef2f7; font-size: 16px; font-weight: 500; }
-.dbtn:hover { background: #1e2533; }
-.dbtn.go { padding: 0 32px; background: var(--ta); color: #0b0f17; font-size: 17px; font-weight: 700; }
-.dbtn.go:hover { filter: brightness(1.06); }
-.dbtn:focus-visible, .dback:focus-visible, .dtabs button:focus-visible { outline: 3px solid var(--ta); outline-offset: 2px; }
-/* 스토리: 4x2 장 타일 (+ 열린 히든 스토리는 아래로 이어서) */
-.dm-story .dscroll { flex: 1; min-height: 0; overflow-y: auto; container-type: size; scrollbar-width: thin; }
-.dm-story .dgrid { gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: calc((100cqh - 10px) / 2); height: 100cqh; }
-.dm-story .dgrid.dsub { height: auto; }
-.dm-story .dtile { border-radius: 12px; }
-.dm-story .dbar { min-height: 40px; padding: 0 12px; justify-content: space-between; gap: 6px; }
-.dm-story .dbar b { font-size: 15px; font-weight: 700; letter-spacing: 0; }
-.dm-story .dbar small { font-size: 13px; color: #aab3c0; }
-.dm-story .dlock { width: 15px; height: 15px; }
-.dsec { margin: 16px 0 8px; font-size: 15px; font-weight: 700; color: #c9d1dc; }
-/* PC 등 넓고 높은 화면: 글자·띠를 조금 키운다 */
-@media (min-width: 1000px) and (min-height: 600px) {
-  #ui > .screen.dmenu { gap: 14px; padding: calc(env(safe-area-inset-top) + 22px) calc(env(safe-area-inset-right) + 36px) calc(env(safe-area-inset-bottom) + 30px) calc(env(safe-area-inset-left) + 36px); }
-  .dhead h1 { font-size: 28px; }
-  .dgrid, .dm-story .dgrid { gap: 14px; }
-  .dm-story .dgrid { grid-auto-rows: calc((100cqh - 14px) / 2); }
-  .dtile .dbar { min-height: 54px; padding: 0 18px; }
-  .dtile .dbar b { font-size: 24px; }
-  .dm-big .dbar { min-height: 74px; padding: 12px 20px 14px; }
-  .dm-big .dbar b { font-size: 28px; }
-  .dm-big .dbar small { font-size: 16px; }
-  .dm-story .dbar { min-height: 48px; padding: 0 14px; }
-  .dm-story .dbar b { font-size: 18px; }
-  .dm-story .dbar small { font-size: 14px; }
-  .dtabs button { font-size: 15px; padding: 0 20px; }
-}
-/* 세로 화면(터치 기기는 rotate.js 가 화면을 가로로 돌리므로 그 밖의 경우만): 위아래로 쌓고 화면째 스크롤 */
-@media (max-aspect-ratio: 4/5) {
-  body:not(.rot) #ui > .screen.dmenu { overflow-y: auto; padding-left: calc(env(safe-area-inset-left) + 16px); padding-right: calc(env(safe-area-inset-right) + 16px); }
-  body:not(.rot) .dgrid { flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: 160px; }
-  body:not(.rot) .dm-story .dscroll { flex: none; overflow: visible; container-type: normal; }
-  body:not(.rot) .dm-story .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 112px; height: auto; }
-  body:not(.rot) .dfoot .dbtn { flex: 1; }
-  body:not(.rot) .dtabs button { padding: 0 12px; }
-}
-@media (prefers-reduced-motion: reduce) { #ui > .screen.dmenu { animation: none; } .dtile { transition: none; } }
 
 /* 돌파 작전 작전 통신: 왼쪽 작은 홀로그램 패널 (strikecomms.js — 자리·크기·투명도는 JS가 정한다)
    진영색(--hc: r,g,b) 반투명 · 얇은 테두리 · 움직이지 않는 스캔라인. 애니메이션·점멸 없음 */
@@ -1296,7 +1202,102 @@ body.rot .hub.group .hcards.wide.n4 { grid-template-columns: repeat(2, minmax(0,
 #holo .hn { font-weight: 800; font-size: 0.86em; letter-spacing: 0.02em; margin-bottom: 0.12em; text-shadow: 0 0 6px rgba(0, 0, 0, 0.6); }
 #holo .ht { font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; }
 
-/* 미션 목록: 메인 메뉴 한 칸 높이로 위에서부터 쌓는다 (새 미션 모드는 아래에 붙는다) */
-.hcards.wide.mlist { grid-template-rows: none; grid-auto-rows: 92px; align-content: start; }
 /* 첫 페이지 다섯 줄: 줄이 낮아져 아래 칩 목록은 뺀다 (설명 한 줄만) */
 .hcards.wide.n5 .hlist { display: none; }
+
+/* ══ 하위 메뉴 (연습 · 스토리 · 레이싱 · 미션 · 서바이벌 · 돌파 작전 …) — 첫 페이지와 같은 양식 ══
+   틀: .screen.hub.lm = 머리줄(뒤로 + 제목) · 목록/스크롤 영역 · 아래 단추줄(.startbar)
+   목록 칸은 첫 페이지와 같은 .hcard (색 띠 · 영문 라벨 · 이름 · 배경 · 원형 단추 · 번호). 고른 칸(.cur)은 ✓ + 색 테두리, 잠긴 칸(.lk)은 흑백 + 자물쇠 */
+.hub.lm { --rowh: clamp(74px, 15vh, 120px); --prowh: clamp(64px, 10.5vh, 86px); }
+.lm .hhead { flex-wrap: wrap; row-gap: 8px; }
+.lm .hhead .back { min-height: 44px; }
+.lm .hhead h2 { min-width: 0; }
+.hseg { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.hseg + .hseg { margin-left: 0; }
+.hseg button { min-width: 44px; min-height: 44px; padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 2px solid var(--ink); border-radius: 12px;
+  background: rgba(20, 28, 54, 0.85); color: #c9d1dc; font-size: 14px; font-weight: 800; box-shadow: 0 3px 0 var(--ink); }
+.hseg button:hover { background: rgba(40, 54, 96, 0.95); }
+.hseg button.on { background: var(--c); color: #0b0f24; }
+.hseg button.lk { color: #6b7686; cursor: default; }
+.hseg button .dlock { width: 13px; height: 13px; }
+.hseg button .nb { font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 999px; background: #ff4a5a; color: #fff; }
+.hseg button:focus-visible { outline: 3px solid var(--c); outline-offset: 2px; }
+/* 목록: 한 줄씩 쌓고 길면 스크롤 (가로 넘침 없음) */
+.lm .hcards.wide.lst { grid-auto-rows: auto; grid-template-rows: none; align-content: start; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding: 2px 10px 12px 2px; margin-right: -10px; }
+.lm .lscroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding: 2px 10px 12px 2px; margin-right: -10px; }
+.lm .lscroll .hcards.wide { flex: none; display: grid; grid-template-rows: none; grid-auto-rows: auto; gap: clamp(8px, 1.4vw, 14px); }
+.lm .hcards.wide.lst .hcard { height: var(--rowh); }
+.lm .lscroll .hcards.wide .hcard { height: var(--prowh); }
+.hprog { margin-left: auto; align-self: center; font-size: 12px; font-weight: 800; color: var(--c); border: 2px solid var(--ink); background: #141c36; padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
+.hprog + .hseg { margin-left: 0; }
+.lm .lst .lsh { margin: 6px 0 0; }
+.hcard .hbg.hroute { left: auto; width: 34%; display: grid; place-items: center; transform: none; filter: none; background: rgba(8, 12, 28, 0.55); }
+.hroute .route { width: auto; height: 72%; margin: 0; border: 0; background: none; aspect-ratio: 100 / 46; }
+.hroute .route path { stroke: var(--c); }
+@media (min-width: 900px) { .lm .lscroll .hcards.wide.pick { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hcard.hrow { --d: 0ms; }
+.hcard em:empty, .hcard small:empty { display: none; }
+.hcard { background-color: #0e1428; }
+/* 배경 그림: 아틀라스는 오른쪽 70%만 (왼쪽은 글자 자리), 3D 썸네일도 오른쪽에 */
+.lm .hcard .hbg.hpic, .lm .hcard .hbg.hthumb { left: 30%; }
+.hcard .hbg.hthumb .thumb { position: absolute; inset: 0; aspect-ratio: auto; border: 0; border-radius: 0; background: #18214a; }
+.hcard .hbg.hthumb .thumb img { width: 100%; height: 100%; object-fit: cover; }
+/* 고른 칸 · 잠긴 칸 */
+.hcard.cur { border-color: var(--c); box-shadow: 0 6px 0 var(--ink), 0 0 0 3px color-mix(in srgb, var(--c) 55%, transparent), 0 18px 40px rgba(0, 0, 0, 0.35); }
+.hcard.lk { cursor: default; }
+.hcard.lk .hbg { filter: grayscale(1) brightness(0.5); }
+.hcard.lk .htx { opacity: 0.7; }
+.hcard.lk .hgo { background: #3a4254; color: #c9d1dc; }
+.hcard.lk:hover, .hcard.lk:focus-visible { transform: none; }
+.hcard .hgo .dlock { width: 18px; height: 18px; }
+.lm .hcards.wide .hcard .hbadge { white-space: nowrap; }
+/* 칸 안 글자: 한 줄로 자르고(…) 넘치지 않게 */
+.lm .hcards.wide .hcard .htx { width: min(640px, 66%); padding-right: 8px; }
+.lm .hcards.wide .hcard .htx b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lm .hcards.wide .hcard .htx small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lm .hcards.wide .hcard .htx em { -webkit-line-clamp: 1; }
+.lm .lscroll .hcards.wide .hcard .htx b { font-size: clamp(18px, 3.2vh, 26px); }
+.lm .lscroll .hcards.wide .hcard .htx { gap: 2px; }
+/* 단계 머리말 (STEP · 제목 · 지금 고른 것) */
+.lsec + .lsec { margin-top: clamp(14px, 2.6vh, 22px); }
+.lsh { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 10px; }
+.lsh small { font-size: 11px; font-weight: 800; letter-spacing: 0.24em; color: var(--c); text-shadow: 0 1px 0 var(--ink); }
+.lsh h3 { margin: 0; font-size: clamp(18px, 2.4vw, 24px); font-weight: 900; color: var(--fg); letter-spacing: -0.02em; text-transform: none; }
+.lsh .pick { margin-left: auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 800; color: var(--c); border: 2px solid var(--ink); background: #141c36; padding: 4px 10px; border-radius: 999px; }
+.lm .hint2 { margin: 0 0 10px; }
+/* 옵션 줄: 첫 페이지 칸과 같은 색 띠 · 어두운 바탕 */
+.lm .opt { position: relative; margin: 0 0 10px; padding: 10px 16px 10px 20px; gap: 8px 14px; border: 2px solid var(--ink); border-radius: 14px; background: rgba(14, 20, 40, 0.88); box-shadow: 0 4px 0 var(--ink); }
+.lm .opt::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; border-radius: 12px 0 0 12px; background: var(--c); }
+.lm .opt > label { min-width: 110px; font-size: 14px; font-weight: 800; }
+.lm .opt .hint { margin: -2px 0 0 0; }
+.lm .seg button { min-height: 44px; }
+.lm .seg button.on { background: var(--c); color: #0b0f24; }
+.lm .ghost { min-height: 44px; }
+/* 아래 단추줄: 요약 + 단추 (모든 하위 메뉴 같은 자리 · 같은 모양) */
+.lm .startbar { position: static; flex: none; margin: 0; padding: 10px 0 0; gap: 12px; background: none; }
+.lm .startbar .sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 13px; color: #aab6cc; }
+.lm .startbar .primary, .lm .startbar .ghost { flex: none; min-height: 48px; padding: 0 24px; border: 2px solid var(--ink); border-radius: 14px; box-shadow: 0 4px 0 var(--ink); font-size: 16px; font-weight: 900; white-space: nowrap; }
+.lm .startbar .primary { background: var(--c); color: #0b0f24; text-shadow: none; }
+.lm .startbar .primary[disabled] { filter: grayscale(1) brightness(0.6); }
+/* 스토리·훈련 안쪽의 본문 조각 (브리핑 · 인연 · 엔딩) */
+.lm .lscroll .brief, .lm .lscroll .bonds, .lm .lscroll .ecards { margin-bottom: 10px; }
+.lm .lscroll .hint2.intro { margin-bottom: 12px; }
+@media (max-height: 500px) {
+  .hub.lm { --rowh: 64px; --prowh: 56px; gap: 8px; }
+  .lm .hcards.wide .hcard .htx b { font-size: 19px; }
+  .lm .lscroll .hcards.wide .hcard .htx b { font-size: 17px; }
+  .lm .hcards.wide .hcard .hno { font-size: 30px; right: 56px; }
+  .lm .hcards.wide .hcard .hgo { width: 32px; height: 32px; font-size: 16px; }
+  .lm .hcards.wide .hcard .htx { padding-top: 0; }
+  .lm .hcards.wide .hcard .hbadge { top: 6px; font-size: 10.5px; padding: 2px 8px; }
+  .lm .opt { padding: 6px 12px 6px 16px; margin-bottom: 7px; }
+  .lm .startbar { padding-top: 6px; }
+  .lm .startbar .primary, .lm .startbar .ghost { min-height: 44px; }
+}
+@media (max-width: 640px) {
+  .lm .hcards.wide .hcard .htx { width: 78%; }
+  .lm .startbar .sum { display: none; }
+  .lm .startbar { justify-content: stretch; }
+  .lm .startbar .primary, .lm .startbar .ghost { flex: 1; padding: 0 12px; }
+  .lm .opt > label { min-width: 0; flex-basis: 100%; }
+}
