@@ -520,25 +520,24 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
 .hcards.wide .hcard::before { left: 0; top: 0; bottom: 0; right: auto; width: 6px; height: auto; }
 .hcards.wide .hcard .hbg { background-position: 70% center; }
 .hcards.wide .hcard .hno { left: auto; right: 84px; top: 50%; translate: 0 -50%; font-size: clamp(44px, 7vh, 80px); -webkit-text-stroke: 2px rgba(255, 255, 255, 0.55); }
-.hcards.wide .hcard .hbadge { right: 18px; left: auto; top: 14px; }
 .hcards.wide .hcard .htx { top: 0; bottom: 0; right: auto; width: min(560px, 62%); justify-content: center; padding: 0 0 0 clamp(18px, 2.4vw, 28px); }
 .hcards.wide .hcard .hgo { right: 22px; left: auto; top: 50%; bottom: auto; translate: 0 -50%; }
 .hcards.wide .hcard:hover .hgo, .hcards.wide .hcard:focus-visible .hgo { transform: translateX(6px); }
 .hcards.wide .hcard:hover, .hcards.wide .hcard:focus-visible { transform: translateX(6px); }
 .hcards.wide .hcard .htx b { font-size: clamp(24px, 4.4vh, 40px); }
 .hub .hhead .hicons { margin-left: auto; display: flex; gap: 8px; }
-.hub .hic { width: 40px; height: 40px; border-radius: 12px; border: 2px solid var(--ink); background: rgba(20, 28, 54, 0.85); font-size: 18px; box-shadow: 0 3px 0 var(--ink); }
+.hub .hic { width: 44px; height: 44px; border-radius: 12px; border: 2px solid var(--ink); background: rgba(20, 28, 54, 0.85); font-size: 18px; box-shadow: 0 3px 0 var(--ink); }
+.hub .hhead .hpts { min-height: 44px; padding: 0 14px; }
 .hub .hic:hover { background: rgba(40, 54, 96, 0.95); }
 @media (max-height: 500px) {
-  .hcards.wide .hcard .hbadge { top: 8px; }
   .hcards.wide .hcard .htx { gap: 2px; padding-top: 14px; }
   .hcards.wide .hcard .htx b { font-size: 19px; }
   .hcards.wide .hcard .htx em { -webkit-line-clamp: 1; }
   .hcards.wide .hcard .hno { font-size: 34px; }
-  .hub .hic { width: 32px; height: 32px; font-size: 15px; border-radius: 9px; }
+  .hub .hic { font-size: 17px; border-radius: 11px; }
 }
 @media (max-width: 640px) { .hcards.wide .hcard .htx { width: 80%; } .hcards.wide .hcard .hno { display: none; } }
-@media (max-height: 500px) { .hcards.wide .hcard .hno { right: 60px; } .hcards.wide .hcard .hbadge { right: 12px; } .hcards.wide .hcard .hgo { right: 14px; } }
+@media (max-height: 500px) { .hcards.wide .hcard .hno { right: 60px; } .hcards.wide .hcard .hgo { right: 14px; } }
 .grid.c4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 900px) { .grid.c4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .bosstag { font-style: normal; font-size: 10px; font-weight: 900; letter-spacing: 0.08em; padding: 2px 7px; border-radius: 999px; border: 1.5px solid var(--ink); background: #ff3d4d; color: #fff; vertical-align: 2px; margin-left: 4px; }
@@ -1239,7 +1238,7 @@ body.nocur, body.nocur * { cursor: none !important; }
 .hcard em:empty, .hcard small:empty { display: none; }
 .hcard { background-color: #0e1428; }
 /* 배경 그림: 아틀라스는 오른쪽 70%만 (왼쪽은 글자 자리), 3D 썸네일도 오른쪽에 */
-.lm .hcard .hbg.hpic, .lm .hcard .hbg.hthumb { left: 30%; }
+.lm .hcard .hbg.hpic, .lm .hcard .hbg.hthumb { left: 22%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 38%); mask-image: linear-gradient(90deg, transparent, #000 38%); }
 .hcard .hbg.hthumb .thumb { position: absolute; inset: 0; aspect-ratio: auto; border: 0; border-radius: 0; background: #18214a; }
 .hcard .hbg.hthumb .thumb img { width: 100%; height: 100%; object-fit: cover; }
 /* 고른 칸 · 잠긴 칸 */
@@ -1250,7 +1249,8 @@ body.nocur, body.nocur * { cursor: none !important; }
 .hcard.lk .hgo { background: #3a4254; color: #c9d1dc; }
 .hcard.lk:hover, .hcard.lk:focus-visible { transform: none; }
 .hcard .hgo .dlock { width: 18px; height: 18px; }
-.lm .hcards.wide .hcard .hbadge { white-space: nowrap; }
+.hcards.wide .hcard .hbadge { top: 50%; translate: 0 -50%; right: 84px; white-space: nowrap; }
+.hcards.wide .hcard.hasno .hbadge { right: 168px; }
 /* 칸 안 글자: 한 줄로 자르고(…) 넘치지 않게 */
 .lm .hcards.wide .hcard .htx { width: min(640px, 66%); padding-right: 8px; }
 .lm .hcards.wide .hcard .htx b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1270,7 +1270,7 @@ body.nocur, body.nocur * { cursor: none !important; }
 .lm .opt::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; border-radius: 12px 0 0 12px; background: var(--c); }
 .lm .opt > label { min-width: 110px; font-size: 14px; font-weight: 800; }
 .lm .opt .hint { margin: -2px 0 0 0; }
-.lm .seg button { min-height: 44px; }
+.lm .seg button { min-height: 44px; min-width: 44px; }
 .lm .seg button.on { background: var(--c); color: #0b0f24; }
 .lm .ghost { min-height: 44px; }
 /* 아래 단추줄: 요약 + 단추 (모든 하위 메뉴 같은 자리 · 같은 모양) */
@@ -1289,12 +1289,14 @@ body.nocur, body.nocur * { cursor: none !important; }
   .lm .hcards.wide .hcard .hno { font-size: 30px; right: 56px; }
   .lm .hcards.wide .hcard .hgo { width: 32px; height: 32px; font-size: 16px; }
   .lm .hcards.wide .hcard .htx { padding-top: 0; }
-  .lm .hcards.wide .hcard .hbadge { top: 6px; font-size: 10.5px; padding: 2px 8px; }
+  .hcards.wide .hcard .hbadge { right: 58px; font-size: 10.5px; padding: 2px 8px; }
+  .hcards.wide .hcard.hasno .hbadge { right: 108px; }
   .lm .opt { padding: 6px 12px 6px 16px; margin-bottom: 7px; }
   .lm .startbar { padding-top: 6px; }
   .lm .startbar .primary, .lm .startbar .ghost { min-height: 44px; }
 }
 @media (max-width: 640px) {
+  .hcards.wide .hcard.hasno .hbadge { right: 58px; }
   .lm .hcards.wide .hcard .htx { width: 78%; }
   .lm .startbar .sum { display: none; }
   .lm .startbar { justify-content: stretch; }

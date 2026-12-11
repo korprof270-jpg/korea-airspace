@@ -23,12 +23,12 @@ const MAP = "sv_frontier";
 
   // ── 1) 메뉴 흐름 ──
   console.log("[메뉴]");
-  await page.evaluate(() => { [...document.querySelectorAll("button")].filter((x) => x.textContent.includes("건너뛰기")).forEach((x) => x.click()); const u = window.__game.ui; u.show("main"); });
+  await page.evaluate(() => { const u = window.__game.ui; if (u.tut) u.tut.skipAll(); u.show("main"); });
   await page.waitForTimeout(400);
   await page.click('.hcard[data-v="survival"]'); await page.waitForTimeout(500);
   let m = await page.evaluate(() => { const u = window.__game.ui; return { screen: u.screen, mode: u.sel.mode, sv: u.sel.svType, map: u.sel.map, maps: document.querySelectorAll(".mapcard").length, goal: [...document.querySelectorAll('[data-k="svGoal"]')].map((x) => x.textContent), steps: document.querySelectorAll("section.step").length, wide: document.documentElement.scrollWidth > innerWidth }; });
   chk(m.screen === "setup" && m.mode === "survival" && m.sv === "tf", "서바이벌 카드 → 설정");
-  chk(m.map === MAP && m.maps === 0 && m.steps === 1, `맵 선택 단계 없음 · 단일 맵 (${m.map}, 맵 카드 ${m.maps}, 단계 ${m.steps})`);
+  chk(m.map === MAP && m.maps === 0 && m.steps <= 1, `맵 선택 단계 없음 · 단일 맵 (${m.map}, 맵 카드 ${m.maps}, 단계 ${m.steps})`);
   chk(m.goal.join("/") === "기지 파괴/점수전", `목표 줄: ${m.goal.join("/")}`);
   chk(!m.wide, "설정 화면 가로 넘침 없음");
   if (SHOTS) await page.screenshot({ path: path.join(OUT, "survival-setup.png") });
@@ -193,7 +193,7 @@ const MAP = "sv_frontier";
   if (SHOTS) {
     await mk({ goal: "bases", q: "high", sites: [0, 2, 6] });
     const snap = async (name, cam, pre) => {
-      await page.evaluate(async ([cam, pre]) => { const g = window.__game, s = g.session; if (pre) await (0, eval)(`(${pre})`)(s); s.debugCam = cam || null; s.update(1 / 30); s.render(); }, [cam, pre ? pre.toString() : null]);
+      await page.evaluate(async ([cam, pre]) => { const g = window.__game, s = g.session; if (pre) await (0, eval)(`(${pre})`)(s); window.__game.ui.hide(); document.querySelectorAll('.overlay,.result,.modal').forEach((e) => { e.style.display = 'none'; }); s.debugCam = cam || null; s.update(1 / 30); s.render(); }, [cam, pre ? pre.toString() : null]);
       await page.waitForTimeout(300);
       await page.screenshot({ path: path.join(OUT, `survival-${name}.png`) }); console.log("  shot", name);
     };

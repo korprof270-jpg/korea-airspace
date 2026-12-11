@@ -30,7 +30,7 @@ export function height(x, z) {
 
 // 숨은 기지 후보 자리: [x, z, 포탑이 서는 축(도)]
 export const SITES = [
-  [-34, -35, 0],     // 마을 안뜰
+  [-34, -37, 90],    // 마을 안뜰
   [130, -104, 90],   // 협곡 막다른 골
   [22, 0, 90],       // 다리 밑 강바닥
   [95, 15, 90],      // 유류 탱크 사이
@@ -126,9 +126,9 @@ function build(w) {
 
   // ── 격납고 둘 (북동 x 116..170, z 86..108): 남쪽이 열린 창고 ──
   for (const x of [128, 158]) {
-    pan(x, 0, 107, 24, 11, 1, 0x5d6672); pan(x - 12, 0, 97, 1, 11, 20, 0x5d6672); pan(x + 12, 0, 97, 1, 11, 20, 0x5d6672);
-    w.box(x, 11, 97, 25.4, 1, 21.4, 0x4a525c, { mat: "std:corrug", tile: 4 });
-    glow(x, 10.7, 87.2, 22, 0.25, 0.25, AMB);
+    pan(x, 0, 107, 24, 14, 1, 0x5d6672); pan(x - 12, 0, 97, 1, 14, 20, 0x5d6672); pan(x + 12, 0, 97, 1, 14, 20, 0x5d6672);
+    w.box(x, 14, 97, 25.4, 1, 21.4, 0x4a525c, { mat: "std:corrug", tile: 4 });
+    glow(x, 13.7, 87.2, 22, 0.25, 0.25, AMB);
     con(x, 0, 80, 26, 0.25, 12, 0x53565a, { col: false });
   }
   w.container(134, 0, 100, 90, 0x6a7a52); w.container(122, 0, 78, 12, 0x7a5a3a); w.container(166, 0, 76, -20, 0x55606c);
@@ -183,7 +183,7 @@ function build(w) {
   void WOOD;
 }
 
-const SPAWN = (s) => { const out = []; for (const x of [172, 181]) for (const z of [-8, 0, 8]) out.push([s * x, 3.4, z]); return out; };
+const SPAWN = (s) => { const out = []; for (const x of [172, 181]) for (const z of [-8, 0, 8]) out.push([s * x, Math.max(3.4, height(s * x, z) + 3.4), z]); return out; };
 const pad = (x, z, t, up = 3.6) => ({ p: [x, Math.max(0, height(x, z)) + up, z], t });
 
 export default {
@@ -214,7 +214,7 @@ export default {
     sites: SITES,
     pads: [
       pad(-140, 22, "repair"), pad(140, -22, "repair"), pad(-52, -22, "repair"), pad(60, 30, "repair"),
-      pad(riverX(0), 0, "shield", 12.5), pad(-100, 80, "shield"), pad(100, -86, "shield"),
+      pad(riverX(0), 0, "shield", 12.5), pad(-100, 80, "shield"), pad(106, -86, "shield"),
       pad(-10, -62, "overcharge", 43), pad(150, 62, "overcharge"),
       pad(-96, -100, "ping"), pad(40, 84, "ping"),
     ],

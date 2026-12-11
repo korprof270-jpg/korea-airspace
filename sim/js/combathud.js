@@ -30,6 +30,9 @@ const EDGE_MAX = 10;                       // 화면 밖 화살표 최대 수(�
 const VIG_R = 60;                          // 이 거리 안의 화면 밖 적이 가장자리 빛을 켠다(m)
 const LBL_MAX = 12;                        // 한 화면 거리 숫자 최대 수
 let P = ENH;
+// 표적 표시 배율: 화면이 작아 HUD 단위(u)가 줄어도 표식은 최소 크기를 지키고, 설정(HUD › 표적 표시 크기: 보통 1 · 크게 1.25 · 아주 크게 1.5)만큼 키운다.
+//  강화 표시가 꺼져 있으면 1 (예전 크기 그대로)
+let K = 1;
 const _m = {}, _ep = {};
 const _edge = Array.from({ length: EDGE_MAX }, () => ({ d: 0, ang: 0, x: 0, y: 0 }));
 const _ord = new Int8Array(EDGE_MAX);
@@ -93,6 +96,7 @@ export function drawCombatHud(c, h, o = {}) {
   const locked = c.lockT >= LOCK_T;
   const focal = H / (2 * Math.tan((cam.fov * Math.PI) / 360));
   P = settings.hud.enemyMark === false ? LEG : ENH;
+  K = P.E ? clamp(Math.max(h.u, 0.92) * (settings.hud.markSize || 1.25) / h.u, 1, 2.6) : 1; h.mk = K;
   _dt = _lastT < 0 ? 0 : clamp(s.time - _lastT, 0, 0.1); _lastT = s.time;
   _edgeN = 0; _lblN = 0;
   _vigT.l = _vigT.r = _vigT.t = _vigT.b = 0;
@@ -108,14 +112,20 @@ export function drawCombatHud(c, h, o = {}) {
     const big = a.kind === "core" || a.kind === "turret" || a.botKind === "boss" || a.botKind === "gunship" || a.kind === "prop";
     const col = enemy ? (isLock && locked ? "#ff3030" : isAim ? "#ffd24a" : c.multi ? TEAM_CSS[a.team] : "rgba(255,96,96,0.95)") : "rgba(96,174,255,0.9)";
     const isBoss = enemy && (a.bossBar || a.botKind === "boss");
-    const b = h.bracket(a.pos, cam, a.radius * 1.15, col, enemy && (d < 90 || big || isAim || isLock || a.isPilot) ? a.name : null);   // 아군(윙맨) 이름표는 없앴다 — 파란 꺾쇠만
+    const em = enemy && (isAim || isLock);   // 조준·락온 중인 표적: 더 굵은 꺾쇠 + 이름·거리 + 머리 위 삼각 표지 (고정 — 깜빡임 없음)
+    const lab = enemy && (d < 90 || big || isAim || isLock || a.isPilot) ? (em && settings.hud.distance !== false ? `${a.name} ${Math.round(d)}m` : a.name) : null;
+    const b = h.bracket(a.pos, cam, a.radius * 1.15, col, lab, K, em ? 3.4 : enemy ? 2.6 : 2);   // 아군(윙맨) 이름표는 없앴다 — 파란 꺾쇠만
     if (!b) { if (isBoss) h.marker(a.pos, cam, bossCol(a), a.name || "보스", d); continue; }   // 화면 밖 보스: 가장자리에 방향·거리
     if (isBoss && d > 90) h.text(`${Math.round(d)}m`, b.x, b.y + b.px + 20 * u, { size: 12, align: "center", color: "#ff8a8a" });
     if (enemy && a.rk && (d < 140 || isAim || isLock)) {   // 계급 색 마름모: 병 노랑 · 부사관 초록 · 장교 파랑 · 고위 장교 빨강
       const r = 7 * u, x = b.x - b.px - 3 * u, y = b.y - b.px - 3 * u;
       g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); h.fill2(a.rk.css, 2);
     }
-    if (enemy || big) h.bar(b.x - b.px, b.y + b.px + 5 * u, b.px * 2, 4 * u, a.hp / a.maxHp, enemy ? "#ff5a5a" : "#5aa9ff");
+    if (em && P.E) {   // 머리 위 삼각 표지 (이름표 위)
+      const ty = b.y - b.px - 24 * u * K, tr = 7 * u * K;
+      g.beginPath(); g.moveTo(b.x - tr, ty - tr); g.lineTo(b.x + tr, ty - tr); g.lineTo(b.x, ty + tr * 0.8); g.closePath(); h.fill2(col, 2.4);
+    }
+    if (enemy || big) h.bar(b.x - b.px, b.y + b.px + 5 * u, b.px * 2, (enemy ? 5 * K : 4) * u, a.hp / a.maxHp, enemy ? "#ff5a5a" : "#5aa9ff");
     if (isLock && enemy) lockRing(h, b, clamp(c.lockT / LOCK_T, 0, 1), s.time);
   }
 
@@ -191,20 +201,20 @@ function nearest3(c, h) {
 // 앞서 그린 숫자와 겹치면 겹친 만큼 연하게 — 겹침 정도에 따라 연속으로 변해 켜졌다 꺼졌다 하지 않는다
 function distLabel(h, d, x, y, col) {
   if (_lblN >= LBL_MAX || settings.hud.distance === false) return;
-  const u = h.u, bw = 34 * u, bh = 12 * u, a0 = h.g.globalAlpha;
+  const u = h.u, bw = 38 * u * K, bh = 14 * u * K, a0 = h.g.globalAlpha;
   let ov = 0;
   for (let i = 0; i < _lblN; i++) ov = Math.max(ov, Math.max(0, 1 - Math.abs(_lx[i] - x) / bw) * Math.max(0, 1 - Math.abs(_ly[i] - y) / bh));
   const k = 1 - clamp((ov - 0.15) / 0.45, 0, 1);
   if (k <= 0) return;
   _lx[_lblN] = x; _ly[_lblN] = y; _lblN++;
   h.g.globalAlpha = a0 * k;
-  h.text(`${Math.round(d)}m`, x, y, { size: 10.5, align: "center", mono: true, color: col });
+  h.text(`${Math.round(d)}m`, x, y, { size: 12 * K, align: "center", mono: true, color: col });
   h.g.globalAlpha = a0;
 }
 
 // 가까운 적: 몸체 둘레의 얇은 모서리 꺾쇠 (화면상 크기에 맞춘다 — 몸체를 덮지 않고 바깥을 감싼다)
 function nearBracket(h, x, y, r, col, lw) {
-  const g = h.g, u = h.u, c = Math.min(r * 0.42, 14 * u);
+  const g = h.g, u = h.u, c = Math.min(r * 0.42, 14 * u * K);
   g.beginPath();
   for (let i = 0; i < 4; i++) {
     const sx = i === 0 || i === 3 ? -1 : 1, sy = i < 2 ? -1 : 1;
@@ -251,23 +261,23 @@ function farMark(c, h, a, d, focal, full) {
     h.bar(_m.x - rpx, _m.y + rpx + 5 * u, rpx * 2, 3 * u, a.hp / a.maxHp, "#ff5a5a");
   }
   if (P.E && kIn < 1) {
-    const r = clamp(rpx * 1.3 + 4 * u, 11 * u, h.H * 0.3);
-    h.fade((1 - kIn) * 0.95);
-    nearBracket(h, _m.x, _m.y, r, boss ? col : NEAR_COL, boss ? 2.4 : 1.6);
-    if (lbl) distLabel(h, d, _m.x, _m.y + r + 13 * u, boss ? col : "#ff9a9a");
+    const r = clamp(rpx * 1.3 + 5 * u * K, 13 * u * K, h.H * 0.3);
+    h.fade((1 - kIn) * 0.98);
+    nearBracket(h, _m.x, _m.y, r, boss ? col : NEAR_COL, (boss ? 3.4 : 2.6) * K);
+    if (lbl) distLabel(h, d, _m.x, _m.y + r + 15 * u * K, boss ? col : "#ffb0b0");
   }
   if (kIn <= 0) { h.fade(1); return; }
   const kOut = boss ? 1 : clamp((P.out1 - d) / (P.out1 - P.out0), 0, 1);
   if (kOut <= 0) { h.fade(1); return; }
   const far = clamp((d - P.in1) / 220, 0, 1);
   const r = P.E
-    ? Math.max(5, (7 - 1.5 * far) * u * (boss ? 1.5 : big ? 1.15 : 1))     // 반폭: 대략 10~14px (보스 더 크게)
+    ? Math.max(8, (8.5 - 1.5 * far) * u * K * (boss ? 1.5 : big ? 1.15 : 1))     // 반폭: 대략 10~14px × 설정 배율 (보스 더 크게)
     : Math.max(3.5, (5.5 - 1.5 * far) * u * (boss ? 1.45 : big ? 1.15 : 1)); // 예전: 대략 7~11px
   const x = _m.x, y = _m.y - Math.min(rpx, 40 * u) - r - 5 * u;
   h.fade(kIn * kOut);
   g.beginPath(); g.moveTo(x, y - r * 1.15); g.lineTo(x + r, y); g.lineTo(x, y + r * 1.15); g.lineTo(x - r, y); g.closePath();
-  h.fill2(P.E ? col : mid ? "#ffb02e" : FAR_COL, P.E ? 2.2 : 1.6);
-  if (P.E) { if (lbl) distLabel(h, d, x, y - r * 1.15 - 5 * u, boss ? col : "#ff9a9a"); }
+  h.fill2(P.E ? col : mid ? "#ffb02e" : FAR_COL, P.E ? 3 : 1.6);
+  if (P.E) { if (lbl) distLabel(h, d, x, y - r * 1.15 - 6 * u * K, boss ? col : "#ffb0b0"); }
   else if (boss) h.text(`${Math.round(d)}m`, x, y - r - 6 * u, { size: 11, align: "center", color: "#ff8a8a" });
   h.fade(1);
 }
@@ -287,7 +297,7 @@ function edgeArrows(h) {
   }
   for (let i = 0; i < n; i++) _ord[i] = i;
   for (let i = 1; i < n; i++) { const v = _ord[i]; let j = i - 1; while (j >= 0 && _edge[_ord[j]].ang > _edge[v].ang) { _ord[j + 1] = _ord[j]; j--; } _ord[j + 1] = v; }
-  const sep = 21 * u, cx = h.W / 2;
+  const sep = 25 * u * K, cx = h.W / 2;
   const hw = h.W / 2 - 54 * u - Math.max(h.safe.l, h.safe.r);
   for (let q = 0; q < n; q++) {
     const o = _edge[_ord[q]], e = h.edgePt(o.ang, _ep), vert = Math.abs(Math.abs(e.x - cx) - hw) < 1;
@@ -302,9 +312,13 @@ function edgeArrows(h) {
       else { x = b.x + (x >= b.x ? sep : -sep); if (x > hi || x < lo) x = clamp(b.x - (x > hi ? sep : -sep), lo, hi); }
     }
     o.x = x; o.y = y;
-    const k = clamp((o.d - 25) / (P.edgeR - 25), 0, 1);
-    h.fade(1 - 0.55 * k);
-    h.chevron(x, y, o.ang, (14 - 6 * k) * u, FAR_COL, 2.2);
+    const k = clamp((o.d - 25) / (P.edgeR - 25), 0, 1), sz = (16 - 6 * k) * u * K;
+    h.fade(1 - 0.35 * k);
+    h.chevron(x, y, o.ang, sz, FAR_COL, 3);
+    if (_ord[q] < 3 && settings.hud.distance !== false) {   // 가장 가까운 셋은 거리 숫자 (화살표 안쪽)
+      h.fade(1 - 0.2 * k);
+      h.text(`${Math.round(o.d)}m`, x - Math.cos(o.ang) * (sz * 1.5 + 10 * u * K), y - Math.sin(o.ang) * (sz * 1.1 + 6 * u * K) + 4 * u * K, { size: 12 * K, align: "center", mono: true, color: "#ffb0b0" });
+    }
   }
   h.fade(1);
 }

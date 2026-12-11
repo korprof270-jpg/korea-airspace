@@ -390,7 +390,7 @@ export class UI {
     const lk = !!(o.locked || o.soft);   // locked = 누를 수 없음 · soft = 흐리게 + 자물쇠지만 눌러서 내용은 볼 수 있음
     const bg = o.route ? `<span class="hbg hroute" aria-hidden="true">${o.route}</span>` : o.pic ? `<span class="hbg hpic" aria-hidden="true">${dImg(o.pic)}</span>` : o.thumb ? `<span class="hbg hthumb" aria-hidden="true">${this._thumb("map", o.thumb)}</span>` : `<span class="hbg" aria-hidden="true"></span>`;
     const no = o.no === false ? "" : `<span class="hno" aria-hidden="true">${o.no != null ? esc(o.no) : String(i + 1).padStart(2, "0")}</span>`;
-    return `<button class="hcard${o.cur ? " cur" : ""}${lk ? " lk" : ""}" style="--c:${o.c};${o.img ? `--img:url(img/title/${o.img}.jpg);` : ""}--d:${Math.min(i, 8) * 70}ms"${o.locked ? " disabled" : ` data-a="${act}" data-v="${esc(id)}"${o.k ? ` data-k="${o.k}"` : ""}`}${o.cur ? ' aria-pressed="true"' : ""}>
+    return `<button class="hcard${o.no === false ? "" : " hasno"}${o.cur ? " cur" : ""}${lk ? " lk" : ""}" style="--c:${o.c};${o.img ? `--img:url(img/title/${o.img}.jpg);` : ""}--d:${Math.min(i, 8) * 70}ms"${o.locked ? " disabled" : ` data-a="${act}" data-v="${esc(id)}"${o.k ? ` data-k="${o.k}"` : ""}`}${o.cur ? ' aria-pressed="true"' : ""}>
       ${bg}<span class="hshade" aria-hidden="true"></span>${no}
       ${o.badge ? `<span class="hbadge">${esc(o.badge)}</span>` : ""}
       <span class="htx"><small>${esc(o.en || "")}</small><b>${esc(o.name)}</b><em>${esc(o.desc || "")}</em>${o.list ? `<span class="hlist">${o.list.map((x) => `<i>${esc(x)}</i>`).join("")}</span>` : ""}</span>
@@ -631,7 +631,7 @@ export class UI {
     }).join("")) : "";
     const stCards = this._picks(list.map((x, i) => {
       const open = unlocked(x), cl = SY.cleared(x), n = cl ? stageStars(x) : 0;
-      return this._prow("stage", x.id, x.id === st.id, { c: m.c, en: `${KIND[x.kind]}${x.boss ? (SY.isBoss(x) ? " · BOSS" : " · 중간 보스") : ""}`, name: `${x.no}단계 · ${x.title}`, desc: SY.missionMod(x) ? "⚑ 작전 변경" : "",
+      return this._prow("stage", x.id, x.id === st.id, { c: m.c, en: `${x.no}단계 · ${KIND[x.kind]}${x.boss ? (SY.isBoss(x) ? " · BOSS" : " · 중간 보스") : ""}`, name: x.title, desc: SY.missionMod(x) ? "⚑ 작전 변경" : "",
         no: String(x.no).padStart(2, "0"), badge: cl ? "★".repeat(n) + "☆".repeat(3 - n) : open ? "도전" : "", soft: !open }, i);
     }).join(""));
     const open = unlocked(st);
@@ -697,6 +697,7 @@ export class UI {
     const t = this.sel.stab || "main", n = BD.newCount();
     return this._hseg("스토리", [["main", "본편", { on: t === "main" }], ["bond", `♥ 인연${n ? ` <i class="nb">${n}</i>` : ""}`, { on: t === "bond" }], ["end", `엔딩 ${BD.endingsGot().length}/${BD.ENDINGS.length}`, { on: t === "end" }]], "stab");
   }
+  a_stab(v) { this.sel.stab = v; if (v === "main") this._stDetail = false; this._persist(); this._scroll = null; this.show("setup"); }
   _storyShell(en, title, body, bar) {
     return this._lscreen("lm-story", MODE_META.challenge.c, en, title, `<div class="lscroll" data-scroll>${body}</div>`, { head: `<span class="hprog">${progress()}/${story().flat.length} 단계</span>${this._stabs()}`, foot: bar });
   }
@@ -1569,6 +1570,8 @@ export class UI {
         <div class="switches">${HUD_ITEMS.map(([k, label, hint]) => this.sw(`hud.${k}`, label, hint)).join("")}</div>
         <h3>모양</h3>
         ${this.pct("hud.scale", "HUD 크기", 0.8, 1.3, 0.05)}
+        <div class="opt"><label>표적 표시 크기</label>${this.seg("hud.markSize", [[1, "보통"], [1.25, "크게"], [1.5, "아주 크게"]], h.markSize || 1.25, "set")}
+          <div class="hint">적 표식·꺾쇠·화면 밖 화살표·거리 숫자의 크기 (적 위치 표시 강화가 켜져 있을 때)</div></div>
         ${this.pct("hud.opacity", "HUD 불투명도", 0.3, 1, 0.05)}
         <h3>화면 효과</h3>
         ${this.pct("fx.shake", "화면 흔들림", 0, 1.5, 0.05, "충돌·피격·발사 때 흔들림 세기")}
