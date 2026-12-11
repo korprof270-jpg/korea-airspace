@@ -25,7 +25,7 @@ export const MARK_R = 200;
 //   끄면 예전 표시(80m 밖 작은 마름모·화살표 6개)로 돌아간다
 const FAR_COL = "#ff4d4d", NEAR_COL = "#ff3a3a", BOSS_COL = "#ff8a1a", MID_COL = "#ffc83a";
 const LEG = { E: false, in0: 70, in1: 90, out0: 380, out1: 420, edgeN: 6, edgeR: 420 };     // 예전 표시
-const ENH = { E: true, in0: 70, in1: 90, out0: 560, out1: 620, edgeN: 10, edgeR: 600 };     // 강화 표시
+const ENH = { E: true, in0: 100, in1: 130, out0: 560, out1: 620, edgeN: 10, edgeR: 600 };     // 강화 표시
 const EDGE_MAX = 10;                       // 화면 밖 화살표 최대 수(가까운 순)
 const VIG_R = 60;                          // 이 거리 안의 화면 밖 적이 가장자리 빛을 켠다(m)
 const LBL_MAX = 12;                        // 한 화면 거리 숫자 최대 수
@@ -117,11 +117,12 @@ export function drawCombatHud(c, h, o = {}) {
     const b = h.bracket(a.pos, cam, a.radius * 1.15, col, lab, K, em ? 3.4 : enemy ? 2.6 : 2);   // 아군(윙맨) 이름표는 없앴다 — 파란 꺾쇠만
     if (!b) { if (isBoss) h.marker(a.pos, cam, bossCol(a), a.name || "보스", d); continue; }   // 화면 밖 보스: 가장자리에 방향·거리
     if (isBoss && d > 90) h.text(`${Math.round(d)}m`, b.x, b.y + b.px + 20 * u, { size: 12, align: "center", color: "#ff8a8a" });
-    if (enemy && a.rk && (d < 140 || isAim || isLock)) {   // 계급 색 마름모: 병 노랑 · 부사관 초록 · 장교 파랑 · 고위 장교 빨강
+    if (enemy && a.rk && d >= 100 && (d < 140 || isAim || isLock)) {   // 가까우면(100m 안) 식별 마름모를 그리지 않는다 — 몸체를 가린다
+   // 계급 색 마름모: 병 노랑 · 부사관 초록 · 장교 파랑 · 고위 장교 빨강
       const r = 7 * u, x = b.x - b.px - 3 * u, y = b.y - b.px - 3 * u;
       g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); h.fill2(a.rk.css, 2);
     }
-    if (em && P.E) {   // 머리 위 삼각 표지 (이름표 위)
+    if (em && P.E && d >= 100) {   // 머리 위 삼각 표지 (가까우면 생략) (이름표 위)
       const ty = b.y - b.px - 24 * u * K, tr = 7 * u * K;
       g.beginPath(); g.moveTo(b.x - tr, ty - tr); g.lineTo(b.x + tr, ty - tr); g.lineTo(b.x, ty + tr * 0.8); g.closePath(); h.fill2(col, 2.4);
     }
@@ -457,19 +458,19 @@ function reticle(c, h) {
   const x = _s.x, y = _s.y, t = s.time;
   const aim = !!c.aim, hot = !!p.overheated, lockK = c.lock ? clamp(c.lockT / LOCK_T, 0, 1) : 0, hit = clamp((c.hitMark || 0) / 0.32, 0, 1);
   const col = hot ? "#ff6a3a" : c.killMark > 0.8 ? "#ff3b3b" : hit > 0.5 ? (c.hitKind === "shield" ? "#bff4ff" : "#fff6c8") : aim ? "#ff6a3a" : "#ffffff";
-  const gap = (aim ? 4.5 : 8) * u + hit * 3 * u, len = (aim ? 11 : 9) * u;
+  const gap = (aim ? 5 : 8) * u + hit * 3 * u, len = (aim ? 14 : 12) * u;
 
   // 평소(표적 없음)는 가는 반투명 십자, 표적이 걸리거나 명중·과열이면 또렷하게
-  const idle = !aim && !hot && hit <= 0 && !(c.killMark > 0), ra = idle ? 0.5 : 0.95;
+  const idle = !aim && !hot && hit <= 0 && !(c.killMark > 0), ra = idle ? 0.92 : 1;
   g.save(); g.translate(x, y);
   if (hot) g.rotate(Math.PI / 4);
   g.beginPath();
   g.moveTo(gap, 0); g.lineTo(gap + len, 0); g.moveTo(-gap, 0); g.lineTo(-gap - len, 0);
   g.moveTo(0, gap); g.lineTo(0, gap + len); g.moveTo(0, -gap); g.lineTo(0, -gap - len);
-  h.thin(col, (idle ? 1.4 : 2.2) * u, ra);
+  h.thin(col, (idle ? 2.6 : 3.2) * u, ra);
   g.restore();
-  g.beginPath(); g.arc(x, y, (idle ? 1.6 : 2.2) * u, 0, 7);
-  { const a0 = g.globalAlpha; g.globalAlpha = a0 * ra; g.fillStyle = col; g.fill(); g.globalAlpha = a0; }
+  g.beginPath(); g.arc(x, y, (idle ? 3 : 3.6) * u, 0, 7);
+  { const a0 = g.globalAlpha; g.globalAlpha = a0 * ra; g.lineWidth = 2 * u; g.strokeStyle = "rgba(0,0,0,0.75)"; g.stroke(); g.fillStyle = col; g.fill(); g.globalAlpha = a0; }
 
   // 조준 중: 표적을 감싸는 회전 꺾쇠
   if (aim && !hot) {
