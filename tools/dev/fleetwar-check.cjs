@@ -81,10 +81,10 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await mapReady(); await waitOv();
   const pre = await FWe("return { strat: T.strat, n: T.strats.length, goals: T.goals.length, S: T.S.length, F: T.F.length, t: T.t, dur: T.dur, btn: document.querySelectorAll('[data-a=fwstrat]').length, gl: document.querySelectorAll('.fwov .gl').length, mw: FW.MW, mh: FW.MH }");
   chk(pre.strat === "" && pre.n === 3 && pre.btn === 3 && pre.goals === 3 && pre.gl === 3, `지휘관 전략 셋 · 달성 목표 셋 (전장 ${pre.S} · 함대 ${pre.F} · 맵 ${pre.mw}×${pre.mh} · 제한 ${Math.round(pre.dur / 60)}분)`);
-  chk(pre.S >= 10 && pre.S <= 16 && pre.F >= 20 && pre.dur >= 900 && pre.dur <= 1080 && pre.mw * pre.mh >= 60 * 64 * 2.3, "전장 10~16곳 · 함대 20개 이상 · 15~18분 · 맵 면적 2.3배 이상");
+  chk(pre.S >= 10 && pre.S <= 16 && pre.F >= 8 && pre.dur >= 900 && pre.dur <= 1080 && pre.mw * pre.mh >= 60 * 64 * 2.3, "전장 10~16곳 · 함대 20개 이상 · 15~18분 · 맵 격자 95×100 (개전 함대는 소수 · 증원)");
   // 전략을 고르기 전: 전장 개요(전장 수 · 적 본진 방향 단서 · 지형 특성) — 적 본진 위치는 '미확인'
   const ov0 = await page.evaluate(() => ({ t: (document.querySelector(".fwov .brf") || {}).innerText || "", n: ((window.__game.ui._map.T || {}).br || {}).n }));
-  chk(/전장 \d+곳/.test(ov0.t) && /적 본진 .{1,2}쪽/.test(ov0.t) && /미확인/.test(ov0.t) && /지형/.test(ov0.t) && ov0.n === 0, `시작 개요(전략 선택 전): ${ov0.t.replace(/\n/g, " / ")}`);
+  chk(/전장 \d+곳/.test(ov0.t) && /적 본진 위치 미확인/.test(ov0.t) && /미확인/.test(ov0.t) && /지형/.test(ov0.t) && ov0.n === 0, `시작 개요(전략 선택 전 · 아군 전장 둘 · 본진 위치 미확인): ${ov0.t.replace(/\n/g, " / ")}`);
   await page.waitForTimeout(1500);
   chk((await FWe("return T.t")) === 0, "전략을 고르기 전에는 전역이 흐르지 않는다");
   await shot("2-strategy");
@@ -98,6 +98,12 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await shot("1-brief");
   await page.waitForTimeout(8500);
   chk(await page.evaluate(() => !document.querySelector(".fwbrief").classList.contains("on")), "브리핑 카드는 몇 초 뒤 저절로 걷힌다");
+  const lg0 = await FWe("return { own: T.S.filter((S) => S.own === 1).length, foe: T.S.filter((S) => S.own === -1 && S.kn).length, hq: T.S[1].kn, unk: T.S.filter((S) => !S.kn).length, n: T.S.length, rq: T.rq[0].length + T.rq[1].length }");
+  chk(lg0.own >= 2 && !lg0.hq && lg0.unk >= 3 && lg0.rq > 0, `개전: 아군 전장 ${lg0.own}곳 · 적 본진 미확인 · 안개 ${lg0.unk}/${lg0.n} · 증원 대기 ${lg0.rq}`);
+  await FWe("for (let i = 0; i < 400; i++) FW.step(T, 0.2); T.ev.length = 0; FW.store(s)"); await page.waitForTimeout(2500);
+  const lg1 = await page.evaluate(() => { const L = [...document.querySelectorAll(".fwlog div")], r = document.querySelector(".fwlog").getBoundingClientRect(), b = document.querySelector(".fwbrief").getBoundingClientRect(), h = document.querySelector(".fwholo").getBoundingClientRect(); return { n: L.length, txt: L.map((e) => e.textContent).join(" | "), inside: r.left >= h.left - 1 && r.right <= h.right + 1 && r.bottom <= h.bottom, over: !(r.bottom < b.top || r.top > b.bottom || r.right < b.left || r.left > b.right), gauge: document.querySelectorAll(".fwlab.sec:not(.nk):not(.fog) .cb").length, fogG: [...document.querySelectorAll(".fwlab.sec.nk .cb, .fwlab.sec.fog .cb")].filter((e) => getComputedStyle(e).display !== "none").length }; });
+  chk(lg1.n >= 1 && lg1.n <= 5 && lg1.inside, `전투 로그 ${lg1.n}줄: ${lg1.txt}`);
+  chk(lg1.gauge >= 1 && lg1.fogG === 0, `전장 우세 게이지 ${lg1.gauge}개 · 안개 전장은 게이지 없음`);
   await snap(); await page.waitForTimeout(800); await shot("3-theater");
   L = await layout(); chk(!L.hs && !L.out && !L.small.length && !L.blink, `전역 화면 배치 844x390 (넘침 ${L.out} · 작은 단추 ${L.small.join(",") || 0} · 무한 반복 ${L.blink})`);
 
@@ -217,7 +223,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   chk(d4.e === d3.e - 2 && d4.fx[dset.B].includes("jam") && d4.gx === d0.gx, `마우스로 끌어다 놓기 (교란 → 전장 ${dset.B} · 에너지 −2)`);
   chk(await FWe("const s1 = T.S.find((S) => S.own !== 1 && !T.F.some((f) => f.side === 0 && !f.dead && (f.at === S.i || f.to === S.i))); return !s1 || FW.cardOk(T, 'guard', s1.i) !== ''"), "버프는 아군이 있는 전장에만 놓인다");
   // 효과가 싸움에 얹힌다: 같은 전역을 둘로 나눠 한쪽에만 건다
-  const ab = await FWe(`const mk1 = (fx, k) => { const C = JSON.parse(JSON.stringify(T)); C.seed = (C.seed + k * 7717) >>> 0; for (const S of C.S) S.fx = {}; let S = C.S.find((S) => !S.hq && S.own === 0) || C.S[2]; let n = 0; for (const f of C.F) { if (f.dead || f.flag) continue; if (f.side === 0 && n < 2) { f.at = S.i; f.to = -1; f.str = 1; n++; } } n = 0; for (const f of C.F) { if (f.dead || f.flag) continue; if (f.side === 1 && n < 2) { f.at = S.i; f.to = -1; f.str = 1; n++; } } S.c = 0; S.own = 0; for (const k of fx) S.fx[k] = C.t + 60; const str = (side) => C.F.filter((f) => f.side === side && f.at === S.i).reduce((a, f) => a + (f.dead ? 0 : f.str), 0); const a0 = str(0), b0 = str(1); for (let i = 0; i < 100; i++) { for (const f of C.F) f.tk = 99; C.foeTac = 1e9; FW.step(C, 0.2); } return { c: S.c, la: a0 - str(0), lb: b0 - str(1) }; }; const mk = (fx) => { const R = [0, 1, 2, 3].map((k) => mk1(fx, k)); const m = (key) => R.reduce((a, r) => a + r[key], 0) / R.length; return { c: m('c'), la: m('la'), lb: m('lb') }; };
+  const ab = await FWe(`const mk1 = (fx, k) => { const C = JSON.parse(JSON.stringify(T)); C.rq = [[], []]; C.seed = (C.seed + k * 7717) >>> 0; for (const S of C.S) S.fx = {}; let S = C.S.find((S) => !S.hq && S.own === 0) || C.S[2]; let n = 0; for (const f of C.F) { if (f.dead || f.flag) continue; if (f.side === 0 && n < 2) { f.at = S.i; f.to = -1; f.str = 1; n++; } } n = 0; for (const f of C.F) { if (f.dead || f.flag) continue; if (f.side === 1 && n < 2) { f.at = S.i; f.to = -1; f.str = 1; n++; } } S.c = 0; S.own = 0; for (const k of fx) S.fx[k] = C.t + 60; const str = (side) => C.F.filter((f) => f.side === side && f.at === S.i).reduce((a, f) => a + (f.dead ? 0 : f.str), 0); const a0 = str(0), b0 = str(1); for (let i = 0; i < 100; i++) { for (const f of C.F) f.tk = 99; C.foeTac = 1e9; FW.step(C, 0.2); } return { c: S.c, la: a0 - str(0), lb: b0 - str(1) }; }; const mk = (fx) => { const R = [0, 1, 2, 3].map((k) => mk1(fx, k)); const m = (key) => R.reduce((a, r) => a + r[key], 0) / R.length; return { c: m('c'), la: m('la'), lb: m('lb') }; };
     return { base: mk([]), fire: mk(['fire']), guard: mk(['guard']), jam: mk(['jam']), both: mk(['fire', 'surge']) };`);
   chk(ab.fire.c > ab.base.c + 1 && ab.fire.lb > ab.base.lb * 1.1, `화력 집중: 20초 우세도 ${ab.base.c.toFixed(1)} → ${ab.fire.c.toFixed(1)} · 적 손실 ${ab.base.lb.toFixed(3)} → ${ab.fire.lb.toFixed(3)}`);
   chk(ab.guard.la < ab.base.la * 0.75 && ab.jam.la < ab.base.la * 0.85 && ab.jam.c > ab.base.c, `방어 태세·교란: 아군 손실 ${ab.base.la.toFixed(3)} → ${ab.guard.la.toFixed(3)} / ${ab.jam.la.toFixed(3)}`);

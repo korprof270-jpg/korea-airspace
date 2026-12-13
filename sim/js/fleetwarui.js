@@ -39,8 +39,15 @@ const CSS = `
 .fwscr .fwlab b{display:block;color:var(--c)}
 .fwscr .fwlab span{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:5px;background:rgba(3,8,18,.7);margin-top:1px;color:#cfe0f5}
 .fwscr .fwlab.sec b{font-size:11.5px}.fwscr .fwlab.sec.on b{color:#fff}
-.fwscr .fwlab .cb{display:block;width:54px;height:5px;margin:2px auto 0;border-radius:3px;background:#ff6a50;overflow:hidden;border:1px solid rgba(2,6,17,.8)}
-.fwscr .fwlab .cb u{display:block;height:100%;background:#4fe0ff;width:50%}
+.fwscr .fwlab .cb{display:block;position:relative;width:58px;height:6px;margin:2px auto 0;border-radius:3px;background:#ff6a50;overflow:hidden;border:1px solid rgba(2,6,17,.85);transition:box-shadow .4s}
+.fwscr .fwlab .cb u{display:block;height:100%;background:#4fe0ff;width:50%;transition:width .6s ease}
+.fwscr .fwlab .cb::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(2,6,17,.75)}
+.fwscr .fwlab .eg{display:none;font-style:normal;font-size:10px;font-weight:900;color:#ffc9a0;line-height:1.1;margin-top:1px}
+.fwscr .fwlab.fight .eg{display:block}.fwscr .fwlab.fight .cb{box-shadow:0 0 0 1px #ffb48a}
+.fwscr .fwlab.nk b{color:#7f93ad;font-weight:800}.fwscr .fwlab.nk .cb,.fwscr .fwlab.nk .eg,.fwscr .fwlab.fog .cb,.fwscr .fwlab.fog .eg{display:none}.fwscr .fwlab.fog b{opacity:.7}.fwscr .fwlab.nk .fxs{display:none}
+.fwscr .fwlog{position:absolute;left:8px;top:8px;width:min(232px,calc(100% - 70px));display:flex;flex-direction:column;gap:2px;pointer-events:none;z-index:2}
+.fwscr .fwlog div{font-size:11.5px;font-weight:800;line-height:1.3;color:#cfe0f5;padding:1px 7px 1px 6px;border-left:2px solid rgba(143,200,255,.5);background:linear-gradient(90deg,rgba(3,10,22,.72),rgba(3,10,22,0));text-shadow:0 1px 2px #020611;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity 1.2s linear}
+.fwscr .fwlog div.nt{transition:none}.fwscr .fwlog div.g{color:#9ff0ff;border-left-color:#4fd8ff}.fwscr .fwlog div.b{color:#ffb4a4;border-left-color:#ff6a50}
 .fwscr .fwmsg{position:absolute;left:50%;top:10px;transform:translateX(-50%);padding:6px 12px;border-radius:8px;background:rgba(3,8,18,.9);border:1px solid var(--ln);font-size:12.5px;font-weight:800;color:#ffd9a0;pointer-events:none;white-space:nowrap;z-index:2}
 .fwscr .fwbrief{position:absolute;left:8px;bottom:8px;max-width:min(262px,calc(100% - 66px));padding:6px 10px 6px 9px;border-radius:8px;background:rgba(3,10,22,.88);border:1px solid var(--ln);border-left:3px solid var(--bc,#8fc8ff);opacity:0;transition:opacity .7s ease;pointer-events:none;z-index:2;font-size:12px;line-height:1.4}
 .fwscr .fwbrief.on{opacity:1}
@@ -113,7 +120,7 @@ const CSS = `
 .fwscr .fwvw{position:absolute;right:6px;top:6px;display:flex;flex-direction:column;gap:4px;z-index:2;transition:opacity .35s}
 .fwscr .fwvw button{width:42px;height:34px;border-radius:8px;border:1px solid var(--ln);background:rgba(10,24,48,.86);font-size:11.5px;font-weight:800;color:#cfe0f5}
 @media (max-width:620px){.fwscr .fwb{flex-direction:column}.fwscr .fwside{width:auto;max-height:36%;border-left:0;border-top:1px solid var(--ln)}.fwscr .tg.opt{display:none}}
-@media (max-height:420px){.fwscr .fwvw button{height:30px}.fwscr .card{height:46px}}
+@media (max-height:420px){.fwscr .fwvw button{height:30px}.fwscr .card{height:46px}.fwscr .fwlog div{font-size:10.5px;line-height:1.25}.fwscr .fwlog{top:5px;left:6px;width:min(206px,calc(100% - 62px))}}
 `;
 
 const lives = (st) => `<span class="tg life"><b>${"♥".repeat(Math.max(0, st.lives))}</b><i>${"♥".repeat(Math.max(0, FW.maxLives(st) - st.lives))}</i></span>`;
@@ -187,11 +194,12 @@ const T = {
     return mp;
   },
   _fwSecInfo(Tt, s) {
-    const S = Tt.S[s], vis = FW.visible(Tt, s), [a, b] = FW.forces(Tt, s), na = Tt.F.filter((f) => f.side === 0 && !f.dead && f.at === s && f.to < 0).length, nb = Tt.F.filter((f) => f.side === 1 && !f.dead && f.at === s && f.to < 0).length;
+    const S = Tt.S[s]; if (!S.kn) return `<div class="inf" style="--c:#7f93ad"><h4>미확인 전장</h4></div><span class="sp"></span><button class="go" data-a="fwsortie" ${FW.canSortie(Tt, s) ? "disabled" : ""}>${FW.canSortie(Tt, s) ? "깊은 전장" : "지원 출격"}</button>`;
+    const vis = FW.visible(Tt, s), [a, b] = FW.forces(Tt, s), na = Tt.F.filter((f) => f.side === 0 && !f.dead && f.at === s && f.to < 0).length, nb = Tt.F.filter((f) => f.side === 1 && !f.dead && f.at === s && f.to < 0).length;
     const why = FW.canSortie(Tt, s), cd = Tt.sortieCd > Tt.t ? Math.ceil(Tt.sortieCd - Tt.t) : 0, M = FW.sectorMod(S);
     const str = (v) => (v <= 0 ? "없음" : v < 0.8 ? "약함" : v < 1.8 ? "보통" : v < 3 ? "강함" : "매우 강함");
     const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
-    return `<div class="inf" style="--c:${OWNC[S.own]}"><h4>${esc(S.name)}<small>${OWNN[S.own]}</small></h4><span class="cb"><u style="width:${Math.round((S.c + 100) / 2)}%"></u></span>
+    return `<div class="inf" style="--c:${OWNC[S.own]}"><h4>${esc(S.name)}<small>${OWNN[S.own]}</small></h4>${vis ? `<span class="cb"><u style="width:${Math.round((S.c + 100) / 2)}%"></u></span>` : ""}
       ${kv("아군", na ? `${na}함대 · ${str(a)}` : "없음")}${kv("적", vis ? (nb ? `${nb}함대 · ${str(b)}` : "없음") : "알 수 없음")}${M.txt ? kv("지형", M.txt) : ""}
       ${FW.effects(Tt, s).length ? `<div class="ob">${FW.effects(Tt, s).map((e) => `<span class="${FW.CARDS[e.k].buff ? "b" : "d"}">${FW.CARDS[e.k].name} ${Math.ceil(e.left / 5) * 5}</span>`).join("")}</div>` : ""}
       <div class="kv"><span>승리 조건 후보</span><b>${S.objs.length}</b></div>${vis ? `<div class="ob">${S.objs.map((k) => `<span>${FW.OBJ[k].name}</span>`).join("")}</div>` : ""}</div>
@@ -200,7 +208,8 @@ const T = {
   _fwSideHtml(st, u) {
     const Tt = st.th, mp = this._map, s = mp ? mp.sel : -1;
     if (s >= 0 && Tt.S[s]) return this._fwSecInfo(Tt, s);
-    return `<div class="fwcard">${Tt.S.map((S) => `<button class="sl" style="--c:${OWNC[S.own]}" data-a="fwsec" data-v="${S.i}"><b>${esc(S.name)}</b><span class="cb"><u style="width:${Math.round((S.c + 100) / 2)}%"></u></span></button>`).join("")}</div>
+    const known = Tt.S.filter((S) => S.kn), nu = Tt.S.length - known.length;
+    return `<div class="fwcard">${known.map((S) => `<button class="sl" style="--c:${OWNC[S.own]}" data-a="fwsec" data-v="${S.i}"><b>${esc(S.name)}</b>${FW.visible(Tt, S.i) ? `<span class="cb"><u style="width:${Math.round((S.c + 100) / 2)}%"></u></span>` : ""}</button>`).join("")}${nu ? `<div class="gl"><i>◇</i><span>미확인 ${nu}곳</span></div>` : ""}</div>
       <div>${Tt.goals.map(goalLine).join("")}${(Tt.br ? Tt.br.log.slice(-2) : []).map((l) => `<div class="gl"><i>▸</i><span>${esc(l.a)}</span></div>`).join("")}</div>`;
   },
   _fwHandHtml(Tt) {
@@ -215,10 +224,10 @@ const T = {
     if (!Tt.strat) ov = `<div class="fwov"><div class="fwbox"><h3>${D.name} 전역 — 전략</h3><div class="brf">${FW.briefOverview(Tt).map(esc).join("<br>")}</div><div class="st3">${Tt.strats.map((k) => `<button data-a="fwstrat" data-v="${k}"><b>${FW.STRATS[k].name}</b><span>${FW.STRATS[k].txt}</span></button>`).join("")}</div>
       <div style="margin-top:8px">${Tt.goals.map(goalLine).join("")}</div><div class="kv"><span>목표 하나마다</span><b style="color:#ffd24a">+${Math.round(FW.GOAL_PTS * (GP.FW_PTS_K[st.diff] || 1))}P</b></div></div></div>`;
     const vw = [["top", "탑"], ["obl", "사선"], ["low", "저각"], ["chase", "추적"], ["home", "⌖"]].map(([k, n]) => `<button data-a="fwview" data-v="${k}"${k === "home" ? ' aria-label="처음 시점"' : ""}>${n}</button>`).join("");
-    const labs = Tt.S.map((S) => `<div class="fwlab sec" data-s="${S.i}" style="--c:${OWNC[S.own]}"><b>${esc(S.name)}</b><i class="cb"><u></u></i><em class="fxs"></em></div>`).join("");
-    const fade = u.fadeIn ? " out" : ""; u.fadeIn = false; u.sideKey = ""; u.handKey = Tt.hand.join();
+    const labs = Tt.S.map((S) => `<div class="fwlab sec${S.kn ? "" : " nk"}" data-s="${S.i}" style="--c:${OWNC[S.own]}"><b>${S.kn ? esc(S.name) : "?"}</b><i class="cb"><u></u></i><small class="eg">교전</small><em class="fxs"></em></div>`).join("");
+    const fade = u.fadeIn ? " out" : ""; u.fadeIn = false; u.sideKey = ""; u.lgKey = ""; u.handKey = Tt.hand.join();
     return `<div class="screen fwscr"><style>${CSS}</style>${this._fwHead(`<h2>${D.name}<small>위협 ${p + 1}</small></h2>${tags}`, "fwleave")}
-      <div class="fwb"><div class="fwl"><div class="fwholo bd">${labs}<div class="fwvw">${vw}</div><div class="fwbrief" aria-live="polite"></div>${this._fwMsg()}</div>
+      <div class="fwb"><div class="fwl"><div class="fwholo bd">${labs}<div class="fwvw">${vw}</div><div class="fwlog"></div><div class="fwbrief" aria-live="polite"></div>${this._fwMsg()}</div>
       <div class="fwdock"><div class="enr"><div>${Array.from({ length: FW.E_MAX }, () => "<i></i>").join("")}</div>에너지</div><div class="fwhand" style="flex:1;display:flex;gap:5px;min-width:0">${this._fwHandHtml(Tt)}</div></div></div>
       <div class="fwside">${this._fwSideHtml(st, u)}</div></div><div class="fwfade${fade}"></div>${ov}</div>`;
   },
@@ -230,11 +239,25 @@ const T = {
     R.querySelectorAll(".enr i").forEach((e, i) => e.classList.toggle("on", i < Tt.energy));
     const sc = R.querySelectorAll(".tg.sc b"); if (sc.length === 2) { sc[0].textContent = a; sc[1].textContent = b; }
     const tm = R.querySelector(".tg.tm"); if (tm) { tm.firstChild.textContent = clock(left); tm.classList.toggle("end", left < 60); }
-    for (const L of this._fwLab || []) { const S = Tt.S[+L.dataset.s]; if (!S) continue; L.style.setProperty("--c", OWNC[S.own]); L.classList.toggle("on", S.i === mp.sel); L.querySelector("u").style.width = Math.round((S.c + 100) / 2) + "%";
+    for (const L of this._fwLab || []) { const S = Tt.S[+L.dataset.s]; if (!S) continue; L.style.setProperty("--c", S.kn ? OWNC[S.own] : "#7f93ad"); L.classList.toggle("on", S.i === mp.sel);
+      const vis = !!S.kn && FW.visible(Tt, S.i), nm = S.kn ? S.name : "?"; if (L._nm !== nm) { L._nm = nm; L.querySelector("b").textContent = nm; }
+      L.classList.toggle("nk", !S.kn); L.classList.toggle("fog", !!S.kn && !vis); L.classList.toggle("fight", vis && S.eg === 1);   // 우세 게이지: 보이는 전장만 · 교전 중이면 표시
+      if (vis) L.querySelector("u").style.width = Math.round((S.c + 100) / 2) + "%";
       const E = FW.effects(Tt, S.i), fk = E.map((e) => e.k + Math.ceil((e.left / e.dur) * 25)).join();   // 걸린 효과 표지 + 남은 시간 고리
       if (L._fk !== fk) { L._fk = fk; L.querySelector(".fxs").innerHTML = E.map((e) => `<i style="--p:${Math.ceil((e.left / e.dur) * 25) * 4};--fc:${FW.CARDS[e.k].buff ? "#6fe6c8" : "#b08cff"}">${FW.CARDS[e.k].ic}</i>`).join(""); } }
+    // 전투 로그: 최근 다섯 줄 · 오래된 줄은 서서히 옅어진다 (줄이 새로 들어올 때만 나타나고, 깜빡이지 않는다)
+    const lgEl = R.querySelector(".fwlog");
+    if (lgEl) {
+      const L = (Tt.lg || []).slice(-5), have = new Map([...lgEl.children].map((e) => [e.dataset.n, e])), first = !lgEl.children.length;
+      for (const [n, e] of have) if (!L.some((l) => String(l.n) === n)) e.remove();
+      for (const l of L) {
+        let e = have.get(String(l.n));
+        if (!e) { e = document.createElement("div"); e.className = l.k + (first ? " nt" : ""); e.dataset.n = l.n; e.textContent = l.a; if (!first) { e.style.opacity = "0"; } lgEl.appendChild(e); void e.offsetWidth; }
+        e.style.opacity = Math.max(0, Math.min(1, 1 - (Tt.t - l.t - 16) / 26)).toFixed(2);
+      }
+    }
     // 옆 칸: 내용이 달라졌을 때만 다시 쓴다
-    const s = mp.sel, key = s >= 0 ? `${s}|${Tt.S[s].own}|${Math.round(Tt.S[s].c / 4)}|${FW.forces(Tt, s).map((v) => Math.round(v * 4)).join()}|${FW.visible(Tt, s)}|${FW.canSortie(Tt, s)}|${Math.ceil(Math.max(0, Tt.sortieCd - Tt.t))}|${FW.effects(Tt, s).map((e) => e.k + Math.ceil(e.left / 5)).join()}` : "L" + Tt.S.map((S) => S.own + ":" + Math.round(S.c / 4)).join() + Tt.goals.map((g) => g.v + "" + g.ok).join() + (Tt.br ? Tt.br.n : 0);
+    const s = mp.sel, key = s >= 0 ? `${s}|${Tt.S[s].kn}|${Tt.S[s].own}|${Math.round(Tt.S[s].c / 4)}|${FW.forces(Tt, s).map((v) => Math.round(v * 4)).join()}|${FW.visible(Tt, s)}|${FW.canSortie(Tt, s)}|${Math.ceil(Math.max(0, Tt.sortieCd - Tt.t))}|${FW.effects(Tt, s).map((e) => e.k + Math.ceil(e.left / 5)).join()}` : "L" + Tt.S.map((S) => S.kn + ":" + S.own + ":" + (S.kn && FW.visible(Tt, S.i) ? Math.round(S.c / 4) : "x")).join() + Tt.goals.map((g) => g.v + "" + g.ok).join() + (Tt.br ? Tt.br.n : 0);
     if (key !== u.sideKey) { u.sideKey = key; const e = R.querySelector(".fwside"); if (e) e.innerHTML = this._fwSideHtml(st, u); }
   },
 
