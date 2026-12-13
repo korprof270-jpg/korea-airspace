@@ -881,7 +881,7 @@ export class StrikeMode extends CombatMode {
   _orders(si) {
     const st = this.st, M = MT[st.type];
     // 진영 진행: 사령부 무전 패널(아래 가운데) 대신 통신 한 줄 — 첫 스테이지는 작전 목적(이야기), 그 뒤는 지휘관이 다음 구역을 한 줄로 (strikecomms.js)
-    if (this.comms) { if (si === 0 && !st.surfB) this.comms.ev("start"); else this.comms.ev("order", { type: st.type, name: st.name, last: !!(st.last || st.surfA || st.surfB) }); return; }
+    if (this.comms) { if (si === 0 && !st.surfB) this.comms.ev("start"); else this.comms.ev("order", { type: st.type, name: st.name, last: !!(st.last || st.surfA || st.surfB), si }); return; }
     if (st.surfA) return this._say(["구역 확보. 마지막 관문, 빗물 저류조로 이동하라. 지하에 남은 적 병력을 모두 쓸어내라.", "저류조를 비우면 비상 수직구로 지상에 오른다. 적 본진은 지상이다."]);
     if (st.surfB) return this._say(["저류조 확보. 지상으로, 저류조 동쪽 비상 수직구. 잠시 정비하고 올라가라.", st.type === "siege" ? "지상에 오르는 즉시 공성 개시. 외곽 방공 포대부터." : "지상에 오르는 즉시 최종 결전. 전 화력 집중."]);
     if (st.last) return this._say([st.type === "siege" ? "구역 확보. 적 본진 요새로 이동하라. 들어서는 즉시 공성 개시, 외곽 방공 포대부터." : "구역 확보. 적 본진 성문 앞으로 이동하라. 마지막 결전, 전 화력 집중."]);
@@ -1301,7 +1301,8 @@ export class StrikeMode extends CombatMode {
     }
     if (a.stBoss && !this.bossDead) this._won();
   }
-  _won() { this.bossDead = true; this.endT = 3.5; if (this.comms) this.comms.ev("clear"); this.s.hud.toast(this.st && this.st.type === "siege" && this.st.final ? "요새 함락 — 작전 성공!" : "최종 보스 격파 — 작전 성공!", "#35ff7a", 3, 32); this.s.game.sound.play("bigkill"); }
+  _won() { this.bossDead = true; this.endT = this.comms && this.comms.on ? 6.6 : 3.5; if (this.comms) this.comms.ev("clear");   // 통신이 켜져 있으면 끝 줄 둘이 다 나올 만큼 (결과 창 전에)
+    this.s.hud.toast(this.st && this.st.type === "siege" && this.st.final ? "요새 함락 — 작전 성공!" : "최종 보스 격파 — 작전 성공!", "#35ff7a", 3, 32); this.s.game.sound.play("bigkill"); }
 
   update(dt) {
     super.update(dt);
@@ -1417,7 +1418,7 @@ export class StrikeMode extends CombatMode {
     if (this.phase === "rest" && st.surf && me.pos.y < this.surfDef.y - 4) { o.pos = this._guide(); o.label = "↑ 수직구"; o.color = MT[st.type].css; return o; }
     if (this.phase === "rest") { o.pos = this._guide(); o.label = st.name; o.dist = this._left(me.pos); o.color = MT[st.type].css; return o; }
     if (this.phase === "fight") {
-      for (const b of this.brains) { const g = b.objective(); if (g) { o.pos = g.pos; o.label = "실드 발생기"; o.color = "#5ab4ff"; return o; } }
+      for (const b of this.brains) { const g = b.objective(); if (g) { o.pos = g.pos; o.label = g.label || "실드 발생기"; o.color = g.col || "#5ab4ff"; return o; } }   // 실드 발생기(옛) · 보스 장치(bossparts.js) · 코어 노출
       const near = (f) => { let best = null, bd = 1e9; for (const a of this.list) if (a.alive && f(a)) { const d = a.pos.distanceTo(me.pos); if (d < bd) { bd = d; best = a; } } return best; };
       if (this.mx && !this.mx.done) { const r = this._devObjective(o); if (r) return r; }
       let best = null;
@@ -1512,8 +1513,9 @@ export class StrikeMode extends CombatMode {
       strikeOp: n, strikeWin: win, strikeFirst: first, strikeTier: TI.id, strikeGift: gift,   // 난이도 배율 · 완주 전용 외형 (garage.onResult · 보상 카드)
         // 정비소 포인트 보상(garage.onResult)이 미션 단계로 올린다
       title: win ? "작전 성공!" : "작전 실패", sub: `${TI.id === "normal" ? "" : TI.name + " · "}미션 ${n} · ${this.op.name} · 스테이지 ${Math.min(this.N, this.si + 1)}/${this.N}`, win, record: win && rec,
-      stars: win ? (this.lives >= 3 ? 3 : this.lives >= 2 ? 2 : 1) : 0,
+      stars: win ? (this.lives >= 3 || (this.lives >= 2 && this.finalStyle === "정면 돌파") ? 3 : this.lives >= 2 ? 2 : 1) : 0,   // 최종 보스를 장치 없이 정면으로 깨면 목숨 하나 덜 남아도 별 3개
       lines: [{ label: "점수", value: `${sc}` }, { label: "격추", value: `${this.kills}` }, { label: "남은 목숨", value: `${this.lives}` },
+        ...(this.finalStyle ? [{ label: "보스 격파", value: this.finalStyle }] : []),
         ...(medal ? [{ label: "훈장", value: `🎖 +${medal}` }] : []),
         ...(gift ? [{ label: `${this.camp.name} ${TI.name} 완주`, value: `전용 외형 「${gift.name}」` }] : []),
         { label: "걸린 시간", value: fmtTime(this.time) }, { label: "최고 기록", value: `${records[this.recKey] || sc}` }],

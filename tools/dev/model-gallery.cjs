@@ -153,26 +153,26 @@ const W = 1280, H = 640;
             });
             G.step(2);
             G.us.forEach((u) => { u.group.visible = true; });
-            G.row(L, { ang: 0.55, gap: 0.14, y, ground: true });
+            G.row(L, { ang: 2.6, gap: 0.14, y, ground: true });
           `, [0.2, 0.22, 1.0, 34]);
         }
         await lineup("mech-" + fname, `
           const C = G.C, L = [];
           const y = G.pad(C.x, C.z, 150, 60);
-          for (const k of ["mech", "titan"]) { const a = G.c.units.spawn(k, { pos: C.clone(), near: true, home: C.clone(), rank: 6 }); const u = a.unit; u.group.visible = true; L.push(u.group); G.objs.push(u.group); G.us.push(u); }
+          for (const k of ["mech", "titan", "siege"]) { const a = G.c.units.spawn(k, { pos: C.clone(), near: true, home: C.clone(), rank: 6 }); const u = a.unit; u.group.visible = true; L.push(u.group); G.objs.push(u.group); G.us.push(u); }
           G.step(2); G.us.forEach((u) => { u.group.visible = true; });
-          G.row(L, { ang: 0.5, gap: 0.2, y, ground: true });
+          G.row(L, { ang: 2.6, gap: 0.2, y, ground: true });
         `, [0.2, 0.2, 1.2, 38]);
       }
       if (want("ships")) {
         await lineup("ships-" + fname, `
           const C = G.C, L = [];
-          for (const k of ["frigate", "destroyer", "cruiser", "carrier"]) {
+          for (const k of ["frigate", "destroyer", "cruiser", "carrier", "flagship"]) {
             const a = G.c.units.spawn(k, { pos: C.clone(), near: true, home: C.clone(), rank: 6 }); const u = a.unit; u.group.visible = true;
             u.home.y = C.y + 250; u.alt = u.altWant = C.y + 250; u.altT = 1e9; u.ang = 0; u.R = 0.01; L.push(u.group); G.objs.push(u.group); G.us.push(u);
           }
           G.step(2); G.us.forEach((u) => { u.group.visible = true; });
-          G.row(L, { ang: 0.5, gap: 0.1, y: C.y + 250 });
+          G.row(L, { ang: 2.5, gap: 0.1, y: C.y + 250 });
         `, [0.2, 0.18, 1.25, 40]);
       }
       if (want("close") && fac === undefined) {

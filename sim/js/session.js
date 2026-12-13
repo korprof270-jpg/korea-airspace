@@ -139,7 +139,7 @@ export class Session {
     if (this.mode.swarm) this.mode.swarm.hud(h);   // 드론 함대전: 함대 전력 막대 + 무전
     this._radio(h);
     this._objHud(h);
-    h.drawToasts(this.game.dt);
+    if (!this.mode.cut) h.drawToasts(this.game.dt);   // 보스 등장 컷 중에는 알림·전투 기록 줄을 가린다 (컷이 끝난 뒤에 이어서 보인다)
   }
 
   // 스토리 목표 체크리스트 (오른쪽 가운데): ✔ 달성 · ● 유지 중 · ✖ 실패 · ○ 판정 대기

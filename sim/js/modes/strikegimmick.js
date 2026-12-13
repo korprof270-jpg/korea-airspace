@@ -45,10 +45,10 @@ export const GIM_KINDS = {
 };
 // 피해 (적 · 보스(최대 체력 비율, 최소값) · 나)
 export const GIM_DMG = {
-  fall: { foe: 600, boss: 0.14, bossMin: 400, me: 70, stag: 3.5 },
-  fuel: { foe: 320, boss: 0.07, bossMin: 220, me: 45, stag: 2 },
-  vent: { foe: 110, boss: 0.012, me: 24, stag: 1.5 },      // 초당
-  hv: { foe: 130, boss: 0.015, me: 20, stag: 2.5 },        // 초당
+  fall: { foe: 600, boss: 0.26, bossMin: 400, me: 70, stag: 3.5 },   // 보스: 최대 체력 비율 (환경 이용은 막을 뚫는 큰 피해)
+  fuel: { foe: 320, boss: 0.13, bossMin: 220, me: 45, stag: 2 },
+  vent: { foe: 110, boss: 0.015, me: 24, stag: 1.5 },      // 초당
+  hv: { foe: 130, boss: 0.03, me: 20, stag: 2.5 },         // 초당
 };
 // 맵 표: fall·haz·dev 는 그 맵에서 쓸 종류(앞의 것부터 돌려 쓴다) · skin 겉모습 · zones 구역 이름별 지정({ fall, haz, dev } 로 그 구역에서 쓸 종류를 바꾼다)
 //  지역 맵(city_r1 …)은 따로 적지 않으면 기본맵 표를 쓴다. indoor: 천장이 있는 맵 — 무너뜨리는 구조물 없이 좁게 놓는다
@@ -488,6 +488,20 @@ export class StrikeGimmicks {
     }
     this._marks();
     if (this.ringDirty) this._rings();
+    if ((this.nearT = (this.nearT || 0) - dt) <= 0) { this.nearT = 0.5; this._bossNear(); }
+  }
+  // 보스가 쓸 수 있는 기믹(무너뜨리는 구조물·연료 탱크) 곁에 서 있으면 한 줄 (기기에 3번까지)
+  _bossNear() {
+    if (this.said.near) return;
+    for (const g of this.L) {
+      if (!(g.cat === "fall" || g.k === "fuel") || g.st !== "ready") continue;
+      const R = g.cat === "fall" ? g.d.H * 0.8 : g.d.R * 0.8;
+      for (const o of this._foes()) if (this._isBoss(o) && Math.hypot(o.pos.x - g.pos.x, o.pos.z - g.pos.z) < R) {
+        this.said.near = 1;
+        if ((this.saidN.near | 0) < SAY_MAX) { this.saidN.near = (this.saidN.near | 0) + 1; saidSave(this.saidN); this.s.hud.say("◆ 보스가 곁에 있다 — 쏴라!", "#ffb02e"); }
+        return;
+      }
+    }
   }
   _isBoss(o) { return !!(o.isStageBoss || o.isMidBoss || o.stBoss || o.bossBar); }
   _brain(o) { return this.m.brains.find((b) => b.a === o) || null; }
@@ -497,9 +511,13 @@ export class StrikeGimmicks {
   _bodyR(o) { const b = this._brain(o); return Math.max(o.radius || 1, o.bodyR || 0, b && b.T && b.T.M ? b.T.M.R * 0.7 : 0); }
   // 한 번에 주는 피해 (보스는 최대 체력 비율). 돌려주는 값: 실제로 깎인 양
   _hurt(o, D, k = 1, why = "") {
-    const boss = this._isBoss(o), amt = (boss ? Math.max(D.bossMin || 0, o.maxHp * D.boss) : D.foe) * k, hp0 = o.hp;
+    const boss = this._isBoss(o), br = boss ? this._brain(o) : null, air = !!br && br.type !== "ground", amt = (boss ? Math.max(D.bossMin || 0, o.maxHp * D.boss * (air ? 1.7 : 1)) : D.foe) * k, hp0 = o.hp;   // 공중 보스는 솟는 불길에 곧게 맞는다(쓸 기믹이 적어 더 크게)
+    const gk = o.guardK;
+    if (br) o.guardK = 1;   // 환경 피해는 보스 장치의 방어를 뚫는다 (bossparts.js BossRig)
     this.c.damage(o, amt, this.me.alive ? this.me : null, o.pos);
+    if (br) o.guardK = gk;
     const got = hp0 - Math.max(0, o.hp);
+    if (br && br.rig) { br.rig.envHit(got); br.rig.envBlast(o.pos, this._bodyR(o) + 12, 0.7); }   // 곁의 장치는 크게 상한다
     if (boss && why) { const b = this._brain(o); if (b && D.stag) b.gimStagger(D.stag); this.log(why, "boss", { name: o.name, dmg: Math.round(got), of: Math.round(o.maxHp), stag: b ? D.stag : 0, shielded: !!o.invulnerable }); }
     return got;
   }
@@ -619,8 +637,10 @@ export class StrikeGimmicks {
     const dt = g.acc; g.acc = 0;
     let n = 0;
     for (const o of [...this._foes()]) if (inside(o, this._bodyR(o))) {
-      const boss = this._isBoss(o);
+      const boss = this._isBoss(o), br = boss ? this._brain(o) : null, gk = o.guardK;
+      if (br) o.guardK = 1;   // 환경 피해는 보스 장치의 방어를 뚫는다
       c.damage(o, (boss ? o.maxHp * D.boss : D.foe) * dt, me.alive ? me : null, o.pos); n++;
+      if (br) { o.guardK = gk; if (br.rig) br.rig.envHit(o.maxHp * D.boss * dt); }
       if (boss && !g.stagged) { g.stagged = true; const b = this._brain(o); if (b) b.gimStagger(D.stag); this.log(tag, "boss in", { name: o.name, stag: b ? D.stag : 0, dps: Math.round(o.maxHp * D.boss) }); }
     }
     if (me.alive && inside(me, 0.8)) { c.damage(me, D.me * dt, null, g.pos); g.meIn = (g.meIn || 0) + D.me * dt; }
@@ -676,7 +696,7 @@ export class StrikeGimmicks {
     if (c.snd.playAt) c.snd.playAt("explode", p, this.s.camera, 1);
     c._blast(_v, 3);
     let n = 0, bossDmg = 0;
-    for (const o of [...this._foes()]) { const dd = o.pos.distanceTo(_v) - this._bodyR(o); if (dd < d.R) { const got = this._hurt(o, D, 1 - 0.6 * Math.max(0, dd) / d.R, "fuel"); if (this._isBoss(o)) bossDmg += got; n++; } }
+    for (const o of [...this._foes()]) { const dd = (this._isBoss(o) ? Math.hypot(o.pos.x - _v.x, o.pos.z - _v.z) : o.pos.distanceTo(_v)) - this._bodyR(o); if (dd < d.R) { const got = this._hurt(o, D, 1 - 0.6 * Math.max(0, dd) / d.R, "fuel"); if (this._isBoss(o)) bossDmg += got; n++; } }   // 보스는 폭발 기둥(위로 솟는 불길)이라 공중 보스도 위에 있으면 맞는다
     let meD = 0;
     if (me.alive) { const dd = me.pos.distanceTo(_v); if (dd < d.R) { meD = D.me * (1 - 0.7 * dd / d.R); c.damage(me, meD, null, _v); } }
     // 곁의 다른 연료 탱크도 불이 붙는다

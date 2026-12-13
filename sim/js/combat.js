@@ -702,6 +702,7 @@ export class Combat {
     if (a.remote) return this._remoteHit(a, amount, attacker, point);           // 다른 사람의 기체·호스트 소유 오브젝트: 맞은 쪽에 보고
     if (a.isPlayer && (a.dodgeT > 0 || this.s.time < (a.spawnGodT || 0))) return;   // 고속 회피 중 · 리스폰 직후 3초는 맞지 않는다
     if (a.armor) amount *= a.armor;
+    if (a.guardK) amount *= a.guardK;   // 보스 장치(bossparts.js BossRig): 방어막·발전기 등이 살아 있으면 줄고, 코어가 노출되면 커진다
     if (a.K && a.K.cloak) a.revealT = 4;   // 스텔스기: 맞으면 4초 동안 드러난다
     if (a.K && a.K.front && a.model && (point || attacker)) {
       // 방패기: 기수(-Z) 쪽 ±70° 에서 온 공격은 방패가 막는다 → 옆·뒤로 돌아 들어가야 한다
@@ -749,7 +750,7 @@ export class Combat {
       if (this.hitfeel) { this.hitfeel.onHit(attacker, point, this._hfS || 0, amount); this._hfS = 0; }   // 종류별 피격음·밀림·휘청임·진동 (hitfeel.js)
       else src ? this.snd.playAt("hurt", src, this.s.camera, clamp(amount / 20, 0.3, 1), 1, 0) : this.snd.play("hurt", clamp(amount / 20, 0.3, 1), 0);   // 맞은 방향에서 들리게
       this.feel.emit("hurt", amount, src);
-    } else if (attacker && attacker.isPlayer) { this.hitMark = HIT_T; this.hitKind = "hp"; this.hitAmt = amount; this.feel.emit("hit", amount, a); this._pop(point || a.pos, amount, a.hp - amount <= 0 ? "kill" : a.armor && a.armor < 0.9 ? "armor" : "hp"); this._pulse(a); }   // 명중 확인음은 feel 이 낸다(연속 명중 시 음 상승)
+    } else if (attacker && attacker.isPlayer) { this.hitMark = HIT_T; this.hitKind = "hp"; this.hitAmt = amount; this.feel.emit("hit", amount, a); this._pop(point || a.pos, amount, a.hp - amount <= 0 ? "kill" : (a.armor && a.armor < 0.9) || (a.guardK && a.guardK < 0.9) ? "armor" : "hp"); this._pulse(a); }   // 명중 확인음은 feel 이 낸다(연속 명중 시 음 상승)
     if (this.h.onDamage) this.h.onDamage(a, amount, attacker);
     if (a.hp <= 0) this.kill(a, attacker);
   }

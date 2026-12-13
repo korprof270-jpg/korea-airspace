@@ -42,7 +42,7 @@ export class CombatMode extends Mode {
     this.bossIntro(b, b.name, o.sub || (mid ? "중간 보스" : "보스"), mid);
     return b;
   }
-  // 등장 컷 (bossintro.js): 카메라가 보스 앞으로 갔다가 조종사 시점으로 부드럽게 돌아온다 (보스 2.0초 · 중간 보스 1.1초).
+  // 등장 컷 (bossintro.js): 카메라가 보스 앞(전신이 보이는 구도)으로 갔다가 조종사 시점으로 부드럽게 돌아온다 (보스 5.4초 · 중간 보스 3.0초).
   // 그동안 전투는 멈추고(탄·피해 없음) 보스의 등장 동작만 실시간으로 돈다. 같은 이름의 보스는 한 판에 한 번만
   bossIntro(a, name, sub, mid = false) {
     a.bossBar = { name, mid };
@@ -52,7 +52,7 @@ export class CombatMode extends Mode {
       return;
     }
     if (this._intro) this._intro.end();
-    const k = (this.cut = { t: 0, dur: mid ? 1.1 : 2.0, tIn: mid ? 0.25 : 0.35, tOut: mid ? 0.35 : 0.5, mixRaw: 0, mix: 0, out: false, a, name, sub, mid });
+    const k = (this.cut = { t: 0, dur: mid ? 3.0 : 5.4, tIn: mid ? 0.6 : 0.9, tOut: mid ? 0.55 : 0.85, hold: mid ? 0.75 : 1.5, mixRaw: 0, mix: 0, out: false, a, name, sub, mid });
     try { this._intro = new BossIntro(this, k); } catch (e) { this._intro = null; }   // 연출을 만들지 못하면 컷 없이 바로 전투
     s.player.frozen = true;
     snd.play("bossalarm", mid ? 0.7 : 1);
@@ -77,7 +77,7 @@ export class CombatMode extends Mode {
     k.mix = still ? 1 : k.mixRaw * k.mixRaw * (3 - 2 * k.mixRaw);
     if (!I) return this._cutEnd();
     // 등장 동작: 카메라가 반쯤 갔을 때 시작해 돌아오기 직전에 끝난다. 건너뛰면 곧바로 제자리
-    const t0 = k.mid ? 0.08 : k.tIn * 0.5, T = Math.max(0.2, k.dur - k.tOut - t0 - (k.mid ? 0.06 : 0.2));
+    const t0 = k.tIn * 0.5, T = Math.max(0.2, k.dur - k.tOut - t0 - (k.hold || 0.2));   // 등장 동작이 끝난 뒤 hold 초는 정지한 구도로 보여 준다
     const e = k.skipped ? 1 : Math.max(0, Math.min(1, (k.t - t0) / T));
     k.e = e;
     I.pre();

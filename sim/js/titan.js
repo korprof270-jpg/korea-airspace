@@ -97,7 +97,7 @@ export function makeMech(U, o) {
   const g = new THREE.Group();
   const p0 = o.march && o.march.length && !o.pos ? toV(o.march[0]) : null;
   const p = U.groundSpot(o.pos ? o.pos.x : p0 ? p0.x : 0, o.pos ? o.pos.z : p0 ? p0.z : 0, o.march ? 12 : 45, 9 * S);
-  g.position.copy(p); g.scale.setScalar(S); w.scene.add(g);
+  g.position.copy(p); g.scale.setScalar(S); if (o.boss && S >= 1.8) g.scale.set(S * 1.14, S, S * 1.14); else if (o.siege) g.scale.set(S * 1.1, S * 0.93, S * 1.1); w.scene.add(g);   // 초거대로봇은 떡 벌어지게, 공성 로봇은 낮고 넓게
   const AR = friendly ? ALLY.armor : COL.armor, PL = friendly ? ALLY.plate : COL.plate;
   const TC = friendly ? 0x38c8ff : o.tc;
   const K = new Kit();
@@ -274,6 +274,33 @@ export function makeMech(U, o) {
     hose(waist, [[1.2, 5.0, 4.3], [2.2, 3.6, 4.5], [3.2, 4.2, 4.2]], 0.12);
   }
 
+  // ── 종류별 실루엣 ──
+  //  거대로봇(기본)은 그대로. 초거대로봇: 뿔 왕관 · 가시 어깨 · 등 날개 · 깃발(천천히 나부낀다) · 어깨 방열핀.
+  //  공성 로봇(아군): 앞 쟁기 방패 · 넓은 상자 어깨 + 투광등 · 등에 멘 파성추 · 안테나 깃발. 모두 노드에 합쳐 그리므로 그리기 호출은 그대로
+  let flag = null; const u0 = {};
+  if (o.boss && S >= 1.8) {
+    for (let i = -2; i <= 2; i++) { B(head, 0.3, 1.9 - Math.abs(i) * 0.38, 0.5, COL.dark, i * 0.55, 2.3 - Math.abs(i) * 0.1, -0.3, 0.1, 0, i * -0.14); GB(head, 0.12, 0.5, 0.12, TC, i * 0.55, 3.2 - Math.abs(i) * 0.5, -0.3, 2.0, 0, 0, i * -0.14); }
+    GB(head, 2.9, 0.12, 2.9, TC, 0, 1.58, 0, 1.8);
+    for (const a of arms) {
+      const sx = a.sx;
+      for (let k = 0; k < 3; k++) C(a.pd, 0.06, 0.36, 1.9 - k * 0.3, COL.steel, sx * (0.2 + k * 0.95), 1.1, (k - 1) * 0.9, 0, 0, sx * -0.18 * k, 6);   // 어깨 가시
+      B(a.pd, 0.3, 1.4, 3.0, COL.dark, sx * 1.9, 0.4, 0, 0, 0, sx * 0.1);
+    }
+    for (const sx of [-1, 1]) { B(waist, 0.5, 7.2, 2.8, AR, sx * 3.0, 9.4, 4.5, 0, sx * -0.12, sx * 0.42); GB(waist, 0.12, 5.4, 0.12, TC, sx * 3.5, 9.4, 4.0, 2.0, 0, 0, sx * 0.42); B(waist, 0.4, 2.2, 1.6, COL.haz, sx * 4.2, 5.6, 4.6, 0, 0, sx * 0.42); }   // 등 날개
+    C(waist, 0.14, 0.14, 7.6, COL.steel, -2.3, 13.0, 3.7, 0, 0, 0, 6);
+    flag = grp(waist, -2.3, 15.6, 3.7); GB(flag, 0.1, 2.8, 2.2, TC, 0, 0, 1.15, 1.7); B(flag, 0.14, 2.9, 0.2, COL.dark, 0, 0, 0.05);
+    GB(waist, 4.8, 0.16, 0.16, TC, 0, 6.2, -2.7, 2.0); haz(waist, 4.0, 0.5, 0, 8.0, -2.3);
+  } else if (siege) {
+    B(pelvis, 7.4, 3.2, 0.7, PL, 0, -0.9, -2.7, -0.18); haz(pelvis, 6.4, 0.45, 0, -2.2, -3.1); for (const sx of [-1, 1]) B(pelvis, 0.5, 2.8, 1.4, COL.steel, sx * 3.3, -0.9, -2.5, 0, sx * 0.3, 0);   // 앞 쟁기 방패
+    for (const a of arms) { const sx = a.sx; B(a.pd, 4.2, 1.7, 4.0, AR, 0, 0.15, 0); B(a.pd, 4.3, 0.3, 4.1, COL.haz, 0, 1.0, 0); GB(a.pd, 0.9, 0.5, 0.5, 0xfff0c0, sx * 1.2, 0.2, -2.15, 2.4); }   // 상자 어깨 + 투광등
+    for (const sx of [-1, 1]) { B(waist, 0.8, 3.4, 5.4, PL, sx * 4.2, 4.4, -3.2, 0, sx * 0.25, 0); }   // 가슴 앞 날개 방패
+    C(waist, 0.7, 0.7, 11.0, COL.steel, 0, 9.4, 4.8, XR, 0, 0, 10); C(waist, 0.95, 0.95, 1.0, COL.dark, 0, 9.4, 0.0, XR, 0, 0, 10); C(waist, 0.75, 0.95, 1.3, COL.metal, 0, 9.4, 10.6, XR, 0, 0, 10);   // 등에 멘 파성추
+    for (const z of [1.0, 4.8, 8.6]) B(waist, 2.0, 0.4, 0.5, COL.dark, 0, 9.4, z);
+    C(waist, 0.1, 0.1, 6.0, COL.steel, 2.6, 12.0, 3.4, 0, 0, 0, 6);
+    flag = grp(waist, 2.6, 14.4, 3.4); GB(flag, 0.1, 2.4, 1.9, TC, 0, 0, 0.95, 1.7);
+  }
+  if (flag) u0.flag = flag;
+
   // ── 개별 재질 (기체마다): 외피(피해 발광) · 눈 · 코어 · 레이저 충전 코일 · 미사일 관 ──
   const solid = armorMat(0xffffff, 0.05, true); solid.vertexColors = true; solid.emissive = new THREE.Color(0);
   const built = K.build({ s: solid, g: glowMat(), c: crackMat() });
@@ -304,6 +331,7 @@ export function makeMech(U, o) {
     S, big, siege, team, friendly, atk: null, win: 0, open: 0, crouch: 0, stepK: 0, steam: 0, heat: 0, mats: { solid, eyeM, coreM, coilM, tubeM },
   };
   const ext = { score: friendly ? 0 : 3000, armor: 0.25, cutR: 34 * S, team };
+  u.flag = u0.flag || null;
   u.root = U.actor(u, o.name || "거대로봇", 3.6 * S, 900 * hp, ext);
   const pa = (name, r, h) => U.actor(u, name, r * S, h * hp, { score: friendly ? 0 : 200, team });
   const P = { head: pa("머리 센서", 2.3, 220), chest: pa("흉부 장갑", 2.5, 360), armL: pa("레이저 팔", 2.7, 280), armR: pa("미사일 팔", 2.7, 280), legL: pa("왼다리", 2.8, 320), legR: pa("오른다리", 2.8, 320) };
@@ -736,6 +764,7 @@ export function makeMech(U, o) {
     u.wyFast = false; if (!u.atk) u.wyWant = undefined;
     waist.rotation.set(-sg + (n === 2 ? 0.1 : 0) + u.crouch * 0.08, u.wy, Math.sin(tm * 0.7) * 0.015);
     if (P.head.alive) dishN.rotation.y += dt * 0.9;   // 등 레이더 (머리 센서를 잃으면 멈춘다)
+    if (u.flag) { u.flag.rotation.y = Math.sin(tm * 1.1) * 0.22 + 0.1 * Math.sin(tm * 2.3 + 1); u.flag.rotation.z = Math.sin(tm * 0.8) * 0.05; }   // 깃발이 천천히 나부낀다
     if (P.head.alive) {
       let hy = 0, hpch = 0;
       if (t) { head.updateWorldMatrix(true, false); wp.setFromMatrixPosition(head.matrixWorld); hy = clamp(wrap(rel - u.wy), -0.6, 0.6); hpch = clamp(Math.atan2(t.pos.y - wp.y, Math.hypot(t.pos.x - wp.x, t.pos.z - wp.z)), -0.35, 0.45); }
