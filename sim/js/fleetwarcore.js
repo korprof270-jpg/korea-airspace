@@ -17,7 +17,8 @@ import { records, save } from "./config.js";
 
 export const VER = 9, MW = 95, MH = 100, NT = MW * MH, SX = Math.sqrt(3), SZ = 1.5;
 export const XM = (MW - 0.5) * SX, ZM = (MH - 1) * SZ;
-export const DIFFS = [["easy", "쉬움"], ["normal", "보통"], ["hard", "어려움"]];
+export const DIFFS = [["easy", "쉬움"], ["normal", "보통"], ["mid", "중상"], ["hard", "어려움"]];
+export const DEFAULT_DIFF = "mid";   // 난이도 선택 없음: 보통과 어려움 사이로 고정
 // 타일 지형: spd 이동 · rng 사거리 · dout 주는 피해 · din 받는 피해 · rate 공격 속도 · regen 초당 내구(비율, 음수면 깎인다) · hide 은폐 · mine 기뢰 · block 통행 불가 · dh 고도 보정
 export const TT = {
   open: { name: "열린 궤도", txt: "효과 없음" },
@@ -127,7 +128,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // ── 난이도 · 수치 ──
 //  n 적 함대 전력 배율 · lives 지휘력 · agg 적 공세 · tac 적 전술 간격 배율 · fpv 출격 전투의 적 세기
 //  iq 적 판단의 오차(작을수록 정확) · fnt 양동 빈도 · rep 전략 다시 짜는 간격 배율 · gat 집결 때 이만큼 모이면 출발 · big 공세에 쓰는 함대 비율
-const DK = { easy: { n: 1.1, lives: 5, agg: 0.9, tac: 1.5, fpv: 0.8, iq: 0.9, fnt: 0.1, rep: 1.4, gat: 0.4, big: 0.7 }, normal: { n: 2.0, lives: 4, agg: 1, tac: 1, fpv: 1, iq: 0.45, fnt: 0.6, rep: 1, gat: 0.65, big: 1 }, hard: { n: 3.4, lives: 3, agg: 1.1, tac: 0.75, fpv: 1.2, iq: 0.12, fnt: 1, rep: 0.8, gat: 0.85, big: 1.1 } };
+const DK = { easy: { n: 1.1, lives: 5, agg: 0.9, tac: 1.5, fpv: 0.8, iq: 0.9, fnt: 0.1, rep: 1.4, gat: 0.4, big: 0.7 }, normal: { n: 2.0, lives: 4, agg: 1, tac: 1, fpv: 1, iq: 0.45, fnt: 0.6, rep: 1, gat: 0.65, big: 1 }, mid: { n: 2.7, lives: 4, agg: 1.05, tac: 0.88, fpv: 1.1, iq: 0.27, fnt: 0.8, rep: 0.9, gat: 0.75, big: 1.05 }, hard: { n: 3.4, lives: 3, agg: 1.1, tac: 0.75, fpv: 1.2, iq: 0.12, fnt: 1, rep: 0.8, gat: 0.85, big: 1.1 } };
 const FOE_K = [0.84, 0.97, 0.95, 0.98, 1.02, 1.05, 1.02], NSEC = [10, 11, 12, 13, 14, 15, 16], NFOE = [9, 10, 11, 12, 13, 14, 15], NALLY = [9, 10, 11, 12, 13, 14, 15];
 export const durOf = (p) => 900 + p * 25;
 export const KD = 0.0085, TAU = 46, CAP_T = 34, OWN_AT = 50, FLEE = 0.26, BACK = 0.72, REGEN = 0.007, RESPAWN = 55, SPD = 2.6, THINK = 2.5;
@@ -207,8 +208,8 @@ export function load() { const s = records.fleetwar; return s && s.v === VER ? s
 export function store(s) { records.fleetwar = s; save(); }
 export function clear() { delete records.fleetwar; save(); }
 
-export function newState(diff = "normal", seed = (Math.random() * 2 ** 31) | 0) {
-  const st = { v: VER, diff: DK[diff] ? diff : "normal", seed, lives: 0, done: [0, 0, 0, 0, 0, 0, 0], tries: [0, 0, 0, 0, 0, 0, 0], at: -1, th: null, deck: START_DECK.slice(),
+export function newState(diff = DEFAULT_DIFF, seed = (Math.random() * 2 ** 31) | 0) {
+  const st = { v: VER, diff: DK[diff] ? diff : DEFAULT_DIFF, seed, lives: 0, done: [0, 0, 0, 0, 0, 0, 0], tries: [0, 0, 0, 0, 0, 0, 0], at: -1, th: null, deck: START_DECK.slice(),
     goals: 0, tier: 0, stats: { won: 0, lost: 0, sorties: 0, swon: 0 }, over: "", paid: 0, part: 0 };
   st.lives = DK[st.diff].lives;
   return st;
@@ -264,7 +265,7 @@ function genTheater(st, p) {
   Object.assign(T, offer(T, p, T.S.length));
   // 처음 점령: 본진과 이어진 전장은 저마다의 편, 두 걸음 안에서 확실히 가까운 전장도 (작은 우세로)
   for (const s of T.S) if (!s.hq) { const a = hops(T, s.i, 0), b = hops(T, s.i, 1); if (a === 1 && b > 1) { s.c = 70; s.own = 1; } else if (b === 1 && a > 1) { s.c = -70; s.own = -1; } else if (a === 2 && b >= 4) { s.c = 56; s.own = 1; } else if (b === 2 && a >= 4) { s.c = -56; s.own = -1; } }
-  T.fc = { style: wpick(o, Object.keys(FSTY), Object.keys(FSTY).map((k) => FSTY[k].dw[st.diff])), plan: "", next: 14 + rnd(o) * 16, upd: 0, pAt: 0, tfs: [], nid: 0, hist: [], emg: -99, last3: 0, hint: 0 };
+  T.fc = { style: wpick(o, Object.keys(FSTY), Object.keys(FSTY).map((k) => (FSTY[k].dw[st.diff] ?? (FSTY[k].dw.normal + FSTY[k].dw.hard) / 2))), plan: "", next: 14 + rnd(o) * 16, upd: 0, pAt: 0, tfs: [], nid: 0, hist: [], emg: -99, last3: 0, hint: 0 };
   T.br = { t: -99, n: 0, q: [], k: {}, log: [], cur: null, u: 0, ghost: [], hq: 0, seen: {} };
   mkFleet(T, 0, 0, 2, 1); mkFleet(T, 1, 1, 2 * K.n * FOE_K[p], 1);
   const mine = T.S.filter((s) => s.own === 1), theirs = T.S.filter((s) => s.own === -1);

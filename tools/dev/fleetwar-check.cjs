@@ -321,7 +321,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   let r = await page.evaluate(() => { const r = window.__game.ui._fw.report; return r && { win: r.win, why: r.why, took: r.took, goals: r.goals, pts: r.pts, gpts: r.gpts, tpts: r.tpts, sec: r.sec, card: r.card }; });
   let p1 = await pts();
   chk(r && r.win && r.why === "time" && r.sec[0] > r.sec[1] && /점령/.test(await ovTitle()), `시간 종료: 전장 ${r && r.sec.join(":")} → 승리 · 점령`);
-  chk(r.goals >= 1 && r.gpts === r.goals * 150 && r.tpts === 400 && p1 - p0 === r.pts + r.gpts + r.tpts, `달성 목표 ${r.goals} → +${r.gpts}P · 목표 단계(4개) +${r.tpts}P · 판·점령 +${r.pts}P (합 ${p1 - p0})`);
+  chk(r.goals >= 1 && r.gpts === Math.round(r.goals * 150 * 1.2) && r.tpts === 480 && p1 - p0 === r.pts + r.gpts + r.tpts, `달성 목표 ${r.goals} → +${r.gpts}P · 목표 단계(4개) +${r.tpts}P · 판·점령 +${r.pts}P (합 ${p1 - p0})`);
   await shot("7-report");
   await tap('[data-a="fwok"]');
   chk(await FWe("return s.done[0] === 1 && s.at < 0 && !s.th && s.deck.length === 9") && !!(await page.$(".fwholo.map")), "점령 → 성계도 · 새 카드 한 장");

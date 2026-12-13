@@ -152,7 +152,7 @@ const T = {
     else if (st && st.over) ov = `<div class="fwov"><div class="fwbox"><h3>${st.over === "win" ? "태양계 정복" : "지휘력 소진 — 패배"}</h3><p>행성 ${FW.conquered(st)}/7 · 승 ${st.stats.won} · 패 ${st.stats.lost} · 달성 목표 ${st.goals}</p><div class="btns"><button class="pri" data-a="fwnewyes">새 전쟁</button></div></div></div>`;
     const nt = st && FW.GOAL_TIERS[st.tier];
     const tags = st ? `<span class="tg">정복 <b>${FW.conquered(st)}</b>/7</span>${lives(st)}<span class="tg gold opt">목표 <b>${st.goals}</b>${nt ? `/${nt[0]}` : ""}</span><span class="sp"></span><button class="gh" data-a="fwnew">새 전쟁</button>` : `<span class="tg">행성 선택</span>`;
-    const diff = st ? `<div class="kv"><span>난이도</span><b>${FW.DIFFS.find((d) => d[0] === st.diff)[1]}</b></div>${nt ? `<div class="kv"><span>목표 ${nt[0]}개</span><b style="color:#ffd24a">+${Math.round(nt[1] * (GP.FW_PTS_K[st.diff] || 1))}P</b></div>` : ""}` : `<div class="seg2">${FW.DIFFS.map(([k, n]) => `<button data-a="fwdiff" data-v="${k}" class="${u.diff === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
+    const diff = st ? `<div class="kv"><span>난이도</span><b>${FW.DIFFS.find((d) => d[0] === st.diff)[1]}</b></div>${nt ? `<div class="kv"><span>목표 ${nt[0]}개</span><b style="color:#ffd24a">+${Math.round(nt[1] * (GP.FW_PTS_K[st.diff] || 1))}P</b></div>` : ""}` : "";
     return `<div class="screen fwscr"><style>${CSS}</style>${this._fwHead(`<h2>함대전</h2>${tags}`)}<div class="fwb"><div class="fwl"><div class="fwholo map">${labs}${this._fwMsg()}</div></div>
       <div class="fwside"><div class="fwcard">${rows}</div>${diff}</div></div><div class="fwfade"></div>${ov}</div>`;
   },
@@ -391,7 +391,7 @@ const T = {
     let st = this._fwState();
     if (st && st.over) return;
     if (st ? !FW.isOpen(st, i) : i > 1) { this._fwSay(st && st.done[i] ? "점령한 행성입니다" : "아직 갈 수 없습니다"); return; }
-    if (!st) { st = FW.newState(u.diff); FW.store(st); }
+    if (!st) { st = FW.newState(FW.DEFAULT_DIFF); FW.store(st); }
     u.appr = i;
     const scr = this.root.querySelector(".fwscr"); if (scr) scr.classList.add("appr");
     this._holo.approach(i, () => {

@@ -371,7 +371,7 @@ export class FleetWarMode extends CombatMode {
     super(session, cfg);
     const st = FW.load(), live = !!(cfg.fw && !cfg.fwTest && st && st.th && st.th.sortie);
     const b = Object.assign({ p: 3, s: -1, obj: "hunt", foe: 1, ally: 1, name: "", k: "open", hq: 0 }, cfg.fw || {});
-    b.dk = { easy: 0.8, normal: 1, hard: 1.2 }[cfg.difficulty] || 1;
+    b.dk = { easy: 0.8, normal: 1, mid: 1.1, hard: 1.2 }[cfg.difficulty] || 1;
     this.fw = b; this.st = live ? st : null;
     if (!cfg.fw) cfg.fwTest = true;
     cfg.faction = b.p >= 4 ? "ail" : undefined;
