@@ -548,15 +548,76 @@ const SHIP_FL = [new THREE.MeshBasicMaterial({ color: 0x5ad8ff, transparent: tru
 let _sfg = null;
 const shipFlameGeo = () => _sfg || (_sfg = (() => { const q = new THREE.ConeGeometry(1, 1, 10, 1, true); q.translate(0, -0.5, 0); q.rotateX(-Math.PI / 2); return q; })());
 
+// 함급별 실루엣 (구축함 · 순양함 · 항모 · 기함): 선체 비율은 makeShip 의 WK/HK, 여기서는 그 급만의 구조물과 움직임을 더한다.
+//  · 구축함  날렵한 칼날 이물 · 상어 지느러미 꼬리날개 · 현측 어뢰 발사관 · 주황 포인트
+//  · 순양함  현측 미사일 상자 · 높은 격자 마스트와 이중 레이더
+//  · 항모    넓고 납작한 비행갑판(왼쪽으로 튀어나옴) · 오른쪽 섬 모양 함교 · 사선 착함 선 · 함미 격납고 문(드론을 띄울 때 열린다)
+//  · 기함    넓은 선체 · 현측 장갑 날개(주포 충전 때 열린다) · 쌍 굴뚝 · 등줄기 · 큰 레이돔 · 고물 포대
+//  움직이는 것은 모두 자기 그룹(마디)이라 합쳐 그려도 움직인다. 밝기는 고정 — 깜박임 없음
+function shipKind(g, vk, Lh, Wd, Ht, hullM, dark, trim, u) {
+  const W2 = Wd / 2, steel = lam(0x8a93a3), win = glow(0xffe0a0, 1.8), sz = Lh * 0.12, XR = Math.PI / 2;
+  const acc = glow(vk === "destroyer" ? 0xffa030 : vk === "carrier" ? 0xffd24a : vk === "flagship" ? 0xff4a4a : 0x5ad8ff, 1.7), white = lam(0xdfe3ea);
+  const tick = [];
+  if (vk === "destroyer") {
+    const bl = box(g, 0.3, Ht * 1.5, Lh * 0.24, trim, 0, Ht * 0.25, -Lh * 0.56); bl.rotation.x = -0.55;       // 칼날 이물
+    box(g, 0.14, 0.14, Lh * 0.6, acc, 0, Ht * 0.72, -Lh * 0.1);                                                  // 등줄 포인트
+    for (const sx of [-1, 1]) {
+      const fin = grp(g, sx * W2 * 0.78, Ht * 0.55, Lh * 0.36); fin.rotation.z = sx * 0.4;                        // 상어 지느러미 꼬리날개 (천천히 흔들린다)
+      box(fin, 0.2, Ht * 1.8, Lh * 0.2, dark, 0, Ht * 0.9, 0).rotation.x = 0.35; box(fin, 0.22, 0.2, Lh * 0.17, acc, 0, Ht * 1.65, -0.5).rotation.x = 0.35;
+      tick.push((t) => { fin.rotation.z = sx * (0.4 + 0.05 * Math.sin(t * 0.9 + sx)); });
+      for (let k = 0; k < 3; k++) { cyl(g, 0.3, 0.3, Lh * 0.2, steel, sx * (W2 + 0.5), -Ht * 0.05 + k * 0.52, -Lh * 0.12, 8).rotation.x = XR; cyl(g, 0.22, 0.22, 0.1, acc, sx * (W2 + 0.5), -Ht * 0.05 + k * 0.52, -Lh * 0.22 - 0.05, 8).rotation.x = XR; }   // 어뢰 발사관
+      box(g, 0.1, 0.2, Lh * 0.7, acc, sx * (W2 + 0.18), Ht * 0.42, 0);
+    }
+  } else if (vk === "cruiser") {
+    for (const sx of [-1, 1]) {
+      box(g, Wd * 0.28, Ht * 0.75, Lh * 0.3, hullM, sx * W2 * 0.98, Ht * 0.58, -Lh * 0.05);                      // 현측 미사일 상자
+      for (let i = 0; i < 2; i++) for (let j = 0; j < 4; j++) box(g, Wd * 0.1, 0.12, Lh * 0.05, j % 2 ? dark : acc, sx * W2 * (0.98 + (i ? 0.12 : -0.12)), Ht * 0.98, -Lh * 0.05 - Lh * 0.1 + j * Lh * 0.067);
+    }
+    const mx = 0, my = Ht * 2.35;   // 높은 격자 마스트 (세 다리)
+    for (const [dx, dz] of [[-1, 0.6], [1, 0.6], [0, -0.7]]) { const leg = cyl(g, 0.07, 0.1, Ht * 2.2, steel, mx + dx * Wd * 0.16, my + Ht * 0.9, sz + Lh * 0.02 + dz * 1.2, 5); leg.rotation.z = -dx * 0.06; }
+    for (const yy of [0.5, 1.3, 2.0]) box(g, Wd * 0.3, 0.07, 0.07, steel, 0, my + yy * Ht * 0.8, sz + Lh * 0.02);
+    const dish = grp(g, 0, my + Ht * 2.35, sz + Lh * 0.02);                                                      // 이중 레이더: 반대로 돈다
+    box(dish, Wd * 0.46, 0.5, 0.1, white, 0, 0.3, 0); box(dish, 0.1, 0.5, Wd * 0.3, white, 0, 0.9, 0); cyl(dish, 0.1, 0.1, 0.7, dark, 0, 0.1, 0, 6);
+    tick.push((t, dt) => { dish.rotation.y -= dt * 1.1; });
+  } else if (vk === "carrier") {
+    const deckM = lam(0x2a303c);
+    box(g, Wd * 0.62, 0.45, Lh * 0.62, deckM, -W2 - Wd * 0.28, Ht * 0.52, Lh * 0.02);                            // 왼쪽으로 튀어나온 갑판
+    for (const z of [-0.22, 0.0, 0.22]) box(g, 0.25, Ht * 0.7, 0.25, dark, -W2 - Wd * 0.46, Ht * 0.18, Lh * z);
+    box(g, 0.28, 0.07, Lh * 0.55, acc, -W2 - Wd * 0.08, Ht * 0.78, Lh * 0.03).rotation.y = 0.08;                // 사선 착함 선
+    for (const z of [-0.28, 0.2]) box(g, Wd * 0.34, 0.1, Lh * 0.1, lam(0x3a4252), W2 * 0.3, Ht * 0.84, Lh * z);   // 승강기 판
+    const isl = grp(g, W2 + Wd * 0.18, Ht * 0.5, Lh * 0.12);                                                      // 오른쪽 섬 모양 함교
+    box(isl, Wd * 0.34, Ht * 2.1, Lh * 0.15, hullM, 0, Ht * 1.0, 0); box(isl, Wd * 0.38, 0.24, Lh * 0.13, win, 0, Ht * 1.75, -Lh * 0.01); box(isl, Wd * 0.3, Ht * 0.5, Lh * 0.1, dark, 0, Ht * 2.2, 0.2);
+    cyl(isl, 0.1, 0.14, Ht * 1.2, steel, 0.2, Ht * 3.1, 0, 6);
+    const rad = grp(isl, 0.2, Ht * 3.75, 0); box(rad, Wd * 0.3, 0.4, 0.1, white, 0, 0.2, 0); tick.push((t, dt) => { rad.rotation.y += dt * 1.3; });
+    const hg = grp(g, 0, 0, Lh * 0.535);                                                                          // 함미 격납고 문: 드론을 띄울 때 위로 열린다
+    box(hg, Wd * 0.8, Ht * 0.7, 0.18, steel, 0, Ht * 0.1, 0); box(hg, Wd * 0.7, 0.1, 0.2, acc, 0, Ht * 0.38, 0.02);
+    u.hangar = hg; u.hangarH = Ht * 0.75;
+  } else if (vk === "flagship") {
+    box(g, 0.3, Ht * 1.0, Lh * 0.5, dark, 0, Ht * 1.0, -Lh * 0.02);                                              // 등줄기
+    for (const sx of [-1, 1]) {
+      const wing = grp(g, sx * (W2 + 0.1), Ht * 0.2, Lh * 0.05);                                                  // 현측 장갑 날개 (주포 충전 때 벌어진다)
+      const wa = box(wing, Wd * 0.6, Ht * 0.45, Lh * 0.56, hullM, sx * Wd * 0.28, 0, 0); box(wing, 0.14, 0.1, Lh * 0.5, acc, sx * Wd * 0.56, Ht * 0.24, 0); void wa;
+      wing.rotation.z = -sx * 0.2; u.wings = (u.wings || []).concat([{ n: wing, sx }]);
+      cyl(g, 0.55, 0.7, Ht * 2.4, dark, sx * Wd * 0.2, Ht * 1.4, Lh * 0.3, 10); cyl(g, 0.62, 0.62, 0.16, steel, sx * Wd * 0.2, Ht * 2.65, Lh * 0.3, 10); cyl(g, 0.45, 0.45, 0.06, acc, sx * Wd * 0.2, Ht * 2.7, Lh * 0.3, 10);   // 쌍 굴뚝
+      box(g, Wd * 0.22, 0.5, Lh * 0.1, hullM, sx * Wd * 0.28, Ht * 0.85, Lh * 0.4); for (const bx of [-0.2, 0.2]) K1.gun(g, 0.1, 2.2, dark, sx * Wd * 0.28 + bx * Wd * 0.12, Ht * 1.1, Lh * 0.4);   // 고물 포대
+    }
+    const rd = skinMesh(sphGeo(Wd * 0.2, 12, 8), white); rd.position.set(0, Ht * 3.1, sz - Lh * 0.02); g.add(rd); cyl(g, 0.3, 0.4, Ht * 0.8, dark, 0, Ht * 2.7, sz - Lh * 0.02, 8);   // 큰 레이돔
+    tick.push((t, dt) => { const open = u.beamT > 0 || (u.cool && u.cool.beam > 5.5) ? 0.62 : 0.2; for (const w of u.wings) w.n.rotation.z += (-w.sx * open - w.n.rotation.z) * Math.min(1, dt * 2); });
+  }
+  if (tick.length) u.kindTick = (dt) => { for (const f of tick) f(u.t, dt); };
+}
+
 function makeShip(U, o, big, vk) {
   const V = VS[vk || (big ? "cruiser" : "frigate")] || {};
-  const w = U.w, g = new THREE.Group(), hullM = lam(vk === "flagship" ? 0x3a4152 : vk === "carrier" ? 0x4a5366 : big ? 0x455066 : 0x556178), dark = lam(0x262c39), trim = glow(o.tc, 1.8), eng = glow(vk === "destroyer" ? 0xffb040 : 0x5ad8ff, 2.6);
-  const kL = V.L || 1, Lh = (big ? 46 : 28) * kL, Wd = (big ? 9 : 6.5) * Math.sqrt(kL), Ht = (big ? 5 : 4) * Math.sqrt(kL);
+  const w = U.w, g = new THREE.Group(), hullM = lam({ flagship: 0x4c2f3c, carrier: 0x6b6d58, destroyer: 0x8190a6, cruiser: 0x35506e }[vk || (big ? "cruiser" : "")] || 0x556178), dark = lam(0x262c39), trim = glow(o.tc, 1.8), eng = glow(vk === "destroyer" ? 0xffb040 : 0x5ad8ff, 2.6);
+  const kL = V.L || 1, WK = { destroyer: 0.78, carrier: 1.5, flagship: 1.22 }[vk] || 1, HK = { destroyer: 0.9, carrier: 0.85, flagship: 1.15 }[vk] || 1;   // 급마다 폭·높이 비율이 다르다 (날렵한 구축함 · 넓고 납작한 항모 · 두툼한 기함)
+  const Lh = (big ? 46 : 28) * kL, Wd = (big ? 9 : 6.5) * Math.sqrt(kL) * WK, Ht = (big ? 5 : 4) * Math.sqrt(kL) * HK;
   const home = o.home || o.pos || new V3(0, 0, 0), alt = Math.max(w.h(home.x, home.z) + (big ? 46 : 36), (o.pos ? o.pos.y : 0));
   const u = { group: g, parts: [], home: new V3(home.x, Math.min(alt, w.ceiling - 12), home.z), ang: Math.random() * 6.28, R: Math.min(w.size * 0.45, big ? 85 : 65), range: 130, yaw: 0 };
   const u0type = vk || (big ? "cruiser" : "frigate");
   w.scene.add(g);
   shipHull(g, Lh, Wd, Ht, big, hullM, dark, trim, eng, u);
+  if (vk) shipKind(g, vk, Lh, Wd, Ht, hullM, dark, trim, u); else if (big) shipKind(g, "cruiser", Lh, Wd, Ht, hullM, dark, trim, u);
   const hit = grp(g), hitC = w.rider(hit, [[0, 0, 0, Wd * 0.5, Ht * 0.5, Lh * 0.4], [0, Ht * 0.9, Lh * 0.12, Wd * 0.25, Ht * 0.5, Lh * 0.08], [0, 0, -Lh * 0.44, Wd * 0.36, Ht * 0.4, Lh * 0.11]], "enemy");
   u.root = U.actor(u, o.name || (big ? "순양함" : "전투함"), (big ? 9 : 6.5) * kL, (big ? 1300 : 650) * (o.hp || 1) * (V.hp || 1), { score: V.score || (big ? 1500 : 700), armor: V.armor || 0.6, cutR: (big ? 52 : 36) * kL });
   U.own(hitC, u.root);   // 선체 어디를 맞혀도 본체 피해 (함포가 남아 있는 동안은 장갑 0.6배)
@@ -626,6 +687,8 @@ function makeShip(U, o, big, vk) {
     g.position.set(px, u.alt + Math.sin(u.t * 0.4) * 2, pz);
     g.rotation.set(0, u.yaw, Math.sin(u.t * 0.5) * 0.04 - 0.06 + bank);
     if (u.radar) u.radar.rotation.y += dt * 1.6;   // 경고등은 켜진 채 그대로 (깜박임 없음)
+    if (u.kindTick) u.kindTick(dt);
+    if (u.hangar) { const want = (u.cool.launch || 0) > 6.5 ? u.hangarH : 0; u.hangar.position.y += (want - u.hangar.position.y) * Math.min(1, dt * 2.5); }
     if (u.flames) for (let i = 0; i < u.flames.length; i++) u.flames[i].scale.z = 1 + 0.08 * Math.sin(u.t * 2.1 + i * 1.7) + 0.04 * Math.sin(u.t * 3.4 + i);
     // 피해 연기: 60% 아래 함교 뒤에서 한 줄기, 30% 아래 고물에서 한 줄기 더 + 가끔 작은 불티
     { const rf = u.root.hp / u.root.maxHp;

@@ -1,5 +1,5 @@
 // 보스 등장 연출 검사 (bossintro.js): 모든 보스 정의를 돌파 작전에서 소환해
-//  컷 발동 · 길이(보스 2.0초 · 중간 1.1초) · 등장 동작(보이는 몸이 움직였다가 제자리로) · 컷 중 피해 없음·전투 정지 · 조종사 시점 복귀(카메라 이어짐)
+//  컷 발동 · 길이(보스 5.4초 · 중간 3.0초) · 구도(전신이 레터박스·이름 카드 안 화면에 들어오고 지형에 안 가림) · 등장 동작(보이는 몸이 움직였다가 제자리로) · 컷 중 피해 없음·전투 정지 · 조종사 시점 복귀(카메라 이어짐)
 //  · 같은 보스는 한 번만 · 건너뛰기(키·탭, 0.3초 전 입력은 무시) 를 확인하고, 원형(아키타입)마다 등장 장면 연속 사진을 찍는다
 //  사용: node tools/dev/boss-intro-check.cjs [보스 정의 ...]   (dev 서버 http://localhost:8768, PORT 환경 변수로 바꿀 수 있다)
 //  사진: tools/dev/shots/boss-intro-<원형>-<1~4>.png
@@ -10,10 +10,11 @@ const ONLY = process.argv.slice(2);
 const PORT = process.env.PORT || 8768;
 const CH = { ground: ["giant", "msltank"], ship: ["cruiser", "destK"], air: ["gunK", "gunMid"] };
 const MAPS = { earth: "canyon", machine: "empire", ail: "ailsea" };
+const VIEWPORTS = process.env.VP ? process.env.VP.split("x").map(Number) : [960, 540];
 (async () => {
   require("fs").mkdirSync(OUT, { recursive: true });
   const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
-  const page = await b.newPage({ viewport: { width: 960, height: 540 } });
+  const page = await b.newPage({ viewport: { width: VIEWPORTS[0], height: VIEWPORTS[1] } });
   const errs = []; page.on("pageerror", (e) => errs.push("PAGEERROR " + e.message + " " + (e.stack || "").split("\n").slice(1, 3).join(" ")));
   page.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) errs.push("CONSOLE " + m.text()); });
   await page.goto(`http://localhost:${PORT}/index.html`);
@@ -44,7 +45,7 @@ const MAPS = { earth: "canyon", machine: "empire", ail: "ailsea" };
     const br = m.brains.find((x) => x.a === a), I = m._intro, k = m.cut;
     const o = I && I.obj;
     window.__bi = { s, m, c, a, br, I, k, foe, key, stage, C, hp0: me.hp, foe0: foe.pos.clone(), base: o ? { p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() } : null, maxOff: 0, frames: 0, t: 0, camJump: 0, lastCam: null, tight: !!m.tight };
-    return { cut: !!k, intro: !!I, style: I && I.style, arch: I && I.arch, dur: k && k.dur, mid: k && k.mid, name: a.name, themed: !!(br && br.T), def: br && br.T && br.T.key, frozen: s.player.frozen, tight: !!m.tight, camOk: !!(I && I.camOk) };
+    return { cut: !!k, intro: !!I, style: I && I.style, arch: I && I.arch, dur: k && k.dur, mid: k && k.mid, name: a.name, themed: !!(br && br.T), def: br && br.T && br.T.key, frozen: s.player.frozen, tight: !!m.tight, camOk: 1 };
   }, [def, indoor ? "giant" : CH[type][mid ? 1 : 0], !mid, indoor ? "city" : MAPS[fac] || "empire", indoor ? 6 : 9, wake]);
   // 컷을 t 초까지(또는 끝날 때까지) 돌린다
   const run = (until) => page.evaluate((until) => {
@@ -57,6 +58,24 @@ const MAPS = { earth: "canyon", machine: "empire", ail: "ailsea" };
     s.render();
     return { t: B.t, cut: !!m.cut, mix: m.cut ? m.cut.mix : 0 };
   }, until);
+  // 정지 구간 구도 검사: 몸의 바운딩 박스 여덟 모서리를 화면(NDC)에 투영 → 좌우 ±0.98 · 위(레터박스 아래) 0.78 · 아래(이름 카드 위) -0.5 안, 몸 가운데가 지형에 안 가림
+  const frame = () => page.evaluate(async () => {
+    const T = await import("/vendor/three.module.min.js"), BI = await import("/js/modes/bossintro.js"), B = window.__bi, { s, I } = B, o = I && I.obj;
+    if (!o) return { ok: true, why: "" };
+    const cam = s.camera; cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+    const bx = BI.visibleBounds(o), pts = [];
+    for (const x of [bx.min.x, bx.max.x]) for (const y of [bx.min.y, bx.max.y]) for (const z of [bx.min.z, bx.max.z]) pts.push(new T.Vector3(x, y, z).project(cam));
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), behind = pts.some((p) => p.z > 1);
+    const r = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+    const c = bx.getCenter(new T.Vector3()), vis = s.world.col.visible(cam.position, c, 2, I.a.unit || null);
+    const why = [];
+    if (behind) why.push("몸이 카메라 뒤");
+    if (r.x0 < -0.99 || r.x1 > 0.99) why.push(`가로 밖 ${r.x0.toFixed(2)}~${r.x1.toFixed(2)}`);
+    if (r.y1 > 0.8) why.push(`위로 잘림 ${r.y1.toFixed(2)}`);
+    if (r.y0 < -0.55) why.push(`이름 카드에 걸림 ${r.y0.toFixed(2)}`);
+    if (!vis) why.push("가운데가 가려짐");
+    return { ok: !why.length, why: why.join(", "), r, fov: cam.fov, d: cam.position.distanceTo(c), vis: I.camVis };
+  });
   const after = () => page.evaluate(() => {
     const B = window.__bi, { s, m, c, a, I, foe } = B, o = I && I.obj, me = m.me;
     // 컷이 끝난 다음 프레임: 조종사 카메라와 이어지는지 (마지막 컷 프레임과의 거리)
@@ -74,11 +93,16 @@ const MAPS = { earth: "canyon", machine: "empire", ail: "ailsea" };
     const tag = `${def} [${type}/${arch}${mid ? "/mid" : ""}${indoor ? "/indoor" : ""}]`;
     if (!r0.themed || r0.def !== def) { report.push(`-- ${tag}: 이 맵에서는 소환되지 않음 (${r0.def || r0.name}) — 건너뜀`); if (!indoor) fails.push(`${def}: 테마 보스가 아님`); continue; }
     if (!r0.cut || !r0.intro || !r0.frozen) { fails.push(`${def}: 컷이 시작되지 않음`); continue; }
-    const want = mid ? 1.1 : 2.0;
+    const want = mid ? 3.0 : 5.4;
     if (Math.abs(r0.dur - want) > 1e-6 || r0.mid !== mid) fails.push(`${def}: 컷 길이 ${r0.dur} (기대 ${want})`);
     const shots = !seenArch.has(arch + (indoor ? ":in" : "")); seenArch.add(arch + (indoor ? ":in" : ""));
-    const marks = mid ? [0.3, 0.45, 0.6, 0.8] : [0.5, 0.85, 1.2, 1.5];
+    const marks = mid ? [0.5, 1.0, 1.6, 2.1] : [0.7, 1.7, 2.9, 3.7];
     for (let i = 0; i < marks.length; i++) { const st = await run(marks[i]); if (!st.cut) { fails.push(`${def}: 컷이 ${st.t.toFixed(2)}초에 일찍 끝남`); break; } if (shots) await page.screenshot({ path: `${OUT}/boss-intro-${arch}${indoor ? "-in" : ""}-${i + 1}.png` }); }
+    // 구도: 정지 구간(등장 동작이 끝난 뒤)에서 전신 바운딩 박스를 화면에 투영
+    await run(want - (mid ? 0.55 : 0.85) - 0.05);
+    const fr = await frame();
+    if (shots) await page.screenshot({ path: `${OUT}/boss-intro-${arch}${indoor ? "-in" : ""}-hold.png` });
+    if (!fr.ok) fails.push(`${def}: 구도 문제 ${fr.why}`);
     await run(99);
     const r = await after();
     if (Math.abs(r.t - want) > 0.06) fails.push(`${def}: 컷이 ${r.t.toFixed(2)}초 걸림 (기대 ${want})`);
@@ -92,14 +116,14 @@ const MAPS = { earth: "canyon", machine: "empire", ail: "ailsea" };
     if (!r.boss) fails.push(`${def}: 보스 곡으로 바뀌지 않음`);
     const ag = await again();
     if (ag.same && ag.cut) fails.push(`${def}: 같은 보스인데 컷이 또 나옴`);
-    report.push(`ok ${tag} ${r0.name} · ${r0.style} · ${r.t.toFixed(2)}초 · 최대 이동 ${r.maxOff.toFixed(1)}m · 복귀 카메라 차이 ${r.jump.toFixed(2)}m · 카메라 자리 ${r0.camOk ? "보임" : "막힘(대체)"} · 재등장 컷 ${ag.same ? (ag.cut ? "있음(오류)" : "없음") : "다른 이름"}`);
+    report.push(`ok ${tag} ${r0.name} · ${r0.style} · 구도 x${fr.r.x0.toFixed(2)}..${fr.r.x1.toFixed(2)} y${fr.r.y0.toFixed(2)}..${fr.r.y1.toFixed(2)} · ${r.t.toFixed(2)}초 · 최대 이동 ${r.maxOff.toFixed(1)}m · 복귀 카메라 차이 ${r.jump.toFixed(2)}m · 카메라 자리 ${fr.vis >= 5 ? "보임" : "일부 가림(" + fr.vis + "/6)"} · 재등장 컷 ${ag.same ? (ag.cut ? "있음(오류)" : "없음") : "다른 이름"}`);
   }
   // 미리 놓인(교전 전부터 서 있던) 보스: 하늘·땅속이 아니라 제자리에서 깨어난다
   if (!ONLY.length || ONLY.includes("wake")) for (const d of ["b_colossus", "b_halo"]) {
     const c0 = defs.find((c) => c[0] === d); if (!c0) continue;
     const r0 = await spawn(c0[0], c0[1], c0[3], c0[4], c0[5], true);
     if (!r0.cut || r0.style !== "wake") { fails.push(`깨어남(${d}): 컷 ${r0.cut} · 동작 ${r0.style}`); continue; }
-    const marks = [0.5, 0.85, 1.2, 1.5];
+    const marks = [0.7, 1.7, 2.9, 3.7];
     for (let i = 0; i < 4; i++) { await run(marks[i]); await page.screenshot({ path: `${OUT}/boss-intro-wake-${c0[2]}-${i + 1}.png` }); }
     await run(99); const r = await after();
     if (r.maxOff < 1) fails.push(`깨어남(${d}): 동작이 보이지 않음 ${r.maxOff.toFixed(2)}`);
@@ -115,7 +139,7 @@ const MAPS = { earth: "canyon", machine: "empire", ail: "ailsea" };
     await run(0.2); await ev(); const s1 = await run(0.45);
     if (!s1.cut) fails.push(`건너뛰기(${how}): 0.2초 입력에 끝남 (0.3초 전 입력은 무시해야 한다)`);
     await ev(); const s2 = await run(99); const r = await after();
-    if (s2.t > 0.45 + 0.36) fails.push(`건너뛰기(${how}): ${s2.t.toFixed(2)}초에 끝남`);
+    if (s2.t > 0.45 + 0.9) fails.push(`건너뛰기(${how}): ${s2.t.toFixed(2)}초에 끝남`);
     if (r.frozen || r.dbg || r.intro || (r.back && (r.back.ap || r.back.ds > 1e-6 || r.back.dp > 0.6))) fails.push(`건너뛰기(${how}): 정리 안 됨`);
     if (r.jump > 1.5) fails.push(`건너뛰기(${how}): 복귀 때 카메라가 튐 ${r.jump.toFixed(2)}m`);
     report.push(`ok 건너뛰기(${how}) ${c0[0]}: ${s2.t.toFixed(2)}초에 끝 · 복귀 카메라 차이 ${r.jump.toFixed(2)}m`);

@@ -230,7 +230,7 @@ const SH = path.join(__dirname, "shots");
   }
 
   // 4) 통신: 화자 · 한 줄씩 · 대기열 · 끄기 · 글자 수
-  say(await page.evaluate(() => {
+  say(await page.evaluate(async () => {
     const { R, C, CM, SY, chk } = T; T.clear(); C.settings.hud.comms = true;
     // 자료 검사: 진영마다 15미션 시작·끝 줄, 화자는 아군 인물만, 한 줄 길이
     const ally = new Set(["서하린", "윤채아", "진세라", "유리", "아샤", "모아"]); let n = 0, long = [], bad = [];
@@ -239,6 +239,19 @@ const SH = path.join(__dirname, "shots");
     for (const camp of ["earth", "machine", "ail"]) { walk(camp, CM.COMMS[camp]); chk(CM.COMMS[camp].m.length === 15 && CM.COMMS[camp].m.every((m) => m.s.length >= 1 && m.s.length <= 2 && m.e), `${camp}: 15미션 모두 시작 1~2줄 · 끝 1줄`); }
     chk(!bad.length, `화자는 모두 아군 스토리 인물 (${n}줄) ${bad.join(" / ")}`);
     chk(!long.length, `한 줄 28자 이하 ${long.join(" / ")}`);
+    { // 이야기 줄기: 미션마다 구역 사이 이야기(i)가 단계 수-1 개 (각 1~2줄) · 같은 줄 반복 없음 · 하드/헬 묶음 줄
+      const { OPS } = await import("/js/modes/strike.js"), seen = new Map(), dup = [], miss = [];
+      const add = (camp, x, w) => { for (const l of [].concat(x)) { if (seen.has(l)) dup.push(`${l} (${seen.get(l)} · ${w})`); seen.set(l, w); } };
+      for (const camp of ["earth", "machine", "ail"]) {
+        CM.COMMS[camp].m.forEach((m, k) => {
+          const N = OPS[k].stages; if (!m.i || m.i.length !== N - 1 || m.i.some((b) => b.length < 1 || b.length > 2)) miss.push(`${camp} ${k + 1}: 이야기 ${m.i && m.i.length}/${N - 1}`);
+          add(camp, m.s, `${k + 1}시작`); add(camp, m.e, `${k + 1}끝`); (m.i || []).forEach((b, j) => add(camp, b, `${k + 1}-${j + 1}`)); if (m.b) add(camp, m.b, `${k + 1}보스`);
+        });
+        for (const t of ["hard", "hell"]) for (const bd of ["A", "B", "C", "D"]) { const x = CM.COMMS[camp][t].x[bd]; if (!x || x.length !== 2) miss.push(`${camp} ${t} ${bd}`); else add(camp, x, `${t}${bd}`); }
+      }
+      chk(!miss.length, `이야기 줄기: 45미션 모두 구역 사이 이야기 (단계 수 - 1) · 하드/헬 묶음 줄 ${miss.join(" / ")}`);
+      chk(!dup.length, `이야기 줄 중복 없음 ${dup.join(" / ")}`);
+    }
     const sp = Object.values(CM.SPEAKERS).map((s) => `${s.c}·${s.o}`);
     chk(new Set(Object.values(CM.SPEAKERS).flatMap((s) => [s.c, s.o])).size === 6, `진영마다 지휘·관제가 다르다: ${sp.join(" / ")}`);
     for (const camp of ["earth", "machine", "ail"]) for (const t of ["hard", "hell"]) { let ok = true; for (let i = 1; i <= 15; i++) { const s = CM.storyLines(camp, t, i, "start"), e = CM.storyLines(camp, t, i, "clear"); if (s.length !== 1 || e.length !== 1 || !s[0] || !e[0] || s[0] === CM.COMMS[camp].m[i - 1].s[0]) ok = false; } chk(ok, `${camp} ${t}: 15미션 시작·끝 변주 줄`); }

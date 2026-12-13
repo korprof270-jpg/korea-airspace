@@ -78,6 +78,14 @@ function bossBars(c, h) {
     h.segbar(x + 8 * u, y + 10 * u, bw - 14 * u, 12 * u, k, 20, col);
     h.text(`${Math.ceil(k * 100)}%`, x + bw + 14 * u, y + 17 * u, { size: 12, base: "middle", mono: true, color: "#fff" });
     y += 44 * u;
+    const R = a.rigHud;   // 보스 장치(modes/bossparts.js): 남은 장치 칸 · 코어 노출 시간 막대
+    if (R && R.devs.length) {
+      const g = h.g, n = R.devs.length, sz = 9 * u, gap = 16 * u, x0 = W / 2 - ((n - 1) * gap) / 2, cy = y - 14 * u;
+      g.save();
+      R.devs.forEach((d, i) => { g.beginPath(); g.rect(x0 + i * gap - sz / 2, cy - sz / 2, sz, sz); if (d.on) { g.fillStyle = d.col; g.fill(); } else { g.strokeStyle = "rgba(160,170,190,0.55)"; g.lineWidth = 1.5 * u; g.stroke(); } });
+      g.restore();
+      if (R.ex > 0) { const bw2 = Math.min(220 * u, W * 0.3); h.bar(W / 2 - bw2 / 2, cy + 9 * u, bw2, 5 * u, R.ex, "#9ff0ff"); h.text(`코어 노출 ${R.exs}`, W / 2 + bw2 / 2 + 10 * u, cy + 12 * u, { size: 11, base: "middle", color: "#9ff0ff" }); y += 12 * u; }
+    }
   }
 }
 

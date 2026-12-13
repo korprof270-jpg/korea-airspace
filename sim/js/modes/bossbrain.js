@@ -15,6 +15,7 @@ import { chooseDef, ThemedBoss, FinalDress, themeFor, compatible, DEFS, indoorTh
 import { seen } from "../fairfire.js";
 import { linesFor, sayLine, clearLines } from "./bosslines.js";
 import { PATTERNS, PAT_BASE, PAT_HOLD, OVERLAY } from "./bosspatterns.js";
+import { BossRig } from "./bossparts.js";   // 보스 장치 (코어 노출) — 장치를 부수면 방어가 풀리고 코어가 드러난다
 
 const V3 = THREE.Vector3, _v = new V3(), _w = new V3(), _u = new V3(), _p = new V3();
 const SETS = {
@@ -56,6 +57,7 @@ export class BossBrain {
     let dk = null; if (!this.G) try { dk = chooseDef(mode, a, type); } catch (e) { dk = null; }
     this.T = dk ? new ThemedBoss(this, dk) : null;
     this.D = !this.T && !this.G && a.stBoss && a.unit ? new FinalDress(this) : null;
+    this.rig = new BossRig(this);   // 장치 2~4개 (원형마다 다르다). 방어망 코어는 연결된 벽면 포탑이 장치 역할
     this.indoor = !!(this.T && this.T.indoor) || !!this.G;
     if (this.T && this.T.indoor) this.th = this.T.th;
     else if (this.G) { const it = indoorTheme(this.th); this.th = Object.assign({}, this.th, { skin: it.skin, fl: it.fl, sig: [] }); }
@@ -65,13 +67,13 @@ export class BossBrain {
     this.R0 = R;
     this.anchors = this._anchors(this.center, R);
     this.reachC = new Map();
-    a.onRelocate = (p) => { this.center.set(p.x, this.center.y, p.z); this.anchors = this._anchors(this.center, Math.max(6, this.R0 * 0.6)); };   // 갇혀서 옮겨지면 거점도 그 둘레로
+    a.onRelocate = (p) => { this.center.set(p.x, this.center.y, p.z); this.anchors = this._anchors(this.center, Math.max(6, this.R0 * 0.6)); this.anchors0 = null; this.lureI = -1; };   // 갇혀서 옮겨지면 거점도 그 둘레로
     this.ai = 0; this.moveT = 3; this.patT = 4;
     this.sets = this._sets();
     this.seq = this.sets[0];
-    this.pi = 0; this.act = null; this.shieldDone = !this.stage; this.warn = null; this.warnT = 0; this.gens = []; this.shells = [];
+    this.pi = 0; this.act = null; this.shieldDone = !this.stage || this.rig.roles.length > 0 || !!this.G; this.warn = null; this.warnT = 0; this.gens = []; this.shells = [];   // 옛 실드 발생기 기믹은 장치(BossRig)가 대신한다
     this.decoys = []; this.clouds = []; this.hitT = new Map(); this.flc = {};
-    this.lastPos = this._pos().clone(); this.stuckT = 0;
+    this.lastPos = this._pos().clone(); this.stuckT = 0; this.lureI = -1; this.anchors0 = null;
     this.goal = new V3();
     // 대사: 등장(컷신이 끝난 뒤) · 2단계 · 3단계 · 격파 — 보스당 각각 한 번
     this.lines = linesFor(this.th.fac, this.map, a.name); this.said = {}; this.introT = 0.8;
@@ -205,13 +207,14 @@ export class BossBrain {
     }
     if (this.D) this.D.update(this.m.s.time);
     if (this.links) this._linkTick();
+    this.rig.update(dt);
     // 실드 기믹 (스테이지 보스, 체력 50%)
     if (!this.shieldDone && f < 0.5 && !(this.act && this.act.k === "morph")) this._shieldOn();
     if (this.gens.length) this._shieldTick();
     // 맵 기믹(strikegimmick.js): EMP — 그동안 실드·방어망이 꺼지고 약점이 열린다(받는 피해 +40%) · 휘청임 — 그동안 움직이지도 공격하지도 않는다
     if (this.empT > 0) {
       this.empT -= dt; a.invulnerable = false; if (this.bubble) this.bubble.visible = false;
-      if (this.empT <= 0) { this.empT = 0; if (a.armor === this.empUp) a.armor = this.empAr; if (this.bubble) this.bubble.visible = true; if (this.gens.length || (this.links && this.links.some((t) => t.alive))) a.invulnerable = true; }
+      if (this.empT <= 0) { this.empT = 0; if (a.armor === this.empUp) a.armor = this.empAr; if (this.bubble) this.bubble.visible = true; if (this.gens.length) a.invulnerable = true; }
     }
     if (this.stagT > 0) { this.stagT -= dt; this.patT = Math.max(this.patT, 0.4); if (Math.random() < dt * 5) c.fx.smoke(_p.copy(a.pos).add(_u.set((Math.random() - 0.5) * (a.radius || 3), (a.radius || 3) * 0.4, (Math.random() - 0.5) * (a.radius || 3))), 1.1, 1.6, 0.14, 1); }
     else this._move(dt);
@@ -228,7 +231,7 @@ export class BossBrain {
     if (!FREE.has(k) && !this._sees(this._target())) { this.patT = 0.6; return; }   // 공정한 사선: 보이지 않으면 기다린다 (그동안 거점을 옮긴다)
     this.pi++;
     const opN = (this.m.op && this.m.op.n) || 1;
-    this.patT = (ph === 3 ? 3.2 : ph === 2 ? 4.6 : 6.2) * (this.stage ? 1 : 1.25) * (1 - Math.min(0.2, (opN - 1) * 0.015)) * ((this.m.tier && this.m.tier.pat) || 1);   // 뒤 작전일수록 조금 잦게 · 난이도(하드·헬): 공격 간격 단축
+    this.patT = (ph === 3 ? 3.2 : ph === 2 ? 4.6 : 6.2) * (this.stage ? 1 : 1.25) * this.rig.patK() * (1 - 0.05 * this.rig.st) * (1 - Math.min(0.2, (opN - 1) * 0.015)) * ((this.m.tier && this.m.tier.pat) || 1);   // 뒤 작전일수록 조금 잦게 · 난이도(하드·헬): 공격 간격 단축
     this._start(k);
     this._combo(k);
   }
@@ -278,7 +281,7 @@ export class BossBrain {
   // 이동: 거점을 차례로 (돌진·급강하 중에는 패턴이 직접 옮긴다)
   _move(dt) {
     const a = this.a, u = a.unit;
-    if ((this.moveT -= dt) <= 0) { this.moveT = this.ph === 3 ? 6 : 9; this.ai = (this.ai + 1 + Math.floor(Math.random() * 2)) % this.anchors.length; }
+    if ((this.moveT -= dt) <= 0) { this.moveT = this.ph === 3 ? 6 : 9; this.ai = (this.ai + 1 + Math.floor(Math.random() * 2)) % this.anchors.length; this._lure(); }
     const goal = this.anchors[this.ai];
     if (this.act && (this.act.k === "charge" || this.act.k === "blink" || this.act.k === "dive" || this.act.k === "morph" || this.act.k === "drop" || this.act.k === "bore" || PAT_HOLD.has(this.act.k))) return;
     if (this.type === "ground" && u) {
@@ -298,6 +301,28 @@ export class BossBrain {
     } else if (u && u.home) {   // 함선: 궤도 중심을 옮긴다
       u.home.x += (goal.x - u.home.x) * Math.min(1, dt * 0.25); u.home.z += (goal.z - u.home.z) * Math.min(1, dt * 0.25);
     } else if (a.ai) a.ai.home = goal;
+  }
+  // 환경 유인: 아직 쓸 수 있는 맵 기믹(무너뜨리는 구조물·연료 탱크·고압선·분출구) 곁으로 다음 거점을 옮긴다 — 보스가 그 곁에 서 있을 때 쏘면 큰 피해
+  //  (무너지는 쪽은 쏜 쪽 반대 · 곁에 보스가 있으면 보스 쪽으로 쓰러진다 — strikegimmick _up_fall)
+  _lure() {
+    if (this.lureI >= 0 && this.anchors0) { this.anchors[this.lureI].copy(this.anchors0[this.lureI]); this.lureI = -1; }
+    const G = this.m.gim, t = this._target();
+    if (!G || !G.L || !G.L.length || !t || Math.random() > 0.55 || this.rig.exposed) return;
+    let best = null, bd = 150;
+    for (const g of G.L) {
+      const gnd = this.type === "ground";   // 공중·함선 보스는 솟는 불길(연료 탱크·분출구)에만 끌린다
+      const ok = g.cat === "fall" ? gnd && g.st === "ready" : g.k === "fuel" ? g.st === "ready" : g.k === "hv" ? gnd && (g.ph === "up" || g.ph === "live") : g.k === "vent";
+      if (!ok) continue;
+      const d = Math.hypot(g.pos.x - this.a.pos.x, g.pos.z - this.a.pos.z); if (d < bd) { bd = d; best = g; }
+    }
+    if (!best) return;
+    const g = best, p = _p.set(g.pos.x, 0, g.pos.z);
+    if (g.k === "hv") p.set((g.A.x + g.B.x) / 2, 0, (g.A.z + g.B.z) / 2);
+    else if (g.k !== "vent") { _u.set(g.pos.x - t.pos.x, 0, g.pos.z - t.pos.z); if (_u.lengthSq() < 1) _u.set(0, 0, 1); _u.normalize(); p.addScaledVector(_u, g.cat === "fall" ? g.d.H * 0.5 : 6); }
+    if (this.indoor && this.w.def.land && !this.w.def.land(p.x, p.z)) return;
+    if (!this.anchors0) this.anchors0 = this.anchors.map((q) => q.clone());
+    p.y = this._gy(p);
+    this.anchors[this.ai].copy(p); this.lureI = this.ai; this.lureG = g;
   }
   // 순간 이동 (분신·위상 도약)
   _place(p) {
@@ -815,9 +840,9 @@ export class BossBrain {
       _v.copy(a.pos); _w.copy(tr.pos); const d = _v.distanceTo(_w);
       m.position.copy(_v).lerp(_w, 0.5); m.scale.set(1, d, 1); m.quaternion.setFromUnitVectors(_u.set(0, 1, 0), _w.sub(_v).normalize()); m.visible = true;
     });
-    if (alive) { if (!this.linkOn) { this.linkOn = true; } a.invulnerable = !(this.empT > 0); }
+    if (alive) { if (!this.linkOn) { this.linkOn = true; } this.linkGuard = this.empT > 0 ? 1 : 0.14; }   // 연결된 포탑이 살아 있는 동안 코어를 단단히 (무적이 아니다 — 뚫고 들어갈 수는 있다)
     else if (this.linkOn) {
-      this.linkOn = false; a.invulnerable = false;
+      this.linkOn = false; this.linkGuard = 1.6;   // 포탑을 다 부수면 코어가 드러난다 (받는 피해 ↑)
       this.m.s.hud.toast(`${a.name} 방어망 해제 — 코어를 노려라!`, "#35ff7a", 2.2, 24); this.m.s.game.sound.play("lap");
       if (this.linkMat) this.linkMat.opacity = 0;
     }
@@ -854,7 +879,7 @@ export class BossBrain {
       this.m.s.hud.toast("실드 해제 — 지금이 기회!", "#35ff7a", 2, 26); this.m.s.game.sound.play("lap");
     }
   }
-  objective() { const g = this.gens.find((x) => x.alive); return g || null; }
+  objective() { const g = this.gens.find((x) => x.alive); return g || this.rig.objective(); }
   // ── 맵 기믹이 부르는 것 (strikegimmick.js) ──
   // 휘청임: 쓰던 패턴이 끊기고 sec 초 동안 멈춘다 (겹쳐 맞으면 긴 쪽)
   gimStagger(sec) {
@@ -876,7 +901,7 @@ export class BossBrain {
   _cleanup() {
     if (this.cleaned) return;
     this.cleaned = true;
-    if (!this.a.alive) this._line("down"); else clearLines();   // 격파: 마지막 한 줄 · 판 종료(살아 있는 채 정리): 자막 지우기
+    if (!this.a.alive) { this.rig.finish(); this._line("down"); } else clearLines();   // 격파: 방식별 보너스 + 마지막 한 줄 · 판 종료(살아 있는 채 정리): 자막 지우기
     if (this.bubble) { this.w.scene.remove(this.bubble); this.bubble = null; }
     for (const g of this.gens) if (g.alive) this.c.kill(g, null);
     for (const m of this.linkM) this.w.scene.remove(m);
@@ -887,6 +912,7 @@ export class BossBrain {
     if (this.act2) this._endAct2();
     if (this.act) { const A = this.act; this.act = null; if (A.end) try { A.end(); } catch (e) { /* 정리 중 */ } }
     if (this.T) this.T.cleanup(); if (this.D) this.D.cleanup();
+    this.rig.cleanup();
     this.fx.releaseAll(this);
     this.gens = []; this.shells = []; this.act = null;
   }
