@@ -19,15 +19,15 @@ import { toonMat } from "./toon.js";
 
 const V3 = THREE.Vector3, PI = Math.PI, NT = FW.NT, MW = FW.MW, MH = FW.MH, XM = FW.XM, ZM = FW.ZM;
 const QN = {
-  low: { drones: 10, sub: 1, det: 0, stars: 900, mist: 0, spr: 380, neb: 1024, ptex: 512, shots: 220, fire: 1.7 },
-  med: { drones: 18, sub: 1, det: 1, stars: 1900, mist: 260, spr: 800, neb: 2048, ptex: 1024, shots: 360, fire: 1.1 },
-  high: { drones: 30, sub: 2, det: 1, stars: 3400, mist: 620, spr: 1400, neb: 2048, ptex: 1024, shots: 520, fire: 0.8 },
+  low: { drones: 8, sub: 1, det: 0, stars: 900, mist: 0, spr: 520, neb: 1024, ptex: 512, shots: 220, fire: 2.0, dec: 0.45, dr: 70 },
+  med: { drones: 16, sub: 1, det: 1, stars: 1900, mist: 380, spr: 900, neb: 2048, ptex: 1024, shots: 360, fire: 1.2, dec: 0.8, dr: 105 },
+  high: { drones: 26, sub: 2, det: 1, stars: 3400, mist: 800, spr: 1500, neb: 2048, ptex: 1024, shots: 520, fire: 0.9, dec: 1, dr: 140 },
 };
 const SIDE = [0x4fd8ff, 0xff5a40], THR = [0x66ccff, 0xff8040], OWNC = [0xff5a40, 0xffc860, 0x4fd8ff];
-const MAXF = 12, NSQ = 24, NESC = 4, NSHIP = MAXF * 2 * (1 + NESC), CAPL = 3.5, ESCL = 1.9, FLAGL = 7.2, HMAX = 9;
+const MAXF = 18, NSQ = 32, NESC = 4, NSHIP = MAXF * 2 * (1 + NESC), CAPL = 3.5, ESCL = 1.9, FLAGL = 7.2, HMAX = 9;
 const ESC = [[-1.55, 1.1, -0.25], [1.55, 1.1, -0.25], [0, -2.0, 0.3], [0, 2.6, 0.35]];   // 호위함 자리(주력함 기준: 옆 · 앞(−) 뒤(+) · 높이)
 const _v = new V3(), _v2 = new V3(), _v3 = new V3(), _v4 = new V3(), _q = new THREE.Quaternion(), _s = new V3(), _m = new THREE.Matrix4(), _c = new THREE.Color(), _e = new THREE.Euler(0, 0, 0, "YXZ"), ZAX = new V3(0, 0, 1);
-const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0), _sph = new THREE.Sphere();
 const ease = (k) => (k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k));
 const hsh = (a, b) => { let n = Math.imul(a, 374761393) ^ Math.imul(b, 668265263); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const hx = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
@@ -210,12 +210,12 @@ export class TheaterMap {
     const sc = (this.scene = new THREE.Scene());
     sc.background = new THREE.Color(0x02040a);
     this.camera = new THREE.PerspectiveCamera(38, 2, 0.5, 6000);
-    this.tx = XM / 2; this.tz = ZM * 0.56; this.ty = 0; this.yaw = 0; this.el = 0.85; this.d = 70; this.g = { x: this.tx, z: this.tz, yaw: 0, el: 0.85, d: 70 };
+    this.tx = XM / 2; this.tz = ZM * 0.56; this.ty = 0; this.yaw = 0; this.el = 0.85; this.d = 175; this.g = { x: this.tx, z: this.tz, yaw: 0, el: 0.85, d: 175 }; this.fru = new THREE.Frustum(); this._hiT = 0;
     this.intro = 0; this.t = 0; this.sel = -1; this.follow = -1; this.slowT = 0; this.diveT = -1; this.diveK = 0;
     this.rect = { x: 0, y: 0, w: 1, h: 1 }; this.W = 1; this.H = 1; this.p = -1; this.fr = new Map(); this.back = null; this.M = null; this.terr = null; this.T = null;
     this.vis = new Uint8Array(NT).fill(255); this.markKey = ""; this.visKey = ""; this.visT = 0; this.decKey = null; this.lanes = null; this.mistTiles = 0;
     this.sun = new THREE.DirectionalLight(0xffffff, 2.8); sc.add(this.sun); this.hemi = new THREE.HemisphereLight(0xbfd4ff, 0x30384c, 1.2); sc.add(this.hemi);
-    sc.fog = new THREE.FogExp2(0x05070c, 0.0035);
+    sc.fog = new THREE.FogExp2(0x05070c, 0.0022);
     // 선체 재질: 금속(가짜 하늘 반사 · 매끈한 음영 · 림) · 무광 · 발광 · 불꽃/등
     this.mats = {
       metal: toonMat({ color: 0xffffff, vertexColors: true, spec: 0.7, shine: 70, rim: 0.55, rimEdge: 0.5, metal: true, env: 0.85, soft: 0.7, sheen: 0.35 }),
@@ -256,16 +256,16 @@ export class TheaterMap {
   _decor() {
     const sc = this.scene, inst = (geo, mat, n, ro = 0) => { const im = new THREE.InstancedMesh(geo, mat, n); im.count = 0; im.frustumCulled = false; im.renderOrder = ro; sc.add(im); return im; };
     const rg = new THREE.IcosahedronGeometry(1, 0); rg.scale(1, 0.8, 0.88);
-    this.rock = inst(rg, toonMat({ color: 0xffffff, flat: true, rim: 0.35, rimEdge: 0.5, soft: 0.5 }), 2800);
+    this.rock = inst(rg, toonMat({ color: 0xffffff, flat: true, rim: 0.35, rimEdge: 0.5, soft: 0.5 }), 6000);
     const cg = new THREE.ConeGeometry(0.34, 1, 5); cg.translate(0, 0.5, 0);
-    this.spire = inst(cg, toonMat({ color: 0xffffff, flat: true, spec: 0.6, shine: 60, rim: 0.7, rimEdge: 0.45, soft: 0.5, emissive: 0x16324a }), 1500);
+    this.spire = inst(cg, toonMat({ color: 0xffffff, flat: true, spec: 0.6, shine: 60, rim: 0.7, rimEdge: 0.45, soft: 0.5, emissive: 0x16324a }), 3200);
     const sp = []; for (let k = 0; k < 6; k++) { const s = new THREE.ConeGeometry(0.035, 0.2, 4); s.translate(0, 0.2, 0); s.applyMatrix4(_m.makeRotationFromEuler(_e.set([0, PI, PI / 2, -PI / 2, 0, 0][k], 0, [0, 0, 0, 0, PI / 2, -PI / 2][k]))); sp.push(s); }
-    this.mineM = inst(mergeGeo([new THREE.IcosahedronGeometry(0.13, 1), ...sp]), toonMat({ color: 0x4a2a30, emissive: 0x7a1a20, spec: 0.5, rim: 0.5 }), 200);
+    this.mineM = inst(mergeGeo([new THREE.IcosahedronGeometry(0.13, 1), ...sp]), toonMat({ color: 0x4a2a30, emissive: 0x7a1a20, spec: 0.5, rim: 0.5 }), 520);
     const d1 = new THREE.TorusGeometry(0.62, 0.07, 8, 28); d1.rotateX(PI / 2); const d2 = new THREE.CylinderGeometry(0.16, 0.16, 0.7, 10), d3 = new THREE.BoxGeometry(1.24, 0.05, 0.1), d4 = new THREE.BoxGeometry(0.1, 0.05, 1.24), d5 = new THREE.TorusGeometry(0.3, 0.035, 6, 20); d5.rotateX(PI / 2); d5.translate(0, 0.3, 0);
     const d6 = new THREE.BoxGeometry(0.5, 0.02, 0.9); d6.translate(1.0, 0, 0); const d7 = d6.clone(); d7.translate(-2.0, 0, 0);
     this.dockM = inst(mergeGeo([d1, d2, d3, d4, d5, d6, d7], [0xc8d8d0, 0x9fb8b0, 0x8fa8a0, 0x8fa8a0, 0x60ffa0, 0x2a4a8a, 0x2a4a8a]), toonMat({ color: 0xffffff, vertexColors: true, emissive: 0x0c2a18, spec: 0.6, rim: 0.5, soft: 0.5 }), 4);
     const s1 = new THREE.BoxGeometry(0.2, 0.2, 0.3), s2 = new THREE.BoxGeometry(0.9, 0.02, 0.22), s3 = new THREE.ConeGeometry(0.16, 0.14, 12, 1, true); s3.rotateX(PI); s3.translate(0, 0.2, 0); const s4 = new THREE.CylinderGeometry(0.012, 0.012, 0.3, 4); s4.translate(0, 0.28, 0);
-    this.relayM = inst(mergeGeo([s1, s2, s3, s4], [0xc8ccd4, 0x2a4a9a, 0xe8ecf0, 0x9098a0]), toonMat({ color: 0xffffff, vertexColors: true, emissive: 0x08241c, spec: 0.7, rim: 0.5, soft: 0.5, side: THREE.DoubleSide }), 200);
+    this.relayM = inst(mergeGeo([s1, s2, s3, s4], [0xc8ccd4, 0x2a4a9a, 0xe8ecf0, 0x9098a0]), toonMat({ color: 0xffffff, vertexColors: true, emissive: 0x08241c, spec: 0.7, rim: 0.5, soft: 0.5, side: THREE.DoubleSide }), 520);
     // 구름 덩이(짙은 구름 · 먼지 · 폭풍 · 얼음 위에 떠 있다)
     if (this.Q.mist) { this.mist = this._sprMesh(this.Q.mist, SPR_SMK, false); this.mist.renderOrder = 2; }
   }
@@ -294,7 +294,7 @@ export class TheaterMap {
     this.shadow.count = 0; this.shadow.frustumCulled = false; this.shadow.renderOrder = 1; sc.add(this.shadow);
     // 고리 묶음: 전장 표지(주인 색) · 고른 전장 · 카드 효과
     const rgm = new THREE.RingGeometry(0.93, 1, 64); rgm.rotateX(-PI / 2);
-    this.ringN = 96; this.ring = new THREE.InstancedMesh(rgm, new THREE.MeshBasicMaterial(add({ color: 0xffffff, side: THREE.DoubleSide })), this.ringN); this.ring.count = 0; this.ring.frustumCulled = false; this.ring.renderOrder = 3; sc.add(this.ring);
+    this.ringN = 240; this.ring = new THREE.InstancedMesh(rgm, new THREE.MeshBasicMaterial(add({ color: 0xffffff, side: THREE.DoubleSide })), this.ringN); this.ring.count = 0; this.ring.frustumCulled = false; this.ring.renderOrder = 3; sc.add(this.ring);
     this.fxRings = [];
     // 함대 전력 막대(주력함 위)
     const hg = new THREE.InstancedBufferGeometry(); hg.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); hg.setIndex([0, 1, 2, 0, 2, 3]);
@@ -304,7 +304,7 @@ export class TheaterMap {
       fragmentShader: "varying vec2 vU; varying vec4 vV; void main(){ vec3 col = vV.y < 0.5 ? vec3(0.31, 0.88, 1.0) : vec3(1.0, 0.38, 0.26); float edge = step(0.14, vU.y) * step(vU.y, 0.86) * step(0.012, vU.x) * step(vU.x, 0.988); vec3 c = vU.x < vV.x ? col : vec3(0.08, 0.1, 0.14); gl_FragColor = vec4(mix(vec3(0.0), c, edge), 0.9 * vV.w); }" }));
     this.hp.frustumCulled = false; this.hp.renderOrder = 9; sc.add(this.hp);
     // 선: 항로 · 함선에서 지형으로 내린 줄
-    const NL = (this.lineN = 700), lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(NL * 6), 3)); lg.setAttribute("color", new THREE.BufferAttribute(new Float32Array(NL * 6), 3)); lg.setDrawRange(0, 0);
+    const NL = (this.lineN = 900), lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(NL * 6), 3)); lg.setAttribute("color", new THREE.BufferAttribute(new Float32Array(NL * 6), 3)); lg.setDrawRange(0, 0);
     this.line = new THREE.LineSegments(lg, new THREE.LineBasicMaterial(add({ color: 0xffffff, vertexColors: true }))); this.line.frustumCulled = false; this.line.renderOrder = 3; sc.add(this.line);
   }
   _drones() {
@@ -338,7 +338,7 @@ export class TheaterMap {
     this.p = p; const M = (this.M = FW.map(p)), L = (this.L = LOOKS[p]); L.hspan = L.hspan || hspan(M);
     this.fr.clear(); this.clearFx(); this.vis.fill(255); this.fogCur.fill(0); this.markKey = ""; this.visKey = ""; this.decKey = null; this.lanes = null; this.mistTiles = 0; this.sel = -1; this.follow = -1;
     const U = this.tmat.uniforms, sun = L.sunV;
-    U.uSun.value.copy(sun); U.uSunC.value.set(L.sunC); U.uSky.value.set(L.sky); U.uGnd.value.set(L.gnd); _c.set(L.haze); U.uHaze.value.set(_c.r, _c.g, _c.b, 0.6); _c.set(L.fog); U.uFogC.value.set(_c.r, _c.g, _c.b, 0.0034); U.uRock.value.set(L.rock);
+    U.uSun.value.copy(sun); U.uSunC.value.set(L.sunC); U.uSky.value.set(L.sky); U.uGnd.value.set(L.gnd); _c.set(L.haze); U.uHaze.value.set(_c.r, _c.g, _c.b, 0.6); _c.set(L.fog); U.uFogC.value.set(_c.r, _c.g, _c.b, 0.0021); U.uRock.value.set(L.rock);
     this.sun.position.copy(sun).multiplyScalar(60); this.sun.color.set(L.sunC); this.hemi.color.set(L.sky).lerp(_c.set(0xffffff), 0.35); this.hemi.groundColor.set(L.gnd).lerp(_c.set(L.haze), 0.35);
     this.scene.fog.color.set(L.fog);
     this._terrain(); this._back();
@@ -347,9 +347,9 @@ export class TheaterMap {
   // 부드러운 지형 높이(가까운 타일들의 평균 — 봉우리는 조금 더 따른다)
   hAt(x, z) { const H = this.M.h, a = H[FW.tileAt(x, z)], b = H[FW.tileAt(x + 0.7, z + 0.4)], c = H[FW.tileAt(x - 0.7, z + 0.4)], d = H[FW.tileAt(x, z - 0.8)]; return Math.max((a * 2 + b + c + d) / 5, Math.max(a, b, c, d) - 0.5); }
   _terrain() {
-    const M = this.M, L = this.L, H = M.h, sub = this.Q.sub, sun = L.sunV, sh = Math.hypot(sun.x, sun.z), sx = sun.x / sh, sz = sun.z / sh, slope = sun.y / sh;
+    const M = this.M, L = this.L, H = M.h, sun = L.sunV, sh = Math.hypot(sun.x, sun.z), sx = sun.x / sh, sz = sun.z / sh, slope = sun.y / sh;
     if (this.terr) { for (const m of this.terr) { this.scene.remove(m); m.geometry.dispose(); } }
-    this.terr = [];
+    this.terr = []; this.chunks = [];
     const TX = (i) => FW.tileX(i), TZ = (i) => FW.tileZ(i), col = new Float32Array(NT * 3), c3 = [0, 0, 0], rough = new Float32Array(NT), nbAvg = new Float32Array(NT);
     for (let i = 0; i < NT; i++) { tileRGB(L, M, i, c3); col.set(c3, i * 3); rough[i] = TC[FW.TK[M.t[i]]][4]; }
     const valid = (x, z) => { if (x < -0.5 || z < -0.5 || x > XM + 0.5 || z > ZM + 0.5) return -1; const i = FW.tileAt(x, z); return Math.abs(TX(i) - x) < 0.2 && Math.abs(TZ(i) - z) < 0.2 ? i : -1; };
@@ -364,49 +364,78 @@ export class TheaterMap {
     };
     const mid = (a, b, o, e) => { for (const k of ["x", "y", "z", "r", "g", "b", "er", "eg", "eb", "ro", "av"]) o[k] = (a[k] + b[k]) / 2; o.e = e; o.y += (hsh(Math.round(o.x * 97), Math.round(o.z * 89)) - 0.5) * o.ro * 1.1; return o; };
     const shade = (x, y, z) => { let s = 0; for (let t = 0.7; t < 12; t += 0.75) { const qx = x + sx * t, qz = z + sz * t; if (qx < 0 || qz < 0 || qx > XM || qz > ZM) break; const d = (H[FW.tileAt(qx, qz)] - (y + slope * t + 0.12)) / (0.5 + 0.1 * t); if (d > s) s = d; } return 1 - 0.78 * Math.min(1, s); };
-    const CH = 10, K = Array.from({ length: 6 }, () => ({})), Mi = Array.from({ length: 12 }, () => ({})), C = {};
-    const skP = [], skC = [], fc = _c.set(L.fog).clone(), hz = new THREE.Color(L.haze);
-    for (let r0 = 0; r0 < MH; r0 += CH) {
-      const nt = MW * Math.min(CH, MH - r0), nv = nt * 18 * (sub === 2 ? 4 : 1), P = new Float32Array(nv * 3), Nn = new Float32Array(nv * 3), Cc = new Float32Array(nv * 3), Em = new Float32Array(nv * 3), D = new Float32Array(nv * 4), Tt = new Float32Array(nv * 2);
-      let o = 0; const acc = new Map();
+    const K = Array.from({ length: 6 }, () => ({})), Mi = Array.from({ length: 12 }, () => ({})), C = {};
+    // 조각 하나(행 r0..r1 · 칸 c0..c1)의 지형 면. 둘레 한 칸은 법선을 고르게 하려고만 쓰고 내보내지 않는다 (조각 이음매에 줄이 서지 않게)
+    this._buildChunk = (r0, r1, c0, c1, sub) => {
+      const tiles = []; for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) tiles.push(r * MW + c);
+      const nIn = tiles.length; for (let r = Math.max(0, r0 - 1); r < Math.min(MH, r1 + 1); r++) for (let c = Math.max(0, c0 - 1); c < Math.min(MW, c1 + 1); c++) if (r < r0 || r >= r1 || c < c0 || c >= c1) tiles.push(r * MW + c);
+      const nv = tiles.length * 18 * (sub === 2 ? 4 : 1), P = new Float32Array(nv * 3), Nn = new Float32Array(nv * 3), Cc = new Float32Array(nv * 3), Em = new Float32Array(nv * 3), D = new Float32Array(nv * 4), Tt = new Float32Array(nv * 2);
+      let o = 0, nvIn = -1; const acc = new Map();
       const put = (v, tu, tv) => { P[o * 3] = v.x; P[o * 3 + 1] = v.y; P[o * 3 + 2] = v.z; Cc[o * 3] = v.r; Cc[o * 3 + 1] = v.g; Cc[o * 3 + 2] = v.b; Em[o * 3] = v.er; Em[o * 3 + 1] = v.eg; Em[o * 3 + 2] = v.eb; D[o * 4] = v.e; D[o * 4 + 3] = v.ro; Tt[o * 2] = tu; Tt[o * 2 + 1] = tv; D[o * 4 + 2] = Math.max(0.5, Math.min(1.15, 1 - 0.34 * (v.av - v.y))); o++; };
       const tri = (a, b, c, tu, tv) => { put(a, tu, tv); put(b, tu, tv); put(c, tu, tv); };
-      for (let i = r0 * MW; i < r0 * MW + nt; i++) {
-        const E = TC[FW.TK[M.t[i]]]._e, tu = (FW.tcol(i) + 0.5) / MW, tv = (FW.trow(i) + 0.5) / MH;
+      for (let ti = 0; ti < tiles.length; ti++) {
+        if (ti === nIn) nvIn = o;
+        const i = tiles[ti], E = TC[FW.TK[M.t[i]]]._e, tu = (FW.tcol(i) + 0.5) / MW, tv = (FW.trow(i) + 0.5) / MH;
         Object.assign(C, { x: TX(i), y: H[i], z: TZ(i), r: col[i * 3], g: col[i * 3 + 1], b: col[i * 3 + 2], er: E[0], eg: E[1], eb: E[2], ro: rough[i], av: nbAvg[i], e: 0 });
         for (let k = 0; k < 6; k++) { corner(i, k, K[k]); K[k].e = 1; }
         for (let k = 0; k < 6; k++) {
           const A = K[k], B = K[(k + 1) % 6];
           if (sub === 2) { const ma = mid(C, A, Mi[k * 2], 0.5), mb = mid(C, B, Mi[((k + 1) % 6) * 2], 0.5), ab = mid(A, B, Mi[k * 2 + 1], 1); tri(C, ma, mb, tu, tv); tri(ma, A, ab, tu, tv); tri(ma, ab, mb, tu, tv); tri(mb, ab, B, tu, tv); }
           else tri(C, A, B, tu, tv);
-          // 맵 가장자리: 아래로 흐려지는 옆면
-          if (A.edge && B.edge && valid(TX(i) + Math.sin(k * PI / 3 + PI / 6) * FW.SX, TZ(i) + Math.cos(k * PI / 3 + PI / 6) * FW.SX) < 0) {
-            const top = [hz.r * 0.35 + fc.r, hz.g * 0.35 + fc.g, hz.b * 0.35 + fc.b, 0.85], bot = [hz.r * 0.3, hz.g * 0.3, hz.b * 0.3, 0];
-            skP.push(A.x, A.y, A.z, B.x, B.y, B.z, B.x, B.y - 7, B.z, A.x, A.y, A.z, B.x, B.y - 7, B.z, A.x, A.y - 7, A.z); skC.push(...top, ...top, ...bot, ...top, ...bot, ...bot);
-          }
         }
       }
+      if (nvIn < 0) nvIn = o;
       // 법선: 면 법선을 같은 자리끼리 모아 고르게 하고, 면 법선을 조금 섞어 각을 살린다
-      const fn = new Float32Array(nv * 3);
-      for (let t = 0; t < nv; t += 3) {
+      const fn = new Float32Array(o * 3);
+      for (let t = 0; t < o; t += 3) {
         const ax = P[t * 3], ay = P[t * 3 + 1], az = P[t * 3 + 2], ux = P[t * 3 + 3] - ax, uy = P[t * 3 + 4] - ay, uz = P[t * 3 + 5] - az, vx = P[t * 3 + 6] - ax, vy = P[t * 3 + 7] - ay, vz = P[t * 3 + 8] - az;
         let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
         const l = Math.hypot(nx, ny, nz) || 1;
         for (let k = 0; k < 3; k++) { const q = t + k, key = Math.round(P[q * 3] * 300) * 100003 + Math.round(P[q * 3 + 2] * 300); let a = acc.get(key); if (!a) acc.set(key, (a = [0, 0, 0])); a[0] += nx; a[1] += ny; a[2] += nz; fn[q * 3] = nx / l; fn[q * 3 + 1] = ny / l; fn[q * 3 + 2] = nz / l; }
       }
-      for (let q = 0; q < nv; q++) {
+      for (let q = 0; q < nvIn; q++) {
         const a = acc.get(Math.round(P[q * 3] * 300) * 100003 + Math.round(P[q * 3 + 2] * 300)), l = Math.hypot(a[0], a[1], a[2]) || 1;
         let nx = a[0] / l * 0.62 + fn[q * 3] * 0.38, ny = a[1] / l * 0.62 + fn[q * 3 + 1] * 0.38, nz = a[2] / l * 0.62 + fn[q * 3 + 2] * 0.38; const m = Math.hypot(nx, ny, nz) || 1;
         Nn[q * 3] = nx / m; Nn[q * 3 + 1] = ny / m; Nn[q * 3 + 2] = nz / m;
         D[q * 4 + 1] = shade(P[q * 3], P[q * 3 + 1], P[q * 3 + 2]);
       }
       const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(Nn, 3)); g.setAttribute("color", new THREE.BufferAttribute(Cc, 3)); g.setAttribute("aEm", new THREE.BufferAttribute(Em, 3)); g.setAttribute("aD", new THREE.BufferAttribute(D, 4)); g.setAttribute("aT", new THREE.BufferAttribute(Tt, 2));
-      g.computeBoundingSphere(); g.computeBoundingBox();
-      const m = new THREE.Mesh(g, this.tmat); this.scene.add(m); this.terr.push(m);
+      g.setAttribute("position", new THREE.BufferAttribute(P.slice(0, nvIn * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(Nn.slice(0, nvIn * 3), 3)); g.setAttribute("color", new THREE.BufferAttribute(Cc.slice(0, nvIn * 3), 3)); g.setAttribute("aEm", new THREE.BufferAttribute(Em.slice(0, nvIn * 3), 3));
+      g.setAttribute("aD", new THREE.BufferAttribute(D.slice(0, nvIn * 4), 4)); g.setAttribute("aT", new THREE.BufferAttribute(Tt.slice(0, nvIn * 2), 2));
+      g.computeBoundingSphere();
+      return g;
+    };
+    // 조각: 멀리서는 성근 면(낮음 · 보통은 늘 이것) · 높음 품질은 가까이 다가온 조각만 촘촘한 면으로 바꾼다 (_lod)
+    const CR = 25, CC = 24;
+    for (let r0 = 0; r0 < MH; r0 += CR) for (let c0 = 0; c0 < MW; c0 += CC) {
+      const r1 = Math.min(MH, r0 + CR), c1 = Math.min(MW, c0 + CC), m = new THREE.Mesh(this._buildChunk(r0, r1, c0, c1, 1), this.tmat); this.scene.add(m); this.terr.push(m);
+      this.chunks.push({ lo: m, hi: null, r0, r1, c0, c1, cx: ((c0 + c1) / 2) * FW.SX, cz: ((r0 + r1) / 2) * FW.SZ });
+    }
+    // 맵 가장자리: 아래로 흐려지는 옆면
+    const skP = [], skC = [], fc = _c.set(L.fog).clone(), hz = new THREE.Color(L.haze);
+    for (let i = 0; i < NT; i++) {
+      const cc = FW.tcol(i), rr = FW.trow(i); if (cc > 0 && cc < MW - 1 && rr > 0 && rr < MH - 1) continue;
+      for (let k = 0; k < 6; k++) corner(i, k, K[k]);
+      for (let k = 0; k < 6; k++) {
+        const A = K[k], B = K[(k + 1) % 6];
+        if (A.edge && B.edge && valid(TX(i) + Math.sin(k * PI / 3 + PI / 6) * FW.SX, TZ(i) + Math.cos(k * PI / 3 + PI / 6) * FW.SX) < 0) {
+          const top = [hz.r * 0.35 + fc.r, hz.g * 0.35 + fc.g, hz.b * 0.35 + fc.b, 0.85], bot = [hz.r * 0.3, hz.g * 0.3, hz.b * 0.3, 0];
+          skP.push(A.x, A.y, A.z, B.x, B.y, B.z, B.x, B.y - 7, B.z, A.x, A.y, A.z, B.x, B.y - 7, B.z, A.x, A.y - 7, A.z); skC.push(...top, ...top, ...bot, ...top, ...bot, ...bot);
+        }
+      }
     }
     const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.Float32BufferAttribute(skP, 3)); sg.setAttribute("aC", new THREE.Float32BufferAttribute(skC, 4));
     const sm = new THREE.Mesh(sg, this.smat); sm.frustumCulled = false; sm.renderOrder = 1; this.scene.add(sm); this.terr.push(sm);
+  }
+  // 거리별 지형 면: 높음 품질에서 카메라가 가까운 조각만 촘촘한 면(한 프레임에 한 조각씩 만든다)
+  _lod() {
+    if (this.Q.sub < 2 || !this.chunks) return;
+    const c = this.camera.position; let built = 0;
+    for (const k of this.chunks) {
+      const near = Math.hypot(c.x - k.cx, c.y, c.z - k.cz) < 105;
+      if (near && !k.hi && !built && this.diveT < 0) { built++; k.hi = new THREE.Mesh(this._buildChunk(k.r0, k.r1, k.c0, k.c1, 2), this.tmat); this.scene.add(k.hi); this.terr.push(k.hi); }
+      k.lo.visible = !(near && k.hi); if (k.hi) k.hi.visible = near;
+    }
   }
   _back() {
     const L = this.L, V = L.pl, sun = L.sunV, p = this.p;
@@ -456,7 +485,7 @@ export class TheaterMap {
 
   // ── 시야 · 전장 표시 · 장식 ──
   _sync(T, dt) {
-    const ST = FW.sectorTiles(T), t = this.M.t, H = this.M.h, vis = this.vis, ch = this.decKey !== T.seed;
+    const ST = FW.sectorTiles(T), t = this.M.t, H = this.M.h, vis = this.vis, ch = this.decKey !== T.sid;
     // 전장 시야 → 타일 안개 (보이는 전장 2 · 나머지 1)
     if ((this.visT -= dt) <= 0 || ch) { this.visT = 0.4; let key = ""; for (const s of T.S) key += FW.visible(T, s.i) ? 1 : 0; if (key !== this.visKey || ch) { this.visKey = key; for (let i = 0; i < NT; i++) vis[i] = key[ST.sec[i]] === "1" ? 2 : 1; } }
     const fc = this.fogCur, fd = this.fogTex.image.data, W2 = 2 * MW + 1, k = Math.min(1, dt * 3); let moved = ch;
@@ -466,7 +495,7 @@ export class TheaterMap {
     let key = this.sel + "|"; for (const s of T.S) key += s.own + 1;
     if (key !== this.markKey || ch) { this.markKey = key; const md = this.markTex.image.data; for (let i = 0; i < NT; i++) { const s = ST.sec[i], own = T.S[s].own; md[i * 4] = own === 1 ? 85 : own === -1 ? 170 : 255; md[i * 4 + 1] = ST.edge[i] ? 255 : 0; md[i * 4 + 2] = s === this.sel ? 255 : 0; } this.markTex.needsUpdate = true; }
     if (!ch) return;
-    this.decKey = T.seed;
+    this.decKey = T.sid;
     let nr = 0, ni = 0, nm = 0, nd = 0, ns = 0, nc = 0; const rc = this.L.rock, MS = this.mist ? this.mist.userData : null; let mi = 0;
     if (MS && !this.mistTiles) { let n = 0; for (let i = 0; i < NT; i++) { const kk = FW.TK[t[i]]; if (kk === "cloud" || kk === "dust" || kk === "storm" || kk === "ice") n++; } this.mistTiles = n || 1; }
     const step = MS ? Math.max(1, Math.ceil(this.mistTiles / MS.n)) : 1;
@@ -474,14 +503,15 @@ export class TheaterMap {
       const kk = FW.TK[t[i]], x = FW.tileX(i), z = FW.tileZ(i), y = H[i];
       if (kk === "rock" || kk === "debris") {
         const big = kk === "rock";
-        for (let j = 0; j < 2 && nr < 2800; j++) {
+        if (hsh(i, 99) >= this.Q.dec) continue;
+        for (let j = 0; j < (this.Q.dec < 1 ? 1 : 2) && nr < 6000; j++) {
           const a = hsh(i, j * 3 + 1) * PI * 2, rr = (big ? 0.5 : 0.7) * Math.sqrt(hsh(i, j * 3 + 2)), s = big ? 0.32 + hsh(i, j * 3 + 3) * 0.4 : 0.07 + hsh(i, j * 3 + 3) * 0.13;
           _m.compose(_v.set(x + Math.cos(a) * rr, big ? y - 0.25 + s * 0.4 - rr * 0.8 : y + 0.3 + hsh(i, j + 40) * 0.55, z + Math.sin(a) * rr), _q.setFromEuler(_e.set(a * 3, a * 5, a * 7)), big ? _s.set(s, s * (1.2 + hsh(i, j + 60) * 1.4), s) : _s.setScalar(s)); this.rock.setMatrixAt(nr, _m);
           this.rock.setColorAt(nr++, _c.set(rc).multiplyScalar(0.8 + hsh(i, j + 9) * 0.5));
         }
-      } else if (kk === "ice") { for (let j = 0; j < 2 && ni < 1500; j++) { const a = hsh(i, j + 71) * PI * 2, rr = 0.55 * hsh(i, j + 72), s = 0.5 + hsh(i, j + 73) * 0.9; _m.compose(_v.set(x + Math.cos(a) * rr, y - 0.15, z + Math.sin(a) * rr), _q.setFromEuler(_e.set((hsh(i, j + 74) - 0.5) * 0.5, a, (hsh(i, j + 75) - 0.5) * 0.5)), _s.set(0.6 + hsh(i, j + 76) * 0.5, s, 0.6 + hsh(i, j + 77) * 0.5)); this.spire.setMatrixAt(ni, _m); this.spire.setColorAt(ni++, _c.set(0xbfe8ff)); } }
-      else if (kk === "mine" && nm < 200 && hsh(i, 20) < 0.7) { const a = hsh(i, 21) * PI * 2; _m.compose(_v.set(x + Math.cos(a) * 0.45, y + 0.45 + hsh(i, 22) * 0.3, z + Math.sin(a) * 0.45), _q.setFromEuler(_e.set(a, a * 2, 0)), _s.setScalar(1.15)); this.mineM.setMatrixAt(nm++, _m); }
-      else if (kk === "relay" && ns < 200 && hsh(i, 4) < 0.5) { _m.compose(_v.set(x, y + 0.7 + hsh(i, 6) * 0.3, z), _q.setFromEuler(_e.set(0.3, hsh(i, 5) * 6, 0.2)), _s.setScalar(1.1)); this.relayM.setMatrixAt(ns++, _m); }
+      } else if (kk === "ice") { for (let j = 0; j < (this.Q.dec < 1 ? 1 : 2) && ni < 3200; j++) { const a = hsh(i, j + 71) * PI * 2, rr = 0.55 * hsh(i, j + 72), s = 0.5 + hsh(i, j + 73) * 0.9; _m.compose(_v.set(x + Math.cos(a) * rr, y - 0.15, z + Math.sin(a) * rr), _q.setFromEuler(_e.set((hsh(i, j + 74) - 0.5) * 0.5, a, (hsh(i, j + 75) - 0.5) * 0.5)), _s.set(0.6 + hsh(i, j + 76) * 0.5, s, 0.6 + hsh(i, j + 77) * 0.5)); this.spire.setMatrixAt(ni, _m); this.spire.setColorAt(ni++, _c.set(0xbfe8ff)); } }
+      else if (kk === "mine" && nm < 520 && hsh(i, 20) < 0.7) { const a = hsh(i, 21) * PI * 2; _m.compose(_v.set(x + Math.cos(a) * 0.45, y + 0.45 + hsh(i, 22) * 0.3, z + Math.sin(a) * 0.45), _q.setFromEuler(_e.set(a, a * 2, 0)), _s.setScalar(1.15)); this.mineM.setMatrixAt(nm++, _m); }
+      else if (kk === "relay" && ns < 520 && hsh(i, 4) < 0.5) { _m.compose(_v.set(x, y + 0.7 + hsh(i, 6) * 0.3, z), _q.setFromEuler(_e.set(0.3, hsh(i, 5) * 6, 0.2)), _s.setScalar(1.1)); this.relayM.setMatrixAt(ns++, _m); }
       if (MS && (kk === "cloud" || kk === "dust" || kk === "storm" || kk === "ice") && mi++ % step === 0 && nc < MS.n) {
         const tc = TC[kk]._c, s = 2.2 + hsh(i, 91) * 1.6; MS.P.setXYZ(nc, x + (hsh(i, 92) - 0.5) * 1.2, y + 0.45 + hsh(i, 93) * 0.5, z + (hsh(i, 94) - 0.5) * 1.2); MS.S.setX(nc, s * step ** 0.5);
         MS.C.setXYZW(nc, tc[0] * 0.6 + 0.2, tc[1] * 0.6 + 0.2, tc[2] * 0.6 + 0.2, kk === "ice" ? 0.1 : 0.2); nc++;
@@ -500,7 +530,7 @@ export class TheaterMap {
   _pos(f, out) { const r = this.fr.get(f.id); return r ? out.set(r.x, r.h, r.z) : out.set(f.x, this.hAt(f.x, f.z) + 1.9, f.z); }
   _shot(m, a, b, col, T, w, len = 0.3, delay = 0, boom = 0) { const s = this.shots[this.shotI]; this.shotI = (this.shotI + 1) % this.shotN; s.on = true; s.t = -delay; s.T = T; s.m = m; s.a.copy(a); s.b.copy(b); s.col = col; s.w = w; s.len = len; s.boom = boom; s.trail = 0; return s; }
   // 알갱이: kind 0 빛(가산) · 1 연기. 크기 s0 → s1, 수명 T, 처음 0.09초 동안 서서히 밝아진다(번쩍이지 않는다)
-  _spr(kind, p, vx, vy, vz, T, s0, s1, col, a = 1, delay = 0, drag = 1.5) { const L = this.parts[kind], max = kind ? this.Q.spr >> 1 : this.Q.spr; if (L.length >= max - NSHIP * 3) return; _c.set(col); L.push({ x: p.x, y: p.y, z: p.z, vx, vy, vz, t: -delay, T, s0, s1, r: _c.r, g: _c.g, b: _c.b, a, drag }); }
+  _spr(kind, p, vx, vy, vz, T, s0, s1, col, a = 1, delay = 0, drag = 1.5) { const L = this.parts[kind], max = kind ? this.Q.spr >> 1 : this.Q.spr - NSHIP - 20; if (L.length >= max) return; _c.set(col); L.push({ x: p.x, y: p.y, z: p.z, vx, vy, vz, t: -delay, T, s0, s1, r: _c.r, g: _c.g, b: _c.b, a, drag }); }
   _ringFx(x, z, r, col, T, grow = 1, y = null) { this.fxRings.push({ x, z, y: y === null ? this.hAt(x, z) + 0.25 : y, r, col, t: 0, T, grow }); if (this.fxRings.length > 16) this.fxRings.shift(); }
   // 명중 불꽃: 작은 빛 + 튀는 불티
   _hit(p, col, s = 1, sparks = 3) {
@@ -577,10 +607,10 @@ export class TheaterMap {
   }
   // 드론 떼: 평소엔 주력함 뒤 쐐기 대형으로 따라가고, 교전하면 표적 둘레를 떼 지어 돈다. 함대 전력이 줄면 수가 준다
   _swarm(dt, T) {
-    const N = this.dN, P = this.dp, Vv = this.dv, On = this.dOn, DM = this.drone, t = this.t; let top = 0, colCh = false;
+    const N = this.dN, P = this.dp, Vv = this.dv, On = this.dOn, DM = this.drone, t = this.t, far = this.d > this.Q.dr; let top = 0, colCh = false;   // 멀리서 · 화면 밖의 편대는 드론을 그리지 않는다 (조용히 접어 둔다)
     for (const u of T.F) {
       const s = u.id; if (s >= NSQ) continue;
-      const r = this.fr.get(u.id), o = s * N, show = !!r && r.k > 0.05, cnt = !u.dead && show ? Math.max(1, Math.ceil(N * u.str)) : 0, prev = this.dCnt[s]; this.dCnt[s] = cnt;
+      const r = this.fr.get(u.id), o = s * N, show = !!r && r.k > 0.05 && !far && this.fru.intersectsSphere(_sph.set(_v.set(r.x, r.h, r.z), 10)), cnt = !u.dead && show ? Math.max(1, Math.ceil(N * u.str)) : 0, prev = this.dCnt[s]; this.dCnt[s] = cnt;
       if (!show && !prev) continue;
       if (this.dSide[s] !== u.side) { this.dSide[s] = u.side; _c.set(u.side ? 0xff9478 : 0xa8dcff); for (let j = 0; j < N; j++) DM.setColorAt(o + j, _c); colCh = true; }
       const er = r && r.atk > 0 && r.tgt >= 0 ? this.fr.get(r.tgt) : null, e = er ? T.F[r.tgt] : null, atk = !!(er && er.k > 0.3 && e && !e.dead);
@@ -629,24 +659,24 @@ export class TheaterMap {
   move(dx, dz) { if (this.diveT >= 0) return; this.follow = -1; const g = this.g, c = Math.cos(this.yaw), s = Math.sin(this.yaw); g.x = Math.max(-4, Math.min(XM + 4, g.x + c * dx - s * dz)); g.z = Math.max(-4, Math.min(ZM + 4, g.z - s * dx - c * dz)); }
   // 돌리기 · 기울이기: 기울기는 거의 수직(1.54)부터 수평선 아래(−0.6, 아래에서 올려다본다)까지
   rotate(da, de) { if (this.diveT >= 0) return; const g = this.g; g.yaw += da; g.el = Math.max(-0.6, Math.min(1.54, g.el + de)); }
-  zoomBy(k) { if (this.diveT >= 0) return; this.g.d = Math.max(5, Math.min(170, this.g.d * k)); }
+  zoomBy(k) { if (this.diveT >= 0) return; this.g.d = Math.max(5, Math.min(340, this.g.d * k)); }
   focus(x, z, snap) { const g = this.g; this.follow = -1; g.x = Math.max(0, Math.min(XM, x)); g.z = Math.max(0, Math.min(ZM, z)); if (snap) { this.tx = g.x; this.tz = g.z; this.ty = this.hAt(g.x, g.z); } }
   // 시점 프리셋: top 수직 · obl 사선 · low 저각 · chase 함대 추적(고른 전장의 아군 함대, 없으면 가장 센 아군 함대)
   preset(k) {
     const g = this.g, T = this.T; if (this.diveT >= 0) return;
     this.follow = -1; this.slowT = 0.9;
-    if (k === "top") { g.el = 1.54; g.d = Math.max(g.d, 96); g.x = XM / 2; g.z = ZM / 2; g.yaw = Math.round(g.yaw / (2 * PI)) * 2 * PI; }
-    else if (k === "obl") { g.el = 0.8; g.d = 66; }
-    else if (k === "low") { g.el = 0.1; g.d = Math.min(g.d, 44); }
+    if (k === "top") { g.el = 1.54; g.d = Math.max(g.d, 320); g.x = XM / 2; g.z = ZM / 2; g.yaw = Math.round(g.yaw / (2 * PI)) * 2 * PI; }
+    else if (k === "obl") { g.el = 0.8; g.d = 110; }
+    else if (k === "low") { g.el = 0.1; g.d = Math.min(g.d, 60); }
     else if (k === "chase" && T) { const L = T.F.filter((f) => f.side === 0 && !f.dead).sort((a, b) => (b.at === this.sel) - (a.at === this.sel) || (b.eng > 0) - (a.eng > 0) || b.flag - a.flag || b.str - a.str); if (L.length) { this.follow = L[0].id; g.el = 0.24; g.d = 15; } }
   }
   // 시점을 처음 모습으로(자리 · 방향 · 기울기 · 거리)
-  resetView(snap) { const g = this.g; this.follow = -1; g.x = XM / 2; g.z = ZM * 0.56; g.yaw = Math.round(this.yaw / (2 * PI)) * 2 * PI; g.el = 0.85; g.d = 96; if (snap) { this.yaw = g.yaw = 0; this.el = g.el; this.d = g.d; this.tx = g.x; this.tz = g.z; this.ty = this.hAt(g.x, g.z); } else this.slowT = 0.8; }
+  resetView(snap) { const g = this.g; this.follow = -1; g.x = XM / 2; g.z = ZM * 0.56; g.yaw = Math.round(this.yaw / (2 * PI)) * 2 * PI; g.el = 0.85; g.d = 175; if (snap) { this.yaw = g.yaw = 0; this.el = g.el; this.d = g.d; this.tx = g.x; this.tz = g.z; this.ty = this.hAt(g.x, g.z); } else this.slowT = 0.8; }
   // 출격: 전장 s 의 함대 사이로 파고든다 (T 초). diveK 0 → 1
   dive(s, T = 1.5) { const S = this.T.S[s], g = this.g; let fx = S.x, fz = S.z + 3; for (const f of this.T.F) if (!f.dead && f.side === 0 && f.at === s && f.to < 0) { fx = f.x; fz = f.z; break; } this.follow = -1; g.x = (fx + S.x) / 2; g.z = (fz + S.z) / 2; g.d = 4.2; g.el = 0.16; g.yaw = Math.round(this.yaw / (2 * PI)) * 2 * PI; this.diveT = 0; this.diveDur = T; this.diveK = 0; }
   skipDive() { if (this.diveT >= 0) this.diveT = this.diveDur; }
   // 복귀: 전장 s 가까이에서 물러나며 넓어진다
-  riseFrom(s) { const S = this.T && this.T.S[s], g = this.g; this.diveT = -1; this.diveK = 0; this.follow = -1; if (!S) return; this.tx = S.x; this.tz = S.z + 2; this.ty = this.hAt(S.x, S.z); this.d = 9; this.el = 0.22; this.yaw = g.yaw = 0; g.x = S.x; g.z = Math.min(ZM * 0.8, S.z + 6); g.d = 58; g.el = 0.8; this.slowT = 1.6; }
+  riseFrom(s) { const S = this.T && this.T.S[s], g = this.g; this.diveT = -1; this.diveK = 0; this.follow = -1; if (!S) return; this.tx = S.x; this.tz = S.z + 2; this.ty = this.hAt(S.x, S.z); this.d = 9; this.el = 0.22; this.yaw = g.yaw = 0; g.x = S.x; g.z = Math.min(ZM * 0.9, S.z + 8); g.d = 80; g.el = 0.8; this.slowT = 1.6; }
   _cam(dt) {
     const r = this.rect, c = this.camera, g = this.g;
     if (this.slowT > 0) this.slowT -= dt;
@@ -655,12 +685,13 @@ export class TheaterMap {
     c.aspect = this.W / this.H;
     this.d += (g.d - this.d) * k; this.yaw += (g.yaw - this.yaw) * k; this.el += (g.el - this.el) * k;
     this.tx += (g.x - this.tx) * Math.min(1, dt * rate * 0.9); this.tz += (g.z - this.tz) * Math.min(1, dt * rate * 0.9); this.ty += (this.hAt(this.tx, this.tz) + (this.d < 24 ? 1.4 * (1 - this.d / 24) : 0) - this.ty) * Math.min(1, dt * 3);
+    { const fk = Math.min(1, 140 / Math.max(1, this.d)); this.tmat.uniforms.uFogC.value.w = 0.0021 * fk; this.scene.fog.density = 0.0022 * fk; }   // 멀리서 넓게 볼 때는 안개를 옅게
     const i = ease(this.intro), d = this.d * (1 + i * 1.2), el = Math.min(1.54, this.el + i * 0.4), ce = Math.cos(el), yaw = this.yaw + i * 0.5;
     c.position.set(this.tx + Math.sin(yaw) * ce * d, this.ty + Math.sin(el) * d, this.tz + Math.cos(yaw) * ce * d);
     if (el > 0.03) { const floor = this.hAt(c.position.x, c.position.z) + 0.9; if (c.position.y < floor) c.position.y = floor; }   // 수평선 아래로 내려가면 지형 밑에서 올려다본다
     c.lookAt(this.tx, this.ty, this.tz);
     c.setViewOffset(this.W, this.H, this.W / 2 - (r.x + r.w / 2), this.H / 2 - (r.y + r.h / 2), this.W, this.H);
-    c.updateMatrixWorld(); c.updateProjectionMatrix();
+    c.updateMatrixWorld(); c.updateProjectionMatrix(); this.fru.setFromProjectionMatrix(_m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
     this.sky.position.copy(c.position); this.stars.position.copy(c.position);
   }
   // 월드 (x, z, 높이) → 화면 { x, y }
@@ -689,11 +720,12 @@ export class TheaterMap {
     if (this.intro > 0) this.intro = Math.max(0, this.intro - dt / 1.6);
     if (this.follow >= 0) { const f = T.F[this.follow], r = this.fr.get(this.follow); if (!f || f.dead || !r) this.follow = -1; else { this.g.x = r.x; this.g.z = r.z; let da = r.a - this.g.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); this.g.yaw += da * Math.min(1, dt * 0.8); } }
     this._cam(dt);
+    if ((this._hiT -= dt) <= 0) { this._hiT = 0.3; this._lod(); }
     this.stars.material.uniforms.uPx.value = Math.max(1, this.r.getPixelRatio()) * (H / 520 + 0.45);
     if (this.planet) this.planet.rotation.y += dt * 0.0025;
     this._sync(T, dt);
     for (let i = this.later.length - 1; i >= 0; i--) if ((this.later[i].t -= dt) <= 0) { const f = this.later[i].f; this.later.splice(i, 1); f(); }
-    const k1 = Math.min(1, dt * 6), HL = this.hull; let nh = 0, nr = 0, nl = 0, nsd = 0;
+    const k1 = Math.min(1, dt * 6), HL = this.hull, escOn = this.d < this.Q.dr * 1.4, hs = Math.min(2.4, Math.max(1, this.d / 85)), rs = Math.min(2.2, Math.max(1, this.d / 100)); let nh = 0, nr = 0, nl = 0, nsd = 0;
     for (const h of HL) h.flag.n = h.cap.n = h.esc.n = 0;
     const R = this.ring, ring = (x, y, z, r, col) => { if (nr >= this.ringN) return; _m.compose(_v.set(x, y, z), _q.identity(), _s.setScalar(r)); R.setMatrixAt(nr, _m); R.setColorAt(nr++, col); };
     const lp = this.line.geometry.attributes.position, lc = this.line.geometry.attributes.color, seg = (ax, ay, az, bx, by, bz, r, g, b) => { if (nl >= this.lineN) return; lp.setXYZ(nl * 2, ax, ay, az); lp.setXYZ(nl * 2 + 1, bx, by, bz); lc.setXYZ(nl * 2, r, g, b); lc.setXYZ(nl * 2 + 1, r, g, b); nl++; };
@@ -704,15 +736,17 @@ export class TheaterMap {
     for (let i = 0; i < LN.length; i += 8) { const oa = T.S[LN[i]].own, ob = T.S[LN[i + 1]].own, c = oa === 1 && ob === 1 ? [0.1, 0.3, 0.4] : oa === -1 && ob === -1 ? [0.4, 0.12, 0.08] : [0.3, 0.26, 0.16]; seg(LN[i + 2], LN[i + 3], LN[i + 4], LN[i + 5], LN[i + 6], LN[i + 7], c[0], c[1], c[2]); }
     for (const s of T.S) {
       const y = this.hAt(s.x, s.z) + 0.35, on = s.i === this.sel;
-      ring(s.x, y, s.z, 6.2, _c.set(OWNC[s.own + 1]).multiplyScalar(on ? 0.9 : 0.42));
-      ring(s.x, y, s.z, 6.2 * Math.max(0.12, Math.abs(s.c) / 100) * 0.86, _c.set(s.c >= 0 ? OWNC[2] : OWNC[0]).multiplyScalar(0.3));   // 안쪽 고리: 우세도
-      if (on) ring(s.x, y + 0.02, s.z, 6.9, _c.set(0xe8f6ff).multiplyScalar(0.8));
-      if (s.hq) ring(s.x, y + 0.05, s.z, 7.6, _c.set(OWNC[s.own + 1]).multiplyScalar(0.3));
+      ring(s.x, y, s.z, 7.2 * rs, _c.set(OWNC[s.own + 1]).multiplyScalar(on ? 0.9 : 0.42));
+      ring(s.x, y, s.z, 7.2 * rs * Math.max(0.12, Math.abs(s.c) / 100) * 0.86, _c.set(s.c >= 0 ? OWNC[2] : OWNC[0]).multiplyScalar(0.3));   // 안쪽 고리: 우세도
+      if (on) ring(s.x, y + 0.02, s.z, 8 * rs, _c.set(0xe8f6ff).multiplyScalar(0.8));
+      if (s.hq) ring(s.x, y + 0.05, s.z, 8.8 * rs, _c.set(OWNC[s.own + 1]).multiplyScalar(0.3));
       { let nb = 0, nd = 0; for (const k in s.fx) if (s.fx[k] > T.t && FW.CARDS[k]) { if (FW.CARDS[k].buff) nb++; else nd++; }   // 걸린 효과: 버프 고리(푸른빛) · 디버프 고리(보랏빛)
-        if (nb) ring(s.x, y + 0.1, s.z, 5.2, _c.set(0x6fe6c8).multiplyScalar(0.3 + 0.12 * Math.min(nb, 3)));
-        if (nd) ring(s.x, y + 0.1, s.z, 4.6, _c.set(0xb08cff).multiplyScalar(0.3 + 0.12 * Math.min(nd, 3))); }
-      if (this.drop && this.drop[s.i]) ring(s.x, y + 0.14, s.z, 7.2, _c.set(0xffe9a8).multiplyScalar(s.i === this.hov ? 1 : 0.4));   // 카드를 끄는 동안: 놓을 수 있는 전장 (가리킨 곳은 밝게)
+        if (nb) ring(s.x, y + 0.1, s.z, 6 * rs, _c.set(0x6fe6c8).multiplyScalar(0.3 + 0.12 * Math.min(nb, 3)));
+        if (nd) ring(s.x, y + 0.1, s.z, 5.3 * rs, _c.set(0xb08cff).multiplyScalar(0.3 + 0.12 * Math.min(nd, 3))); }
+      if (this.drop && this.drop[s.i]) ring(s.x, y + 0.14, s.z, 8.4 * rs, _c.set(0xffe9a8).multiplyScalar(s.i === this.hov ? 1 : 0.4));   // 카드를 끄는 동안: 놓을 수 있는 전장 (가리킨 곳은 밝게)
     }
+    // 마지막으로 본 적 함대의 행선지(보이지 않는 전장): 흐린 점선 고리 · 정찰하면 사라진다
+    if (T.br) for (const gh of T.br.ghost) { const S = T.S[gh.s], k = 1 - (T.t - gh.t) / 28; if (k > 0 && !FW.visible(T, gh.s)) { const y = this.hAt(S.x, S.z) + 0.5; for (let q = 0; q < 12; q++) { const a0 = q * PI / 6, a1 = a0 + PI / 12, rr = 5.4 * rs; seg(S.x + Math.cos(a0) * rr, y, S.z + Math.sin(a0) * rr, S.x + Math.cos(a1) * rr, y, S.z + Math.sin(a1) * rr, 0.55 * k, 0.16 * k, 0.1 * k); } } }
     // 함대
     for (const f of T.F) {
       let r = this.fr.get(f.id); const hov = (f.flag ? 2.7 : 1.9);
@@ -729,19 +763,23 @@ export class TheaterMap {
       let da = (er ? Math.atan2(-(er.x - r.x), -(er.z - r.z)) : Math.atan2(-f.hx, -f.hz)) - r.a; da = Math.atan2(Math.sin(da), Math.cos(da)); r.a += da * Math.min(1, dt * (f.flag ? 0.9 : 1.6));
       const sn = Math.sin(r.a), cs = Math.cos(r.a), moving = f.to >= 0, bank = Math.max(-0.25, Math.min(0.25, -da * 0.6));
       r.sp += ((moving ? 1 : 0.45) - r.sp) * Math.min(1, dt * 2);
+      if (!this.fru.intersectsSphere(_sph.set(_v.set(r.x, r.h, r.z), 11 * hs))) { r.ne = ne; continue; }   // 화면 밖의 함대는 그리지 않는다 (컬링)
       const B = f.flag ? HL[f.side].flag : HL[f.side].cap, len = f.flag ? FLAGL : CAPL;
-      if (B.n < (f.flag ? 1 : MAXF)) { _m.compose(_v.set(r.x, r.h, r.z), _q.setFromEuler(_e.set(0, r.a, bank)), _s.setScalar(r.k * len * B.k)); for (const im of B.list) im.setMatrixAt(B.n, _m); B.n++; }
-      glow(r.x + sn * len * 0.47, r.h, r.z + cs * len * 0.47, (f.flag ? 2.0 : 1.05) * (0.75 + 0.35 * r.sp) * r.k, THR[f.side], 0.55);
+      if (B.n < (f.flag ? 1 : MAXF)) { _m.compose(_v.set(r.x, r.h, r.z), _q.setFromEuler(_e.set(0, r.a, bank)), _s.setScalar(r.k * len * B.k * hs)); for (const im of B.list) im.setMatrixAt(B.n, _m); B.n++; }
+      glow(r.x + sn * len * 0.47 * hs, r.h, r.z + cs * len * 0.47 * hs, (f.flag ? 2.0 : 1.05) * hs * (0.75 + 0.35 * r.sp) * r.k, THR[f.side], 0.55);
       // 호위함: 전력이 줄면 하나씩 터져 사라진다
       if (r.ne > ne && r.ne >= 0 && show) { const o = ESC[r.ne - 1]; _v4.set(r.x + o[0] * cs + o[1] * sn, r.h + o[2], r.z - o[0] * sn + o[1] * cs); this._explode(_v4, false, f.side ? 0xff7a3a : 0xff9a40); }
       r.ne = ne;
       const E = HL[f.side].esc;
-      for (let e = 0; e < ne && E.n < MAXF * NESC; e++) { const o = ESC[e], ex = r.x + o[0] * cs + o[1] * sn, ez = r.z - o[0] * sn + o[1] * cs, ey = r.h + o[2] + Math.sin(this.t * 0.5 + f.id + e * 2) * 0.05; _m.compose(_v.set(ex, ey, ez), _q.setFromEuler(_e.set(0, r.a, bank)), _s.setScalar(r.k * ESCL * E.k)); for (const im of E.list) im.setMatrixAt(E.n, _m); E.n++; glow(ex + sn * ESCL * 0.47, ey, ez + cs * ESCL * 0.47, 0.6 * (0.75 + 0.35 * r.sp) * r.k, THR[f.side], 0.5); }
+      for (let e = 0; e < ne && E.n < MAXF * NESC && escOn; e++) { const o = ESC[e], ex = r.x + (o[0] * cs + o[1] * sn) * hs, ez = r.z + (-o[0] * sn + o[1] * cs) * hs, ey = r.h + o[2] + Math.sin(this.t * 0.5 + f.id + e * 2) * 0.05; _m.compose(_v.set(ex, ey, ez), _q.setFromEuler(_e.set(0, r.a, bank)), _s.setScalar(r.k * ESCL * E.k * hs)); for (const im of E.list) im.setMatrixAt(E.n, _m); E.n++; glow(ex + sn * ESCL * 0.47 * hs, ey, ez + cs * ESCL * 0.47 * hs, 0.6 * hs * (0.75 + 0.35 * r.sp) * r.k, THR[f.side], 0.5); }
       // 지형에 지는 그림자 · 발밑 고리 · 지형까지 내린 줄 · 전력 막대
       if (nsd < MAXF * 2) { _m.compose(_v.set(r.x - this.L.sunV.x * 1.2, r.g + 0.12, r.z - this.L.sunV.z * 1.2), _q.setFromEuler(_e.set(0, r.a, 0)), _s.set((f.flag ? 3.4 : 2.6) * r.k, 1, (f.flag ? 7.6 : 4.4) * r.k)); this.shadow.setMatrixAt(nsd++, _m); }
       const sc = _c.set(SIDE[f.side]), ry = r.g + 0.3;
       ring(r.x, ry, r.z, (f.flag ? 3.0 : 2.2) * r.k, sc.multiplyScalar(0.3));
       seg(r.x, r.h - 0.4, r.z, r.x, ry, r.z, sc.r * 0.6, sc.g * 0.6, sc.b * 0.6);
+      // 이동 표시: 가는 전장까지 선 + 화살촉 (정찰된 적 함대만 — show 가 거른다)
+      if (f.to >= 0 && show) { const D = T.S[f.to], y = this.hAt(D.x, D.z) + 0.6, dx = D.x - r.x, dz = D.z - r.z, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl, cr = f.side ? [0.7, 0.2, 0.12] : [0.15, 0.55, 0.7], ex = D.x - ux * 7 * rs, ez = D.z - uz * 7 * rs;
+        seg(r.x, r.h - 0.2, r.z, ex, y, ez, cr[0], cr[1], cr[2]); seg(ex, y, ez, ex - ux * 2.2 * rs - uz * 1.3 * rs, y, ez - uz * 2.2 * rs + ux * 1.3 * rs, cr[0], cr[1], cr[2]); seg(ex, y, ez, ex - ux * 2.2 * rs + uz * 1.3 * rs, y, ez - uz * 2.2 * rs - ux * 1.3 * rs, cr[0], cr[1], cr[2]); }
       if (show && nh < MAXF * 2) { this.hpP.setXYZ(nh, r.x, r.h + (f.flag ? 2.1 : 1.3), r.z); this.hpV.setXYZW(nh, Math.max(0, f.str), f.side, f.flag ? 0.06 : 0.04, r.k); nh++; }
       // 포화
       if (f.eng > 0 && show && f.to < 0 && (r.fire -= dt) <= 0) { r.fire = this.Q.fire * (0.5 + Math.random()) * (f.flag ? 0.7 : 1); this._volley(T, f, r); }

@@ -42,6 +42,13 @@ const CSS = `
 .fwscr .fwlab .cb{display:block;width:54px;height:5px;margin:2px auto 0;border-radius:3px;background:#ff6a50;overflow:hidden;border:1px solid rgba(2,6,17,.8)}
 .fwscr .fwlab .cb u{display:block;height:100%;background:#4fe0ff;width:50%}
 .fwscr .fwmsg{position:absolute;left:50%;top:10px;transform:translateX(-50%);padding:6px 12px;border-radius:8px;background:rgba(3,8,18,.9);border:1px solid var(--ln);font-size:12.5px;font-weight:800;color:#ffd9a0;pointer-events:none;white-space:nowrap;z-index:2}
+.fwscr .fwbrief{position:absolute;left:8px;bottom:8px;max-width:min(262px,calc(100% - 66px));padding:6px 10px 6px 9px;border-radius:8px;background:rgba(3,10,22,.88);border:1px solid var(--ln);border-left:3px solid var(--bc,#8fc8ff);opacity:0;transition:opacity .7s ease;pointer-events:none;z-index:2;font-size:12px;line-height:1.4}
+.fwscr .fwbrief.on{opacity:1}
+.fwscr .fwbrief i{font-style:normal;font-size:10px;font-weight:900;color:var(--bc);margin-right:6px}
+.fwscr .fwbrief b{font-weight:800;color:#eaf4ff}
+.fwscr .fwbrief span{display:block;color:#9fc0e0;font-weight:700;font-size:11px}
+.fwscr .fwov .brf{margin:0 0 8px;padding:6px 9px;border-radius:8px;background:rgba(79,216,255,.07);border:1px solid var(--ln);font-size:12px;font-weight:700;color:#b9d2ec;line-height:1.55;text-align:left}
+.fwscr .fwholo.far .fxs{display:none}
 .fwscr .fwdock{flex:none;display:flex;gap:5px;align-items:stretch;padding:5px 8px calc(env(safe-area-inset-bottom) + 5px) calc(env(safe-area-inset-left) + 8px);background:var(--pn);border-top:1px solid var(--ln);position:relative;z-index:3}
 .fwscr .card{flex:1 1 0;min-width:0;height:52px;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:0 7px;border-radius:8px;border:1.5px solid var(--tc,var(--ln));background:linear-gradient(180deg,rgba(18,34,62,.95),rgba(8,16,32,.95));text-align:left;overflow:hidden;position:relative}
 .fwscr .card>span{display:flex;align-items:center;gap:5px;justify-content:space-between;width:100%}
@@ -175,7 +182,7 @@ const T = {
     if (!this._map) this._map = new TheaterMap(this.game.renderer, q);
     this._fwInput();
     const mp = this._map;
-    if (mp.p !== st.at || mp.seed !== st.th.seed) { mp.p = -1; mp.setPlanet(st.at); mp.reset(); mp.seed = st.th.seed; }
+    if (mp.p !== st.at || mp.sid !== st.th.sid) { mp.p = -1; mp.setPlanet(st.at); mp.reset(); mp.sid = st.th.sid; }
     mp.T = st.th;
     return mp;
   },
@@ -194,7 +201,7 @@ const T = {
     const Tt = st.th, mp = this._map, s = mp ? mp.sel : -1;
     if (s >= 0 && Tt.S[s]) return this._fwSecInfo(Tt, s);
     return `<div class="fwcard">${Tt.S.map((S) => `<button class="sl" style="--c:${OWNC[S.own]}" data-a="fwsec" data-v="${S.i}"><b>${esc(S.name)}</b><span class="cb"><u style="width:${Math.round((S.c + 100) / 2)}%"></u></span></button>`).join("")}</div>
-      <div>${Tt.goals.map(goalLine).join("")}</div>`;
+      <div>${Tt.goals.map(goalLine).join("")}${(Tt.br ? Tt.br.log.slice(-2) : []).map((l) => `<div class="gl"><i>▸</i><span>${esc(l.a)}</span></div>`).join("")}</div>`;
   },
   _fwHandHtml(Tt) {
     return Tt.hand.map((di, i) => { const k = di >= 0 ? Tt.deck[di] : null; if (!k) return `<span class="card empty"></span>`; const C = FW.CARDS[k];
@@ -205,13 +212,13 @@ const T = {
     const [a, b] = FW.count(Tt), left = Tt.dur - Tt.t;
     const tags = `${lives(st)}<span class="tg sc"><b>${a}</b> : <b>${b}</b></span><span class="tg tm${left < 60 ? " end" : ""}"><b>${clock(left)}</b></span>${Tt.strat ? `<span class="tg opt">${FW.STRATS[Tt.strat].name}</span>` : ""}<span class="sp"></span><button class="gh${u.paused ? " on" : ""}" data-a="fwpause" aria-label="멈춤">${u.paused ? "▶" : "⏸"}</button>`;
     let ov = "";
-    if (!Tt.strat) ov = `<div class="fwov"><div class="fwbox"><h3>${D.name} 전역 — 전략</h3><div class="st3">${Tt.strats.map((k) => `<button data-a="fwstrat" data-v="${k}"><b>${FW.STRATS[k].name}</b><span>${FW.STRATS[k].txt}</span></button>`).join("")}</div>
+    if (!Tt.strat) ov = `<div class="fwov"><div class="fwbox"><h3>${D.name} 전역 — 전략</h3><div class="brf">${FW.briefOverview(Tt).map(esc).join("<br>")}</div><div class="st3">${Tt.strats.map((k) => `<button data-a="fwstrat" data-v="${k}"><b>${FW.STRATS[k].name}</b><span>${FW.STRATS[k].txt}</span></button>`).join("")}</div>
       <div style="margin-top:8px">${Tt.goals.map(goalLine).join("")}</div><div class="kv"><span>목표 하나마다</span><b style="color:#ffd24a">+${Math.round(FW.GOAL_PTS * (GP.FW_PTS_K[st.diff] || 1))}P</b></div></div></div>`;
     const vw = [["top", "탑"], ["obl", "사선"], ["low", "저각"], ["chase", "추적"], ["home", "⌖"]].map(([k, n]) => `<button data-a="fwview" data-v="${k}"${k === "home" ? ' aria-label="처음 시점"' : ""}>${n}</button>`).join("");
     const labs = Tt.S.map((S) => `<div class="fwlab sec" data-s="${S.i}" style="--c:${OWNC[S.own]}"><b>${esc(S.name)}</b><i class="cb"><u></u></i><em class="fxs"></em></div>`).join("");
     const fade = u.fadeIn ? " out" : ""; u.fadeIn = false; u.sideKey = ""; u.handKey = Tt.hand.join();
     return `<div class="screen fwscr"><style>${CSS}</style>${this._fwHead(`<h2>${D.name}<small>위협 ${p + 1}</small></h2>${tags}`, "fwleave")}
-      <div class="fwb"><div class="fwl"><div class="fwholo bd">${labs}<div class="fwvw">${vw}</div>${this._fwMsg()}</div>
+      <div class="fwb"><div class="fwl"><div class="fwholo bd">${labs}<div class="fwvw">${vw}</div><div class="fwbrief" aria-live="polite"></div>${this._fwMsg()}</div>
       <div class="fwdock"><div class="enr"><div>${Array.from({ length: FW.E_MAX }, () => "<i></i>").join("")}</div>에너지</div><div class="fwhand" style="flex:1;display:flex;gap:5px;min-width:0">${this._fwHandHtml(Tt)}</div></div></div>
       <div class="fwside">${this._fwSideHtml(st, u)}</div></div><div class="fwfade${fade}"></div>${ov}</div>`;
   },
@@ -227,7 +234,7 @@ const T = {
       const E = FW.effects(Tt, S.i), fk = E.map((e) => e.k + Math.ceil((e.left / e.dur) * 25)).join();   // 걸린 효과 표지 + 남은 시간 고리
       if (L._fk !== fk) { L._fk = fk; L.querySelector(".fxs").innerHTML = E.map((e) => `<i style="--p:${Math.ceil((e.left / e.dur) * 25) * 4};--fc:${FW.CARDS[e.k].buff ? "#6fe6c8" : "#b08cff"}">${FW.CARDS[e.k].ic}</i>`).join(""); } }
     // 옆 칸: 내용이 달라졌을 때만 다시 쓴다
-    const s = mp.sel, key = s >= 0 ? `${s}|${Tt.S[s].own}|${Math.round(Tt.S[s].c / 4)}|${FW.forces(Tt, s).map((v) => Math.round(v * 4)).join()}|${FW.visible(Tt, s)}|${FW.canSortie(Tt, s)}|${Math.ceil(Math.max(0, Tt.sortieCd - Tt.t))}|${FW.effects(Tt, s).map((e) => e.k + Math.ceil(e.left / 5)).join()}` : "L" + Tt.S.map((S) => S.own + ":" + Math.round(S.c / 4)).join() + Tt.goals.map((g) => g.v + "" + g.ok).join();
+    const s = mp.sel, key = s >= 0 ? `${s}|${Tt.S[s].own}|${Math.round(Tt.S[s].c / 4)}|${FW.forces(Tt, s).map((v) => Math.round(v * 4)).join()}|${FW.visible(Tt, s)}|${FW.canSortie(Tt, s)}|${Math.ceil(Math.max(0, Tt.sortieCd - Tt.t))}|${FW.effects(Tt, s).map((e) => e.k + Math.ceil(e.left / 5)).join()}` : "L" + Tt.S.map((S) => S.own + ":" + Math.round(S.c / 4)).join() + Tt.goals.map((g) => g.v + "" + g.ok).join() + (Tt.br ? Tt.br.n : 0);
     if (key !== u.sideKey) { u.sideKey = key; const e = R.querySelector(".fwside"); if (e) e.innerHTML = this._fwSideHtml(st, u); }
   },
 
@@ -253,22 +260,32 @@ const T = {
     if (Tt.strat && !Tt.over && !u.paused && !u.launching) { u.acc += dt * u.speed; let n = 0; while (u.acc >= 0.2 && !Tt.over && n++ < 40) { FW.step(Tt, 0.2); u.acc -= 0.2; } if ((u.saveT += dt) > 6) { u.saveT = 0; FW.store(st); } }
     for (const e of Tt.ev) {
       if (e.t === "tac" && e.side === 1) this._fwSay(`적 ${FW.FOE_TAC[e.k] || "전술"}${e.s >= 0 ? " · " + Tt.S[e.s].name : ""}`);
-      else if (e.t === "own" && e.own) this._fwSay(`${Tt.S[e.s].name} — ${e.own === 1 ? "아군 점령" : "적 점령"}`);
       else if (e.t === "goal") this._fwSay(`목표 달성 · ${FW.GOALS[e.k].name(Tt.goals.find((g) => g.k === e.k).n)}`);
     }
     mp.events(Tt);
+    this._fwBriefCard(Tt, u, dt);
     if (Tt.over && !u.launching && (u.endT += dt) > 1.8) { this._fwFinish(); return true; }
     if ((u.hudT -= dt) <= 0) { u.hudT = 0.2; this._fwHud(st, u); }
     // 키보드로 시점 옮기기 · 돌리기 · 기울이기
     if (u.keys.size) { const k = u.keys, h = (a, b) => (k.has(a) || k.has(b) ? 1 : 0), v = mp.d * 0.9 * dt; mp.move((h("ArrowRight", "KeyD") - h("ArrowLeft", "KeyA")) * v, (h("ArrowUp", "KeyW") - h("ArrowDown", "KeyS")) * v); mp.rotate((h("KeyE", "KeyE") - h("KeyQ", "KeyQ")) * dt * 1.4, (h("KeyR", "KeyR") - h("KeyV", "KeyV")) * dt * 0.9); }
     mp.frame(dt, rect, innerWidth, innerHeight, Tt);
     // 전장 이름표
-    const labs = this._fwLab || (this._fwLab = [...el.querySelectorAll(".fwlab.sec")]), far = mp.d > 120 || mp.diveT >= 0;
+    const labs = this._fwLab || (this._fwLab = [...el.querySelectorAll(".fwlab.sec")]), far = mp.d > 345 || mp.diveT >= 0; el.classList.toggle("far", mp.d > 125);
     for (const L of labs) { mp.secScreen(+L.dataset.s, o); const off = o.z > 1 || far || o.x < r.left - 40 || o.x > r.right + 40 || o.y < r.top + 6 || o.y > r.bottom + 30; L.style.transform = off ? "translate(-999px,0)" : `translate(${Math.round(o.x - r.left)}px,${Math.round(o.y - r.top)}px) translate(-50%,-100%)`; }
     // 출격 진입: 끝자락에 어둡게 잦아든 뒤 드론 전투로
     if (u.launching) { const f = this.root.querySelector(".fwfade"); if (f) f.classList.toggle("on", mp.diveK > 0.72); if (mp.diveK >= 1 && !u.started) { u.started = true; this._fwLaunch(); } }
     this.game.draw(mp.scene, mp.camera, u.bloom && u.bloomQ === mp.q ? u.bloom : (u.bloomQ = mp.q, u.bloom = mapBloom(mp.q)), 1);
     return true;
+  },
+  // 전황 브리핑 카드: 고정 위치의 작은 카드를 7초 보였다가 천천히 걷는다 (core 가 T.br.cur 를 바꾸면 새 카드 · 멈추거나 출격 중에도 이어진다)
+  _fwBriefCard(Tt, u, dt) {
+    const B = Tt.br, el = this.root.querySelector(".fwbrief"); if (!B || !el) return;
+    const c = B.cur;
+    if (c && c.n !== u.brN && Tt.t - c.t < 25) {
+      u.brN = c.n; u.brT = performance.now() + 7500;
+      const col = { 경보: "#ff7a66", 상실: "#ff7a66", 경계: "#ffc860", 동향: "#ffc860", 점령: "#6fe6c8", 개전: "#6fe6c8", 시간: "#8fc8ff", 정세: "#8fc8ff" }[c.tag] || "#8fc8ff";
+      el.style.setProperty("--bc", col); el.innerHTML = `<i>${esc(c.tag)}</i><b>${esc(c.a)}</b>${c.b ? `<span>${esc(c.b)}</span>` : ""}`; el.classList.add("on");
+    } else if (u.brT > 0 && performance.now() > u.brT) { u.brT = 0; el.classList.remove("on"); }
   },
   // 입력: 끌기 = 옮기기(성계도는 돌리기) · 두 손가락 = 돌리기·확대·기울이기 · 오른쪽 끌기 = 돌리기 · 휠 = 확대 · 눌러서 고르기
   _fwInput() {
@@ -362,7 +379,7 @@ const T = {
     if (s >= 0) this.game.sound.play("click");
     mp.sel = s === mp.sel ? -1 : s; u.hudT = 0;
   },
-  _fwReset() { const u = this._fw; Object.assign(u, { report: null, confirmNew: false, msg: "", appr: -1, paused: false, launching: false, started: false, pick: null, endT: 0 }); },
+  _fwReset() { const u = this._fw; Object.assign(u, { report: null, confirmNew: false, msg: "", appr: -1, paused: false, launching: false, started: false, pick: null, endT: 0, brN: 0, brT: 0 }); },
 
   a_fwdiff(v) { this._fw.diff = v; this.redraw(); },
   a_fwnew() { this._fw.confirmNew = true; this.redraw(); },
@@ -380,7 +397,7 @@ const T = {
     this._holo.approach(i, () => {
       u.appr = -1;
       const s = FW.load(); if (!s || FW.enter(s, i)) return this.redraw();
-      FW.store(s); Object.assign(u, { fadeIn: true, paused: false, endT: 0, acc: 0, launching: false, started: false });
+      FW.store(s); Object.assign(u, { fadeIn: true, paused: false, endT: 0, acc: 0, launching: false, started: false, brN: 0, brT: 0 });
       if (this._map) this._map.p = -1;
       this.redraw(); this._map.startIntro();
     });
