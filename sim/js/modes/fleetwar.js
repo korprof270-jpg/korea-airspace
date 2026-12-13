@@ -624,10 +624,11 @@ export class FleetWarMode extends CombatMode {
       if (Tt) {
         const x = L.l + 8 * u, y0 = L.t + 46 * u, bw = 44 * u;
         h.text(clock(Tt.dur - Tt.t), x, y0, { size: 13, mono: true, color: "#cfe0f5", base: "middle" });
+        const sp = Tt.S.length > 10 ? 4.6 : 7, th = Tt.S.length > 10 ? 2.4 : 3;   // 전장이 많으면 막대를 촘촘하게
         Tt.S.forEach((S, i) => {
-          const yy = y0 + (10 + i * 7) * u, me = i === this.fw.s;
-          g.fillStyle = "#ff6a50"; g.fillRect(x, yy, bw, (me ? 4 : 3) * u); g.fillStyle = "#4fe0ff"; g.fillRect(x, yy, bw * (S.c + 100) / 200, (me ? 4 : 3) * u);
-          if (me) { g.fillStyle = "#fff"; g.fillRect(x - 4 * u, yy, 2 * u, 4 * u); }
+          const yy = y0 + (10 + i * sp) * u, me = i === this.fw.s;
+          g.fillStyle = "#ff6a50"; g.fillRect(x, yy, bw, (me ? th + 1 : th) * u); g.fillStyle = "#4fe0ff"; g.fillRect(x, yy, bw * (S.c + 100) / 200, (me ? th + 1 : th) * u);
+          if (me) { g.fillStyle = "#fff"; g.fillRect(x - 4 * u, yy, 2 * u, (th + 1) * u); }
         });
       }
       if (this.fxL && this.fxL.length) { let x = L.l + 62 * u; const y0 = L.t + 46 * u; for (const e of this.fxL) { const C = FW.CARDS[e.k]; h.text(C.ic, x, y0, { size: 13, color: C.buff ? "#7fe6c8" : "#c0a0ff", base: "middle" }); x += 15 * u; } }   // 이 전장에 걸린 전술 효과

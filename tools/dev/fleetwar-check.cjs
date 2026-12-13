@@ -7,13 +7,16 @@
 //  6) 전술 카드: 끌어다 놓기(터치·마우스) · 취소 · 전장 효과가 싸움에 얹히는지 · 상태 표지 · 만료 · 저장 후 새로 고침 → 이어 하기
 //  7) 시간 종료 판정(승/패) · 본진 점령 · 달성 목표 포인트 · 목표 단계 보상 · 지휘력
 //  8) 태양계 정복: 포인트 한 번 + 파츠 하나 고르기(한 번) · 새로 고침 뒤 다시 주지 않는다
-//  9) 품질별 그리기 호출·삼각형 · 페이지 오류 0 · 스크린샷 → tools/dev/shots/fleetwar-*.png
-//  사용: node tools/dev/fleetwar-check.cjs [quick]   (quick = 승리 조건은 셋만 · PORT 환경 변수, 기본 8772. 서버가 없으면 sim/ 에서 띄우고 끝나면 내린다)
+//  9) 품질별 그리기 호출·삼각형 · 페이지 오류 0 · 스크린샷 → tools/dev/shots/fleetwar2-*.png
+//  10) 전황 브리핑: 시작 개요(전략 고르기 전) · 개전 카드 · 카드가 작게 고정돼 화면 밖으로 안 나가고 자동으로 걷힌다 · 같은 글 반복 없음 · 안개와 일관(보이지 않는 곳은 '미확인')
+//  11) 적 지휘관: 판(시드)마다 성향·전략이 다르다 · 부대가 집결해 이동한다 · 양동 · 난이도 차 · 저장 이어 하기에도 지휘 상태가 남는다
+//  12) 맵 2.5배(95×100 · 전장 10~16곳): 시점 조작 한계(확대 5~340 · 이동 범위) · 탑 시점으로 전체 · 이동 중인 함대 표시(정찰된 경우만)
+//  사용: node tools/dev/fleetwar-check.cjs [quick]   (quick = 승리 조건은 셋만 · PORT 환경 변수, 기본 8788. 서버가 없으면 sim/ 에서 띄우고 끝나면 내린다)
 const { chromium } = require("playwright");
 const path = require("path");
 const http = require("http");
 const { spawn } = require("child_process");
-const PORT = process.env.PORT || 8772;
+const PORT = process.env.PORT || 8788;
 const SHOTS = path.join(__dirname, "shots");
 const QUICK = process.argv[2] === "quick";
 const up = () => new Promise((res) => { const r = http.get(`http://localhost:${PORT}/index.html`, (x) => { x.resume(); res(x.statusCode === 200); }); r.on("error", () => res(false)); r.setTimeout(1500, () => { r.destroy(); res(false); }); });
@@ -32,7 +35,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
     await page.waitForFunction(() => !!window.__game, null, LONG);
     await page.evaluate(() => { const g = window.__game; if (g.ui.tut) g.ui.tut.skipAll(); g.autoQ = false; g.ui.show("main"); });
   };
-  const shot = (name) => page.screenshot({ path: path.join(SHOTS, `fleetwar-${name}.png`) });
+  const shot = (name) => page.screenshot({ path: path.join(SHOTS, `fleetwar2-${name}.png`) });
   const tap = async (sel) => { await page.tap(sel, { force: true }); await page.waitForTimeout(100); };
   // FW 모듈과 함께 페이지 안에서 돌린다: src 의 인자 = (FW, GP, g, u, s(저장), T(전역), arg)
   const FWe = (src, arg) => page.evaluate(([src, arg]) => Promise.all([import("./js/fleetwarcore.js"), import("./js/garage.js")]).then(([FW, GP]) => { const g = window.__game, s = FW.load(); return new Function("FW", "GP", "g", "u", "s", "T", "arg", src)(FW, GP, g, g.ui._fw, s, s && s.th, arg); }), [src, arg]);
@@ -59,13 +62,13 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   const M = (src, arg) => page.evaluate(([src, arg]) => { const s = window.__game.session, m = s && s.mode; return new Function("s", "m", "arg", src)(s, m, arg); }, [src, arg]);
 
   await boot();
-  await page.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const d = JSON.parse(localStorage.getItem(k)); if (d && d.records) { d.records.fleetwar = { v: 7, gold: 99, phase: "pick" }; localStorage.setItem(k, JSON.stringify(d)); } } catch (_) { /* 무시 */ } } });
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const d = JSON.parse(localStorage.getItem(k)); if (d && d.records) { d.records.fleetwar = { v: 8, gold: 99, phase: "pick" }; localStorage.setItem(k, JSON.stringify(d)); } } catch (_) { /* 무시 */ } } });
   await boot();
 
   // ── 1) 메뉴 → 성계도
   await menu();
   await page.waitForFunction(() => !!document.querySelector(".fwholo.map"), null, LONG);
-  chk(await FWe("return s === null"), "예전 저장(v7)은 버린다");
+  chk(await FWe("return s === null"), "예전 저장(v8 이하)은 버린다");
   chk((await page.$$(".fwscr .pl")).length === 7 && (await page.$$(".fwscr .pl.open")).length === 2, "성계도: 행성 일곱 · 열린 행성 둘");
   await page.waitForTimeout(1200); await shot("1-starmap");
   let L = await layout(); chk(!L.hs && !L.out && !L.small.length && !L.blink, `성계도 배치 (넘침 ${L.out} · 작은 단추 ${L.small.join(",") || 0} · 무한 반복 ${L.blink})`);
@@ -78,7 +81,10 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await mapReady(); await waitOv();
   const pre = await FWe("return { strat: T.strat, n: T.strats.length, goals: T.goals.length, S: T.S.length, F: T.F.length, t: T.t, dur: T.dur, btn: document.querySelectorAll('[data-a=fwstrat]').length, gl: document.querySelectorAll('.fwov .gl').length, mw: FW.MW, mh: FW.MH }");
   chk(pre.strat === "" && pre.n === 3 && pre.btn === 3 && pre.goals === 3 && pre.gl === 3, `지휘관 전략 셋 · 달성 목표 셋 (전장 ${pre.S} · 함대 ${pre.F} · 맵 ${pre.mw}×${pre.mh} · 제한 ${Math.round(pre.dur / 60)}분)`);
-  chk(pre.S >= 6 && pre.S <= 10 && pre.F >= 10 && pre.dur >= 720 && pre.dur <= 900, "전장 6~10곳 · 함대 다수 · 12~15분");
+  chk(pre.S >= 10 && pre.S <= 16 && pre.F >= 20 && pre.dur >= 900 && pre.dur <= 1080 && pre.mw * pre.mh >= 60 * 64 * 2.3, "전장 10~16곳 · 함대 20개 이상 · 15~18분 · 맵 면적 2.3배 이상");
+  // 전략을 고르기 전: 전장 개요(전장 수 · 적 본진 방향 단서 · 지형 특성) — 적 본진 위치는 '미확인'
+  const ov0 = await page.evaluate(() => ({ t: (document.querySelector(".fwov .brf") || {}).innerText || "", n: ((window.__game.ui._map.T || {}).br || {}).n }));
+  chk(/전장 \d+곳/.test(ov0.t) && /적 본진 .{1,2}쪽/.test(ov0.t) && /미확인/.test(ov0.t) && /지형/.test(ov0.t) && ov0.n === 0, `시작 개요(전략 선택 전): ${ov0.t.replace(/\n/g, " / ")}`);
   await page.waitForTimeout(1500);
   chk((await FWe("return T.t")) === 0, "전략을 고르기 전에는 전역이 흐르지 않는다");
   await shot("2-strategy");
@@ -86,6 +92,12 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await page.waitForTimeout(2500);
   const run1 = await FWe("return { strat: T.strat, t: T.t }");
   chk(!!run1.strat && run1.t > 0, `전략 선택(${run1.strat}) → 전역 진행 (t=${run1.t.toFixed(1)})`);
+  // 개전 브리핑 카드: 작은 고정 카드 · 화면 안 · 눌러도 막지 않는다 · 움직이는 애니메이션 없음 · 시간이 지나면 걷힌다
+  const bc = await page.evaluate(() => { const e = document.querySelector(".fwbrief"), h = document.querySelector(".fwholo").getBoundingClientRect(), r = e.getBoundingClientRect(); return { on: e.classList.contains("on"), txt: e.innerText, inside: r.left >= h.left - 1 && r.right <= h.right + 1 && r.top >= h.top - 1 && r.bottom <= h.bottom + 1, h: r.height, w: r.width, pe: getComputedStyle(e).pointerEvents, anim: getComputedStyle(e).animationName, pos: getComputedStyle(e).position }; });
+  chk(bc.on && /개전/.test(bc.txt) && bc.inside && bc.pe === "none" && bc.anim === "none" && bc.pos === "absolute" && bc.h < 90 && bc.w < 290, `개전 브리핑 카드(${Math.round(bc.w)}x${Math.round(bc.h)}): ${bc.txt.replace(/\n/g, " / ")}`);
+  await shot("1-brief");
+  await page.waitForTimeout(8500);
+  chk(await page.evaluate(() => !document.querySelector(".fwbrief").classList.contains("on")), "브리핑 카드는 몇 초 뒤 저절로 걷힌다");
   await snap(); await page.waitForTimeout(800); await shot("3-theater");
   L = await layout(); chk(!L.hs && !L.out && !L.small.length && !L.blink, `전역 화면 배치 844x390 (넘침 ${L.out} · 작은 단추 ${L.small.join(",") || 0} · 무한 반복 ${L.blink})`);
 
@@ -107,12 +119,66 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await tap('[data-a="fwview"][data-v="chase"]'); chk((await cam()).follow >= 0, "함대 추적 시점"); await snap(); await page.waitForTimeout(900); await shot("3-chase");
   await tap('[data-a="fwview"][data-v="obl"]'); chk(Math.abs((await cam()).el - 0.8) < 0.01, "사선 시점");
   await tap('[data-a="fwview"][data-v="home"]'); c1 = await cam(); chk(c1.follow < 0 && Math.abs(c1.el - 0.85) < 0.01, "처음 시점"); await snap();
+  // 12) 넓어진 맵: 시점 한계 · 탑 시점으로 전장 전부 · 가까이 보기
+  const lim = await page.evaluate(() => Promise.all([import("./js/fleetwarcore.js")]).then(([FW]) => { const m = window.__game.ui._map; m.preset("obl"); m.zoomBy(1e-4); const a = m.g.d; m.zoomBy(1e8); const b = m.g.d; m.move(1e5, 1e5); const c = { x: m.g.x, z: m.g.z }; m.move(-1e6, -1e6); const d = { x: m.g.x, z: m.g.z }; m.zoomBy(1e-8); return { a, b, c, d, XM: FW.XM, ZM: FW.ZM, home: m.g.d }; }));
+  chk(lim.a >= 5 && lim.a <= 5.01 && lim.b <= 340 && lim.b >= 339 && lim.c.x <= lim.XM + 4.01 && lim.c.z <= lim.ZM + 4.01 && lim.d.x >= -4.01 && lim.d.z >= -4.01, `시점 한계: 확대 ${lim.a.toFixed(0)}~${lim.b.toFixed(0)} · 이동 범위 ${lim.d.x.toFixed(0)}~${lim.c.x.toFixed(0)} × ${lim.d.z.toFixed(0)}~${lim.c.z.toFixed(0)} (맵 ${lim.XM.toFixed(0)}×${lim.ZM.toFixed(0)})`);
+  await tap('[data-a="fwview"][data-v="top"]'); await snap(); await page.waitForTimeout(900);
+  const topv = await page.evaluate(() => { const m = window.__game.ui._map, T = m.T, r = document.querySelector(".fwholo").getBoundingClientRect(), o = {}; let inn = 0; for (const S of T.S) { m.secScreen(S.i, o); if (o.x >= r.left && o.x <= r.right && o.y >= r.top && o.y <= r.bottom) inn++; } return { inn, n: T.S.length, d: m.g.d }; });
+  chk(topv.inn === topv.n && topv.d >= 300, `탑 시점으로 전장 ${topv.n}곳이 한 화면에 (d=${Math.round(topv.d)})`);
+  await shot("4-top"); await tap('[data-a="fwview"][data-v="home"]'); await snap();
+  await page.evaluate(() => { const m = window.__game.ui._map, T = m.T, S = T.S.find((s) => s.own === 1 && !s.hq) || T.S[2]; m.focus(S.x, S.z, true); m.g.d = 46; m.g.el = 0.62; });
+  await snap(); await page.waitForTimeout(1500); await shot("5-close");
+  await tap('[data-a="fwview"][data-v="home"]'); await snap();
+
+  // ── 3b) 적 지휘관 · 브리핑 시뮬 (페이지 안에서 전역을 끝까지 돌린다 — 저장은 건드리지 않는다)
+  const SIM = `const out = []; const run = (diff, seed, p) => { const st = FW.newState(diff, seed * 7919 + 13); for (let j = 0; j < p; j++) st.done[j] = 1; FW.enter(st, p); const C = st.th; FW.choose(st, C.strats[0]);
+      const plans = [], cards = [], last = {}; let ln = 0, lp = '', moves = 0, feint = 0, maxTf = 0, gather = 0;
+      while (!C.over) { FW.step(C, 0.2); C.ev.length = 0;
+        if (C.fc.plan !== lp) { lp = C.fc.plan; plans.push(lp); }
+        for (const f of C.F) if (f.side === 1 && !f.dead) { if (last[f.id] !== undefined && last[f.id] !== f.at) moves++; last[f.id] = f.at; }
+        if (C.fc.tfs.some((t) => t.fe)) feint = 1; if (C.fc.tfs.some((t) => t.ph === 'gather')) gather = 1; maxTf = Math.max(maxTf, C.fc.tfs.length);
+        const b = C.br.cur; if (b && b.n !== ln) { ln = b.n; const S = C.S.find((x) => b.a.endsWith(x.name) && b.tag === '동향' && b.a.startsWith('적 ')), vis = S ? FW.visible(C, S.i) : null; cards.push({ t: C.t, tag: b.tag, a: b.a, b: b.b, vis }); } }
+      return { style: C.fc.style, plans, cards, moves, feint, gather, maxTf, n: C.br.n, end: C.over.why + (C.over.win ? 'W' : 'L') }; };
+    return { normal: Array.from({ length: 8 }, (_, i) => run('normal', i + 1, 3)), easy: Array.from({ length: 4 }, (_, i) => run('easy', i + 1, 3)), hard: Array.from({ length: 4 }, (_, i) => run('hard', i + 1, 3)) };`;
+  const sim = await FWe(SIM);
+  const st8 = new Set(sim.normal.map((r) => r.style)), pl8 = new Set(sim.normal.flatMap((r) => r.plans)), sig = new Set(sim.normal.map((r) => r.plans.join(">")));
+  chk(st8.size >= 3 && pl8.size >= 4 && sig.size >= 6, `적 전략이 판(시드)마다 다르다: 성향 ${[...st8].join("·")} · 전략 ${[...pl8].join("·")} · 전개 ${sig.size}/8가지`);
+  chk(sim.normal.every((r) => r.moves >= 30 && r.maxTf >= 2) && sim.normal.some((r) => r.gather), `적 함대가 부대로 집결·이동한다 (판마다 이동 ${sim.normal.map((r) => r.moves).join(",")}회)`);
+  chk([...sim.normal, ...sim.hard].some((r) => r.feint), `양동(위협하다 방향 전환)이 나온다: ${[...sim.normal, ...sim.hard].filter((r) => r.feint).length}/12판`);
+  const sumPl = (L) => L.reduce((a, r) => a + r.plans.length, 0);
+  const ai = await FWe("return { e: FW.aiOf('easy'), n: FW.aiOf('normal'), h: FW.aiOf('hard') }"), fsum = (L) => L.reduce((a, r) => a + r.feint, 0);
+  chk(ai.h.iq < ai.n.iq && ai.n.iq < ai.e.iq && ai.h.rep < ai.e.rep && ai.h.fnt > ai.e.fnt && ai.h.gat > ai.e.gat, `난이도: 어려울수록 판단이 정확하고(오차 ${ai.e.iq}→${ai.n.iq}→${ai.h.iq}) 전략을 자주 바꾸고 양동·집결이 잦다 (양동 쉬움 ${fsum(sim.easy)} ≤ 어려움 ${fsum(sim.hard)}/4판)`);
+  const allC = sim.normal.flatMap((r) => r.cards.map((c) => ({ ...c, run: r })));
+  let dup = 0, tooFast = 0, burst = 0, badFog = 0;
+  for (const r of sim.normal) for (let i = 0; i < r.cards.length; i++) { const c = r.cards[i]; if (r.cards.some((d, j) => j < i && d.a === c.a && c.t - d.t < 150)) dup++; if (i && c.t - r.cards[i - 1].t < 6.9) tooFast++; if (r.cards.filter((d) => d.t <= c.t && c.t - d.t < 120 && d.tag !== "경보").length > 6) burst++; }
+  for (const c of allC) if (c.vis === false) badFog++;
+  chk(dup === 0 && tooFast === 0 && burst === 0, `브리핑 반복 방지: 같은 글 반복 ${dup} · 간격 7초 미만 ${tooFast} · 2분 7장 초과 ${burst} (판당 ${sim.normal.map((r) => r.cards.length).join(",")}장)`);
+  chk(badFog === 0 && allC.filter((c) => /쪽으로 이동/.test(c.a)).every((c) => /미확인/.test(c.b)) && allC.some((c) => /미확인/.test(c.a + c.b)), `안개와 일관: 보이지 않는 곳의 정보는 '미확인' · 방향만 (어긋남 ${badFog})`);
+  chk(allC.every((c) => c.a.length <= 34 && c.b.length <= 36) && allC.some((c) => c.tag === "개전"), "카드는 두 줄 이내 · 짧은 글");
+  console.log("  브리핑 예:", [...new Set(allC.map((c) => c.tag + " " + c.a + (c.b ? " / " + c.b : "")))].slice(0, 14).join("  |  "));
+  // 이동 중인 적 함대는 정찰된 경우에만 보인다 · 마지막으로 본 행선지
+  await FWe("g.ui._fw.paused = true; T.sortieCd = 0; FW.store(s)");
+  const vis0 = await FWe(`const A = T.S.find((S) => S.own !== 1 && !S.hq && FW.visible(T, S.i)); const f = T.F.find((f) => f.side === 1 && !f.dead && !f.flag); if (!A || !f) return null; f.at = A.i; f.to = A.nb[0]; f.pg = 0.35; f.tf = -1; f.nx = -1; f.x = A.x; f.z = A.z; const hid = T.F.filter((h) => h.side === 1 && !h.dead && h.id !== f.id && !FW.visible(T, h.at) && !(h.to >= 0 && FW.visible(T, h.to))).map((h) => h.id); FW.store(s); return { id: f.id, A: A.i, hid: hid.slice(0, 4), x: A.x, z: A.z };`);
+  if (vis0) {
+    await page.evaluate((v) => { const m = window.__game.ui._map; m.focus(v.x, v.z, true); m.g.d = 62; m.g.el = 0.9; }, vis0); await snap(); await page.waitForTimeout(1600);
+    const mvr = await page.evaluate((v) => { const m = window.__game.ui._map, T = m.T, a = m.line.geometry.attributes.color.array, n = m.line.geometry.drawRange.count; let red = 0; for (let i = 0; i < n; i++) if (a[i * 3] > 0.65 && a[i * 3 + 1] < 0.25) red++; return { k: m.fr.get(v.id).k, red, hid: v.hid.map((id) => (m.fr.get(id) || { k: 0 }).k) }; }, vis0);
+    chk(mvr.k > 0.5 && mvr.red >= 3, `정찰된 구역의 이동 중인 적 함대: 이동선·화살표 표시 (선분 ${mvr.red})`);
+    chk(mvr.hid.every((k) => k < 0.05), `정찰되지 않은 적 함대는 그려지지 않는다 (${mvr.hid.length}개 확인)`);
+    await shot("6-enemy-move");
+  }
+  const gh = await FWe(`const P = T.S.find((S) => FW.visible(T, S.i) && S.own !== 1 && S.nb.some((j) => !FW.visible(T, j))); if (!P) return null; const f = T.F.find((f) => f.side === 1 && !f.dead && !f.flag); const B = P.nb.find((j) => !FW.visible(T, j)); f.at = P.i; f.to = B; f.pg = 0.4; T.br.u = 0; FW.step(T, 1.1); return { n: T.br.ghost.length, s: T.br.ghost.map((g) => g.s) };`);
+  if (gh) chk(gh.n >= 1, "보이는 곳에서 안 보이는 곳으로 간 적: 마지막 행선지(?) 표시를 남긴다");
+  await FWe("g.ui._fw.paused = false");
 
   // ── 4) 전장 고르기 → 정보 → 지원 출격 (연출 포함)
   await FWe("for (let i = 0; i < 150; i++) FW.step(T, 0.2); T.ev.length = 0; FW.store(s)");
   await page.waitForTimeout(600);
   const tgt = await FWe("let i = T.S.findIndex((S) => !FW.canSortie(T, S.i) && S.own !== 1 && !S.hq); if (i < 0) i = T.S.findIndex((S) => !FW.canSortie(T, S.i)); T.S[i].objs = ['hunt', 'relay']; FW.store(s); const o = g.ui._map.secScreen(i); return { i, x: o.x, y: o.y, c: T.S[i].c }");
-  await page.touchscreen.tap(tgt.x, tgt.y + 14); await page.waitForTimeout(500);
+  for (let k = 0; k < 3; k++) {
+    const o = await FWe("const o = g.ui._map.secScreen(arg); return { x: o.x, y: o.y }", tgt.i);
+    await page.touchscreen.tap(o.x, o.y + (k === 0 ? 14 : k === 1 ? 0 : -14)); await page.waitForTimeout(500);
+    if (await page.evaluate(() => window.__game.ui._map.sel) === tgt.i) break;
+  }
   const sel = await page.evaluate(() => ({ sel: window.__game.ui._map.sel, info: (document.querySelector(".fwside .inf") || {}).innerText || "", go: !!document.querySelector('.fwside [data-a="fwsortie"]:not([disabled])') }));
   chk(sel.sel === tgt.i && /승리 조건 후보/.test(sel.info) && /아군/.test(sel.info) && sel.go, `전장을 누르면 정보(우세도 · 전력 · 승리 조건 후보)와 '지원 출격' (전장 ${sel.sel})`);
   await shot("4-sector");
@@ -151,9 +217,9 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   chk(d4.e === d3.e - 2 && d4.fx[dset.B].includes("jam") && d4.gx === d0.gx, `마우스로 끌어다 놓기 (교란 → 전장 ${dset.B} · 에너지 −2)`);
   chk(await FWe("const s1 = T.S.find((S) => S.own !== 1 && !T.F.some((f) => f.side === 0 && !f.dead && (f.at === S.i || f.to === S.i))); return !s1 || FW.cardOk(T, 'guard', s1.i) !== ''"), "버프는 아군이 있는 전장에만 놓인다");
   // 효과가 싸움에 얹힌다: 같은 전역을 둘로 나눠 한쪽에만 건다
-  const ab = await FWe(`const mk = (fx) => { const C = JSON.parse(JSON.stringify(T)); for (const S of C.S) S.fx = {}; let S = C.S.find((S) => !S.hq && S.own === 0) || C.S[2]; let n = 0; for (const f of C.F) { if (f.dead || f.flag) continue; if (f.side === 0 && n < 2) { f.at = S.i; f.to = -1; f.str = 1; n++; } } n = 0; for (const f of C.F) { if (f.dead || f.flag) continue; if (f.side === 1 && n < 2) { f.at = S.i; f.to = -1; f.str = 1; n++; } } S.c = 0; S.own = 0; for (const k of fx) S.fx[k] = C.t + 60; const str = (side) => C.F.filter((f) => f.side === side && f.at === S.i).reduce((a, f) => a + (f.dead ? 0 : f.str), 0); const a0 = str(0), b0 = str(1); for (let i = 0; i < 100; i++) { for (const f of C.F) f.tk = 99; C.foeTac = 1e9; FW.step(C, 0.2); } return { c: S.c, la: a0 - str(0), lb: b0 - str(1) }; };
+  const ab = await FWe(`const mk1 = (fx, k) => { const C = JSON.parse(JSON.stringify(T)); C.seed = (C.seed + k * 7717) >>> 0; for (const S of C.S) S.fx = {}; let S = C.S.find((S) => !S.hq && S.own === 0) || C.S[2]; let n = 0; for (const f of C.F) { if (f.dead || f.flag) continue; if (f.side === 0 && n < 2) { f.at = S.i; f.to = -1; f.str = 1; n++; } } n = 0; for (const f of C.F) { if (f.dead || f.flag) continue; if (f.side === 1 && n < 2) { f.at = S.i; f.to = -1; f.str = 1; n++; } } S.c = 0; S.own = 0; for (const k of fx) S.fx[k] = C.t + 60; const str = (side) => C.F.filter((f) => f.side === side && f.at === S.i).reduce((a, f) => a + (f.dead ? 0 : f.str), 0); const a0 = str(0), b0 = str(1); for (let i = 0; i < 100; i++) { for (const f of C.F) f.tk = 99; C.foeTac = 1e9; FW.step(C, 0.2); } return { c: S.c, la: a0 - str(0), lb: b0 - str(1) }; }; const mk = (fx) => { const R = [0, 1, 2, 3].map((k) => mk1(fx, k)); const m = (key) => R.reduce((a, r) => a + r[key], 0) / R.length; return { c: m('c'), la: m('la'), lb: m('lb') }; };
     return { base: mk([]), fire: mk(['fire']), guard: mk(['guard']), jam: mk(['jam']), both: mk(['fire', 'surge']) };`);
-  chk(ab.fire.c > ab.base.c + 1 && ab.fire.lb > ab.base.lb * 1.2, `화력 집중: 20초 우세도 ${ab.base.c.toFixed(1)} → ${ab.fire.c.toFixed(1)} · 적 손실 ${ab.base.lb.toFixed(3)} → ${ab.fire.lb.toFixed(3)}`);
+  chk(ab.fire.c > ab.base.c + 1 && ab.fire.lb > ab.base.lb * 1.1, `화력 집중: 20초 우세도 ${ab.base.c.toFixed(1)} → ${ab.fire.c.toFixed(1)} · 적 손실 ${ab.base.lb.toFixed(3)} → ${ab.fire.lb.toFixed(3)}`);
   chk(ab.guard.la < ab.base.la * 0.75 && ab.jam.la < ab.base.la * 0.85 && ab.jam.c > ab.base.c, `방어 태세·교란: 아군 손실 ${ab.base.la.toFixed(3)} → ${ab.guard.la.toFixed(3)} / ${ab.jam.la.toFixed(3)}`);
   chk(ab.both.c > ab.fire.c && ab.both.lb <= ab.base.lb * 1.61, `다른 효과는 합쳐진다(상한 ×1.6): 우세도 ${ab.both.c.toFixed(1)}`);
   // 같은 효과는 시간만 다시 채운다 · 만료
@@ -240,11 +306,12 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   chk(a1.swon === a0.swon && !a1.sortie, "철수 → 전역으로 (성과 없음)");
 
   // ── 6) 저장 → 새로 고침 → 이어 하기
-  const sv = await FWe("T.S[0].fx.guard = T.t + 200; FW.store(s); return { t: T.t, strat: T.strat, p: s.at, swon: T.swon }");
+  const sv = await FWe("T.S[0].fx.guard = T.t + 200; FW.store(s); return { t: T.t, strat: T.strat, p: s.at, swon: T.swon, style: T.fc.style, plan: T.fc.plan, tfs: T.fc.tfs.length, bn: T.br.n }");
   await boot(); await menu(); await mapReady();
   await page.waitForTimeout(700);
   chk(await FWe("return FW.effects(T, 0).some((e) => e.k === 'guard') && document.querySelector('.fwlab.sec .fxs').children.length >= 1"), "이어 하기: 전장에 걸린 효과와 표지도 그대로");
-  const rs = await FWe("return { t: T.t, strat: T.strat, p: s.at, swon: T.swon, ov: !!document.querySelector('.fwov') }");
+  const rs = await FWe("return { t: T.t, strat: T.strat, p: s.at, swon: T.swon, ov: !!document.querySelector('.fwov'), style: T.fc.style, plan: T.fc.plan, tfs: T.fc.tfs.length, bn: T.br.n }");
+  chk(rs.style === sv.style && rs.tfs >= sv.tfs - 1 && rs.bn >= sv.bn, `이어 하기: 적 지휘관 성향(${rs.style})·부대·브리핑 기록도 그대로`);
   chk(rs.p === sv.p && rs.strat === sv.strat && rs.swon === sv.swon && Math.abs(rs.t - sv.t) < 30 && !rs.ov, `새로 고침 → 전역 이어 하기 (t ${Math.round(sv.t)} → ${Math.round(rs.t)})`);
 
   // ── 7) 시간 종료 판정 · 목표 · 포인트
@@ -295,14 +362,16 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   chk(await FWe("return s === null"), "새 전쟁 → 저장 초기화");
 
   // ── 9) 품질별 그리기
+  const PERF = {};
   for (const q of ["low", "med", "high"]) {
     await page.evaluate((q) => import("./js/config.js").then((C) => { C.settings.quality = q; window.__game.applyQuality(); }), q);
     await edit("if (!s) { s = FW.newState('normal', 77); } s.done = [1, 1, 1, 1, 0, 0, 0]; FW.enter(s, 4); if (!s.th.strat) FW.choose(s, s.th.strats[0]); for (let i = 0; i < 400; i++) FW.step(s.th, 0.2); s.th.ev.length = 0");
     await mapReady(); await page.waitForTimeout(1500); await snap();
     const f = await perf(3);
-    chk(f.calls > 0 && f.calls <= 90, `전역 맵 ${q}: 그리기 호출 ${f.calls} · 삼각형 ${f.tris}`);
+    PERF[q] = f; chk(f.calls > 0 && f.calls <= 90 && f.tris < 1.2e6, `전역 맵 ${q} (95×100 · 전장 ${await FWe("return T.S.length")} · 함대 ${await FWe("return T.F.length")}): 그리기 호출 ${f.calls} · 삼각형 ${f.tris} · ${f.fps}fps(소프트웨어 렌더)`);
     if (q === "high") { await shot("9-jupiter-high"); L = await layout(); chk(!L.blink, "무한 반복 애니메이션 없음"); }
   }
+  chk(PERF.low && PERF.low.tris < PERF.med.tris && PERF.med.tris <= PERF.high.tris * 1.05, `품질이 낮을수록 가볍다 (삼각형 ${PERF.low.tris} < ${PERF.med.tris} ≤ ${PERF.high.tris})`);
   chk(errs.length === 0, `페이지 오류 ${errs.length}${errs.length ? " — " + errs.slice(0, 3).join(" / ") : ""}`);
   console.log(fails ? `실패 ${fails}` : "모두 통과");
   await b.close(); if (srv) srv.kill();

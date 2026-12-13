@@ -1,6 +1,7 @@
 // 함대전 균형 점검: 규칙 봇이 전역을 끝까지 돌린다 (화면 없이 fleetwarcore.js 만).  node tools/dev/fleetwar-bot.mjs [판 수]
 //  봇: 전략은 후보 가운데 아무거나 · 에너지가 차면 카드를 쓴다 · 나갈 수 있으면 전선의 전장으로 출격한다(80~110초 걸리고 skill 확률로 이긴다)
 //  skill 0 = 출격하지 않는다(전역이 저절로 흐를 때의 승률)
+//  사용: node tools/dev/fleetwar-bot.mjs [판 수] [skill 목록 — 쉼표, 기본 0,0.7]
 globalThis.localStorage = { getItem() { return null; }, setItem() {} };
 const FW = await import("../../sim/js/fleetwarcore.js");
 const N = +process.argv[2] || 60;
@@ -49,7 +50,7 @@ function run(diff, p, skill) {
   }
   return `${String(Math.round((win / N) * 100)).padStart(3)}%(${String(Math.round((hq / N) * 100)).padStart(2)}/${Math.round(time / N / 60)}m/g${(goals / N).toFixed(1)})`;
 }
-for (const skill of [0, 0.7]) {
+for (const skill of (process.argv[3] ? process.argv[3].split(",").map(Number) : [0, 0.7])) {
   console.log(`\n출격 승률 ${skill} — 승률(본진으로 끝난 비율/평균 시간/달성 목표)`);
   for (const [d] of FW.DIFFS) console.log(d.padEnd(7), [0, 1, 2, 3, 4, 5, 6].map((p) => run(d, p, skill)).join(" "));
 }
