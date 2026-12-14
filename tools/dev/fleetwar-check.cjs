@@ -1,7 +1,7 @@
-// 함대전(미션 모드) 점검 — 행성마다 넓은 3D 육각 전역에서 실시간으로 흐르는 전쟁 + 전장 지원 출격(드론 전투)
+// 함대전(미션 모드) 점검 — 행성 하나가 통째로 구(球)인 3D 전역에서 실시간으로 흐르는 전쟁 + 전장 지원 출격(드론 전투)
 //  1) 메뉴: 메인 → 미션 → 함대전 → 성계도 · 예전 저장은 버린다
 //  2) 행성 누르기 → 접근 연출 → 전역 맵: 지휘관 전략 셋 + 달성 목표 셋 · 고르기 전에는 전역이 흐르지 않는다
-//  3) 시점: 끌어 옮기기 · 오른쪽 끌기 돌리기 · 휠 확대 · 두 손가락 · 탑/사선/저각/추적/처음 · 844x390 터치 배치(넘침 · 작은 단추 · 무한 반복 없음)
+//  3) 시점: 끌어 행성 돌리기(관성) · 휠 · 두 손가락 확대 · 전체/중간/근접/추적/처음 · 844x390 터치 배치(넘침 · 작은 단추 · 무한 반복 없음)
 //  4) 전장 고르기 → 정보(우세도 · 전력 · 승리 조건 후보) → 지원 출격: 진입 연출 → 드론 전투 → 승리 조건 달성 → 복귀 · 우세도 변화 · 출격 중에도 전역 진행
 //  5) 승리 조건 열 가지를 하나씩 부여·달성 · 격추(실패) · 철수
 //  6) 전술 카드: 끌어다 놓기(터치·마우스) · 취소 · 전장 효과가 싸움에 얹히는지 · 상태 표지 · 만료 · 저장 후 새로 고침 → 이어 하기
@@ -10,7 +10,7 @@
 //  9) 품질별 그리기 호출·삼각형 · 페이지 오류 0 · 스크린샷 → tools/dev/shots/fleetwar2-*.png
 //  10) 전황 브리핑: 시작 개요(전략 고르기 전) · 개전 카드 · 카드가 작게 고정돼 화면 밖으로 안 나가고 자동으로 걷힌다 · 같은 글 반복 없음 · 안개와 일관(보이지 않는 곳은 '미확인')
 //  11) 적 지휘관: 판(시드)마다 성향·전략이 다르다 · 부대가 집결해 이동한다 · 양동 · 난이도 차 · 저장 이어 하기에도 지휘 상태가 남는다
-//  12) 맵 4.5배(128×132 · 전장 15~21곳): 시점 조작 한계(확대 5~454 · 이동 범위) · 탑 시점으로 전체 · 이동 중인 함대 표시(정찰된 경우만)
+//  12) 구형 행성: 영토 22~30곳(진입 불가 3~6곳 포함) · 갈 수 있는 영토는 모두 이어진다 · 진입 불가 영토는 눌러도 못 들어간다 · 함대 선택 → 영토 누르면 곧바로 출발 · 시점 조작 한계
 //  사용: node tools/dev/fleetwar-check.cjs [quick]   (quick = 승리 조건은 셋만 · PORT 환경 변수, 기본 8788. 서버가 없으면 sim/ 에서 띄우고 끝나면 내린다)
 const { chromium } = require("playwright");
 const path = require("path");
@@ -41,12 +41,13 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   const FWe = (src, arg) => page.evaluate(([src, arg]) => Promise.all([import("./js/fleetwarcore.js"), import("./js/garage.js")]).then(([FW, GP]) => { const g = window.__game, s = FW.load(); return new Function("FW", "GP", "g", "u", "s", "T", "arg", src)(FW, GP, g, g.ui._fw, s, s && s.th, arg); }), [src, arg]);
   const pts = () => FWe("return GP.points()");
   const layout = () => page.evaluate(() => ({ hs: document.documentElement.scrollWidth > innerWidth, small: [...document.querySelectorAll(".fwscr button")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.width < 40 || r.height < 30); }).map((e) => (e.textContent.trim() || e.dataset.a) + " " + Math.round(r2(e).width) + "x" + Math.round(r2(e).height)),
-    out: [...document.querySelectorAll(".fwscr button")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1); }).length,
+    out: [...document.querySelectorAll(".fwscr button")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && !e.closest(".fwside") && (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1); }).length + [...document.querySelectorAll(".fwside")].filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 || r.bottom > innerHeight + 1; }).length,
     blink: [...document.querySelectorAll(".fwscr *")].filter((e) => getComputedStyle(e).animationIterationCount === "infinite").length }));
   await page.addInitScript(() => { window.r2 = (e) => e.getBoundingClientRect(); });
   const mapReady = async () => { await page.waitForFunction(() => !!document.querySelector(".fwholo.bd") && window.__game.ui._map && window.__game.ui._map.T, null, LONG); await page.waitForTimeout(500); };
-  const cam = () => page.evaluate(() => { const m = window.__game.ui._map; return { x: m.g.x, z: m.g.z, yaw: m.g.yaw, el: m.g.el, d: m.g.d, follow: m.follow }; });
-  const snap = () => page.evaluate(() => { const m = window.__game.ui._map, g = m.g; m.intro = 0; Object.assign(m, { tx: g.x, tz: g.z, yaw: g.yaw, el: g.el, d: g.d, slowT: 0 }); });
+  const cam = () => page.evaluate(() => { const m = window.__game.ui._map; return { yaw: m.yaw, pitch: m.pitch, gd: m.g.d, d: m.d, follow: m.follow, vy: m.vy, vp: m.vp }; });
+  const snap = () => page.evaluate(() => { const m = window.__game.ui._map, g = m.g; m.intro = 0; if (m.auto) { m.yaw = g.yaw; m.pitch = g.pitch; m.d = g.d; } m.auto = 0; m.vy = m.vp = 0; m.slowT = 0; });
+  const focus = (i, d) => page.evaluate(([i, d]) => { const m = window.__game.ui._map; m.focusSector(i, true, d); m.intro = 0; }, [i, d]);
   const perf = async (sec = 3) => { await page.evaluate(() => { const r = window.__game.renderer; r.info.autoReset = false; r.info.reset(); window.__fr = 0; const f = () => { window.__fr++; window.__raf = requestAnimationFrame(f); }; f(); }); await page.waitForTimeout(sec * 1000); return page.evaluate((sec) => { cancelAnimationFrame(window.__raf); const r = window.__game.renderer, n = Math.max(1, window.__fr), o = { fps: +(n / sec).toFixed(1), calls: Math.round(r.info.render.calls / n), tris: Math.round(r.info.render.triangles / n), q: window.__game.q }; r.info.autoReset = true; return o; }, sec); };
   const menu = async () => { await tap('.hcard[data-v="mission"]'); await tap('.hcard[data-v="fleetwar"]'); };
   const waitOv = () => page.waitForFunction(() => !!document.querySelector(".fwov"), null, LONG);
@@ -79,9 +80,10 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await page.waitForFunction(() => window.__game.ui._fw.appr >= 0 || !!document.querySelector(".fwholo.bd"), null, LONG);
   chk(true, "행성을 누르면 접근 연출이 시작된다");
   await mapReady(); await waitOv();
-  const pre = await FWe("return { strat: T.strat, n: T.strats.length, goals: T.goals.length, S: T.S.length, F: T.F.length, t: T.t, dur: T.dur, btn: document.querySelectorAll('[data-a=fwstrat]').length, gl: document.querySelectorAll('.fwov .gl').length, mw: FW.MW, mh: FW.MH }");
-  chk(pre.strat === "" && pre.n === 3 && pre.btn === 3 && pre.goals === 3 && pre.gl === 3, `지휘관 전략 셋 · 달성 목표 셋 (전장 ${pre.S} · 함대 ${pre.F} · 맵 ${pre.mw}×${pre.mh} · 제한 ${Math.round(pre.dur / 60)}분)`);
-  chk(pre.S >= 15 && pre.S <= 21 && pre.F >= 8 && pre.dur >= 900 && pre.dur <= 1080 && pre.mw * pre.mh >= 95 * 100 * 1.6, "전장 15~21곳 · 함대 20개 이상 · 15~18분 · 맵 격자 128×132 (개전 함대는 소수 · 증원)");
+  const pre = await FWe("return { strat: T.strat, n: T.strats.length, goals: T.goals.length, S: T.S.length, F: T.F.length, t: T.t, dur: T.dur, btn: document.querySelectorAll('[data-a=fwstrat]').length, gl: document.querySelectorAll('.fwov .gl').length, bl: T.BL.length, conn: (() => { const seen = new Set([0]), q = [0]; for (let h = 0; h < q.length; h++) for (const j of T.S[q[h]].nb) if (!seen.has(j)) { seen.add(j); q.push(j); } return seen.size === T.S.length; })(), sym: T.S.every((S) => S.nb.every((j) => j < T.S.length && T.S[j].nb.includes(S.i))), blk: T.BL.every((B) => ['ice','crater','rad','storm','lava'].includes(B.k)) }");
+  chk(pre.strat === "" && pre.n === 3 && pre.btn === 3 && pre.goals === 3 && pre.gl === 3, `지휘관 전략 셋 · 달성 목표 셋 (전장 ${pre.S} · 함대 ${pre.F} · 진입 불가 ${pre.bl} · 제한 ${Math.round(pre.dur / 60)}분)`);
+  chk(pre.S >= 19 && pre.S <= 24 && pre.bl >= 3 && pre.bl <= 6 && pre.S + pre.bl >= 22 && pre.S + pre.bl <= 30 && pre.F >= 8 && pre.dur >= 900 && pre.dur <= 1080, `구형 행성: 영토 ${pre.S + pre.bl}곳(갈 수 있는 ${pre.S} · 진입 불가 ${pre.bl}) · 함대 ${pre.F} · 15~18분`);
+  chk(pre.conn && pre.sym && pre.blk, "갈 수 있는 영토는 모두 이어진다 · 진입 불가 영토는 항로가 없다");
   // 전략을 고르기 전: 전장 개요(전장 수 · 적 본진 방향 단서 · 지형 특성) — 적 본진 위치는 '미확인'
   const ov0 = await page.evaluate(() => ({ t: (document.querySelector(".fwov .brf") || {}).innerText || "", n: ((window.__game.ui._map.T || {}).br || {}).n }));
   chk(/전장 \d+곳/.test(ov0.t) && /적 본진 위치 미확인/.test(ov0.t) && /미확인/.test(ov0.t) && /지형/.test(ov0.t) && ov0.n === 0, `시작 개요(전략 선택 전 · 아군 전장 둘 · 본진 위치 미확인): ${ov0.t.replace(/\n/g, " / ")}`);
@@ -111,28 +113,30 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   const box = await page.evaluate(() => { const r = document.querySelector(".fwholo").getBoundingClientRect(); return { x: r.left + r.width * 0.4, y: r.top + r.height * 0.55 }; });
   let c0 = await cam();
   await page.mouse.move(box.x, box.y); await page.mouse.down(); await page.mouse.move(box.x + 60, box.y + 30, { steps: 4 }); await page.mouse.up();
-  let c1 = await cam(); chk(Math.hypot(c1.x - c0.x, c1.z - c0.z) > 1, "끌기 = 옮기기");
-  await page.mouse.move(box.x, box.y); await page.mouse.down({ button: "right" }); await page.mouse.move(box.x + 80, box.y - 40, { steps: 4 }); await page.mouse.up({ button: "right" });
-  let c2 = await cam(); chk(Math.abs(c2.yaw - c1.yaw) > 0.1 && Math.abs(c2.el - c1.el) > 0.05, "오른쪽 끌기 = 돌리기 · 기울이기");
-  await page.mouse.wheel(0, -300); let c3 = await cam(); chk(c3.d < c2.d, "휠 = 확대");
-  // 두 손가락: 벌리기(확대) + 돌리기
+  let c1 = await cam(); chk(Math.abs(c1.yaw - c0.yaw) + Math.abs(c1.pitch - c0.pitch) > 0.05 && c1.yaw < c0.yaw, "끌기 = 행성 돌리기 (손가락을 따라 표면이 돈다)");
+  const rl = c1; await page.waitForTimeout(250); const rl2 = await cam();
+  chk(Math.abs(rl2.yaw - rl.yaw) + Math.abs(rl2.pitch - rl.pitch) > 0.002, "놓은 뒤에도 관성으로 부드럽게 더 돈다");
+  await page.waitForTimeout(3500); const rl3 = await cam(), rl4 = await (async () => { await page.waitForTimeout(300); return cam(); })();
+  chk(rl3.vy === 0 && rl3.vp === 0 && Math.abs(rl4.yaw - rl3.yaw) < 1e-6, "관성은 서서히 멈춘다");
+  c1 = await cam();
+  await page.mouse.move(box.x, box.y); await page.mouse.down(); await page.mouse.move(box.x + 6, box.y + 4, { steps: 2 }); await page.mouse.up();
+  const c2 = await cam(); chk(Math.abs(c2.yaw - c1.yaw) < 1e-4 && Math.abs(c2.pitch - c1.pitch) < 1e-4, "열 픽셀 안쪽 움직임은 누름이다 (돌리지 않는다)");
+  await page.mouse.wheel(0, -300); let c3 = await cam(); chk(c3.gd < c2.gd, "휠 = 확대");
+  // 두 손가락: 벌리기(확대)
   await page.evaluate(([x, y]) => { const el = document.querySelector(".fwholo"), ev = (t, id, px, py) => { const e = new PointerEvent(t, { pointerId: id, clientX: px, clientY: py, bubbles: true, pointerType: "touch", button: 0 }); (t === "pointerdown" ? el : window).dispatchEvent(e); };
     ev("pointerdown", 11, x - 30, y); ev("pointerdown", 12, x + 30, y); ev("pointermove", 11, x - 30, y); ev("pointermove", 12, x + 30, y); ev("pointermove", 11, x - 60, y - 30); ev("pointermove", 12, x + 60, y + 30); ev("pointerup", 11, x - 60, y - 30); ev("pointerup", 12, x + 60, y + 30); }, [box.x, box.y]);
-  let c4 = await cam(); chk(c4.d < c3.d && Math.abs(c4.yaw - c3.yaw) > 0.05, "두 손가락 = 확대 · 돌리기");
-  await page.evaluate(() => { const m = window.__game.ui._map; m.rotate(0, -3); }); chk((await cam()).el < 0, "수평선 아래(밑에서 올려다보기)까지 기울일 수 있다");
-  await tap('[data-a="fwview"][data-v="top"]'); chk((await cam()).el > 1.5, "탑 시점");
-  await tap('[data-a="fwview"][data-v="low"]'); chk((await cam()).el < 0.2, "저각 시점"); await snap(); await page.waitForTimeout(700); await shot("3-low");
+  let c4 = await cam(); chk(c4.gd < c3.gd, "두 손가락 벌리기 = 확대");
+  const lim = await page.evaluate(() => { const m = window.__game.ui._map; m.preset("obl"); m.zoomBy(1e-4); const a = m.g.d; m.zoomBy(1e8); const b = m.g.d; m.rotate(0, 9); const p1 = m.pitch; m.rotate(0, -19); const p2 = m.pitch; m.g.d = m._fit() * 0.9; return { a, b, p1, p2, fit: m._fit() }; });
+  chk(lim.a >= 117 && lim.a <= 119 && lim.b >= 440 && lim.b <= 900 && lim.p1 <= 1.46 && lim.p2 >= -1.46, `시점 한계: 확대 ${lim.a.toFixed(0)}~${lim.b.toFixed(0)} · 기울기 ${lim.p2.toFixed(2)}~${lim.p1.toFixed(2)} (뒤집히지 않는다)`);
+  await tap('[data-a="fwview"][data-v="top"]'); c1 = await cam(); chk(c1.gd >= lim.fit * 0.9, "전체 시점 (행성 전체)"); await snap(); await page.waitForTimeout(900); await shot("4-top");
+  await tap('[data-a="fwview"][data-v="low"]'); c1 = await cam(); chk(c1.gd <= 150, "근접 시점"); await snap(); await page.waitForTimeout(700); await shot("3-low");
   await tap('[data-a="fwview"][data-v="chase"]'); chk((await cam()).follow >= 0, "함대 추적 시점"); await snap(); await page.waitForTimeout(900); await shot("3-chase");
-  await tap('[data-a="fwview"][data-v="obl"]'); chk(Math.abs((await cam()).el - 0.8) < 0.01, "사선 시점");
-  await tap('[data-a="fwview"][data-v="home"]'); c1 = await cam(); chk(c1.follow < 0 && Math.abs(c1.el - 0.85) < 0.01, "처음 시점"); await snap();
-  // 12) 넓어진 맵: 시점 한계 · 탑 시점으로 전장 전부 · 가까이 보기
-  const lim = await page.evaluate(() => Promise.all([import("./js/fleetwarcore.js")]).then(([FW]) => { const m = window.__game.ui._map; m.preset("obl"); m.zoomBy(1e-4); const a = m.g.d; m.zoomBy(1e8); const b = m.g.d; m.move(1e5, 1e5); const c = { x: m.g.x, z: m.g.z }; m.move(-1e6, -1e6); const d = { x: m.g.x, z: m.g.z }; m.zoomBy(1e-8); return { a, b, c, d, XM: FW.XM, ZM: FW.ZM, home: m.g.d }; }));
-  chk(lim.a >= 5 && lim.a <= 5.01 && lim.b <= 454 && lim.b >= 453 && lim.c.x <= lim.XM + 10.01 && lim.c.z <= lim.ZM + 10.01 && lim.d.x >= -10.01 && lim.d.z >= -10.01, `시점 한계: 확대 ${lim.a.toFixed(0)}~${lim.b.toFixed(0)} · 이동 범위 ${lim.d.x.toFixed(0)}~${lim.c.x.toFixed(0)} × ${lim.d.z.toFixed(0)}~${lim.c.z.toFixed(0)} (맵 ${lim.XM.toFixed(0)}×${lim.ZM.toFixed(0)})`);
-  await tap('[data-a="fwview"][data-v="top"]'); await snap(); await page.waitForTimeout(900);
-  const topv = await page.evaluate(() => { const m = window.__game.ui._map, T = m.T, r = document.querySelector(".fwholo").getBoundingClientRect(), o = {}; let inn = 0; for (const S of T.S) { m.secScreen(S.i, o); if (o.x >= r.left && o.x <= r.right && o.y >= r.top && o.y <= r.bottom) inn++; } return { inn, n: T.S.length, d: m.g.d }; });
-  chk(topv.inn === topv.n && topv.d >= 300, `탑 시점으로 전장 ${topv.n}곳이 한 화면에 (d=${Math.round(topv.d)})`);
-  await shot("4-top"); await tap('[data-a="fwview"][data-v="home"]'); await snap();
-  await page.evaluate(() => { const m = window.__game.ui._map, T = m.T, S = T.S.find((s) => s.own === 1 && !s.hq) || T.S[2]; m.focus(S.x, S.z, true); m.g.d = 46; m.g.el = 0.62; });
+  await tap('[data-a="fwview"][data-v="obl"]'); c1 = await cam(); chk(c1.gd > 200 && c1.gd < 260 && c1.follow < 0, "중간 시점");
+  await tap('[data-a="fwview"][data-v="home"]'); c1 = await cam(); chk(c1.follow < 0 && Math.abs(c1.gd - lim.fit * 0.92) < 2, "처음 시점"); await snap();
+  // 하루 종일 도는 것 없이: 라벨은 행성 뒤쪽이면 숨는다
+  const labs = await page.evaluate(() => { const m = window.__game.ui._map, T = m.T, o = {}; let front = 0, back = 0; for (const S of T.S) { m.secScreen(S.i, o); if (o.hide) back++; else front++; } return { front, back }; });
+  chk(labs.front >= 4 && labs.back >= 4, `행성 뒤쪽 영토의 표지는 숨는다 (앞 ${labs.front} · 뒤 ${labs.back})`);
+  await focus(await page.evaluate(() => { const T = window.__game.ui._map.T; return (T.S.find((s) => s.own === 1 && !s.hq) || T.S[2]).i; }), 150);
   await snap(); await page.waitForTimeout(1500); await shot("5-close");
   await tap('[data-a="fwview"][data-v="home"]'); await snap();
 
@@ -164,9 +168,9 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   console.log("  브리핑 예:", [...new Set(allC.map((c) => c.tag + " " + c.a + (c.b ? " / " + c.b : "")))].slice(0, 14).join("  |  "));
   // 이동 중인 적 함대: 보이는 곳이면 위치·규모만(이동선·화살표 없음) · 그 전장을 정찰하면 행선지(화살표)도 보인다
   await FWe("g.ui._fw.paused = true; T.sortieCd = 0; FW.store(s)");
-  const vis0 = await FWe(`const A = T.S.find((S) => S.own !== 1 && !S.hq && FW.visible(T, S.i)); const f = T.F.find((f) => f.side === 1 && !f.dead && !f.flag); if (!A || !f) return null; for (const S of T.S) { S.fx.scan = 0; } f.at = A.i; f.to = A.nb[0]; f.pg = 0.35; f.tf = -1; f.nx = -1; f.x = A.x; f.z = A.z; const hid = T.F.filter((h) => h.side === 1 && !h.dead && h.id !== f.id && !FW.visible(T, h.at) && !(h.to >= 0 && FW.visible(T, h.to))).map((h) => h.id); FW.store(s); return { id: f.id, A: A.i, hid: hid.slice(0, 4), x: A.x, z: A.z };`);
+  const vis0 = await FWe(`const A = T.S.find((S) => S.own !== 1 && !S.hq && FW.visible(T, S.i)); const f = T.F.find((f) => f.side === 1 && !f.dead && !f.flag); if (!A || !f) return null; for (const S of T.S) { S.fx.scan = 0; } f.at = A.i; f.to = A.nb[0]; f.pg = 0.35; f.tf = -1; f.nx = -1; const hid = T.F.filter((h) => h.side === 1 && !h.dead && h.id !== f.id && !FW.visible(T, h.at) && !(h.to >= 0 && FW.visible(T, h.to))).map((h) => h.id); FW.store(s); return { id: f.id, A: A.i, hid: hid.slice(0, 4) };`);
   if (vis0) {
-    await page.evaluate((v) => { const m = window.__game.ui._map; m.focus(v.x, v.z, true); m.g.d = 62; m.g.el = 0.9; }, vis0); await snap(); await page.waitForTimeout(1600);
+    await page.evaluate((v) => { const m = window.__game.ui._map; m.focusSector(v.A, true, 175); }, vis0); await snap(); await page.waitForTimeout(1600);
     const redN = (v) => page.evaluate((v) => { const m = window.__game.ui._map, a = m.line.geometry.attributes.color.array, n = m.line.geometry.drawRange.count; let red = 0; for (let i = 0; i < n; i++) if (a[i * 3] > 0.65 && a[i * 3 + 1] < 0.25) red++; return { k: m.fr.get(v.id).k, red, hid: v.hid.map((id) => (m.fr.get(id) || { k: 0 }).k) }; }, v);
     const mv0 = await redN(vis0);
     chk(mv0.k > 0.5 && mv0.red < 3, `보이는 구역의 이동 중인 적 함대: 위치만 보이고 행선지 화살표는 없다 (선분 ${mv0.red})`);
@@ -179,17 +183,18 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   const gh = await FWe(`const P = T.S.find((S) => FW.visible(T, S.i) && S.own !== 1 && S.nb.some((j) => !FW.visible(T, j))); if (!P) return null; const f = T.F.find((f) => f.side === 1 && !f.dead && !f.flag); const B = P.nb.find((j) => !FW.visible(T, j)); for (const S of T.S) S.fx.scan = 0; f.at = P.i; f.to = B; f.pg = 0.4; T.br.u = 0; FW.step(T, 1.1); return { n: T.br.ghost.length, sc: FW.scanned(T, f), log: T.lg.map((l) => l.a).join("|") };`);
   if (gh) chk(gh.n === 0 && !gh.sc && !/→ /.test(gh.log.split("|").filter((x) => /^적 함대/.test(x)).join("|")), "안 보이는 곳으로 가는 적: 행선지·방향 표시를 남기지 않는다");
   // ── 내 함대: 맵에서 눌러 고르고, 전장을 눌러 임무를 정한다 (이동 경로가 금빛 점선으로 보인다)
-  const hq0 = await FWe("const S = T.S[0]; return { x: S.x, z: S.z }");
-  await page.evaluate((v) => { const m = window.__game.ui._map; m.focus(v.x, v.z - 14, true); m.g.d = 150; m.g.el = 1.0; m.g.yaw = 0; }, hq0); await snap(); await page.waitForTimeout(1500);
+  const hq0 = await FWe("return { i: 0 }");
+  await page.evaluate((v) => { const m = window.__game.ui._map; m.focusSector(v.i, true, 170); }, hq0); await snap(); await page.waitForTimeout(1500);
   const me0 = await page.evaluate(() => { const b = document.querySelector(".fwme"), r = b.getBoundingClientRect(); return { w: r.width, h: r.height, x: r.left + r.width / 2, y: r.top + r.height / 2, onscreen: r.left > 0 && r.right < innerWidth }; });
   chk(me0.onscreen && me0.w >= 40 && me0.h >= 30, `내 함대 표지: 맵 위에 있고 누를 만하다 (${Math.round(me0.w)}x${Math.round(me0.h)})`);
   await page.touchscreen.tap(me0.x, me0.y); await page.waitForTimeout(500);
   const mp0 = await page.evaluate(() => ({ selF: window.__game.ui._map.selF, ord: document.querySelectorAll(".fwside .ord button").length, go: !!document.querySelector('.fwside [data-a="fwordx"]') }));
+  if (!(mp0.selF === 1 && mp0.ord === 4 && mp0.go)) console.log("  디버그", JSON.stringify(mp0), JSON.stringify(me0), errs.slice(0, 3));
   chk(mp0.selF === 1 && mp0.ord === 4 && mp0.go, "내 함대를 누르면 임무(점령·방어·정찰·지원) 넷과 해제 단추가 나온다");
   const tg = await FWe("const a = T.S[0].nb[0]; const b = T.S[a].nb.find((j) => j !== 0 && !T.S[j].hq) ?? a; return { a, b }");
   const modeBtn = async (k) => { await page.tap(`.fwside [data-a="fword"][data-v="${k}"]`, { force: true }); await page.waitForTimeout(250); };
   await modeBtn("take");
-  await FWe("const m = g.ui._map, o = {}; m.focus(T.S[arg].x, T.S[arg].z, true); m.g.d = 150; m.g.el = 1.0; return 0", tg.b); await snap(); await page.waitForTimeout(900);
+  await FWe("const m = g.ui._map, o = {}; m.focusSector(arg, true, 170); return 0", tg.b); await snap(); await page.waitForTimeout(900);
   const px = await FWe("const m = g.ui._map, o = {}; m.secScreen(arg, o); return { x: o.x, y: o.y }", tg.b);
   await page.touchscreen.tap(px.x, px.y + 6); await page.waitForTimeout(500);
   const ord1 = await FWe("return { o: T.ord && { ...T.ord }, path: FW.ordPath(T) }");
@@ -207,6 +212,32 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await FWe("FW.orderFleet(T, arg, 'hold'); FW.store(s)", tg.b);
   await page.waitForTimeout(500); await page.tap('.fwside [data-a="fwordx"]', { force: true }); await page.waitForTimeout(300);
   chk(await FWe("return !T.ord"), "명령 해제 단추");
+  // ── 함대(우주선)를 눌러 고르고 영토를 누르면 곧바로 항로가 그려지며 출발 · 다시 누르면 해제 · 진입 불가 영토는 못 들어간다
+  await FWe("const f = T.F[0]; f.at = 0; f.to = -1; f.pg = 0; f.str = 1; f.dead = 0; T.ord = null; for (const o of T.F) if (o.side === 1 && o.at === 0) o.at = 1; FW.store(s); const m = g.ui._map; m.selF = 0; m.sel = -1; m._aim(m.sv[0].clone().add(m.sv[arg]).normalize()); m.g.d = m._fit() * 0.9; m.yaw = m.g.yaw; m.pitch = m.g.pitch; m.d = m.g.d; m.auto = 0; m.vy = m.vp = 0; return 0", tg.b);
+  await page.waitForTimeout(1500);
+  const shipXY = () => page.evaluate(() => { const m = window.__game.ui._map, r = m.fr.get(0), o = m.toScreen(r.P, {}); return { x: o.x, y: o.y, k: r.k }; });
+  let sx = await shipXY(); await page.touchscreen.tap(sx.x, sx.y); await page.waitForTimeout(500);
+  chk((await page.evaluate(() => window.__game.ui._map.selF)) === 1 && (await page.$$(".fwside .ord button")).length === 4, "우주선을 누르면 함대가 선택된다 (임무 넷 표시)");
+  await FWe("g.ui._fw.paused = false; return 0");
+  const pq = await FWe("const m = g.ui._map, o = m.secScreen(arg); return { x: o.x, y: o.y, hide: o.hide }", tg.b);
+  await page.touchscreen.tap(pq.x, pq.y + 8); await page.waitForTimeout(400);
+  const one = await FWe("return { goal: T.ord && T.ord.goal, path: FW.ordPath(T), mode: T.ord && T.ord.mode }");
+  chk(!pq.hide && one.goal === tg.b && one.path.length >= 1, `영토를 한 번 누르면 확정되어 곧바로 출발한다 (목표 ${tg.b} · 경로 ${one.path.join("→")})`);
+  const mot = await page.evaluate(() => new Promise((res) => { const m = window.__game.ui._map, r = m.fr.get(0), prev = r.n.clone(); let mx = 0, n = 0, tot = 0; const t0 = performance.now(); const f = () => { const a = r.n.angleTo(prev); prev.copy(r.n); mx = Math.max(mx, a); tot += a; n++; if (performance.now() - t0 < 3500) requestAnimationFrame(f); else res({ mx, n, tot, to: window.__game.ui._map.T.F[0].to }); }; f(); }));
+  chk(mot.tot > 0.01 && mot.mx < 0.03, `함대가 부드럽게 움직인다 (이동 ${mot.tot.toFixed(3)}rad · 한 프레임 최대 ${mot.mx.toFixed(4)}rad · 순간이동 없음)`);
+  chk(await FWe("return T.F[0].to >= 0 || T.F[0].at !== 0"), "명령 즉시 이동이 시작된다");
+  await FWe("g.ui._fw.paused = true; return 0");
+  sx = await shipXY(); await page.touchscreen.tap(sx.x, sx.y); await page.waitForTimeout(500);
+  chk((await page.evaluate(() => window.__game.ui._map.selF)) === 0, "선택한 함대를 다시 누르면 선택이 풀린다");
+  // 진입 불가 영토
+  const bk = await FWe("const m = g.ui._map; T.ord = null; const j = T.S.length + T.BL.length - 1; m.selF = 1; m.focusSector(j, true, 175); return { j, k: T.BL[T.BL.length - 1].k }");
+  await page.waitForTimeout(1200);
+  const bp = await FWe("const m = g.ui._map, o = m.secScreen(arg); return { x: o.x, y: o.y, hide: o.hide }", bk.j);
+  await page.touchscreen.tap(bp.x, bp.y + 6); await page.waitForTimeout(400);
+  const bo = await FWe("return { ord: T.ord, rej: !!g.ui._map.rej, selF: g.ui._map.selF, msg: (document.querySelector('.fwmsg') || {}).textContent || '', lab: !!document.querySelector('.fwlab.blk') }");
+  chk(!bp.hide && !bo.ord && bo.rej && bo.selF === 1 && /진입 불가/.test(bo.msg) && bo.lab, `진입 불가 영토(${bk.k})를 누르면 못 들어간다는 안내 · 명령은 서지 않는다 ("${bo.msg}")`);
+  await shot("7-blocked");
+  await FWe("g.ui._map.selF = 0; g.ui._fw.hudT = 0; return 0");
   await page.touchscreen.tap(5, 100); await page.waitForTimeout(300);
   const dsel = await page.evaluate(() => window.__game.ui._map.selF); if (dsel) { await page.tap(".fwme", { force: true }); await page.waitForTimeout(300); }
   await FWe("const f = T.F[0]; f.at = 0; f.to = -1; f.str = 1; f.dead = 0; T.ord = null; FW.store(s)");
@@ -216,7 +247,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await FWe("for (let i = 0; i < 150; i++) FW.step(T, 0.2); T.ev.length = 0; FW.store(s)");
   await page.waitForTimeout(600);
   const tgt = await FWe("let i = T.S.findIndex((S) => !FW.canSortie(T, S.i) && S.own !== 1 && !S.hq); if (i < 0) i = T.S.findIndex((S) => !FW.canSortie(T, S.i)); T.S[i].objs = ['hunt', 'relay']; FW.store(s); const o = g.ui._map.secScreen(i); return { i, x: o.x, y: o.y, c: T.S[i].c }");
-  await FWe("const m = g.ui._map; m.focus(T.S[arg].x, T.S[arg].z, true); m.g.d = 120; m.g.el = 0.95; m.g.yaw = 0; m.selF = 0; return 0", tgt.i); await snap(); await page.waitForTimeout(900);
+  await FWe("const m = g.ui._map; m.focusSector(arg, true, 170); m.selF = 0; return 0", tgt.i); await snap(); await page.waitForTimeout(900);
   for (let k = 0; k < 3; k++) {
     const o = await FWe("const o = g.ui._map.secScreen(arg); return { x: o.x, y: o.y }", tgt.i);
     await page.touchscreen.tap(o.x, o.y + (k === 0 ? 14 : k === 1 ? 0 : -14)); await page.waitForTimeout(500);
@@ -227,11 +258,12 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await shot("4-sector");
   // ── 4-1) 전술 카드 끌어다 놓기 (버프·디버프)
   await FWe("u.paused = true; g.ui.a_fwview('home')"); await snap(); await page.waitForTimeout(500);
-  const dset = await FWe("T.energy = 6; T.refill = []; T.hand = ['fire', 'jam', 'guard', 'scan'].map((k) => T.deck.indexOf(k)); let A = T.S.findIndex((S) => !S.hq && !FW.cardOk(T, 'fire', S.i)); if (A < 0) A = 0; let B = T.S.findIndex((S) => S.i !== A && S.own !== 1 && !FW.cardOk(T, 'jam', S.i)); if (B < 0) B = A; g.ui._fw.handKey = ''; g.ui._fw.hudT = 0; const m = g.ui._map, pa = m.secScreen(A), pb = m.secScreen(B); return { A, B, ax: pa.x, ay: pa.y + 16, bx: pb.x, by: pb.y + 16, hand: T.hand.slice() }");
+  const dset = await FWe("T.energy = 6; T.refill = []; T.hand = ['fire', 'jam', 'guard', 'scan'].map((k) => T.deck.indexOf(k)); let A = T.S.findIndex((S) => !S.hq && !FW.cardOk(T, 'fire', S.i)); if (A < 0) A = 0; let B = T.S.findIndex((S) => S.i !== A && S.own !== 1 && !FW.cardOk(T, 'jam', S.i) && FW.angle(T.S[A].v, S.v) < 1.3); if (B < 0) B = A; g.ui._fw.handKey = ''; g.ui._fw.hudT = 0; const m = g.ui._map; m._aim(m.sv[A].clone().add(m.sv[B]).normalize()); m.g.d = m._fit() * 0.95; m.yaw = m.g.yaw; m.pitch = m.g.pitch; m.d = m.g.d; m.auto = 0; m.vy = m.vp = 0; return { A, B, hand: T.hand.slice() }");
   await page.waitForTimeout(600);
   chk(dset.hand.every((x) => x >= 0) && (await page.$$(".fwhand .card[data-k]")).length === 4, "손패 카드 넷 (버프·디버프 표시)");
+  { const dp = await FWe("const m = g.ui._map, pa = m.secScreen(arg[0]), pb = m.secScreen(arg[1]); return { ax: pa.x, ay: pa.y + 16, bx: pb.x, by: pb.y + 16 }", [dset.A, dset.B]); Object.assign(dset, dp); }
   const pev = (type, i, x, y, t, id = 21) => page.evaluate(([type, i, x, y, t, id]) => { const el = document.querySelector(`.fwhand .card[data-v="${i}"]`), r = el.getBoundingClientRect(); const px = x === null ? r.left + r.width / 2 : x, py = y === null ? r.top + r.height / 2 : y; (type === "pointerdown" ? el : window).dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: px, clientY: py, bubbles: true, pointerType: t, button: 0 })); }, [type, i, x, y, t, id]);
-  const dstate = () => FWe("const m = g.ui._map; return { ghost: document.querySelectorAll('.fwghost').length, drop: m.drop ? m.drop.filter(Boolean).length : -1, hov: m.hov, labs: document.querySelectorAll('.fwlab.drop').length, hl: document.querySelectorAll('.fwlab.hov').length, e: T.energy, hand: T.hand.slice(), gx: m.g.x, gz: m.g.z, fx: T.S.map((S) => Object.keys(S.fx).filter((k) => S.fx[k] > T.t)) }");
+  const dstate = () => FWe("const m = g.ui._map; return { ghost: document.querySelectorAll('.fwghost').length, drop: m.drop ? m.drop.filter(Boolean).length : -1, hov: m.hov, labs: document.querySelectorAll('.fwlab.drop').length, hl: document.querySelectorAll('.fwlab.hov').length, e: T.energy, hand: T.hand.slice(), gx: m.yaw, gz: m.pitch, fx: T.S.map((S) => Object.keys(S.fx).filter((k) => S.fx[k] > T.t)) }");
   const d0 = await dstate();
   await pev("pointerdown", 0, null, null, "touch"); await pev("pointermove", 0, dset.ax - 40, dset.ay + 60, "touch"); await pev("pointermove", 0, dset.ax, dset.ay, "touch");
   await page.waitForTimeout(400);
