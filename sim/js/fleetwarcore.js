@@ -1,7 +1,8 @@
 // 함대전 (미션 모드 "fleetwar") — 규칙만 둔다. 화면·3D 와 무관 (fleetwarui.js · fleetwarmap.js · modes/fleetwar.js · tools/dev/fleetwar-bot.mjs 가 쓴다)
 //  · 태양계 행성 7개(Mercury … Neptune)를 하나씩 점령한다. 열린 행성 = 아직 점령하지 않은 행성 가운데 안쪽 두 곳. 바깥으로 갈수록 적이 세다(위협 1~7)
-//  · 행성 하나 = 전역 하나. 육각 지형(128 × 132칸 안에서 행성마다 다른 윤곽 — 초승달 · 나선 팔 · 군도 · 협곡 · 십자 · 고리 · 모래시계, 윤곽 밖은 빈 우주) 위에 전장 15~21곳이 있고, 전장마다 우세도(−100 적 … +100 아군)가 있다
-//  · 개전: 아군은 본진과 그 앞 전장 둘만 가진다(소수 함대). 적 본진은 윤곽 바깥쪽 끝에 숨어 있고, 두 편 모두 증원 함대가 시간이 지나며 들어온다(적은 바깥쪽 전장으로). 나머지는 미정 · 안개
+//  · 행성 하나 = 구 하나. 구 표면이 불규칙한 영토 22~30곳으로 나뉘고(구면 보로노이), 그 가운데 3~6곳은 진입 불가(극지 빙원 · 분화구 · 방사능 지대 …)다. 갈 수 있는 영토 19~24곳이 전장이고 항로로 이어진다
+//    (진입 불가 영토는 항로가 없고, 남은 영토는 늘 하나로 이어져 우회할 수 있다). 전장마다 우세도(−100 적 … +100 아군)가 있다
+//  · 개전: 아군은 본진과 그 앞 전장 둘만 가진다(소수 함대). 적 본진은 가장 먼 곳에 숨어 있고, 두 편 모두 증원 함대가 시간이 지나며 들어온다(적은 바깥쪽 전장으로). 나머지는 미정 · 안개
 //    우세도 ≥ 50 이면 아군 점령, ≤ −50 이면 적 점령, 점령한 쪽의 우세가 0 을 넘어가면 교착. 전장은 항로로 이어져 있다
 //  · 양쪽 함대(함대 하나 = 주력함 + 호위함 + 드론 편대)가 저절로 움직이며 싸운다. 같은 전장에 양쪽이 있으면 서로 전력이 깎이고 우세도가 센 쪽으로 기운다
 //    전력이 바닥난 함대는 물러나 아군 전장에서 고치고, 격파되면 얼마 뒤 본진에서 다시 나온다
@@ -15,14 +16,10 @@
 //  · 시야: 아군 전장 · 아군 함대가 있는 전장 · 아군 전장과 이어진 전장 · 정찰한 전장만 보인다. 나머지 전장의 적 전력은 알 수 없다
 //  · 내 함대: 기함 함대 하나(T.F[0])는 맵에서 골라 이동할 전장과 임무(점령 · 방어 · 정찰 · 지원)를 직접 정한다(orderFleet). 나머지 아군은 자동 지휘
 //    적 함대는 위치와 규모만 보인다 — 가는 곳(행선지)은 정찰한 전장에서만 알 수 있다(scanned). 아군의 이동 경로는 늘 보인다
-//  · 저장: records.fleetwar (v 12 — 예전 저장은 버린다). 전역은 st.th 에 통째로 담겨 있다(이어 하기)
+//  · 저장: records.fleetwar (v 13 — 예전 저장은 버린다). 전역은 st.th 에 통째로 담겨 있다(이어 하기). 영토 자리는 S[i].q(자리) · S[i].v(중심) 로 남긴다
 import { records, save } from "./config.js";
 
-export const VER = 12, MW = 128, MH = 132, NT = MW * MH, SX = Math.sqrt(3), SZ = 1.5;
-export const XM = (MW - 0.5) * SX, ZM = (MH - 1) * SZ;
-// 윤곽·지형 무늬는 옛 격자(95 × 100 · 가로 163.7 × 세로 148.5)를 기준으로 짜고 새 격자에 맞게 늘린다
-const XO = 94.5 * SX, ZO = 99 * SZ, SXR = XM / XO, SZR = ZM / ZO;
-export const SR = Math.sqrt(SXR * SZR);   // 옛 맵 대비 길이 배율
+export const VER = 13;
 export const DIFFS = [["easy", "쉬움"], ["normal", "보통"], ["mid", "중상"], ["hard", "어려움"]];
 export const DEFAULT_DIFF = "mid";   // 난이도 선택 없음: 보통과 어려움 사이로 고정
 // 타일 지형: spd 이동 · rng 사거리 · dout 주는 피해 · din 받는 피해 · rate 공격 속도 · regen 초당 내구(비율, 음수면 깎인다) · hide 은폐 · mine 기뢰 · block 통행 불가 · dh 고도 보정
@@ -45,7 +42,7 @@ export const TT = {
   dock: { name: "수리 정거장", txt: "초당 내구 +1.5%", regen: 0.015 },
   rock: { name: "암석대", txt: "지나갈 수 없다", block: 1, dh: 1.5 },
 };
-export const TK = Object.keys(TT), TI = Object.fromEntries(TK.map((k, i) => [k, i]));
+export const TK = Object.keys(TT);
 // 행성: r = 성계도 위 반지름
 export const PLANETS = [
   { name: "Mercury", km: 4879, r: 0.55 },
@@ -57,106 +54,61 @@ export const PLANETS = [
   { name: "Neptune", km: 49528, r: 1.12 },
 ];
 
-// ── 육각 격자 (뾰족한 쪽이 위 · 홀수 줄이 반 칸 오른쪽) ── 타일 i = 줄 × MW + 칸. 유닛 좌표는 월드(x 오른쪽 · z 아래)
-export const tcol = (i) => i % MW, trow = (i) => (i / MW) | 0;
-export const tileX = (i) => (tcol(i) + (trow(i) & 1) * 0.5) * SX, tileZ = (i) => trow(i) * SZ;
-export function tileAt(x, z) {
-  const r0 = Math.round(z / SZ); let best = 0, bd = 1e9;
-  for (let r = Math.max(0, r0 - 1); r <= Math.min(MH - 1, r0 + 1); r++) { const c = Math.max(0, Math.min(MW - 1, Math.round(x / SX - (r & 1) * 0.5))), d = (x - (c + (r & 1) * 0.5) * SX) ** 2 + (z - r * SZ) ** 2; if (d < bd) { bd = d; best = r * MW + c; } }
-  return best;
-}
-export function hexDist(a, b) { const ra = trow(a), rb = trow(b), xa = tcol(a) - ((ra - (ra & 1)) >> 1), xb = tcol(b) - ((rb - (rb & 1)) >> 1), dx = xa - xb, dz = ra - rb; return Math.max(Math.abs(dx), Math.abs(dz), Math.abs(dx + dz)); }
-const NBR = [[[1, 0], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1]], [[1, 0], [1, -1], [0, -1], [-1, 0], [0, 1], [1, 1]]];
-const NB = Array.from({ length: NT }, (_, i) => { const c = tcol(i), r = trow(i), o = []; for (const [dc, dr] of NBR[r & 1]) { const C = c + dc, R = r + dr; if (C >= 0 && R >= 0 && C < MW && R < MH) o.push(R * MW + C); } return o; });
-const TXA = Float32Array.from({ length: NT }, (_, i) => tileX(i)), TZA = Float32Array.from({ length: NT }, (_, i) => tileZ(i));
 
-// ── 지형 생성 (행성마다 한 번 · 시드 고정) ──
-const hsh = (x, y, s) => { let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 1274126177); n = Math.imul(n ^ (n >>> 13), 1103515245); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
-function vn(x, y, s) { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), a = hsh(xi, yi, s), b = hsh(xi + 1, yi, s), c = hsh(xi, yi + 1, s), d = hsh(xi + 1, yi + 1, s); return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy; }
-const fbm = (x, y, s) => vn(x, y, s) * 0.62 + vn(x * 2.1, y * 2.1, s + 17) * 0.28 + vn(x * 4.3, y * 4.3, s + 41) * 0.1;
-const RINGB = ["debris", "debris", "lane", "debris", "dense", "open", "mine", "debris", "open", "debris", "lane", "dense"];
+// ── 구면 영토 ──
+//  행성 하나 = 구 표면 전체. 영토 자리(site)를 구 위에 고르게 뿌리고(릴랙스) 방향마다 가장 가까운 자리로 영토를 정한다 — 가장자리는 잡음으로 일렁인다(불규칙한 구면 보로노이, 육각에 가까운 모양)
+//  닿아 있는 영토끼리 항로. 진입 불가 영토(극지 빙원 · 분화구 · 방사능 지대 …)는 항로에서 빠지고, 남은 영토는 늘 하나로 이어진다 (우회 가능)
 const PI = Math.PI;
-// c = { x, z(월드) · u(0~1 가로) · w(세로, 화면 하나 = 1 · 0~6.4) · n(k, 크기) 잡음 · h(k) 칸마다 난수 · lane(u0, 진폭, 굽이, 위상) 세로로 굽이치는 항로 }
-const GEN = [
-  // Mercury: 크레이터 봉우리(암석)와 그 그늘 · 볕에 바랜 고원(섬광) · 갈라진 열기 지대
-  (c) => { const s = c.n(3, 4.6); return s > 0.73 ? "rock" : s > 0.645 ? "shade" : c.n(1, 8) > 0.63 ? "glare" : c.n(2, 4) > 0.67 ? "heat" : c.lane(0.3, 0.12, 2.2, 0.5) || c.lane(0.74, 0.1, 1.6, 2.4) ? "lane" : "open"; },
-  // Venus: 두꺼운 구름이 뒤덮고, 사이사이 산성 구름
-  (c) => (c.lane(0.5, 0.2, 2.6, 2) ? "lane" : c.n(1, 6) > 0.535 ? "cloud" : c.n(2, 4.2) > 0.64 ? "acid" : "open"),
-  // Earth: 중계 위성 무리 · 둥근 기뢰 띠 · 비스듬한 달 그늘 · 우주 쓰레기
-  (c) => { const d = Math.hypot(c.x - XO * 0.5, (c.z - ZO * 0.53) * 0.8); return c.n(5, 3.2) > 0.72 ? "relay" : Math.abs(d - 38) < 1.4 && c.h(1) < 0.6 ? "mine" : Math.abs(c.w - 1.2 - c.u * 1.5) < 0.18 || Math.abs(c.w - 4.6 + c.u * 1.2) < 0.14 ? "shade" : c.n(2, 4) > 0.68 ? "debris" : c.lane(0.26, 0.1, 2.4, 1) || c.lane(0.76, 0.1, 2, 3) ? "lane" : "open"; },
-  // Mars: 넓은 먼지 폭풍 · 암석대(메사)와 그늘 · 기뢰 · 협곡 항로
-  (c) => { const s = c.n(3, 4.2); return s > 0.735 ? "rock" : s > 0.67 ? "shade" : c.lane(0.5, 0.22, 1.8, 4) ? "lane" : c.n(1, 6.5) > 0.545 ? "dust" : c.n(4, 3) > 0.69 && c.h(2) < 0.65 ? "mine" : "open"; },
-  // Jupiter: 가로로 흐르는 폭풍 띠 · 대적점(가운데는 중력 우물) · 자기권 · 띠를 가로지르는 제트 기류(항로)
-  (c) => { const e = Math.hypot((c.u - 0.58) / 0.22, (c.w - 3.3) / 0.48), b = Math.sin((c.w + 0.08 * Math.sin(c.u * 9)) * PI * 3.6 + 0.6); return e < 0.42 ? "well" : e < 1 ? "storm" : c.lane(0.2, 0.08, 3, 1) ? "lane" : b > 0.5 && c.n(1, 5) > 0.36 ? "storm" : c.n(2, 5) > 0.6 ? "magnet" : c.n(3, 3) > 0.76 ? "well" : "open"; },
-  // Saturn: 비스듬히 지나가는 고리 — 잔해 띠 · 틈(항로) · 빽빽한 띠(얼음 덩어리) · 기뢰 띠 · 양치기 위성의 중력 우물
-  (c) => { const d = Math.hypot(c.x + 60, c.z - 160), b = RINGB[Math.floor((d - 30) / 3.4) % RINGB.length], m = Math.min(Math.hypot(c.x - 117, c.z - 47), Math.hypot(c.x - 41, c.z - 98)); return m < 1.3 ? "rock" : m < 4 ? "well" : c.lane(0.55, 0.16, 2.2, 0.7) ? "lane" : b === "lane" ? "lane" : b === "debris" ? (c.h(1) < 0.06 ? "rock" : c.n(1, 3) > 0.3 ? "debris" : "open") : b === "dense" ? (c.h(2) < 0.3 ? "rock" : "debris") : b === "mine" ? (c.h(3) < 0.42 ? "mine" : "open") : "open"; },
-  // Neptune: 얼음 구름(얼음 기둥) · 암모니아 구름 · 비스듬한 폭풍 띠 · 검은 점(중력 우물)
-  (c) => { const sb = Math.min(Math.abs(c.w - (1.2 + 1.1 * c.u + 0.12 * Math.sin(c.u * 13))), Math.abs(c.w - (4.9 - 0.9 * c.u + 0.1 * Math.sin(c.u * 9)))), e = Math.hypot((c.u - 0.36) / 0.15, (c.w - 3.3) / 0.28), i = c.n(1, 6); return e < 1 ? "well" : sb < 0.13 ? "storm" : i > 0.555 ? (i > 0.7 && c.h(1) < 0.55 ? "rock" : "ice") : c.n(2, 4.5) > 0.63 ? "cloud" : c.lane(0.78, 0.1, 2, 1) ? "lane" : "open"; },
+export const N_PLAY = [19, 19, 20, 21, 22, 23, 24];   // 갈 수 있는 영토 수 (진입 불가 포함 전체 22~30)
+export const BLOCKED = {
+  ice: { name: "극지 빙원", txt: "얼어붙은 극지" }, crater: { name: "거대 분화구", txt: "깊게 파인 지대" }, rad: { name: "방사능 지대", txt: "치명적 방사선" },
+  storm: { name: "폭풍 핵", txt: "항행 불가 폭풍" }, lava: { name: "용암 지대", txt: "끓는 지표" },
+};
+export const BK = Object.keys(BLOCKED);
+const BLKP = [["ice", "ice", "crater"], ["lava", "storm", "crater"], ["ice", "ice", "rad", "storm"], ["ice", "ice", "crater", "lava"], ["storm", "storm", "rad", "rad", "storm"], ["ice", "ice", "storm", "rad", "crater"], ["ice", "ice", "storm", "storm", "rad", "crater"]];
+// 행성마다 영토 지형 종류의 비중 (이름 · 보정 · 출격 전장의 틀이 여기서 갈린다)
+const PK = [
+  { rock: 3, shade: 2, glare: 2, heat: 2, lane: 1, open: 3 }, { cloud: 4, acid: 3, lane: 1, open: 3, heat: 1 }, { relay: 3, mine: 2, shade: 1, debris: 3, lane: 2, open: 3 },
+  { rock: 3, shade: 1, dust: 4, mine: 2, lane: 2, open: 2 }, { storm: 4, magnet: 3, well: 2, lane: 2, open: 2 }, { debris: 4, rock: 2, mine: 2, well: 2, lane: 2, open: 2 },
+  { ice: 3, cloud: 2, storm: 3, well: 1, rock: 2, lane: 1, open: 2 },
 ];
-// 바탕 고도: [진폭, 잡음 크기, 모양] — 모양: 계단(메사) · 띠(가로 구름 띠) · 고리 이랑
-const HG = [[2.2, 5.5, 0], [1.5, 7, 0], [1.0, 6, 0], [2.5, 8, 1], [1.3, 7, 2], [0.8, 5, 3], [1.7, 6, 0]];
-// ── 윤곽: 행성마다 하나. f(x, z) > 0 이면 윤곽 안 (월드 길이 기준 · 가장자리는 잡음으로 일렁인다). 윤곽 밖은 타일 없는 빈 우주 ──
-//  Mercury 초승달 · Venus 나선 팔 셋 · Earth 군도(섬 + 다리) · Mars 협곡(굽이치는 띠 + 곁가지) · Jupiter 십자 · Saturn 고리 · Neptune 모래시계(좁은 목)
-const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
-const polyD = (x, z, P) => { let m = 1e9; for (let i = 0; i < P.length - 1; i++) m = Math.min(m, segD(x, z, P[i][0], P[i][1], P[i + 1][0], P[i + 1][1])); return m; };
-const ARMS = [0, 1, 2].map((a) => Array.from({ length: 26 }, (_, k) => { const t = k / 25, th = a * 2.0944 + 0.35 + t * 3.5, r = 12 + 50 * t; return [82 + r * Math.cos(th) * 1.12, 74 + r * Math.sin(th) * 0.98, 22 - 9 * t]; }));
-const ISLE = [[82, 118, 29], [36, 104, 22], [130, 102, 24], [82, 90, 18], [30, 62, 25], [82, 60, 29], [134, 60, 21], [46, 24, 23], [116, 24, 25], [82, 20, 18]];
-const BRID = [[0, 1], [0, 2], [0, 3], [1, 4], [2, 6], [3, 5], [4, 5], [5, 6], [4, 7], [6, 8], [5, 9], [7, 9], [8, 9]];
-const CAN = (z) => 82 + 32 * Math.sin((z / 148.5) * 7.2 + 0.4), CANP = Array.from({ length: 30 }, (_, k) => { const z = 6 + (k / 29) * 136; return [CAN(z), z]; });
-// 윤곽(옛 격자 기준): 팔 · 띠 · 고리를 두툼하게, 좁은 목을 넓게
-const SHAPE0 = [
-  (x, z) => Math.min(75 - Math.hypot(x - 80, z - 74), Math.hypot(x - 124, z - 70) - 34),
-  (x, z) => { let m = 32 - Math.hypot((x - 82) / 1.1, (z - 74) / 0.98); for (const A of ARMS) for (let i = 0; i < A.length - 1; i++) m = Math.max(m, (A[i][2] + A[i + 1][2]) / 2 - segD(x, z, A[i][0], A[i][1], A[i + 1][0], A[i + 1][1])); return m; },
-  (x, z) => { let m = -1e9; for (const [cx, cz, r] of ISLE) m = Math.max(m, r - Math.hypot(x - cx, z - cz)); for (const [a, b] of BRID) m = Math.max(m, 8 - segD(x, z, ISLE[a][0], ISLE[a][1], ISLE[b][0], ISLE[b][1])); return m; },
-  (x, z) => Math.max(26 - polyD(x, z, CANP), 32 - Math.hypot(x - CAN(36) + 6, z - 36), 32 - Math.hypot(x - CAN(104) - 6, z - 104), 20 - segD(x, z, CAN(76), 76, 22, 118)),
-  (x, z) => Math.max(37 - segD(x, z, 82, 14, 82, 134), 32 - segD(x, z, 14, 76, 150, 76)),
-  (x, z) => { const e = Math.hypot((x - 82) / 79, (z - 74) / 70); return Math.min((1 - e) * 60, (e - 0.36) * 55); },
-  (x, z) => { const t = Math.abs(z - 74) / 74, hw = 26 + 56 * t ** 1.4; return Math.min(hw - Math.abs(x - 82), (1 - Math.hypot((x - 82) / 88, (z - 74) / 78)) * 34); },
-];
-const SHAPE = SHAPE0.map((f) => (x, z) => SR * f(x / SXR, z / SZR));
-export const SHAPE_NAMES = ["초승달", "나선 팔", "군도", "협곡", "십자", "고리", "모래시계"];
-// 윤곽 안 타일에서 출발해 윤곽 안으로만 걷는 걸음 수 (src = 타일 번호들)
-function bfsIn(M, src) { const D = new Int16Array(NT).fill(-1), q = []; for (const s of src) if (M.in[s]) { D[s] = 0; q.push(s); } for (let h = 0; h < q.length; h++) for (const j of NB[q[h]]) if (M.in[j] && D[j] < 0) { D[j] = D[q[h]] + 1; q.push(j); } return D; }
-// 윤곽 마스크: 안 = 1. 가장 큰 덩이만 남긴다. dep = 가장자리에서 몇 칸 안쪽인가
-function makeMask(p) {
-  const f = SHAPE[p], inn = new Uint8Array(NT), s0 = p * 100 + 300;
-  for (let i = 0; i < NT; i++) { const x = TXA[i], z = TZA[i]; inn[i] = f(x, z) + (fbm(x / 15 + 3, z / 15 + 9, s0) - 0.5) * 9 + (fbm(x / 52 + 1, z / 52 + 4, s0 + 5) - 0.5) * 12 > 0 ? 1 : 0; }
-  const lab = new Int16Array(NT).fill(-1), sz = []; for (let i = 0; i < NT; i++) if (inn[i] && lab[i] < 0) { const q = [i]; lab[i] = sz.length; for (let h = 0; h < q.length; h++) for (const j of NB[q[h]]) if (inn[j] && lab[j] < 0) { lab[j] = sz.length; q.push(j); } sz.push(q.length); }
-  const big = sz.indexOf(Math.max(...sz)); for (let i = 0; i < NT; i++) inn[i] = lab[i] === big ? 1 : 0;
-  const dep = new Int16Array(NT).fill(-1), q = []; for (let i = 0; i < NT; i++) if (!inn[i] || NB[i].length < 6) { dep[i] = inn[i] ? 1 : 0; q.push(i); }
-  q.sort((a, b) => dep[a] - dep[b]); for (let h = 0; h < q.length; h++) for (const j of NB[q[h]]) if (dep[j] < 0) { dep[j] = dep[q[h]] + 1; q.push(j); }
-  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, n = 0; for (let i = 0; i < NT; i++) if (inn[i]) { n++; x0 = Math.min(x0, TXA[i]); x1 = Math.max(x1, TXA[i]); z0 = Math.min(z0, TZA[i]); z1 = Math.max(z1, TZA[i]); }
-  // 내 본진 자리: 아래쪽(가운데 가깝게)에서 가장자리에서 충분히 안쪽인 타일
-  let home = -1, hs = -1e9; for (const need of [7, 5, 3]) { for (let i = 0; i < NT; i++) if (dep[i] >= need) { const v = TZA[i] - 0.1 * Math.abs(TXA[i] - (x0 + x1) / 2); if (v > hs) { hs = v; home = i; } } if (home >= 0) break; }
-  return { inn, dep, home, n, bb: { x0, x1, z0, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 } };
+const h3 = (x, y, z, s) => { let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1274126177) ^ Math.imul(s, 2246822519); n = Math.imul(n ^ (n >>> 13), 1103515245); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+function vn3(x, y, z, s) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), fx = x - xi, fy = y - yi, fz = z - zi, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), uz = fz * fz * (3 - 2 * fz), L = (a, b, t) => a + (b - a) * t;
+  return L(L(L(h3(xi, yi, zi, s), h3(xi + 1, yi, zi, s), ux), L(h3(xi, yi + 1, zi, s), h3(xi + 1, yi + 1, zi, s), ux), uy), L(L(h3(xi, yi, zi + 1, s), h3(xi + 1, yi, zi + 1, s), ux), L(h3(xi, yi + 1, zi + 1, s), h3(xi + 1, yi + 1, zi + 1, s), ux), uy), uz);
 }
-const MC = [];
-// 행성 p 의 지형: { t: 타일 지형 번호, h: 타일 고도(월드 길이), in: 윤곽 안 1, dep: 가장자리에서 몇 칸 안쪽, bb: 윤곽 상자, start: 내 본진 타일 }
-export function map(p) {
-  if (MC[p]) return MC[p];
-  const t = new Uint8Array(NT), h = new Float32Array(NT), W0 = ZM / 4.5, K = makeMask(p), START = K.home;
-  const HP = HG[p], base = (x, z) => {
-    let e = fbm(x / HP[1] + 7.1, z / HP[1] + 3.7, p * 100 + 90);
-    if (HP[2] === 1) e = Math.floor(e * 4.5) / 4.5 * 0.75 + e * 0.25;
-    else if (HP[2] === 2) e = e * 0.6 + 0.5 * (0.5 + 0.5 * Math.sin((z / W0 + 0.08 * Math.sin((x / XM) * 9)) * PI * 3.6 + 0.6));
-    else if (HP[2] === 3) e = e * 0.6 + 0.9 * (0.5 + 0.5 * Math.sin(((Math.hypot(x / SXR + 60, z / SZR - 160) - 30) / 3.4) * PI));
-    return e * HP[0] * 1.25 + (fbm(x / 34 + 1.3, z / 34 + 8.1, p * 100 + 91) - 0.5) * 3.2;   // 넓은 굽이(큰 기복)
-  };
-  for (let i = 0; i < NT; i++) {
-    const x = TXA[i], z = TZA[i], col = tcol(i), row = trow(i);
-    const c = { x: x / SXR, z: z / SZR, u: x / XM, w: z / W0, n: (k, sc) => fbm(x / sc + 31.7, z / sc + 11.3, p * 100 + k), h: (k) => hsh(col, row, p * 100 + k + 50),
-      lane: (u0, amp, fr, ph) => Math.abs(x - (u0 + amp * Math.sin((z / ZM) * fr * 2 * PI + ph)) * XM) < 1.3 };
-    t[i] = TI[GEN[p](c)];
+// 방향(x, y, z)이 속한 영토: 방향을 잡음으로 살짝 비틀고(가장자리가 구불구불) 가장 가까운 자리를 찾는다. out = { id, d1, d2 } (d = 내적, 클수록 가깝다)
+const WARP = 0.15;
+export function cellAt(D, x, y, z, out) {
+  const s = D.ws, f = 2.2, g = 6.5;
+  let a = vn3(x * f + 3.1, y * f + 7.7, z * f + 1.3, s) - 0.5 + (vn3(x * g + 1.7, y * g + 4.2, z * g + 8.8, s + 9) - 0.5) * 0.3, b = vn3(x * f + 9.2, y * f + 2.4, z * f + 5.8, s + 1) - 0.5 + (vn3(x * g + 6.1, y * g + 2.9, z * g + 3.3, s + 10) - 0.5) * 0.3, c = vn3(x * f + 6.6, y * f + 4.1, z * f + 8.9, s + 2) - 0.5 + (vn3(x * g + 2.2, y * g + 9.4, z * g + 5.1, s + 11) - 0.5) * 0.3;
+  let px = x + a * WARP * 2, py = y + b * WARP * 2, pz = z + c * WARP * 2; const l = 1 / Math.hypot(px, py, pz); px *= l; py *= l; pz *= l;
+  const S = D.S, n = D.n; let b1 = -2, b2 = -2, i1 = 0;
+  for (let i = 0; i < n; i++) { const d = px * S[i * 3] + py * S[i * 3 + 1] + pz * S[i * 3 + 2]; if (d > b1) { b2 = b1; b1 = d; i1 = i; } else if (d > b2) b2 = d; }
+  out.id = i1; out.d1 = b1; out.d2 = b2; return out;
+}
+// 영토 지도 격자(가로 192 × 세로 96) — 텍스처와 같은 방향 규약 (구 uv: u = 경도, v = 위도)
+const GW = 192, GH = 96, GD = new Float32Array(GW * GH * 3), GWT = new Float32Array(GW * GH);
+for (let iy = 0; iy < GH; iy++) for (let ix = 0; ix < GW; ix++) { const th = (1 - (iy + 0.5) / GH) * PI, ph = ((ix + 0.5) / GW) * 2 * PI, o = (iy * GW + ix) * 3; GD[o] = -Math.cos(ph) * Math.sin(th); GD[o + 1] = Math.cos(th); GD[o + 2] = Math.sin(ph) * Math.sin(th); GWT[iy * GW + ix] = Math.sin(th); }
+const FIBN = 2200, FIB = (() => { const a = new Float32Array(FIBN * 3), g = PI * (3 - Math.sqrt(5)); for (let i = 0; i < FIBN; i++) { const y = 1 - (2 * (i + 0.5)) / FIBN, r = Math.sqrt(1 - y * y), ph = i * g; a[i * 3] = Math.cos(ph) * r; a[i * 3 + 1] = y; a[i * 3 + 2] = Math.sin(ph) * r; } return a; })();
+// 영토 자리 N 개: 앞의 pin 개는 극(고정) · 나머지는 가장 먼 후보를 하나씩 놓은 뒤 릴랙스(영토 크기를 고르게)
+function genSites(o, N, pin) {
+  const S = new Float32Array(N * 3); let n = 0;
+  for (; n < pin; n++) { S[n * 3] = 0; S[n * 3 + 1] = n ? -1 : 1; S[n * 3 + 2] = 0; }
+  for (; n < N; n++) { let bd = -1, bx = 0, by = 1, bz = 0; for (let c = 0; c < 26; c++) { const y = rnd(o) * 2 - 1, a = rnd(o) * 2 * PI, r = Math.sqrt(1 - y * y), x = Math.cos(a) * r, z = Math.sin(a) * r; let md = 9; for (let j = 0; j < n; j++) { const d = 1 - (x * S[j * 3] + y * S[j * 3 + 1] + z * S[j * 3 + 2]); if (d < md) md = d; } if (md > bd) { bd = md; bx = x; by = y; bz = z; } } S[n * 3] = bx; S[n * 3 + 1] = by; S[n * 3 + 2] = bz; }
+  for (let it = 0; it < 5; it++) {
+    const acc = new Float32Array(N * 3);
+    for (let i = 0; i < FIBN; i++) { const x = FIB[i * 3], y = FIB[i * 3 + 1], z = FIB[i * 3 + 2]; let b = -2, bi = 0; for (let j = 0; j < N; j++) { const d = x * S[j * 3] + y * S[j * 3 + 1] + z * S[j * 3 + 2]; if (d > b) { b = d; bi = j; } } acc[bi * 3] += x; acc[bi * 3 + 1] += y; acc[bi * 3 + 2] += z; }
+    for (let j = pin; j < N; j++) { const l = Math.hypot(acc[j * 3], acc[j * 3 + 1], acc[j * 3 + 2]); if (l > 1e-6) { S[j * 3] = acc[j * 3] / l; S[j * 3 + 1] = acc[j * 3 + 1] / l; S[j * 3 + 2] = acc[j * 3 + 2] / l; } }
   }
-  // 내 본진 둘레는 비우고 수리 정거장을 둔다
-  for (let i = 0; i < NT; i++) if (hexDist(i, START) <= 3) t[i] = TI.open;
-  const dock = [START]; t[START] = TI.dock;
-  const M = (MC[p] = { p, t, h, start: START, dock, in: K.inn, dep: K.dep, bb: K.bb, tiles: K.n });
-  const raw = new Float32Array(NT);
-  for (let i = 0; i < NT; i++) { const T = TT[TK[t[i]]], k = TK[t[i]]; let e = base(TXA[i], TZA[i]); if (k === "lane") e *= 0.45; else if (k === "dock") e = e * 0.5 + 0.3; e += (T.dh || 0) + (k === "rock" ? hsh(tcol(i), trow(i), p + 9) * 1.5 : k === "ice" ? hsh(tcol(i), trow(i), p + 9) * 0.5 : 0); raw[i] = e; }
-  for (let i = 0; i < NT; i++) { let s = 0; for (const j of NB[i]) s += raw[j]; const k = TK[t[i]] === "rock" ? 0.2 : 0.42; h[i] = Math.max(-2.6, raw[i] * (1 - k) + (s / NB[i].length) * k); }
-  return M;
+  return S;
 }
+const vdot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const vnorm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const r4 = (a) => a.map((x) => Math.round(x * 1e4) / 1e4);
+export const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, vdot(a, b))));
+// 영토 사이 항로 길이(전역 이동 시간 · 길 찾기에 쓰는 값): 각거리 1 라디안 = 50
+const edgeLen = (A, B) => angle(A.v, B.v) * 50;
 
 // ── 난수 (상태의 seed 를 굴린다) ──
 function rnd(o) { let t = (o.seed = (o.seed + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
@@ -262,64 +214,72 @@ export const conquered = (st) => st.done.reduce((a, b) => a + b, 0);
 export function isOpen(st, i) { if (st.done[i] || st.over) return false; let n = 0; for (let j = 0; j < i; j++) if (!st.done[j]) n++; return n < 2; }
 
 // ── 전역 만들기 ──
-// 전장 자리: 윤곽 안에서 내 본진(아래)에서 시작해 눈에 보이는 거리 안으로 하나씩 퍼져 나간다(서로 일정 거리 이상). 가장 먼 곳이 적 본진(윤곽의 바깥쪽 끝). 항로 = 윤곽 안으로 곧게 이어지는 전장끼리
-const LOS = (M, ax, az, bx, bz) => { const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 1.3); for (let k = 1; k < n; k++) { const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n; if (M.dep[tileAt(x, z)] < 3) return false; } return true; };
-function placeSectors(o, M, n, dmin, dmax) {
-  const cand = []; for (let i = 0; i < NT; i++) if (M.dep[i] >= 5) cand.push(i);
-  const h0 = M.start, P = [[TXA[h0], TZA[h0]]];
-  for (let tries = 0; P.length < n && tries < 500; tries++) {
-    let bi = -1, bs = -1e9;
-    for (let k = 0; k < 20; k++) {
-      const i = cand[ri(o, cand.length)], x = TXA[i], z = TZA[i]; let md = 1e9, ok = false;
-      for (const q of P) { const d = Math.hypot(x - q[0], z - q[1]); if (d < md) md = d; if (d <= dmax && !ok && LOS(M, x, z, q[0], q[1])) ok = true; }
-      if (md < dmin || !ok) continue;
-      const v = Math.min(md, dmin * 1.5) + rnd(o) * 7; if (v > bs) { bs = v; bi = i; }
+// 영토 배치: 구 위에 자리를 놓고 → 격자에서 영토 면적 · 닿는 이웃 · 중심을 구한 뒤 → 진입 불가 영토를 고른다(남은 영토가 이어져야 한다) → 내 본진 · 적 본진(걸어서 가장 먼 곳)
+function genSectors(o, p, ws) {
+  const nP = N_PLAY[p], kinds = BLKP[p], m = kinds.length, N = nP + m, pin = kinds.filter((k) => k === "ice").length >= 2 ? 2 : 0, hmin = nP >= 22 ? 4 : 3;
+  const ordK = kinds.slice().sort((a, b) => (b === "ice") - (a === "ice"));   // 극 자리(앞 둘)에 빙원
+  for (let at = 0; at < 80; at++) {
+    const D = { ws, n: N, S: genSites(o, N, pin) }, id = new Uint8Array(GW * GH), out = {}, cnt = new Int32Array(N * N), area = new Float64Array(N), cen = new Float64Array(N * 3);
+    for (let i = 0; i < GW * GH; i++) { cellAt(D, GD[i * 3], GD[i * 3 + 1], GD[i * 3 + 2], out); id[i] = out.id; area[out.id] += GWT[i]; cen[out.id * 3] += GD[i * 3] * GWT[i]; cen[out.id * 3 + 1] += GD[i * 3 + 1] * GWT[i]; cen[out.id * 3 + 2] += GD[i * 3 + 2] * GWT[i]; }
+    if (area.some((a) => a < 4)) continue;   // 사라진 영토가 있으면 다시
+    for (let iy = 0; iy < GH; iy++) for (let ix = 0; ix < GW; ix++) { const a = id[iy * GW + ix], b = id[iy * GW + ((ix + 1) % GW)], c = iy + 1 < GH ? id[(iy + 1) * GW + ix] : a; if (a !== b) { cnt[a * N + b]++; cnt[b * N + a]++; } if (a !== c) { cnt[a * N + c]++; cnt[c * N + a]++; } }
+    const adj = Array.from({ length: N }, (_, i) => { const L = []; for (let j = 0; j < N; j++) if (j !== i && cnt[i * N + j] >= 5) L.push(j); return L; });
+    // 진입 불가 영토: 앞 둘(극) 빙원 · 나머지는 서로 닿지 않게(되도록) 흩어 놓고 남은 영토가 이어지는지 본다
+    let bl = null;
+    for (let tr = 0; tr < 60 && !bl; tr++) {
+      const B = new Set(); for (let k = 0; k < pin; k++) B.add(k);
+      const free = []; for (let i = pin; i < N; i++) free.push(i); shuffle(o, free);
+      let need = m - pin; for (const i of free) { if (!need) break; if (tr < 40 && adj[i].some((j) => B.has(j))) continue; B.add(i); need--; }
+      if (B.size !== m) continue;
+      const play = []; for (let i = 0; i < N; i++) if (!B.has(i)) play.push(i);
+      const seen = new Set([play[0]]), q = [play[0]]; for (let h = 0; h < q.length; h++) for (const j of adj[q[h]]) if (!B.has(j) && !seen.has(j)) { seen.add(j); q.push(j); }
+      if (seen.size === play.length) bl = B;
     }
-    if (bi >= 0) P.push([TXA[bi], TZA[bi]]);
+    if (!bl) continue;
+    const play = []; for (let i = 0; i < N; i++) if (!bl.has(i)) play.push(i);
+    const cv = (i) => vnorm([cen[i * 3], cen[i * 3 + 1], cen[i * 3 + 2]]);
+    // 내 본진: 적도 가까운 곳(경도는 무작위)
+    const lon = rnd(o) * 2 * PI, lat = (rnd(o) < 0.5 ? -1 : 1) * (0.1 + rnd(o) * 0.25), tg = [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)];
+    let home = play[0], hd = -9; for (const i of play) { const d = vdot(cv(i), tg); if (d > hd) { hd = d; home = i; } }
+    const dist = new Int16Array(N).fill(-1), q = [home]; dist[home] = 0; for (let h = 0; h < q.length; h++) for (const j of adj[q[h]]) if (!bl.has(j) && dist[j] < 0) { dist[j] = dist[q[h]] + 1; q.push(j); }
+    const far = play.filter((i) => i !== home).map((i) => ({ i, d: dist[i], a: angle(cv(i), cv(home)) })).sort((a, b) => b.d - a.d || b.a - a.a);
+    const mxd = far[0].d, top = far.filter((x) => x.d >= mxd), hq = top[ri(o, top.length)].i;
+    if (dist[hq] < (at < 40 ? hmin : 3)) continue;
+    // 번호: 0 = 내 본진 · 1 = 적 본진 · 나머지
+    const ord = [home, hq, ...play.filter((i) => i !== home && i !== hq)], idx = new Map(ord.map((g, k) => [g, k]));
+    const S = ord.map((g, i) => ({ i, v: r4(cv(g)), q: r4([D.S[g * 3], D.S[g * 3 + 1], D.S[g * 3 + 2]]), hq: i < 2 ? i + 1 : 0, c: i === 0 ? 100 : i === 1 ? -100 : 0, own: i === 0 ? 1 : i === 1 ? -1 : 0,
+      nb: adj[g].filter((j) => !bl.has(j)).map((j) => idx.get(j)).sort((a, b) => a - b), fx: {}, objs: [], k: "open", name: "", kn: 0, eg: 0, ar: Math.round(area[g]) }));
+    const bk = [...bl].sort((a, b) => a - b).map((g, j) => ({ i: nP + j, v: r4(cv(g)), q: r4([D.S[g * 3], D.S[g * 3 + 1], D.S[g * 3 + 2]]), k: j < pin ? "ice" : "", name: "", nb: [] }));
+    const rest = ordK.filter((k, j) => j >= pin); shuffle(o, rest); bk.forEach((b, j) => { if (!b.k) b.k = rest[j - pin]; b.name = BLOCKED[b.k].name; });
+    // 지형 종류 · 이름: 종류마다 쓸수록 비중이 줄어 겹치지 않게. 이름이 겹치면 방위를 붙인다
+    const used = {}, kn = {}, W = PK[p];
+    for (const s of S) {
+      if (s.hq) { s.k = "hq"; s.name = s.hq === 1 ? "아군 본진" : "적 본진"; }
+      else { const ks = Object.keys(W), k = wpick(o, ks, ks.map((x) => W[x] / (1 + 1.6 * (kn[x] || 0)))); kn[k] = (kn[k] || 0) + 1; s.k = k; s.name = SECN[p][k] || SECN[p].open; (used[s.name] = used[s.name] || []).push(s); }
+      const ks = OKEYS.filter((k) => !(k === "escort" && s.hq === 2)), w = ks.map((k) => (OBJ[k].w && OBJ[k].w[s.k]) || 1), nob = 2 + (rnd(o) < 0.5 ? 1 : 0);
+      while (s.objs.length < nob) { const k = wpick(o, ks, w); if (!s.objs.includes(k)) s.objs.push(k); }
+    }
+    for (const L of Object.values(used)) if (L.length > 1) {
+      const m0 = vnorm([L.reduce((a, s) => a + s.v[0], 0), L.reduce((a, s) => a + s.v[1], 0), L.reduce((a, s) => a + s.v[2], 0)]);
+      let ea = vnorm([m0[2], 0, -m0[0]]); if (Math.hypot(m0[0], m0[2]) < 0.2) ea = [1, 0, 0];
+      const no = [m0[1] * ea[2] - m0[2] * ea[1], m0[2] * ea[0] - m0[0] * ea[2], m0[0] * ea[1] - m0[1] * ea[0]], dx = L.map((s) => vdot(s.v, ea)), dz = L.map((s) => vdot(s.v, no));
+      const wide = Math.max(...dx.map(Math.abs)) >= Math.max(...dz.map(Math.abs)), tag = {};
+      L.forEach((s, j) => { const t = wide ? (dx[j] < 0 ? "서" : "동") : dz[j] < 0 ? "남" : "북"; tag[t] = (tag[t] || 0) + 1; s.name += " " + t + (tag[t] > 1 ? tag[t] : ""); });
+    }
+    return { S, BL: bk };
   }
-  return P.length === n ? P : null;
+  throw new Error("fleetwar: sector layout failed " + p);
 }
-function genSectors(o, p) {
-  const M = map(p), n = NSEC[p], S = [], hmin = Math.max(3, (n / 5) | 0);
-  let P = null, E = null, hq = 1;
-  for (let at = 0; at < 60 && !E; at++) {
-    const dmin = 26 - (at / 10 | 0) * 2, dmax = 47;
-    P = placeSectors(o, M, n, dmin, dmax); if (!P) continue;
-    // 적 본진: 내 본진에서 걸어서 가장 먼 곳 (비슷하게 먼 곳 가운데 하나)
-    const D = bfsIn(M, [M.start]), far = P.map((q, i) => ({ i, d: D[tileAt(q[0], q[1])] })).filter((q) => q.i > 0).sort((a, b) => b.d - a.d), top = far.filter((q) => q.d >= far[0].d * 0.88);
-    hq = top[ri(o, top.length)].i;
-    const ord = [0, hq, ...P.map((_, i) => i).filter((i) => i && i !== hq)]; P = ord.map((i) => P[i]);
-    // 항로: 곧게 이어지는 가까운 전장 둘~셋 + 모두 이어지게 (본진끼리는 잇지 않는다)
-    const d = (a, b) => Math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1]), ok = (a, b) => !(a + b === 1 && a * b === 0) && d(a, b) <= dmax * 1.2 && LOS(M, P[a][0], P[a][1], P[b][0], P[b][1]);
-    const nb = P.map(() => new Set()), link = (a, b) => { nb[a].add(b); nb[b].add(a); };
-    for (let a = 0; a < n; a++) { const L = []; for (let b = 0; b < n; b++) if (b !== a && ok(a, b)) L.push(b); L.sort((x, y) => d(a, x) - d(a, y)); L.slice(0, a < 2 ? 2 : 3).forEach((b, k) => { if (k < 2 || d(a, b) < dmin * 1.9) link(a, b); }); }
-    const seen = new Set([0]), q = [0]; for (let h = 0; h < q.length; h++) for (const j of nb[q[h]]) if (!seen.has(j)) { seen.add(j); q.push(j); }
-    for (let g = 0; seen.size < n && g < 40; g++) { let best = null, bd = 1e9; for (const a of seen) for (let b = 0; b < n; b++) if (!seen.has(b) && ok(a, b) && d(a, b) < bd) { bd = d(a, b); best = [a, b]; } if (!best) break; link(best[0], best[1]); seen.add(best[1]); const st = [best[1]]; for (let h = 0; h < st.length; h++) for (const j of nb[st[h]]) if (!seen.has(j)) { seen.add(j); st.push(j); } }
-    if (seen.size < n) continue;
-    const dist = new Int8Array(n).fill(-1), qq = [0]; dist[0] = 0; for (let h = 0; h < qq.length; h++) for (const j of nb[qq[h]]) if (dist[j] < 0) { dist[j] = dist[qq[h]] + 1; qq.push(j); }
-    if (dist[1] < hmin) continue;
-    E = nb;
-  }
-  if (!E) throw new Error("fleetwar: sector layout failed " + p);
-  P.forEach((q, i) => S.push({ i, x: q[0], z: q[1], hq: i < 2 ? i + 1 : 0, c: i === 0 ? 100 : i === 1 ? -100 : 0, own: i === 0 ? 1 : i === 1 ? -1 : 0, nb: [...E[i]].sort((a, b) => a - b), fx: {}, objs: [], k: "open", name: "", kn: 0, eg: 0 }));
-  // 지형 종류: 가운데 둘레에서 가장 많은(열린 궤도 말고) 지형. 이름이 겹치면 방위를 붙인다
-  const used = {}, kn = {};
-  for (const s of S) {
-    if (s.hq) { s.k = "hq"; s.name = s.hq === 1 ? "아군 본진" : "적 본진"; }
-    else {
-      const cnt = {}; let tot = 0; for (let i = 0; i < NT; i++) if (M.in[i] && Math.hypot(TXA[i] - s.x, TZA[i] - s.z) < 14) { const k = TK[M.t[i]]; cnt[k] = (cnt[k] || 0) + 1; tot++; }
-      let bk = "open", bn = tot * 0.3 / (1 + 1.6 * (kn.open || 0)); for (const k in cnt) { const v = cnt[k] / (1 + 1.6 * (kn[k] || 0)); if (k !== "open" && k !== "dock" && SECN[p][k] && cnt[k] > tot * 0.05 && v > bn) { bn = v; bk = k; } } kn[bk] = (kn[bk] || 0) + 1;
-      s.k = bk; s.name = SECN[p][bk] || SECN[p].open; (used[s.name] = used[s.name] || []).push(s);
-    }
-    const ks = OKEYS.filter((k) => !(k === "escort" && s.hq === 2)), w = ks.map((k) => (OBJ[k].w && OBJ[k].w[s.k]) || 1), nob = 2 + (rnd(o) < 0.5 ? 1 : 0);
-    while (s.objs.length < nob) { const k = wpick(o, ks, w); if (!s.objs.includes(k)) s.objs.push(k); }
-  }
-  for (const L of Object.values(used)) if (L.length > 1) { const cx = L.reduce((a, s) => a + s.x, 0) / L.length, cz = L.reduce((a, s) => a + s.z, 0) / L.length, wide = Math.max(...L.map((s) => Math.abs(s.x - cx))) >= Math.max(...L.map((s) => Math.abs(s.z - cz))); const tag = {}; for (const s of L) { let t = wide ? (s.x < cx ? "서" : "동") : s.z < cz ? "북" : "남"; tag[t] = (tag[t] || 0) + 1; s.name += " " + t + (tag[t] > 1 ? tag[t] : ""); } }
-  return S;
+// 영토 지도를 그릴 때 쓰는 자료: 모든 영토(갈 수 있는 곳 → 진입 불가) 자리 벡터와 비틀기 시드. 같은 전역이면 같은 값
+const SDC = new Map();
+export function siteData(T) {
+  let o = SDC.get(T.sid); if (o) return o;
+  const all = [...T.S, ...(T.BL || [])], S = new Float32Array(all.length * 3); all.forEach((s, i) => { S[i * 3] = s.q[0]; S[i * 3 + 1] = s.q[1]; S[i * 3 + 2] = s.q[2]; });
+  if (SDC.size > 6) SDC.clear(); SDC.set(T.sid, (o = { ws: T.sid | 0, n: all.length, S, all })); return o;
 }
 // 전장 a 에서 b 까지 항로 걸음 수 (못 가면 99). pass(s) 가 false 인 전장은 지나지 않는다
 export function hops(T, a, b, pass) { if (a === b) return 0; const D = new Int8Array(T.S.length).fill(-1), q = [a]; D[a] = 0; for (let h = 0; h < q.length; h++) for (const j of T.S[q[h]].nb) if (D[j] < 0 && (!pass || j === b || pass(T.S[j]))) { D[j] = D[q[h]] + 1; if (j === b) return D[j]; q.push(j); } return 99; }
-function mkFleet(T, side, at, pw, flag) { const f = { id: T.F.length, side, at, to: -1, pg: 0, str: 1, pw, flag: flag ? 1 : 0, st: "idle", tk: rnd(T) * THINK, dead: 0, x: 0, z: 0, hx: 0, hz: side ? 1 : -1, fast: 1, eng: -1 }; T.F.push(f); return f; }
+function mkFleet(T, side, at, pw, flag) { const f = { id: T.F.length, side, at, to: -1, pg: 0, str: 1, pw, flag: flag ? 1 : 0, st: "idle", tk: rnd(T) * THINK, dead: 0, fast: 1, eng: -1 }; T.F.push(f); return f; }
 // 전략 후보 셋과 달성 목표 셋 (행성 · 시도마다 다르다)
 function offer(o, p, ns) {
   const strats = shuffle(o, Object.keys(STRATS)).slice(0, 3), pool = shuffle(o, ["sortie", "ace", "base", "hq", "kill", "keep"]).slice(0, 2);
@@ -327,8 +287,8 @@ function offer(o, p, ns) {
 }
 // 행성 p 의 전역을 새로 만든다 (전략을 고르기 전 — T.strat === "")
 function genTheater(st, p) {
-  const K = DK[st.diff], o = { seed: (st.seed ^ Math.imul(p + 1, 0x9e3779b1) ^ Math.imul(st.tries[p] + 1, 0x85ebca6b)) | 0 };
-  const T = { p, seed: o.seed, sid: o.seed, t: 0, dur: durOf(p), S: genSectors(o, p), F: [], ev: [], strat: "", over: null, energy: E_START, eT: 0, hand: [], pile: [], refill: [], used: 0,
+  const K = DK[st.diff], o = { seed: (st.seed ^ Math.imul(p + 1, 0x9e3779b1) ^ Math.imul(st.tries[p] + 1, 0x85ebca6b)) | 0 }, ws = o.seed, G = genSectors(o, p, ws);
+  const T = { p, seed: o.seed, sid: o.seed, t: 0, dur: durOf(p), S: G.S, BL: G.BL, F: [], ev: [], strat: "", over: null, energy: E_START, eT: 0, hand: [], pile: [], refill: [], used: 0,
     sortieCd: 0, sortie: null, foeTac: 50 * K.tac + rnd(o) * 20, lostSec: 0, kills: 0, swon: 0, aces: 0, bases: 0, diff: st.diff, ai: [{ t: 0 }, { t: 1.2 }] };
   T.seed = o.seed;
   Object.assign(T, offer(T, p, T.S.length));
@@ -347,7 +307,6 @@ function genTheater(st, p) {
   T.rq = [[], []]; { let ta = REIN_T0[0], te = REIN_T0[1]; for (let i = N0A; i < NALLY[p]; i++) { T.rq[0].push(Math.round(ta)); ta += REIN_GAP[0] * (0.8 + rnd(o) * 0.4); } for (let i = N0E; i < NFOE[p]; i++) { T.rq[1].push(Math.round(te)); te += REIN_GAP[1] * (0.8 + rnd(o) * 0.4) / K.agg; } }
   for (const s of T.S) s.kn = 0; reveal(T, true);
   T.hand = shuffle(T, st.deck.map((_, i) => i)); T.pile = T.hand.splice(HAND); T.deck = st.deck.slice();
-  place(T, 1);
   return T;
 }
 // 행성으로 들어간다 / 성계도로 나온다
@@ -362,7 +321,6 @@ export function choose(st, k) {
     const c = T.S.filter((s) => !s.hq && s.own === 0 && hops(T, s.i, 1) === 2).sort((a, b) => hops(T, b.i, 0) - hops(T, a.i, 0) || a.i - b.i)[0];
     if (c) { c.c = 60; c.own = 1; c.kn = 1; c.fx.scan = 60; const L = T.F.filter((f) => f.side === 0 && !f.flag).slice(-2); for (const f of L) f.at = c.i; for (const f of T.F) if (f.side === 1 && f.at === c.i && !f.flag) f.at = 1; reveal(T, true); }
   } else if (k === "supply") T.energy = E_MAX;
-  place(T, 1);
   const [a, b] = count(T);
   briefQ(T, "start", "개전", `전장 ${T.S.length}곳 · 아군 ${a} · 미확인 ${T.S.length - a}`, STRATS[k].tip, 3, 1e9);
   return true;
@@ -384,8 +342,8 @@ function reveal(T, init) { for (const S of T.S) if (!S.kn && visible(T, S.i)) { 
 function spawn(T, side) {
   const K = DK[T.diff]; let at = 0;
   if (side) { const L = T.ent.filter((j) => T.S[j].own !== 1); const pool = L.length ? L : [1]; at = pool[ri(T, pool.length)]; }
-  const f = mkFleet(T, side, at, side ? K.n * FOE_K[T.p] : 1), S = T.S[at];
-  f.x = S.x; f.z = S.z + (side ? -7 : 7); ev(T, { t: "warp", f: f.id });
+  const f = mkFleet(T, side, at, side ? K.n * FOE_K[T.p] : 1);
+  ev(T, { t: "warp", f: f.id });
   if (!side) lg(T, "아군 증원 합류", "g", "ra", 5);
   else if (visible(T, at)) lg(T, `적 증원 · ${nameOf(T, at)}`, "b", "re" + at, 8);
   else lg(T, "외곽에서 적 증원 감지", "n", "rx", 20);
@@ -420,21 +378,6 @@ export function canSortie(T, s) {
   if (!(a > 0 || S.own === 1 || S.nb.some((j) => T.S[j].own === 1))) return "너무 깊은 전장입니다";
   return "";
 }
-// 함대 자리: 전장 가운데를 사이에 두고 편끼리 줄지어 선다 (아군은 내 본진 쪽). snap = 바로 그 자리에 놓는다
-function place(T, snap, dt = 0) {
-  const n = T.S.map(() => [0, 0]); const MK = map(T.p);
-  for (const f of T.F) {
-    if (f.dead) continue;
-    const S = T.S[f.at], sg = f.side ? -1 : 1, k = n[f.at][f.side]++, col = ((k + 1) >> 1) * (k & 1 ? 1 : -1), row = (k / 5) | 0;
-    let gx = S.x + col * 5.6 + (row ? 2.8 : 0), gz = S.z + sg * (5.2 + row * 5.3 + Math.abs(col) * 0.6);
-    gx = clamp(gx, 2, XM - 2); gz = clamp(gz, 2, ZM - 2);
-    if (f.to < 0) for (let k = 0; k < 3 && !MK.in[tileAt(gx, gz)]; k++) { gx = S.x + (gx - S.x) * 0.5; gz = S.z + (gz - S.z) * 0.5; }   // 윤곽 밖(빈 우주)에 뜨지 않게 가운데로 당긴다
-    if (f.to >= 0) { const D = T.S[f.to], dx = D.x - S.x, dz = D.z - S.z, e = f.pg * f.pg * (3 - 2 * f.pg); gx += dx * e; gz += dz * e; }
-    if (snap) { f.x = gx; f.z = gz; continue; }
-    const dx = gx - f.x, dz = gz - f.z, d = Math.hypot(dx, dz), v = Math.min(d, SPD * 2.2 * dt);
-    if (d > 0.01) { f.x += (dx / d) * v; f.z += (dz / d) * v; if (d > 0.4) { f.hx = dx / d; f.hz = dz / d; } }
-  }
-}
 function setOwn(T, S, own) {
   if (S.own === own) return;
   const was = S.own; S.own = own; reveal(T);
@@ -449,7 +392,7 @@ function setOwn(T, S, own) {
   else if (S.hq === 1 && own === -1) T.over = { win: false, why: "hq" };
 }
 export function addControl(T, s, d) { const S = T.S[s]; if (S.hq && d * (S.hq === 1 ? -1 : 1) > 0) d *= 0.55; S.c = clamp(S.c + d, -100, 100); if (S.c >= OWN_AT) setOwn(T, S, 1); else if (S.c <= -OWN_AT) setOwn(T, S, -1); else if ((S.own === 1 && S.c < 0) || (S.own === -1 && S.c > 0)) setOwn(T, S, 0); }
-function killFleet(T, f) { if (!f.side && f.flag) T.ord = null; f.dead = 1; f.str = 0; f.to = -1; f.st = "idle"; f.respT = T.t + RESPAWN * (f.side === 0 && SK(T, "supply") ? 0.6 : 1) * (f.flag ? 1.5 : 1); if (f.side) T.kills++; ev(T, { t: "die", f: f.id, x: f.x, z: f.z, side: f.side }); if (!f.side) lg(T, `아군 함대 격침 · ${nameOf(T, f.at)}`, "b"); else if (visible(T, f.at)) lg(T, `적 함대 격파 · ${nameOf(T, f.at)}`, "g"); }
+function killFleet(T, f) { if (!f.side && f.flag) T.ord = null; f.dead = 1; f.str = 0; f.to = -1; f.st = "idle"; f.respT = T.t + RESPAWN * (f.side === 0 && SK(T, "supply") ? 0.6 : 1) * (f.flag ? 1.5 : 1); if (f.side) T.kills++; ev(T, { t: "die", f: f.id, at: f.at, side: f.side }); if (!f.side) lg(T, `아군 함대 격침 · ${nameOf(T, f.at)}`, "b"); else if (visible(T, f.at)) lg(T, `적 함대 격파 · ${nameOf(T, f.at)}`, "g"); }
 function hitFleet(T, f, d) { if (f.dead) return; f.str -= d; if (f.str <= 0.03) killFleet(T, f); }
 function go(T, f, to, fast = 1) {
   if (to === f.at) return; const from = f.at; f.to = to; f.pg = 0; f.fast = fast;
@@ -541,7 +484,7 @@ export function route(T, a, b, av) {
   for (;;) {
     let u = -1, m = 1e9; for (let i = 0; i < n; i++) if (!done[i] && D[i] < m) { m = D[i]; u = i; }
     if (u < 0 || u === b) break; done[u] = 1;
-    for (const j of T.S[u].nb) { const w = D[u] + Math.hypot(T.S[u].x - T.S[j].x, T.S[u].z - T.S[j].z) / 40 + (av ? av[j] : 0); if (w < D[j]) { D[j] = w; P[j] = u; } }
+    for (const j of T.S[u].nb) { const w = D[u] + edgeLen(T.S[u], T.S[j]) / 40 + (av ? av[j] : 0); if (w < D[j]) { D[j] = w; P[j] = u; } }
   }
   const out = []; if (D[b] >= 1e9) return out; for (let c = b; c !== a; c = P[c]) out.unshift(c); return out;
 }
@@ -654,7 +597,9 @@ function foeCmd(T) { const C = T.fc; if (!C) return; if (T.t >= C.upd) { C.upd =
 //  같은 글은 다시 쓰지 않고(key 마다 쉬는 시간 · 최근 글 대조), 카드 사이에 간격을 둔다(중요할수록 짧게). 우선순위 3 경보 · 2 위협/상실/동향 · 1 점령/시간 · 0 정세
 const COMP = ["북", "북동", "동", "남동", "남", "남서", "서", "북서"];
 const compass = (dx, dz) => COMP[(Math.round(Math.atan2(dx, -dz) / (PI / 4)) + 8) % 8];
-const dirOf = (A, B) => compass(B.x - A.x, B.z - A.z);
+// 영토 A 에서 본 영토 B 의 방위 (구 위의 지역 좌표: 동 = 경도 방향 · 북 = 극 방향)
+const dirV = (A, b) => { let ea = vnorm([A[2], 0, -A[0]]); if (Math.hypot(A[0], A[2]) < 0.2) ea = [1, 0, 0]; const no = [A[1] * ea[2] - A[2] * ea[1], A[2] * ea[0] - A[0] * ea[2], A[0] * ea[1] - A[1] * ea[0]]; return compass(vdot(b, ea), -vdot(b, no)); };
+const dirOf = (A, B) => dirV(A.v, B.v);
 function briefQ(T, key, tag, a, b, pri, cool = 60, ttl = pri >= 2 ? 30 : 20, need = -1) {
   const B = T.br; if (!B || T.t - (B.k[key] === undefined ? -1e9 : B.k[key]) < cool) return;
   B.k[key] = T.t; if (B.q.some((x) => x.a === a)) return;
@@ -711,7 +656,7 @@ function briefStep(T) {
     const fight = T.S.filter((S) => vis(S.i) && forces(T, S.i)[0] > 0 && forces(T, S.i)[1] > 0);
     if (fight.length) opt.push(`교전 중: ${fight.slice(0, 2).map((S) => S.name).join(" · ")}`);
     if (en.length < 2) opt.push("적 주력 위치 미확인 — 정찰 카드 추천");
-    else { const cx = en.reduce((a, f) => a + f.x, 0) / en.length, cz = en.reduce((a, f) => a + f.z, 0) / en.length; opt.push(`적 함대 ${compass(cx - T.S[0].x, cz - T.S[0].z)}쪽에 ${en.length}개 확인 (그 밖은 미확인)`); }
+    else { const cv = vnorm([0, 1, 2].map((k) => en.reduce((a, f) => a + T.S[f.to >= 0 && scanned(T, f) ? f.to : f.at].v[k], 0))); opt.push(`적 함대 ${dirV(T.S[0].v, cv)}쪽에 ${en.length}개 확인 (그 밖은 미확인)`); }
     briefQ(T, "sum" + Math.floor(T.t / 60), "정세", `점령 ${ca} : ${cb} ${st} · 남은 ${Math.max(1, Math.round(left / 60))}분`, opt[B.n % opt.length] || "", 0, 30, 40);
   }
   briefFlush(T);
@@ -745,8 +690,8 @@ export function step(T, dt) {
   for (let k = T.refill.length - 1; k >= 0; k--) if (T.refill[k].t <= T.t) { const r = T.refill.splice(k, 1)[0]; if (!T.pile.length) { T.pile = shuffle(T, T.deck.map((_, i) => i).filter((i) => !T.hand.includes(i))); } if (T.pile.length) T.hand[r.i] = T.pile.shift(); }
   // 이동 · 되살아나기
   for (const f of T.F) {
-    if (f.dead) { if (T.t >= f.respT) { f.dead = 0; f.str = 0.65; f.at = f.side ? 1 : 0; f.to = -1; f.st = "idle"; const S = T.S[f.at]; f.x = S.x; f.z = S.z + (f.side ? -7 : 7); ev(T, { t: "warp", f: f.id }); if (!f.side) lg(T, "아군 함대 복귀", "g", "rb", 8); else if (visible(T, 1)) lg(T, "적 함대 복귀", "n", "rc", 8); } continue; }
-    if (f.to >= 0) { const A = T.S[f.at], B = T.S[f.to]; f.pg += (dt * SPD * f.fast * (f.side ? (A.fx.snare > T.t || B.fx.snare > T.t ? 0.5 : 1) : (A.fx.rush > T.t || B.fx.rush > T.t ? 2 : 1))) / Math.max(8, Math.hypot(A.x - B.x, A.z - B.z)); if (f.pg >= 1) { f.at = f.to; f.to = -1; f.pg = 0; f.fast = 1; } }
+    if (f.dead) { if (T.t >= f.respT) { f.dead = 0; f.str = 0.65; f.at = f.side ? 1 : 0; f.to = -1; f.st = "idle"; ev(T, { t: "warp", f: f.id }); if (!f.side) lg(T, "아군 함대 복귀", "g", "rb", 8); else if (visible(T, 1)) lg(T, "적 함대 복귀", "n", "rc", 8); } continue; }
+    if (f.to >= 0) { const A = T.S[f.at], B = T.S[f.to]; f.pg += (dt * SPD * f.fast * (f.side ? (A.fx.snare > T.t || B.fx.snare > T.t ? 0.5 : 1) : (A.fx.rush > T.t || B.fx.rush > T.t ? 2 : 1))) / Math.max(8, edgeLen(A, B)); if (f.pg >= 1) { f.at = f.to; f.to = -1; f.pg = 0; f.fast = 1; } }
   }
   // 전장마다: 교전 · 우세도 · 수리
   for (const S of T.S) {
@@ -776,7 +721,6 @@ export function step(T, dt) {
   if (!T.over) for (const f of T.F) if (!f.dead && f.to < 0 && (f.tk -= dt) <= 0) { f.tk = THINK * (0.8 + rnd(T) * 0.4); think(T, f); }
   if (!T.over) foeCmd(T);
   if (!T.over && T.t >= T.foeTac) foeTactic(T);
-  place(T, 0, dt);
   // 시간 종료: 점령한 전장 수로 판정 (같으면 우세도 합)
   if (!T.over && T.t >= T.dur) { const [a, b] = count(T); let sum = 0; for (const s of T.S) sum += s.c; T.over = { win: a > b || (a === b && sum > 0), why: "time" }; }
   goalTick(T);
@@ -842,14 +786,3 @@ export function finishTheater(st) {
 }
 // 시험·봇용: 전략을 고르고 끝까지 돌린다. bot(T) 를 주면 1초마다 부른다
 export function runToEnd(st, bot, dt = 0.5) { const T = st.th; if (!T.strat) choose(st, T.strats[0]); let acc = 0; while (!T.over) { step(T, dt); T.ev.length = 0; if (bot && (acc += dt) >= 1) { acc = 0; bot(T); } } }
-// 타일마다 어느 전장인가(가장 가까운 전장) + 전장 경계 타일인가. { sec: Uint8Array, edge: Uint8Array }
-const STC = new Map();
-export function sectorTiles(T) {
-  let o = STC.get(T.sid); if (o) return o;
-  const M = map(T.p), sec = new Uint8Array(NT), edge = new Uint8Array(NT), seen = new Uint8Array(NT), q = [];
-  for (const s of T.S) { const i = tileAt(s.x, s.z); if (!seen[i]) { seen[i] = 1; sec[i] = s.i; q.push(i); } }
-  for (let h = 0; h < q.length; h++) for (const j of NB[q[h]]) if (M.in[j] && !seen[j]) { seen[j] = 1; sec[j] = sec[q[h]]; q.push(j); }
-  for (let i = 0; i < NT; i++) if (M.in[i]) for (const j of NB[i]) if (M.in[j] && sec[j] !== sec[i]) { edge[i] = 1; break; }
-  if (STC.size > 6) STC.clear();
-  STC.set(T.sid, (o = { sec, edge })); return o;
-}
