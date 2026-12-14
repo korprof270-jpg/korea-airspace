@@ -1,6 +1,6 @@
 // 함대전 (미션 모드 "fleetwar") — 규칙만 둔다. 화면·3D 와 무관 (fleetwarui.js · fleetwarmap.js · modes/fleetwar.js · tools/dev/fleetwar-bot.mjs 가 쓴다)
 //  · 태양계 행성 7개(Mercury … Neptune)를 하나씩 점령한다. 열린 행성 = 아직 점령하지 않은 행성 가운데 안쪽 두 곳. 바깥으로 갈수록 적이 세다(위협 1~7)
-//  · 행성 하나 = 전역 하나. 육각 지형(95 × 100칸 안에서 행성마다 다른 윤곽 — 초승달 · 나선 팔 · 군도 · 협곡 · 십자 · 고리 · 모래시계, 윤곽 밖은 빈 우주) 위에 전장 10~16곳이 있고, 전장마다 우세도(−100 적 … +100 아군)가 있다
+//  · 행성 하나 = 전역 하나. 육각 지형(128 × 132칸 안에서 행성마다 다른 윤곽 — 초승달 · 나선 팔 · 군도 · 협곡 · 십자 · 고리 · 모래시계, 윤곽 밖은 빈 우주) 위에 전장 15~21곳이 있고, 전장마다 우세도(−100 적 … +100 아군)가 있다
 //  · 개전: 아군은 본진과 그 앞 전장 둘만 가진다(소수 함대). 적 본진은 윤곽 바깥쪽 끝에 숨어 있고, 두 편 모두 증원 함대가 시간이 지나며 들어온다(적은 바깥쪽 전장으로). 나머지는 미정 · 안개
 //    우세도 ≥ 50 이면 아군 점령, ≤ −50 이면 적 점령, 점령한 쪽의 우세가 0 을 넘어가면 교착. 전장은 항로로 이어져 있다
 //  · 양쪽 함대(함대 하나 = 주력함 + 호위함 + 드론 편대)가 저절로 움직이며 싸운다. 같은 전장에 양쪽이 있으면 서로 전력이 깎이고 우세도가 센 쪽으로 기운다
@@ -13,11 +13,16 @@
 //    달성하면 우세도가 크게 오르고 그 전장의 적 함대가 깎인다. 격추되면 조금 내려가고 잠시 다시 나갈 수 없다. 출격 중에도 전역은 계속 흐른다
 //  · 전술 카드: 손패 넷 · 에너지. 고른 전장에 쓰는 지원(화력 지원 · 궤도 포격 · 정찰 · 급속 전개 · 교란 · 사수)과 전체 지원(재정비 · 예비대)
 //  · 시야: 아군 전장 · 아군 함대가 있는 전장 · 아군 전장과 이어진 전장 · 정찰한 전장만 보인다. 나머지 전장의 적 전력은 알 수 없다
-//  · 저장: records.fleetwar (v 10 — 예전 저장은 버린다). 전역은 st.th 에 통째로 담겨 있다(이어 하기)
+//  · 내 함대: 기함 함대 하나(T.F[0])는 맵에서 골라 이동할 전장과 임무(점령 · 방어 · 정찰 · 지원)를 직접 정한다(orderFleet). 나머지 아군은 자동 지휘
+//    적 함대는 위치와 규모만 보인다 — 가는 곳(행선지)은 정찰한 전장에서만 알 수 있다(scanned). 아군의 이동 경로는 늘 보인다
+//  · 저장: records.fleetwar (v 12 — 예전 저장은 버린다). 전역은 st.th 에 통째로 담겨 있다(이어 하기)
 import { records, save } from "./config.js";
 
-export const VER = 10, MW = 95, MH = 100, NT = MW * MH, SX = Math.sqrt(3), SZ = 1.5;
+export const VER = 12, MW = 128, MH = 132, NT = MW * MH, SX = Math.sqrt(3), SZ = 1.5;
 export const XM = (MW - 0.5) * SX, ZM = (MH - 1) * SZ;
+// 윤곽·지형 무늬는 옛 격자(95 × 100 · 가로 163.7 × 세로 148.5)를 기준으로 짜고 새 격자에 맞게 늘린다
+const XO = 94.5 * SX, ZO = 99 * SZ, SXR = XM / XO, SZR = ZM / ZO;
+export const SR = Math.sqrt(SXR * SZR);   // 옛 맵 대비 길이 배율
 export const DIFFS = [["easy", "쉬움"], ["normal", "보통"], ["mid", "중상"], ["hard", "어려움"]];
 export const DEFAULT_DIFF = "mid";   // 난이도 선택 없음: 보통과 어려움 사이로 고정
 // 타일 지형: spd 이동 · rng 사거리 · dout 주는 피해 · din 받는 피해 · rate 공격 속도 · regen 초당 내구(비율, 음수면 깎인다) · hide 은폐 · mine 기뢰 · block 통행 불가 · dh 고도 보정
@@ -78,7 +83,7 @@ const GEN = [
   // Venus: 두꺼운 구름이 뒤덮고, 사이사이 산성 구름
   (c) => (c.lane(0.5, 0.2, 2.6, 2) ? "lane" : c.n(1, 6) > 0.535 ? "cloud" : c.n(2, 4.2) > 0.64 ? "acid" : "open"),
   // Earth: 중계 위성 무리 · 둥근 기뢰 띠 · 비스듬한 달 그늘 · 우주 쓰레기
-  (c) => { const d = Math.hypot(c.x - XM * 0.5, (c.z - ZM * 0.53) * 0.8); return c.n(5, 3.2) > 0.72 ? "relay" : Math.abs(d - 38) < 1.4 && c.h(1) < 0.6 ? "mine" : Math.abs(c.w - 1.2 - c.u * 1.5) < 0.18 || Math.abs(c.w - 4.6 + c.u * 1.2) < 0.14 ? "shade" : c.n(2, 4) > 0.68 ? "debris" : c.lane(0.26, 0.1, 2.4, 1) || c.lane(0.76, 0.1, 2, 3) ? "lane" : "open"; },
+  (c) => { const d = Math.hypot(c.x - XO * 0.5, (c.z - ZO * 0.53) * 0.8); return c.n(5, 3.2) > 0.72 ? "relay" : Math.abs(d - 38) < 1.4 && c.h(1) < 0.6 ? "mine" : Math.abs(c.w - 1.2 - c.u * 1.5) < 0.18 || Math.abs(c.w - 4.6 + c.u * 1.2) < 0.14 ? "shade" : c.n(2, 4) > 0.68 ? "debris" : c.lane(0.26, 0.1, 2.4, 1) || c.lane(0.76, 0.1, 2, 3) ? "lane" : "open"; },
   // Mars: 넓은 먼지 폭풍 · 암석대(메사)와 그늘 · 기뢰 · 협곡 항로
   (c) => { const s = c.n(3, 4.2); return s > 0.735 ? "rock" : s > 0.67 ? "shade" : c.lane(0.5, 0.22, 1.8, 4) ? "lane" : c.n(1, 6.5) > 0.545 ? "dust" : c.n(4, 3) > 0.69 && c.h(2) < 0.65 ? "mine" : "open"; },
   // Jupiter: 가로로 흐르는 폭풍 띠 · 대적점(가운데는 중력 우물) · 자기권 · 띠를 가로지르는 제트 기류(항로)
@@ -94,19 +99,21 @@ const HG = [[2.2, 5.5, 0], [1.5, 7, 0], [1.0, 6, 0], [2.5, 8, 1], [1.3, 7, 2], [
 //  Mercury 초승달 · Venus 나선 팔 셋 · Earth 군도(섬 + 다리) · Mars 협곡(굽이치는 띠 + 곁가지) · Jupiter 십자 · Saturn 고리 · Neptune 모래시계(좁은 목)
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
 const polyD = (x, z, P) => { let m = 1e9; for (let i = 0; i < P.length - 1; i++) m = Math.min(m, segD(x, z, P[i][0], P[i][1], P[i + 1][0], P[i + 1][1])); return m; };
-const ARMS = [0, 1, 2].map((a) => Array.from({ length: 26 }, (_, k) => { const t = k / 25, th = a * 2.0944 + 0.35 + t * 3.5, r = 14 + 58 * t; return [82 + r * Math.cos(th) * 1.12, 74 + r * Math.sin(th) * 0.98, 15.5 - 4.5 * t]; }));
-const ISLE = [[82, 124, 24], [38, 108, 16], [128, 106, 18], [82, 92, 13], [30, 62, 19], [82, 58, 23], [136, 60, 15], [48, 22, 17], [114, 22, 19], [82, 8, 11]];
+const ARMS = [0, 1, 2].map((a) => Array.from({ length: 26 }, (_, k) => { const t = k / 25, th = a * 2.0944 + 0.35 + t * 3.5, r = 12 + 50 * t; return [82 + r * Math.cos(th) * 1.12, 74 + r * Math.sin(th) * 0.98, 22 - 9 * t]; }));
+const ISLE = [[82, 118, 29], [36, 104, 22], [130, 102, 24], [82, 90, 18], [30, 62, 25], [82, 60, 29], [134, 60, 21], [46, 24, 23], [116, 24, 25], [82, 20, 18]];
 const BRID = [[0, 1], [0, 2], [0, 3], [1, 4], [2, 6], [3, 5], [4, 5], [5, 6], [4, 7], [6, 8], [5, 9], [7, 9], [8, 9]];
-const CAN = (z) => 82 + 34 * Math.sin((z / ZM) * 7.2 + 0.4), CANP = Array.from({ length: 30 }, (_, k) => { const z = 4 + (k / 29) * 140; return [CAN(z), z]; });
-const SHAPE = [
-  (x, z) => Math.min(68 - Math.hypot(x - 78, z - 76), Math.hypot(x - 114, z - 68) - 50),
-  (x, z) => { let m = 24 - Math.hypot((x - 82) / 1.1, (z - 74) / 0.98); for (const A of ARMS) for (let i = 0; i < A.length - 1; i++) m = Math.max(m, (A[i][2] + A[i + 1][2]) / 2 - segD(x, z, A[i][0], A[i][1], A[i + 1][0], A[i + 1][1])); return m; },
-  (x, z) => { let m = -1e9; for (const [cx, cz, r] of ISLE) m = Math.max(m, r - Math.hypot(x - cx, z - cz)); for (const [a, b] of BRID) m = Math.max(m, 4.2 - segD(x, z, ISLE[a][0], ISLE[a][1], ISLE[b][0], ISLE[b][1])); return m; },
-  (x, z) => Math.max(17 - polyD(x, z, CANP), 22 - Math.hypot(x - CAN(36) + 6, z - 36), 22 - Math.hypot(x - CAN(104) - 6, z - 104), 11 - segD(x, z, CAN(76), 76, 20, 120)),
-  (x, z) => Math.max(27 - segD(x, z, 82, 12, 82, 136), 22 - segD(x, z, 12, 76, 152, 76)),
-  (x, z) => { const e = Math.hypot((x - 82) / 78, (z - 74) / 68); return Math.min((1 - e) * 60, (e - 0.52) * 55); },
-  (x, z) => { const t = Math.abs(z - 74) / 74, hw = 9 + 70 * t ** 1.5; return Math.min(hw - Math.abs(x - 82), (1 - Math.hypot((x - 82) / 86, (z - 74) / 76)) * 34); },
+const CAN = (z) => 82 + 32 * Math.sin((z / 148.5) * 7.2 + 0.4), CANP = Array.from({ length: 30 }, (_, k) => { const z = 6 + (k / 29) * 136; return [CAN(z), z]; });
+// 윤곽(옛 격자 기준): 팔 · 띠 · 고리를 두툼하게, 좁은 목을 넓게
+const SHAPE0 = [
+  (x, z) => Math.min(75 - Math.hypot(x - 80, z - 74), Math.hypot(x - 124, z - 70) - 34),
+  (x, z) => { let m = 32 - Math.hypot((x - 82) / 1.1, (z - 74) / 0.98); for (const A of ARMS) for (let i = 0; i < A.length - 1; i++) m = Math.max(m, (A[i][2] + A[i + 1][2]) / 2 - segD(x, z, A[i][0], A[i][1], A[i + 1][0], A[i + 1][1])); return m; },
+  (x, z) => { let m = -1e9; for (const [cx, cz, r] of ISLE) m = Math.max(m, r - Math.hypot(x - cx, z - cz)); for (const [a, b] of BRID) m = Math.max(m, 8 - segD(x, z, ISLE[a][0], ISLE[a][1], ISLE[b][0], ISLE[b][1])); return m; },
+  (x, z) => Math.max(26 - polyD(x, z, CANP), 32 - Math.hypot(x - CAN(36) + 6, z - 36), 32 - Math.hypot(x - CAN(104) - 6, z - 104), 20 - segD(x, z, CAN(76), 76, 22, 118)),
+  (x, z) => Math.max(37 - segD(x, z, 82, 14, 82, 134), 32 - segD(x, z, 14, 76, 150, 76)),
+  (x, z) => { const e = Math.hypot((x - 82) / 79, (z - 74) / 70); return Math.min((1 - e) * 60, (e - 0.36) * 55); },
+  (x, z) => { const t = Math.abs(z - 74) / 74, hw = 26 + 56 * t ** 1.4; return Math.min(hw - Math.abs(x - 82), (1 - Math.hypot((x - 82) / 88, (z - 74) / 78)) * 34); },
 ];
+const SHAPE = SHAPE0.map((f) => (x, z) => SR * f(x / SXR, z / SZR));
 export const SHAPE_NAMES = ["초승달", "나선 팔", "군도", "협곡", "십자", "고리", "모래시계"];
 // 윤곽 안 타일에서 출발해 윤곽 안으로만 걷는 걸음 수 (src = 타일 번호들)
 function bfsIn(M, src) { const D = new Int16Array(NT).fill(-1), q = []; for (const s of src) if (M.in[s]) { D[s] = 0; q.push(s); } for (let h = 0; h < q.length; h++) for (const j of NB[q[h]]) if (M.in[j] && D[j] < 0) { D[j] = D[q[h]] + 1; q.push(j); } return D; }
@@ -132,12 +139,12 @@ export function map(p) {
     let e = fbm(x / HP[1] + 7.1, z / HP[1] + 3.7, p * 100 + 90);
     if (HP[2] === 1) e = Math.floor(e * 4.5) / 4.5 * 0.75 + e * 0.25;
     else if (HP[2] === 2) e = e * 0.6 + 0.5 * (0.5 + 0.5 * Math.sin((z / W0 + 0.08 * Math.sin((x / XM) * 9)) * PI * 3.6 + 0.6));
-    else if (HP[2] === 3) e = e * 0.6 + 0.9 * (0.5 + 0.5 * Math.sin(((Math.hypot(x + 60, z - 160) - 30) / 3.4) * PI));
+    else if (HP[2] === 3) e = e * 0.6 + 0.9 * (0.5 + 0.5 * Math.sin(((Math.hypot(x / SXR + 60, z / SZR - 160) - 30) / 3.4) * PI));
     return e * HP[0] * 1.25 + (fbm(x / 34 + 1.3, z / 34 + 8.1, p * 100 + 91) - 0.5) * 3.2;   // 넓은 굽이(큰 기복)
   };
   for (let i = 0; i < NT; i++) {
     const x = TXA[i], z = TZA[i], col = tcol(i), row = trow(i);
-    const c = { x, z, u: x / XM, w: z / W0, n: (k, sc) => fbm(x / sc + 31.7, z / sc + 11.3, p * 100 + k), h: (k) => hsh(col, row, p * 100 + k + 50),
+    const c = { x: x / SXR, z: z / SZR, u: x / XM, w: z / W0, n: (k, sc) => fbm(x / sc + 31.7, z / sc + 11.3, p * 100 + k), h: (k) => hsh(col, row, p * 100 + k + 50),
       lane: (u0, amp, fr, ph) => Math.abs(x - (u0 + amp * Math.sin((z / ZM) * fr * 2 * PI + ph)) * XM) < 1.3 };
     t[i] = TI[GEN[p](c)];
   }
@@ -162,11 +169,11 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 //  n 적 함대 전력 배율 · lives 지휘력 · agg 적 공세 · tac 적 전술 간격 배율 · fpv 출격 전투의 적 세기
 //  iq 적 판단의 오차(작을수록 정확) · fnt 양동 빈도 · rep 전략 다시 짜는 간격 배율 · gat 집결 때 이만큼 모이면 출발 · big 공세에 쓰는 함대 비율
 const DK = { easy: { n: 1.1, lives: 5, agg: 0.9, tac: 1.5, fpv: 0.8, iq: 0.9, fnt: 0.1, rep: 1.4, gat: 0.4, big: 0.7 }, normal: { n: 2.0, lives: 4, agg: 1, tac: 1, fpv: 1, iq: 0.45, fnt: 0.6, rep: 1, gat: 0.65, big: 1 }, mid: { n: 2.7, lives: 4, agg: 1.05, tac: 0.88, fpv: 1.1, iq: 0.27, fnt: 0.8, rep: 0.9, gat: 0.75, big: 1.05 }, hard: { n: 3.4, lives: 3, agg: 1.1, tac: 0.75, fpv: 1.2, iq: 0.12, fnt: 1, rep: 0.8, gat: 0.85, big: 1.1 } };
-const FOE_K = [0.84, 0.97, 0.95, 0.98, 1.02, 1.05, 1.02], NSEC = [10, 11, 12, 13, 14, 15, 16], NFOE = [9, 10, 11, 12, 13, 14, 15], NALLY = [9, 10, 11, 12, 13, 14, 15];
+const FOE_K = [0.84, 0.97, 0.95, 0.98, 1.02, 1.05, 1.02], NSEC = [15, 16, 17, 18, 19, 20, 21], NFOE = [11, 12, 13, 14, 15, 16, 17], NALLY = [11, 12, 13, 14, 15, 16, 17];
 // 개전 때 있는 함대(기함 말고) · 나머지는 증원으로: [아군, 적] 첫 도착(초) · 도착 간격(초)
 const N0A = 5, N0E = 2, REIN_T0 = [22, 46], REIN_GAP = [21, 38];
 export const durOf = (p) => 900 + p * 25;
-export const KD = 0.0085, TAU = 46, CAP_T = 34, OWN_AT = 50, FLEE = 0.26, BACK = 0.72, REGEN = 0.007, RESPAWN = 55, SPD = 2.6, THINK = 2.5;
+export const KD = 0.0085, TAU = 46, CAP_T = 34, OWN_AT = 50, FLEE = 0.26, BACK = 0.72, REGEN = 0.007, RESPAWN = 55, SPD = 3.5, THINK = 2.5;
 export const E_MAX = 6, E_START = 3, E_RATE = 22, HAND = 4, REFILL = 4, DECK_MAX = 14;
 export const SORTIE_WIN = 56, SORTIE_HIT = 0.35, SORTIE_FAIL = 10, SORTIE_CD = [14, 28];   // 출격 승리 우세도 · 적 함대 전력 손실 · 실패 우세도 · 다시 나가기까지(철수 · 격추)
 
@@ -256,9 +263,9 @@ export function isOpen(st, i) { if (st.done[i] || st.over) return false; let n =
 
 // ── 전역 만들기 ──
 // 전장 자리: 윤곽 안에서 내 본진(아래)에서 시작해 눈에 보이는 거리 안으로 하나씩 퍼져 나간다(서로 일정 거리 이상). 가장 먼 곳이 적 본진(윤곽의 바깥쪽 끝). 항로 = 윤곽 안으로 곧게 이어지는 전장끼리
-const LOS = (M, ax, az, bx, bz) => { const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 1.3); for (let k = 1; k < n; k++) { const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n; if (M.dep[tileAt(x, z)] < 2) return false; } return true; };
+const LOS = (M, ax, az, bx, bz) => { const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 1.3); for (let k = 1; k < n; k++) { const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n; if (M.dep[tileAt(x, z)] < 3) return false; } return true; };
 function placeSectors(o, M, n, dmin, dmax) {
-  const cand = []; for (let i = 0; i < NT; i++) if (M.dep[i] >= 4) cand.push(i);
+  const cand = []; for (let i = 0; i < NT; i++) if (M.dep[i] >= 5) cand.push(i);
   const h0 = M.start, P = [[TXA[h0], TZA[h0]]];
   for (let tries = 0; P.length < n && tries < 500; tries++) {
     let bi = -1, bs = -1e9;
@@ -273,10 +280,10 @@ function placeSectors(o, M, n, dmin, dmax) {
   return P.length === n ? P : null;
 }
 function genSectors(o, p) {
-  const M = map(p), n = NSEC[p], S = [], hmin = Math.max(3, n >> 2);
+  const M = map(p), n = NSEC[p], S = [], hmin = Math.max(3, (n / 5) | 0);
   let P = null, E = null, hq = 1;
   for (let at = 0; at < 60 && !E; at++) {
-    const dmin = 19.5 - (at / 10 | 0) * 1.5, dmax = 36;
+    const dmin = 26 - (at / 10 | 0) * 2, dmax = 47;
     P = placeSectors(o, M, n, dmin, dmax); if (!P) continue;
     // 적 본진: 내 본진에서 걸어서 가장 먼 곳 (비슷하게 먼 곳 가운데 하나)
     const D = bfsIn(M, [M.start]), far = P.map((q, i) => ({ i, d: D[tileAt(q[0], q[1])] })).filter((q) => q.i > 0).sort((a, b) => b.d - a.d), top = far.filter((q) => q.d >= far[0].d * 0.88);
@@ -300,7 +307,7 @@ function genSectors(o, p) {
   for (const s of S) {
     if (s.hq) { s.k = "hq"; s.name = s.hq === 1 ? "아군 본진" : "적 본진"; }
     else {
-      const cnt = {}; let tot = 0; for (let i = 0; i < NT; i++) if (M.in[i] && Math.hypot(TXA[i] - s.x, TZA[i] - s.z) < 11) { const k = TK[M.t[i]]; cnt[k] = (cnt[k] || 0) + 1; tot++; }
+      const cnt = {}; let tot = 0; for (let i = 0; i < NT; i++) if (M.in[i] && Math.hypot(TXA[i] - s.x, TZA[i] - s.z) < 14) { const k = TK[M.t[i]]; cnt[k] = (cnt[k] || 0) + 1; tot++; }
       let bk = "open", bn = tot * 0.3 / (1 + 1.6 * (kn.open || 0)); for (const k in cnt) { const v = cnt[k] / (1 + 1.6 * (kn[k] || 0)); if (k !== "open" && k !== "dock" && SECN[p][k] && cnt[k] > tot * 0.05 && v > bn) { bn = v; bk = k; } } kn[bk] = (kn[bk] || 0) + 1;
       s.k = bk; s.name = SECN[p][bk] || SECN[p].open; (used[s.name] = used[s.name] || []).push(s);
     }
@@ -331,7 +338,7 @@ function genTheater(st, p) {
   T.S[fwd].c = 70; T.S[fwd].own = 1; T.S[out].c = -70; T.S[out].own = -1;
   T.fc = { style: wpick(o, Object.keys(FSTY), Object.keys(FSTY).map((k) => (FSTY[k].dw[st.diff] ?? (FSTY[k].dw.normal + FSTY[k].dw.hard) / 2))), plan: "", next: 14 + rnd(o) * 16, upd: 0, pAt: 0, tfs: [], nid: 0, hist: [], emg: -99, last3: 0, hint: 0 };
   T.br = { t: -99, n: 0, q: [], k: {}, log: [], cur: null, u: 0, ghost: [], hq: 0, seen: {} };
-  T.lg = []; T.lgn = 0;
+  T.lg = []; T.lgn = 0; T.ord = null;
   mkFleet(T, 0, 0, 2, 1); mkFleet(T, 1, 1, 2 * K.n * FOE_K[p], 1);
   for (let i = 0; i < N0A; i++) mkFleet(T, 0, i < 2 ? 0 : fwd, 1);
   for (let i = 0; i < N0E; i++) mkFleet(T, 1, i < 2 ? 1 : out, K.n * FOE_K[p]);
@@ -442,14 +449,43 @@ function setOwn(T, S, own) {
   else if (S.hq === 1 && own === -1) T.over = { win: false, why: "hq" };
 }
 export function addControl(T, s, d) { const S = T.S[s]; if (S.hq && d * (S.hq === 1 ? -1 : 1) > 0) d *= 0.55; S.c = clamp(S.c + d, -100, 100); if (S.c >= OWN_AT) setOwn(T, S, 1); else if (S.c <= -OWN_AT) setOwn(T, S, -1); else if ((S.own === 1 && S.c < 0) || (S.own === -1 && S.c > 0)) setOwn(T, S, 0); }
-function killFleet(T, f) { f.dead = 1; f.str = 0; f.to = -1; f.st = "idle"; f.respT = T.t + RESPAWN * (f.side === 0 && SK(T, "supply") ? 0.6 : 1) * (f.flag ? 1.5 : 1); if (f.side) T.kills++; ev(T, { t: "die", f: f.id, x: f.x, z: f.z, side: f.side }); if (!f.side) lg(T, `아군 함대 격침 · ${nameOf(T, f.at)}`, "b"); else if (visible(T, f.at)) lg(T, `적 함대 격파 · ${nameOf(T, f.at)}`, "g"); }
+function killFleet(T, f) { if (!f.side && f.flag) T.ord = null; f.dead = 1; f.str = 0; f.to = -1; f.st = "idle"; f.respT = T.t + RESPAWN * (f.side === 0 && SK(T, "supply") ? 0.6 : 1) * (f.flag ? 1.5 : 1); if (f.side) T.kills++; ev(T, { t: "die", f: f.id, x: f.x, z: f.z, side: f.side }); if (!f.side) lg(T, `아군 함대 격침 · ${nameOf(T, f.at)}`, "b"); else if (visible(T, f.at)) lg(T, `적 함대 격파 · ${nameOf(T, f.at)}`, "g"); }
 function hitFleet(T, f, d) { if (f.dead) return; f.str -= d; if (f.str <= 0.03) killFleet(T, f); }
 function go(T, f, to, fast = 1) {
   if (to === f.at) return; const from = f.at; f.to = to; f.pg = 0; f.fast = fast;
-  if (f.side && (visible(T, from) || visible(T, to))) {   // 보이는 적 함대의 움직임 (가는 곳을 모르면 방향만)
-    const n = T.F.filter((o) => o.side === 1 && !o.dead && o.to === to).length;
-    lg(T, visible(T, to) ? `적 함대${n > 1 ? " " + n + "개" : ""} → ${nameOf(T, to)}` : `적 함대 ${dirOf(T.S[from], T.S[to])}쪽 이동`, "n", "m" + to, 24);
+  if (f.side && visible(T, from)) {   // 보이는 적 함대의 움직임: 정찰한 곳에서만 행선지를 알 수 있다 (아니면 움직임만)
+    const sc = scanned(T, f), n = T.F.filter((o) => o.side === 1 && !o.dead && o.to === to).length;
+    lg(T, sc ? `적 함대${n > 1 ? " " + n + "개" : ""} → ${nameOf(T, to)}` : "적 함대 이동 감지", "n", sc ? "m" + to : "mf" + from, 24);
   }
+}
+// 적 함대 f 의 행선지를 아는가: 가는 중이고 출발지나 도착지를 정찰해 두었을 때만
+export const scanned = (T, f) => f.to >= 0 && (T.S[f.at].fx.scan > T.t || T.S[f.to].fx.scan > T.t);
+// ── 내 함대(기함 함대): 맵에서 정한 임무 ──
+//  점령 = 가서 그 전장을 차지할 때까지(차지하면 방어로) · 방어 = 가서 머문다 · 정찰 = 가서 시야를 확보한 뒤 본진으로 돌아온다 · 지원 = 빠르게 가서 머문다
+export const ORD = { take: { name: "점령", txt: "가서 차지한다" }, hold: { name: "방어", txt: "가서 머문다" }, scout: { name: "정찰", txt: "시야를 얻고 돌아온다" }, aid: { name: "지원", txt: "빠르게 합류한다" } };
+export const ORDK = Object.keys(ORD);
+export const myFleet = (T) => T.F[0];
+// 지금 정해진 경로: 전장 번호들 (가는 중이면 도착지부터). 없으면 []
+export function ordPath(T) { const f = T.F[0], O = T.ord; if (!O || !f || f.dead) return []; const a = f.to >= 0 ? f.to : f.at, r = a === O.goal ? [] : route(T, a, O.goal); return f.to >= 0 ? [f.to, ...r] : r; }
+// 명령: goal 전장 · mode 임무 (mode 를 안 주면 적/중립 전장은 점령 · 아군 전장은 방어). 되면 "", 안 되면 까닭
+export function orderFleet(T, goal, mode = "") {
+  const f = T.F[0], S = T.S[goal];
+  if (!S || T.over || !T.strat) return "지금은 명령할 수 없습니다";
+  if (!f || f.dead) return "함대가 없습니다";
+  if (f.st === "fix" && f.str < FLEE) return "함대가 물러나 정비 중입니다";
+  const from = f.to >= 0 ? f.to : f.at; if (from !== goal && !route(T, from, goal).length) return "갈 수 없는 전장입니다";
+  const m = ORD[mode] ? mode : S.own === 1 ? "hold" : "take";
+  T.ord = { goal, mode: m, t0: Math.round(T.t), arr: -1 };
+  lg(T, `내 함대 → ${nameOf(T, goal)} · ${ORD[m].name}`, "g", "ord", 0);
+  return "";
+}
+export function cancelOrder(T) { if (T.ord) { T.ord = null; lg(T, "내 함대 명령 해제 — 본진으로", "n", "ord", 0); } }
+function ordStep(T, f) {
+  const O = T.ord, S = T.S[f.at];
+  if (f.at !== O.goal) { const r = route(T, f.at, O.goal); if (!r.length) { T.ord = null; return; } go(T, f, r[0], O.mode === "aid" ? 1.4 : T.S[r[0]].k === "lane" || S.k === "lane" ? 1.3 : 1); return; }
+  if (O.arr < 0) O.arr = Math.round(T.t);
+  if (O.mode === "scout") { S.fx.scan = Math.max(S.fx.scan || 0, T.t + 30); reveal(T); if (T.t - O.arr > 14) { T.ord = null; lg(T, "정찰 끝 — 본진으로", "n", "ord", 0); } }
+  else if (O.mode === "take" && S.own === 1 && S.c >= OWN_AT) { O.mode = "hold"; lg(T, `${S.name} 점령 — 방어 중`, "g", "ord", 0); }
 }
 // 편 side 의 함대 판단: 지키기 · 치기 · 앞으로 나가기 · 물러나 고치기
 function think(T, f) {
@@ -458,12 +494,13 @@ function think(T, f) {
   // 물러나기: 전력이 바닥나면 가까운 아군 전장으로
   if (f.st === "fix") { if (f.str >= BACK) f.st = "idle"; else if (S.own === me && foe <= 0) return; }
   if (f.str < FLEE && !(f.flag && f.at === hqI)) {
-    f.st = "fix";
+    f.st = "fix"; if (!side && f.flag && T.ord) { T.ord = null; lg(T, "내 함대 후퇴 — 명령 해제", "b", "ord", 0); }
     if (S.own === me && foe <= 0) return;
     let best = -1, bs = 1e9; for (const j of S.nb) { const N = T.S[j], fo = forces(T, j)[side ? 0 : 1]; const sc = (N.own === me ? 0 : 5) + fo * 3 + hops(T, j, hqI); if (sc < bs) { bs = sc; best = j; } }
     if (best >= 0) go(T, f, best);
     return;
   }
+  if (!side && f.flag && T.ord) { ordStep(T, f); return; }   // 내 함대: 정해 준 임무가 먼저 (싸우는 중에도 임무를 따른다)
   if (foe > 0 && !(f.st === "fix")) { if (!(mine < foe * 0.45 && S.own !== me)) return; }   // 싸우는 중 (크게 밀리는 남의 전장이면 빠진다)
   if (f.flag) { if (f.at !== hqI) go(T, f, T.S[f.at].nb.slice().sort((x, y) => hops(T, x, hqI) - hops(T, y, hqI))[0]); return; }   // 기함은 본진을 지킨다
   if (side && f.tf >= 0) {   // 적 지휘관의 명령: 다음 걸음으로 간다 (닿았으면 머문다). 앞이 너무 두꺼우면 한 번 머뭇거린다
@@ -499,7 +536,7 @@ export const FSTY = {
 export const aiOf = (diff) => { const { iq, fnt, rep, gat, big } = DK[diff] || DK.normal; return { iq, fnt, rep, gat, big }; };   // 적 지휘관의 난이도 값(시험용)
 export const FPLAN = { assault: "집중 공세", raid: "견제", flank: "우회", defend: "방어", mass: "집결" };
 // 항로를 따라 a → b 까지 걸어갈 전장 번호들(a 는 뺀다). av[j] = 전장 j 를 지나는 데 더 드는 값(피하고 싶은 곳)
-function route(T, a, b, av) {
+export function route(T, a, b, av) {
   const n = T.S.length, D = new Float32Array(n).fill(1e9), P = new Int8Array(n).fill(-1), done = new Uint8Array(n); D[a] = 0;
   for (;;) {
     let u = -1, m = 1e9; for (let i = 0; i < n; i++) if (!done[i] && D[i] < m) { m = D[i]; u = i; }
@@ -652,14 +689,14 @@ function briefStep(T) {
   const left = T.dur - T.t, [ca, cb] = count(T), st = ca > cb ? "앞섬" : ca < cb ? "뒤짐" : "동률", vis = (s) => visible(T, s), nm = (s) => T.S[s].name;
   const en = T.F.filter((f) => f.side === 1 && !f.dead && (vis(f.at) || (f.to >= 0 && vis(f.to))));
   // 본진 경보: 본진이나 이어진 전장에 보이는 적
-  { let tot = 0, where = -1, wp = 0; for (const f of en) { const s = f.to >= 0 ? f.to : f.at; if (s === 0 || T.S[0].nb.includes(s)) { tot += power(f) * (s === 0 ? 1.4 : 1); if (power(f) > wp) { wp = power(f); where = s; } } }
+  { let tot = 0, where = -1, wp = 0; for (const f of en) { const s = f.to >= 0 && scanned(T, f) ? f.to : f.at; if (s === 0 || T.S[0].nb.includes(s)) { tot += power(f) * (s === 0 ? 1.4 : 1); if (power(f) > wp) { wp = power(f); where = s; } } }
     if (tot >= 1.1 && where >= 0) briefQ(T, "hq", "경보", `본진 위협 — ${nm(where)}에 적 접근`, "추천: 방어 카드 · 본진 쪽 지원 출격", 3, 55); }
   // 위협받는 아군 전장
-  for (const S of T.S) if (S.own === 1 && !S.hq) { let e = 0, m = 0; for (const f of T.F) if (!f.dead && (f.to >= 0 ? f.to : f.at) === S.i) { if (f.side) e += power(f); else m += power(f); } if (e > 0 && e > m * 0.8) briefQ(T, "th" + S.i, "경계", `${S.name} — 적 ${e > 2.5 ? "대부대" : "함대"} 접근`, m > 0 ? "추천: 방어 태세 · 화력 집중" : "아군 함대 없음 — 카드 지원이 급하다", 2, 60); }
-  // 적 이동 감지 (보이는 함대만 · 목적지를 모르면 방향만) + 마지막으로 본 행선지
-  { const g = {}; for (const f of en) if (f.to >= 0) { (g[f.to] = g[f.to] || { n: 0, p: 0, from: f.at }).n++; g[f.to].p += power(f); if (!vis(f.to) && !B.ghost.some((x) => x.id === f.id)) B.ghost.push({ s: f.to, t: T.t, id: f.id }); }
-    for (const to in g) { const o = g[to], d = +to; if (o.n >= 2 || o.p >= 2.4) briefQ(T, "mv" + d, "동향", vis(d) ? `적 ${o.n}개 함대 → ${nm(d)}` : `적 ${o.n}개 함대 ${dirOf(T.S[o.from], T.S[d])}쪽으로 이동`, vis(d) ? (T.S[d].own === 1 ? "추천: 지원 카드 · 출격 대비" : "추천: 빈 틈의 전장을 압박") : "목적지 미확인 — 정찰 카드 추천", 2, 70, 30, vis(d) ? d : -1); }
-    B.ghost = B.ghost.filter((x) => T.t - x.t < 28 && !vis(x.s)); }
+  for (const S of T.S) if (S.own === 1 && !S.hq) { let e = 0, m = 0; for (const f of T.F) if (!f.dead && (f.side && f.to >= 0 && !scanned(T, f) ? f.at : f.to >= 0 ? f.to : f.at) === S.i) { if (f.side) e += power(f); else m += power(f); } if (e > 0 && e > m * 0.8) briefQ(T, "th" + S.i, "경계", `${S.name} — 적 ${e > 2.5 ? "대부대" : "함대"} 접근`, m > 0 ? "추천: 방어 태세 · 화력 집중" : "아군 함대 없음 — 카드 지원이 급하다", 2, 60); }
+  // 적 이동 감지 (보이는 함대만 · 위치와 규모만 — 행선지는 정찰한 전장에서만)
+  { const g = {}; for (const f of en) if (f.to >= 0) { const k = scanned(T, f) ? "s" + f.to : "f" + f.at, o = (g[k] = g[k] || { n: 0, p: 0, d: f.to, sc: scanned(T, f) }); o.n++; o.p += power(f); }
+    for (const k in g) { const o = g[k]; if (o.n >= 2 || o.p >= 2.4) briefQ(T, "mv" + k, "동향", o.sc ? `적 ${o.n}개 함대 → ${nm(o.d)}` : `적 ${o.n}개 함대 이동 감지 · 규모 ${o.p.toFixed(1)}`, o.sc ? (T.S[o.d].own === 1 ? "추천: 지원 카드 · 출격 대비" : "추천: 빈 틈의 전장을 압박") : "행선지 미확인 — 정찰 카드 추천", 2, 70, 30, o.sc && vis(o.d) ? o.d : -1); }
+    B.ghost = []; }
   // 적 본진 확인
   if (!B.hq && vis(1)) { B.hq = 1; briefQ(T, "hqs", "정세", `적 본진 확인 — ${dirOf(T.S[0], T.S[1])}쪽`, "본진을 점령하면 즉시 승리", 1, 1e9); }
   // 남은 시간
