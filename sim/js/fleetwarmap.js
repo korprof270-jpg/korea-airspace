@@ -17,14 +17,18 @@ import { planetTexture, ringTexture, ringGeo } from "./fleetwarholo.js";
 import { allyShip, eiaShip, megaShip } from "./fleetmodels.js";
 import { toonMat } from "./toon.js";
 
-const V3 = THREE.Vector3, PI = Math.PI, NT = FW.NT, MW = FW.MW, MH = FW.MH, XM = FW.XM, ZM = FW.ZM;
+const DMAX = Math.round(340 * FW.SR), V3 = THREE.Vector3, PI = Math.PI, NT = FW.NT, MW = FW.MW, MH = FW.MH, XM = FW.XM, ZM = FW.ZM;
 const QN = {
-  low: { drones: 8, sub: 1, det: 0, stars: 900, mist: 0, spr: 520, neb: 1024, ptex: 512, shots: 220, fire: 2.0, dec: 0.45, dr: 70 },
-  med: { drones: 16, sub: 1, det: 1, stars: 1900, mist: 380, spr: 900, neb: 2048, ptex: 1024, shots: 360, fire: 1.2, dec: 0.8, dr: 105 },
-  high: { drones: 26, sub: 2, det: 1, stars: 3400, mist: 800, spr: 1500, neb: 2048, ptex: 1024, shots: 520, fire: 0.9, dec: 1, dr: 140 },
+  low: { fxm: 0.5, drones: 8, sub: 1, det: 0, stars: 900, mist: 0, spr: 520, neb: 1024, ptex: 512, shots: 220, fire: 2.0, dec: 0.45, dr: 70 },
+  med: { fxm: 0.8, drones: 16, sub: 1, det: 1, stars: 1900, mist: 380, spr: 900, neb: 2048, ptex: 1024, shots: 360, fire: 1.2, dec: 0.8, dr: 105 },
+  high: { fxm: 1, drones: 26, sub: 2, det: 1, stars: 3400, mist: 800, spr: 1500, neb: 2048, ptex: 1024, shots: 520, fire: 0.9, dec: 1, dr: 140 },
 };
 const SIDE = [0x4fd8ff, 0xff5a40], THR = [0x66ccff, 0xff8040], OWNC = [0xff5a40, 0xffc860, 0x4fd8ff];
 const MAXF = 18, NSQ = 32, NESC = 4, NSHIP = MAXF * 2 * (1 + NESC), CAPL = 3.5, ESCL = 1.9, FLAGL = 7.2, HMAX = 9;
+// 함급: 주력함(기함) · 순양함 · 항모 · 구축함 — 모델은 같은 진영의 것을 비율만 달리해 실루엣이 갈린다. len 길이 · sc 가로·세로 배율 · turn 선회 · bank 기울기 · w 사격 비중 [레이저, 속사, 미사일, 드론]
+const CLK = ["cap", "car", "des"];
+const CLS = { flag: { len: FLAGL, sc: [1, 1], turn: 0.9, bank: 0.6, w: [0.3, 0.22, 0.38, 0.1] }, cap: { len: CAPL, sc: [1, 1], turn: 1.4, bank: 0.7, w: [0.3, 0.3, 0.24, 0.16] },
+  car: { len: CAPL * 1.32, sc: [1.22, 0.72], turn: 0.9, bank: 0.35, w: [0.08, 0.2, 0.14, 0.58] }, des: { len: CAPL * 0.8, sc: [0.66, 0.9], turn: 2.6, bank: 1.7, w: [0.1, 0.5, 0.28, 0.12] } };
 const ESC = [[-1.55, 1.1, -0.25], [1.55, 1.1, -0.25], [0, -2.0, 0.3], [0, 2.6, 0.35]];   // 호위함 자리(주력함 기준: 옆 · 앞(−) 뒤(+) · 높이)
 const _v = new V3(), _v2 = new V3(), _v3 = new V3(), _v4 = new V3(), _q = new THREE.Quaternion(), _s = new V3(), _m = new THREE.Matrix4(), _c = new THREE.Color(), _e = new THREE.Euler(0, 0, 0, "YXZ"), ZAX = new V3(0, 0, 1);
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0), _sph = new THREE.Sphere();
@@ -210,7 +214,7 @@ export class TheaterMap {
     const sc = (this.scene = new THREE.Scene());
     sc.background = new THREE.Color(0x02040a);
     this.camera = new THREE.PerspectiveCamera(38, 2, 0.5, 6000);
-    this.tx = XM / 2; this.tz = ZM * 0.56; this.ty = 0; this.yaw = 0; this.el = 0.85; this.d = 175; this.g = { x: this.tx, z: this.tz, yaw: 0, el: 0.85, d: 175 }; this.fru = new THREE.Frustum(); this._hiT = 0;
+    this.tx = XM / 2; this.tz = ZM * 0.56; this.ty = 0; this.yaw = 0; this.el = 0.85; this.d = 175 * FW.SR; this.g = { x: this.tx, z: this.tz, yaw: 0, el: 0.85, d: 175 * FW.SR }; this.fru = new THREE.Frustum(); this._hiT = 0;
     this.intro = 0; this.t = 0; this.sel = -1; this.follow = -1; this.slowT = 0; this.diveT = -1; this.diveK = 0;
     this.rect = { x: 0, y: 0, w: 1, h: 1 }; this.W = 1; this.H = 1; this.p = -1; this.fr = new Map(); this.back = null; this.M = null; this.terr = null; this.T = null;
     this.vis = new Uint8Array(NT).fill(255); this.markKey = ""; this.visKey = ""; this.visT = 0; this.decKey = null; this.lanes = null; this.mistTiles = 0;
@@ -286,7 +290,7 @@ export class TheaterMap {
       g.userData.coneGeo && g.userData.coneGeo.dispose(); g.userData.coneMat && g.userData.coneMat.dispose();
       return { list, k: 1 / (g.userData.L || 62), n: 0 };
     };
-    this.hull = [0, 1].map((s) => { const st = s ? "eia" : "ally", f = s ? eiaShip : allyShip; return { flag: mk(megaShip(st, M, 3), 1), cap: mk(f(true, M, 5), MAXF), esc: mk(f(false, M, 7), MAXF * NESC) }; });
+    this.hull = [0, 1].map((s) => { const st = s ? "eia" : "ally", f = s ? eiaShip : allyShip; return { flag: mk(megaShip(st, M, 3), 1), cap: mk(f(true, M, 5), MAXF), car: mk(f(true, M, 11), MAXF), des: mk(f(false, M, 13), MAXF), esc: mk(f(false, M, 7), MAXF * NESC) }; });
     // 함선 아래 지형에 지는 그림자(둥근 얼룩)
     const sg = new THREE.PlaneGeometry(1, 1); sg.rotateX(-PI / 2);
     this.shadow = new THREE.InstancedMesh(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
@@ -329,7 +333,7 @@ export class TheaterMap {
     // 빛 덩이 · 연기: 알갱이 { 자리 · 속도 · 수명 · 크기(처음 → 끝) · 빛깔 }
     this.sprA = this._sprMesh(this.Q.spr, SPR_ADD, true); this.sprA.renderOrder = 6;
     this.sprS = this._sprMesh(this.Q.spr >> 1, SPR_SMK, false); this.sprS.renderOrder = 5;
-    this.parts = [[], []]; this.later = [];
+    this.parts = [[], []]; this.later = []; this.zs = 1; this.wq = {}; this.sk = new Map();
   }
 
   // ── 행성 p 의 지형과 배경을 만든다 ──
@@ -342,7 +346,7 @@ export class TheaterMap {
     this.sun.position.copy(sun).multiplyScalar(60); this.sun.color.set(L.sunC); this.hemi.color.set(L.sky).lerp(_c.set(0xffffff), 0.35); this.hemi.groundColor.set(L.gnd).lerp(_c.set(L.haze), 0.35);
     this.scene.fog.color.set(L.fog);
     this._terrain(); this._back();
-    this.resetView(true);
+    this.resetView(true); this._rv = 1;   // 전역이 들어오면 아군 전장 쪽으로 한 번 더 맞춘다
   }
   // 부드러운 지형 높이(가까운 타일들의 평균 — 봉우리는 조금 더 따른다)
   hAt(x, z) { const H = this.M.h, a = H[FW.tileAt(x, z)], b = H[FW.tileAt(x + 0.7, z + 0.4)], c = H[FW.tileAt(x - 0.7, z + 0.4)], d = H[FW.tileAt(x, z - 0.8)]; return Math.max((a * 2 + b + c + d) / 5, Math.max(a, b, c, d) - 0.5); }
@@ -406,7 +410,7 @@ export class TheaterMap {
       return g;
     };
     // 조각: 멀리서는 성근 면(낮음 · 보통은 늘 이것) · 높음 품질은 가까이 다가온 조각만 촘촘한 면으로 바꾼다 (_lod)
-    const CR = 25, CC = 24;
+    const CR = 33, CC = 32;
     for (let r0 = 0; r0 < MH; r0 += CR) for (let c0 = 0; c0 < MW; c0 += CC) {
       const r1 = Math.min(MH, r0 + CR), c1 = Math.min(MW, c0 + CC); let any = false; for (let r = r0; r < r1 && !any; r++) for (let c = c0; c < c1; c++) if (M.in[r * MW + c]) { any = true; break; }
       if (!any) continue;   // 빈 우주
@@ -473,11 +477,11 @@ export class TheaterMap {
     tilt.traverse((o) => { if (!o.renderOrder) o.renderOrder = -6; });
   }
   clearFx() {
-    this.shots.forEach((s, i) => { s.on = false; this.shotM.setMatrixAt(i, ZERO); });
+    this.shots.forEach((s, i) => { s.on = false; this.shotM.setMatrixAt(i, ZERO); }); this.wq = {}; this.sk.clear(); this.later.length = 0;
     this.shotM.instanceMatrix.needsUpdate = true; this.fxRings.length = 0; this.parts[0].length = this.parts[1].length = 0; this.later.length = 0;
     this.dOn.fill(0); this.dCnt.fill(0); this.dSide.fill(-1); for (let i = 0; i < this.dT; i++) this.drone.setMatrixAt(i, ZERO);
   }
-  reset() { this.fr.clear(); this.clearFx(); this.decKey = null; this.lanes = null; this.markKey = ""; this.visKey = ""; this.sel = -1; this.follow = -1; this.diveT = -1; this.diveK = 0; }
+  reset() { this.selF = 0; this.fr.clear(); this.clearFx(); this.decKey = null; this.lanes = null; this.markKey = ""; this.visKey = ""; this.sel = -1; this.follow = -1; this.diveT = -1; this.diveK = 0; }
   startIntro() { this.intro = 1; }
   dispose() {
     this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { for (const u of Object.values(o.material.uniforms || {})) if (u.value && u.value.isTexture && u.value !== DET) u.value.dispose(); o.material.dispose(); } });
@@ -531,24 +535,59 @@ export class TheaterMap {
 
   // ── 포화 · 폭발 ──
   _pos(f, out) { const r = this.fr.get(f.id); return r ? out.set(r.x, r.h, r.z) : out.set(f.x, this.hAt(f.x, f.z) + 1.9, f.z); }
-  _shot(m, a, b, col, T, w, len = 0.3, delay = 0, boom = 0) { const s = this.shots[this.shotI]; this.shotI = (this.shotI + 1) % this.shotN; s.on = true; s.t = -delay; s.T = T; s.m = m; s.a.copy(a); s.b.copy(b); s.col = col; s.w = w; s.len = len; s.boom = boom; s.trail = 0; return s; }
+  _shot(m, a, b, col, T, w, len = 0.3, delay = 0, boom = 0) { const s = this.shots[this.shotI]; this.shotI = (this.shotI + 1) % this.shotN; s.on = true; s.t = -delay; s.T = T; s.m = m; s.a.copy(a); s.b.copy(b); s.col = col; s.w = w * (m === 1 ? this.zs : Math.sqrt(this.zs)); s.len = len; s.boom = boom; s.trail = 0; return s; }
   // 알갱이: kind 0 빛(가산) · 1 연기. 크기 s0 → s1, 수명 T, 처음 0.09초 동안 서서히 밝아진다(번쩍이지 않는다)
-  _spr(kind, p, vx, vy, vz, T, s0, s1, col, a = 1, delay = 0, drag = 1.5) { const L = this.parts[kind], max = kind ? this.Q.spr >> 1 : this.Q.spr - NSHIP - 20; if (L.length >= max) return; _c.set(col); L.push({ x: p.x, y: p.y, z: p.z, vx, vy, vz, t: -delay, T, s0, s1, r: _c.r, g: _c.g, b: _c.b, a, drag }); }
+  _spr(kind, p, vx, vy, vz, T, s0, s1, col, a = 1, delay = 0, drag = 1.5) { const L = this.parts[kind], max = kind ? this.Q.spr >> 1 : this.Q.spr - NSHIP - 20; if (L.length >= max) return; _c.set(col); const zz = Math.pow(this.zs, 0.75); L.push({ x: p.x, y: p.y, z: p.z, vx, vy, vz, t: -delay, T, s0: s0 * zz, s1: s1 * zz, r: _c.r, g: _c.g, b: _c.b, a, drag }); }
   _ringFx(x, z, r, col, T, grow = 1, y = null) { this.fxRings.push({ x, z, y: y === null ? this.hAt(x, z) + 0.25 : y, r, col, t: 0, T, grow }); if (this.fxRings.length > 16) this.fxRings.shift(); }
-  // 명중 불꽃: 작은 빛 + 튀는 불티
+  // 명중 불꽃: 작은 빛(0.3초에 걸쳐 밝아진다) + 튀는 불티
   _hit(p, col, s = 1, sparks = 3) {
-    this._spr(0, p, 0, 0, 0, 0.42, 0.25 * s, 1.1 * s, col, 0.8);
-    for (let i = 0; i < sparks; i++) { const a = hsh(i, this.shotI + (p.x * 31 | 0)) * PI * 2, e = hsh(i + 5, this.shotI) * 1.2, v = (1.5 + hsh(i + 9, this.shotI) * 2.5) * s; this._spr(0, p, Math.cos(a) * Math.cos(e) * v, Math.sin(e) * v, Math.sin(a) * Math.cos(e) * v, 0.5 + hsh(i, 3) * 0.3, 0.16 * s, 0.03, 0xffd9a0, 0.9, 0, 2.5); }
+    this._spr(0, p, 0, 0, 0, 0.6, 0.25 * s, 1.1 * s, col, 0.85);
+    sparks = Math.max(1, Math.round(sparks * this.Q.fxm));
+    for (let i = 0; i < sparks; i++) { const a = hsh(i, this.shotI + (p.x * 31 | 0)) * PI * 2, e = hsh(i + 5, this.shotI) * 1.2, v = (1.5 + hsh(i + 9, this.shotI) * 2.5) * s; this._spr(0, p, Math.cos(a) * Math.cos(e) * v, Math.sin(e) * v, Math.sin(a) * Math.cos(e) * v, 0.55 + hsh(i, 3) * 0.3, 0.16 * s, 0.03, 0xffd9a0, 0.8, 0, 2.5); }
   }
-  // 폭발: 빛 덩이(천천히 부풀며 사그라진다) + 불티 + 연기 + 번지는 고리. big = 주 전함(잇달아 여러 번)
-  _explode(p, big, col = 0xff9a40) {
-    const s = big ? 2.6 : 1, n = big ? 22 : 10, seed = (p.x * 13 + p.z * 7) | 0;
-    this._spr(0, p, 0, 0.2, 0, 0.9 * (big ? 1.5 : 1), 0.5 * s, 2.8 * s, 0xfff0c8, 0.75);
-    this._spr(0, p, 0, 0.3, 0, 1.3 * (big ? 1.4 : 1), 0.8 * s, 4.0 * s, col, 0.6);
-    for (let i = 0; i < n; i++) { const a = hsh(i, seed) * PI * 2, e = (hsh(i + 20, seed) - 0.3) * 1.4, v = (2 + hsh(i + 40, seed) * 4) * (big ? 1.5 : 1); this._spr(0, p, Math.cos(a) * Math.cos(e) * v, Math.sin(e) * v, Math.sin(a) * Math.cos(e) * v, 0.8 + hsh(i, 61) * 0.8, 0.22 * s ** 0.5, 0.04, i % 3 ? 0xffb060 : 0xfff0c0, 0.95, hsh(i, 5) * 0.1, 1.8); }
-    for (let i = 0; i < (big ? 9 : 4); i++) { const a = hsh(i + 70, seed) * PI * 2, rr = hsh(i + 80, seed) * 0.6 * s; _v4.set(p.x + Math.cos(a) * rr, p.y + hsh(i, 9) * 0.3 * s, p.z + Math.sin(a) * rr); this._spr(1, _v4, Math.cos(a) * 0.3, 0.35 + hsh(i, 8) * 0.3, Math.sin(a) * 0.3, 2.2 + hsh(i, 7) * 1.2, 0.7 * s, 2.3 * s, 0x2a2420, 0.5, 0.15 + i * 0.05, 0.6); }
-    this._ringFx(p.x, p.z, 2.2 * s, col, 0.9 * (big ? 1.4 : 1), 1, p.y - 0.3);
-    if (big) for (let i = 0; i < 7; i++) { const q = new V3(p.x + (hsh(i, 3) - 0.5) * 4.2, p.y + (hsh(i, 4) - 0.5) * 0.9, p.z + (hsh(i, 5) - 0.5) * 4.2); this.later.push({ t: 0.25 + i * 0.26, f: () => { this._spr(0, q, 0, 0.2, 0, 0.8, 0.4, 2.2, i % 2 ? 0xff8a3a : 0xffd9a0, 0.7); this._hit(q, 0xffb060, 1.4, 5); this._spr(1, q, 0, 0.5, 0, 2.4, 0.6, 2.4, 0x2a2420, 0.45, 0.1, 0.6); } }); }
+  // 폭발(다단): ① 구형 불꽃 세 겹이 차례로 부풀며 식는다 ② 불티·파편이 사방으로 ③ 연기 ④ 충격파 고리 둘 ⑤ 큰 함선은 곳곳에서 이어 터진다(연쇄). 모두 국소적이고 천천히 밝아졌다 사그라든다
+  //  mag 크기 배율(기함 · 항모는 크다) · 품질(fxm)이 낮으면 알갱이 수를 줄인다
+  _explode(p, big, col = 0xff9a40, mag = 1) {
+    const m = this.Q.fxm, s = (big ? 2.4 : 1) * mag, n = Math.round((big ? 18 : 8) * m), seed = (p.x * 13 + p.z * 7) | 0, d = big ? 1.25 : 1;
+    this._spr(0, p, 0, 0.15, 0, 1.2 * d, 0.4 * s, 2.4 * s, 0xfff0c8, 0.95);
+    this._spr(0, p, 0, 0.25, 0, 1.8 * d, 0.6 * s, 3.8 * s, col, 0.85, 0.15);
+    if (big || m > 0.6) this._spr(0, p, 0, 0.35, 0, 2.4 * d, 0.9 * s, 5.2 * s, 0xb83c18, 0.6, 0.35);
+    for (let i = 0; i < n; i++) { const a = hsh(i, seed) * PI * 2, e = (hsh(i + 20, seed) - 0.3) * 1.4, v = (2 + hsh(i + 40, seed) * 4) * (big ? 1.4 : 1); this._spr(0, p, Math.cos(a) * Math.cos(e) * v, Math.sin(e) * v, Math.sin(a) * Math.cos(e) * v, 0.8 + hsh(i, 61) * 0.8, 0.22 * s ** 0.5, 0.04, i % 3 ? 0xffb060 : 0xfff0c0, 0.8, hsh(i, 5) * 0.2, 1.8); }
+    for (let i = 0; i < Math.round((big ? 8 : 4) * m); i++) { const a = hsh(i + 70, seed) * PI * 2, rr = hsh(i + 80, seed) * 0.6 * s; _v4.set(p.x + Math.cos(a) * rr, p.y + hsh(i, 9) * 0.3 * s, p.z + Math.sin(a) * rr); this._spr(1, _v4, Math.cos(a) * 0.3, 0.35 + hsh(i, 8) * 0.3, Math.sin(a) * 0.3, 2.4 + hsh(i, 7) * 1.2, 0.7 * s, 2.4 * s, 0x2a2420, 0.45, 0.2 + i * 0.06, 0.6); }
+    this._ringFx(p.x, p.z, 2.4 * s, col, 1.0 * d, 1, p.y - 0.3);
+    this.later.push({ t: 0.35, f: () => this._ringFx(p.x, p.z, 4.4 * s, 0xffd9a0, 1.6 * d, 1, p.y - 0.3) });
+    if (big && this.later.length < 50) for (let i = 0, nn = Math.round(6 * m); i < nn; i++) { const q = new V3(p.x + (hsh(i, 3) - 0.5) * 4.6 * mag, p.y + (hsh(i, 4) - 0.5) * 0.9, p.z + (hsh(i, 5) - 0.5) * 4.6 * mag); this.later.push({ t: 0.5 + i * 0.4, f: () => { this._spr(0, q, 0, 0.2, 0, 1.0, 0.4, 2.2, i % 2 ? 0xff8a3a : 0xffd9a0, 0.8); this._hit(q, 0xffb060, 1.3, 4); this._spr(1, q, 0, 0.5, 0, 2.4, 0.6, 2.4, 0x2a2420, 0.4, 0.1, 0.6); if (i % 2) this._ringFx(q.x, q.z, 2.2, 0xffb060, 0.9, 1, q.y - 0.3); } }); }
+  }
+  // 주포 레이저: 포구에 빛이 모여 커지고(약 1초) 굵은 빛줄기가 서서히 밝아졌다 사그라든다. 맞은 곳에 불꽃 · 고리
+  _laser(f, a, b, big) {
+    const col = f.side ? 0xff4a30 : 0x40c0ff, core = f.side ? 0xffd0a0 : 0xe8fbff, A = a.clone(), B = b.clone();
+    this._spr(0, A, 0, 0, 0, 1.0, 0.15 * big, 1.3 * big, col, 0.8);
+    this._spr(0, A, 0, 0, 0, 0.9, 0.08 * big, 0.7 * big, core, 0.7, 0.15);
+    this._shot(1, A, B, col, 1.6, 0.2 * big).t = -0.9; this._shot(1, A, B, core, 1.4, 0.065 * big).t = -0.95;
+    this.later.push({ t: 1.3, f: () => { this._hit(B, col, 1.5 * big, 5); this._ringFx(B.x, B.z, 2.4 * big, col, 1.2, 1, B.y - 0.3); this._spr(1, B, 0, 0.4, 0, 1.8, 0.4, 1.6, 0x2a2420, 0.35, 0.2, 0.6); } });
+  }
+  // 함대 전이(워프 도착): 둘레의 광점이 한곳으로 모이고(약 1.2초) 고리가 번진 뒤, 함대가 천천히 나타난다
+  _warp(f) {
+    const r = this.fr.get(f.id), n = Math.round(12 * this.Q.fxm), y = this.hAt(f.x, f.z) + 1.9, col = SIDE[f.side], R = 6 + (f.flag ? 2 : 0), T = 1.3;
+    if (r) { r.wp = 1.9; r.k = 0; r.x = f.x; r.z = f.z; } else this.wq[f.id] = 1.9;
+    for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2 + hsh(i, f.id) * 0.4, e = (hsh(i, 7) - 0.3) * 0.9, dx = Math.cos(a) * Math.cos(e), dy = Math.sin(e), dz = Math.sin(a) * Math.cos(e); _v4.set(f.x + dx * R, y + dy * R, f.z + dz * R); this._spr(0, _v4, -dx * R / T, -dy * R / T, -dz * R / T, T, 0.3, 0.1, col, 0.85, i * 0.03, 0); }
+    this.later.push({ t: T, f: () => { _v4.set(f.x, y, f.z); this._spr(0, _v4, 0, 0, 0, 1.2, 0.6, 3.0, col, 0.5); this._ringFx(f.x, f.z, 4.4, col, 1.5, 1, y); } });
+    this._ringFx(f.x, f.z, 2.0, col, 1.0, 0, y);
+  }
+  // 교전 중인 전장: 멀리서도 작은 불꽃 · 빛줄기가 이따금 보인다 (전장마다 느린 간격 · 품질이 낮으면 생략)
+  _skirmish(dt, T) {
+    if (this.Q.fxm < 0.6 && this.d < 90) return;
+    let n = 0; for (const S of T.S) {
+      if (!S.eg || !FW.visible(T, S.i) || n >= 5) continue; let k = this.sk.get(S.i); if (k === undefined) k = Math.random() * 1.5; k -= dt; n++;
+      if (k <= 0) {
+        k = 1.6 + Math.random() * 1.6; const y = this.hAt(S.x, S.z) + 1.5;
+        if (this.fru.intersectsSphere(_sph.set(_v.set(S.x, y, S.z), 9))) {
+          const a = Math.random() * PI * 2, rr = 1 + Math.random() * 3.5; _v2.set(S.x + Math.cos(a) * rr, y + Math.random() * 0.6, S.z + Math.sin(a) * rr); _v3.set(S.x - Math.cos(a) * rr * 0.6, y, S.z - Math.sin(a) * rr * 0.6);
+          this._shot(1, _v3, _v2, Math.random() < 0.5 ? 0x7fd8ff : 0xff8a60, 0.9, 0.09); const q = _v2.clone(); this.later.push({ t: 0.6, f: () => { this._hit(q, 0xffb060, 0.9, 3); this._spr(1, q, 0, 0.4, 0, 1.6, 0.3, 1.1, 0x2a2420, 0.3, 0.1, 0.6); } });
+        }
+      }
+      this.sk.set(S.i, k);
+    }
   }
   // 굽어 날아가는 미사일 n 발 (연기 꼬리)
   _missiles(a, b, n, col) {
@@ -562,9 +601,9 @@ export class TheaterMap {
   // 전역 사건(FW.step 이 쌓아 둔 T.ev)을 화면 효과로 바꾼다
   events(T) {
     for (const e of T.ev) {
-      if (e.t === "die") { if (e.side === 0 || this._seenAt(T, e.x, e.z)) { const r = this.fr.get(e.f); _v.set(e.x, r ? r.h : this.hAt(e.x, e.z) + 1.8, e.z); this._explode(_v, true, e.side ? 0xff7a3a : 0xff9a40); } }
+      if (e.t === "die") { if (e.side === 0 || this._seenAt(T, e.x, e.z)) { const r = this.fr.get(e.f); _v.set(e.x, r ? r.h : this.hAt(e.x, e.z) + 1.8, e.z); const fl = T.F[e.f], cm = fl ? (fl.flag ? 1.5 : CLK[fl.id % 3] === "car" ? 1.2 : CLK[fl.id % 3] === "des" ? 0.85 : 1) : 1; this._explode(_v, true, e.side ? 0xff7a3a : 0xff9a40, cm); } }
       else if (e.t === "own") { const s = T.S[e.s]; this._ringFx(s.x, s.z, 8.5, OWNC[e.own + 1], 1.6, 1); this._ringFx(s.x, s.z, 5.5, OWNC[e.own + 1], 1.1, 1); }
-      else if (e.t === "warp") { const f = T.F[e.f]; if (f.side === 0 || FW.visible(T, f.at)) this._ringFx(f.x, f.z, 3.2, SIDE[f.side], 1.2, 1, this.hAt(f.x, f.z) + 1.6); }
+      else if (e.t === "warp") { const f = T.F[e.f]; if (f.side === 0 || FW.visible(T, f.at)) this._warp(f); }
       else if (e.t === "tac") {
         const s = e.s >= 0 ? T.S[e.s] : null, col = e.side ? 0xff6a48 : e.k === "repair" ? 0x6fe08a : 0x7fe6ff;
         if (e.k === "strike" && s && (e.side === 0 || FW.visible(T, e.s))) {
@@ -588,18 +627,19 @@ export class TheaterMap {
     const L = T.F.filter((e) => !e.dead && e.side !== f.side && e.at === f.at && e.to < 0); if (!L.length) return;
     const e = L[(Math.random() * L.length) | 0], er = this.fr.get(e.id); if (!er || er.k < 0.3) return;
     r.tgt = e.id; r.atk = 3.6;
-    const big = f.flag ? 1.6 : 1, len = (f.flag ? FLAGL : CAPL) * 0.44, k = Math.random(), sn = Math.sin(r.a), cs = Math.cos(r.a);
+    const big = f.flag ? 1.6 : 1, len = CLS[f.flag ? "flag" : CLK[f.id % 3]].len * 0.44, k = Math.random(), sn = Math.sin(r.a), cs = Math.cos(r.a);
     _v.set(r.x, r.h, r.z); _v2.set(er.x + (Math.random() - 0.5) * 1.4, er.h + (Math.random() - 0.5) * 0.4, er.z + (Math.random() - 0.5) * 1.4);
-    if (k < 0.2) {
+    // 함급마다 사격이 다르다: 레이저(충전 → 발사) · 속사(호위함 포탑) · 미사일 일제 사격 · 드론 편대
+    const cl = f.flag ? "flag" : CLK[f.id % 3], W = CLS[cl].w; let ch = k < W[0] ? 0 : k < W[0] + W[1] ? 1 : k < W[0] + W[1] + W[2] ? 2 : 3;
+    if (ch === 3 && (this.d > this.Q.dr * 2.6 || f.id >= NSQ)) ch = 1;
+    if (ch === 0) {
       _v.x -= sn * len; _v.z -= cs * len; _v.y -= 0.12 * big;
-      this._shot(1, _v, _v2, f.side ? 0xff5a28 : 0x3fb8ff, 0.7, 0.2 * big); this._shot(1, _v, _v2, f.side ? 0xffd0a0 : 0xe8fbff, 0.5, 0.07 * big);
-      this._spr(0, _v, 0, 0, 0, 0.6, 0.4, 1.5 * big, f.side ? 0xff7a40 : 0x6fd0ff, 0.7); this._hit(_v2, f.side ? 0xff9050 : 0x9fe8ff, 1.4 * big, 6); this._spr(1, _v2, 0, 0.4, 0, 1.6, 0.4, 1.5, 0x2a2420, 0.35, 0.2, 0.6);
-    } else if (k < 0.62) {
-      // 호위함 하나(없으면 주력함)의 속사
+      this._laser(f, _v, _v2, big * (cl === "des" ? 0.7 : cl === "car" ? 0.8 : 1));
+    } else if (ch === 1) {
       const n = r.ne ? (Math.random() * r.ne) | 0 : -1; if (n >= 0) { const o = ESC[n]; _v.set(r.x + o[0] * cs + o[1] * sn, r.h + o[2], r.z - o[0] * sn + o[1] * cs); }
-      for (let i = 0; i < 4; i++) this._shot(0, _v, _v3.set(_v2.x + (Math.random() - 0.5) * 0.5, _v2.y, _v2.z + (Math.random() - 0.5) * 0.5), f.side ? 0xffa060 : 0x9ff0ff, 0.34, 0.045, 0.35, i * 0.08, i === 3 ? 0.4 : 0);
-      this._spr(0, _v, 0, 0, 0, 0.25, 0.2, 0.6, f.side ? 0xffb080 : 0xbff4ff, 0.6);
-    } else if (k < 0.82) this._missiles(_v, _v2, f.flag ? 7 : 4, f.side ? 0xffa060 : 0xffe9b0);
+      for (let i = 0, nn = cl === "des" ? 6 : 4; i < nn; i++) this._shot(0, _v, _v3.set(_v2.x + (Math.random() - 0.5) * 0.5, _v2.y, _v2.z + (Math.random() - 0.5) * 0.5), f.side ? 0xffa060 : 0x9ff0ff, 0.34, 0.045, 0.35, i * 0.08, i % 3 === 2 ? 0.4 : 0);
+      this._spr(0, _v, 0, 0, 0, 0.5, 0.2, 0.6, f.side ? 0xffb080 : 0xbff4ff, 0.5);
+    } else if (ch === 2) this._missiles(_v, _v2, f.flag ? 7 : cl === "car" ? 3 : cl === "des" ? 5 : 4, f.side ? 0xffa060 : 0xffe9b0);
     else this._wingFire(f, r, _v2);
   }
   // 드론 편대 사격: 표적 가까이의 드론 몇 기가 예광탄을 쏜다
@@ -610,7 +650,7 @@ export class TheaterMap {
   }
   // 드론 떼: 평소엔 주력함 뒤 쐐기 대형으로 따라가고, 교전하면 표적 둘레를 떼 지어 돈다. 함대 전력이 줄면 수가 준다
   _swarm(dt, T) {
-    const N = this.dN, P = this.dp, Vv = this.dv, On = this.dOn, DM = this.drone, t = this.t, far = this.d > this.Q.dr; let top = 0, colCh = false;   // 멀리서 · 화면 밖의 편대는 드론을 그리지 않는다 (조용히 접어 둔다)
+    const N = this.dN, P = this.dp, Vv = this.dv, On = this.dOn, DM = this.drone, t = this.t, far = this.d > this.Q.dr * 2.6; let top = 0, colCh = false;   // 멀리서 · 화면 밖의 편대는 드론을 그리지 않는다 (조용히 접어 둔다)
     for (const u of T.F) {
       const s = u.id; if (s >= NSQ) continue;
       const r = this.fr.get(u.id), o = s * N, show = !!r && r.k > 0.05 && !far && this.fru.intersectsSphere(_sph.set(_v.set(r.x, r.h, r.z), 10)), cnt = !u.dead && show ? Math.max(1, Math.ceil(N * u.str)) : 0, prev = this.dCnt[s]; this.dCnt[s] = cnt;
@@ -647,7 +687,7 @@ export class TheaterMap {
         if (P[i3] > 0 && P[i3 + 2] > 0 && P[i3] < XM && P[i3 + 2] < ZM) { const floor = this.M.h[FW.tileAt(P[i3], P[i3 + 2])] + 0.3; if (P[i3 + 1] < floor) { P[i3 + 1] = floor; if (Vv[i3 + 1] < 0) Vv[i3 + 1] = 0; } }
         // 기수: 빠르면 가는 쪽, 느리면 주력함과 같은 쪽
         const yaw = sp > 0.6 ? Math.atan2(-Vv[i3], -Vv[i3 + 2]) : ca, pit = sp > 0.6 ? Math.asin(Math.max(-0.7, Math.min(0.7, Vv[i3 + 1] / sp))) : 0;
-        _m.compose(_v.set(P[i3], P[i3 + 1], P[i3 + 2]), _q.setFromEuler(_e.set(pit, yaw, 0)), _s.setScalar(r.k * 0.6)); DM.setMatrixAt(i, _m);
+        _m.compose(_v.set(P[i3], P[i3 + 1], P[i3 + 2]), _q.setFromEuler(_e.set(pit, yaw, 0)), _s.setScalar(r.k * 0.6 * (this.zs || 1))); DM.setMatrixAt(i, _m);
       }
       top = Math.max(top, o + N);
     }
@@ -659,27 +699,27 @@ export class TheaterMap {
   // 화면에서 끈 만큼 바라보는 곳을 옮긴다
   pan(dx, dy) { if (this.diveT >= 0) return; this.follow = -1; const k = this._k(), g = this.g, c = Math.cos(this.yaw), s = Math.sin(this.yaw), se = Math.sin(this.el), f = (dy * k) / (se < 0 ? Math.min(-0.35, se) : Math.max(0.35, se)); g.x = this._cx(g.x - c * dx * k - s * f); g.z = this._cz(g.z + s * dx * k - c * f); this.tx = g.x; this.tz = g.z; }
   // 시점 이동 한계: 윤곽 상자 + 여유
-  _cx(x) { const B = this.M.bb; return Math.max(B.x0 - 8, Math.min(B.x1 + 8, x)); }
-  _cz(z) { const B = this.M.bb; return Math.max(B.z0 - 8, Math.min(B.z1 + 8, z)); }
+  _cx(x) { const B = this.M.bb; return Math.max(B.x0 - 10, Math.min(B.x1 + 10, x)); }
+  _cz(z) { const B = this.M.bb; return Math.max(B.z0 - 10, Math.min(B.z1 + 10, z)); }
   // 월드 길이만큼 옮긴다(키보드): dx 오른쪽 · dz 앞(화면 위)
   move(dx, dz) { if (this.diveT >= 0) return; this.follow = -1; const g = this.g, c = Math.cos(this.yaw), s = Math.sin(this.yaw); g.x = this._cx(g.x + c * dx - s * dz); g.z = this._cz(g.z - s * dx - c * dz); }
   // 돌리기 · 기울이기: 기울기는 거의 수직(1.54)부터 수평선 아래(−0.6, 아래에서 올려다본다)까지
   rotate(da, de) { if (this.diveT >= 0) return; const g = this.g; g.yaw += da; g.el = Math.max(-0.6, Math.min(1.54, g.el + de)); }
-  zoomBy(k) { if (this.diveT >= 0) return; this.g.d = Math.max(5, Math.min(340, this.g.d * k)); }
+  zoomBy(k) { if (this.diveT >= 0) return; this.g.d = Math.max(5, Math.min(DMAX, this.g.d * k)); }
   focus(x, z, snap) { const g = this.g; this.follow = -1; g.x = Math.max(0, Math.min(XM, x)); g.z = Math.max(0, Math.min(ZM, z)); if (snap) { this.tx = g.x; this.tz = g.z; this.ty = this.hAt(g.x, g.z); } }
   // 시점 프리셋: top 수직 · obl 사선 · low 저각 · chase 함대 추적(고른 전장의 아군 함대, 없으면 가장 센 아군 함대)
   preset(k) {
     const g = this.g, T = this.T; if (this.diveT >= 0) return;
     this.follow = -1; this.slowT = 0.9;
-    if (k === "top") { g.el = 1.54; g.d = Math.max(g.d, 320); g.x = this.M.bb.cx; g.z = this.M.bb.cz; g.yaw = Math.round(g.yaw / (2 * PI)) * 2 * PI; }
-    else if (k === "obl") { g.el = 0.8; g.d = 110; }
+    if (k === "top") { g.el = 1.54; g.d = Math.max(g.d, DMAX * 0.94); g.x = this.M.bb.cx; g.z = this.M.bb.cz; g.yaw = Math.round(g.yaw / (2 * PI)) * 2 * PI; }
+    else if (k === "obl") { g.el = 0.8; g.d = 110 * FW.SR; }
     else if (k === "low") { g.el = 0.1; g.d = Math.min(g.d, 60); }
     else if (k === "chase" && T) { const L = T.F.filter((f) => f.side === 0 && !f.dead).sort((a, b) => (b.at === this.sel) - (a.at === this.sel) || (b.eng > 0) - (a.eng > 0) || b.flag - a.flag || b.str - a.str); if (L.length) { this.follow = L[0].id; g.el = 0.24; g.d = 15; } }
   }
   // 윤곽 크기에 맞춘 처음 거리 배율 (윤곽이 작으면 가까이)
   _ext() { const B = this.M.bb; return Math.max(0.62, Math.min(1.08, Math.max((B.x1 - B.x0) / (XM * 0.94), (B.z1 - B.z0) / (ZM * 0.94)) * 1.0)); }
   // 시점을 처음 모습으로(자리 · 방향 · 기울기 · 거리)
-  resetView(snap) { const g = this.g, B = this.M.bb, ex = this._ext(); this.follow = -1; g.x = B.cx; g.z = B.cz + (B.z1 - B.z0) * 0.1; g.yaw = Math.round(this.yaw / (2 * PI)) * 2 * PI; g.el = 0.85; g.d = 175 * ex; if (snap) { this.yaw = g.yaw = 0; this.el = g.el; this.d = g.d; this.tx = g.x; this.tz = g.z; this.ty = this.hAt(g.x, g.z); } else this.slowT = 0.8; }
+  resetView(snap) { const g = this.g, B = this.M.bb, ex = this._ext(); this.follow = -1; g.x = B.cx; g.z = B.cz + (B.z1 - B.z0) * 0.1; { const T = this.T, O = T ? T.S.filter((S) => S.own === 1) : []; if (O.length) { const ox = O.reduce((q, S) => q + S.x, 0) / O.length, oz = O.reduce((q, S) => q + S.z, 0) / O.length; g.x = ox * 0.6 + B.cx * 0.4; g.z = oz * 0.6 + B.cz * 0.4; } } g.yaw = Math.round(this.yaw / (2 * PI)) * 2 * PI; g.el = 0.85; g.d = 190 * FW.SR * ex; if (snap) { this.yaw = g.yaw = 0; this.el = g.el; this.d = g.d; this.tx = g.x; this.tz = g.z; this.ty = this.hAt(g.x, g.z); } else this.slowT = 0.8; }
   // 출격: 전장 s 의 함대 사이로 파고든다 (T 초). diveK 0 → 1
   dive(s, T = 1.5) { const S = this.T.S[s], g = this.g; let fx = S.x, fz = S.z + 3; for (const f of this.T.F) if (!f.dead && f.side === 0 && f.at === s && f.to < 0) { fx = f.x; fz = f.z; break; } this.follow = -1; g.x = (fx + S.x) / 2; g.z = (fz + S.z) / 2; g.d = 4.2; g.el = 0.16; g.yaw = Math.round(this.yaw / (2 * PI)) * 2 * PI; this.diveT = 0; this.diveDur = T; this.diveK = 0; }
   skipDive() { if (this.diveT >= 0) this.diveT = this.diveDur; }
@@ -705,6 +745,8 @@ export class TheaterMap {
   // 월드 (x, z, 높이) → 화면 { x, y }
   toScreen(x, z, h = 0, out = {}) { _v.set(x, h, z).project(this.camera); out.x = (_v.x * 0.5 + 0.5) * this.W; out.y = (-_v.y * 0.5 + 0.5) * this.H; out.z = _v.z; return out; }
   // 전장 s 의 표지 자리(화면)
+  // 내 함대(기함)의 화면 자리 · 안 보이면 null
+  fleetScreen(out = {}) { const r = this.fr.get(0), f = this.T && this.T.F[0]; if (!r || !f || f.dead || r.k < 0.3) return null; return this.toScreen(r.x, r.z, r.h + 3, out); }
   secScreen(s, out = {}) { const S = this.T.S[s]; return this.toScreen(S.x, S.z, this.hAt(S.x, S.z) + 3.6, out); }
   _ray(sx, sy) { const c = this.camera; _v.set((sx / this.W) * 2 - 1, -(sy / this.H) * 2 + 1, 0.5).unproject(c); return _v.sub(c.position).normalize(); }
   // 화면 좌표 → 타일 번호 (맵 밖이면 -1): 시선을 따라가며 지형과 만나는 곳을 찾는다
@@ -725,6 +767,7 @@ export class TheaterMap {
   // 한 프레임. T = 전역(FW.step 이 굴린다)
   frame(dt, rect, W, H, T) {
     this.rect = rect; this.W = W; this.H = H; this.t += dt; this.T = T;
+    if (this._rv && T && T.p === this.p) { this._rv = 0; this.resetView(true); }
     if (this.intro > 0) this.intro = Math.max(0, this.intro - dt / 1.6);
     if (this.follow >= 0) { const f = T.F[this.follow], r = this.fr.get(this.follow); if (!f || f.dead || !r) this.follow = -1; else { this.g.x = r.x; this.g.z = r.z; let da = r.a - this.g.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); this.g.yaw += da * Math.min(1, dt * 0.8); } }
     this._cam(dt);
@@ -733,8 +776,9 @@ export class TheaterMap {
     if (this.planet) this.planet.rotation.y += dt * 0.0025;
     this._sync(T, dt);
     for (let i = this.later.length - 1; i >= 0; i--) if ((this.later[i].t -= dt) <= 0) { const f = this.later[i].f; this.later.splice(i, 1); f(); }
-    const k1 = Math.min(1, dt * 6), HL = this.hull, escOn = this.d < this.Q.dr * 1.4, hs = Math.min(2.4, Math.max(1, this.d / 85)), rs = Math.min(2.2, Math.max(1, this.d / 100)); let nh = 0, nr = 0, nl = 0, nsd = 0;
-    for (const h of HL) h.flag.n = h.cap.n = h.esc.n = 0;
+    const k1 = Math.min(1, dt * 6), HL = this.hull, escOn = this.d < this.Q.dr * 2.4, hs = Math.min(2.4, Math.max(1, this.d / 85)), rs = Math.min(2.2, Math.max(1, this.d / 100)); let nh = 0, nr = 0, nl = 0, nsd = 0;
+    for (const h of HL) h.flag.n = h.cap.n = h.car.n = h.des.n = h.esc.n = 0;
+    const zs = (this.zs = hs);
     const R = this.ring, ring = (x, y, z, r, col) => { if (nr >= this.ringN) return; _m.compose(_v.set(x, y, z), _q.identity(), _s.setScalar(r)); R.setMatrixAt(nr, _m); R.setColorAt(nr++, col); };
     const lp = this.line.geometry.attributes.position, lc = this.line.geometry.attributes.color, seg = (ax, ay, az, bx, by, bz, r, g, b) => { if (nl >= this.lineN) return; lp.setXYZ(nl * 2, ax, ay, az); lp.setXYZ(nl * 2 + 1, bx, by, bz); lc.setXYZ(nl * 2, r, g, b); lc.setXYZ(nl * 2 + 1, r, g, b); nl++; };
     const A = this.sprA.userData; let na = 0;
@@ -758,10 +802,11 @@ export class TheaterMap {
     if (T.br) for (const gh of T.br.ghost) { const S = T.S[gh.s], k = 1 - (T.t - gh.t) / 28; if (k > 0 && !FW.visible(T, gh.s)) { const y = this.hAt(S.x, S.z) + 0.5; for (let q = 0; q < 12; q++) { const a0 = q * PI / 6, a1 = a0 + PI / 12, rr = 5.4 * rs; seg(S.x + Math.cos(a0) * rr, y, S.z + Math.sin(a0) * rr, S.x + Math.cos(a1) * rr, y, S.z + Math.sin(a1) * rr, 0.55 * k, 0.16 * k, 0.1 * k); } } }
     // 함대
     for (const f of T.F) {
-      let r = this.fr.get(f.id); const hov = (f.flag ? 2.7 : 1.9);
-      if (!r) { if (f.dead) continue; r = { x: f.x, z: f.z, a: Math.atan2(-f.hx, -f.hz), k: 0, h: this.hAt(f.x, f.z) + hov, g: 0, sp: 0, fire: Math.random() * 1.5, tgt: -1, atk: 0, ne: -1, alt: (hsh(f.id, 3) - 0.5) * 0.9 }; this.fr.set(f.id, r); }
+      let r = this.fr.get(f.id); const hov = (f.flag ? 2.7 : 1.9), cl = f.flag ? "flag" : CLK[f.id % 3], CS = CLS[cl];
+      if (!r) { if (f.dead) continue; r = { x: f.x, z: f.z, a: Math.atan2(-f.hx, -f.hz), k: 0, h: this.hAt(f.x, f.z) + hov, g: 0, sp: 0, fire: Math.random() * 1.5, tgt: -1, atk: 0, ne: -1, alt: (hsh(f.id, 3) - 0.5) * 0.9 }; this.fr.set(f.id, r); if (this.wq && this.wq[f.id]) { r.wp = this.wq[f.id]; r.k = 0; delete this.wq[f.id]; } }
       const show = !f.dead && (f.side === 0 || this._seen(T, f));
-      r.k += ((show ? 1 : 0) - r.k) * Math.min(1, dt * 4);
+      if (r.wp > 0) r.wp -= dt;   // 함대 전이로 들어온 함대는 광점이 모인 뒤 천천히 나타난다
+      r.k += ((show ? 1 : 0) - r.k) * Math.min(1, dt * (r.wp > 0 ? (r.wp > 1.1 ? 0.05 : 1.6) : 4));
       if (Math.hypot(f.x - r.x, f.z - r.z) > 14 || r.k < 0.02) { r.x = f.x; r.z = f.z; } else { r.x += (f.x - r.x) * k1; r.z += (f.z - r.z) * k1; }
       r.g = this.hAt(r.x, r.z); r.h += (r.g + hov + r.alt - r.h) * Math.min(1, dt * 3);
       if (r.atk > 0) r.atk -= dt;
@@ -769,12 +814,12 @@ export class TheaterMap {
       if (r.k < 0.02) { r.ne = ne; continue; }
       // 뱃머리: 가는 쪽, 싸우는 중이면 겨눈 쪽
       const er = f.to < 0 && r.atk > 0 && r.tgt >= 0 ? this.fr.get(r.tgt) : null;
-      let da = (er ? Math.atan2(-(er.x - r.x), -(er.z - r.z)) : Math.atan2(-f.hx, -f.hz)) - r.a; da = Math.atan2(Math.sin(da), Math.cos(da)); r.a += da * Math.min(1, dt * (f.flag ? 0.9 : 1.6));
-      const sn = Math.sin(r.a), cs = Math.cos(r.a), moving = f.to >= 0, bank = Math.max(-0.25, Math.min(0.25, -da * 0.6));
+      let da = (er ? Math.atan2(-(er.x - r.x), -(er.z - r.z)) : Math.atan2(-f.hx, -f.hz)) - r.a; da = Math.atan2(Math.sin(da), Math.cos(da)); r.a += da * Math.min(1, dt * CS.turn);
+      const sn = Math.sin(r.a), cs = Math.cos(r.a), moving = f.to >= 0, bank = Math.max(-0.4, Math.min(0.4, -da * CS.bank));
       r.sp += ((moving ? 1 : 0.45) - r.sp) * Math.min(1, dt * 2);
       if (!this.fru.intersectsSphere(_sph.set(_v.set(r.x, r.h, r.z), 11 * hs))) { r.ne = ne; continue; }   // 화면 밖의 함대는 그리지 않는다 (컬링)
-      const B = f.flag ? HL[f.side].flag : HL[f.side].cap, len = f.flag ? FLAGL : CAPL;
-      if (B.n < (f.flag ? 1 : MAXF)) { _m.compose(_v.set(r.x, r.h, r.z), _q.setFromEuler(_e.set(0, r.a, bank)), _s.setScalar(r.k * len * B.k * hs)); for (const im of B.list) im.setMatrixAt(B.n, _m); B.n++; }
+      const B = HL[f.side][cl], len = CS.len;
+      if (B.n < (f.flag ? 1 : MAXF)) { _m.compose(_v.set(r.x, r.h, r.z), _q.setFromEuler(_e.set(0, r.a, bank)), _s.set(r.k * len * B.k * hs * CS.sc[0], r.k * len * B.k * hs * CS.sc[1], r.k * len * B.k * hs)); for (const im of B.list) im.setMatrixAt(B.n, _m); B.n++; }
       glow(r.x + sn * len * 0.47 * hs, r.h, r.z + cs * len * 0.47 * hs, (f.flag ? 2.0 : 1.05) * hs * (0.75 + 0.35 * r.sp) * r.k, THR[f.side], 0.55);
       // 호위함: 전력이 줄면 하나씩 터져 사라진다
       if (r.ne > ne && r.ne >= 0 && show) { const o = ESC[r.ne - 1]; _v4.set(r.x + o[0] * cs + o[1] * sn, r.h + o[2], r.z - o[0] * sn + o[1] * cs); this._explode(_v4, false, f.side ? 0xff7a3a : 0xff9a40); }
@@ -786,21 +831,36 @@ export class TheaterMap {
       const sc = _c.set(SIDE[f.side]), ry = r.g + 0.3;
       ring(r.x, ry, r.z, (f.flag ? 3.0 : 2.2) * r.k, sc.multiplyScalar(0.3));
       seg(r.x, r.h - 0.4, r.z, r.x, ry, r.z, sc.r * 0.6, sc.g * 0.6, sc.b * 0.6);
-      // 이동 표시: 가는 전장까지 선 + 화살촉 (정찰된 적 함대만 — show 가 거른다)
-      if (f.to >= 0 && show) { const D = T.S[f.to], y = this.hAt(D.x, D.z) + 0.6, dx = D.x - r.x, dz = D.z - r.z, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl, cr = f.side ? [0.7, 0.2, 0.12] : [0.15, 0.55, 0.7], ex = D.x - ux * 7 * rs, ez = D.z - uz * 7 * rs;
+      // 이동 표시: 가는 전장까지 선 + 화살촉 (아군은 늘 · 적은 행선지를 정찰한 경우만 — 아니면 위치와 규모만)
+      if (f.to >= 0 && show && (f.side === 0 || FW.scanned(T, f))) { const D = T.S[f.to], y = this.hAt(D.x, D.z) + 0.6, dx = D.x - r.x, dz = D.z - r.z, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl, cr = f.side ? [0.7, 0.2, 0.12] : [0.15, 0.55, 0.7], ex = D.x - ux * 7 * rs, ez = D.z - uz * 7 * rs;
         seg(r.x, r.h - 0.2, r.z, ex, y, ez, cr[0], cr[1], cr[2]); seg(ex, y, ez, ex - ux * 2.2 * rs - uz * 1.3 * rs, y, ez - uz * 2.2 * rs + ux * 1.3 * rs, cr[0], cr[1], cr[2]); seg(ex, y, ez, ex - ux * 2.2 * rs + uz * 1.3 * rs, y, ez - uz * 2.2 * rs - ux * 1.3 * rs, cr[0], cr[1], cr[2]); }
       if (show && nh < MAXF * 2) { this.hpP.setXYZ(nh, r.x, r.h + (f.flag ? 2.1 : 1.3), r.z); this.hpV.setXYZW(nh, Math.max(0, f.str), f.side, f.flag ? 0.06 : 0.04, r.k); nh++; }
       // 포화
       if (f.eng > 0 && show && f.to < 0 && (r.fire -= dt) <= 0) { r.fire = this.Q.fire * (0.5 + Math.random()) * (f.flag ? 0.7 : 1); this._volley(T, f, r); }
     }
+    // 내 함대: 고르면 발밑에 흰 고리 · 정한 임무의 경로(금빛 점선 + 화살촉)와 목표 전장 고리
+    { const r0 = this.fr.get(0), f0 = T.F[0];
+      if (r0 && f0 && !f0.dead && r0.k > 0.05) {
+        const gy = r0.g + 0.45; if (this.selF) { ring(r0.x, gy, r0.z, 4.4 * r0.k, _c.set(0xe8f6ff).multiplyScalar(0.85)); ring(r0.x, gy + 0.02, r0.z, 5.2 * r0.k, _c.set(0xffe9a8).multiplyScalar(0.6)); }
+        if (T.ord) {
+          const path = FW.ordPath(T); let px = r0.x, pz = r0.z;
+          for (let q = 0; q < path.length; q++) {
+            const D = T.S[path[q]], dx = D.x - px, dz = D.z - pz, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl, ex = D.x - ux * 6.5 * rs, ez = D.z - uz * 6.5 * rs, L = Math.hypot(ex - px, ez - pz);
+            for (let k = 0; k < L - 2.2; k += 4.2) { const x0 = px + ux * k, z0 = pz + uz * k, x1 = px + ux * (k + 2.4), z1 = pz + uz * (k + 2.4); seg(x0, this.hAt(x0, z0) + 0.7, z0, x1, this.hAt(x1, z1) + 0.7, z1, 1, 0.82, 0.3); }
+            const y = this.hAt(ex, ez) + 0.8; seg(ex, y, ez, ex - ux * 2.6 * rs - uz * 1.6 * rs, y, ez - uz * 2.6 * rs + ux * 1.6 * rs, 1, 0.82, 0.3); seg(ex, y, ez, ex - ux * 2.6 * rs + uz * 1.6 * rs, y, ez - uz * 2.6 * rs - ux * 1.6 * rs, 1, 0.82, 0.3);
+            px = D.x - ux * 0.01; pz = D.z - uz * 0.01; px = D.x; pz = D.z;
+          }
+          const G = T.S[T.ord.goal]; ring(G.x, this.hAt(G.x, G.z) + 0.5, G.z, 9.4 * rs, _c.set(0xffd25a).multiplyScalar(0.9)); ring(G.x, this.hAt(G.x, G.z) + 0.52, G.z, 8.6 * rs, _c.set(0xffd25a).multiplyScalar(0.35));
+        }
+      } }
     // 번지는 고리(점령 · 카드 효과 — 한 번 번지고 사라진다)
     for (let i = this.fxRings.length - 1; i >= 0; i--) { const f = this.fxRings[i]; if ((f.t += dt) >= f.T) { this.fxRings.splice(i, 1); continue; } const k = f.t / f.T; ring(f.x, f.y, f.z, f.r * (f.grow ? 0.2 + 0.8 * Math.sqrt(k) : 1), _c.set(f.col).multiplyScalar((1 - k) * (1 - k) * Math.min(1, k * 8))); }
     R.count = nr; R.instanceMatrix.needsUpdate = true; if (R.instanceColor) R.instanceColor.needsUpdate = true;
     lp.needsUpdate = true; lc.needsUpdate = true; this.line.geometry.setDrawRange(0, nl * 2);
-    for (const h of HL) for (const B of [h.flag, h.cap, h.esc]) for (const im of B.list) { im.count = B.n; im.instanceMatrix.needsUpdate = true; }
+    for (const h of HL) for (const B of [h.flag, h.cap, h.car, h.des, h.esc]) for (const im of B.list) { im.count = B.n; im.instanceMatrix.needsUpdate = true; }
     this.shadow.count = nsd; this.shadow.instanceMatrix.needsUpdate = true;
     this.hp.geometry.instanceCount = nh; this.hpP.needsUpdate = true; this.hpV.needsUpdate = true; this.hp.material.uniforms.uAsp.value = W / H;
-    this._swarm(dt, T);
+    this._swarm(dt, T); this._skirmish(dt, T);
     this._drawFx(dt, na);
   }
   _drawFx(dt, na) {
@@ -811,7 +871,7 @@ export class TheaterMap {
       if (s.t >= s.T) { s.on = false; SM.setMatrixAt(i, ZERO); if (s.boom) { this._hit(s.b, s.col, s.boom * 2, s.trail ? 4 : 2); if (s.trail) this._spr(1, s.b, 0, 0.4, 0, 1.4, 0.4, 1.4, 0x2a2420, 0.3, 0.1, 0.6); } return; }
       if (s.t < 0) { SM.setMatrixAt(i, ZERO); return; }
       const k = s.t / s.T; let f = 1;
-      if (s.m === 1) { _v.copy(s.a); _v2.copy(s.b); f = (1 - k) * (1 - k) * Math.min(1, k * 7); }
+      if (s.m === 1) { _v.copy(s.a); _v2.copy(s.b); f = (1 - k) * (1 - k) * Math.min(1, s.t / Math.min(0.3, s.T * 0.5)); }
       else if (s.m === 2) {
         bez(s, Math.max(0, k - s.len), _v); bez(s, k, _v2); f = Math.min(1, k * 6);
         // 연기 꼬리 · 분사 빛
@@ -827,7 +887,7 @@ export class TheaterMap {
       for (let i = L.length - 1; i >= 0; i--) {
         const p = L[i]; p.t += dt; if (p.t >= p.T) { L[i] = L[L.length - 1]; L.pop(); continue; } if (p.t < 0 || n >= D.n) continue;
         const dr = Math.max(0, 1 - p.drag * dt); p.vx *= dr; p.vy *= dr; p.vz *= dr; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-        const k = p.t / p.T, a = p.a * Math.min(1, p.t / 0.09) * (1 - k) * (kind ? 1 : 1 - k);
+        const k = p.t / p.T, a = p.a * Math.min(1, p.t / Math.min(0.3, p.T * 0.6)) * (1 - k) * (kind ? 1 : 1 - k);
         D.P.setXYZ(n, p.x, p.y, p.z); D.S.setX(n, p.s0 + (p.s1 - p.s0) * (1 - (1 - k) * (1 - k))); D.C.setXYZW(n, p.r, p.g, p.b, a); n++;
       }
       (kind ? this.sprS : this.sprA).geometry.instanceCount = n; D.P.needsUpdate = D.C.needsUpdate = D.S.needsUpdate = true;
