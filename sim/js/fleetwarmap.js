@@ -322,7 +322,7 @@ export class TheaterMap {
     this.camera = new THREE.PerspectiveCamera(38, 2, 2, 9000);
     // 시점: 행성 중심을 보며 도는 카메라(방위 yaw · 기울기 pitch · 거리 d). g = 가려는 곳
     this.yaw = 0.3; this.pitch = 0.35; this.d = 340; this.g = { yaw: 0.3, pitch: 0.35, d: 340 }; this.vy = 0; this.vp = 0; this.auto = 0; this.fru = new THREE.Frustum(); this._hiT = 0; this._ls = 0; this.dragT = 0;
-    this.intro = 0; this.t = 0; this.sel = -1; this.selF = 0; this.follow = -1; this.slowT = 0; this.diveT = -1; this.diveK = 0; this.diveDur = 1.5;
+    this.intro = 0; this.t = 0; this.sel = -1; this.selF = 0; this.follow = -1; this.slowT = 0; this.diveT = -1; this.diveK = 0; this.diveDur = 2.6; this.rise = 0;
     this.rect = { x: 0, y: 0, w: 1, h: 1 }; this.W = 1; this.H = 1; this.p = -1; this.sid = null; this.fr = new Map(); this.T = null; this.drop = null; this.hov = -1; this.rej = null; this.sv = []; this.nP = 0; this.nAll = 0;
     this.sunV = new V3(0.5, 0.3, 0.8).normalize(); this.sunLive = new V3(0.5, 0.3, 0.8).normalize(); this.decKey = null; this.lanes = []; this.planetG = null;
     this.sun = new THREE.DirectionalLight(0xffffff, 2.8); sc.add(this.sun); sc.add(this.sun.target); this.hemi = new THREE.HemisphereLight(0xbfd4ff, 0x30384c, 1.2); sc.add(this.hemi);
@@ -501,7 +501,7 @@ export class TheaterMap {
     this.shotM.instanceMatrix.needsUpdate = true; this.fxRings.length = 0; this.parts[0].length = this.parts[1].length = 0;
     this.dOn.fill(0); this.dCnt.fill(0); this.dSide.fill(-1); for (let i = 0; i < this.dT; i++) this.drone.setMatrixAt(i, ZERO);
   }
-  reset() { this.selF = 0; this.fr.clear(); this.clearFx(); this.decKey = null; this.sel = -1; this.follow = -1; this.diveT = -1; this.diveK = 0; this.rej = null; this.stInit = 1; }
+  reset() { this.selF = 0; this.fr.clear(); this.clearFx(); this.decKey = null; this.sel = -1; this.follow = -1; this.diveT = -1; this.diveK = 0; this.rise = 0; this.rej = null; this.stInit = 1; }
   startIntro() { this.intro = 1; }
   dispose() {
     this._unbind();
@@ -759,26 +759,29 @@ export class TheaterMap {
     if (snap) { this.yaw = this.g.yaw; this.pitch = this.g.pitch; this.d = this.g.d; this.auto = 0; } else { this.auto = 1; this.slowT = 0.8; }
   }
   // 출격: 영토 s 로 파고든다 (T 초). diveK 0 → 1
-  dive(s, T = 1.5) { this.follow = -1; this._aim(this.sv[s]); this.g.d = R * 1.26; this.auto = 1; this.diveT = 0; this.diveDur = T; this.diveK = 0; this.vy = this.vp = 0; }
+  //   대기권으로 내려앉는 느낌: 표면 바로 위까지 서서히 다가간다 (취소하면 cancelDive 로 처음 시점으로 되돌아간다)
+  dive(s, T = 2.6) { this._pre = { yaw: this.yaw, pitch: this.pitch, d: this.d }; this.follow = -1; this._aim(this.sv[s]); this.g.d = R * 1.06; this.auto = 1; this.diveT = 0; this.diveDur = T; this.diveK = 0; this.vy = this.vp = 0; this.rise = 0; }
+  // 진입 취소: 파고들던 시점이 처음 자리로 부드럽게 물러난다
+  cancelDive() { if (this.diveT < 0) return; const p = this._pre; this.diveT = -1; this.diveK = 0; if (p) { this.g.yaw = p.yaw; this.g.pitch = p.pitch; this.g.d = p.d; } this.auto = 1; this.slowT = 1.4; this.rise = 1; this.vy = this.vp = 0; }
   skipDive() { if (this.diveT >= 0) this.diveT = this.diveDur; }
   // 복귀: 영토 s 가까이에서 물러나며 넓어진다
-  riseFrom(s) { this.diveT = -1; this.diveK = 0; this.follow = -1; const v = this.sv[s]; if (!v) return; this._aim(v); this.yaw = this.g.yaw; this.pitch = this.g.pitch; this.d = R * 1.26; this.g.d = this._fit() * 0.92; this.auto = 1; this.slowT = 1.6; this.vy = this.vp = 0; }
+  riseFrom(s) { this.diveT = -1; this.diveK = 0; this.follow = -1; const v = this.sv[s]; if (!v) return; this._aim(v); this.yaw = this.g.yaw; this.pitch = this.g.pitch; this.d = R * 1.06; this.g.d = this._fit() * 0.92; this.auto = 1; this.slowT = 2.4; this.rise = 1; this.vy = this.vp = 0; }
   _cam(dt) {
     const r = this.rect, c = this.camera, g = this.g;
-    if (this.slowT > 0) this.slowT -= dt;
+    if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.rise = 0; }
     if (this.diveT >= 0) { this.diveT = Math.min(this.diveDur, this.diveT + dt); this.diveK = this.diveT / this.diveDur; }
     c.aspect = this.W / this.H;
     if (this.follow >= 0) { const rc = this.fr.get(this.follow), f = this.T && this.T.F[this.follow]; if (!f || f.dead || !rc) this.follow = -1; else { this._aim(rc.n); this.auto = 1; } }
     if (this.dragging && performance.now() - this._ls > 120) this.vy = this.vp = 0;
     if (this.auto > 0) {
-      const rate = this.diveT >= 0 ? (2.6 / this.diveDur) * 1.5 : this.slowT > 0 ? 2.2 : 3.4, k = 1 - Math.exp(-dt * rate);
+      const rate = this.diveT >= 0 ? (2.6 / this.diveDur) * 1.5 : this.slowT > 0 ? (this.rise ? 1.4 : 2.2) : 3.4, k = 1 - Math.exp(-dt * rate);
       this.yaw += wrapPI(g.yaw - this.yaw) * k; this.pitch += (g.pitch - this.pitch) * k; this.d += (g.d - this.d) * k;
       if (this.follow < 0 && this.diveT < 0 && Math.abs(wrapPI(g.yaw - this.yaw)) + Math.abs(g.pitch - this.pitch) + Math.abs(g.d - this.d) / R < 0.004) this.auto = 0;
     } else {
       if (!this.dragging && (this.vy || this.vp)) { this.yaw += this.vy * dt; this.pitch = clamp(this.pitch + this.vp * dt, -1.45, 1.45); const f = Math.exp(-dt / 0.45); this.vy *= f; this.vp *= f; if (Math.abs(this.vy) + Math.abs(this.vp) < 0.004) this.vy = this.vp = 0; g.yaw = this.yaw; g.pitch = this.pitch; }
       this.d += (g.d - this.d) * (1 - Math.exp(-dt * 9));
     }
-    this.d = clamp(this.d, R * 1.12, this._dmax() * 1.05);
+    this.d = clamp(this.d, this.diveT >= 0 || this.rise ? R * 1.03 : R * 1.12, this._dmax() * 1.05);
     const i = ease(this.intro), d = this.d * (1 + i * 0.9), pit = this.pitch, yaw = this.yaw + i * 0.6, cp = Math.cos(pit);
     c.position.set(Math.sin(yaw) * cp * d, Math.sin(pit) * d, Math.cos(yaw) * cp * d); c.lookAt(0, 0, 0);
     c.setViewOffset(this.W, this.H, this.W / 2 - (r.x + r.w / 2), this.H / 2 - (r.y + r.h / 2), this.W, this.H);
