@@ -248,14 +248,55 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await page.waitForTimeout(600);
   const tgt = await FWe("let i = T.S.findIndex((S) => !FW.canSortie(T, S.i) && S.own !== 1 && !S.hq); if (i < 0) i = T.S.findIndex((S) => !FW.canSortie(T, S.i)); T.S[i].objs = ['hunt', 'relay']; FW.store(s); const o = g.ui._map.secScreen(i); return { i, x: o.x, y: o.y, c: T.S[i].c }");
   await FWe("const m = g.ui._map; m.focusSector(arg, true, 170); m.selF = 0; return 0", tgt.i); await snap(); await page.waitForTimeout(900);
-  for (let k = 0; k < 3; k++) {
-    const o = await FWe("const o = g.ui._map.secScreen(arg); return { x: o.x, y: o.y }", tgt.i);
-    await page.touchscreen.tap(o.x, o.y + (k === 0 ? 14 : k === 1 ? 0 : -14)); await page.waitForTimeout(500);
-    if (await page.evaluate(() => window.__game.ui._map.sel) === tgt.i) break;
-  }
-  const sel = await page.evaluate(() => ({ sel: window.__game.ui._map.sel, info: (document.querySelector(".fwside .inf") || {}).innerText || "", go: !!document.querySelector('.fwside [data-a="fwsortie"]:not([disabled])') }));
-  chk(sel.sel === tgt.i && /승리 조건 후보/.test(sel.info) && /아군/.test(sel.info) && sel.go, `전장을 누르면 정보(우세도 · 전력 · 승리 조건 후보)와 '지원 출격' (전장 ${sel.sel})`);
+  const tapSec = async (i) => {
+    for (let k = 0; k < 3; k++) {
+      const o = await FWe("const o = g.ui._map.secScreen(arg); return { x: o.x, y: o.y }", i);
+      await page.touchscreen.tap(o.x, o.y + (k === 0 ? 14 : k === 1 ? 0 : -14)); await page.waitForTimeout(150);
+      if (await page.evaluate(() => window.__game.ui._map.sel) === i) return true;
+      await page.waitForTimeout(400);
+    }
+    return false;
+  };
+  const ent = () => page.evaluate(() => { const u = window.__game.ui._fw, m = window.__game.ui._map; return { launching: u.launching, pre: u.pre, diveT: m.diveT, diveK: m.diveK, d: m.d, sel: m.sel, started: u.started, cancel: (() => { const e = document.querySelector(".fwcancel"); return !!e && getComputedStyle(e).display !== "none"; })(), fade: !!document.querySelector(".fwfade.on"), atm: +(document.querySelector(".fwatm") || { style: {} }).style.opacity || 0 }; });
+  // 진입 불가(canSortie 거짓 아님) 영토: 선택 + 이유만, 진입하지 않는다
+  const blk = await FWe("T.sortieCd = 0; const i = T.S.findIndex((S) => !!FW.canSortie(T, S.i)); return i < 0 ? null : { i, why: FW.canSortie(T, i) }");
+  if (blk) {
+    await FWe("g.ui._map.focusSector(arg, true, 170); g.ui._map.selF = 0; return 0", blk.i); await snap(); await page.waitForTimeout(700);
+    await tapSec(blk.i); await page.waitForTimeout(1300);
+    const e0 = await ent();
+    chk(!e0.launching && e0.diveT < 0 && e0.sel >= 0, `출격 불가 영토를 누르면 진입하지 않고 이유만 (${blk.why}) ${JSON.stringify(e0)}`);
+  } else console.log("  (출격 불가 영토 없음 — 건너뜀)");
+  await FWe("g.ui._map.focusSector(arg, true, 170); g.ui._map.selF = 0; g.ui._map.sel = -1; return 0", tgt.i); await snap(); await page.waitForTimeout(700);
+  // 함대가 선택돼 있으면 영토 탭은 이동 명령(진입하지 않는다)
+  await FWe("g.ui._map.selF = 1; return 0");
+  { const o = await FWe("const o = g.ui._map.secScreen(arg); return { x: o.x, y: o.y }", tgt.i); await page.touchscreen.tap(o.x, o.y + 14); await page.waitForTimeout(500); }
+  { const e = await ent(); chk(!e.launching && e.diveT < 0, "함대를 고른 채 영토를 누르면 이동 명령 — 진입 연출은 없다"); }
+  await FWe("g.ui._map.selF = 0; g.ui._map.sel = -1; FW.cancelOrder(T); FW.store(s); g.ui._fw.hudT = 0; return 0"); await page.waitForTimeout(300);
+  // 함대 없음 → 영토 탭: 선택 정보 → 진입 연출
+  const okSel = await tapSec(tgt.i);
+  const e1 = await ent();
+  const info = await page.evaluate(() => (document.querySelector(".fwside .inf") || {}).innerText || "");
+  chk(okSel && e1.launching && e1.sel === tgt.i && e1.cancel && /승리 조건 후보/.test(info) && /아군/.test(info), `영토 탭 → 선택 하이라이트·정보 + 취소 단추 (전장 ${e1.sel})`);
   await shot("4-sector");
+  await page.waitForFunction(() => window.__game.ui._map.diveT >= 0, null, LONG);
+  await page.waitForFunction(() => window.__game.ui._map.diveK > 0.3, null, LONG);
+  const e2 = await ent();
+  chk(e2.launching && e2.diveK > 0.25 && e2.diveK < 0.95 && e2.d < 150 && e2.atm > 0, `진입 연출 중간: 대기권으로 하강 (진행 ${e2.diveK.toFixed(2)} · 거리 ${e2.d.toFixed(0)} · 대기 ${e2.atm})`);
+  await shot("4-dive-mid");
+  const yaw0 = await cam(); await page.evaluate(() => window.__game.ui._map.drag(60, 40)); const yaw1 = await cam();
+  chk(yaw0.yaw === yaw1.yaw && yaw0.pitch === yaw1.pitch, "진입 연출 중 지도 입력은 잠긴다");
+  // 취소: 연출 중 탭 → 중단하고 지도로
+  await tap(".fwcancel");
+  await page.waitForTimeout(1800);
+  const e3 = await ent();
+  chk(!e3.launching && e3.diveT < 0 && !e3.started && !e3.cancel && !e3.fade && e3.d > e2.d + 20 && e3.sel === tgt.i, `취소 단추 → 중단 · 지도로 부드럽게 복귀 (거리 ${e2.d.toFixed(0)} → ${e3.d.toFixed(0)})`);
+  await shot("4-cancel");
+  // 화면 아무 곳이나 탭해도 취소
+  await tapSec(tgt.i); await page.waitForFunction(() => window.__game.ui._map.diveT >= 0, null, LONG); await page.waitForTimeout(600);
+  await page.touchscreen.tap(300, 150); await page.waitForTimeout(500);
+  { const e = await ent(); chk(!e.launching && e.diveT < 0 && !e.started, "연출 중 지도를 탭해도 취소"); }
+  await page.waitForTimeout(1500);
+  await FWe("g.ui._map.focusSector(arg, true, 170); g.ui._map.sel = arg; return 0", tgt.i); await snap(); await page.waitForTimeout(600);
   // ── 4-1) 전술 카드 끌어다 놓기 (버프·디버프)
   await FWe("u.paused = true; g.ui.a_fwview('home')"); await snap(); await page.waitForTimeout(500);
   const dset = await FWe("T.energy = 6; T.refill = []; T.hand = ['fire', 'jam', 'guard', 'scan'].map((k) => T.deck.indexOf(k)); let A = T.S.findIndex((S) => !S.hq && !FW.cardOk(T, 'fire', S.i)); if (A < 0) A = 0; let B = T.S.findIndex((S) => S.i !== A && S.own !== 1 && !FW.cardOk(T, 'jam', S.i) && FW.angle(T.S[A].v, S.v) < 1.3); if (B < 0) B = A; g.ui._fw.handKey = ''; g.ui._fw.hudT = 0; const m = g.ui._map; m._aim(m.sv[A].clone().add(m.sv[B]).normalize()); m.g.d = m._fit() * 0.95; m.yaw = m.g.yaw; m.pitch = m.g.pitch; m.d = m.g.d; m.auto = 0; m.vy = m.vp = 0; return { A, B, hand: T.hand.slice() }");
@@ -304,8 +345,9 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   chk(ex.n === 1 && ex.re && !ex.left.includes("fire") && ex.m === 1 && chip2 === ex.left.length, "같은 효과는 갱신 · 시간이 다하면 효과와 표지가 사라진다");
   await FWe("u.paused = false; T.sortieCd = 0; T.S[arg].fx.jam = T.t + 300; FW.store(s)", tgt.i);
   const tBefore = await FWe("return { t: T.t, c: T.S.map((S) => S.c), swon: T.swon }");
+  await FWe("g.ui._map.sel = arg; g.ui._fw.hudT = 0; return 0", tgt.i); await page.waitForTimeout(400);
   await tap('.fwside [data-a="fwsortie"]');
-  chk(await page.evaluate(() => window.__game.ui._fw.launching && window.__game.ui._map.diveT >= 0), "지원 출격 → 시점이 전장으로 파고든다");
+  chk(await page.evaluate(() => window.__game.ui._fw.launching && window.__game.ui._map.diveT >= 0), "지원 출격 단추 → 같은 진입 연출(전장으로 파고든다)");
   await page.waitForTimeout(700); await shot("4-dive");
   await page.waitForFunction(() => window.__game.session && window.__game.session.mode && window.__game.session.mode.arm, null, LONG);
   const cd = await M("return { state: m.state, cam: !!s.debugCam, obj: m.O.k, live: !!m.st, map: s.cfg.map }");
@@ -323,6 +365,9 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await back();
   const after = await FWe("return { c: T.S.map((S) => S.c), swon: T.swon, sortie: T.sortie, msg: (document.querySelector('.fwmsg') || {}).textContent || '' }");
   chk(after.swon === tBefore.swon + 1 && after.c[tgt.i] > tBefore.c[tgt.i] + 20 && !after.sortie, `승리 조건 달성 → 복귀 · 우세도 ${Math.round(tBefore.c[tgt.i])} → ${Math.round(after.c[tgt.i])}`);
+  { const r = await page.evaluate(() => { const m = window.__game.ui._map; return { rise: m.rise, d: m.d, gd: m.g.d, fade: !!document.querySelector(".fwfade.out") }; });
+    chk(r.rise === 1 && r.d < r.gd && r.fade, `복귀: 어둠에서 서서히 밝아지며 줌아웃 (거리 ${r.d.toFixed(0)} → ${r.gd.toFixed(0)})`); }
+  await shot("4-return-mid");
   await snap(); await page.waitForTimeout(600); await shot("4-return");
 
   // ── 5) 승리 조건 하나씩
