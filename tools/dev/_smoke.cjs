@@ -1,0 +1,27 @@
+const { chromium } = require("playwright");
+(async () => {
+  const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+  const ctx = await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message + " " + String(e.stack||"").split("\n").slice(1,3).join("|"))); page.on("console", m => { if (m.type()==="error") errs.push("C:"+m.text()); });
+  await page.goto("http://localhost:8795/index.html"); await page.waitForFunction(() => !!window.__game, null, {timeout:180000});
+  await page.evaluate(() => { const g = window.__game; if (g.ui.tut) g.ui.tut.skipAll(); g.autoQ = false; g.ui.show("main"); });
+  const FWe = (src, arg) => page.evaluate(([src, arg]) => Promise.all([import("./js/fleetwarcore.js"), import("./js/garage.js")]).then(([FW, GP]) => { const g = window.__game, s = FW.load(); return new Function("FW", "GP", "g", "u", "s", "T", "arg", src)(FW, GP, g, g.ui._fw, s, s && s.th, arg); }), [src, arg]);
+  await FWe("let st = FW.newState('normal'); FW.enter(st,0); FW.choose(st, st.th.strats[0]); for(let i=0;i<150;i++) FW.step(st.th,0.2); st.th.ev.length=0; FW.store(st); g.ui._fwU(); g.ui.sel.mode='fleetwar'; g.ui._group='mission'; g.ui.show('setup');");
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: "/tmp/claude-0/s/902061338765/scratchpad/s1.png" });
+  const r = await FWe("const u2=g.ui._fw; T.sortieCd=0; let i=T.S.findIndex(S=>!FW.canSortie(T,S.i)&&S.own!==1); if(i<0) i=T.S.findIndex(S=>!FW.canSortie(T,S.i)); u2.sortieSec=i; u2.launching=true; u2.started=true; g.ui._fwRgOpen(); return i;");
+  console.log("sector", r);
+  await page.waitForTimeout(2500);
+  const snap = () => page.evaluate(() => { const m = window.__game.ui._rmap; m.intro = 0; m.cx = m.g.cx; m.cz = m.g.cz; m.yaw = m.g.yaw; m.pitch = m.g.pitch; m.d = m.g.d; });
+  await snap(); await page.waitForTimeout(1500);
+  await page.screenshot({ path: "/tmp/claude-0/s/902061338765/scratchpad/s2.png" });
+  await FWe("const R=T.rb; for(let k=0;k<420;k++){ FW.rbStep(T,0.1); const tn=FW.rbTurn(R); if(tn.open && !R.pend[0]) { for(const u of R.U) if(!u.side&&!u.dead) FW.rbOrder(T,u.id,'atk',{tp:2}); } }");
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: "/tmp/claude-0/s/902061338765/scratchpad/s3.png" });
+  await FWe("const R=T.rb; for(let k=0;k<150;k++){ FW.rbStep(T,0.1);} ");
+  await snap(); await page.waitForTimeout(1500);
+  await page.screenshot({ path: "/tmp/claude-0/s/902061338765/scratchpad/s4.png" });
+  console.log(JSON.stringify(await FWe("const R=s.th.rb; return R? {obj:R.obj,t:R.t,over:R.over,g:R.g,pts:R.P.map(p=>p.own)}:null")));
+  console.log(errs.slice(0,8));
+  await b.close();
+})();
