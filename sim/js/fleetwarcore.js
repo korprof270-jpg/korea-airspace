@@ -16,10 +16,10 @@
 //  · 시야: 아군 전장 · 아군 함대가 있는 전장 · 아군 전장과 이어진 전장 · 정찰한 전장만 보인다. 나머지 전장의 적 전력은 알 수 없다
 //  · 내 함대: 기함 함대 하나(T.F[0])는 맵에서 골라 이동할 전장과 임무(점령 · 방어 · 정찰 · 지원)를 직접 정한다(orderFleet). 나머지 아군은 자동 지휘
 //    적 함대는 위치와 규모만 보인다 — 가는 곳(행선지)은 정찰한 전장에서만 알 수 있다(scanned). 아군의 이동 경로는 늘 보인다
-//  · 저장: records.fleetwar (v 13 — 예전 저장은 버린다). 전역은 st.th 에 통째로 담겨 있다(이어 하기). 영토 자리는 S[i].q(자리) · S[i].v(중심) 로 남긴다
+//  · 저장: records.fleetwar (v 14 — 예전 저장은 버린다). 전역은 st.th 에 통째로 담겨 있다(이어 하기). 영토 자리는 S[i].q(자리) · S[i].v(중심) 로 남긴다
 import { records, save } from "./config.js";
 
-export const VER = 13;
+export const VER = 14;
 export const DIFFS = [["easy", "쉬움"], ["normal", "보통"], ["mid", "중상"], ["hard", "어려움"]];
 export const DEFAULT_DIFF = "mid";   // 난이도 선택 없음: 보통과 어려움 사이로 고정
 // 타일 지형: spd 이동 · rng 사거리 · dout 주는 피해 · din 받는 피해 · rate 공격 속도 · regen 초당 내구(비율, 음수면 깎인다) · hide 은폐 · mine 기뢰 · block 통행 불가 · dh 고도 보정
@@ -289,7 +289,7 @@ function offer(o, p, ns) {
 function genTheater(st, p) {
   const K = DK[st.diff], o = { seed: (st.seed ^ Math.imul(p + 1, 0x9e3779b1) ^ Math.imul(st.tries[p] + 1, 0x85ebca6b)) | 0 }, ws = o.seed, G = genSectors(o, p, ws);
   const T = { p, seed: o.seed, sid: o.seed, t: 0, dur: durOf(p), S: G.S, BL: G.BL, F: [], ev: [], strat: "", over: null, energy: E_START, eT: 0, hand: [], pile: [], refill: [], used: 0,
-    sortieCd: 0, sortie: null, foeTac: 50 * K.tac + rnd(o) * 20, lostSec: 0, kills: 0, swon: 0, aces: 0, bases: 0, diff: st.diff, ai: [{ t: 0 }, { t: 1.2 }] };
+    sortieCd: 0, sortie: null, rb: null, rbN: 0, foeTac: 50 * K.tac + rnd(o) * 20, lostSec: 0, kills: 0, swon: 0, aces: 0, bases: 0, diff: st.diff, ai: [{ t: 0 }, { t: 1.2 }] };
   T.seed = o.seed;
   Object.assign(T, offer(T, p, T.S.length));
   // 개전: 아군은 본진과 그 앞 전장 하나만 가진다 (소수 함대). 적은 본진(어디인지 모른다)과 그 앞 전장 하나. 나머지는 미정 · 안개
@@ -432,6 +432,7 @@ function ordStep(T, f) {
 }
 // 편 side 의 함대 판단: 지키기 · 치기 · 앞으로 나가기 · 물러나 고치기
 function think(T, f) {
+  if (f.rb) return;   // 지역 전투에 나가 있는 함대
   const side = f.side, me = side ? -1 : 1, S = T.S[f.at], [a, b] = forces(T, f.at), mine = side ? b : a, foe = side ? a : b, hqI = side ? 1 : 0, foeHq = side ? 0 : 1;
   const agg = side ? DK[T.diff].agg * (0.9 + T.p * 0.03) : SK(T, "wall") ? 0.75 : 1;
   // 물러나기: 전력이 바닥나면 가까운 아군 전장으로
@@ -695,6 +696,7 @@ export function step(T, dt) {
   }
   // 전장마다: 교전 · 우세도 · 수리
   for (const S of T.S) {
+    if (T.rb && !T.rb.over && T.rb.s === S.i) continue;   // 지역 전투 중인 영토는 전역에서 멈춰 있다 (결과를 받아 반영한다)
     let a = 0, b = 0, na = 0, nb = 0;
     for (const f of T.F) if (!f.dead && f.at === S.i && f.to < 0) { if (f.side) { b += power(f); nb++; } else { a += power(f); na++; } }
     const M = SMOD[S.k] || SMOD.open, atk = M.atk || 1, X = mods(T, S.i), fight = a > 0 && b > 0;
@@ -769,6 +771,331 @@ export function sortieEnd(st, res) {
   return { res, s: q.s, obj: q.obj, dc: Math.round(S.c - c0), own0, own1: S.own };
 }
 
+// ── 지역 전투 ──
+//  영토 하나를 직접 지휘한다. 넓은 평면 + 3D 지형(산 · 계곡 · 고원 — 영토 시드와 지형 종류가 모양을 정한다) 위에서 양쪽 함대가 실시간으로 움직이고 싸운다.
+//  · 거점(3~6곳): 두 본거지 + 사이의 거점. 거점 안의 전력이 앞서면 점령이 차오른다. 점령한 거점 수 · 격파 수가 전과 게이지(0~100)를 채운다
+//  · 승리: 본진 점령(적 거점을 차지) · 기함 격파 · 우세 유지(시간 종료 때 게이지) — 영토마다 하나. 한쪽이 전멸하거나 시간이 끝나면 우세로 가른다
+//  · 명령(턴): 18초마다 11초 동안 명령 창이 열린다. 창이 열려 있는 동안 정한 명령은 '대기' 상태로 쌓이고, 확정하거나 창이 닫히면 한꺼번에 적용된다. 건너뛰면 이전 명령을 그대로 이어 간다
+//    이동(지점으로) · 공격(적 함대나 거점을 친다) · 방어(자리를 지킨다 · 피해 감소) · 수리(물러나 고친다 · 이동 느림 · 화력 낮음). 실시간은 멈추지 않는다
+//  · 안개: 적 함대는 아군의 시야 안에서만 보인다. 규모(함대 수)만 알려 주고 행선지는 알 수 없다. 적 지휘관은 전역과 같은 성향(T.fc.style)으로 움직인다
+//  · 전역과의 연결: 그 영토에 있던 전역 함대가 그대로 나온다(fid). 끝나면 남은 전력이 전역 함대에 돌아가고, 이기면 영토를 점령한다. 그동안 그 영토는 전역에서 멈춰 있다 (T.rb)
+export const RB = { W: 190, D: 140, DUR: 300, TURN: 18, OPEN: 11, RNG: 24, VIS: 42, RP: 14, SPD: 4.6, KDR: 0.019, EN: 0.25 };
+export const RBOBJ = {
+  base: { name: "본진 점령", txt: "적 거점을 점령" },
+  ace: { name: "기함 격파", txt: "적 기함을 격파" },
+  time: { name: "우세 유지", txt: "시간 안에 앞선다" },
+};
+export const RBORD = {
+  hold: { name: "대기", txt: "제자리에서 맞선다" }, move: { name: "이동", txt: "지점으로 간다" }, atk: { name: "공격", txt: "적 함대·거점을 친다" },
+  def: { name: "방어", txt: "자리를 지킨다 · 피해 감소" }, rep: { name: "수리", txt: "물러나 고친다 · 화력 낮음" },
+};
+// 지형 종류별 높이 특성: amp 높이 · rg 잔 굴곡 · pl 고원 계단 · cn 협곡 · mt 산맥 · bs 분지(가운데 오목)
+const RBT = {
+  open: { amp: 8, rg: 0.5, pl: 0.2, cn: 0.3, mt: 0.25 }, lane: { amp: 6, rg: 0.35, pl: 0.15, cn: 0.6, mt: 0.1 }, hq: { amp: 9, rg: 0.4, pl: 0.55, cn: 0.2, mt: 0.25 },
+  rock: { amp: 15, rg: 0.8, pl: 0.55, cn: 0.35, mt: 0.65 }, shade: { amp: 12, rg: 0.6, pl: 0.35, cn: 0.5, mt: 0.4 }, glare: { amp: 10, rg: 0.4, pl: 0.7, cn: 0.15, mt: 0.2 },
+  heat: { amp: 11, rg: 0.9, pl: 0.3, cn: 0.6, mt: 0.4 }, cloud: { amp: 7, rg: 0.3, pl: 0.3, cn: 0.2, mt: 0.15 }, acid: { amp: 9, rg: 0.55, pl: 0.2, cn: 0.4, mt: 0.3 },
+  relay: { amp: 9, rg: 0.4, pl: 0.6, cn: 0.2, mt: 0.25 }, mine: { amp: 8, rg: 0.7, pl: 0.2, cn: 0.3, mt: 0.3 }, debris: { amp: 10, rg: 0.8, pl: 0.3, cn: 0.3, mt: 0.45 },
+  dust: { amp: 11, rg: 0.6, pl: 0.4, cn: 0.4, mt: 0.35 }, storm: { amp: 8, rg: 0.5, pl: 0.15, cn: 0.2, mt: 0.2 }, magnet: { amp: 10, rg: 0.5, pl: 0.4, cn: 0.3, mt: 0.35 },
+  well: { amp: 7, rg: 0.3, pl: 0.1, cn: 0.1, mt: 0.1, bs: 1 }, ice: { amp: 13, rg: 0.7, pl: 0.35, cn: 0.45, mt: 0.5 },
+};
+export const rbAmp = (R) => (RBT[R.k] || RBT.open).amp;
+const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const hn2 = (R, x, z, f, s) => vn3(x * f, 0.37, z * f, R.ws + s);
+// 지형 높이(거점 자리는 평평하게 고르기 전의 값)
+export function rbRaw(R, x, z) {
+  const K = RBT[R.k] || RBT.open, u = x + R.ox, v = z + R.oz;
+  let h = hn2(R, u, v, 0.021, 0) * 0.52 + hn2(R, u, v, 0.047, 1) * 0.26 + hn2(R, u, v, 0.11, 2) * 0.1 * (0.5 + K.rg) + hn2(R, u, v, 0.26, 3) * 0.05 * K.rg;
+  const r = 1 - Math.abs(2 * hn2(R, u + 40, v - 20, 0.03, 4) - 1); h += r * r * r * K.mt * 0.85;
+  const q = h * 5, fl = Math.floor(q); h = h * (1 - K.pl) + ((fl + sm(0.3, 0.7, q - fl)) / 5) * K.pl;
+  h -= K.cn * 0.55 * (1 - sm(2.5, 14, Math.abs(z - R.cz - 20 * Math.sin(x * 0.034 + R.ph))));
+  if (K.bs) h -= 0.55 * (1 - sm(10, 62, Math.hypot(x * 0.8, z)));
+  return Math.max(0, h) * K.amp * 1.2;
+}
+export function rbHeight(R, x, z) {
+  let h = rbRaw(R, x, z);
+  for (const p of R.P) { const d = Math.hypot(x - p.x, z - p.z), w = 1 - sm(RB.RP * 0.65, RB.RP * 1.7, d); if (w > 0) h += (p.h - h) * w; }
+  return h;
+}
+const rbPw = (u) => u.pw * (0.35 + 0.65 * Math.max(0, u.hp));
+const rlg = (R, a, k = "n") => { R.lg.push({ n: ++R.ln, t: Math.round(R.t * 10) / 10, a, k }); if (R.lg.length > 10) R.lg.shift(); };
+const rev = (R, e) => { if (R.ev.length < 80) R.ev.push(e); };
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+function rbMk(R, side, o) {
+  const u = Object.assign({ id: R.U.length, side, flag: 0, pw: 1, hp: 1, x: 0, z: 0, yaw: side ? -PI / 2 : PI / 2, sp: 0, mode: "hold", tx: 0, tz: 0, tgt: -1, tp: -1, path: null, po: null, fid: -1, dead: 0, eng: 0, fg: -1, fgT: 0, kills: 0, tk: rnd(R) * 2, name: "", wp: 0, by: -1, yr: 0 }, o);
+  u.tx = u.x; u.tz = u.z; R.U.push(u); return u;
+}
+const rbSlot = (R, side, k, spread = 1) => { const B = R.P[side]; return { x: B.x + (side ? -1 : 1) * (7 + (k % 2) * 9), z: B.z + ((k >> 1) - 1.0 + (k % 2) * 0.5) * 16 * spread }; };
+// 영토 s 로 지역 전투를 연다. 돌려주는 값 = R (안 되면 null)
+export function rbStart(st, s) {
+  const T = st.th; if (!T || T.rb || canSortie(T, s)) return null;
+  const S = T.S[s], K = DK[T.diff], p = T.p; T.rbN = (T.rbN || 0) + 1;
+  const o = { seed: (T.seed ^ Math.imul(s + 1, 0x2545f491) ^ Math.imul(T.rbN, 0x9e3779b1)) | 0 };
+  const R = { v: 1, s, p, k: RBT[S.k] ? S.k : "open", ws: o.seed, seed: o.seed ^ 0x3c6ef372, ox: rnd(o) * 500, oz: rnd(o) * 500, ph: rnd(o) * 6.28, cz: (rnd(o) - 0.5) * 36, t: 0, dur: RB.DUR, obj: "", U: [], P: [], rq: [[], []], g: [0, 0], ev: [], lg: [], ln: 0, over: null, vis: {}, pend: {}, skip: -1, wo: 1,
+    ai: { next: 7, plan: "", hist: [] }, scan: 0, visT: 0, kills: 0, lost: 0, name: S.name, hq: S.hq, own0: S.own, c0: Math.round(S.c) };
+  R.obj = S.hq === 2 ? "base" : wpick(R, ["base", "ace", "time"], [4, 3, 2 + (S.k === "open" ? 1 : 0)]);
+  // 거점: 본거지 둘 + 사이의 거점 (서로 떨어지게)
+  const nP = wpick(R, [3, 4, 5, 6], [1.2, 3, 2.4, 1.1]);
+  R.P.push({ i: 0, x: -74 + rnd(R) * 6, z: (rnd(R) - 0.5) * 30, c: 100, own: 1, base: 1, name: "아군 거점", h: 0 });
+  R.P.push({ i: 1, x: 74 - rnd(R) * 6, z: (rnd(R) - 0.5) * 30, c: -100, own: -1, base: 2, name: S.hq === 2 ? "적 본진" : "적 거점", h: 0 });
+  for (let i = 2; i < nP; i++) {
+    let bx = 0, bz = 0, bs = -1e9;
+    for (let c = 0; c < 48; c++) { const x = (rnd(R) - 0.5) * 100, z = (rnd(R) - 0.5) * 96; let md = 1e9; for (const q of R.P) md = Math.min(md, Math.hypot(x - q.x, z - q.z)); const sc = Math.min(md, 44) + rnd(R) * 7 - (md < 30 ? 50 : 0); if (sc > bs) { bs = sc; bx = x; bz = z; } }
+    R.P.push({ i, x: bx, z: bz, c: Math.round(clamp(S.c * 0.35, -40, 40)), own: 0, base: 0, name: "거점 " + "가나다라"[i - 2], h: 0 });
+  }
+  const amp = rbAmp(R); for (const q of R.P) q.h = clamp(rbRaw(R, q.x, q.z), amp * 0.14, amp * 0.72);
+  // 부대: 그 영토에 있던 전역 함대가 먼저 나온다. 모자라면 지원 함대
+  const fa = T.F.filter((f) => !f.dead && f.at === s && f.to < 0 && f.side === 0).sort((a, b) => b.flag - a.flag || b.pw * b.str - a.pw * a.str).slice(0, 5), fe = T.F.filter((f) => !f.dead && f.at === s && f.to < 0 && f.side === 1).sort((a, b) => b.pw * b.str - a.pw * a.str).slice(0, 6);
+  const nA = clamp(fa.length + 2, 3, 5), nE = clamp(fe.length + (S.own === -1 ? 2 : 1) + (S.hq === 2 ? 1 : 0) + (p >= 4 ? 1 : 0), 3, 6), epw = 1 + (K.n * FOE_K[p] - 1) * RB.EN;
+  const listA = [], listE = [];
+  for (let i = 0; i < nA; i++) { const f = fa[i]; listA.push(f ? { fid: f.id, pw: f.pw, hp: clamp(f.str, 0.15, 1), flag: f.flag } : { pw: 1, hp: 1, flag: 0 }); }
+  for (let i = 0; i < nE; i++) { const f = fe[i]; listE.push(f ? { fid: f.id, pw: 1 + (f.pw - 1) * RB.EN, hp: clamp(f.str, 0.2, 1), flag: 0 } : { pw: epw * (0.92 + rnd(R) * 0.16), hp: 1, flag: 0 }); }
+  if (R.obj === "ace" || S.hq === 2) { listE.sort((a, b) => b.pw - a.pw); listE[0].flag = 1; if (R.obj === "ace" && !listA.some((x) => x.flag)) { listA.sort((a, b) => b.pw - a.pw); listA[0].flag = 1; } }
+  const mk = (side, L, n0, t0, gap) => {
+    L.forEach((d, i) => {
+      const nm = side ? (d.flag ? "적 기함" : "적 " + (i + 1)) : d.flag ? "기함" : i + 1 + "함대";
+      const spec = Object.assign({}, d, { name: nm, pw: d.pw * (d.flag ? 1.3 : 1) });
+      if (i < n0) { const u = rbMk(R, side, Object.assign({}, spec, rbSlot(R, side, i))); if (side === 0) { u.mode = "hold"; } }
+      else R.rq[side].push({ t: Math.round(t0 + (i - n0) * gap * (0.85 + rnd(R) * 0.3)), spec });
+    });
+  };
+  mk(0, listA, Math.max(2, Math.ceil(nA * 0.6)), 26, 24); mk(1, listE, Math.max(2, Math.ceil(nE * 0.6)), 22 / K.agg, 30 / K.agg);
+  for (const f of fa.concat(fe)) f.rb = 1;
+  R.nE0 = nE; R.nA0 = nA;
+  R.vis = {}; rbVision(T, R);
+  rlg(R, `${RBOBJ[R.obj].name} · 거점 ${R.P.length}곳`, "n");
+  T.rb = R; return R;
+}
+// 명령 창: 18초마다 11초 열린다
+export function rbTurn(R) {
+  const n = Math.floor(R.t / RB.TURN), ph = R.t - n * RB.TURN, open = !R.over && ph < RB.OPEN && R.skip !== n;
+  return { n, open, left: open ? RB.OPEN - ph : 0, next: open || (ph < RB.OPEN && R.skip !== n) ? 0 : RB.TURN - ph, ph };
+}
+export const rbSeen = (R, u) => u.side === 0 || !!R.vis[u.id];
+// 명령을 '대기' 상태로 쌓는다 (창이 열려 있을 때). 돌려주는 값: 안 되면 까닭
+export function rbOrder(T, uid, mode, o = {}) {
+  const R = T.rb; if (!R || R.over) return "지금은 명령할 수 없습니다";
+  const u = R.U[uid]; if (!u || u.side !== 0 || u.dead) return "함대가 없습니다";
+  const tn = rbTurn(R); if (!tn.open) return `다음 명령까지 ${Math.ceil(tn.next)}초`;
+  const X = RB.W / 2 - 5, Z = RB.D / 2 - 5, c = { mode, tx: u.x, tz: u.z, tgt: -1, tp: -1, path: null };
+  if (mode === "move") { if (o.x === undefined) return "지점을 누르세요"; c.tx = clamp(o.x, -X, X); c.tz = clamp(o.z, -Z, Z); }
+  else if (mode === "atk") {
+    if (o.tp >= 0 && R.P[o.tp]) { c.tp = o.tp; c.tx = R.P[o.tp].x; c.tz = R.P[o.tp].z; }
+    else if (o.tgt >= 0 && R.U[o.tgt] && R.U[o.tgt].side === 1 && !R.U[o.tgt].dead) { if (!R.vis[o.tgt]) return "보이지 않는 함대입니다"; c.tgt = o.tgt; c.tx = R.U[o.tgt].x; c.tz = R.U[o.tgt].z; }
+    else return "적 함대나 거점을 누르세요";
+  } else if (mode === "def") { if (o.x !== undefined) { c.tx = clamp(o.x, -X, X); c.tz = clamp(o.z, -Z, Z); } }
+  else if (mode === "rep") { const B = R.P.filter((q) => q.own === 1).sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - Math.hypot(b.x - u.x, b.z - u.z))[0] || R.P[0]; c.tx = B.x + 6; c.tz = B.z + (u.z > B.z ? 8 : -8); if (o.x !== undefined) { c.tx = clamp(o.x, -X, X); c.tz = clamp(o.z, -Z, Z); } }
+  else return "알 수 없는 명령입니다";
+  R.pend[uid] = c; return "";
+}
+export function rbCancelPend(R, uid) { delete R.pend[uid]; }
+const rbApply = (u, c) => { u.mode = c.mode; u.tx = c.tx; u.tz = c.tz; u.tgt = c.tgt; u.tp = c.tp; u.path = c.path; };
+// 쌓아 둔 명령을 적용한다 (확정 · 창이 닫힐 때)
+export function rbCommit(R) { let n = 0; for (const k in R.pend) { const u = R.U[+k]; if (u && !u.dead && u.side === 0) { rbApply(u, R.pend[k]); n++; } } R.pend = {}; return n; }
+export function rbConfirm(R) { rbCommit(R); R.skip = rbTurn(R).n; R.wo = 0; }   // 확정: 적용하고 창을 닫는다
+export function rbSkip(R) { R.pend = {}; R.skip = rbTurn(R).n; R.wo = 0; }   // 건너뛰기: 쌓아 둔 것을 버리고 이전 명령을 잇는다
+// 규모: 알려 주는 것은 함대 수와 대략의 전력뿐
+export function rbSizes(R) {
+  let na = 0, ne = 0, pa = 0, pe = 0;
+  for (const u of R.U) if (!u.dead) { if (u.side) { ne++; pe += rbPw(u); } else { na++; pa += rbPw(u); } }
+  const qa = R.rq[0].length, qe = R.rq[1].length; for (const q of R.rq[0]) pa += q.spec.pw * q.spec.hp; for (const q of R.rq[1]) pe += q.spec.pw * q.spec.hp;
+  const lab = (v) => (v <= 0 ? "없음" : v < 2.2 ? "약함" : v < 4.5 ? "보통" : v < 7.5 ? "강함" : "매우 강함");
+  return { na, ne, qa, qe, pa, pe, label: lab(pe), me: lab(pa) };
+}
+// 시야: 아군 함대(와 점령한 거점) 가까이의 적만 보인다. 낮은 곳의 함대는 가까이 가야 보이고, 높은 곳에서는 멀리 본다
+function rbVision(T, R) {
+  const X = TT[T.S[R.s].k] || {}, base = RB.VIS * (X.hide ? 0.75 : 1), amp = rbAmp(R), vis = {};
+  const eye = R.U.filter((u) => !u.dead && !u.side && u.wp <= 0);
+  for (const e of R.U) {
+    if (e.dead || !e.side) continue;
+    if (R.scan > R.t) { vis[e.id] = 1; continue; }
+    const low = rbHeight(R, e.x, e.z) < amp * 0.22 ? 0.78 : 1;
+    for (const a of eye) { if (Math.hypot(a.x - e.x, a.z - e.z) < base * low * (a.mode === "def" ? 1.1 : 1)) { vis[e.id] = 1; break; } }
+    if (!vis[e.id]) for (const q of R.P) if (q.own === 1 && Math.hypot(q.x - e.x, q.z - e.z) < RB.RP + 14) { vis[e.id] = 1; break; }
+  }
+  R.vis = vis;
+}
+function rbSpawn(T, R, side, spec) {
+  const k = R.U.filter((u) => u.side === side).length, sl = rbSlot(R, side, k, 1.15), u = rbMk(R, side, Object.assign({}, spec, { x: sl.x + (rnd(R) - 0.5) * 6, z: sl.z + (rnd(R) - 0.5) * 8, wp: 1.1 }));
+  if (side) R.ai.next = Math.min(R.ai.next, R.t + 3);
+  rev(R, { t: "warp", u: u.id }); if (!side) rlg(R, "아군 증원 도착", "g"); else if (R.vis && Math.hypot(u.x - R.P[0].x, u.z - R.P[0].z) < 99) rlg(R, "적 증원 감지", "b");
+  return u;
+}
+const rbTar = (R, u) => R.U[u.tgt] && !R.U[u.tgt].dead ? R.U[u.tgt] : null;
+function rbKill(T, R, u, by) {
+  u.dead = 1; u.hp = 0; u.mode = "hold"; u.sp = 0; if (by) by.kills++;
+  rev(R, { t: "die", u: u.id, x: u.x, z: u.z, flag: u.flag, side: u.side });
+  if (u.side) { R.g[0] += u.flag ? 12 : 6; R.kills++; rlg(R, u.flag ? "적 기함 격침" : "적 함대 격파", "g"); } else { R.g[1] += u.flag ? 12 : 6; R.lost++; rlg(R, u.flag ? "기함 격침" : `${u.name} 격침`, "b"); }
+}
+// ── 적 지휘관 (지역 전투) ──
+//  전역의 성향(T.fc.style)을 그대로 쓴다: 몇십 초마다 전략을 다시 짜고 함대마다 명령을 낸다. 난이도가 판단 오차(iq) · 공세 비율을 정한다
+function rbOrdE(R, u, mode, tx, tz, o = {}) { u.mode = mode; u.tx = tx; u.tz = tz; u.tgt = o.tgt ?? -1; u.tp = o.tp ?? -1; u.path = o.path || null; u.po = { mode, tx, tz, tgt: u.tgt, tp: u.tp, path: u.path }; }
+function rbPlan(T, R) {
+  const K = DK[T.diff], C = T.fc, st = FSTY[C.style], E = R.U.filter((u) => u.side === 1 && !u.dead && u.mode !== "rep" && u.hp > 0.3), A = R.U.filter((u) => !u.side && !u.dead);
+  R.ai.next = R.t + (17 + rnd(R) * 9) * K.rep * (C.style === "turtle" ? 1.3 : 1);
+  if (!E.length) return;
+  const noise = K.iq * 12, per = (v) => v + (rnd(R) - 0.5) * noise, myP = E.reduce((a, u) => a + rbPw(u), 0), foP = A.reduce((a, u) => a + rbPw(u), 0), ratio = myP / Math.max(0.3, foP);
+  const w = Object.assign({}, st.w);
+  if (ratio < 0.75) { w.defend *= 2; w.mass *= 1.6; w.assault *= 0.5; w.raid *= 0.8; } else if (ratio > 1.35) { w.assault *= 1.5; w.raid *= 1.2; w.flank *= 1.2; w.defend *= 0.6; }
+  const hq = R.P[1], base = R.P[0], thr = A.reduce((a, u) => a + (Math.hypot(u.x - hq.x, u.z - hq.z) < 52 ? rbPw(u) : 0), 0);
+  if (thr > 1.6) w.defend *= 3.5;
+  if (R.dur - R.t < 90) { if (R.g[1] <= R.g[0]) { w.assault *= 2; w.raid *= 1.5; w.defend *= 0.4; } else { w.defend *= 2; w.assault *= 0.6; } }
+  if (E.length < 3) { w.assault *= 0.5; w.mass *= 0.6; }
+  const lp = R.ai.hist[R.ai.hist.length - 1]; if (lp) w[lp] *= 0.5;
+  const keys = Object.keys(w); let plan = wpick(R, keys, keys.map((k) => w[k])); if (R.ai.mass) { plan = "assault"; R.ai.mass = 0; }
+  const near = (u, L) => L.slice().sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - Math.hypot(b.x - u.x, b.z - u.z));
+  const big = clamp(Math.round(E.length * (0.62 + rnd(R) * 0.2) * K.big), Math.min(2, E.length), E.length), mainG = E.slice().sort((a, b) => rbPw(b) - rbPw(a)).slice(0, big), restG = E.filter((u) => !mainG.includes(u));
+  const holdAt = (u, q) => rbOrdE(R, u, "def", q.x + (q.x > 0 ? -5 : 5), q.z + (u.id % 2 ? 7 : -7));
+  const tgtPt = () => { let b = base, bs = -1e9; for (const q of R.P) { if (q.own === -1) continue; const pf = A.reduce((a, u) => a + (Math.hypot(u.x - q.x, u.z - q.z) < 30 ? rbPw(u) : 0), 0), d = Math.hypot(q.x - hq.x, q.z - hq.z); const v = (q.base === 1 ? (C.style === "rush" || C.style === "ambush" ? 2.2 : 1.1) : 0.9) + (q.own === 1 ? 0.5 : 0.2) - pf * 0.5 - d * 0.006 + rnd(R) * 0.5 * (0.4 + K.iq); if (v > bs) { bs = v; b = q; } } return b; };
+  if (plan === "assault" || plan === "flank") {
+    const g = tgtPt();
+    if (plan === "flank") {
+      const sz = (rnd(R) < 0.5 ? -1 : 1) * 54, wp = { x: 0, z: sz }, nf = Math.min(mainG.length, mainG.length >= 4 ? 2 : 1), fl = mainG.slice(0, nf);
+      for (const u of fl) rbOrdE(R, u, "atk", base.x, base.z, { tp: 0, path: [[per(wp.x), per(wp.z)]] });
+      for (const u of mainG.slice(nf)) rbOrdE(R, u, "atk", g.x, g.z, { tp: g.i });
+    } else for (const u of mainG) rbOrdE(R, u, "atk", g.x, g.z, { tp: g.i });
+    for (const u of restG) holdAt(u, hq);
+  } else if (plan === "raid") {
+    const pool = E.slice(), cand = R.P.filter((q) => q.own !== -1).sort((a, b) => Math.hypot(a.x - hq.x, a.z - hq.z) - Math.hypot(b.x - hq.x, b.z - hq.z)), m = Math.min(pool.length - (pool.length > 3 ? 1 : 0), Math.max(2, cand.length));
+    if (!cand.length) cand.push(base);
+    for (let k = 0; k < m && pool.length; k++) { const q = cand[k % cand.length], u = near(q, pool)[0]; pool.splice(pool.indexOf(u), 1); rbOrdE(R, u, "atk", q.x, q.z, { tp: q.i }); }
+    for (const u of pool) holdAt(u, hq);
+  } else if (plan === "defend") {
+    const mine = R.P.filter((q) => q.own === -1); if (!mine.length) mine.push(hq);
+    E.forEach((u, k) => holdAt(u, mine[k % mine.length]));
+  } else {
+    const q = R.P.filter((x) => x.own !== 1 && !x.base).sort((a, b) => Math.hypot(a.x - hq.x, a.z - hq.z) - Math.hypot(b.x - hq.x, b.z - hq.z))[0] || hq, sx = (hq.x + q.x) / 2 + 6;
+    E.forEach((u, k) => rbOrdE(R, u, "move", sx + (k % 2) * 7, q.z + (k - E.length / 2) * 9));
+    R.ai.next = R.t + 16 + rnd(R) * 4; R.ai.mass = 1;
+  }
+  R.ai.plan = plan; R.ai.hist.push(plan); if (R.ai.hist.length > 5) R.ai.hist.shift();
+}
+function rbMicro(T, R, u) {
+  const K = DK[T.diff];
+  if (u.mode === "rep") { if (u.hp >= 0.7 && u.po) { Object.assign(u, { mode: u.po.mode, tx: u.po.tx, tz: u.po.tz, tgt: u.po.tgt, tp: u.po.tp, path: u.po.path }); } return; }
+  if (u.hp < FLEE) { const q = R.P.filter((x) => x.own === -1).sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - Math.hypot(b.x - u.x, b.z - u.z))[0] || R.P[1]; u.mode = "rep"; u.tx = q.x - 5; u.tz = q.z + (u.id % 2 ? 6 : -6); u.tgt = -1; u.tp = -1; u.path = null; return; }
+  // 가까이 온 아군 함대가 있으면 맞선다 (지키는 중이면 더 멀리서도)
+  if (u.mode === "def" || u.mode === "hold") { let b = null, bd = RB.RNG * 1.5; for (const a of R.U) if (!a.side && !a.dead) { const d = Math.hypot(a.x - u.x, a.z - u.z); if (d < bd) { bd = d; b = a; } } if (b && rbPw(u) > rbPw(b) * 0.7 * (1.1 - K.iq * 0.3)) { u.mode = "atk"; u.tgt = b.id; u.tp = -1; u.path = null; } }
+  else if (u.mode === "atk" && u.tgt >= 0 && !rbTar(R, u)) { u.tgt = -1; if (u.tp < 0) { const hq = R.P[1]; u.mode = "def"; u.tx = hq.x - 6; u.tz = hq.z; } }
+}
+// ── 진행 ──
+const RBF = { move: 0.7, atk: 1.15, def: 1, hold: 1, rep: 0.3 };
+export function rbStep(T, dt) {
+  const R = T.rb; if (!R || R.over) return;
+  dt = Math.min(dt, 1.2); const n = Math.max(1, Math.ceil(dt / 0.1)); for (let i = 0; i < n && !R.over; i++) rbOne(T, R, dt / n);
+}
+function rbOne(T, R, dt) {
+  R.t += dt; const K = DK[T.diff], S = T.S[R.s], M = SMOD[S.k] || SMOD.open, X = TT[S.k] || {}, amp = rbAmp(R), U = R.U;
+  // 증원 (함대 전이)
+  for (const side of [0, 1]) { const q = R.rq[side]; while (q.length && R.t >= q[0].t) rbSpawn(T, R, side, q.shift().spec); }
+  // 명령 창이 닫히면 쌓아 둔 명령을 적용
+  { const tn = rbTurn(R); if (R.wo && !tn.open) rbCommit(R); R.wo = tn.open ? 1 : 0; }
+  // 적 지휘관
+  if (R.t >= R.ai.next) rbPlan(T, R);
+  for (const u of U) if (u.side && !u.dead && (u.tk -= dt) <= 0) { u.tk = 2.4 * (0.8 + rnd(R) * 0.4); rbMicro(T, R, u); }
+  // 이동
+  const rngK = X.rng || 1, spdK = X.spd || 1;
+  for (const u of U) {
+    if (u.dead) continue;
+    if (u.wp > 0) { u.wp -= dt; u.sp *= 0.97; u.x += Math.sin(u.yaw) * 6 * dt * Math.max(0, u.wp); continue; }
+    let dx = u.tx - u.x, dz = u.tz - u.z, stop = 2.2, aim = null, spd = RB.SPD * (u.flag ? 0.72 : 1) * spdK;
+    if (u.path && u.path.length) { dx = u.path[0][0] - u.x; dz = u.path[0][1] - u.z; if (Math.hypot(dx, dz) < 6) { u.path.shift(); } }
+    else if (u.mode === "atk") {
+      const t = rbTar(R, u);
+      if (t) { dx = t.x - u.x; dz = t.z - u.z; const d = Math.hypot(dx, dz), st = RB.RNG * rngK * 0.72; stop = st; aim = t; if (d < st) { dx = dz = 0; } }
+      else if (u.tp >= 0) { const q = R.P[u.tp]; dx = q.x - u.x; dz = q.z - u.z; stop = RB.RP * 0.45; }
+      else { dx = u.tx - u.x; dz = u.tz - u.z; }
+    }
+    const d = Math.hypot(dx, dz);
+    if (u.mode === "rep") spd *= 0.45; else if (u.mode === "def" || u.mode === "hold") spd *= 0.8;
+    if (u.mode === "move" && d < stop) { u.mode = "hold"; }
+    let want = u.yaw, tsp = 0;
+    if (d > stop) { want = Math.atan2(dx, dz); const da = wrapA(want - u.yaw); tsp = spd * (0.3 + 0.7 * Math.max(0, Math.cos(da))); }
+    else if (aim) { want = Math.atan2(aim.x - u.x, aim.z - u.z) + PI / 2.6; }
+    else if (u.fg >= 0 && u.fgT > 0 && U[u.fg] && !U[u.fg].dead) { want = Math.atan2(U[u.fg].x - u.x, U[u.fg].z - u.z) + PI / 2.6; }
+    const turn = u.flag ? 0.55 : 0.95, dy = wrapA(want - u.yaw), pr = u.yaw; u.yaw = wrapA(u.yaw + clamp(dy, -turn * dt, turn * dt)); u.yr = ((u.yaw - pr + 3 * PI) % (2 * PI) - PI) / Math.max(dt, 1e-3);
+    u.sp += (tsp - u.sp) * Math.min(1, dt * 1.5);
+    u.x += Math.sin(u.yaw) * u.sp * dt; u.z += Math.cos(u.yaw) * u.sp * dt;
+  }
+  // 겹침 밀어내기 · 경계
+  for (let i = 0; i < U.length; i++) { const a = U[i]; if (a.dead) continue; for (let j = i + 1; j < U.length; j++) { const b = U[j]; if (b.dead) continue; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), need = (a.flag || b.flag ? 11 : 8); if (d < need && d > 1e-3) { const k = ((need - d) / d) * 0.5 * Math.min(1, dt * 3); a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; } } }
+  const BX = RB.W / 2 - 3, BZ = RB.D / 2 - 3; for (const u of U) if (!u.dead) { u.x = clamp(u.x, -BX, BX); u.z = clamp(u.z, -BZ, BZ); }
+  // 교전: 함대마다 하나를 겨눈다 (명령한 표적이 사거리 안이면 그쪽 · 아니면 가장 가까운 적)
+  const dmgIn = new Float32Array(U.length), ho = S.own === 1 ? 1 : S.own === -1 ? -1 : 0;
+  for (const u of U) {
+    u.eng = Math.max(0, u.eng - dt); u.fgT = Math.max(0, u.fgT - dt); if (u.dead || u.wp > 0) continue;
+    let b = null; const rng = RB.RNG * rngK;
+    const t = u.mode === "atk" ? rbTar(R, u) : null;
+    if (t && Math.hypot(t.x - u.x, t.z - u.z) < rng * 1.12 && t.wp <= 0) b = t;
+    else { let bd = rng; for (const e of U) if (!e.dead && e.side !== u.side && e.wp <= 0) { const d = Math.hypot(e.x - u.x, e.z - u.z); if (d < bd) { bd = d; b = e; } } }
+    if (!b) { u.fg = -1; continue; }
+    u.fg = b.id; u.fgT = 0.7; u.eng = 6; b.eng = 6;
+    const el = 1 + clamp((rbHeight(R, u.x, u.z) - rbHeight(R, b.x, b.z)) / (amp * 1.2), -0.5, 0.5) * 0.5;
+    const hold = (b.side === 1 ? ho === -1 : ho === 1) ? M.def || 1 : 1;
+    const d = RB.KDR * rbPw(u) * (RBF[u.mode] || 1) * (M.atk || 1) * (X.dout || 1) * (X.din || 1) * (X.rate || 1) * el * (b.mode === "def" ? 0.72 : 1) * hold * (u.side ? K.agg : 1);
+    dmgIn[b.id] += (d * dt) / b.pw; b.by = u.id;
+  }
+  for (const u of U) if (!u.dead && dmgIn[u.id] > 0) { u.hp -= dmgIn[u.id]; if (u.hp <= 0.02) rbKill(T, R, u, R.U[u.by]); }
+  // 수리 · 지형 회복
+  for (const u of U) {
+    if (u.dead) continue; let g = (X.regen || 0) * dt;
+    if (u.mode === "rep") g += 0.012 * dt * (u.eng > 0 ? 0.4 : 1) * (M.reg || 1) * (R.P.some((q) => q.own === (u.side ? -1 : 1) && Math.hypot(q.x - u.x, q.z - u.z) < RB.RP) ? 1.7 : 1);
+    else if (!u.eng && u.hp < 1) g += REGEN * 0.4 * (M.reg || 1) * dt * (u.side ? 0 : (SK(T, "wall") ? 1.5 : 1));
+    if (g) u.hp = clamp(u.hp + g, 0.02, 1);
+  }
+  // 거점
+  let held = [0, 0];
+  for (const q of R.P) {
+    let a = 0, b = 0; for (const u of U) if (!u.dead && u.wp <= 0 && Math.hypot(u.x - q.x, u.z - q.z) < RB.RP) { const w = rbPw(u) * (u.mode === "rep" ? 0.5 : u.mode === "def" ? 1.25 : 1); if (u.side) b += w; else a += w; }
+    let d = 0; if (a > 0 && b > 0) d = ((a - b) / (a + b)) * (100 / 20) * dt; else if (a > 0) d = Math.min(1.3, a) * (100 / 26) * dt; else if (b > 0) d = -Math.min(1.3, b) * (100 / 26) * dt;
+    if (q.base && d * (q.base === 1 ? -1 : 1) > 0) d *= 0.7;
+    q.c = clamp(q.c + d, -100, 100); q.hot = a > 0 && b > 0 ? 1 : 0;
+    const was = q.own, own = q.c >= OWN_AT ? 1 : q.c <= -OWN_AT ? -1 : (was === 1 && q.c < 0) || (was === -1 && q.c > 0) ? 0 : was;
+    if (own !== was) { q.own = own; rev(R, { t: "pt", i: q.i, own }); rlg(R, own === 1 ? `${q.name} 점령` : own === -1 ? `적이 ${q.name} 점령` : `${q.name} 교착`, own === 1 ? "g" : "b"); }
+    if (q.own === 1) held[0]++; else if (q.own === -1) held[1]++;
+  }
+  R.g[0] = Math.min(100, R.g[0] + held[0] * 0.11 * dt); R.g[1] = Math.min(100, R.g[1] + held[1] * 0.11 * dt);
+  if ((R.visT -= dt) <= 0) { R.visT = 0.3; rbVision(T, R); }
+  // 승패
+  const aA = U.filter((u) => !u.dead && !u.side).length + R.rq[0].length, aE = U.filter((u) => !u.dead && u.side).length + R.rq[1].length;
+  let over = null;
+  if (!aE) over = { res: "win", why: "wipe" }; else if (!aA) over = { res: "lose", why: "wipe" };
+  else if (R.obj === "base" && R.P[1].own === 1) over = { res: "win", why: "base" };
+  else if (R.obj === "base" && R.P[0].own === -1) over = { res: "lose", why: "base" };
+  else if (R.obj === "ace") { const fe = U.find((u) => u.side && u.flag), fa = U.find((u) => !u.side && u.flag); if (fe && fe.dead) over = { res: "win", why: "ace" }; else if (fa && fa.dead) over = { res: "lose", why: "ace" }; }
+  if (!over && R.g[0] >= 100) over = { res: "win", why: "time" }; else if (!over && R.g[1] >= 100) over = { res: "lose", why: "time" };
+  if (!over && R.t >= R.dur) { const pa = U.reduce((a, u) => a + (!u.dead && !u.side ? rbPw(u) : 0), 0), pe = U.reduce((a, u) => a + (!u.dead && u.side ? rbPw(u) : 0), 0), d = R.g[0] - R.g[1]; over = { res: d > 3 || (Math.abs(d) <= 3 && pa >= pe) ? "win" : "lose", why: "time" }; }
+  if (over) { R.over = over; R.pend = {}; rlg(R, over.res === "win" ? "작전 성공" : "작전 실패", over.res === "win" ? "g" : "b"); rev(R, { t: "end", res: over.res }); }
+}
+// 지역 전투 중 드론 출격 결과를 반영한다 (rep = sortieEnd 의 결과)
+export function rbSortieBonus(T, rep) {
+  const R = T && T.rb; if (!R || R.over || !rep) return;
+  if (rep.res === "win") {
+    for (const u of R.U) if (!u.dead) { if (u.side) u.hp = Math.max(0.1, u.hp - SORTIE_HIT * 0.7); else u.hp = Math.min(1, u.hp + 0.22); }
+    for (const q of R.P) if (!q.base && q.own !== 1) q.c = Math.min(100, q.c + 30);
+    R.scan = R.t + 40; R.g[0] = Math.min(100, R.g[0] + 8); rlg(R, "드론 지원 성공 — 적 함대 노출", "g");
+  } else if (rep.res === "fail") { for (const u of R.U) if (!u.dead && !u.side) u.hp = Math.max(0.1, u.hp - 0.08); rlg(R, "드론 지원 실패", "b"); }
+}
+// 지역 전투를 마친다. forced = "abort"(철수). 돌려주는 값 = { res, why, s, obj, own0, own1, dc, kills, lost, t }
+export function rbFinish(st, forced = "") {
+  const T = st.th, R = T && T.rb; if (!R) return null;
+  const res = forced || (R.over ? R.over.res : "abort"), S = T.S[R.s], c0 = S.c, own0 = S.own;
+  for (const u of R.U) {
+    if (u.fid < 0) { if (u.dead && u.side) T.kills++; continue; }
+    const f = T.F[u.fid]; if (!f) continue; f.rb = 0;
+    if (f.dead) continue;
+    if (u.dead) hitFleet(T, f, 2); else f.str = clamp(u.hp, 0.06, 1);
+  }
+  for (const f of T.F) f.rb = 0;
+  T.rb = null;
+  if (!T.over) {
+    const away = (side) => { for (const f of T.F) if (!f.dead && f.side === side && f.at === S.i && f.to < 0) { const nb = S.nb.slice().sort((a, b) => (T.S[b].own === (side ? -1 : 1)) - (T.S[a].own === (side ? -1 : 1)) || forces(T, a)[side ? 1 : 0] - forces(T, b)[side ? 1 : 0]); if (nb.length) { f.at = nb[0]; f.tk = 4; } } };
+    if (res === "win") { away(1); addControl(T, S.i, 400); T.swon++; st.stats.swon++; if (R.obj === "ace") T.aces++; goalTick(T); }
+    else if (res === "lose") { away(0); addControl(T, S.i, -26); T.sortieCd = Math.max(T.sortieCd, T.t + 12); }
+    else { addControl(T, S.i, -8); T.sortieCd = Math.max(T.sortieCd, T.t + 14); }
+  }
+  return { res, why: R.over ? R.over.why : "abort", s: R.s, obj: R.obj, own0, own1: S.own, dc: Math.round(S.c - c0), kills: R.kills, lost: R.lost, t: Math.round(R.t) };
+}
+
 // ── 전역 끝 정산 ──
 // 돌려주는 값 = { p, win, why, took(점령), over("" | "win" | "lose"), sec: [아군, 적], goals(이번에 달성한 수), goalList, tiers: [새로 넘은 단계 포인트…], card(새 카드), lives }
 export function finishTheater(st) {
@@ -785,4 +1112,4 @@ export function finishTheater(st) {
   return rep;
 }
 // 시험·봇용: 전략을 고르고 끝까지 돌린다. bot(T) 를 주면 1초마다 부른다
-export function runToEnd(st, bot, dt = 0.5) { const T = st.th; if (!T.strat) choose(st, T.strats[0]); let acc = 0; while (!T.over) { step(T, dt); T.ev.length = 0; if (bot && (acc += dt) >= 1) { acc = 0; bot(T); } } }
+export function runToEnd(st, bot, dt = 0.5) { const T = st.th; if (!T.strat) choose(st, T.strats[0]); let acc = 0; while (!T.over) { step(T, dt); if (T.rb) rbStep(T, dt); T.ev.length = 0; if (bot && (acc += dt) >= 1) { acc = 0; bot(T); } } }
