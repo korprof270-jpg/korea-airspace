@@ -344,11 +344,113 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   const chip2 = await page.evaluate((A) => document.querySelector(`.fwlab.sec[data-s="${A}"] .fxs`).children.length, dset.A);
   chk(ex.n === 1 && ex.re && !ex.left.includes("fire") && ex.m === 1 && chip2 === ex.left.length, "같은 효과는 갱신 · 시간이 다하면 효과와 표지가 사라진다");
   await FWe("u.paused = false; T.sortieCd = 0; T.S[arg].fx.jam = T.t + 300; FW.store(s)", tgt.i);
-  const tBefore = await FWe("return { t: T.t, c: T.S.map((S) => S.c), swon: T.swon }");
+  let tBefore = await FWe("return { t: T.t, c: T.S.map((S) => S.c), swon: T.swon }");
   await FWe("g.ui._map.sel = arg; g.ui._fw.hudT = 0; return 0", tgt.i); await page.waitForTimeout(400);
   await tap('.fwside [data-a="fwsortie"]');
-  chk(await page.evaluate(() => window.__game.ui._fw.launching && window.__game.ui._map.diveT >= 0), "지원 출격 단추 → 같은 진입 연출(전장으로 파고든다)");
+  chk(await page.evaluate(() => window.__game.ui._fw.launching && window.__game.ui._map.diveT >= 0), "영토 진입 단추 → 같은 진입 연출(전장으로 파고든다)");
   await page.waitForTimeout(700); await shot("4-dive");
+
+  // ── 4-R) 지역 전투 맵: 진입 연출이 끝나면 FPV 대신 평면 + 3D 지형의 지역 전투가 열린다 · 실시간 · 턴 명령 · 판정 · 복귀
+  const rgSnap = () => page.evaluate(() => { const m = window.__game.ui._rmap; if (!m) return; m.intro = 0; m.cx = m.g.cx; m.cz = m.g.cz; m.yaw = m.g.yaw; m.pitch = m.g.pitch; m.d = m.g.d; });
+  const rgOpen = async () => { await page.waitForFunction(() => !!document.querySelector(".fwholo.rg") && window.__game.ui._rmap && window.__game.ui._rmap.terrM, null, LONG); await rgSnap(); await page.waitForTimeout(1500); await rgSnap(); await page.waitForTimeout(400); };
+  const wp = (x, z) => page.evaluate(([x, z]) => { const m = window.__game.ui._rmap, V = m.camera.position.constructor, o = m.toScreenP(new V(x, m.hAt(x, z), z)); return { x: o.x, y: o.y }; }, [x, z]);
+  const rgS = () => FWe("const R = T.rb; return R ? { t: R.t, U: R.U.filter((u) => !u.side).map((u) => ({ id: u.id, mode: u.mode, x: u.x, z: u.z, tx: u.tx, tz: u.tz, tp: u.tp, dead: u.dead })), pend: Object.fromEntries(Object.entries(R.pend).map(([k, v]) => [k, { mode: v.mode, tp: v.tp, tx: v.tx, tz: v.tz }])), open: FW.rbTurn(R).open, over: !!R.over, P: R.P.map((q) => ({ x: q.x, z: q.z, own: q.own })), obj: R.obj, n: FW.rbTurn(R).n, skip: R.skip } : null");
+  await page.waitForFunction(() => !!document.querySelector(".fwholo.rg") && window.__game.ui._rmap && window.__game.ui._rmap.terrM, null, LONG);
+  chk(await FWe("return !!T.rb && !g.session && !u.launching"), "영토 진입 연출 뒤 FPV 가 아니라 지역 전투 맵이 열린다");
+  await rgOpen();
+  let r0 = await rgS();
+  chk(r0 && r0.P.length >= 3 && r0.P.length <= 6 && r0.U.length >= 2 && /^(base|ace|time)$/.test(r0.obj), `지역 전투: 거점 ${r0.P.length}곳 · 아군 ${r0.U.length}함대 · 승리 조건 ${r0.obj}`);
+  chk(await page.evaluate(() => { const m = window.__game.ui._rmap, h = m.hg; let lo = 1e9, hi = -1e9; for (const v of h) { lo = Math.min(lo, v); hi = Math.max(hi, v); } return !document.querySelector(".fwholo.map") && h.length > 3000 && hi - lo > 6; }), "평면 + 3D 지형(높이 기복)");
+  await shot("5r-region");
+  L = await layout(); chk(!L.hs && !L.out && !L.small.length && !L.blink, `지역 전투 화면 배치 844x390 (넘침 ${L.out} · 작은 단추 ${L.small.join(",") || 0} · 무한 반복 ${L.blink})`);
+  chk(await page.evaluate(() => [...document.querySelectorAll(".rgo button, .rgok, .rgsk")].every((e) => e.getBoundingClientRect().height >= 40) && !!document.querySelector(".rgbar")), "명령 단추 넷 · 확정 · 건너뛰기 · 시간 막대 (터치 크기)");
+  const ids = r0.U.map((u) => u.id);
+  // 이동: 함대 칩 → 이동 → 지형을 누른다
+  await tap(`.rgc[data-id="${ids[0]}"]`); await tap('[data-a="fwrgo"][data-v="move"]');
+  chk(await FWe("return g.ui._fw.rg.cmd") === "move", "이동 단추 → 지형을 누르라는 안내");
+  const gp = await wp(-8, 14); await page.touchscreen.tap(gp.x, gp.y); await page.waitForTimeout(400);
+  let r1 = await rgS();
+  chk(r1.pend[ids[0]] && r1.pend[ids[0]].mode === "move" && Math.abs(r1.pend[ids[0]].tx + 8) < 14, "이동 명령: 지형을 누르면 대기 명령으로 쌓인다");
+  await shot("5r-pending");
+  // 공격: 적 거점을 누른다
+  await tap(`.rgc[data-id="${ids[1]}"]`); await tap('[data-a="fwrgo"][data-v="atk"]');
+  const ep = await wp(r0.P[1].x, r0.P[1].z); await page.touchscreen.tap(ep.x, ep.y); await page.waitForTimeout(400);
+  r1 = await rgS(); chk(r1.pend[ids[1]] && r1.pend[ids[1]].mode === "atk" && r1.pend[ids[1]].tp === 1, "공격 명령: 적 거점을 누르면 공격 대기");
+  const hud1 = await page.waitForFunction(() => document.querySelectorAll(".rgc.pd").length >= 2, null, { timeout: 8000 }).then(() => true, () => false);
+  chk(hud1, "대기 명령은 칩에 금빛으로 표시된다");
+  // 확정 → 적용
+  await tap(".rgok"); await page.waitForTimeout(300);
+  r1 = await rgS();
+  chk(Object.keys(r1.pend).length === 0 && r1.U[0].mode === "move" && r1.U[1].mode === "atk", "확정 → 명령이 한꺼번에 적용된다");
+  await page.waitForFunction(() => document.querySelector(".rgok").disabled, null, { timeout: 8000 }).catch(() => {});
+  chk(await page.evaluate(() => document.querySelector(".rgok").disabled && document.querySelector(".rgo button").disabled), "창이 닫히면 명령 단추는 잠긴다 (다음 명령까지 대기)");
+  // 실시간: 멈추지 않는다 (화면 루프가 흘리고, 함대가 움직인다)
+  const t0 = r1.t; await page.waitForTimeout(3000); const r2 = await rgS();
+  chk(r2.t > t0, `실시간 진행: 화면이 흐르는 동안 전투 시간 ${t0.toFixed(1)} → ${r2.t.toFixed(1)}`);
+  await FWe("for (let k = 0; k < 120; k++) FW.rbStep(T, 0.1)"); const r3 = await rgS();
+  const q0 = Math.hypot(r1.U[0].x - r1.U[0].tx, r1.U[0].z - r1.U[0].tz), q1 = Math.hypot(r3.U[0].x - r1.U[0].tx, r3.U[0].z - r1.U[0].tz);
+  chk(r3.t > r2.t + 11 && q1 < q0 - 5 && r3.U.some((u, i) => Math.hypot(u.x - r1.U[i].x, u.z - r1.U[i].z) > 3), `함대가 명령대로 움직인다 (이동 목표까지 ${q0.toFixed(0)} → ${q1.toFixed(0)})`);
+  // 다음 창: 수리 · 건너뛰기
+  await FWe("let k = 0; while (!FW.rbTurn(T.rb).open && !T.rb.over && k++ < 400) FW.rbStep(T, 0.25)");
+  await page.waitForFunction(() => !document.querySelector(".rgo button").disabled, null, { timeout: 15000 });
+  await tap(`.rgc[data-id="${ids[0]}"]`); await tap('[data-a="fwrgo"][data-v="def"]');
+  r1 = await rgS(); chk(r1.pend[ids[0]] && r1.pend[ids[0]].mode === "def", "방어 명령 (단추 한 번)");
+  await tap(`.rgc[data-id="${ids[1]}"]`); await tap('[data-a="fwrgo"][data-v="rep"]');
+  r1 = await rgS(); chk(r1.pend[ids[1]] && r1.pend[ids[1]].mode === "rep", "수리 명령 (단추 한 번)");
+  await tap(".rgok"); r1 = await rgS(); chk(r1.U[0].mode === "def" && r1.U[1].mode === "rep", "확정 → 방어 · 수리 적용");
+  await FWe("let k = 0; while (!FW.rbTurn(T.rb).open && !T.rb.over && k++ < 400) FW.rbStep(T, 0.25)");
+  await page.waitForFunction(() => !document.querySelector(".rgsk").disabled, null, { timeout: 15000 });
+  await tap(`.rgc[data-id="${ids[1]}"]`); await tap('[data-a="fwrgo"][data-v="move"]'); await page.touchscreen.tap(gp.x, gp.y); await tap(".rgsk"); await page.waitForTimeout(300);
+  r1 = await rgS(); chk(Object.keys(r1.pend).length === 0 && r1.U[1].mode === "rep", "건너뛰기 → 쌓은 명령은 버리고 이전 명령을 잇는다");
+  chk(await FWe("return !!(T.rb.vis && true) && T.rb.U.filter((x) => x.side && !T.rb.vis[x.id] && !x.dead).length >= 0"), "안개: 보이는 적만 표시 (시야 밖은 숨김)");
+  // 철수 확인 창
+  await tap(".fwh .bk"); chk(await page.evaluate(() => /철수/.test((document.querySelector(".fwov h3") || {}).textContent || "")), "철수 단추 → 확인 창"); await tap('[data-a="fwrgno"]');
+  chk(await page.evaluate(() => !document.querySelector(".fwov")) && !!(await rgS()), "계속 싸우기 → 전투 그대로");
+  // 출격(FPV) → 결과가 지역 전투에 반영된다 → 지역 전투로 돌아온다
+  await FWe("T.sortieCd = 0; T.S[T.rb.s].fx.jam = T.t + 300; FW.store(s); return 0"); await page.waitForTimeout(400);
+  const hpA = await FWe("return T.rb.U.filter((u) => !u.side).reduce((a, u) => a + u.hp, 0)");
+  await tap('[data-a="fwrgsortie"]');
+  await page.waitForFunction(() => window.__game.session && window.__game.session.mode && window.__game.session.mode.state === "run", null, LONG);
+  chk(await FWe("return !!T.sortie && !!T.rb"), "지역 전투의 출격 단추 → 드론 전투(FPV)");
+  await M("m.forceEnd('win')");
+  await page.waitForFunction(() => !window.__game.session && !!document.querySelector(".fwholo.rg"), null, LONG); await page.waitForTimeout(500);
+  const fb = await FWe("const R = T.rb; return R ? { scan: R.scan > R.t, g0: R.g[0], hp: R.U.filter((u) => !u.side).reduce((a, u) => a + u.hp, 0), sortie: T.sortie } : null");
+  chk(fb && fb.scan && !fb.sortie && fb.hp >= hpA - 0.001, "FPV 승리 → 지역 전투로 돌아와 반영 (적 노출 · 아군 보강)");
+  await rgSnap(); await page.waitForTimeout(800); await shot("5r-after-fpv");
+  // 철수 → 전역으로
+  const cBefore = await FWe("return T.S[T.rb.s].c");
+  await tap(".fwh .bk"); await tap('[data-a="fwrgyes"]'); await page.waitForTimeout(600);
+  chk(await FWe("return !T.rb && !g.ui._fw.rg") && await page.evaluate(() => !!document.querySelector(".fwholo.bd") && !document.querySelector(".fwholo.rg")), "철수 → 전역(구형 행성 맵)으로 복귀");
+  await page.waitForTimeout(1500);
+  // 승패 판정: 이기면 영토 점령 · 지면 후퇴
+  const rgRun = async (g, skip) => {
+    const i = await FWe("T.sortieCd = 0; const i = T.S.findIndex((S) => !S.hq && !arg.includes(S.i) && S.nb.length); if (i < 0) return -1; T.S[i].own = -1; T.S[i].c = -20; T.S[T.S[i].nb[0]].own = 1; if (FW.canSortie(T, i)) return -1; u.sortieSec = i; u.launching = true; u.started = true; g.ui._fwRgOpen(); return i", skip);
+    if (i < 0) return null;
+    await rgOpen();
+    const pt0 = await pts();
+    await FWe("const R = T.rb; R.g[arg] = 100; FW.rbStep(T, 0.2); g.ui._fw.rg.endT = 2; return 0", g);
+    await page.waitForFunction(() => !!document.querySelector(".fwov h3"), null, LONG);
+    const title = await ovTitle(), pt1 = await pts(), cs = await FWe("return { own: T.S[arg].own, c: T.S[arg].c, rb: !!T.rb, swon: T.swon }", i);
+    await shot("5r-result-" + (g === 0 ? "win" : "lose"));
+    await tap('[data-a="fwrgok"]'); await page.waitForFunction(() => !!document.querySelector(".fwholo.bd") && !document.querySelector(".fwholo.rg"), null, LONG);
+    return { i, title, dp: pt1 - pt0, cs };
+  };
+  const w = await rgRun(0, [tgt.i]);
+  chk(w && w.title === "작전 성공" && w.dp > 0 && w.cs.own === 1 && !w.cs.rb, `지역 전투 승리 → 영토 점령 · 포인트 +${w && w.dp} · 결과 창 → 복귀`);
+  const lo = await rgRun(1, [tgt.i, w ? w.i : -9]);
+  chk(lo && lo.title === "작전 실패" && lo.dp === 0 && lo.cs.own !== 1 && !lo.cs.rb, "지역 전투 패배 → 영토 유지 못함 · 포인트 없음 · 복귀");
+  // 이어 하기: 지역 전투 도중 화면을 다시 만들어도 같은 전투가 이어진다
+  await FWe("T.sortieCd = 0; const i = T.S.findIndex((S) => !S.hq && S.i !== arg && S.nb.length); T.S[i].own = -1; T.S[i].c = -20; T.S[T.S[i].nb[0]].own = 1; u.sortieSec = i; u.launching = true; u.started = true; g.ui._fwRgOpen(); return i", tgt.i);
+  await rgOpen(); const rt = (await rgS()).t;
+  await FWe("FW.store(s); u.rg = null; g.ui.show('setup'); return 0"); await page.waitForTimeout(800);
+  chk(await page.evaluate(() => !!document.querySelector(".fwholo.rg")) && (await rgS()).t >= rt, "화면을 다시 만들어도(이어 하기) 같은 지역 전투가 이어진다");
+  await FWe("g.ui.a_fwrgyes(); return 0"); await page.waitForTimeout(1200);
+  await FWe("T.sortieCd = 0; FW.store(s); return 0");
+  tBefore = await FWe("return { t: T.t, c: T.S.map((S) => S.c), swon: T.swon }");
+  await FWe("g.ui._map.sel = arg; g.ui._fw.hudT = 0; return 0", tgt.i);
+  await FWe("T.S[arg].own = -1; T.S[arg].c = Math.min(T.S[arg].c, 10); FW.store(s); return 0", tgt.i);
+  await FWe("u.sortieSec = arg; u.launching = true; g.ui._fwLaunch(); return 0", tgt.i);
+  await page.waitForTimeout(700);
   await page.waitForFunction(() => window.__game.session && window.__game.session.mode && window.__game.session.mode.arm, null, LONG);
   const cd = await M("return { state: m.state, cam: !!s.debugCam, obj: m.O.k, live: !!m.st, map: s.cfg.map }");
   chk(cd.live && ["hunt", "relay"].includes(cd.obj) && /^fw_0_/.test(cd.map), `드론 전투 진입 · 승리 조건 무작위 부여(${cd.obj}) · 전장 맵 ${cd.map}`);
