@@ -1,3 +1,4 @@
+// [폐기 V2.15] 이 모드는 main.js 에 더 이상 등록되지 않는다 — 함대전은 함장의 지역 전투(fleetwarui.js · fleetwarmap.js 의 RegionMap)로 바뀌었다. fleetwarcore.js 의 sortieStart/sortieEnd/OBJ 도 없어져 이 파일은 그대로는 동작하지 않는다(maps/fwzones.js 는 지도 자원으로 남겨 둔다)
 // 함대전 지원 출격 (게임 모드 "fleetwar") — 전역 맵(fleetwarcore.js)의 전장 하나에 드론으로 직접 들어간다. cfg.fw = { p, s, obj, foe, ally, name, k, hq }
 //  · 전장 = 그 행성 곁의 우주(maps/fwzones.js). 양쪽 함선이 마주 서서 포를 주고받고, 함재 드론이 뒤엉킨다. 나는 그 사이로 들어간다
 //  · 들어갈 때: 시점이 아군 함선 사이를 지나 내 드론으로 내려앉는다(2.6초, 누르면 건너뛴다)
