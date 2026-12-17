@@ -3,7 +3,7 @@
 //  사용: node tools/dev/strike-tier-check.cjs [--port=8767]   (스크린샷: tools/dev/shots/strike-tier-*.png)
 const { chromium } = require("playwright");
 const path = require("path");
-const PORT = ((process.argv.find((a) => a.startsWith("--port=")) || "").split("=")[1]) || "8767";
+const PORT = ((process.argv.find((a) => a.startsWith("--port=")) || "").split("=")[1]) || process.env.PORT || "8767";
 const SH = path.join(__dirname, "shots");
 (async () => {
   const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
@@ -390,6 +390,84 @@ const SH = path.join(__dirname, "shots");
     if (g.session) { g.quit ? g.quit() : (g.session.dispose(), g.session = null); }
     return T.flush();
   }));
+
+  // 7) 작전 구도(장벽): 3진영 × 15 = 45작전 모두 — 구역 순서(외곽 → 중심부) · 장벽이 실제로 막는지(충돌) · 갇히지 않는지 · 해제 조건 → 부드러운 소멸 → 다음 구역 → 끝까지
+  //    (스테이지마다: 장벽 종류·반지름 · 재출격 자리 바깥 · 목표가 열린 자리 · 벽에 부딪혀 안 들어가지지 · 해제 뒤 충돌 상자 정리 · 구역 진입 → 교전 → 확보 → 다음 단계)
+  const onlyOp = ((process.argv.find((a) => a.startsWith("--ops=")) || "").split("=")[1] || "").split(",").filter(Boolean).map(Number);
+  const flows = [];
+  for (const camp of ["earth", "machine", "ail"]) {
+    const res = await page.evaluate(async ([camp, only]) => {
+      const { R, chk } = T, g = window.__game, THREE = await import("/vendor/three.module.min.js"), V3 = THREE.Vector3, out = [];
+      T.clear();
+      for (let op = 1; op <= 15; op++) {
+        if (only.length && !only.includes(op)) continue;
+        R.saveRun(camp, { m: op, pts: 2000, up: {}, lives: 7, cont: 0 });
+        const m = T.run(camp, "normal"), s = m.s, me = m.me, B = s.player.body, w = s.world, col = w.col, bad = [], flow = [];
+        const step = (n = 1) => { for (let i = 0; i < n; i++) { me.hp = me.maxHp; s.update(1 / 30); } };
+        const tp = (p, up = 0) => { B.pos.set(p.x, p.y + up, p.z); B.vel.set(0, 0, 0); };
+        const kill = (a) => { if (a.alive) { a.remoteKill = true; m.combat.kill(a, null); } };
+        const kindsSeen = [];
+        for (let si = 0; si < m.N; si++) {
+          const zn = m.zones && m.st.zi !== undefined ? m.zones[m.st.zi].name : m.st.name, b = m.bar;
+          if (si === 0) { if (b) bad.push("첫 구역에 장벽이 있다"); }
+          else if (!b) { if (!m.st.surfB) bad.push(`스테이지 ${si + 1}(${zn}) 장벽 없음 (${m.barSkip || "?"})`); }
+          else {
+            kindsSeen.push(b.kind);
+            const C = b.C, dMe = Math.hypot(me.pos.x - C.x, me.pos.z - C.z), dSp = Math.hypot(m.sp.pos.x - C.x, m.sp.pos.z - C.z);
+            if (!(dMe > b.R + 12)) bad.push(`스테이지 ${si + 1}: 조종사가 장벽 안/가까이 (${Math.round(dMe)} ≤ ${Math.round(b.R)}+12)`);
+            if (!(dSp > b.R + 12)) bad.push(`스테이지 ${si + 1}: 재출격 자리가 장벽 안 (${Math.round(dSp)})`);
+            if (!m.gateBlocked()) bad.push("gateBlocked 가 거짓");
+            for (const p of b.pts || []) { if ((() => { const h = col.hitBy(p, 3); return h === true || (h && !h.owner); })() || (b.kind !== "vent" && Math.hypot(p.x - C.x, p.z - C.z) < b.R + 2)) bad.push(`스테이지 ${si + 1}: 목표 자리가 막혔거나 장벽 안`); }
+            const o = m.missionObjective({}); if (!o || !o.label) bad.push(`스테이지 ${si + 1}: 이동 단계 목표 표시 없음`);
+            if (!/\d|출입구|%/.test(m._objText())) bad.push(`스테이지 ${si + 1}: 목표 글자 ${m._objText()}`);
+            // 물리: 벽 쪽(출입구 반대편)에서 중심으로 날아 들어가 본다 → 벽에 막혀야
+            const aw = b.kind === "vent" ? b.gapA + Math.PI : b.a0, from = new V3(C.x + Math.cos(aw) * (b.R + 22), 0, C.z + Math.sin(aw) * (b.R + 22));
+            from.y = w.h(from.x, from.z) + 16; let minD = 1e9;
+            tp(from);
+            for (let i = 0; i < 70; i++) { const d = new V3(C.x - B.pos.x, 0, C.z - B.pos.z).normalize(); B.vel.set(d.x * 38, 0, d.z * 38); step(); minD = Math.min(minD, Math.hypot(B.pos.x - C.x, B.pos.z - C.z)); }
+            if (!(minD > b.R - 5)) bad.push(`스테이지 ${si + 1} ${b.kind}: 벽을 통과함 (중심까지 ${Math.round(minD)}m < 반지름 ${Math.round(b.R)})`);
+            if (m.phase !== "rest" || m.si !== si) bad.push(`스테이지 ${si + 1}: 장벽이 막은 채 시작됨`);
+            // 중심에 순간 이동해도(벽 안) 장벽이 풀리기 전엔 시작하지 않는다 (출입구는 안에 들면 풀리니 제외)
+            if (b.kind !== "vent") { m.agHit = true; tp(C, 14); step(40); if (m.phase !== "rest") bad.push(`스테이지 ${si + 1}: 장벽이 안 풀렸는데 교전이 시작됨`); m.agHit = false; }
+            // 해제
+            if (b.kind === "shield" || b.kind === "battery") {
+              tp(from); for (const a of b.objs) if (!a.alive) bad.push("목표가 이미 죽어 있다"); for (const a of b.objs) m.combat.damage(a, 1e7, me, a.pos); step(2);
+            } else if (b.kind === "hack") {
+              tp(b.tp); const p0 = b.prog; step(30); if (!(b.prog > p0 + 0.5)) bad.push("해킹이 오르지 않음"); for (let i = 0; i < 30 * 40 && !b.open; i++) { tp(b.tp); step(); }
+            } else {
+              const ang = b.gapA, out0 = new V3(C.x + Math.cos(ang) * (b.R + 30), 0, C.z + Math.sin(ang) * (b.R + 30)); out0.y = b.gp.y; tp(out0);
+              for (let i = 0; i < 90 && !b.open; i++) { const d = new V3(C.x - B.pos.x, 0, C.z - B.pos.z).normalize(); B.vel.set(d.x * 30, 0, d.z * 30); step(); }
+              if (!b.open) bad.push(`출입구를 날아 들어갈 수 없음 (막힘)`);
+            }
+            const opened = b.open;
+            if (!opened) bad.push(`스테이지 ${si + 1} ${b.kind}: 해제되지 않음`);
+            // 부드러운 소멸: 해제 뒤 곧바로 모두 사라지지 않고 서서히 (0.3초 넘게)
+            const mt = m.bar && m.bar.mats[0], o0 = mt ? mt.userData.o : 1, sm = [];
+            for (const n of [6, 12, 12]) { step(n); sm.push(m.bar && m.bar.mats[0] ? m.bar.mats[0].opacity : 0); }
+            if (!mt || !(sm[0] < o0 && sm[0] > sm[1] && sm[1] > sm[2] && sm[2] > 0)) bad.push(`소멸이 부드럽지 않다 (${o0.toFixed(3)} → ${sm.map((x) => x.toFixed(3)).join(" → ")})`);
+            step(70);
+            if (m.bar) bad.push("해제 2.3초 뒤에도 장벽이 남음");
+            if (col.dyn.some((c) => c.tag === "barrier" && !c.off)) bad.push("장벽 충돌 상자가 남음");
+          }
+          // 구역에 들어서 교전 시작
+          const T0 = m.target.clone(); tp(T0, 10); let n = 0; while (m.phase === "rest" && n++ < 90) { tp(T0, 10); step(); }
+          if (m.phase !== "fight") { bad.push(`스테이지 ${si + 1}: 구역에 들어서도 시작 안 됨`); break; }
+          flow.push(`${zn}${si ? `←${kindsSeen[kindsSeen.length - 1] || ""}` : ""}${m.evt ? `·${m.evt.kind}` : ""}`);
+          if (m.st.last || m.st.surfA) { if (!m.list.some((a) => a.alive)) bad.push("마지막 단계에 적이 없음"); break; }
+          for (const a of m.list) kill(a); for (const a of m.extras) kill(a); for (const q of m.evt && m.evt.local || []) kill(q);
+          m._cleared(); step(4);
+          if (m.si !== si + 1) { bad.push(`스테이지가 넘어가지 않음 si=${m.si}`); break; }
+        }
+        flow.push(`${m.N}단계`);
+        out.push({ camp, op, map: s.map.id, ok: !bad.length, bad, flow: flow.join(" → ") });
+      }
+      return out;
+    }, [camp, onlyOp]);
+    flows.push(...res);
+  }
+  for (const f of flows) { console.log(`${f.ok ? "✓" : "✗"} ${f.camp} 미션 ${f.op} (${f.map}): ${f.flow}${f.ok ? "" : "\n    " + f.bad.join("\n    ")}`); if (!f.ok) fails++; }
+  console.log(`작전 구도 ${flows.filter((f) => f.ok).length}/${flows.length}개 작전: 장벽 → 해제 → 다음 구역 → 최종 단계 진행`);
+  if (!onlyOp.length) { if (flows.length !== 45) { console.log("✗ 45작전이 아님"); fails++; } }
 
   console.log("전용 보상:", (await page.evaluate(() => T.names)).join(" · "));
   if (errs.length) { console.log("page errors:\n" + errs.slice(0, 8).join("\n")); fails += errs.length; }

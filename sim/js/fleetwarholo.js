@@ -325,3 +325,122 @@ export class Holo {
     }
   }
 }
+
+// ══════════════════════════════════════════════════════════════════════════
+//  BattleHolo — 작전지역 전체의 전황을 보여 주는 3D 홀로그램 탁자 (전투 화면에서 켜고 끈다)
+//  · 청록 선으로 그린 전장 상자 · 바닥 격자 · 함선 표지(원뿔: 우리 = 청록 · 적 = 붉은색 · 고른 함대 = 금빛) · 전투기 점 · 정거장 · 주포/미사일
+//  · 전투는 멈추지 않는다 (이 화면이 열려 있어도 sim 은 계속 흐른다). 입력은 fleetwarui.js 가 받아 아래 메서드를 부른다
+//  · rotate/zoom · project(월드→화면) · boxSelect(끌어서 고르기) · pick(눌러서 고르기) · ground(화면 → 고른 함대 높이의 평면 위 한 점)
+// ══════════════════════════════════════════════════════════════════════════
+const HK_ = 0.0004, HY_ = 1.9;   // 월드 → 홀로 배율 (높이는 보기 좋게 늘린다)
+const hx3 = (B, x, y, z, o) => o.set(x * HK_, y * HK_ * HY_, z * HK_);
+export class BattleHolo {
+  constructor() {
+    const sc = (this.scene = new THREE.Scene()); sc.background = new THREE.Color(0x020812);
+    this.camera = new THREE.PerspectiveCamera(42, 2, 0.05, 80); this.yaw = -0.5; this.pit = 0.62; this.d = 7.4; this.W = 1; this.H = 1; this.B = null; this.sel = new Set(); this.t = 0;
+    const A = FW.ARENA, ax = A.x * HK_, ay = A.y * HK_ * HY_, az = A.z * HK_;
+    const mat = (c, o) => new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending });
+    // 전장 상자
+    const e = [], bx = [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1], [-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]];
+    for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]]) e.push(bx[a][0] * ax, bx[a][1] * ay, bx[a][2] * az, bx[b][0] * ax, bx[b][1] * ay, bx[b][2] * az);
+    const g1 = new THREE.BufferGeometry(); g1.setAttribute("position", new THREE.Float32BufferAttribute(e, 3)); sc.add(new THREE.LineSegments(g1, mat(0x3fd0ff, 0.55)));
+    // 바닥 격자 + 높이 눈금
+    const gl = []; for (let x = -A.x; x <= A.x + 1; x += 1400) gl.push(x * HK_, -ay, -az, x * HK_, -ay, az); for (let z = -A.z; z <= A.z + 1; z += 1200) gl.push(-ax, -ay, z * HK_, ax, -ay, z * HK_);
+    for (const f of [0, 0.5]) { const y = -ay + 2 * ay * f; if (f) for (let x = -A.x; x <= A.x + 1; x += 2800) gl.push(x * HK_, y, -az, x * HK_, y, az); }
+    const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.Float32BufferAttribute(gl, 3)); sc.add(new THREE.LineSegments(g2, mat(0x2a8fb8, 0.28)));
+    // 중앙선(양 진영의 경계) + 우리 쪽 · 적 쪽 바닥 빛
+    const cg = new THREE.BufferGeometry(); cg.setAttribute("position", new THREE.Float32BufferAttribute([0, -ay, -az, 0, -ay, az, 0, ay, -az, 0, ay, az], 3)); sc.add(new THREE.LineSegments(cg, mat(0x5fb0d0, 0.2)));
+    for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(ax, az * 2), new THREE.MeshBasicMaterial({ color: s < 0 ? 0x1a6a9a : 0x9a2a1a, transparent: true, opacity: 0.1, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); m.rotation.x = -PI / 2; m.position.set(s * ax * 0.5, -ay + 0.001, 0); sc.add(m); }
+    // 함선 표지(원뿔) · 전투기 점 · 줄 · 점선
+    const cone = new THREE.ConeGeometry(0.5, 1.4, 6); cone.rotateX(PI / 2);
+    this.cm = new THREE.InstancedMesh(cone, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }), 280); this.cm.count = 0; this.cm.frustumCulled = false; this.cm.setColorAt(0, new THREE.Color(0)); sc.add(this.cm);
+    this.NFI = 900; const fp = new Float32Array(this.NFI * 3), fc = new Float32Array(this.NFI * 3), fg = new THREE.BufferGeometry(); fg.setAttribute("position", new THREE.BufferAttribute(fp, 3)); fg.setAttribute("color", new THREE.BufferAttribute(fc, 3)); fg.setDrawRange(0, 0);
+    this.fi = new THREE.Points(fg, new THREE.PointsMaterial({ size: 0.028, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true })); this.fi.frustumCulled = false; sc.add(this.fi);
+    this.NL = 900; const mkL = (n, c, o) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 6), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 6), 3)); g.setDrawRange(0, 0); const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); l.frustumCulled = false; sc.add(l); return l; };
+    this.drop = mkL(320, 0, 0.35); this.beam = mkL(80, 0, 0.9); this.ordL = mkL(40, 0, 0.9);
+    this.ND = 600; const dg = new THREE.BufferGeometry(); dg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.ND * 3), 3)); dg.setAttribute("color", new THREE.BufferAttribute(new Float32Array(this.ND * 3), 3)); dg.setDrawRange(0, 0);
+    this.dots = new THREE.Points(dg, new THREE.PointsMaterial({ size: 0.04, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.dots.frustumCulled = false; sc.add(this.dots);
+    // 고른 함대 고리 · 기함 고리
+    const rg = new THREE.RingGeometry(0.9, 1, 28); rg.rotateX(-PI / 2); this.rings = new THREE.InstancedMesh(rg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), 40); this.rings.count = 0; this.rings.frustumCulled = false; this.rings.setColorAt(0, new THREE.Color(0)); sc.add(this.rings);
+    // 곁의 작은 행성
+    this.orb = null;
+  }
+  bind(B) {
+    this.B = B; this.sel.clear();
+    if (this.orb) { this.scene.remove(this.orb); this.orb.geometry.dispose(); this.orb.material.map.dispose(); this.orb.material.dispose(); }
+    const R = 0.22 * FW.PLANETS[B.p].r + 0.18; this.orb = new THREE.Mesh(new THREE.SphereGeometry(R, 24, 16), new THREE.MeshBasicMaterial({ map: planetTexture(B.p, 256), transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.orb.position.set(1.6, -0.9, FW.ARENA.z * HK_ + R + 0.5); this.scene.add(this.orb);
+  }
+  resize(W, H) { this.W = W; this.H = H; this.camera.aspect = W / H; this.camera.updateProjectionMatrix(); }
+  rotate(dx, dy) { this.yaw -= dx * 0.008; this.pit = Math.max(0.12, Math.min(1.45, this.pit + dy * 0.006)); }
+  zoom(k) { this.d = Math.max(2.6, Math.min(12, this.d * k)); }
+  _cam() {
+    const c = this.camera, cp = Math.cos(this.pit); c.position.set(Math.sin(this.yaw) * cp * this.d, Math.sin(this.pit) * this.d, Math.cos(this.yaw) * cp * this.d); c.lookAt(0, -0.1, 0); c.updateMatrixWorld(true); c.matrixWorldInverse.copy(c.matrixWorld).invert();
+  }
+  // 월드(sim) → 화면(px)
+  project(x, y, z, o = { x: 0, y: 0, z: 0, on: false }) {
+    const v = hx3(null, x, y, z, new V3()).applyMatrix4(this.camera.matrixWorldInverse).applyMatrix4(this.camera.projectionMatrix); o.z = v.z; o.on = v.z > -1 && v.z < 1;
+    o.x = (v.x * 0.5 + 0.5) * this.W; o.y = (-v.y * 0.5 + 0.5) * this.H; return o;
+  }
+  _pos(f) { const p = FW.fleetPos(this.B, f); return p.n ? p : null; }
+  // 화면 사각형 안에 있는 우리 함대(기함 함대 제외)
+  boxSelect(x0, y0, x1, y1) {
+    const a = Math.min(x0, x1), b = Math.max(x0, x1), c = Math.min(y0, y1), d = Math.max(y0, y1), out = [], o = {};
+    for (const f of this.B.F) { if (!FW.orderOk(this.B, f.id)) continue; const p = this._pos(f); if (!p) continue; this.project(p.x, p.y, p.z, o); if (o.on && o.x >= a && o.x <= b && o.y >= c && o.y <= d) out.push(f.id); }
+    return out;
+  }
+  // 눌러서 고르기: 가장 가까운 함대 (side: 0 우리 · 1 적) 또는 정거장 → { k: "fleet" | "sta", id, side }
+  pick(sx, sy, rad = 30) {
+    const B = this.B, o = {}; let best = null, bd = rad;
+    for (const f of B.F) { const p = this._pos(f); if (!p) continue; this.project(p.x, p.y, p.z, o); if (!o.on) continue; const d = Math.hypot(o.x - sx, o.y - sy) - (f.side === 0 ? 4 : 0); if (d < bd) { bd = d; best = { k: "fleet", id: f.id, side: f.side }; } }
+    for (const s of B.S) { if (s.k !== "sta" || s.dead) continue; this.project(s.x, s.y, s.z, o); if (!o.on) continue; const d = Math.hypot(o.x - sx, o.y - sy) - 8; if (d < bd) { bd = d; best = { k: "sta", id: s.id, side: s.side }; } }
+    return best;
+  }
+  // 화면의 한 점 → 높이 y(월드)의 평면 위 한 점
+  ground(sx, sy, wy = 0) {
+    const nx = (sx / this.W) * 2 - 1, ny = -(sy / this.H) * 2 + 1, c = this.camera, a = new V3(nx, ny, 0.5).unproject(c), dir = a.sub(c.position).normalize(), py = wy * HK_ * HY_;
+    if (Math.abs(dir.y) < 1e-4) return null; const t = (py - c.position.y) / dir.y; if (t < 0) return null;
+    const p = c.position.clone().addScaledVector(dir, t), A = FW.ARENA;
+    return { x: Math.max(-A.x, Math.min(A.x, p.x / HK_)), y: wy, z: Math.max(-A.z, Math.min(A.z, p.z / HK_)) };
+  }
+  // 고른 함대들의 평균 높이
+  selY() { let n = 0, y = 0; for (const id of this.sel) { const p = this._pos(this.B.F[id]); if (p) { y += p.y; n++; } } return n ? y / n : 0; }
+  frame(dt, W, H) {
+    const B = this.B; if (!B) return; if (W !== this.W || H !== this.H) this.resize(W, H); this.t += dt; this._cam();
+    const CL = FW.CL, cm = this.cm; let n = 0, nr = 0; const A = FW.ARENA, ay = A.y * HK_ * HY_;
+    for (const id of [...this.sel]) { const f = B.F[id]; if (!f || !FW.fleetAlive(B, f)) this.sel.delete(id); }
+    const sz = { flag: 0.19, bat: 0.15, cru: 0.11, des: 0.075, car: 0.14, sta: 0.28 }, V = new V3(), Q = new THREE.Quaternion(), Sc = new V3(), Mx = new THREE.Matrix4(), E = new THREE.Euler(), C = new THREE.Color();
+    const dp = this.drop.geometry.attributes, dpp = dp.position.array, dpc = dp.color.array; let nd = 0;
+    for (const s of B.S) {
+      if (s.dead || s.warp > 0 || n >= 280) continue; hx3(B, s.x, s.y, s.z, V); Q.setFromEuler(E.set(-s.pit, s.yaw, 0, "YXZ")); const k = sz[s.k] || 0.06; Sc.set(k, k, k);
+      cm.setMatrixAt(n, Mx.compose(V, Q, Sc));
+      const fl = B.F[s.fl], sel = fl && this.sel.has(fl.id);
+      cm.setColorAt(n, C.set(s.me ? 0xb8ffd0 : sel ? 0xffe27a : s.side ? (s.id === B.foeFlag ? 0xff9a60 : 0xff4a38) : 0x38d8ff));
+      n++;
+      if ((s.k !== "des" || sel) && nd < 320) { dpp.set([V.x, V.y, V.z, V.x, -ay, V.z], nd * 6); const c = s.side ? 0.5 : 0.25; dpc.set(s.side ? [0.5, 0.12, 0.08, 0.2, 0.04, 0.03] : [0.12, 0.4, 0.5, 0.04, 0.14, 0.2], nd * 6); nd++; }
+      if ((s.me || (s.side && s.id === B.foeFlag) || s.k === "sta" || sel) && nr < 40) { Mx.compose(V.clone().setY(-ay + 0.002), Q.identity(), Sc.set(k * 1.6 + 0.04, 1, k * 1.6 + 0.04)); this.rings.setMatrixAt(nr, Mx); this.rings.setColorAt(nr, C.set(s.me ? 0xb8ffd0 : sel ? 0xffe27a : s.side ? 0xff6a50 : 0x50d8ff)); nr++; }
+    }
+    cm.count = n; cm.instanceMatrix.needsUpdate = true; if (n) cm.instanceColor.needsUpdate = true; this.rings.count = nr; this.rings.instanceMatrix.needsUpdate = true; if (nr) this.rings.instanceColor.needsUpdate = true;
+    this.drop.geometry.setDrawRange(0, nd * 2); dp.position.needsUpdate = dp.color.needsUpdate = true;
+    // 전투기
+    const fa = this.fi.geometry.attributes; let nf = 0; for (const f of B.FI) { if (f.dead || nf >= this.NFI) continue; hx3(B, f.x, f.y, f.z, V); fa.position.setXYZ(nf, V.x, V.y, V.z); if (f.side) fa.color.setXYZ(nf, 1, 0.3, 0.2); else fa.color.setXYZ(nf, 0.3, 0.85, 1); nf++; }
+    this.fi.geometry.setDrawRange(0, nf); fa.position.needsUpdate = fa.color.needsUpdate = true;
+    // 주포 · 미사일
+    const ba = this.beam.geometry.attributes; let nb = 0; for (const s of B.S) { if (s.dead || !(s.bT > 0) || nb >= 80) continue; hx3(B, s.x, s.y, s.z, V); ba.position.setXYZ(nb * 2, V.x, V.y, V.z); hx3(B, s.bx, s.by, s.bz, V); ba.position.setXYZ(nb * 2 + 1, V.x, V.y, V.z); const c = s.side ? [1, 0.45, 0.3] : [0.5, 0.95, 1]; ba.color.setXYZ(nb * 2, c[0], c[1], c[2]); ba.color.setXYZ(nb * 2 + 1, c[0] * 0.5, c[1] * 0.5, c[2] * 0.5); nb++; }
+    for (const m of B.M) { if (m.dead || nb >= 80) continue; hx3(B, m.x, m.y, m.z, V); ba.position.setXYZ(nb * 2, V.x, V.y, V.z); ba.position.setXYZ(nb * 2 + 1, V.x - m.vx * HK_ * 0.25, V.y - m.vy * HK_ * HY_ * 0.25, V.z - m.vz * HK_ * 0.25); const c = m.side ? [1, 0.7, 0.3] : [0.7, 1, 1]; ba.color.setXYZ(nb * 2, c[0], c[1], c[2]); ba.color.setXYZ(nb * 2 + 1, 0, 0, 0); nb++; }
+    this.beam.geometry.setDrawRange(0, nb * 2); ba.position.needsUpdate = ba.color.needsUpdate = true;
+    // 명령 점선: 우리 함대의 현재 명령
+    const da = this.dots.geometry.attributes; let ndot = 0; const oa = this.ordL.geometry.attributes; let no = 0;
+    for (const f of B.F) {
+      if (f.side !== 0 || !f.ord || f.id === 0 || !FW.fleetAlive(B, f) || f.ord.src !== "me") continue; const p = this._pos(f); if (!p) continue; const o = f.ord; let tx, ty, tz;
+      if (o.k === "move") { tx = o.x; ty = o.y; tz = o.z; } else if (o.k === "atk") { if (o.tf >= 0) { const q = this._pos(B.F[o.tf]); if (!q) continue; tx = q.x; ty = q.y; tz = q.z; } else { const t = B.S[o.tgt]; if (!t || t.dead) continue; tx = t.x; ty = t.y; tz = t.z; } } else if (o.k === "follow") { const t = B.S[o.tgt]; if (!t) continue; tx = t.x; ty = t.y; tz = t.z; } else continue;
+      const atk = o.k === "atk", col = atk ? [1, 0.45, 0.3] : [1, 0.9, 0.45], sel = this.sel.has(f.id);
+      const L = Math.hypot(tx - p.x, ty - p.y, tz - p.z), N = Math.min(28, Math.max(4, Math.round(L * HK_ * 7)));
+      for (let i = 1; i <= N && ndot < this.ND; i++) { const k = i / N; hx3(B, p.x + (tx - p.x) * k, p.y + (ty - p.y) * k, p.z + (tz - p.z) * k, V); da.position.setXYZ(ndot, V.x, V.y, V.z); da.color.setXYZ(ndot, col[0] * (sel ? 1 : 0.7), col[1] * (sel ? 1 : 0.7), col[2] * (sel ? 1 : 0.7)); ndot++; }
+      if (no < 40) { hx3(B, tx, ty, tz, V); oa.position.setXYZ(no * 2, V.x, V.y, V.z); oa.position.setXYZ(no * 2 + 1, V.x, -ay, V.z); oa.color.setXYZ(no * 2, col[0], col[1], col[2]); oa.color.setXYZ(no * 2 + 1, col[0] * 0.2, col[1] * 0.2, col[2] * 0.2); no++; }
+    }
+    this.dots.geometry.setDrawRange(0, ndot); da.position.needsUpdate = da.color.needsUpdate = true; this.ordL.geometry.setDrawRange(0, no * 2); oa.position.needsUpdate = oa.color.needsUpdate = true;
+    if (this.orb) this.orb.rotation.y += dt * 0.05;
+  }
+  dispose() { this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
+}
