@@ -1,43 +1,32 @@
-// 함대전 균형 점검: 규칙 봇이 전역을 끝까지 돌린다 (화면 없이 fleetwarcore.js 만).  node tools/dev/fleetwar-bot.mjs [판 수]
+// 함대전 균형 점검: 규칙 봇이 전역을 끝까지 돌린다 (화면 없이 fleetwarcore.js 만).  node tools/dev/fleetwar-bot.mjs [판 수] [orders: 1(기본) 우리 함대에 목적지를 준다 · 0 안 준다(자동만)]
 //  봇: 전략은 후보 가운데 아무거나 · 에너지가 차면 카드를 쓴다
-//  지역 전투(함장 시점): 봇이 열 수 있는 영토마다 지역 전투를 열고, 명령 창마다 규칙대로 명령한다(한 곳에 모아 거점을 차례로 · 다친 함대는 수리 · 본진이 위협받으면 막는다)
-//  사용: node tools/dev/fleetwar-bot.mjs [판 수] [rb: 1(기본) 지역 전투 사용 · 0 안 씀(전역 자동 전투만)]
+//  우리 함대(기함 함대 + 예하 둘): orders=1 이면 몇 초마다 놀고 있는 함대에 목적지를 준다(위협받는 아군 전장 → 약한 적 · 중립 전장 → 적 본진), 도착해 점령을 마치면 명령을 푼다. 0 이면 아군 지휘관이 맡는다
+//  대규모 전투: 한 편 함대 10~20개가 실시간으로 영토를 두고 다툰다(지역 전투 · 출격 없음)
 globalThis.localStorage = { getItem() { return null; }, setItem() {} };
 const FW = await import("../../sim/js/fleetwarcore.js");
-const N = +process.argv[2] || 60, RBON = process.argv[3] !== "0";
+const N = +process.argv[2] || 60, ORD = process.argv[3] !== "0";
 let seed = 12345; const R = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 
-// 지역 전투 명령: 창이 열릴 때마다 한 번
-function rbOrders(T) {
-  const R = T.rb; if (!R || R.over) return; const tn = FW.rbTurn(R); if (!tn.open || R.botN === tn.n) return; R.botN = tn.n;
-  const A = R.U.filter((u) => !u.side && !u.dead), E = R.U.filter((u) => u.side && !u.dead && R.vis[u.id]), base = R.P[0], dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-  if (!A.length) return;
-  const ok = A.filter((u) => u.hp >= 0.34 || (u.mode === "rep" && u.hp >= 0.7));
-  for (const u of A) if (!ok.includes(u)) FW.rbOrder(T, u.id, "rep");
-  if (!ok.length) return FW.rbConfirm(R);
-  const cx = ok.reduce((a, u) => a + u.x, 0) / ok.length, cz = ok.reduce((a, u) => a + u.z, 0) / ok.length;
-  const threat = E.filter((e) => dist(e, base) < 72).sort((a, b) => dist(a, base) - dist(b, base))[0];
-  // 목표 거점: 아군 거점에서 가까운 순으로 아직 내 것이 아닌 곳 (적 거점은 맨 끝)
-  const pts = R.P.filter((q) => q.own !== 1).sort((a, b) => (a.base ? 1 : 0) - (b.base ? 1 : 0) || dist(a, base) - dist(b, base))[0];
-  const near = E.filter((e) => Math.hypot(e.x - cx, e.z - cz) < 78).sort((a, b) => a.hp - b.hp)[0];
-  const guard = threat && ok.length >= 3 ? ok.slice(-1) : [];
-  for (const u of ok) {
-    if (guard.includes(u)) { FW.rbOrder(T, u.id, "atk", { tgt: threat.id }); continue; }
-    if (near && dist(u, near) < 90) FW.rbOrder(T, u.id, "atk", { tgt: near.id });
-    else if (pts) FW.rbOrder(T, u.id, "atk", { tp: pts.i });
-  }
-  FW.rbConfirm(R);
-}
-function makeBot(st, rbOn) {
-  return (T) => {
-    if (rbOn) {
-      if (T.rb) rbOrders(T);
-      else {
-        let best = -1, bs = -1e9;
-        for (const s of T.S) { if (FW.canEnter(T, s.i)) continue; const [a, b] = FW.forces(T, s.i); const v = (a > 0 ? 25 : 0) + (b > 0 ? 18 : 0) + (s.own !== 1 ? 20 : 0) + (s.hq === 2 ? 30 : 0) - Math.abs(s.c - 10) * 0.2 - (s.own === 1 && b <= 0 ? 60 : 0) + R() * 10; if (v > bs) { bs = v; best = s.i; } }
-        if (best >= 0 && bs > 15) FW.rbStart(st, best);
-      }
+// 우리 함대 목적지 (몇 초마다)
+function orders(T) {
+  if (T.t < (T.botO || 0)) return; T.botO = T.t + 6;
+  for (const f of FW.mineOf(T)) {
+    if (f.dead) continue;
+    if (f.ord) { const S = T.S[f.ord.goal]; if (f.at === f.ord.goal && f.to < 0 && S.own === 1 && S.c >= 85 && FW.forces(T, S.i)[1] <= 0) FW.cancelOrder(T, f.id); continue; }
+    if (f.st === "fix" || f.str < 0.5) continue;
+    let best = -1, bs = -1e9;
+    for (const S of T.S) {
+      if (S.i === f.at) continue; const [a, b] = FW.forces(T, S.i), d = FW.hops(T, f.at, S.i); if (d > 4) continue;
+      const adj = S.own === 1 || S.nb.some((j) => T.S[j].own === 1); if (!adj) continue;
+      let v = (S.own === 1 ? (b > a ? 2.2 + b - a : -9) : 1.2 - b * 0.55 + (S.own === 0 ? 0.2 : 0)) + (S.hq === 2 ? 1.2 : 0) + (S.hq === 1 && b > 0 ? 2 : 0) - d * 0.25 + R() * 0.5 - a * 0.3;
+      if (v > bs) { bs = v; best = S.i; }
     }
+    if (best >= 0 && bs > 0.2) FW.orderFleet(T, f.id, best);
+  }
+}
+function makeBot(st, ordOn) {
+  return (T) => {
+    if (ordOn) orders(T);
     // 카드
     for (let i = 0; i < FW.HAND; i++) {
       const di = T.hand[i]; if (di < 0) continue; const k = T.deck[di], C = FW.CARDS[k]; if (T.energy < C.cost) continue;
@@ -65,12 +54,12 @@ function run(diff, p) {
   for (let i = 0; i < N; i++) {
     const st = FW.newState(diff, (R() * 2 ** 31) | 0); for (let j = 0; j < p; j++) { st.done[j] = 1; st.deck.push(FW.CKEYS[(R() * FW.CKEYS.length) | 0]); }
     FW.enter(st, p); const T = st.th; FW.choose(st, T.strats[(R() * 3) | 0]);
-    FW.runToEnd(st, makeBot(st, RBON));
-    const c = FW.count(T), w = T.over.win, why = T.over.why, t = T.t; if (T.rb) FW.rbFinish(st, "abort");
+    FW.runToEnd(st, makeBot(st, ORD));
+    const c = FW.count(T), w = T.over.win, why = T.over.why, t = T.t; 
     const rep = FW.finishTheater(st);
-    if (w) win++; if (why === "hq") hq++; time += t; goals += rep.goals; sw += rep.swon; dsec += c[0] - c[1];
+    if (w) win++; if (why === "hq") hq++; time += t; goals += rep.goals; sw += rep.con.units; dsec += c[0] - c[1];
   }
   return `${String(Math.round((win / N) * 100)).padStart(3)}%(${String(Math.round((hq / N) * 100)).padStart(2)}/${Math.round(time / N / 60)}m/g${(goals / N).toFixed(1)})`;
 }
-console.log(`\n지역 전투 ${RBON ? "사용" : "안 씀"} — 승률(본진으로 끝난 비율/평균 시간/달성 목표), 행성 0~6`);
-for (const [d] of FW.DIFFS) console.log(d.padEnd(7), [0, 1, 2, 3, 4, 5, 6].map((p) => run(d, p)).join(" "));
+console.log(`\n우리 함대 목적지 ${ORD ? "지정" : "없음(자동만)"} — 승률(본진으로 끝난 비율/평균 시간/달성 목표), 행성 0~6`);
+const ONLY = process.argv[4]; for (const [d] of FW.DIFFS) if (!ONLY || ONLY === d) console.log(d.padEnd(7), (process.argv[5] ? process.argv[5].split(",").map(Number) : [0, 1, 2, 3, 4, 5, 6]).map((p) => run(d, p)).join(" "));

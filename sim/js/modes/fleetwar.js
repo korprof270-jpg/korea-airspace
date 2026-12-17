@@ -1,3 +1,4 @@
+// [V2.18] 지금은 쓰지 않는다 — main.js 에서 등록을 해제했다(함대전은 전역 지도 위의 자동 대규모 전투). 파일만 남겨 둔다.
 // [V2.17] 턴제 지역 전투(fleetwarui.js)에서 '출격' 을 고르면 열린다: cfg.fw.rb = 1 이면 결과(win/fail/abort)만 g.ui.fwSortieDone 으로 돌려 주고 전역 시간은 멈춰 있다
 // 함대전 지원 출격 (게임 모드 "fleetwar") — 전역 맵(fleetwarcore.js)의 전장 하나에 드론으로 직접 들어간다. cfg.fw = { p, s, obj, foe, ally, name, k, hq }
 //  · 전장 = 그 행성 곁의 우주(maps/fwzones.js). 양쪽 함선이 마주 서서 포를 주고받고, 함재 드론이 뒤엉킨다. 나는 그 사이로 들어간다
