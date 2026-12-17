@@ -6,8 +6,8 @@
 //    시점(돌리기 없음): 한 손가락/왼쪽 끌기 = 옮기기(손가락을 따라 붙고 놓으면 짧은 관성) · 두 손가락/휠 = 손가락(커서) 쪽으로 확대 · 영토 두 번 탭 = 그 영토로 맞추기 · 옆 단추 = 전체 · 근접
 //    키보드: 방향키/WASD 옮기기 · +/− 확대 · 0 처음 시점 · Space 멈춤 · 1~4 카드 · Enter 전투 지휘
 //  · 전역이 끝나면(시간 종료 · 본진 점령) 결과 창: 포인트(판 · 점령 · 달성 목표 · 목표 단계). 태양계를 모두 정복하면 포인트와 함께 파츠 하나를 골라 받는다(한 전쟁에 한 번)
-//  · 지역 전투(RegionMap · fleetwarcore.js 의 T.rb): 나는 주력 함대의 함장이다 — 전장 지도를 보며 명령하고 실시간으로 흐르는 전투를 지켜본다(드론 조종 없음). 24초마다 13초 동안 명령 창이 열린다
-//    함대(왼쪽 칩이나 함선)를 고르고 이동(지형을 누름) · 공격(적 함대나 거점을 누름) · 방어 · 수리를 정해 '확정' (정하지 않으면 이전 명령을 잇는다). 시간은 멈추지 않는다
+//  · 지역 전투(RegionMap · fleetwarcore.js 의 T.rb): 나는 주력 함대의 함장이다 — 턴제: 명령 단계(시간 정지 · 제한 없음)에 명령하고 '턴 진행' 을 누르면 실행 단계(12초)가 실시간으로 재생된다(드론 조종 없음)
+//    함대(왼쪽 칩이나 함선)를 고르고 이동(지형을 누름) · 공격(적 함대나 거점을 누름) · 방어 · 수리를 정해 '턴 진행' (정하지 않으면 이전 명령을 잇는다)
 //    끝나면 결과 창 → 전역으로 물러나며 넓어진다 · 철수 = 앞으로 가는 단추(확인)
 //  · 진행은 fleetwarcore.js 가 records 에 저장한다 (이어 하기 — 전역은 몇 초마다 통째로)
 import * as FW from "./fleetwarcore.js";
@@ -311,16 +311,16 @@ const T = {
     } else if (g.confirm) ov = `<div class="fwov"><div class="fwbox"><h3>철수</h3><p>전투를 중단하고 전역으로 돌아갑니다. 우세도가 조금 줄어듭니다.</p><div class="btns"><button data-a="fwrgno">계속 싸우기</button><button class="pri" data-a="fwrgyes">철수</button></div></div></div>`;
     return `<div class="screen fwscr"><style>${CSS}</style>${this._fwHead(`<h2>${esc(g.name)}<small>${FW.RBOBJ[g.obj].name}</small></h2>${tags}`, "fwrgleave")}
       <div class="fwb"><div class="fwl"><div class="fwholo bd rg">${labs}<div class="rgch">${R ? this._fwRgChips(R, g) : ""}</div><div class="fwvw">${vw}</div><div class="fwlog"></div><div class="rghint"></div>${this._fwMsg()}</div>
-      <div class="fwdock rgd"><div class="rgt"><span>명령</span><div class="rgbar"><u></u></div></div><div class="rgo">${[["move", "이동"], ["atk", "공격"], ["def", "방어"], ["rep", "수리"]].map(([k, n]) => `<button data-a="fwrgo" data-v="${k}">${n}</button>`).join("")}</div><button class="rgok" data-a="fwrgcf">확정</button><button class="rgsk" data-a="fwrgsk">건너뛰기</button></div></div></div><div class="fwfade${fade}"></div>${ov}</div>`;
+      <div class="fwdock rgd"><div class="rgt"><span>명령</span><div class="rgbar"><u></u></div></div><div class="rgo">${[["move", "이동"], ["atk", "공격"], ["def", "방어"], ["rep", "수리"]].map(([k, n]) => `<button data-a="fwrgo" data-v="${k}">${n}</button>`).join("")}</div><button class="rgok" data-a="fwrgcf">턴 진행</button><button class="rgsk" data-a="fwrgsk">명령 없이</button></div></div></div><div class="fwfade${fade}"></div>${ov}</div>`;
   },
   // 지역 전투 화면의 숫자 · 단추 · 칩을 고친다 (칩은 새로 만들지 않고 값만 바꾼다 — 누르는 도중 사라지지 않게)
   _fwRgHud(st, u) {
     const Tt = st.th, R = Tt.rb, g = u.rg, Q = (s) => this.root.querySelector(s); if (!R) return;
     const tn = FW.rbTurn(R), open = tn.open && !R.over, left = Math.max(0, R.dur - R.t);
-    const tm = Q(".tg.rtm"); if (tm) { tm.firstChild.textContent = clock(left); tm.classList.toggle("end", left < 30); }
+    const tm = Q(".tg.rtm"); if (tm) { tm.firstChild.textContent = `턴 ${Math.min(tn.max, tn.n + 1)}/${tn.max}`; tm.classList.toggle("end", tn.n + 1 >= tn.max - 1); }
     const ga = Q(".gb .ga"), ge = Q(".gb .ge"); if (ga) { ga.style.width = Math.min(100, R.g[0]) / 2 + "%"; ge.style.width = Math.min(100, R.g[1]) / 2 + "%"; }
     const sz = Q(".tg.sz b"); if (sz) sz.textContent = FW.rbSizes(R).label;
-    const bx = Q(".rgt"), tx = bx && bx.firstChild; if (bx) { bx.classList.toggle("open", open); tx.textContent = R.over ? "종료" : open ? `명령 창 ${Math.ceil(tn.left)}초` : `다음 명령 ${Math.ceil(tn.next)}초`; }
+    const bx = Q(".rgt"), tx = bx && bx.firstChild; if (bx) { bx.classList.toggle("open", open); tx.textContent = R.over ? "종료" : open ? "명령 단계" : `실행 중 ${Math.ceil(tn.next)}`; }
     if (!open) g.cmd = "";
     for (const b of this.root.querySelectorAll(".rgo button, .rgok, .rgsk")) { b.disabled = !open; if (b.dataset.v) b.classList.toggle("on", g.cmd === b.dataset.v); }
     const hint = Q(".rghint"); if (hint) hint.textContent = g.cmd === "move" ? "이동할 곳을 누르세요" : g.cmd === "atk" ? "공격할 적이나 거점을 누르세요" : open && !g.sel.length ? "함대를 골라 명령하세요" : "";
@@ -354,8 +354,8 @@ const T = {
     const mp = this._rmap, R = Tt.rb, o = {};
     if (!g.res) {
       if (!R) { u.rg = null; this.redraw(); return true; }
-      // 전역도 같이 흐른다 (이 영토만 멈춰 있다)
-      if (Tt.strat && !Tt.over) { u.acc += dt; let n = 0; while (u.acc >= 0.2 && !Tt.over && n++ < 40) { FW.step(Tt, 0.2); u.acc -= 0.2; } if ((u.saveT += dt) > 6) { u.saveT = 0; FW.store(st); } }
+      // 전역은 실행 단계에서만 흐른다 (명령 단계에는 모두 멈춘다)
+      if (Tt.strat && !Tt.over && R.tp === "exec") { u.acc += dt; let n = 0; while (u.acc >= 0.2 && !Tt.over && n++ < 40) { FW.step(Tt, 0.2); u.acc -= 0.2; } if ((u.saveT += dt) > 6) { u.saveT = 0; FW.store(st); } }
       Tt.ev.length = 0;
       if (Tt.over && !R.over) { this._fwRgResult("abort"); return true; }
       if (!R.over) FW.rbStep(Tt, dt);
@@ -368,7 +368,7 @@ const T = {
     mp.frameR(dt, rect, innerWidth, innerHeight, Tt);
     for (const L of this.root.querySelectorAll(".fwlab.rp")) { mp.ptScreen(+L.dataset.q, o); const off = o.z > 1 || o.x < r.left - 30 || o.x > r.right + 30 || o.y < r.top + 6 || o.y > r.bottom + 20; L.style.transform = off ? "translate(-999px,0)" : `translate(${Math.round(o.x - r.left)}px,${Math.round(o.y - r.top)}px) translate(-50%,-100%)`; }
     // 명령 창 시간 막대 (매 프레임 부드럽게)
-    const tn = FW.rbTurn(R), bar = this.root.querySelector(".rgbar u"); if (bar) { const w = tn.open ? tn.left / FW.RB.OPEN : Math.max(0, Math.min(1, 1 - tn.next / (FW.RB.TURN - FW.RB.OPEN))); bar.style.width = (w * 100).toFixed(1) + "%"; }
+    const tn = FW.rbTurn(R), bar = this.root.querySelector(".rgbar u"); if (bar) { const w = tn.open ? 1 : Math.max(0, Math.min(1, 1 - tn.next / FW.RB.EXEC)); bar.style.width = (w * 100).toFixed(1) + "%"; }
     this.game.draw(mp.scene, mp.camera, u.bloom && u.bloomQ === mp.q ? u.bloom : (u.bloomQ = mp.q, u.bloom = mapBloom(mp.q)), 1);
     return true;
   },
@@ -378,7 +378,7 @@ const T = {
     const a = mp.pickUnit(x, y, 0); u.hudT = 0;
     if (a >= 0) { this.game.sound.play("click"); g.cmd = ""; g.sel = [a]; return; }
     if (!g.sel.length) return void this._fwSay("함대를 먼저 고르세요");
-    const tn = FW.rbTurn(R); if (!tn.open) return void this._fwSay(`다음 명령까지 ${Math.ceil(tn.next)}초`);
+    const tn = FW.rbTurn(R); if (!tn.open) return void this._fwSay("실행 중에는 명령할 수 없습니다");
     let mode, o;
     const e = g.cmd === "move" ? -1 : mp.pickUnit(x, y, 1);
     if (e >= 0) { mode = "atk"; o = { tgt: e }; }
@@ -408,12 +408,12 @@ const T = {
   a_fwrgo(v) {
     const u = this._fw, g = u.rg, st = FW.load(), R = st && st.th && st.th.rb; if (!g || !R || R.over) return;
     if (!g.sel.length) return void this._fwSay("함대를 먼저 고르세요");
-    const tn = FW.rbTurn(R); if (!tn.open) return void this._fwSay(`다음 명령까지 ${Math.ceil(tn.next)}초`);
+    const tn = FW.rbTurn(R); if (!tn.open) return void this._fwSay("실행 중에는 명령할 수 없습니다");
     if (v === "move" || v === "atk") { g.cmd = g.cmd === v ? "" : v; u.hudT = 0; this.game.sound.play("click"); return; }
     this._fwRgApply(v, {});
   },
-  a_fwrgcf() { const u = this._fw, st = FW.load(), R = st && st.th && st.th.rb; if (!R || R.over) return; const tn = FW.rbTurn(R); if (!tn.open) return; FW.rbConfirm(R); u.rg.cmd = ""; u.hudT = 0; this.game.sound.play("confirm"); this._fwSay("명령 확정"); },
-  a_fwrgsk() { const u = this._fw, st = FW.load(), R = st && st.th && st.th.rb; if (!R || R.over) return; const tn = FW.rbTurn(R); if (!tn.open) return; FW.rbSkip(R); u.rg.cmd = ""; u.hudT = 0; this.game.sound.play("click"); this._fwSay("이전 명령을 잇습니다"); },
+  a_fwrgcf() { const u = this._fw, st = FW.load(), R = st && st.th && st.th.rb; if (!R || R.over) return; const tn = FW.rbTurn(R); if (!tn.open) return; FW.rbConfirm(R); u.rg.cmd = ""; u.hudT = 0; this.game.sound.play("confirm"); this._fwSay("턴 진행"); },
+  a_fwrgsk() { const u = this._fw, st = FW.load(), R = st && st.th && st.th.rb; if (!R || R.over) return; const tn = FW.rbTurn(R); if (!tn.open) return; FW.rbSkip(R); u.rg.cmd = ""; u.hudT = 0; this.game.sound.play("click"); this._fwSay("이전 명령대로 진행"); },
   a_fwrgleave() { const u = this._fw; if (!u || !u.rg || u.launching) return; if (u.rg.res) return; u.rg.confirm = true; this.redraw(); },
   a_fwrgno() { const u = this._fw; if (u.rg) { u.rg.confirm = false; this.redraw(); } },
   a_fwrgyes() { const u = this._fw; if (!u.rg) return; u.rg.confirm = false; this._fwRgResult("abort"); this.a_fwrgok(); },

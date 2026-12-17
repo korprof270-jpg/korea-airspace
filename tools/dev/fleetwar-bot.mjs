@@ -16,14 +16,14 @@ function rbOrders(T) {
   for (const u of A) if (!ok.includes(u)) FW.rbOrder(T, u.id, "rep");
   if (!ok.length) return FW.rbConfirm(R);
   const cx = ok.reduce((a, u) => a + u.x, 0) / ok.length, cz = ok.reduce((a, u) => a + u.z, 0) / ok.length;
-  const threat = E.filter((e) => dist(e, base) < 48).sort((a, b) => dist(a, base) - dist(b, base))[0];
+  const threat = E.filter((e) => dist(e, base) < 72).sort((a, b) => dist(a, base) - dist(b, base))[0];
   // 목표 거점: 아군 거점에서 가까운 순으로 아직 내 것이 아닌 곳 (적 거점은 맨 끝)
   const pts = R.P.filter((q) => q.own !== 1).sort((a, b) => (a.base ? 1 : 0) - (b.base ? 1 : 0) || dist(a, base) - dist(b, base))[0];
-  const near = E.filter((e) => Math.hypot(e.x - cx, e.z - cz) < 52).sort((a, b) => a.hp - b.hp)[0];
+  const near = E.filter((e) => Math.hypot(e.x - cx, e.z - cz) < 78).sort((a, b) => a.hp - b.hp)[0];
   const guard = threat && ok.length >= 3 ? ok.slice(-1) : [];
   for (const u of ok) {
     if (guard.includes(u)) { FW.rbOrder(T, u.id, "atk", { tgt: threat.id }); continue; }
-    if (near && dist(u, near) < 60) FW.rbOrder(T, u.id, "atk", { tgt: near.id });
+    if (near && dist(u, near) < 90) FW.rbOrder(T, u.id, "atk", { tgt: near.id });
     else if (pts) FW.rbOrder(T, u.id, "atk", { tp: pts.i });
   }
   FW.rbConfirm(R);
