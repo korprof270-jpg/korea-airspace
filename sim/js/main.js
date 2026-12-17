@@ -13,7 +13,7 @@ import "./modes/strike.js";   // 서바이벌 · 돌파 작전 (맵마다 작전
 import "./modes/raid.js";   // 레이드 · 우주 전쟁 (1시간 공동 보스전, 참가·관전)
 import "./modes/dronetag.js";   // 드론 태그 (링 점령전, 15단계)
 import "./modes/maze.js";   // 미로찾기 (탈출 · 추격, 12단계씩)
-// 함대전은 더 이상 드론 출격(modes/fleetwar.js)을 쓰지 않는다 — 함장의 지역 전투(fleetwarui.js)로 바뀌었다. 파일은 남겨 두되 등록하지 않는다
+import "./modes/fleetwar.js";   // 함대전 FPV 출격 (턴제 지역 전투에서 '출격' 을 고르면 교전 지점의 지형·적 규모로 드론 전투)
 import { UI } from "./ui.js";
 import { PadUI } from "./padui.js";
 import { Perf } from "./perf.js";

@@ -1,4 +1,4 @@
-// [폐기 V2.15] 이 모드는 main.js 에 더 이상 등록되지 않는다 — 함대전은 함장의 지역 전투(fleetwarui.js · fleetwarmap.js 의 RegionMap)로 바뀌었다. fleetwarcore.js 의 sortieStart/sortieEnd/OBJ 도 없어져 이 파일은 그대로는 동작하지 않는다(maps/fwzones.js 는 지도 자원으로 남겨 둔다)
+// [V2.17] 턴제 지역 전투(fleetwarui.js)에서 '출격' 을 고르면 열린다: cfg.fw.rb = 1 이면 결과(win/fail/abort)만 g.ui.fwSortieDone 으로 돌려 주고 전역 시간은 멈춰 있다
 // 함대전 지원 출격 (게임 모드 "fleetwar") — 전역 맵(fleetwarcore.js)의 전장 하나에 드론으로 직접 들어간다. cfg.fw = { p, s, obj, foe, ally, name, k, hq }
 //  · 전장 = 그 행성 곁의 우주(maps/fwzones.js). 양쪽 함선이 마주 서서 포를 주고받고, 함재 드론이 뒤엉킨다. 나는 그 사이로 들어간다
 //  · 들어갈 때: 시점이 아군 함선 사이를 지나 내 드론으로 내려앉는다(2.6초, 누르면 건너뛴다)
@@ -572,6 +572,7 @@ export class FleetWarMode extends CombatMode {
   _leave() {
     const res = this.over ? this.over.res : "abort", st = this.st, g = this.s.game;
     if (g.session !== this.s) return;
+    if (this.fw.rb) { g.ui.fwSortieDone({ res: res === "lose" ? "fail" : res }); return; }   // 지역 전투(턴제)에서 나온 출격: 결과를 돌려 주고 같은 턴으로
     if (st && st.th) { const rep = FW.sortieEnd(st, res === "lose" ? "fail" : res); FW.store(st); g.ui.fwSortieDone(rep); return; }
     if (this.st) { g.ui.fwSortieDone(null); return; }
     this.state = "run"; this.finish({ win: res === "win", title: res === "win" ? `${FW.OBJ[this.O.k].name} 달성` : "출격 실패", sub: this.title, lines: [] });

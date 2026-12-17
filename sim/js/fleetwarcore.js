@@ -147,6 +147,20 @@ const SMOD = {
   cloud: { atk: 0.85, txt: "화력 감소" }, dust: { atk: 0.82, txt: "화력 감소" }, storm: { atk: 0.8, txt: "화력 감소" }, acid: { def: 1.15, txt: "피해 증가" }, heat: { def: 1.12, txt: "피해 증가" },
   glare: { atk: 0.9, txt: "화력 감소" }, magnet: { atk: 0.88, txt: "화력 감소" }, mine: { def: 0.85, txt: "방어 유리" }, well: { atk: 1.12, txt: "화력 증가" }, relay: { atk: 1.15, txt: "화력 증가" },
 };
+// FPV 출격 승리 조건: name · txt(한 줄) · w 전장 지형별 가중(없으면 1)
+export const OBJ = {
+  hunt: { name: "함선 격파", txt: "적 호위함을 격파" },
+  capital: { name: "주력함 격침", txt: "적 주력함을 격침", w: { open: 2, lane: 1.5, hq: 2 } },
+  ace: { name: "적장 격파", txt: "적 지휘관 기체를 격파", w: { storm: 1.6, cloud: 1.6, dust: 1.6, hq: 1.5 } },
+  convoy: { name: "수송선 저격", txt: "빠져나가기 전에 수송선을 격침", w: { lane: 2.5, open: 1.5 } },
+  escort: { name: "수송선 호위", txt: "아군 수송선을 지킨다", w: { lane: 2, dock: 2 } },
+  base: { name: "숨겨진 기지", txt: "후보 가운데 진짜 기지를 파괴", w: { rock: 2.5, debris: 2.2, ice: 2.2, shade: 2.5, well: 1.6 } },
+  hold: { name: "생존", txt: "제한 시간 동안 버틴다", w: { mine: 2, heat: 1.6, acid: 1.6 } },
+  point: { name: "지점 점령", txt: "표시된 지점을 차지", w: { relay: 2, well: 1.6, magnet: 1.6, glare: 1.6 } },
+  relay: { name: "통신탑 파괴", txt: "통신탑을 모두 파괴", w: { relay: 2.5, rock: 1.4, hq: 2, magnet: 1.6 } },
+  block: { name: "증원 차단", txt: "적 증원을 막는다", w: { lane: 2, hq: 1.5, open: 1.3 } },
+};
+export const OKEYS = Object.keys(OBJ);
 export const sectorMod = (S) => SMOD[S.k] || SMOD.open;
 // 지휘관 전략
 export const STRATS = {
@@ -845,7 +859,7 @@ export function rbStart(st, s) {
   for (let i = 2; i < nP; i++) {
     let bx = 0, bz = 0, bs = -1e9;
     for (let c = 0; c < 48; c++) { const x = (rnd(R) - 0.5) * RB.W * 0.6, z = (rnd(R) - 0.5) * RB.D * 0.82; let md = 1e9; for (const q of R.P) md = Math.min(md, Math.hypot(x - q.x, z - q.z)); const sc = Math.min(md, 150) + rnd(R) * 26 - (md < 110 ? 150 : 0); if (sc > bs) { bs = sc; bx = x; bz = z; } }
-    R.P.push({ i, x: bx, z: bz, c: Math.round(clamp(S.c * 0.35, -40, 40)), own: 0, base: 0, name: "거점 " + "가나다라마바사"[i - 2], h: 0 });
+    R.P.push({ i, x: bx, z: bz, c: Math.round(clamp(S.c * 0.35, -40, 40)), own: 0, base: 0, name: "거점 " + "가나다라마바사아자차"[i - 2], h: 0 });
   }
   const amp = rbAmp(R); for (const q of R.P) q.h = clamp(rbRaw(R, q.x, q.z), amp * 0.14, amp * 0.72);
   // 부대: 그 영토에 있던 전역 함대가 먼저 나온다. 모자라면 지원 함대
@@ -983,12 +997,45 @@ function rbMicro(T, R, u) {
   if (u.mode === "def" || u.mode === "hold") { let b = null, bd = RB.RNG * 1.5; for (const a of R.U) if (!a.side && !a.dead) { const d = Math.hypot(a.x - u.x, a.z - u.z); if (d < bd) { bd = d; b = a; } } if (b && rbPw(u) > rbPw(b) * 0.7 * (1.1 - K.iq * 0.3)) { u.mode = "atk"; u.tgt = b.id; u.tp = -1; u.path = null; } }
   else if (u.mode === "atk" && u.tgt >= 0 && !rbTar(R, u)) { u.tgt = -1; if (u.tp < 0) { const hq = R.P[1]; u.mode = "def"; u.tx = hq.x - 16; u.tz = hq.z; } }
 }
+// ── FPV 출격 선택 (지역 전투) ──
+//  명령 단계에서 함대마다 '교전 시: 자동/출격' 을 정해 둔다(u.sq). 실행 단계에서 출격 함대가 공격 명령으로 적과 처음 맞붙으면 R.sq 가 서고 시간이 멈춘다(일시정지).
+//  선택: 자동 전투(rbSortieAuto) → 그대로 이어서 · 출격(rbSortieGo) → 교전 지점의 지형·적 규모로 FPV 전투 → rbSortieEnd 로 결과를 반영하고 같은 턴으로 돌아온다. 턴마다 한 번.
+export const SORTIE_PTS = 60, RBSQ = { WIN: 0.85, SPLASH: 0.22, FAIL: 0.4, ABORT: 0.12 };
+const FPV_K = { easy: 0.8, normal: 1, mid: 1.1, hard: 1.2 };
+export function rbSortieSet(R, uid, on) { const u = R && R.U[uid]; if (!u || u.side || u.dead || R.over || R.tp !== "plan") return false; u.sq = on ? 1 : 0; return true; }
+export function rbSortieAuto(T) { const R = T.rb; if (!R || !R.sq) return false; R.sq = null; rlg(R, "자동 전투로 진행", "n"); return true; }
+export function rbSortieGo(T) {
+  const R = T.rb, q = R && R.sq; if (!q) return null; const e = R.U[q.eid], u = R.U[q.uid]; if (!e || !u || e.dead || u.dead) { R.sq = null; return null; }
+  const S = T.S[R.s], near = R.U.filter((x) => !x.dead && x.side === 1 && Math.hypot(x.x - e.x, x.z - e.z) < RB.RNG * 1.6), mine = R.U.filter((x) => !x.dead && !x.side && Math.hypot(x.x - u.x, x.z - u.z) < RB.RNG * 1.6);
+  const pw = near.reduce((a, x) => a + rbPw(x), 0), ks = OKEYS.filter((k) => !(k === "escort" && S.hq === 2)), w = ks.map((k) => (OBJ[k].w && OBJ[k].w[S.k]) || 1);
+  const obj = wpick(R, ks, w), foe = clamp((0.62 + Math.min(near.length, 5) * 0.12 + Math.min(pw, 6) * 0.06 + (e.flag ? 0.2 : 0) + T.p * 0.03) * (FPV_K[T.diff] || 1), 0.6, 1.9);
+  const ally = clamp(0.6 + Math.min(mine.length, 4) * 0.08 + rbPw(u) * 0.3, 0.5, 1.6);
+  q.st = "fly"; q.obj = obj; q.foe = foe; q.ally = ally;
+  return { p: T.p, s: R.s, obj, foe, ally, name: S.name, k: R.k, hq: S.hq, rb: 1, ei: S.i === undefined ? R.s : S.i };
+}
+// 결과: win 이면 교전한 적 함대가 크게 다치거나 격침(근처 적도 조금) · fail 이면 내 함대가 다친다 · abort(철수)는 조금만
+export function rbSortieEnd(T, res) {
+  const R = T.rb, q = R && R.sq; if (!q) return null; R.sq = null;
+  const e = R.U[q.eid], u = R.U[q.uid], out = { res, kill: 0, hit: 0 };
+  if (res === "win") {
+    for (const x of R.U) {
+      if (x.dead || !x.side) continue;
+      const d = x === e ? RBSQ.WIN : Math.hypot(x.x - e.x, x.z - e.z) < RB.RNG * 1.3 ? RBSQ.SPLASH : 0; if (!d) continue;
+      x.hp -= d; out.hit++; if (x.hp <= (x === e ? 0.3 : 0.02)) { rbKill(T, R, x, u); out.kill++; }
+    }
+    rlg(R, e && e.dead ? "출격 성공 — 적 함대 격침" : "출격 성공 — 적 함대 큰 피해", "g");
+  } else {
+    if (u && !u.dead) { u.hp = Math.max(0.05, u.hp - (res === "fail" ? RBSQ.FAIL : RBSQ.ABORT)); out.hit = 1; }
+    rlg(R, res === "fail" ? "출격 실패 — 함대 피해" : "출격 철수", "b");
+  }
+  return out;
+}
 // ── 진행 ──
 const RBF = { move: 0.7, atk: 1.15, def: 1, hold: 1, rep: 0.3 };
 export function rbStep(T, dt) {
-  const R = T.rb; if (!R || R.over || R.tp !== "exec") return;
-  dt = Math.min(dt, 1.2, RB.EXEC - R.xt); const n = Math.max(1, Math.ceil(dt / 0.1)); for (let i = 0; i < n && !R.over; i++) rbOne(T, R, dt / n);
-  R.xt += dt;
+  const R = T.rb; if (!R || R.over || R.tp !== "exec" || R.sq) return;   // R.sq = 출격 선택 중: 시간이 멈춘다 (일시정지)
+  dt = Math.min(dt, 1.2, RB.EXEC - R.xt); const n = Math.max(1, Math.ceil(dt / 0.1)); let k = 0; for (let i = 0; i < n && !R.over && !R.sq; i++, k++) rbOne(T, R, dt / n);
+  R.xt += dt * (k / n);
   if (!R.over && R.xt >= RB.EXEC - 1e-6) { R.tp = "plan"; R.xt = 0; R.turn++; R.pend = {}; rlg(R, `턴 ${R.turn + 1}/${R.maxT} 명령 단계`, "n"); }
 }
 function rbOne(T, R, dt) {
@@ -1034,7 +1081,8 @@ function rbOne(T, R, dt) {
     if (t && Math.hypot(t.x - u.x, t.z - u.z) < rng * 1.12 && t.wp <= 0) b = t;
     else { let bd = rng; for (const e of U) if (!e.dead && e.side !== u.side && e.wp <= 0) { const d = Math.hypot(e.x - u.x, e.z - u.z); if (d < bd) { bd = d; b = e; } } }
     if (!b) { u.fg = -1; continue; }
-    u.fg = b.id; u.fgT = 0.7; u.eng = 6; b.eng = 6;
+    const was = u.fg; u.fg = b.id; u.fgT = 0.7; u.eng = 6; b.eng = 6;
+    if (!R.sq && !u.side && u.sq && u.mode === "atk" && was < 0 && R.sqT !== R.turn && b.side) { R.sq = { uid: u.id, eid: b.id, st: "ask" }; R.sqT = R.turn; rev(R, { t: "sq", u: u.id, e: b.id }); rlg(R, `${u.name} 교전 개시 — 출격 선택`, "n"); }
     const el = 1 + clamp((rbHeight(R, u.x, u.z) - rbHeight(R, b.x, b.z)) / (amp * 1.2), -0.5, 0.5) * 0.5;
     const hold = (b.side === 1 ? ho === -1 : ho === 1) ? M.def || 1 : 1;
     const d = RB.KDR * rbPw(u) * (RBF[u.mode] || 1) * (M.atk || 1) * (X.dout || 1) * (X.din || 1) * (X.rate || 1) * el * (b.mode === "def" ? 0.72 : 1) * hold * (u.side ? K.agg : SK(T, "raid") ? 1.1 : 1);
