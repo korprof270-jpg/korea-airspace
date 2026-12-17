@@ -1,10 +1,7 @@
-// 함대전 지도(3D) — 전역 지도(TheaterMap) · 지역 전투 맵(RegionMap). 둘 다 평면 위의 3D 지형이다 (fleetwarui.js 가 쓴다)
+// 함대전 지도(3D) — 행성 하나의 전역 지도(TheaterMap) 하나뿐이다. 평면 위의 3D 지형 (fleetwarui.js 가 쓴다)
 //  · 전역 지도: 행성 하나의 영토 22~30곳을 평면(fleetwarcore.js 의 WORLD)에 펼쳐 놓은 지형. 영토는 경계선 · 주인 빛깔 · 안개로 구분하고(영토마다 지형 종류의 빛깔 · 바위), 진입 불가 영토는 줄무늬 · 험한 지형으로 막혀 있다
 //    영토 번호 한 장(가장 가까운 자리)과 경계까지의 거리 한 장을 구워 두고, 영토별 상태(주인 · 안개 · 고름 · 진입 불가)는 작은 표 한 장으로 셰이더에 넘긴다 → 영토가 몇 개든 그리는 호출은 그대로. 상태가 바뀔 때는 0.6초에 걸쳐 서서히 바뀐다 — 번쩍임 없음
 //    시점: 끌기 = 옮기기(손가락을 따라 붙는다 · 놓으면 짧은 관성) · 휠/핀치 = 손가락(커서) 쪽으로 확대 · 프리셋(전체 · 근접) · 영토 더블 탭 = 그 영토로 맞추기. 돌리기 없음
-//    진입(dive): 고른 영토로 빠르게 파고든다(약 0.9초) · 복귀(riseFrom): 그 영토에서 물러나며 넓어진다
-//  · 지역 전투 맵(RegionMap): 영토 하나를 아주 넓은 평면 + 3D 지형으로 보여 준다(fleetwarcore.js 의 T.rb). 시점은 함장의 지휘 시점(끌기 · 휠/핀치 · 프리셋 · 오른쪽 끌기로 돌리기)
-//    지형: 영토 시드 · 지형 종류로 모양이 정해진 높이 지도(산 · 계곡 · 고원) 한 장 위에 V2.11 식 육각 타일 모자이크를 깐다(타일마다 고도 · 종류 빛깔, 모서리는 세 타일 평균, 그림자 · 골짜기 어둠 · 잔 질감 · 타일 가장자리선, 윤곽 밖은 비고 가장자리는 아래로 흐려진다). 품질에 따라 타일 크기가 달라 정점 수에 상한이 있다
 //  · 함대: 주력함(기함은 거대한 전함) · 순양함 · 항모 · 구축함 + 호위정 + 드론 편대. 지형 위 일정 고도를 떠서 난다 — 방향 · 기울기 · 대형이 서서히 바뀐다. 함선은 우주함선(진영마다 색 · 실루엣이 다르다: 아군 흰 은빛 + 청록 · 적 흑철 + 붉은빛)
 //    움직임: 교전 중에는 좌우로 선회·회피하며 움직이고 · 돌격하면 분사가 길어지며 가속한다. 맞으면 함체가 잠깐 흔들리고 · 격침되면 불붙은 채 비틀거리며 떨어지다 연쇄 폭발 · 파편이 흩어진다
 //  · 포화: 같은 곳에 양쪽이 있으면 주포 레이저(굵은 빛줄기가 표적을 따라 훑는다 · 서로 엇갈린다) · 속사 예광탄 · 표적을 따라가는 미사일 · 폭발(빛 덩이 + 불티 + 연기 + 번지는 고리)이 오간다. 모두 한 번 그리고 사그라진다 — 화면 전체 섬광·점멸·반복 · 화면 흔들림 없음
@@ -19,12 +16,12 @@ import { toonMat } from "./toon.js";
 
 const V3 = THREE.Vector3, PI = Math.PI;
 const QN = {
-  low: { fxm: 0.5, drones: 8, stars: 900, spr: 640, neb: 1024, shots: 280, fire: 2.0, dec: 0.45, esc: 2, tg: [128, 82], rg: [112, 84], hx: [7, 14], det: 0, rock: 380, deb: 36, trail: 0.4, idw: [320, 206] },
-  med: { fxm: 0.8, drones: 16, stars: 1900, spr: 1100, neb: 2048, shots: 440, fire: 1.2, dec: 0.8, esc: 3, tg: [196, 126], rg: [188, 140], hx: [5.6, 10.5], det: 1, rock: 800, deb: 70, trail: 0.75, idw: [512, 330] },
-  high: { fxm: 1, drones: 26, stars: 3400, spr: 1700, neb: 2048, shots: 620, fire: 0.9, dec: 1, esc: 4, tg: [260, 168], rg: [256, 190], hx: [4.8, 8.4], det: 1, rock: 1300, deb: 110, trail: 1, idw: [640, 412] },
+  low: { fxm: 0.5, drones: 8, stars: 900, spr: 640, neb: 1024, shots: 280, fire: 2.0, dec: 0.45, esc: 2, tg: [152, 96], hx: [7.8, 14], det: 0, rock: 380, deb: 36, trail: 0.4, idw: [320, 206] },
+  med: { fxm: 0.8, drones: 16, stars: 1900, spr: 1100, neb: 2048, shots: 440, fire: 1.2, dec: 0.8, esc: 3, tg: [236, 148], hx: [6.2, 10.5], det: 1, rock: 800, deb: 70, trail: 0.75, idw: [512, 330] },
+  high: { fxm: 1, drones: 26, stars: 3400, spr: 1700, neb: 2048, shots: 620, fire: 0.9, dec: 1, esc: 4, tg: [312, 196], hx: [5.3, 8.4], det: 1, rock: 1300, deb: 110, trail: 1, idw: [640, 412] },
 };
 const SIDE = [0x4fd8ff, 0xff5a40], THR = [0x66ccff, 0xff8040], OWNC = [0xff5a40, 0xffc860, 0x4fd8ff];
-const NS = 32, MAXF = 20, NSQ = 32, NESC = 4, NSHIP = MAXF * 2 * (1 + NESC);
+const NS = 32, MAXF = 24, NSQ = 44, NESC = 4, NSHIP = MAXF * 2 * (1 + NESC);
 // 함급: flag 기함(거대 전함) · cap 순양함 · car 항모 · des 구축함 — len 길이(월드) · turn 선회(rad/초) · bank 기울기 · w 사격 비중 [레이저, 속사, 미사일, 드론] · alt 비행 고도
 const CLK = ["cap", "car", "des"];
 const CLS = { flag: { len: 15, turn: 0.7, bank: 0.5, alt: 7.2, w: [0.34, 0.2, 0.36, 0.1] }, cap: { len: 7.4, turn: 1.1, bank: 0.7, alt: 5.8, w: [0.34, 0.26, 0.24, 0.16] },
@@ -763,6 +760,7 @@ class FleetBase {
       if (Bc.n < (u.flag ? 2 : MAXF + 6)) { _v.copy(r.rt).negate(); _m.makeBasis(_v, YAX, r.h); _q.setFromRotationMatrix(_m); _q.multiply(_q2.setFromAxisAngle(ZAX, r.bank)); _q.multiply(_q2.setFromAxisAngle(new V3(1, 0, 0), r.boost * 0.07)); _m.compose(r.P, _q, _s.set(r.k * len * (1 - 0.35 * ws), r.k * len * (1 - 0.35 * ws), r.k * len * (1 + 1.8 * ws))); for (const im of Bc.list) im.setMatrixAt(Bc.n, _m); Bc.n++; }
       const bs = (u.flag ? 4.2 : 2.2) * hs * (0.75 + 0.35 * r.sp + 0.9 * r.boost) * r.k;
       this.glow(_v4.copy(r.P).addScaledVector(r.h, -len * 0.5), bs, THR[u.side], 0.55 + 0.2 * r.boost);
+      if (this.d > this.farD * 0.7) this.glow(r.P, (u.flag ? 10 : 6.5) * hs * r.k, SIDE[u.side], 0.5);   // 멀리서도 함대 자리가 보이는 불빛
       if (r.boost > 0.3) this.glow(_v4.copy(r.P).addScaledVector(r.h, -len * (0.5 + 0.55 * r.boost)), bs * 0.7, 0xdff6ff, 0.35 * r.boost);
       // 항적: 움직이는 함선 뒤로 가늘게 흩날리는 빛 알갱이
       if (r.sp > 0.3 && (r.et -= dt) <= 0) { r.et = (0.16 - 0.06 * r.boost) / Math.max(0.3, this.Q.trail); _v4.copy(r.P).addScaledVector(r.h, -len * 0.55); this._spr(0, _v4, -r.h.x * (1 + 3 * r.boost), 0.1, -r.h.z * (1 + 3 * r.boost), 0.9 + 0.5 * r.boost, 0.55 * hs * (u.flag ? 1.5 : 1), 0.12 * hs, THR[u.side], 0.3 + 0.2 * r.boost, 0, 0.6); }
@@ -879,7 +877,7 @@ class FleetBase {
 export function mapBloom(q) { return { strength: q === "high" ? 0.5 : 0.4, radius: 0.62, threshold: 0.82, ink: false, look: { ao: 0, scatter: 0, shafts: 0, vignette: 0.3, contrast: 0.2 } }; }
 
 // ── 지형 빛깔 · 셰이더 ──
-const RB = FW.RB;
+
 const RG_PAL = [   // 행성별 지형 빛깔: [낮은 곳, 중간, 높은 곳, 바위]
   [0x5b5148, 0x7d7266, 0xa59a8c, 0x3c3630], [0x8a5a24, 0xb9843a, 0xd9b66a, 0x5a3a1a], [0x2c5a38, 0x5f7a48, 0xb9b08a, 0x4a4638], [0x6a2e1a, 0x9a4a2a, 0xc27a4a, 0x3e1e14],
   [0x7a5636, 0xb08a5a, 0xdcc79a, 0x4e3a28], [0x8a7a56, 0xb9a876, 0xe6dcbc, 0x544a38], [0x1e3a78, 0x3a64b0, 0xa8c8f0, 0x1c2a50],
@@ -984,14 +982,14 @@ const fbm2 = (x, z, s, rough) => { let a = 0.55, f = 1, r = 0, n = 0; for (let o
 export class TheaterMap extends FleetBase {
   constructor(renderer, q = "med") {
     super(renderer, q);
-    this.p = -1; this.sid = null; this.sel = -1; this.selF = 0; this.hov = -1; this.drop = null; this.rej = null; this.pu = {}; this.stInit = 1; this.decKey = null; this.dec = []; this.sites = [];
+    this.p = -1; this.sid = null; this.sel = -1; this.selF = -1; this.hov = -1; this.drop = null; this.rej = null; this.pu = {}; this.stInit = 1; this.decKey = null; this.dec = []; this.sites = [];
     this.WW = FW.WORLD.W; this.WD = FW.WORLD.D; this.dMin = 70; this.dMax = this.dMax0 = 520; this.pMin = 0.55; this.pMax = 1.3; this.farD = 360; this.fireD = 380; this.spRef = 4; this.hAlt = 0.6;
     this.g = { cx: 0, cz: 0, yaw: 0, pitch: 0.92, d: 300 }; Object.assign(this, { cx: 0, cz: 0, yaw: 0, pitch: 0.92, d: 300 });
   }
   get diveT() { return this.dv && !this.dv.rise ? this.dv.t : -1; }
   get diveK() { return this.dv && !this.dv.rise ? this.dvK || 0 : 0; }
   setPlanet(p) { if (this.p === p) return; this.p = p; this.sid = null; this._unterr(); this.fr.clear(); this.clearFx(); }
-  _zs(d) { return clamp(d / 190, 0.8, 2.2); }
+  _zs(d) { return clamp(d / 125, 1.25, 2.7); }   // 함선 · 효과의 크기 배율: 대규모 전투가 화면을 채우도록 크게
   // 가장 가까운 영토 자리 둘(i1 · i2)과 거리
   _near(x, z, o) {
     let d1 = 1e9, d2 = 1e9, i1 = -1, i2 = -1; const S = this.sites;
@@ -1000,7 +998,7 @@ export class TheaterMap extends FleetBase {
   }
   _bind(T) {
     const p = T.p, Q = this.Q, L = (this.L = LOOKS[p]), nP = T.S.length, all = [...T.S, ...T.BL], n = all.length, R = FW.WORLD;
-    this.p = p; this.sid = T.sid; this._unterr(); this.fr.clear(); this.clearFx(); this.sel = -1; this.selF = 0; this.rej = null; this.decKey = null; this.stInit = 1; this.pu = {}; this.nP = nP; this.n = n;
+    this.p = p; this.sid = T.sid; this._unterr(); this.fr.clear(); this.clearFx(); this.sel = -1; this.selF = -1; this.rej = null; this.decKey = null; this.stInit = 1; this.pu = {}; this.nP = nP; this.n = n;
     // 영토 자리 · 가장 가까운 이웃까지의 거리로 구역 반지름
     const S = (this.sites = all.map((s) => ({ x: s.p[0], z: s.p[1], r: 40, k: s.k })));
     for (let i = 0; i < n; i++) { let m = 1e9; for (let j = 0; j < n; j++) if (j !== i) m = Math.min(m, Math.hypot(S[i].x - S[j].x, S[i].z - S[j].z)); S[i].r = Math.max(22, m * 0.8); }
@@ -1038,14 +1036,14 @@ export class TheaterMap extends FleetBase {
     }
     for (let j = nP; j < this.n; j++) { const k = S[j].k; put(j, k === "ice" ? "spire" : "rock", Math.round(24 * dn), 0.75); }
   }
-  reset() { this.selF = 0; this.fr.clear(); this.clearFx(); this.decKey = null; this.sel = -1; this.rej = null; this.stInit = 1; this.pu = {}; this.dv = null; }
+  reset() { this.selF = -1; this.fr.clear(); this.clearFx(); this.decKey = null; this.sel = -1; this.rej = null; this.stInit = 1; this.pu = {}; this.dv = null; }
   startIntro() { this.intro = 1; }
   reject(s) { this.rej = { s, t: 0 }; }
   // ── 영토 상태 → 셰이더 표 · 장식 ──
   _sync(T, dt) {
     const n = this.n, nP = this.nP, init = this.stInit; let key = "";
     if (this.rej && (this.rej.t += dt) > 1.6) this.rej = null;
-    const hov = this.drop || null, G = T.ord ? T.ord.goal : -1;
+    const hov = this.drop || null, sf = this.selF >= 0 ? T.F[this.selF] : null, G = sf && sf.ord ? sf.ord.goal : -1;
     for (let i = 0; i < nP; i++) {
       const S = T.S[i], kn = !!S.kn; key += kn ? 1 : 0;
       const vt = FW.visible(T, i) ? 1 : kn ? 0.5 : 0; _c.set(OWNC[S.own + 1]);
@@ -1088,7 +1086,7 @@ export class TheaterMap extends FleetBase {
   // 프리셋: all 전체 · near 내 함대 가까이
   preset(k) {
     this.dv = null; const g = this.g;
-    if (k === "near" || k === "fleet") { const r = this.fr.get(0), s = this.T && this.T.S[this.sel >= 0 ? this.sel : 0]; const x = r ? r.P.x : s ? s.p[0] : 0, z = r ? r.P.z : s ? s.p[1] : 0; Object.assign(g, { cx: x, cz: z, pitch: 0.72, d: 130 }); }
+    if (k === "near" || k === "fleet") { const r = this.fr.get(this.selF >= 0 ? this.selF : 0), s = this.T && this.T.S[this.sel >= 0 ? this.sel : 0]; const x = r ? r.P.x : s ? s.p[0] : 0, z = r ? r.P.z : s ? s.p[1] : 0; Object.assign(g, { cx: x, cz: z, pitch: 0.72, d: 130 }); }
     else this.resetView(false); this._clampG();
   }
   focusSector(i, snap, d) { const s = this.sites[i]; if (!s) return; this.dv = null; Object.assign(this.g, { cx: s.x, cz: s.z, pitch: 0.82, d: d || 150 }); this._clampG(); if (snap) Object.assign(this, { cx: this.g.cx, cz: this.g.cz, pitch: this.g.pitch, d: this.g.d }); }
@@ -1100,9 +1098,10 @@ export class TheaterMap extends FleetBase {
   // ── 화면 ↔ 영토 · 함대 ──
   secScreen(s, out = {}) { const o = this.sites[s]; if (!o) { out.hide = true; out.z = 2; out.x = out.y = 0; return out; } this.toScreenP(_v4.set(o.x, this.hAt(o.x, o.z) + 4, o.z), out); out.hide = out.z > 1 || out.x < -40 || out.y < -40 || out.x > this.W + 40 || out.y > this.H + 40; return out; }
   fleetScreen(out = {}, id = 0) { const r = this.fr.get(id), f = this.T && this.T.F[id]; if (!r || !f || f.dead || r.k < 0.3) return null; this.toScreenP(_v4.copy(r.P).addScaledVector(YAX, (f.flag ? 5 : 3.4) * this.zs), out); return out.z > 1 ? null : out; }
-  pickFleet(sx, sy, side = 0) {
-    const T = this.T; if (!T) return -1; let best = -1, bd = 44; const o = {};
-    for (const f of T.F) { if (f.dead || f.side !== side) continue; const r = this.fr.get(f.id); if (!r || r.k < 0.4) continue; this.toScreenP(r.P, o); if (o.z > 1) continue; const d = Math.hypot(o.x - sx, o.y - sy) - (f.flag ? 8 : 0); if (d < bd) { bd = d; best = f.id; } }
+  // 우리 함대(기함 함대 + 예하) 가운데 화면 좌표 가까이 있는 것
+  pickFleet(sx, sy) {
+    const T = this.T; if (!T) return -1; let best = -1, bd = 46; const o = {};
+    for (const f of T.F) { if (f.dead || !f.mine) continue; const r = this.fr.get(f.id); if (!r || r.k < 0.4) continue; this.toScreenP(r.P, o); if (o.z > 1) continue; const d = Math.hypot(o.x - sx, o.y - sy) - (f.flag ? 8 : 0); if (d < bd) { bd = d; best = f.id; } }
     return best;
   }
   // 화면 좌표 → 영토 번호 (없으면 -1). 진입 불가 영토는 T.S.length 이상의 번호
@@ -1114,7 +1113,7 @@ export class TheaterMap extends FleetBase {
     if (!this.sites.length) { T.ev.length = 0; return; }
     for (const e of T.ev) {
       if (e.t === "own") { const S = this.sites[e.s], P = _v.set(S.x, this.hAt(S.x, S.z) + 1.4, S.z); this._ringFx(P, 24, OWNC[e.own + 1], 1.8, 1); this._ringFx(P, 14, OWNC[e.own + 1], 1.2, 1); }
-      else if (e.t === "warp") { const f = T.F[e.f]; if (f && (f.side === 0 || FW.visible(T, f.at))) { const t = this._slot(T, f); this.wq[f.id] = 1.9; const g = (this.pu[f.id] = this.pu[f.id] || { id: f.id, tg: -1, tT: 0 }); g.x = t.x; g.z = t.z; g.yaw = t.yaw; g.snap = 1; this._warpAt(new V3(t.x, this.hAt(t.x, t.z) + 6, t.z), f.side, f.flag); } }
+      else if (e.t === "warp") { const f = T.F[e.f]; if (f && (f.side === 0 || FW.visible(T, f.at))) { this._grp(T); const t = this._slot(T, f); this.wq[f.id] = 1.9; const g = (this.pu[f.id] = this.pu[f.id] || { id: f.id, tg: -1, tT: 0 }); g.x = t.x; g.z = t.z; g.yaw = t.yaw; g.snap = 1; this._warpAt(new V3(t.x, this.hAt(t.x, t.z) + 6, t.z), f.side, f.flag); } }
       else if (e.t === "tac") {
         const s = e.s >= 0 ? this.sites[e.s] : null, col = e.side ? 0xff6a48 : e.k === "repair" ? 0x6fe08a : 0x7fe6ff;
         if (e.k === "strike" && s && (e.side === 0 || FW.visible(T, e.s))) {
@@ -1130,17 +1129,21 @@ export class TheaterMap extends FleetBase {
     T.ev.length = 0;
   }
   _seen(T, f) { return FW.visible(T, f.at) || (f.to >= 0 && FW.visible(T, f.to)); }
-  // 함대가 서야 할 자리 (영토 안: 아군은 왼쪽 호 · 적은 오른쪽 호 · 이동 중에는 두 영토 사이)
+  // 함대가 서야 할 자리: 영토 안에서 아군은 왼쪽 · 적은 오른쪽에 세 줄씩 열을 지어 마주 선다(많을수록 뒤로 열이 늘어난다) · 이동 중에는 두 영토 사이
+  _grp(T) { const G = (this._G = new Map()); for (const f of T.F) if (!f.dead && f.to < 0) { let e = G.get(f.at); if (!e) G.set(f.at, (e = [[], []])); e[f.side].push(f); } }
   _slot(T, f) {
-    const rr = (i) => Math.max(12, Math.min(this.sites[i].r * 0.5, 22)), at = this.sites[f.at];
-    const pos = (i, ff) => { const S = this.sites[i], idle = T.F.filter((e) => !e.dead && e.side === ff.side && e.at === i && e.to < 0), k = Math.max(0, idle.indexOf(ff)), m = Math.max(1, idle.length), base = ff.side ? 0 : PI, ang = base + (k - (m - 1) / 2) * 0.72 * (ff.side ? 1 : -1), rd = rr(i) * (m > 1 || ff.flag ? 1 : 0.8); return { x: S.x + Math.cos(ang) * rd, z: S.z + Math.sin(ang) * rd }; };
+    const G = this._G, rr = (i) => clamp(this.sites[i].r * 0.72, 16, 38);
+    const pos = (i, ff) => {
+      const S = this.sites[i], e = G.get(i), L = (e && e[ff.side]) || [], k = Math.max(0, L.indexOf(ff)), m = Math.max(1, L.length), R0 = rr(i), zs = clamp(R0 * 0.6, 11, 19), cs = clamp(R0 * 0.46, 10, 16), col = (k / 3) | 0, row = k % 3, nr = Math.min(3, m - col * 3), sg = ff.side ? 1 : -1;
+      return { x: S.x + sg * (R0 * 0.34 + col * cs), z: S.z + (row - (nr - 1) / 2) * zs + (col % 2 ? zs * 0.5 : 0) };
+    };
     const a = pos(f.at, f);
-    if (f.to >= 0) { const S = this.sites[f.to], b = { x: S.x + (f.side ? 1 : -1) * rr(f.to) * 0.8, z: S.z }, e = ease(f.pg); const dx = b.x - a.x, dz = b.z - a.z; return { x: a.x + dx * e, z: a.z + dz * e, yaw: Math.atan2(dx, dz), mv: 1 }; }
+    if (f.to >= 0) { const S = this.sites[f.to], b = { x: S.x + (f.side ? 1 : -1) * rr(f.to) * 0.5, z: S.z }, e = ease(f.pg); const dx = b.x - a.x, dz = b.z - a.z; return { x: a.x + dx * e, z: a.z + dz * e, yaw: Math.atan2(dx, dz), mv: 1 }; }
     return { x: a.x, z: a.z, yaw: f.side ? -PI / 2 : PI / 2, mv: 0 };
   }
   // 전역 함대 → 유닛 모양 객체 (자리는 스프링으로 따라간다 · 기수는 선회 속도 제한)
   _pseudo(dt, T) {
-    const U = [];
+    const U = []; this._grp(T);
     for (const f of T.F) {
       const t = this._slot(T, f), g = (this.pu[f.id] = this.pu[f.id] || { x: t.x, z: t.z, yaw: t.yaw, id: f.id, tg: -1, tT: 0, snap: 1 });
       const dead = !!f.dead; let tyaw = t.yaw, eng = 0;
@@ -1166,9 +1169,9 @@ export class TheaterMap extends FleetBase {
     }
   }
   _skirmish(dt, T) {
-    if (this.Q.fxm < 0.6 && this.d > 250) return; let n = 0;
+    if (this.Q.fxm < 0.6 && this.d > 250) return; let n = 0; const nMax = this.q === "low" ? 3 : this.q === "med" ? 5 : 8;
     for (const S of T.S) {
-      if (!S.eg || !FW.visible(T, S.i) || n >= 4) continue; let k = this.sk.get(S.i); if (k === undefined) k = Math.random() * 1.5; k -= dt; n++;
+      if (!S.eg || !FW.visible(T, S.i) || n >= nMax) continue; let k = this.sk.get(S.i); if (k === undefined) k = Math.random() * 1.5; k -= dt; n++;
       if (k <= 0) {
         k = 1.4 + Math.random() * 1.6; const s = this.sites[S.i], gy = this.hAt(s.x, s.z) + 6;
         if (this.fru.intersectsSphere(_sph.set(_v5.set(s.x, gy, s.z), 18))) {
@@ -1177,6 +1180,16 @@ export class TheaterMap extends FleetBase {
         }
       }
       this.sk.set(S.i, k);
+    }
+  }
+  // 멀리서 본 전투: 교전 중인 영토 위에 불빛 한 덩이(서서히 켜지고 꺼진다 · 반복 점멸 없음) + 양쪽 전력 비례 크기
+  _farBattle(dt, T) {
+    const E = (this.egv = this.egv || {}), k = clamp((this.d - 120) / 160, 0, 1);
+    for (const S of T.S) {
+      const on = S.eg && FW.visible(T, S.i) ? 1 : 0, v = (E[S.i] = (E[S.i] || 0) + (on - (E[S.i] || 0)) * Math.min(1, dt * 1.2)); if (v < 0.02) continue;
+      const o = this.sites[S.i], gy = this.hAt(o.x, o.z) + 5, [a, b] = FW.forces(T, S.i), sz = clamp(5 + (a + b) * 2.2, 6, 18) * this.zs;
+      this.glow(_v5.set(o.x, gy, o.z), sz * (0.5 + 0.5 * k), 0xff7a40, 0.5 * v * (0.35 + 0.65 * k));
+      this.glow(_v5.set(o.x - 8, gy, o.z), sz * 0.6 * (0.5 + 0.5 * k), 0x66ccff, 0.3 * v * k); this.glow(_v5.set(o.x + 8, gy, o.z), sz * 0.6 * (0.5 + 0.5 * k), 0xff5a40, 0.3 * v * k);
     }
   }
   // 한 프레임. T = 전역(FW.step 이 굴린다)
@@ -1206,21 +1219,22 @@ export class TheaterMap extends FleetBase {
     this._units(dt, U, { show: (u) => u.side === 0 || this._seen(T, T.F[u.id]) });
     // 이동 표시: 가는 영토까지 점선 + 화살촉 (아군은 늘 · 적은 행선지를 정찰한 경우만 — 아니면 위치와 규모만)
     for (const f of T.F) {
-      if (f.dead || f.to < 0 || f.id === 0) continue; const r = this.fr.get(f.id); if (!r || r.k < 0.3 || !(f.side === 0 || FW.scanned(T, f))) continue;
+      if (f.dead || f.to < 0 || (f.mine && f.ord)) continue; const r = this.fr.get(f.id); if (!r || r.k < 0.3 || !(f.side === 0 || FW.scanned(T, f))) continue;
       const S = this.sites[f.to], cr = f.side ? [0.7, 0.2, 0.12] : [0.15, 0.55, 0.7]; this._arrowTo(r.P.x, r.P.z, S.x, S.z, cr, 2.2, 14, rs);
     }
-    // 내 함대: 고르면 발밑에 흰 고리 · 정한 임무의 경로(금빛 점선 + 화살촉)와 목표 영토 고리
-    { const r0 = this.fr.get(0), f0 = T.F[0];
-      if (r0 && f0 && !f0.dead && r0.k > 0.05) {
-        const gp = this.hAt(r0.P.x, r0.P.z) + 0.9;
-        if (this.selF) { this.ring(r0.P.x, gp, r0.P.z, 8.4 * hs * r0.k, _c.set(0xe8f6ff).multiplyScalar(0.85)); this.ring(r0.P.x, gp + 0.04, r0.P.z, 10 * hs * r0.k, _c.set(0xffe9a8).multiplyScalar(0.6)); }
-        if (T.ord) {
-          const path = FW.ordPath(T), gold = [1, 0.82, 0.3]; let px = r0.P.x, pz = r0.P.z;
-          for (let q = 0; q < path.length; q++) { const D = this.sites[path[q]]; if (q === path.length - 1) this._arrowTo(px, pz, D.x, D.z, gold, 2.4, 16, rs * 1.2); else this.dots(px, pz, D.x, D.z, gold, 3.6, 3.2, 2.4); px = D.x; pz = D.z; }
-          const G = this.sites[T.ord.goal]; this.hexr(G.x, this.hAt(G.x, G.z) + 1.6, G.z, 26 * rs, _c.set(0xffd25a).multiplyScalar(0.9)); this.hexr(G.x, this.hAt(G.x, G.z) + 1.62, G.z, 22 * rs, _c.set(0xffd25a).multiplyScalar(0.35));
-        }
-      } }
-    this._fxRings(); this._swarm(dt, U); this._skirmish(dt, T); this._end(dt); this._drawFx(dt);
+    // 우리 함대: 발밑에 청록 고리 · 고르면 흰 고리 · 정한 목적지의 경로(금빛 점선 + 화살촉)와 목표 영토 고리
+    for (const f0 of T.F) {
+      if (!f0.mine || f0.dead) continue; const r0 = this.fr.get(f0.id); if (!r0 || r0.k < 0.05) continue;
+      const gp = this.hAt(r0.P.x, r0.P.z) + 0.9, sel = f0.id === this.selF;
+      this.ring(r0.P.x, gp, r0.P.z, (sel ? 8.4 : 6.8) * hs * r0.k, _c.set(sel ? 0xe8f6ff : 0x4fd8ff).multiplyScalar(sel ? 0.85 : 0.5));
+      if (sel) this.ring(r0.P.x, gp + 0.04, r0.P.z, 10 * hs * r0.k, _c.set(0xffe9a8).multiplyScalar(0.6));
+      if (f0.ord) {
+        const path = FW.ordPath(T, f0.id), kk = sel ? 1 : 0.55, gold = [kk, 0.82 * kk, 0.3 * kk]; let px = r0.P.x, pz = r0.P.z;
+        for (let q = 0; q < path.length; q++) { const D = this.sites[path[q]]; if (q === path.length - 1) this._arrowTo(px, pz, D.x, D.z, gold, 2.4, 16, rs * 1.2); else this.dots(px, pz, D.x, D.z, gold, 3.6, 3.2, 2.4); px = D.x; pz = D.z; }
+        const G = this.sites[f0.ord.goal]; this.hexr(G.x, this.hAt(G.x, G.z) + 1.6, G.z, 26 * rs, _c.set(0xffd25a).multiplyScalar(0.9 * kk)); this.hexr(G.x, this.hAt(G.x, G.z) + 1.62, G.z, 22 * rs, _c.set(0xffd25a).multiplyScalar(0.35 * kk));
+      }
+    }
+    this._fxRings(); this._swarm(dt, U); this._skirmish(dt, T); this._farBattle(dt, T); this._end(dt); this._drawFx(dt);
   }
   // 점선 + 화살촉 (목표 앞 m 에서 끝난다)
   _arrowTo(ax, az, bx, bz, c, lift, m, sz) {
@@ -1229,124 +1243,3 @@ export class TheaterMap extends FleetBase {
   }
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  RegionMap — 지역 전투 맵: 아주 넓은 평면 + 3D 지형 위의 실시간 함대전 (함장의 지휘 시점)
-// ══════════════════════════════════════════════════════════════════════════
-export class RegionMap extends FleetBase {
-  constructor(renderer, q = "med") {
-    super(renderer, q);
-    this.regional = true; this.R = null; this.rid = null; this.selIds = []; this.cmd = ""; this.gs = null; this.hg = null;
-    this.WW = RB.W; this.WD = RB.D; this.dMin = 52; this.dMax = this.dMax0 = 950; this.pMin = 0.24; this.pMax = 1.45; this.farD = 330; this.fireD = 950; this.spRef = RB.SPD * 0.8; this.hAlt = 0.6;
-    this.cx = 0; this.cz = 0; this.yaw = 0; this.pitch = 0.55; this.d = 600; this.g = { cx: 0, cz: 0, yaw: 0, pitch: 0.55, d: 600 };
-    this.sunR = this.sunV; this.uPt = Array.from({ length: 12 }, () => new THREE.Vector4()); this.uPc = new Float32Array(12); this.uVis = Array.from({ length: 24 }, () => new THREE.Vector4());
-  }
-  _zs(d) { return clamp(d / 96, 1, 4.6); }
-  bind(T) {
-    const R = T.rb, p = T.p, L = (this.L = LOOKS[p]), Q = this.Q, rg = Q.rg;
-    this.R = R; this.T = T; this.rid = R.ws + ":" + R.s; this._unterr(); this.fr.clear(); this.clearFx(); this.wq = {}; this.selIds = []; this.cmd = ""; this.followId = -1; this.rpt = null;
-    this._look(p, R.ws & 7);
-    this._bgPlanet(p, -1250, 640 + (p % 3) * 60, -2900, 900);
-    // 지형
-    const W = RB.W, D = RB.D, HS = 1.5, amp = FW.rbAmp(R) * 1.2 * HS, f = Q.hx[1] / 1.73, ws = R.ws & 1023, kk = TKMAP[R.k] || R.k, T1 = TC[kk] || TC.open, t0 = L.loC, t1 = L.hiC, rkc = L.rockC;
-    const U = Object.assign(this._hexU(L, 0.0006, f), { uPt: { value: this.uPt }, uPc: { value: this.uPc }, uVis: { value: this.uVis } });
-    this.maskFn = (x, z) => Math.min(W / 2 - Math.abs(x), D / 2 - Math.abs(z)) + (vn(x / 34 + 2, z / 34 + 7, ws + 3) - 0.5) * 16 + (vn(x / 11, z / 11 + 3, ws + 4) - 0.5) * 6 > 2;
-    this.terrM = this._terrain({ W, D, nx: rg[0], nz: rg[1], hf: (x, z) => FW.rbHeight(R, x, z) * HS, hex: Q.hx[1], mask: this.maskFn, uniforms: U, fs: RG_FS,
-      tile: (t) => {
-        const pn = sm(0.42, 0.62, vn(t.x / 52 + 4, t.z / 52 + 1, ws + 5)), T2 = pn > 0.5 || kk === "rock" ? T1 : TC.open, e = sm(0, 1, clamp(t.h / amp, 0, 1)), m = T2[1] * (0.7 + 0.3 * pn), tcl = T2[0] < 0 ? rkc : T2._c, nn = (0.86 + 0.28 * hsh(t.i, 77)) * (T2[0] < 0 ? 0.75 + 0.25 * e : 1);
-        t.r = t0[0] + (t1[0] - t0[0]) * e; t.g = t0[1] + (t1[1] - t0[1]) * e; t.b = t0[2] + (t1[2] - t0[2]) * e;
-        t.r = (t.r + (tcl[0] - t.r) * m) * nn; t.g = (t.g + (tcl[1] - t.g) * m) * nn; t.b = (t.b + (tcl[2] - t.b) * m) * nn;
-        t.er = T2._e[0]; t.eg = T2._e[1]; t.eb = T2._e[2]; t.ro = T2[4] + 0.2 * sm(0.3, 0.9, t.sl);
-      } });
-    this._decorR(R, T);
-    this.rpt = null; this.intro = 1; this.resetView(true);
-  }
-  _decorR(R, T) {
-    const rq = this.Q, K = R.k, rc = new THREE.Color(RG_PAL[R.p][3]), W = RB.W, D = RB.D, seed = R.ws;
-    const kmul = K === "rock" || K === "debris" ? 1.7 : K === "ice" || K === "shade" || K === "dust" ? 1.2 : K === "open" || K === "cloud" || K === "lane" ? 0.6 : 1;
-    const farFrom = (x, z, m) => R.P.every((q) => Math.hypot(q.x - x, q.z - z) > RB.RP + m);
-    let n = 0, ns = 0; const nr = Math.min(1450, Math.round(rq.rock * kmul * 1.1)), nsp = Math.round(rq.rock * 0.28 * kmul);
-    for (let i = 0; i < nr * 2 && n < nr; i++) {
-      const x = (hsh(i, seed + 1) - 0.5) * (W - 20), z = (hsh(i, seed + 2) - 0.5) * (D - 20); if (!farFrom(x, z, 8) || !this.maskFn(x, z)) continue;
-      const sc = 2 + Math.pow(hsh(i, seed + 3), 2.4) * 8, h = this.hAt(x, z); _q.setFromAxisAngle(YAX, hsh(i, seed + 4) * 6.28); _m.compose(_v.set(x, h + sc * 0.12, z), _q, _s.set(sc * (0.8 + hsh(i, 5) * 0.5), sc * (0.55 + hsh(i, seed + 6) * 0.7), sc * (0.8 + hsh(i, 7) * 0.5)));
-      if ((K === "ice" || K === "shade") && i % 3 === 0 && ns < nsp) { _s.set(2 + hsh(i, 8) * 2, 5 + hsh(i, 9) * 11, 2 + hsh(i, 8) * 2); _m.compose(_v.set(x, h - 0.6, z), _q, _s); this.spire.setMatrixAt(ns, _m); this.spire.setColorAt(ns++, _c.set(0xbfe8ff)); continue; }
-      this.rock.setMatrixAt(n, _m); this.rock.setColorAt(n++, _c.copy(rc).multiplyScalar(0.85 + hsh(i, 10) * 0.55));
-    }
-    this.rock.count = n; this.rock.instanceMatrix.needsUpdate = true; if (this.rock.instanceColor) this.rock.instanceColor.needsUpdate = true;
-    this.spire.count = ns; this.spire.instanceMatrix.needsUpdate = true; if (this.spire.instanceColor) this.spire.instanceColor.needsUpdate = true;
-    if (K === "mine") { let m = 0; for (let i = 0; i < 160 && m < 60; i++) { const x = (hsh(i, seed + 21) - 0.5) * (W - 40), z = (hsh(i, seed + 22) - 0.5) * (D - 40); if (!farFrom(x, z, 10)) continue; _m.compose(_v.set(x, this.hAt(x, z) + 8 + hsh(i, 5) * 4, z), _q.identity(), _s.setScalar(6)); this.mineM.setMatrixAt(m++, _m); } this.mineM.count = m; this.mineM.instanceMatrix.needsUpdate = true; }
-    if (K === "relay") { let m = 0; for (let i = 0; i < 80 && m < 10; i++) { const x = (hsh(i, seed + 31) - 0.5) * (W - 60), z = (hsh(i, seed + 32) - 0.5) * (D - 60); if (!farFrom(x, z, 14)) continue; _m.compose(_v.set(x, this.hAt(x, z) + 12, z), _q.setFromAxisAngle(YAX, hsh(i, 3) * 6), _s.setScalar(7)); this.relayM.setMatrixAt(m++, _m); } this.relayM.count = m; this.relayM.instanceMatrix.needsUpdate = true; }
-    for (let k = 0; k < 2; k++) { const q = R.P[k]; _m.compose(_v.set(q.x, this.hAt(q.x, q.z) + 14, q.z), _q.identity(), _s.setScalar(9)); this.dockM.setMatrixAt(k, _m); } this.dockM.count = 2; this.dockM.instanceMatrix.needsUpdate = true;
-  }
-  // ── 시점 ──
-  resetView(snap) {
-    this.followId = -1; this.dv = null; if (!this.R) return;
-    const ft = this._fit(0.55, 1.0, 10); this.dMax = Math.max(this.dMax0, ft * 1.12); Object.assign(this.g, { cx: 0, cz: 0, yaw: 0, pitch: 0.55, d: ft * 1.0 }); this._clampG();
-    if (snap) Object.assign(this, { cx: this.g.cx, cz: this.g.cz, yaw: this.g.yaw, pitch: this.g.pitch, d: this.g.d });
-  }
-  // 프리셋: all 전체 · near 내 함대 가까이 · follow 선택한 함대 따라가기
-  preset(k) {
-    const g = this.g, R = this.R; if (!R) return; this.followId = -1; this.dv = null;
-    const mine = () => { const s = this.selIds.length ? R.U[this.selIds[0]] : null; return s && !s.dead ? s : R.U.find((x) => !x.side && !x.dead && x.flag) || R.U.find((x) => !x.side && !x.dead); };
-    if (k === "near") { const u = mine(); Object.assign(g, { pitch: 0.62, d: 130 }); if (u) { g.cx = u.x; g.cz = u.z; } }
-    else if (k === "follow") { const u = mine(); if (u) { this.followId = u.id; g.d = Math.min(g.d, 150); g.pitch = 0.6; } }
-    else if (k === "top") Object.assign(g, { cx: 0, cz: 0, pitch: 1.3, d: this._fit(1.3, 0.95, 26) * 0.98, yaw: 0 });
-    else this.resetView(false); this._clampG();
-  }
-  rotate(da, de) { const g = this.g; g.yaw += da; g.pitch += de; this._clampG(); this.yaw = g.yaw; this.pitch = g.pitch; }
-  // 화면 좌표 → 함대 (side 0 아군 · 1 보이는 적). 없으면 -1
-  pickUnit(sx, sy, side) {
-    const R = this.R; if (!R) return -1; let best = -1, bd = 46; const o = {};
-    for (const u of R.U) { if (u.dead || u.side !== side || (side && !R.vis[u.id])) continue; const r = this.fr.get(u.id); if (!r || r.k < 0.4) continue; this.toScreenP(_v4.copy(r.P), o); const d = Math.hypot(o.x - sx, o.y - sy) - (u.flag ? 10 : 0); if (d < bd) { bd = d; best = u.id; } }
-    return best;
-  }
-  pickPoint(sx, sy) {
-    const R = this.R; if (!R) return -1; const g = this.pickGround(sx, sy); let best = -1, bd = RB.RP + 10;
-    if (g) for (const q of R.P) { const d = Math.hypot(q.x - g.x, q.z - g.z); if (d < bd) { bd = d; best = q.i; } }
-    return best;
-  }
-  ptScreen(i, out = {}) { const q = this.R && this.R.P[i]; if (!q) { out.z = 2; return out; } this.toScreenP(_v4.set(q.x, this.hAt(q.x, q.z) + 22, q.z), out); return out; }
-  unitScreen(id, out = {}) { const r = this.fr.get(id); if (!r) { out.z = 2; return out; } this.toScreenP(_v4.copy(r.P).addScaledVector(YAX, 6 * this.zs), out); return out; }
-  // 전투 사건 → 효과 (격침은 잔해 연출이 따로 맡는다)
-  eventsR(R) {
-    for (const e of R.ev) {
-      if (e.t === "warp") { const u = R.U[e.u]; if (u) { this.wq[e.u] = 1.9; this._warpAt(new V3(u.x, this.hAt(u.x, u.z) + 6 * this.zs, u.z), u.side, u.flag); } }
-      else if (e.t === "pt") { const q = R.P[e.i], P = new V3(q.x, this.hAt(q.x, q.z) + 1.4, q.z); this._ringFx(P, 40, OWNC[e.own + 1], 1.8, 1); this._ringFx(P, 24, OWNC[e.own + 1], 1.2, 1); }
-    }
-    R.ev.length = 0;
-  }
-  // 한 프레임. T = 전역 (T.rb = 지역 전투)
-  frameR(dt, rect, W, H, T) {
-    this.rect = rect; this.W = W; this.H = H; this.t += dt; this.T = T; const R = T.rb; if (!R) return;
-    if (this.rid !== R.ws + ":" + R.s) this.bind(T);
-    this._camFlat(dt, (id) => { const u = R.U[id]; return u && !u.dead ? u : null; });
-    this._timers(dt); this.eventsR(R); this._begin();
-    const hs = this.zs, rs = clamp(this.d / 120, 1, 4.2), SA = _v2, SB = _v3;
-    // 거점: 기둥빛 · 고리 효과는 지형 셰이더가 그린다
-    R.P.forEach((q, i) => { const c = OWNC[q.own + 1], cc = _c.set(c), k = 0.55 + 0.4 * Math.abs(q.c) / 100, qh = this.hAt(q.x, q.z); SA.set(q.x, qh + 0.3, q.z); SB.set(q.x, qh + 34 * Math.sqrt(hs), q.z); this.seg(SA, SB, cc.r * k, cc.g * k, cc.b * k); this.glow(SB, 3.4 * hs * (q.base ? 1.3 : 1), c, 0.55);
-      this.uPt[i].set(q.x, q.z, RB.RP, q.own); this.uPc[i] = q.c / 100; });
-    for (let i = R.P.length; i < 12; i++) this.uPt[i].set(0, 0, 0, 0);
-    let nv = 0; for (const u of R.U) if (!u.dead && !u.side && nv < 11) this.uVis[nv++].set(u.x, u.z, RB.VIS, 0); for (const q of R.P) if (q.own === 1 && nv < 24) this.uVis[nv++].set(q.x, q.z, RB.RP + 34, 0); for (let i = nv; i < 24; i++) this.uVis[i].set(0, 0, 0, 0);
-    if (R.scan > R.t) for (let i = 0; i < 24; i++) if (!this.uVis[i].z) { this.uVis[i].set(0, 0, 900, 0); break; }
-    this._orders(R, rs, hs);
-    this._units(dt, R.U, { show: (u) => !u.dead && (u.side === 0 || !!R.vis[u.id]) });
-    this._fxRings(); this._swarm(dt, R.U); this._end(dt); this._drawFx(dt);
-  }
-  // 내 함대의 선택 · 명령 표시 (화면 밖이어도 그린다)
-  _orders(R, rs, hs) {
-    const sel = new Set(this.selIds), pend = R.pend || {};
-    for (const u of R.U) {
-      if (u.side !== 0 || u.dead) continue;
-      const isSel = sel.has(u.id), gp = this.hAt(u.x, u.z) + 0.55;
-      const SC = _c.set(isSel ? 0xe8f6ff : SIDE[0]); if (isSel) { this.ring(u.x, gp + 0.1, u.z, (u.flag ? 9 : 6.6) * hs * 0.8, SC.multiplyScalar(0.9)); this.ring(u.x, gp + 0.14, u.z, (u.flag ? 10.4 : 7.8) * hs * 0.8, _c.set(0xffe9a8).multiplyScalar(0.55)); }
-      const draw = (c, col, pendF) => {
-        let dx = c.tx, dz = c.tz; if (c.mode === "atk" && c.tgt >= 0 && R.U[c.tgt] && !R.U[c.tgt].dead && R.vis[c.tgt]) { dx = R.U[c.tgt].x; dz = R.U[c.tgt].z; } else if (c.mode === "atk" && c.tp >= 0) { dx = R.P[c.tp].x; dz = R.P[c.tp].z; }
-        if (c.mode === "hold" || (c.mode !== "def" && Math.hypot(dx - u.x, dz - u.z) < 8)) return;
-        let fx = u.x, fz = u.z; const pa = c.path || (pendF ? null : u.path); if (pa && pa.length && !pendF) { for (const w of pa) { this.dots(fx, fz, w[0], w[1], col, 6, 5, 1.2); fx = w[0]; fz = w[1]; } }
-        this.dots(fx, fz, dx, dz, col, 6, 5, 1.2); this.ring(dx, this.hAt(dx, dz) + 0.7, dz, (c.mode === "atk" ? 7 : 5.2) * rs, _c.set(col[0] > 0.9 ? 0xffd25a : c.mode === "atk" ? 0xff7a50 : c.mode === "rep" ? 0xffc060 : c.mode === "def" ? 0x6fe6c8 : 0x4fd8ff).multiplyScalar(pendF ? 0.9 : 0.5));
-      };
-      const CC = { move: [0.18, 0.62, 0.78], atk: [0.82, 0.32, 0.2], def: [0.24, 0.72, 0.58], rep: [0.82, 0.62, 0.22], hold: [0, 0, 0] };
-      if (pend[u.id]) draw(pend[u.id], [1, 0.82, 0.3], true); else if (u.mode !== "hold") draw(u, CC[u.mode] || CC.move, false);
-      if (u.mode === "def" || (pend[u.id] && pend[u.id].mode === "def")) this.ring(u.mode === "def" ? u.x : pend[u.id].tx, gp + 0.05, u.mode === "def" ? u.z : pend[u.id].tz, 10 * hs * 0.8, _c.set(0x6fe6c8).multiplyScalar(0.35));
-    }
-  }
-}
