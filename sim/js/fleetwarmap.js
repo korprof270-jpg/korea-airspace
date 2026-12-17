@@ -438,8 +438,8 @@ export class SpaceBattle {
     let nb = 0;
     for (const s of S) {
       if (s.dead || !(s.bT > 0) || nb >= 80) continue; const C = FW.CL[s.k], dur = C.bm ? C.bm.dur : 1.5, el = dur - s.bT, env = clamp(Math.min(el / 0.3, s.bT / 0.4), 0, 1) * (0.55 + 0.45 * (s.bdmg || 1));
-      const dx = s.bdx || 0, dy = s.bdy || 0, dz = s.bdz || 1, k = s.r * 0.95, a = new V3(s.x + dx * k, s.y + dy * k, s.z + dz * k), b = new V3(s.bx, s.by, s.bz);
-      const w = Math.max(10 + s.r * 0.06, _v3.copy(a).add(b).multiplyScalar(0.5).distanceTo(cp) * 0.0045) * (s.k === "flag" || s.k === "sta" ? 1.4 : 1);
+      const dx = s.bdx || 0, dy = s.bdy || 0, dz = s.bdz || 1, k = s.me ? s.r * 0.95 + 260 : s.r * 0.95, a = new V3(s.x + dx * k, s.y + dy * k, s.z + dz * k), b = new V3(s.bx, s.by, s.bz);
+      const w = Math.max(10 + s.r * 0.06, _v3.copy(a).add(b).multiplyScalar(0.5).distanceTo(cp) * 0.0045) * (s.me ? 0.45 : s.k === "flag" || s.k === "sta" ? 1.4 : 1);
       this._seg(this.beamO, nb, a, b, w * 3.2, SIDE[s.side], env * 0.22); this._seg(this.beamI, nb, a, b, w, s.side ? 0xffe0d0 : 0xe8fcff, env * 0.9); nb++;
       if (((this.t * 30) | 0) % 2 === 0) { this.spr(0, b.x, b.y, b.z, 0, 0, 0, 0.5, w * 3, w * 7, s.side ? 0xff8040 : 0x80e0ff, 0.6 * env); this.spr(0, a.x, a.y, a.z, 0, 0, 0, 0.4, w * 3, w * 6, SIDE[s.side], 0.5 * env); }
     }

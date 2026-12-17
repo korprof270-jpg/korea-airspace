@@ -87,7 +87,7 @@ const CAMP = pos[0] || "earth", TIER = pos[1] || "hard", M0 = +(pos[2] || 1), N 
         } else {
           B.fire = false;
           // 이동: 다음 구역 쪽으로 (지상 25m, 실내는 순간 이동에 가깝게 구역 가운데 위로)
-          const T = G ? G.pos : m.target; if (T) {
+          const T = G && !(m.bar && m.bar.kind === "vent" && Math.hypot(body.pos.x - G.pos.x, body.pos.z - G.pos.z) < 26) ? G.pos : m.target; if (T) {   // 출입구는 문 앞에서 안쪽(구역 중심)으로 통과
             const v = new V3(T.x - body.pos.x, 0, T.z - body.pos.z), L = v.length(), sp = (m.tight ? 30 : 45) * dt;
             if (L > 12) { p.copy(body.pos).addScaledVector(v, Math.min(sp, L) / L); const gy = w.h(p.x, p.z); p.y = m.tight ? gy + 4 : Math.max(gy + 25, body.pos.y - 1); for (let i = 0; i < 6 && w.col.solidAt(p, 1.2); i++) p.y += 6; body.pos.copy(p); body.vel.copy(v).multiplyScalar(45 / Math.max(1, L)); _m.lookAt(body.pos, new V3(T.x, p.y, T.z), UP); body.quat.setFromRotationMatrix(_m); }
             else body.vel.set(0, 0, 0);
