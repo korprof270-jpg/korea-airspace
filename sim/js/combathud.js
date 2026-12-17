@@ -25,7 +25,7 @@ export const MARK_R = 200;
 //   끄면 예전 표시(80m 밖 작은 마름모·화살표 6개)로 돌아간다
 const FAR_COL = "#ff4d4d", NEAR_COL = "#ff3a3a", BOSS_COL = "#ff8a1a", MID_COL = "#ffc83a";
 const LEG = { E: false, in0: 70, in1: 90, out0: 380, out1: 420, edgeN: 6, edgeR: 420 };     // 예전 표시
-const ENH = { E: true, in0: 100, in1: 130, out0: 560, out1: 620, edgeN: 10, edgeR: 600 };     // 강화 표시
+const ENH = { E: true, in0: 200, in1: 230, out0: 560, out1: 620, edgeN: 10, edgeR: 600 };     // 강화 표시
 const EDGE_MAX = 10;                       // 화면 밖 화살표 최대 수(가까운 순)
 const VIG_R = 60;                          // 이 거리 안의 화면 밖 적이 가장자리 빛을 켠다(m)
 const LBL_MAX = 12;                        // 한 화면 거리 숫자 최대 수
@@ -125,12 +125,12 @@ export function drawCombatHud(c, h, o = {}) {
     const b = h.bracket(a.pos, cam, a.radius * 1.15, col, lab, K, em ? 3.4 : enemy ? 2.6 : 2);   // 아군(윙맨) 이름표는 없앴다 — 파란 꺾쇠만
     if (!b) { if (isBoss) h.marker(a.pos, cam, bossCol(a), a.name || "보스", d); continue; }   // 화면 밖 보스: 가장자리에 방향·거리
     if (isBoss && d > 90) h.text(`${Math.round(d)}m`, b.x, b.y + b.px + 20 * u, { size: 12, align: "center", color: "#ff8a8a" });
-    if (enemy && a.rk && d >= 100 && (d < 140 || isAim || isLock)) {   // 가까우면(100m 안) 식별 마름모를 그리지 않는다 — 몸체를 가린다
+    if (enemy && a.rk && d >= 200 && (d < 240 || isAim || isLock)) {   // 가까우면(200m 안) 식별 마름모를 그리지 않는다 — 몸체를 가린다
    // 계급 색 마름모: 병 노랑 · 부사관 초록 · 장교 파랑 · 고위 장교 빨강
       const r = 7 * u, x = b.x - b.px - 3 * u, y = b.y - b.px - 3 * u;
       g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); h.fill2(a.rk.css, 2);
     }
-    if (em && P.E && d >= 100) {   // 머리 위 삼각 표지 (가까우면 생략) (이름표 위)
+    if (em && P.E && d >= 200) {   // 머리 위 삼각 표지 (가까우면 생략) (이름표 위)
       const ty = b.y - b.px - 24 * u * K, tr = 7 * u * K;
       g.beginPath(); g.moveTo(b.x - tr, ty - tr); g.lineTo(b.x + tr, ty - tr); g.lineTo(b.x, ty + tr * 0.8); g.closePath(); h.fill2(col, 2.4);
     }
