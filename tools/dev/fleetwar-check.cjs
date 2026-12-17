@@ -300,13 +300,17 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   r1 = await rgS();
   chk(Object.keys(r1.pend).length === 0 && r1.U[0].mode === "move" && r1.U[1].mode === "atk", "확정 → 명령이 한꺼번에 적용된다");
   await page.waitForFunction(() => document.querySelector(".rgok").disabled, null, { timeout: 8000 }).catch(() => {});
-  chk(await page.evaluate(() => document.querySelector(".rgok").disabled && document.querySelector(".rgo button").disabled), "창이 닫히면 명령 단추는 잠긴다 (다음 명령까지 대기)");
+  chk(await page.evaluate(() => document.querySelector(".rgok").disabled && document.querySelector(".rgo button").disabled), "실행 단계에는 명령 단추가 잠긴다 (끝나면 다시 명령 단계)");
   // 실시간: 멈추지 않는다 (화면 루프가 흘리고, 함대가 움직인다)
   const t0 = r1.t; await page.waitForTimeout(3000); const r2 = await rgS();
   chk(r2.t > t0, `실시간 진행: 화면이 흐르는 동안 전투 시간 ${t0.toFixed(1)} → ${r2.t.toFixed(1)}`);
   await FWe("for (let k = 0; k < 120; k++) FW.rbStep(T, 0.1)"); const r3 = await rgS();
   const q0 = Math.hypot(r1.U[0].x - r1.U[0].tx, r1.U[0].z - r1.U[0].tz), q1 = Math.hypot(r3.U[0].x - r1.U[0].tx, r3.U[0].z - r1.U[0].tz);
-  chk(r3.t > r2.t + 11 && q1 < q0 - 5 && r3.U.some((u, i) => Math.hypot(u.x - r1.U[i].x, u.z - r1.U[i].z) > 3), `함대가 명령대로 움직인다 (이동 목표까지 ${q0.toFixed(0)} → ${q1.toFixed(0)})`);
+  chk(r3.t > r2.t + 7 && q1 < q0 - 5 && r3.U.some((u, i) => Math.hypot(u.x - r1.U[i].x, u.z - r1.U[i].z) > 3), `함대가 명령대로 움직인다 (이동 목표까지 ${q0.toFixed(0)} → ${q1.toFixed(0)})`);
+  // 턴제: 실행 단계(12초)가 끝나면 명령 단계로 돌아오고, 명령 단계에는 시간이 멈춘다
+  { const a = await FWe("return { open: FW.rbTurn(T.rb).open, n: FW.rbTurn(T.rb).n, t: T.rb.t, max: T.rb.maxT, nA: T.rb.nA0, nE: T.rb.nE0 }"); await page.waitForTimeout(1500); const b = await FWe("return { open: FW.rbTurn(T.rb).open, n: FW.rbTurn(T.rb).n, t: T.rb.t }");
+    chk(a.open && b.open && a.n === 1 && b.t === a.t && a.max >= 12, `턴제: 실행 단계 뒤 명령 단계(턴 ${a.n + 1}/${a.max}) · 명령 단계에는 전투 시간이 멈춘다`);
+    chk(a.nA >= 6 && a.nE >= 7, `대규모 함대: 아군 ${a.nA}함대 · 적 ${a.nE}함대`); }
   // 다음 창: 수리 · 건너뛰기
   await FWe("let k = 0; while (!FW.rbTurn(T.rb).open && !T.rb.over && k++ < 400) FW.rbStep(T, 0.25)");
   await page.waitForFunction(() => !document.querySelector(".rgo button").disabled, null, { timeout: 15000 });
@@ -334,7 +338,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
     if (i < 0) return null;
     await rgOpen();
     const pt0 = await pts();
-    await FWe("const R = T.rb; R.g[arg] = 100; FW.rbStep(T, 0.2); g.ui._fw.rg.endT = 2; return 0", g);
+    await FWe("const R = T.rb; R.g[arg] = 100; R.tp = 'exec'; R.xt = 0; FW.rbStep(T, 0.2); g.ui._fw.rg.endT = 2; return 0", g);
     await page.waitForFunction(() => !!document.querySelector(".fwov h3"), null, LONG);
     const title = await ovTitle(), pt1 = await pts(), cs = await FWe("return { own: T.S[arg].own, c: T.S[arg].c, rb: !!T.rb, swon: T.swon }", i);
     await shot("5r-result-" + (g === 0 ? "win" : "lose"));

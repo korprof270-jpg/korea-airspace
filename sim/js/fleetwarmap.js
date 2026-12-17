@@ -4,7 +4,7 @@
 //    시점: 끌기 = 옮기기(손가락을 따라 붙는다 · 놓으면 짧은 관성) · 휠/핀치 = 손가락(커서) 쪽으로 확대 · 프리셋(전체 · 근접) · 영토 더블 탭 = 그 영토로 맞추기. 돌리기 없음
 //    진입(dive): 고른 영토로 빠르게 파고든다(약 0.9초) · 복귀(riseFrom): 그 영토에서 물러나며 넓어진다
 //  · 지역 전투 맵(RegionMap): 영토 하나를 아주 넓은 평면 + 3D 지형으로 보여 준다(fleetwarcore.js 의 T.rb). 시점은 함장의 지휘 시점(끌기 · 휠/핀치 · 프리셋 · 오른쪽 끌기로 돌리기)
-//    지형: 영토 시드 · 지형 종류로 모양이 정해진 높이 지도(산 · 계곡 · 고원) 한 장. 행성 빛깔(고도 · 경사)로 칠하고 등고선 · 격자를 얹는다. 품질(낮음 · 보통 · 높음)에 따라 격자 해상도가 달라 정점 수에 상한이 있다
+//    지형: 영토 시드 · 지형 종류로 모양이 정해진 높이 지도(산 · 계곡 · 고원) 한 장 위에 V2.11 식 육각 타일 모자이크를 깐다(타일마다 고도 · 종류 빛깔, 모서리는 세 타일 평균, 그림자 · 골짜기 어둠 · 잔 질감 · 타일 가장자리선, 윤곽 밖은 비고 가장자리는 아래로 흐려진다). 품질에 따라 타일 크기가 달라 정점 수에 상한이 있다
 //  · 함대: 주력함(기함은 거대한 전함) · 순양함 · 항모 · 구축함 + 호위정 + 드론 편대. 지형 위 일정 고도를 떠서 난다 — 방향 · 기울기 · 대형이 서서히 바뀐다. 함선은 우주함선(진영마다 색 · 실루엣이 다르다: 아군 흰 은빛 + 청록 · 적 흑철 + 붉은빛)
 //    움직임: 교전 중에는 좌우로 선회·회피하며 움직이고 · 돌격하면 분사가 길어지며 가속한다. 맞으면 함체가 잠깐 흔들리고 · 격침되면 불붙은 채 비틀거리며 떨어지다 연쇄 폭발 · 파편이 흩어진다
 //  · 포화: 같은 곳에 양쪽이 있으면 주포 레이저(굵은 빛줄기가 표적을 따라 훑는다 · 서로 엇갈린다) · 속사 예광탄 · 표적을 따라가는 미사일 · 폭발(빛 덩이 + 불티 + 연기 + 번지는 고리)이 오간다. 모두 한 번 그리고 사그라진다 — 화면 전체 섬광·점멸·반복 · 화면 흔들림 없음
@@ -19,9 +19,9 @@ import { toonMat } from "./toon.js";
 
 const V3 = THREE.Vector3, PI = Math.PI;
 const QN = {
-  low: { fxm: 0.5, drones: 8, stars: 900, spr: 640, neb: 1024, shots: 280, fire: 2.0, dec: 0.45, esc: 2, tg: [128, 82], rg: [112, 84], rock: 380, deb: 36, trail: 0.4, idw: [320, 206] },
-  med: { fxm: 0.8, drones: 16, stars: 1900, spr: 1100, neb: 2048, shots: 440, fire: 1.2, dec: 0.8, esc: 3, tg: [196, 126], rg: [188, 140], rock: 800, deb: 70, trail: 0.75, idw: [512, 330] },
-  high: { fxm: 1, drones: 26, stars: 3400, spr: 1700, neb: 2048, shots: 620, fire: 0.9, dec: 1, esc: 4, tg: [260, 168], rg: [256, 190], rock: 1300, deb: 110, trail: 1, idw: [640, 412] },
+  low: { fxm: 0.5, drones: 8, stars: 900, spr: 640, neb: 1024, shots: 280, fire: 2.0, dec: 0.45, esc: 2, tg: [128, 82], rg: [112, 84], hx: [7, 14], det: 0, rock: 380, deb: 36, trail: 0.4, idw: [320, 206] },
+  med: { fxm: 0.8, drones: 16, stars: 1900, spr: 1100, neb: 2048, shots: 440, fire: 1.2, dec: 0.8, esc: 3, tg: [196, 126], rg: [188, 140], hx: [5.6, 10.5], det: 1, rock: 800, deb: 70, trail: 0.75, idw: [512, 330] },
+  high: { fxm: 1, drones: 26, stars: 3400, spr: 1700, neb: 2048, shots: 620, fire: 0.9, dec: 1, esc: 4, tg: [260, 168], rg: [256, 190], hx: [4.8, 8.4], det: 1, rock: 1300, deb: 110, trail: 1, idw: [640, 412] },
 };
 const SIDE = [0x4fd8ff, 0xff5a40], THR = [0x66ccff, 0xff8040], OWNC = [0xff5a40, 0xffc860, 0x4fd8ff];
 const NS = 32, MAXF = 20, NSQ = 32, NESC = 4, NSHIP = MAXF * 2 * (1 + NESC);
@@ -194,7 +194,47 @@ const LOOKS = [
   { sunC: 0xe8f2ff, sky: 0x4a68c0, gnd: 0x060c30, haze: 0x3a68e0, n1: 0x1c3a90, n2: 0x40287a, atm: [0.4, 0.6, 1.0, 0.95], bump: 0.1, spec: 0, det: 0.2, cl: { col: 0xe8f2ff, cover: 0.3, sc: 2.8, st: 3.6, a: 0.46 }, ring: 0 },
 ];
 for (const L of LOOKS) L.sunV = new V3();
-const dispose = (root) => root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { for (const u of Object.values(o.material.uniforms || {})) if (u.value && u.value.isTexture) u.value.dispose(); o.material.dispose(); } });
+// ── 지형(육각 타일) 빛깔: V2.11 의 모습 ── lo·hi 낮은 곳 → 높은 곳 바탕색 · rock 바위 · hz 골안개 · fog 먼 안개 · tsun 지형 해(낮고 비스듬해서 그림자가 길다)
+const TL = [
+  { lo: 0x3d3833, hi: 0xa89d8c, rock: 0x6a6259, hz: 0x6a5a4c, fog: 0x0c0a10, tsun: [-0.62, 0.42, -0.45] },
+  { lo: 0x8a4a14, hi: 0xf0cf84, rock: 0x8a7350, hz: 0xd89a40, fog: 0x1a1006, tsun: [-0.6, 0.45, -0.4] },
+  { lo: 0x143f86, hi: 0xd4e6fa, rock: 0x8f959c, hz: 0x5a94e0, fog: 0x050a18, tsun: [-0.58, 0.46, -0.42] },
+  { lo: 0x5e2410, hi: 0xdc8a56, rock: 0x7a3c24, hz: 0xc8703c, fog: 0x140806, tsun: [-0.62, 0.4, -0.42] },
+  { lo: 0x7a4426, hi: 0xf0dcb6, rock: 0x8a8378, hz: 0xd0a070, fog: 0x100a08, tsun: [-0.6, 0.44, -0.4] },
+  { lo: 0x6a5a3c, hi: 0xf2e4ba, rock: 0xcfd6dc, hz: 0xc8b480, fog: 0x0c0a08, tsun: [-0.6, 0.42, -0.42] },
+  { lo: 0x0e2278, hi: 0x86b8ff, rock: 0xa8d4ea, hz: 0x3a68e0, fog: 0x04061a, tsun: [-0.58, 0.44, -0.44] },
+];
+const rgbOf = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
+TL.forEach((t, i) => { Object.assign(LOOKS[i], t); t.loC = rgbOf(t.lo); t.hiC = rgbOf(t.hi); t.rockC = rgbOf(t.rock); LOOKS[i].loC = t.loC; LOOKS[i].hiC = t.hiC; LOOKS[i].rockC = t.rockC; LOOKS[i].tsunV = new V3(...t.tsun).normalize(); });
+// 타일 지형 종류: [빛깔, 섞는 양, 빛나는 빛깔, 빛나는 세기, 거칠기]
+const TC = {
+  open: [0, 0, 0, 0, 0.14], lane: [0x1f86b0, 0.5, 0x2fc0ff, 0.2, 0.03], glare: [0xf6e8b4, 0.62, 0xffe6a0, 0.12, 0.1], heat: [0x3a130c, 0.78, 0xff5a14, 1.0, 0.2],
+  shade: [0x10152c, 0.72, 0, 0, 0.12], acid: [0x8a9c20, 0.66, 0xa8e020, 0.34, 0.1], cloud: [0xe6e9f2, 0.6, 0, 0, 0.26], relay: [0x2aa58a, 0.5, 0x40ffc8, 0.16, 0.06],
+  dust: [0xdca468, 0.55, 0, 0, 0.24], storm: [0x80452a, 0.58, 0, 0, 0.3], magnet: [0x6248c8, 0.5, 0x8060ff, 0.2, 0.1], debris: [0xa59c88, 0.5, 0, 0, 0.34],
+  mine: [0x5c1c2a, 0.5, 0xff3030, 0.14, 0.1], ice: [0xd4f0ff, 0.72, 0x80d0ff, 0.08, 0.42], well: [0x0e0824, 0.84, 0x7040ff, 0.5, 0.08], dock: [0x2a9a56, 0.6, 0x40ff80, 0.35, 0], rock: [-1, 0.92, 0, 0, 0.7],
+};
+for (const T of Object.values(TC)) { T._c = rgbOf(Math.max(0, T[0])); const e = rgbOf(T[2]); T._e = e.map((v) => v * T[3] * 2.2); }
+// 진입 불가 영토 · 이름 없는 종류 → 타일 종류
+const TKMAP = { ice: "ice", crater: "rock", rad: "acid", storm: "storm", lava: "heat", hq: "dock", "": "open" };
+// ── 질감: 이어 붙는 잡음 한 장 (R 밝기 · G,B 법선 기울기 · A 가는 결) ──
+let DET = null;
+function detailTex() {
+  if (DET) return DET;
+  const S = 256, d = new Uint8Array(S * S * 4), H = new Float32Array(S * S), F = new Float32Array(S * S);
+  const vnp = (x, y, per, s) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), w = (i) => ((i % per) + per) % per, a = hsh(w(xi) + s * 131, w(yi)), b = hsh(w(xi + 1) + s * 131, w(yi)), c = hsh(w(xi) + s * 131, w(yi + 1)), e = hsh(w(xi + 1) + s * 131, w(yi + 1)); return a + (b - a) * ux + (c - a) * uy + (a - b - c + e) * ux * uy; };
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let a = 0, amp = 0.5, per = 4, r = 0, ra = 0;
+    for (let o = 0; o < 6; o++) { const n = vnp((x / S) * per, (y / S) * per, per, o + 1); a += amp * n; if (o > 0 && o < 4) { r += amp * Math.abs(n * 2 - 1); ra += amp; } amp *= 0.5; per *= 2; }
+    H[y * S + x] = a; F[y * S + x] = Math.min(1, (r / ra) * 2.2);   // F: 0 = 금(갈라진 틈) · 1 = 판
+  }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const o = (y * S + x) * 4, hL = H[y * S + ((x + S - 1) % S)], hR = H[y * S + ((x + 1) % S)], hU = H[((y + S - 1) % S) * S + x], hD = H[((y + 1) % S) * S + x];
+    d[o] = Math.max(0, Math.min(255, H[y * S + x] * 255)); d[o + 1] = Math.max(0, Math.min(255, 128 + (hL - hR) * 1100)); d[o + 2] = Math.max(0, Math.min(255, 128 + (hU - hD) * 1100)); d[o + 3] = F[y * S + x] * 255;
+  }
+  const t = new THREE.DataTexture(d, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  return (DET = t);
+}
+const dispose = (root) => root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { for (const u of Object.values(o.material.uniforms || {})) if (u.value && u.value.isTexture && u.value !== DET) u.value.dispose(); o.material.dispose(); } });
 
 // ══════════════════════════════════════════════════════════════════════════
 //  FleetBase — 두 지도가 함께 쓰는 것: 배경 · 장식 · 함선 · 드론 · 포화 · 폭발 · 격침 잔해 · 파편 · 평면 카메라
@@ -228,26 +268,90 @@ class FleetBase {
     const fx = clamp((x + this.WW / 2) / cw, 0, nx - 1e-4), fz = clamp((z + this.WD / 2) / cd, 0, nz - 1e-4), ix = Math.floor(fx), iz = Math.floor(fz), ax = fx - ix, az = fz - iz, i = iz * n1 + ix;
     return hg[i] * (1 - ax) * (1 - az) + hg[i + 1] * ax * (1 - az) + hg[i + n1] * (1 - ax) * az + hg[i + n1 + 1] * ax * az;
   }
-  // 높이 지도 한 장 + 정점 빛깔로 지형 메시를 만든다 (가장자리는 아래로 늘어뜨린 치마). o = { W, D, nx, nz, hf(x, z) → 높이, cf(x, z, h, sl, out) → 빛깔을 out 에 채운다, uniforms, vs, fs }
+  // 지형 = 육각 타일 모자이크(V2.11 의 모습): 높이 지도 한 장(hAt 용)을 먼저 굽고, 그 위에 육각 타일을 깔아 면을 만든다.
+  //  타일마다 높이 · 빛깔 · 빛나는 빛깔 · 거칠기가 하나씩, 모서리는 맞닿은 세 타일의 평균이라 면이 부드럽게 이어진다. 가장자리(윤곽 밖)는 아래로 흐려지는 옆면.
+  //  o = { W, D, nx, nz, hf(x, z) → 높이, hex 타일 폭, mask(x, z) → 윤곽 안인가, zone(x, z) → 구역 번호(없으면 0), tile(t) → t.r g b er eg eb ro 를 채운다, uniforms, fs }
   _terrain(o) {
     const { W, D, nx, nz } = o, n1 = nx + 1, n2 = nz + 1, cw = W / nx, cd = D / nz, hg = (this.hg = new Float32Array(n1 * n2));
     this.gs = { nx, nz, cw, cd, n1 }; this.WW = W; this.WD = D;
     for (let iz = 0; iz < n2; iz++) for (let ix = 0; ix < n1; ix++) hg[iz * n1 + ix] = o.hf(-W / 2 + ix * cw, -D / 2 + iz * cd);
-    const np = n1 * n2, ne = 2 * (n1 + n2) * 2, pos = new Float32Array((np + ne) * 3), col = new Float32Array((np + ne) * 3), cc = new THREE.Color();
-    for (let iz = 0; iz < n2; iz++) for (let ix = 0; ix < n1; ix++) {
-      const i = iz * n1 + ix, h = hg[i], hx = (hg[iz * n1 + Math.min(nx, ix + 1)] - hg[iz * n1 + Math.max(0, ix - 1)]) / (2 * cw), hz = (hg[Math.min(nz, iz + 1) * n1 + ix] - hg[Math.max(0, iz - 1) * n1 + ix]) / (2 * cd);
-      pos[i * 3] = -W / 2 + ix * cw; pos[i * 3 + 1] = h; pos[i * 3 + 2] = -D / 2 + iz * cd; o.cf(pos[i * 3], pos[i * 3 + 2], h, Math.hypot(hx, hz), cc); col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b;
+    const L = this.L, s = o.hex, Rr = s / Math.sqrt(3), rz = 1.5 * Rr, f = s / 1.73, cols = Math.ceil(W / s) + 2, rows = Math.ceil(D / rz) + 2, NT = cols * rows, xo = -((cols - 1) + 0.5) * s / 2, zo = -(rows - 1) * rz / 2;
+    const tx = new Float32Array(NT), tz = new Float32Array(NT), H = new Float32Array(NT), ok = new Uint8Array(NT), zid = new Int16Array(NT).fill(-1), nbA = new Float32Array(NT), bd = new Int16Array(NT).fill(-1);
+    const TR = new Float32Array(NT * 3), TE = new Float32Array(NT * 3), RO = new Float32Array(NT), DR = [1, 0, -1, -1, 0, 1], DCE = [0, 1, 0, -1, -1, -1], DCO = [1, 1, 1, 0, -1, 0];
+    const nb = (i, k) => { const c = i % cols, r = (i / cols) | 0, C = c + ((r & 1) ? DCO[k] : DCE[k]), Rw = r + DR[k]; if (C < 0 || Rw < 0 || C >= cols || Rw >= rows) return -1; const j = Rw * cols + C; return ok[j] ? j : -1; };
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const i = r * cols + c, x = xo + (c + (r & 1) * 0.5) * s, z = zo + r * rz; tx[i] = x; tz[i] = z; if (o.mask(x, z)) { ok[i] = 1; H[i] = this.hAt(x, z); zid[i] = o.zone ? o.zone(x, z) : 0; } }
+    const t = { x: 0, z: 0, h: 0, sl: 0, zone: 0, i: 0, r: 0, g: 0, b: 0, er: 0, eg: 0, eb: 0, ro: 0 }, q = [];
+    for (let i = 0; i < NT; i++) {
+      if (!ok[i]) continue; let sa = H[i], c = 1, border = 0;
+      for (let k = 0; k < 6; k++) { const j = nb(i, k); if (j >= 0) { sa += H[j]; c++; if (zid[j] !== zid[i]) border = 1; } else border = 1; }
+      nbA[i] = sa / c; if (border) { bd[i] = 0; q.push(i); }
+      const hx = (this.hAt(tx[i] + s * 0.5, tz[i]) - this.hAt(tx[i] - s * 0.5, tz[i])) / s, hz2 = (this.hAt(tx[i], tz[i] + s * 0.5) - this.hAt(tx[i], tz[i] - s * 0.5)) / s;
+      Object.assign(t, { x: tx[i], z: tz[i], h: H[i], sl: Math.hypot(hx, hz2), zone: zid[i], i }); o.tile(t);
+      TR[i * 3] = t.r; TR[i * 3 + 1] = t.g; TR[i * 3 + 2] = t.b; TE[i * 3] = t.er; TE[i * 3 + 1] = t.eg; TE[i * 3 + 2] = t.eb; RO[i] = t.ro;
     }
-    const idx = []; for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) { const a = iz * n1 + ix, b = a + 1, c = a + n1, d = c + 1; idx.push(a, c, b, b, c, d); }
-    let q = np; const skirt = (ids) => { const s = q; for (const i of ids) { for (let k = 0; k < 3; k++) { pos[q * 3 + k] = pos[i * 3 + k]; col[q * 3 + k] = col[i * 3 + k] * 0.55; } q++; pos[q * 3] = pos[i * 3]; pos[q * 3 + 1] = -14; pos[q * 3 + 2] = pos[i * 3 + 2]; for (let k = 0; k < 3; k++) col[q * 3 + k] = col[i * 3 + k] * 0.2; q++; } for (let j = 0; j < ids.length - 1; j++) { const a = s + j * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } };
-    const row = (z) => Array.from({ length: n1 }, (_, ix) => z * n1 + ix), cl = (x) => Array.from({ length: n2 }, (_, iz) => iz * n1 + x);
-    skirt(row(0)); skirt(row(nz).reverse()); skirt(cl(0).reverse()); skirt(cl(nx));
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: o.uniforms, vertexShader: o.vs, fragmentShader: o.fs, vertexColors: true, side: THREE.DoubleSide, fog: false })); m.frustumCulled = false; this.scene.add(m); return m;
+    for (let h = 0; h < q.length; h++) for (let k = 0; k < 6; k++) { const j = nb(q[h], k); if (j >= 0 && bd[j] < 0) { bd[j] = Math.min(30, bd[q[h]] + 1); q.push(j); } }
+    const sun = L.tsunV, sh = Math.hypot(sun.x, sun.z), sx = sun.x / sh, sz = sun.z / sh, slope = sun.y / sh, KEYS = ["y", "r", "g", "b", "er", "eg", "eb", "ro", "av"];
+    const mk = () => ({ x: 0, y: 0, z: 0, r: 0, g: 0, b: 0, er: 0, eg: 0, eb: 0, ro: 0, av: 0, e: 0, sh: 1 }), K = Array.from({ length: 6 }, mk), C = mk();
+    // 모서리: 맞닿은 세 타일의 평균(고도 · 빛깔 · 빛 · 거칠기 · 골짜기 그늘)
+    const corner = (i, k, out) => {
+      const a = k * PI / 3, ids = [i], j0 = nb(i, (k + 5) % 6), j1 = nb(i, k); if (j0 >= 0) ids.push(j0); if (j1 >= 0) ids.push(j1);
+      out.x = tx[i] + Math.sin(a) * Rr; out.z = tz[i] + Math.cos(a) * Rr; for (const q2 of KEYS) out[q2] = 0; out.e = 1;
+      for (const j of ids) { const w2 = 1 / ids.length; out.y += H[j] * w2; out.r += TR[j * 3] * w2; out.g += TR[j * 3 + 1] * w2; out.b += TR[j * 3 + 2] * w2; out.er += TE[j * 3] * w2; out.eg += TE[j * 3 + 1] * w2; out.eb += TE[j * 3 + 2] * w2; out.ro += RO[j] * w2; out.av += nbA[j] * w2; }
+      return out;
+    };
+    const shade = (v) => { let m = 0; for (let tt = 0.7 * f; tt < 12 * f; tt += 0.75 * f) { const qx = v.x + sx * tt, qz = v.z + sz * tt; if (Math.abs(qx) > W / 2 || Math.abs(qz) > D / 2) break; const d = (this.hAt(qx, qz) - (v.y + slope * tt + 0.12 * f)) / (0.5 * f + 0.1 * tt); if (d > m) m = d; } return 1 - 0.78 * Math.min(1, m); };
+    let nTile = 0; for (let i = 0; i < NT; i++) nTile += ok[i];
+    const nv = nTile * 18, P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), Cc = new Float32Array(nv * 3), Em = new Float32Array(nv * 3), Dv = new Float32Array(nv * 4), Tv = new Float32Array(nv * 4), Zv = new Float32Array(nv * 3);
+    const acc = new Map(), skP = [], skC = [], hzc = new THREE.Color(L.hz), fc = new THREE.Color(L.fog), dep = 8 * f; let w = 0;
+    const put = (v, e, i, k, nj) => {
+      P[w * 3] = v.x; P[w * 3 + 1] = v.y; P[w * 3 + 2] = v.z; Cc[w * 3] = v.r; Cc[w * 3 + 1] = v.g; Cc[w * 3 + 2] = v.b; Em[w * 3] = v.er; Em[w * 3 + 1] = v.eg; Em[w * 3 + 2] = v.eb;
+      Dv[w * 4] = e; Dv[w * 4 + 1] = v.sh; Dv[w * 4 + 2] = Math.max(0.5, Math.min(1.15, 1 - 0.34 * (v.av - v.y) / f)); Dv[w * 4 + 3] = v.ro;
+      const dx = nj >= 0 ? tx[nj] - tx[i] : s * Math.sin(k * PI / 3 + PI / 6), dz = nj >= 0 ? tz[nj] - tz[i] : s * Math.cos(k * PI / 3 + PI / 6);
+      Tv[w * 4] = tx[i]; Tv[w * 4 + 1] = tz[i]; Tv[w * 4 + 2] = dx; Tv[w * 4 + 3] = dz; Zv[w * 3] = zid[i]; Zv[w * 3 + 1] = nj >= 0 ? zid[nj] : -1; Zv[w * 3 + 2] = bd[i]; w++;
+    };
+    for (let i = 0; i < NT; i++) {
+      if (!ok[i]) continue; const E = i * 3;
+      Object.assign(C, { x: tx[i], y: H[i], z: tz[i], r: TR[E], g: TR[E + 1], b: TR[E + 2], er: TE[E], eg: TE[E + 1], eb: TE[E + 2], ro: RO[i], av: nbA[i], e: 0 }); C.sh = shade(C);
+      for (let k = 0; k < 6; k++) { corner(i, k, K[k]); K[k].sh = shade(K[k]); }
+      for (let k = 0; k < 6; k++) {
+        const A = K[k], B = K[(k + 1) % 6], nj = nb(i, k); put(C, 0, i, k, nj); put(A, 1, i, k, nj); put(B, 1, i, k, nj);
+        if (nj < 0) { const top = [hzc.r * 0.35 + fc.r, hzc.g * 0.35 + fc.g, hzc.b * 0.35 + fc.b, 0.85], bot = [hzc.r * 0.3, hzc.g * 0.3, hzc.b * 0.3, 0]; skP.push(A.x, A.y, A.z, B.x, B.y, B.z, B.x, B.y - dep, B.z, A.x, A.y, A.z, B.x, B.y - dep, B.z, A.x, A.y - dep, A.z); skC.push(...top, ...top, ...bot, ...top, ...bot, ...bot); }
+      }
+    }
+    // 법선: 면 법선을 같은 자리끼리 모아 고르게 하고, 면 법선을 조금 섞어 각을 살린다
+    const fn = new Float32Array(nv * 3), key = (x, z) => Math.round(x * 40) * 100003 + Math.round(z * 40);
+    for (let tI = 0; tI < nv; tI += 3) {
+      const ax = P[tI * 3], ay = P[tI * 3 + 1], az = P[tI * 3 + 2], ux = P[tI * 3 + 3] - ax, uy = P[tI * 3 + 4] - ay, uz = P[tI * 3 + 5] - az, vx = P[tI * 3 + 6] - ax, vy = P[tI * 3 + 7] - ay, vz = P[tI * 3 + 8] - az;
+      let nx2 = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz2 = ux * vy - uy * vx; if (ny < 0) { nx2 = -nx2; ny = -ny; nz2 = -nz2; } const l = Math.hypot(nx2, ny, nz2) || 1;
+      for (let k = 0; k < 3; k++) { const qq = tI + k, kk = key(P[qq * 3], P[qq * 3 + 2]); let a2 = acc.get(kk); if (!a2) acc.set(kk, (a2 = [0, 0, 0])); a2[0] += nx2 / l; a2[1] += ny / l; a2[2] += nz2 / l; fn[qq * 3] = nx2 / l; fn[qq * 3 + 1] = ny / l; fn[qq * 3 + 2] = nz2 / l; }
+    }
+    for (let qq = 0; qq < nv; qq++) {
+      const a2 = acc.get(key(P[qq * 3], P[qq * 3 + 2])), l = Math.hypot(a2[0], a2[1], a2[2]) || 1; const x = a2[0] / l * 0.62 + fn[qq * 3] * 0.38, y = a2[1] / l * 0.62 + fn[qq * 3 + 1] * 0.38, z = a2[2] / l * 0.62 + fn[qq * 3 + 2] * 0.38, m = Math.hypot(x, y, z) || 1;
+      N[qq * 3] = x / m; N[qq * 3 + 1] = y / m; N[qq * 3 + 2] = z / m;
+    }
+    const g = new THREE.BufferGeometry(), B = (a2, n) => new THREE.BufferAttribute(a2, n);
+    g.setAttribute("position", B(P, 3)); g.setAttribute("normal", B(N, 3)); g.setAttribute("color", B(Cc, 3)); g.setAttribute("aEm", B(Em, 3)); g.setAttribute("aD", B(Dv, 4)); g.setAttribute("aT", B(Tv, 4)); g.setAttribute("aZ", B(Zv, 3));
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: o.uniforms, vertexShader: HEX_VS, fragmentShader: o.fs, vertexColors: true, side: THREE.DoubleSide, fog: false, extensions: { derivatives: true }, defines: this.Q.det ? { DETAIL: "" } : {} }));
+    m.frustumCulled = false; this.scene.add(m);
+    const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.Float32BufferAttribute(skP, 3)); sg.setAttribute("aC", new THREE.Float32BufferAttribute(skC, 4));
+    const sm2 = new THREE.Mesh(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, vertexShader: SKIRT_VS, fragmentShader: SKIRT_FS })); sm2.frustumCulled = false; sm2.renderOrder = 1; this.scene.add(sm2); this.skM = sm2;
+    this.hexN = nTile; this.hexS = s; return m;
+  }
+  // 지형 셰이더 공통 값 (행성 빛깔 · 해 · 안개). fogD = 먼 안개의 짙기
+  _hexU(L, fogD, f) {
+    const hz = new THREE.Color(L.hz), fg = new THREE.Color(L.fog);
+    return { uDet: { value: this.Q.det ? detailTex() : null }, uSun: { value: L.tsunV }, uSunC: { value: new THREE.Color(L.sunC) }, uSky: { value: new THREE.Color(L.sky) }, uGnd: { value: new THREE.Color(L.gnd) }, uHaze: { value: new THREE.Vector4(hz.r, hz.g, hz.b, 0.6 * f) },
+      uFogC: { value: new THREE.Vector4(fg.r, fg.g, fg.b, fogD) }, uRock: { value: new THREE.Color(L.rock) }, uHf: { value: f }, uDs: { value: 0.19 / f } };
+  }
+  // 멀리 보이는 행성
+  _bgPlanet(p, x, y, z, sc) {
+    const L = LOOKS[p], tex = planetTexture(p, 512), atm = new THREE.Vector4(...L.atm);
+    this.bgM = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({ uniforms: { uMap: { value: tex }, uSun: { value: this.sunV.clone() }, uAtm: { value: atm } }, vertexShader: "varying vec3 vN; varying vec3 vW; varying vec2 vU; void main(){ vU = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }", fragmentShader: BG_FS, fog: false, depthWrite: false }));
+    this.bgM.scale.setScalar(sc); this.bgM.position.set(x, y, z); this.bgM.frustumCulled = false; this.bgM.renderOrder = -8; this.scene.add(this.bgM);
   }
   _unterr() {
-    for (const m of [this.terrM, this.bgM]) if (m) { this.scene.remove(m); m.geometry.dispose(); for (const u of Object.values(m.material.uniforms || {})) if (u.value && u.value.isTexture) u.value.dispose(); m.material.dispose(); }
-    this.terrM = this.bgM = null; this.hg = null; this._decorClear();
+    for (const m of [this.terrM, this.bgM, this.skM]) if (m) { this.scene.remove(m); m.geometry.dispose(); for (const u of Object.values(m.material.uniforms || {})) if (u.value && u.value.isTexture && u.value !== DET) u.value.dispose(); m.material.dispose(); }
+    this.terrM = this.bgM = this.skM = null; this.hg = null; this._decorClear();
   }
   // ── 배경: 성운 · 별 ──
   _sky() {
@@ -319,6 +423,9 @@ class FleetBase {
     // 고리 묶음: 영토 표지(주인 색) · 고른 영토 · 효과
     const rgm = new THREE.RingGeometry(0.93, 1, 64); rgm.rotateX(-PI / 2);
     this.ringN = 320; this.ring_ = new THREE.InstancedMesh(rgm, new THREE.MeshBasicMaterial(add({ color: 0xffffff, side: THREE.DoubleSide })), this.ringN); this.ring_.count = 0; this.ring_.frustumCulled = false; this.ring_.renderOrder = 3; sc.add(this.ring_);
+    // 육각 고리(영토 표지): 지형의 타일과 같은 방향의 육각
+    const hxg = new THREE.RingGeometry(0.86, 1, 6, 1); hxg.rotateX(-PI / 2); hxg.rotateY(PI / 6);
+    this.hexN2 = 200; this.hex_ = new THREE.InstancedMesh(hxg, new THREE.MeshBasicMaterial(add({ color: 0xffffff, side: THREE.DoubleSide })), this.hexN2); this.hex_.count = 0; this.hex_.frustumCulled = false; this.hex_.renderOrder = 3; sc.add(this.hex_);
     // 함대 전력 막대
     const hg = new THREE.InstancedBufferGeometry(); hg.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); hg.setIndex([0, 1, 2, 0, 2, 3]);
     this.hpP = new THREE.InstancedBufferAttribute(new Float32Array(MAXF * 2 * 3), 3); this.hpV = new THREE.InstancedBufferAttribute(new Float32Array(MAXF * 2 * 4), 4); hg.setAttribute("iPos", this.hpP); hg.setAttribute("iVal", this.hpV); hg.instanceCount = 0;
@@ -593,9 +700,10 @@ class FleetBase {
   // ── 한 프레임 그리기: 시작 · 고리 · 선 · 빛 · 함선 · 끝 ──
   _begin() {
     for (const h of this.hull) h.flag.n = h.cap.n = h.car.n = h.des.n = h.esc.n = 0;
-    this.cn.r = this.cn.l = this.cn.a = this.cn.s = this.cn.h = 0; this._lp = this.line.geometry.attributes.position; this._lc = this.line.geometry.attributes.color; this._A = this.sprA.userData;
+    this.cn.r = this.cn.l = this.cn.a = this.cn.s = this.cn.h = this.cn.x = 0; this._lp = this.line.geometry.attributes.position; this._lc = this.line.geometry.attributes.color; this._A = this.sprA.userData;
   }
   ring(x, y, z, r, col) { const n = this.cn; if (n.r >= this.ringN) return; _m.compose(_v.set(x, y, z), _q.identity(), _s.setScalar(r)); this.ring_.setMatrixAt(n.r, _m); this.ring_.setColorAt(n.r++, col); }
+  hexr(x, y, z, r, col) { const n = this.cn; if (n.x >= this.hexN2) return; _m.compose(_v.set(x, y, z), _q.identity(), _s.setScalar(r)); this.hex_.setMatrixAt(n.x, _m); this.hex_.setColorAt(n.x++, col); }
   seg(a, b, r, g, bl) { const n = this.cn; if (n.l >= this.lineN) return; this._lp.setXYZ(n.l * 2, a.x, a.y, a.z); this._lp.setXYZ(n.l * 2 + 1, b.x, b.y, b.z); this._lc.setXYZ(n.l * 2, r, g, bl); this._lc.setXYZ(n.l * 2 + 1, r, g, bl); n.l++; }
   glow(p, s, col, a) { const n = this.cn, A = this._A; if (n.a >= A.n) return; _c.set(col); A.P.setXYZ(n.a, p.x, p.y, p.z); A.S.setX(n.a, s); A.C.setXYZW(n.a, _c.r, _c.g, _c.b, a); n.a++; }
   // 땅을 따라가는 점선 (a → b)
@@ -606,6 +714,7 @@ class FleetBase {
   _end(dt) {
     const n = this.cn, RG = this.ring_, HL = this.hull;
     RG.count = n.r; RG.instanceMatrix.needsUpdate = true; if (RG.instanceColor) RG.instanceColor.needsUpdate = true;
+    const HX = this.hex_; HX.count = n.x; HX.instanceMatrix.needsUpdate = true; if (HX.instanceColor) HX.instanceColor.needsUpdate = true;
     this._lp.needsUpdate = true; this._lc.needsUpdate = true; this.line.geometry.setDrawRange(0, n.l * 2);
     for (const h of HL) for (const B of [h.flag, h.cap, h.car, h.des, h.esc]) for (const im of B.list) { im.count = B.n; im.instanceMatrix.needsUpdate = true; }
     this.shadow.count = n.s; this.shadow.instanceMatrix.needsUpdate = true;
@@ -781,69 +890,82 @@ const TH_K = { open: { a: 1, r: 0.4 }, lane: { a: 0.5, r: 0.2 }, glare: { a: 0.9
   storm: { a: 1.2, r: 0.4 }, magnet: { a: 1.0, r: 0.5 }, debris: { a: 1.4, r: 0.7 }, mine: { a: 0.9, r: 0.5 }, ice: { a: 1.6, r: 0.6 }, well: { a: 1.2, r: 0.3, b: -1.6 }, dock: { a: 0.3, r: 0.1, b: 0.4 }, hq: { a: 0.3, r: 0.1, b: 0.5 }, rock: { a: 2.4, r: 0.9 },
   "": { a: 1, r: 0.4 } };
 const TH_B = { ice: { a: 2.6, r: 0.7, b: 0.4 }, crater: { a: 1.4, r: 0.6, b: -1.2 }, rad: { a: 1.6, r: 0.6 }, storm: { a: 2.0, r: 0.5 }, lava: { a: 2.4, r: 0.8, b: 0.3 } };
-const RG_VS = `varying vec3 vW; varying vec3 vN; varying vec3 vC;
-  void main(){ vC = color; vN = normal; vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-const RG_LIGHT = `
-    vec3 n = normalize(vN); float l = max(dot(n, uSun), 0.0);
-    vec3 col = vC * (mix(uGnd, uSky, n.y * 0.5 + 0.5) * 0.95 + uSunC * (0.1 + 1.05 * l));`;
-const RG_FS = `varying vec3 vW; varying vec3 vN; varying vec3 vC;
-  uniform vec3 uSun; uniform vec3 uSunC; uniform vec3 uSky; uniform vec3 uGnd; uniform vec4 uPt[9]; uniform float uPc[9]; uniform vec4 uVis[16]; uniform vec4 uB;
-  void main(){ ${RG_LIGHT}
-    // 등고선 · 격자
-    float hh = vW.y / 4.0, fw = fwidth(hh) + 1e-4, dl = abs(fract(hh + 0.5) - 0.5), cl = 1.0 - smoothstep(0.0, fw * 1.5, dl);
-    col *= 1.0 - 0.16 * cl * step(0.0, vW.y);
-    vec2 gq = abs(fract(vW.xz / 40.0 + 0.5) - 0.5) * 40.0; vec2 gw = fwidth(vW.xz) * 1.1 + 0.05;
-    float gl = max(1.0 - smoothstep(0.0, gw.x, gq.x), 1.0 - smoothstep(0.0, gw.y, gq.y)); col += vec3(0.1, 0.32, 0.44) * gl * 0.16 * step(0.0, vW.y);
-    // 거점: 고리 · 안쪽 점령 정도
-    for (int i = 0; i < 9; i++) {
+// 육각 타일 지형: 면마다 aD = (가장자리 0~1 · 그림자 · 골짜기 어둠 · 거칠기) · aT = (타일 중심 · 맞닿은 타일까지의 거리) · aZ = (구역 · 맞닿은 구역(−1 = 윤곽 밖) · 구역 경계까지 타일 수)
+const HEX_VS = `attribute vec3 aEm; attribute vec4 aD; attribute vec4 aT; attribute vec3 aZ; varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vEm; varying vec4 vD; varying vec4 vT; varying vec3 vZ;
+  void main(){ vN = normal; vC = color; vEm = aEm; vD = aD; vT = aT; vZ = aZ; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
+const SKIRT_VS = "attribute vec4 aC; varying vec3 vC; varying float vA; void main(){ vC = aC.rgb; vA = aC.a; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }";
+const SKIRT_FS = `varying vec3 vC; varying float vA; void main(){ gl_FragColor = vec4(vC, vA);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+const HEX_HEAD = `varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vEm; varying vec4 vD; varying vec4 vT; varying vec3 vZ;
+  uniform sampler2D uDet; uniform vec3 uSun; uniform vec3 uSunC; uniform vec3 uSky; uniform vec3 uGnd; uniform vec4 uHaze; uniform vec4 uFogC; uniform vec3 uRock; uniform float uHf; uniform float uDs;`;
+const HEX_BODY = `
+    vec3 n = normalize(vN); vec3 alb = vC; float crack = 0.0;
+    #ifdef DETAIL
+      vec4 d1 = texture2D(uDet, vW.xz * uDs), d2 = texture2D(uDet, vW.xz * uDs * 3.2 + 0.37);
+      float rough = 0.35 + vD.w * 1.6;
+      n = normalize(n + vec3(d1.g - 0.5 + (d2.g - 0.5) * 0.6, 0.0, d1.b - 0.5 + (d2.b - 0.5) * 0.6) * rough);
+      alb *= 0.74 + 0.52 * (d1.r * 0.6 + d2.r * 0.4);
+      crack = smoothstep(0.3, 0.04, d1.a) * 0.8 + smoothstep(0.22, 0.03, d2.a) * 0.45;
+      alb *= 1.0 - 0.3 * smoothstep(0.4, 0.1, d1.a) * rough;
+    #endif
+    float steep = smoothstep(0.86, 0.55, n.y);
+    alb = mix(alb, uRock * (0.6 + 0.5 * alb), steep * 0.6);
+    vec3 v = normalize(cameraPosition - vW);
+    float ndl = max(dot(n, uSun), 0.0), sh = vD.y;
+    vec3 amb = mix(uGnd, uSky, n.y * 0.5 + 0.5) * vD.z;
+    vec3 col = alb * (amb + uSunC * ndl * sh * 1.5);
+    float fr = 1.0 - max(dot(n, v), 0.0);
+    col += (uSky * 1.4 + uSunC * 0.25) * pow(fr, 3.0) * (0.25 + 0.75 * sh) * 0.5 * (0.4 + alb);
+    col += uSunC * pow(max(dot(reflect(-uSun, n), v), 0.0), 18.0) * sh * 0.1 * (1.0 - steep);
+    col += vEm * (0.1 + 1.5 * crack + 0.16 * smoothstep(0.7, 0.0, vD.x));
+    col = mix(col, uHaze.rgb, clamp((uHaze.a - vW.y) * 0.3 / uHf, 0.0, 0.42));
+    float fw0 = fwidth(vD.x), ln = smoothstep(0.955 - fw0, 0.955 + fw0, vD.x) * (1.0 - smoothstep(0.05, 0.22, fw0));
+    col = mix(col, col * 0.55 + uSky * 0.1, ln * 0.55);
+    float eg = smoothstep(0.66, 0.95, vD.x), nvd = step(vZ.y, -0.5);`;
+const HEX_TAIL = `
+    float dist = length(cameraPosition - vW);
+    col = mix(col, uFogC.rgb, (1.0 - exp(-dist * uFogC.a)) * 0.9);
+    col += vec3(0.25, 0.6, 0.85) * nvd * eg * 0.45;
+    gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+// 지역: 거점은 타일 단위 구역(육각 경계) · 안개는 타일 단위로 걷힌다
+const RG_FS = `${HEX_HEAD}
+  uniform vec4 uPt[12]; uniform float uPc[12]; uniform vec4 uVis[24];
+  void main(){ ${HEX_BODY}
+    vec2 tc = vT.xy, tn = vT.xy + vT.zw;
+    for (int i = 0; i < 12; i++) {
       if (uPt[i].z <= 0.0) continue;
-      float d = length(vW.xz - uPt[i].xy), r = uPt[i].z, o = uPt[i].w;
+      float dA = length(tc - uPt[i].xy), dN = length(tn - uPt[i].xy), r = uPt[i].z, o = uPt[i].w;
       vec3 pc = o > 0.5 ? vec3(0.3, 0.86, 1.0) : o < -0.5 ? vec3(1.0, 0.4, 0.3) : vec3(1.0, 0.78, 0.4);
-      float w = fwidth(d) * 1.1 + 0.3, ring = 1.0 - smoothstep(0.0, w + 0.5, abs(d - r)), fill = 1.0 - smoothstep(r - 3.0, r, d);
-      float ri = r * (0.18 + 0.7 * abs(uPc[i])), inner = 1.0 - smoothstep(0.0, w + 0.4, abs(d - ri));
       vec3 lc = uPc[i] >= 0.0 ? vec3(0.3, 0.86, 1.0) : vec3(1.0, 0.4, 0.3);
-      col = mix(col, pc, fill * 0.13); col += pc * ring * 0.8 + lc * inner * 0.5 * step(0.05, abs(uPc[i]));
+      float inA = step(dA, r), inN = step(dN, r) * (1.0 - nvd), ri = r * (0.18 + 0.7 * abs(uPc[i])), iA = step(dA, ri), iN = step(dN, ri) * (1.0 - nvd), has = step(0.05, abs(uPc[i]));
+      col = mix(col, pc, inA * 0.13); col += pc * inA * (1.0 - inN) * eg * 0.8 + lc * has * (iA * 0.07 + iA * (1.0 - iN) * eg * 0.5);
     }
-    // 안개: 아군 시야 밖은 어둡고 흐리게
-    float vis = 0.0; for (int i = 0; i < 16; i++) { if (uVis[i].z > 0.0) vis = max(vis, 1.0 - smoothstep(uVis[i].z * 0.72, uVis[i].z, length(vW.xz - uVis[i].xy))); }
+    float vis = 0.0; for (int i = 0; i < 24; i++) { if (uVis[i].z > 0.0) vis = max(vis, 1.0 - smoothstep(uVis[i].z * 0.72, uVis[i].z, length(tc - uVis[i].xy))); }
     float g = dot(col, vec3(0.3, 0.5, 0.2)); col = mix(vec3(g) * 0.45 + vec3(0.004, 0.012, 0.03), col, 0.4 + 0.6 * vis);
-    // 가장자리
-    float e = min(uB.x - abs(vW.x), uB.y - abs(vW.z)); col += vec3(0.25, 0.6, 0.85) * (1.0 - smoothstep(0.0, 1.6, abs(e - 0.3))) * 0.55 * step(0.0, vW.y + 0.01);
-    col *= mix(0.3, 1.0, smoothstep(-13.0, -0.5, vW.y));
-    gl_FragColor = vec4(col, 1.0);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }`;
-// 전역: 영토 자리(가장 가까운 점)마다 구역을 나눈다 — 경계선 · 주인 빛깔 · 안개 · 고름 · 진입 불가 줄무늬. 상태는 작은 표(uSt: 영토 수 × 2)에서 읽는다
-const TH_FS = `varying vec3 vW; varying vec3 vN; varying vec3 vC;
-  uniform vec3 uSun; uniform vec3 uSunC; uniform vec3 uSky; uniform vec3 uGnd; uniform vec4 uSite[40]; uniform float uN; uniform sampler2D uSt; uniform vec4 uB;
-  void main(){ ${RG_LIGHT}
-    float hh = vW.y / 2.2, fw = fwidth(hh) + 1e-4, dl = abs(fract(hh + 0.5) - 0.5), cl = 1.0 - smoothstep(0.0, fw * 1.5, dl);
-    col *= 1.0 - 0.14 * cl * step(0.0, vW.y);
-    vec2 gq = abs(fract(vW.xz / 30.0 + 0.5) - 0.5) * 30.0; vec2 gw = fwidth(vW.xz) * 1.1 + 0.05;
-    float gl = max(1.0 - smoothstep(0.0, gw.x, gq.x), 1.0 - smoothstep(0.0, gw.y, gq.y)); col += vec3(0.1, 0.32, 0.44) * gl * 0.10 * step(0.0, vW.y);
-    float d1 = 1e9, d2 = 1e9, r1 = 0.0, i1 = 0.0;
-    for (int i = 0; i < 40; i++) { if (float(i) >= uN) break; vec4 s = uSite[i]; float d = length(vW.xz - s.xy); if (d < d1) { d2 = d1; d1 = d; r1 = s.z; i1 = float(i); } else if (d < d2) d2 = d; }
-    vec4 a = texture2D(uSt, vec2((i1 + 0.5) / uN, 0.25)), b = texture2D(uSt, vec2((i1 + 0.5) / uN, 0.75));
-    float vis = b.x, sel = b.y, bk = b.z, hi = b.w;
-    float ed = min((d2 - d1) * 0.5, r1 - d1), w = fwidth(ed) * 1.2 + 0.05;
-    float inside = smoothstep(-w, w, ed), inner = 1.0 - smoothstep(0.0, 11.0, max(ed, 0.0)), line = 1.0 - smoothstep(0.35, 0.35 + w + 0.6, abs(ed));
+    ${HEX_TAIL}`;
+// 전역: 영토 = 타일 구역(가장 가까운 영토 자리) — 경계는 타일 가장자리를 따라 · 주인 빛깔 · 안개 · 고름 · 진입 불가 줄무늬. 상태는 작은 표(uSt: 영토 수 × 2)에서 읽는다
+const TH_FS = `${HEX_HEAD}
+  uniform float uN; uniform sampler2D uSt;
+  void main(){ ${HEX_BODY}
+    float z0 = floor(vZ.x + 0.5), z1 = floor(vZ.y + 0.5);
+    vec4 a = texture2D(uSt, vec2((z0 + 0.5) / uN, 0.25)), b = texture2D(uSt, vec2((z0 + 0.5) / uN, 0.75));
+    float vis = b.x, sel = b.y, bk = b.z, hi = b.w, df = step(0.5, abs(z1 - z0)), line = df * (1.0 - nvd) * eg, lineS = max(df, nvd) * eg, live = 1.0 - bk;
+    float inner = 1.0 - smoothstep(0.0, 2.6, vZ.z + vD.x * 0.8);
     float g = dot(col, vec3(0.3, 0.5, 0.2)); col = mix(vec3(g) * 0.45 + vec3(0.004, 0.012, 0.03), col, 0.14 + 0.86 * vis);
-    col = mix(col, a.rgb, (0.08 + 0.12 * inner) * min(1.0, vis * 2.0) * step(0.5, 1.0 - bk));
-    col += a.rgb * line * (0.22 + 0.6 * vis) * step(0.5, 1.0 - bk);
-    col += vec3(1.0, 0.95, 0.72) * (1.0 - smoothstep(0.0, 1.1 + w, abs(ed - 0.9))) * sel * 0.95 + vec3(1.0, 0.9, 0.6) * inner * sel * 0.14;
+    col = mix(col, a.rgb, (0.08 + 0.12 * inner) * min(1.0, vis * 2.0) * live);
+    col += a.rgb * line * (0.22 + 0.6 * vis) * live * 1.5;
+    col += vec3(1.0, 0.95, 0.72) * lineS * sel * 0.95 + vec3(1.0, 0.9, 0.6) * inner * sel * 0.14;
     col += vec3(1.0, 0.82, 0.4) * line * max(hi, 0.0) * 0.8 + vec3(1.0, 0.85, 0.45) * inner * max(hi, 0.0) * 0.12;
-    col = mix(col, vec3(1.0, 0.3, 0.24) * (0.4 + 0.6 * l), inner * 0.38 * max(-hi, 0.0));
+    col = mix(col, vec3(1.0, 0.3, 0.24) * (0.4 + 0.6 * ndl), inner * 0.38 * max(-hi, 0.0));
     float st = step(0.5, fract((vW.x + vW.z) / 8.0));
-    col = mix(col, col * 0.5 + vec3(0.3, 0.05, 0.04) * (0.5 + 0.5 * st), bk * inside * 0.75);
-    col += vec3(0.8, 0.2, 0.15) * line * bk * 0.35;
-    col = mix(col * 0.3 + vec3(0.0, 0.006, 0.02), col, inside);
-    float e = min(uB.x - abs(vW.x), uB.y - abs(vW.z)); col += vec3(0.25, 0.6, 0.85) * (1.0 - smoothstep(0.0, 1.6, abs(e - 0.3))) * 0.45 * step(0.0, vW.y + 0.01);
-    col *= mix(0.3, 1.0, smoothstep(-13.0, -0.5, vW.y));
-    gl_FragColor = vec4(col, 1.0);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }`;
+    col = mix(col, col * 0.5 + vec3(0.3, 0.05, 0.04) * (0.5 + 0.5 * st), bk * 0.75);
+    col += vec3(0.8, 0.2, 0.15) * line * bk * 0.45;
+    ${HEX_TAIL}`;
 const BG_FS = `varying vec3 vN; varying vec3 vW; varying vec2 vU; uniform sampler2D uMap; uniform vec3 uSun; uniform vec4 uAtm;
   void main(){ vec3 n = normalize(vN), v = normalize(cameraPosition - vW); float l = dot(n, uSun), d = smoothstep(-0.1, 0.6, l); vec3 c = texture2D(uMap, vU).rgb * (0.07 + 1.0 * d);
     float fr = 1.0 - max(dot(n, v), 0.0); c += uAtm.rgb * uAtm.a * pow(fr, 2.6) * (0.3 + 0.7 * d); gl_FragColor = vec4(c, 1.0);
@@ -863,9 +985,8 @@ export class TheaterMap extends FleetBase {
   constructor(renderer, q = "med") {
     super(renderer, q);
     this.p = -1; this.sid = null; this.sel = -1; this.selF = 0; this.hov = -1; this.drop = null; this.rej = null; this.pu = {}; this.stInit = 1; this.decKey = null; this.dec = []; this.sites = [];
-    this.WW = FW.WORLD.W; this.WD = FW.WORLD.D; this.dMin = 70; this.dMax = this.dMax0 = 420; this.pMin = 0.55; this.pMax = 1.3; this.farD = 360; this.fireD = 380; this.spRef = 4; this.hAlt = 0.6;
+    this.WW = FW.WORLD.W; this.WD = FW.WORLD.D; this.dMin = 70; this.dMax = this.dMax0 = 520; this.pMin = 0.55; this.pMax = 1.3; this.farD = 360; this.fireD = 380; this.spRef = 4; this.hAlt = 0.6;
     this.g = { cx: 0, cz: 0, yaw: 0, pitch: 0.92, d: 300 }; Object.assign(this, { cx: 0, cz: 0, yaw: 0, pitch: 0.92, d: 300 });
-    this.uSite = Array.from({ length: 40 }, () => new THREE.Vector4());
   }
   get diveT() { return this.dv && !this.dv.rise ? this.dv.t : -1; }
   get diveK() { return this.dv && !this.dv.rise ? this.dvK || 0 : 0; }
@@ -882,31 +1003,33 @@ export class TheaterMap extends FleetBase {
     this.p = p; this.sid = T.sid; this._unterr(); this.fr.clear(); this.clearFx(); this.sel = -1; this.selF = 0; this.rej = null; this.decKey = null; this.stInit = 1; this.pu = {}; this.nP = nP; this.n = n;
     // 영토 자리 · 가장 가까운 이웃까지의 거리로 구역 반지름
     const S = (this.sites = all.map((s) => ({ x: s.p[0], z: s.p[1], r: 40, k: s.k })));
-    for (let i = 0; i < n; i++) { let m = 1e9; for (let j = 0; j < n; j++) if (j !== i) m = Math.min(m, Math.hypot(S[i].x - S[j].x, S[i].z - S[j].z)); S[i].r = Math.max(22, m * 0.8); this.uSite[i].set(S[i].x, S[i].z, S[i].r, 0); }
-    for (let i = n; i < 40; i++) this.uSite[i].set(1e5, 1e5, 0, 0);
+    for (let i = 0; i < n; i++) { let m = 1e9; for (let j = 0; j < n; j++) if (j !== i) m = Math.min(m, Math.hypot(S[i].x - S[j].x, S[i].z - S[j].z)); S[i].r = Math.max(22, m * 0.8); }
     this._look(p, 0);
-    // 지형: 영토 종류에 따라 높낮이 · 빛깔이 정해진다 (경계에서 부드럽게 이어진다)
-    const pal = RG_PAL[p].map((c) => new THREE.Color(c)), ws = T.seed & 1023, no = {}, par = (i) => (i < nP ? TH_K[S[i].k] || TH_K.open : TH_B[S[i].k] || TH_B.crater), tintOf = (i) => RG_TINT[S[i].k] || null, A0 = 9, tc = new THREE.Color();
+    // 지형: 영토 종류에 따라 높낮이 · 빛깔이 정해진다 (경계에서 부드럽게 이어진다). 윤곽 = 영토 자리 둘레 + 잡음 (원형 영토가 아니라 일렁이는 대륙 윤곽)
+    const ws = T.seed & 1023, no = {}, par = (i) => (i < nP ? TH_K[S[i].k] || TH_K.open : TH_B[S[i].k] || TH_B.crater), A0 = 9;
     const sp = (x, z) => { this._near(x, z, no); const k = sm(0, 16, (no.d2 - no.d1) * 0.5), w1 = 0.5 + 0.5 * k, a = par(no.i1), b = par(no.i2); return { a: a.a * w1 + b.a * (1 - w1), r: a.r * w1 + b.r * (1 - w1), b: (a.b || 0) * w1 + (b.b || 0) * (1 - w1), v: sm(S[no.i1].r * 0.9, S[no.i1].r * 1.2, no.d1), i1: no.i1, i2: no.i2, w1 }; };
     this.hf = (x, z) => { const q = sp(x, z), e = Math.min(1, (FW.WORLD.W / 2 - Math.abs(x)) / 30, (FW.WORLD.D / 2 - Math.abs(z)) / 30); let f = fbm2(x / 62 + 7, z / 62 + 3, ws, q.r), rg = Math.abs(fbm2(x / 30 + 11, z / 30 - 5, ws + 7, 1) - 0.5) * 2; f = f * (1 - 0.5 * q.r) + (1 - rg) * 0.5 * q.r; return Math.max(-3, ((f - 0.35) * q.a * A0 * (0.8 + q.v * 0.2) + q.b * A0 * 0.45 * (1 - q.v)) * (0.6 + 0.4 * Math.max(0, e))); };
     this.amp = A0 * 2.4;
-    const tg = Q.tg;
-    const U = { uSun: { value: this.sunV }, uSunC: { value: new THREE.Color(L.sunC).multiplyScalar(0.92) }, uSky: { value: new THREE.Color(L.sky).lerp(new THREE.Color(0xffffff), 0.3).multiplyScalar(0.62) }, uGnd: { value: new THREE.Color(L.gnd).lerp(new THREE.Color(L.haze), 0.4).multiplyScalar(0.7) },
-      uSite: { value: this.uSite }, uN: { value: n }, uSt: { value: null }, uB: { value: new THREE.Vector4(R.W / 2, R.D / 2, 0, 0) } };
+    this.maskFn = (x, z) => { const e = Math.min(R.W / 2 - Math.abs(x), R.D / 2 - Math.abs(z)) + (vn(x / 13 + 1, z / 13 + 4, ws + 3) - 0.5) * 7; if (e < 0) return false; this._near(x, z, no); const wob = (vn(x / 21 + 5, z / 21 + 2, ws + 6) - 0.5) * 0.55 + (vn(x / 7 + 3, z / 7 + 9, ws + 8) - 0.5) * 0.16; return no.d1 < S[no.i1].r * (1.0 + wob) * 1.12; };
+    const tg = Q.tg, f = Q.hx[0] / 1.73;
+    const U = Object.assign(this._hexU(L, 0.0013, f), { uN: { value: n }, uSt: { value: null } });
     this.stD = new Float32Array(n * 8); const sd = this.stD;
     for (let i = 0; i < n; i++) sd[(n + i) * 4 + 2] = i < nP ? 0 : 1;
     const stT = (this.stT = new THREE.DataTexture(sd, n, 2, THREE.RGBAFormat, THREE.FloatType)); stT.magFilter = stT.minFilter = THREE.NearestFilter; stT.generateMipmaps = false; stT.needsUpdate = true; U.uSt.value = stT;
-    this.terrM = this._terrain({ W: R.W, D: R.D, nx: tg[0], nz: tg[1], hf: this.hf, uniforms: U, vs: RG_VS, fs: TH_FS,
-      cf: (x, z, h, sl, out) => {
-        const q = sp(x, z), hn = (h + 3) / this.amp; out.copy(pal[0]).lerp(pal[1], sm(0.08, 0.5, hn)).lerp(pal[2], sm(0.5, 1.0, hn)).lerp(pal[3], sm(0.18, 0.7, sl) * 0.8);
-        for (const [i, w] of [[q.i1, q.w1], [q.i2, 1 - q.w1]]) { const t = tintOf(i); if (t) out.lerp(tc.set(t[0]), t[1] * w * (i >= nP ? 1.2 : 1)); }
-        out.multiplyScalar(0.94 + (hsh((x * 7) | 0, (z * 13) | 0) - 0.5) * 0.08);
+    const t0 = L.loC, t1 = L.hiC, rkc = L.rockC;
+    this.terrM = this._terrain({ W: R.W, D: R.D, nx: tg[0], nz: tg[1], hf: this.hf, hex: Q.hx[0], mask: this.maskFn, zone: (x, z) => this._near(x, z, no).i1, uniforms: U, fs: TH_FS,
+      tile: (t) => {
+        const Sz = S[t.zone], T1 = TC[TKMAP[Sz.k] || Sz.k] || TC.open, pn = sm(0.25, 0.7, vn(t.x / 16 + 2, t.z / 16 + 6, ws + 5)), e = sm(0, 1, clamp((t.h + 3) / this.amp, 0, 1)), m = T1[1] * (0.6 + 0.4 * pn), tcl = T1[0] < 0 ? rkc : T1._c, nn = (0.86 + 0.28 * hsh(t.i, 77)) * (T1[0] < 0 ? 0.75 + 0.25 * e : 1);
+        t.r = (t0[0] + (t1[0] - t0[0]) * e); t.g = (t0[1] + (t1[1] - t0[1]) * e); t.b = (t0[2] + (t1[2] - t0[2]) * e);
+        t.r = (t.r + (tcl[0] - t.r) * m) * nn; t.g = (t.g + (tcl[1] - t.g) * m) * nn; t.b = (t.b + (tcl[2] - t.b) * m) * nn;
+        const ek = 0.4 + 0.6 * pn; t.er = T1._e[0] * ek; t.eg = T1._e[1] * ek; t.eb = T1._e[2] * ek; t.ro = T1[4] + 0.2 * sm(0.3, 0.9, t.sl);
       } });
+    this._bgPlanet(p, -1250, 640 + (p % 3) * 60, -2900, 900);
     this._scatter(T); this.resetView(true);
   }
   _scatter(T) {
     const dec = (this.dec = []), nP = this.nP, no = {}, S = this.sites, dn = this.Q.dec;
-    const put = (i, kind, cnt, rad) => { const s = S[i]; let ok = 0; for (let t = 0; t < cnt * 8 && ok < cnt; t++) { const a = hsh(i * 31 + t, 5) * PI * 2, rr = Math.sqrt(hsh(i * 31 + t, 6)) * rad * s.r, x = s.x + Math.cos(a) * rr, z = s.z + Math.sin(a) * rr; this._near(x, z, no); if (no.i1 !== i || Math.abs(x) > this.WW / 2 - 6 || Math.abs(z) > this.WD / 2 - 6) continue; dec.push({ s: i, kind, x, z, sc: 0.5 + hsh(i * 31 + t, 7), sd: hsh(i * 31 + t, 8) }); ok++; } };
+    const put = (i, kind, cnt, rad) => { const s = S[i]; let ok = 0; for (let t = 0; t < cnt * 8 && ok < cnt; t++) { const a = hsh(i * 31 + t, 5) * PI * 2, rr = Math.sqrt(hsh(i * 31 + t, 6)) * rad * s.r, x = s.x + Math.cos(a) * rr, z = s.z + Math.sin(a) * rr; this._near(x, z, no); if (no.i1 !== i || Math.abs(x) > this.WW / 2 - 6 || Math.abs(z) > this.WD / 2 - 6 || !this.maskFn(x, z)) continue; dec.push({ s: i, kind, x, z, sc: 0.5 + hsh(i * 31 + t, 7), sd: hsh(i * 31 + t, 8) }); ok++; } };
     for (let i = 0; i < nP; i++) {
       const k = T.S[i].k;
       if (k === "rock") put(i, "rock", Math.round(34 * dn), 0.7); else if (k === "debris") put(i, "deb", Math.round(30 * dn), 0.7); else if (k === "mine") put(i, "mine", Math.round(10 * dn), 0.6); else if (k === "relay") put(i, "relay", Math.round(3 * dn), 0.45); else if (k === "ice") put(i, "spire", Math.round(16 * dn), 0.6);
@@ -984,7 +1107,7 @@ export class TheaterMap extends FleetBase {
   }
   // 화면 좌표 → 영토 번호 (없으면 -1). 진입 불가 영토는 T.S.length 이상의 번호
   pickSector(sx, sy) {
-    const g = this.pickGround(sx, sy); if (!g) return -1; const o = this._near(g.x, g.z, {}); if (o.i1 < 0 || o.d1 > this.sites[o.i1].r * 1.02) return -1; return o.i1;
+    const g = this.pickGround(sx, sy); if (!g || !this.maskFn || !this.maskFn(g.x, g.z)) return -1; const o = this._near(g.x, g.z, {}); return o.i1;
   }
   // 전역 사건(FW.step 이 쌓아 둔 T.ev) → 화면 효과
   events(T) {
@@ -1066,19 +1189,19 @@ export class TheaterMap extends FleetBase {
     const rs = clamp(this.d / 200, 0.9, 1.7), hs = this.zs;
     this._lanes(T);
     for (const s of T.S) {
-      if (!s.kn) continue; const o = this.sites[s.i], gy = this.hAt(o.x, o.z) + 0.8, on = s.i === this.sel, R0 = Math.min(o.r * 0.34, 15) * rs;
-      this.ring(o.x, gy, o.z, R0, _c.set(OWNC[s.own + 1]).multiplyScalar(on ? 0.9 : 0.42));
-      this.ring(o.x, gy, o.z, R0 * Math.max(0.12, Math.abs(s.c) / 100) * 0.86, _c.set(s.c >= 0 ? OWNC[2] : OWNC[0]).multiplyScalar(0.3));
-      if (on) this.ring(o.x, gy + 0.04, o.z, R0 * 1.14, _c.set(0xe8f6ff).multiplyScalar(0.8));
-      if (s.hq) this.ring(o.x, gy + 0.08, o.z, R0 * 1.26, _c.set(OWNC[s.own + 1]).multiplyScalar(0.3));
+      if (!s.kn) continue; const o = this.sites[s.i], gy = this.hAt(o.x, o.z) + 0.8, on = s.i === this.sel, R0 = Math.min(o.r * 0.3, 13) * rs;
+      this.hexr(o.x, gy, o.z, R0, _c.set(OWNC[s.own + 1]).multiplyScalar(on ? 0.9 : 0.42));
+      this.hexr(o.x, gy, o.z, R0 * Math.max(0.12, Math.abs(s.c) / 100) * 0.86, _c.set(s.c >= 0 ? OWNC[2] : OWNC[0]).multiplyScalar(0.3));
+      if (on) this.hexr(o.x, gy + 0.04, o.z, R0 * 1.14, _c.set(0xe8f6ff).multiplyScalar(0.8));
+      if (s.hq) this.hexr(o.x, gy + 0.08, o.z, R0 * 1.26, _c.set(OWNC[s.own + 1]).multiplyScalar(0.3));
       { let nb = 0, nd = 0; for (const k in s.fx) if (s.fx[k] > T.t && FW.CARDS[k]) { if (FW.CARDS[k].buff) nb++; else nd++; }
-        if (nb) this.ring(o.x, gy + 0.12, o.z, R0 * 0.84, _c.set(0x6fe6c8).multiplyScalar(0.3 + 0.12 * Math.min(nb, 3)));
-        if (nd) this.ring(o.x, gy + 0.12, o.z, R0 * 0.74, _c.set(0xb08cff).multiplyScalar(0.3 + 0.12 * Math.min(nd, 3))); }
-      if (this.drop && this.drop[s.i]) this.ring(o.x, gy + 0.16, o.z, R0 * 1.2, _c.set(0xffe9a8).multiplyScalar(s.i === this.hov ? 1 : 0.4));
+        if (nb) this.hexr(o.x, gy + 0.12, o.z, R0 * 0.84, _c.set(0x6fe6c8).multiplyScalar(0.3 + 0.12 * Math.min(nb, 3)));
+        if (nd) this.hexr(o.x, gy + 0.12, o.z, R0 * 0.74, _c.set(0xb08cff).multiplyScalar(0.3 + 0.12 * Math.min(nd, 3))); }
+      if (this.drop && this.drop[s.i]) this.hexr(o.x, gy + 0.16, o.z, R0 * 1.2, _c.set(0xffe9a8).multiplyScalar(s.i === this.hov ? 1 : 0.4));
       if (s.hq) { _v2.set(o.x, gy, o.z); _v3.set(o.x, gy + 20, o.z); const cc = _c.set(OWNC[s.own + 1]); this.seg(_v2, _v3, cc.r * 0.7, cc.g * 0.7, cc.b * 0.7); this.glow(_v3, 4.4 * hs, OWNC[s.own + 1], 0.5); }
     }
-    // 마지막으로 본 적 함대의 행선지(보이지 않는 영토): 흐린 점선 고리
-    if (T.br) for (const gh of T.br.ghost) { const k = 1 - (T.t - gh.t) / 28; if (k > 0 && !FW.visible(T, gh.s)) { const o = this.sites[gh.s], rr = 15 * rs, gy = this.hAt(o.x, o.z) + 1.2; for (let q = 0; q < 12; q++) { const a0 = (q * PI) / 6, a1 = a0 + PI / 12; _v2.set(o.x + Math.cos(a0) * rr, gy, o.z + Math.sin(a0) * rr); _v3.set(o.x + Math.cos(a1) * rr, gy, o.z + Math.sin(a1) * rr); this.seg(_v2, _v3, 0.55 * k, 0.16 * k, 0.1 * k); } } }
+    // 마지막으로 본 적 함대의 행선지(보이지 않는 영토): 흐린 점선 육각
+    if (T.br) for (const gh of T.br.ghost) { const k = 1 - (T.t - gh.t) / 28; if (k > 0 && !FW.visible(T, gh.s)) { const o = this.sites[gh.s], rr = 15 * rs, gy = this.hAt(o.x, o.z) + 1.2; for (let q = 0; q < 6; q++) { const a0 = (q * PI) / 3, a1 = a0 + PI / 3; _v2.set(o.x + Math.sin(a0) * rr, gy, o.z + Math.cos(a0) * rr); _v3.set(o.x + Math.sin(a1) * rr, gy, o.z + Math.cos(a1) * rr); this.seg(_v2, _v3, 0.55 * k, 0.16 * k, 0.1 * k); } } }
     const U = this._pseudo(dt, T);
     this._units(dt, U, { show: (u) => u.side === 0 || this._seen(T, T.F[u.id]) });
     // 이동 표시: 가는 영토까지 점선 + 화살촉 (아군은 늘 · 적은 행선지를 정찰한 경우만 — 아니면 위치와 규모만)
@@ -1094,7 +1217,7 @@ export class TheaterMap extends FleetBase {
         if (T.ord) {
           const path = FW.ordPath(T), gold = [1, 0.82, 0.3]; let px = r0.P.x, pz = r0.P.z;
           for (let q = 0; q < path.length; q++) { const D = this.sites[path[q]]; if (q === path.length - 1) this._arrowTo(px, pz, D.x, D.z, gold, 2.4, 16, rs * 1.2); else this.dots(px, pz, D.x, D.z, gold, 3.6, 3.2, 2.4); px = D.x; pz = D.z; }
-          const G = this.sites[T.ord.goal]; this.ring(G.x, this.hAt(G.x, G.z) + 1.6, G.z, 26 * rs, _c.set(0xffd25a).multiplyScalar(0.9)); this.ring(G.x, this.hAt(G.x, G.z) + 1.62, G.z, 22 * rs, _c.set(0xffd25a).multiplyScalar(0.35));
+          const G = this.sites[T.ord.goal]; this.hexr(G.x, this.hAt(G.x, G.z) + 1.6, G.z, 26 * rs, _c.set(0xffd25a).multiplyScalar(0.9)); this.hexr(G.x, this.hAt(G.x, G.z) + 1.62, G.z, 22 * rs, _c.set(0xffd25a).multiplyScalar(0.35));
         }
       } }
     this._fxRings(); this._swarm(dt, U); this._skirmish(dt, T); this._end(dt); this._drawFx(dt);
@@ -1113,28 +1236,26 @@ export class RegionMap extends FleetBase {
   constructor(renderer, q = "med") {
     super(renderer, q);
     this.regional = true; this.R = null; this.rid = null; this.selIds = []; this.cmd = ""; this.gs = null; this.hg = null;
-    this.WW = RB.W; this.WD = RB.D; this.dMin = 52; this.dMax = this.dMax0 = 640; this.pMin = 0.24; this.pMax = 1.45; this.farD = 330; this.fireD = 950; this.spRef = RB.SPD * 0.8; this.hAlt = 0.6;
+    this.WW = RB.W; this.WD = RB.D; this.dMin = 52; this.dMax = this.dMax0 = 950; this.pMin = 0.24; this.pMax = 1.45; this.farD = 330; this.fireD = 950; this.spRef = RB.SPD * 0.8; this.hAlt = 0.6;
     this.cx = 0; this.cz = 0; this.yaw = 0; this.pitch = 0.55; this.d = 600; this.g = { cx: 0, cz: 0, yaw: 0, pitch: 0.55, d: 600 };
-    this.sunR = this.sunV; this.uPt = Array.from({ length: 9 }, () => new THREE.Vector4()); this.uPc = new Float32Array(9); this.uVis = Array.from({ length: 16 }, () => new THREE.Vector4());
+    this.sunR = this.sunV; this.uPt = Array.from({ length: 12 }, () => new THREE.Vector4()); this.uPc = new Float32Array(12); this.uVis = Array.from({ length: 24 }, () => new THREE.Vector4());
   }
   _zs(d) { return clamp(d / 96, 1, 4.6); }
   bind(T) {
     const R = T.rb, p = T.p, L = (this.L = LOOKS[p]), Q = this.Q, rg = Q.rg;
     this.R = R; this.T = T; this.rid = R.ws + ":" + R.s; this._unterr(); this.fr.clear(); this.clearFx(); this.wq = {}; this.selIds = []; this.cmd = ""; this.followId = -1; this.rpt = null;
     this._look(p, R.ws & 7);
-    // 멀리 보이는 행성
-    const tex = planetTexture(p, 512), atm = new THREE.Vector4(...L.atm);
-    this.bgM = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({ uniforms: { uMap: { value: tex }, uSun: { value: this.sunV.clone() }, uAtm: { value: atm } }, vertexShader: "varying vec3 vN; varying vec3 vW; varying vec2 vU; void main(){ vU = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }", fragmentShader: BG_FS, fog: false, depthWrite: false }));
-    this.bgM.scale.setScalar(900); this.bgM.position.set(-1250, 640 + (p % 3) * 60, -2900); this.bgM.frustumCulled = false; this.bgM.renderOrder = -8; this.scene.add(this.bgM);
+    this._bgPlanet(p, -1250, 640 + (p % 3) * 60, -2900, 900);
     // 지형
-    const W = RB.W, D = RB.D, HS = 1.5, amp = FW.rbAmp(R) * 1.2 * HS, pal = RG_PAL[p].map((c) => new THREE.Color(c)), tint = RG_TINT[R.k] ? [new THREE.Color(RG_TINT[R.k][0]), RG_TINT[R.k][1]] : null;
-    const U = { uSun: { value: this.sunV }, uSunC: { value: new THREE.Color(L.sunC) }, uSky: { value: new THREE.Color(L.sky).lerp(new THREE.Color(0xffffff), 0.3).multiplyScalar(0.62) }, uGnd: { value: new THREE.Color(L.gnd).lerp(new THREE.Color(L.haze), 0.4).multiplyScalar(0.7) }, uPt: { value: this.uPt }, uPc: { value: this.uPc }, uVis: { value: this.uVis }, uB: { value: new THREE.Vector4(W / 2, D / 2, 0, 0) } };
-    U.uSunC.value.multiplyScalar(0.92);
-    this.terrM = this._terrain({ W, D, nx: rg[0], nz: rg[1], hf: (x, z) => FW.rbHeight(R, x, z) * HS, uniforms: U, vs: RG_VS, fs: RG_FS,
-      cf: (x, z, h, sl, out) => {
-        const hn = h / amp; out.copy(pal[0]).lerp(pal[1], sm(0.04, 0.42, hn)).lerp(pal[2], sm(0.48, 0.95, hn)).lerp(pal[3], sm(0.55, 1.15, sl) * 0.85);
-        if (tint) out.lerp(tint[0], tint[1] * (R.k === "ice" || R.k === "cloud" ? 0.5 + 0.5 * sm(0.2, 0.7, hn) : 1));
-        out.multiplyScalar(0.94 + (hsh((x * 3) | 0, (z * 3) | 0 ^ R.ws) - 0.5) * 0.07 + 0.1 * Math.sin(x * 0.05 + R.ph) * Math.cos(z * 0.04 + R.ox));
+    const W = RB.W, D = RB.D, HS = 1.5, amp = FW.rbAmp(R) * 1.2 * HS, f = Q.hx[1] / 1.73, ws = R.ws & 1023, kk = TKMAP[R.k] || R.k, T1 = TC[kk] || TC.open, t0 = L.loC, t1 = L.hiC, rkc = L.rockC;
+    const U = Object.assign(this._hexU(L, 0.0006, f), { uPt: { value: this.uPt }, uPc: { value: this.uPc }, uVis: { value: this.uVis } });
+    this.maskFn = (x, z) => Math.min(W / 2 - Math.abs(x), D / 2 - Math.abs(z)) + (vn(x / 34 + 2, z / 34 + 7, ws + 3) - 0.5) * 16 + (vn(x / 11, z / 11 + 3, ws + 4) - 0.5) * 6 > 2;
+    this.terrM = this._terrain({ W, D, nx: rg[0], nz: rg[1], hf: (x, z) => FW.rbHeight(R, x, z) * HS, hex: Q.hx[1], mask: this.maskFn, uniforms: U, fs: RG_FS,
+      tile: (t) => {
+        const pn = sm(0.42, 0.62, vn(t.x / 52 + 4, t.z / 52 + 1, ws + 5)), T2 = pn > 0.5 || kk === "rock" ? T1 : TC.open, e = sm(0, 1, clamp(t.h / amp, 0, 1)), m = T2[1] * (0.7 + 0.3 * pn), tcl = T2[0] < 0 ? rkc : T2._c, nn = (0.86 + 0.28 * hsh(t.i, 77)) * (T2[0] < 0 ? 0.75 + 0.25 * e : 1);
+        t.r = t0[0] + (t1[0] - t0[0]) * e; t.g = t0[1] + (t1[1] - t0[1]) * e; t.b = t0[2] + (t1[2] - t0[2]) * e;
+        t.r = (t.r + (tcl[0] - t.r) * m) * nn; t.g = (t.g + (tcl[1] - t.g) * m) * nn; t.b = (t.b + (tcl[2] - t.b) * m) * nn;
+        t.er = T2._e[0]; t.eg = T2._e[1]; t.eb = T2._e[2]; t.ro = T2[4] + 0.2 * sm(0.3, 0.9, t.sl);
       } });
     this._decorR(R, T);
     this.rpt = null; this.intro = 1; this.resetView(true);
@@ -1145,7 +1266,7 @@ export class RegionMap extends FleetBase {
     const farFrom = (x, z, m) => R.P.every((q) => Math.hypot(q.x - x, q.z - z) > RB.RP + m);
     let n = 0, ns = 0; const nr = Math.min(1450, Math.round(rq.rock * kmul * 1.1)), nsp = Math.round(rq.rock * 0.28 * kmul);
     for (let i = 0; i < nr * 2 && n < nr; i++) {
-      const x = (hsh(i, seed + 1) - 0.5) * (W - 20), z = (hsh(i, seed + 2) - 0.5) * (D - 20); if (!farFrom(x, z, 8)) continue;
+      const x = (hsh(i, seed + 1) - 0.5) * (W - 20), z = (hsh(i, seed + 2) - 0.5) * (D - 20); if (!farFrom(x, z, 8) || !this.maskFn(x, z)) continue;
       const sc = 2 + Math.pow(hsh(i, seed + 3), 2.4) * 8, h = this.hAt(x, z); _q.setFromAxisAngle(YAX, hsh(i, seed + 4) * 6.28); _m.compose(_v.set(x, h + sc * 0.12, z), _q, _s.set(sc * (0.8 + hsh(i, 5) * 0.5), sc * (0.55 + hsh(i, seed + 6) * 0.7), sc * (0.8 + hsh(i, 7) * 0.5)));
       if ((K === "ice" || K === "shade") && i % 3 === 0 && ns < nsp) { _s.set(2 + hsh(i, 8) * 2, 5 + hsh(i, 9) * 11, 2 + hsh(i, 8) * 2); _m.compose(_v.set(x, h - 0.6, z), _q, _s); this.spire.setMatrixAt(ns, _m); this.spire.setColorAt(ns++, _c.set(0xbfe8ff)); continue; }
       this.rock.setMatrixAt(n, _m); this.rock.setColorAt(n++, _c.copy(rc).multiplyScalar(0.85 + hsh(i, 10) * 0.55));
@@ -1203,9 +1324,9 @@ export class RegionMap extends FleetBase {
     // 거점: 기둥빛 · 고리 효과는 지형 셰이더가 그린다
     R.P.forEach((q, i) => { const c = OWNC[q.own + 1], cc = _c.set(c), k = 0.55 + 0.4 * Math.abs(q.c) / 100, qh = this.hAt(q.x, q.z); SA.set(q.x, qh + 0.3, q.z); SB.set(q.x, qh + 34 * Math.sqrt(hs), q.z); this.seg(SA, SB, cc.r * k, cc.g * k, cc.b * k); this.glow(SB, 3.4 * hs * (q.base ? 1.3 : 1), c, 0.55);
       this.uPt[i].set(q.x, q.z, RB.RP, q.own); this.uPc[i] = q.c / 100; });
-    for (let i = R.P.length; i < 9; i++) this.uPt[i].set(0, 0, 0, 0);
-    let nv = 0; for (const u of R.U) if (!u.dead && !u.side && nv < 11) this.uVis[nv++].set(u.x, u.z, RB.VIS, 0); for (const q of R.P) if (q.own === 1 && nv < 16) this.uVis[nv++].set(q.x, q.z, RB.RP + 34, 0); for (let i = nv; i < 16; i++) this.uVis[i].set(0, 0, 0, 0);
-    if (R.scan > R.t) for (let i = 0; i < 16; i++) if (!this.uVis[i].z) { this.uVis[i].set(0, 0, 900, 0); break; }
+    for (let i = R.P.length; i < 12; i++) this.uPt[i].set(0, 0, 0, 0);
+    let nv = 0; for (const u of R.U) if (!u.dead && !u.side && nv < 11) this.uVis[nv++].set(u.x, u.z, RB.VIS, 0); for (const q of R.P) if (q.own === 1 && nv < 24) this.uVis[nv++].set(q.x, q.z, RB.RP + 34, 0); for (let i = nv; i < 24; i++) this.uVis[i].set(0, 0, 0, 0);
+    if (R.scan > R.t) for (let i = 0; i < 24; i++) if (!this.uVis[i].z) { this.uVis[i].set(0, 0, 900, 0); break; }
     this._orders(R, rs, hs);
     this._units(dt, R.U, { show: (u) => !u.dead && (u.side === 0 || !!R.vis[u.id]) });
     this._fxRings(); this._swarm(dt, R.U); this._end(dt); this._drawFx(dt);
