@@ -14,6 +14,7 @@ import * as FW from "./fleetwarcore.js";
 import * as GP from "./garage.js";
 import { Holo, HOLO_BLOOM } from "./fleetwarholo.js";
 import { TheaterMap, RegionMap, mapBloom } from "./fleetwarmap.js";
+import { fwMapId } from "./maps/fwzones.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const RARC = ["#9fb4cc", "#4fa8ff", "#c58cff"], OWNC = { 1: "#4fe0ff", 0: "#ffc860", [-1]: "#ff6a50" }, OWNN = { 1: "아군", 0: "교착", [-1]: "적" };
@@ -147,6 +148,7 @@ const CSS = `
 .fwscr .rgo{flex:2.4 1 0;display:flex;gap:4px;min-width:0}
 .fwscr .rgo button,.fwscr .rgok,.fwscr .rgsk{min-height:44px;border-radius:9px;border:1px solid rgba(120,170,220,.3);background:rgba(14,28,54,.92);font-size:13.5px;font-weight:900;color:#dbe9fa}
 .fwscr .rgo button{flex:1;min-width:0}
+.fwscr .rgo .sqb{flex:1.5 1 0}
 .fwscr .rgo button.on{border-color:#ffd25a;color:#ffe9a8;background:rgba(60,48,10,.9)}
 .fwscr .rgok{flex:.8 1 0;border-color:#9ff0ff;background:linear-gradient(180deg,#2ab8e8,#157aa8);color:#02131c}
 .fwscr .rgsk{flex:.9 1 0}
@@ -309,9 +311,10 @@ const T = {
       const r = g.res, title = r.res === "win" ? "작전 성공" : r.res === "lose" ? "작전 실패" : "철수", col = r.res === "win" ? "#7fe6ff" : r.res === "lose" ? "#ff9a8a" : "#ffd9a0";
       ov = `<div class="fwov"><div class="fwbox"><h3 style="color:${col}">${title}</h3>${kv("목표", FW.RBOBJ[r.obj].name)}${kv("격파 · 손실", `<i style="color:#4fe0ff">${r.kills}</i> : <i style="color:#ff6a50">${r.lost}</i>`)}${kv("우세도", `${r.dc > 0 ? "+" : ""}${r.dc}${r.own1 === 1 && r.own0 !== 1 ? " · 점령" : ""}`)}${g.pts ? kv("포인트", `<i style="color:#ffd24a">+${g.pts}P</i>`) : ""}<div class="btns"><button class="pri" data-a="fwrgok">복귀</button></div></div></div>`;
     } else if (g.confirm) ov = `<div class="fwov"><div class="fwbox"><h3>철수</h3><p>전투를 중단하고 전역으로 돌아갑니다. 우세도가 조금 줄어듭니다.</p><div class="btns"><button data-a="fwrgno">계속 싸우기</button><button class="pri" data-a="fwrgyes">철수</button></div></div></div>`;
+    else if (R && R.sq && !R.over) { const e = R.U[R.sq.eid], me = R.U[R.sq.uid]; ov = `<div class="fwov"><div class="fwbox"><h3 style="color:#ffd25a">교전 개시</h3>${kv("아군", esc(me ? me.name : "-"))}${kv("적", esc(e ? e.name : "-"))}<div class="btns"><button data-a="fwrgsqa">자동 전투</button><button class="pri" data-a="fwrgsqo">출격</button></div></div></div>`; g.sqShown = 1; }
     return `<div class="screen fwscr"><style>${CSS}</style>${this._fwHead(`<h2>${esc(g.name)}<small>${FW.RBOBJ[g.obj].name}</small></h2>${tags}`, "fwrgleave")}
       <div class="fwb"><div class="fwl"><div class="fwholo bd rg">${labs}<div class="rgch">${R ? this._fwRgChips(R, g) : ""}</div><div class="fwvw">${vw}</div><div class="fwlog"></div><div class="rghint"></div>${this._fwMsg()}</div>
-      <div class="fwdock rgd"><div class="rgt"><span>명령</span><div class="rgbar"><u></u></div></div><div class="rgo">${[["move", "이동"], ["atk", "공격"], ["def", "방어"], ["rep", "수리"]].map(([k, n]) => `<button data-a="fwrgo" data-v="${k}">${n}</button>`).join("")}</div><button class="rgok" data-a="fwrgcf">턴 진행</button><button class="rgsk" data-a="fwrgsk">명령 없이</button></div></div></div><div class="fwfade${fade}"></div>${ov}</div>`;
+      <div class="fwdock rgd"><div class="rgt"><span>명령</span><div class="rgbar"><u></u></div></div><div class="rgo">${[["move", "이동"], ["atk", "공격"], ["def", "방어"], ["rep", "수리"]].map(([k, n]) => `<button data-a="fwrgo" data-v="${k}">${n}</button>`).join("")}<button class="sqb" data-a="fwrgsq" aria-label="교전 시 자동 또는 출격">교전: 자동</button></div><button class="rgok" data-a="fwrgcf">턴 진행</button><button class="rgsk" data-a="fwrgsk">명령 없이</button></div></div></div><div class="fwfade${fade}"></div>${ov}</div>`;
   },
   // 지역 전투 화면의 숫자 · 단추 · 칩을 고친다 (칩은 새로 만들지 않고 값만 바꾼다 — 누르는 도중 사라지지 않게)
   _fwRgHud(st, u) {
@@ -322,6 +325,7 @@ const T = {
     const sz = Q(".tg.sz b"); if (sz) sz.textContent = FW.rbSizes(R).label;
     const bx = Q(".rgt"), tx = bx && bx.firstChild; if (bx) { bx.classList.toggle("open", open); tx.textContent = R.over ? "종료" : open ? "명령 단계" : `실행 중 ${Math.ceil(tn.next)}`; }
     if (!open) g.cmd = "";
+    { const sb = Q(".sqb"); if (sb) { const A = g.sel.map((i) => R.U[i]).filter((x) => x && !x.dead && !x.side), on = A.length > 0 && A.every((x) => x.sq); sb.textContent = on ? "교전: 출격" : "교전: 자동"; sb.classList.toggle("on", on); } }
     for (const b of this.root.querySelectorAll(".rgo button, .rgok, .rgsk")) { b.disabled = !open; if (b.dataset.v) b.classList.toggle("on", g.cmd === b.dataset.v); }
     const hint = Q(".rghint"); if (hint) hint.textContent = g.cmd === "move" ? "이동할 곳을 누르세요" : g.cmd === "atk" ? "공격할 적이나 거점을 누르세요" : open && !g.sel.length ? "함대를 골라 명령하세요" : "";
     // 칩
@@ -355,10 +359,10 @@ const T = {
     if (!g.res) {
       if (!R) { u.rg = null; this.redraw(); return true; }
       // 전역은 실행 단계에서만 흐른다 (명령 단계에는 모두 멈춘다)
-      if (Tt.strat && !Tt.over && R.tp === "exec") { u.acc += dt; let n = 0; while (u.acc >= 0.2 && !Tt.over && n++ < 40) { FW.step(Tt, 0.2); u.acc -= 0.2; } if ((u.saveT += dt) > 6) { u.saveT = 0; FW.store(st); } }
+      if (Tt.strat && !Tt.over && R.tp === "exec" && !R.sq) { u.acc += dt; let n = 0; while (u.acc >= 0.2 && !Tt.over && n++ < 40) { FW.step(Tt, 0.2); u.acc -= 0.2; } if ((u.saveT += dt) > 6) { u.saveT = 0; FW.store(st); } }
       Tt.ev.length = 0;
       if (Tt.over && !R.over) { this._fwRgResult("abort"); return true; }
-      if (!R.over) FW.rbStep(Tt, dt);
+      if (!R.over) { FW.rbStep(Tt, dt); if (R.sq && !g.sqShown && R.sq.st === "ask") { g.cmd = ""; this.redraw(); return true; } }   // 교전 개시: 시간이 멈추고 선택 창이 뜬다
       else if ((g.endT += dt) > 1.8) { this._fwRgResult(""); return true; }
     }
     if (g.res || !R) { mp.frameR(dt, rect, innerWidth, innerHeight, Tt); this.game.draw(mp.scene, mp.camera, u.bloom && u.bloomQ === mp.q ? u.bloom : (u.bloomQ = mp.q, u.bloom = mapBloom(mp.q)), 1); return true; }
@@ -374,7 +378,7 @@ const T = {
   },
   // 눌러서 명령: 아군 = 고르기 · 적 = 공격 · 우리 거점 = 방어 · 다른 거점 = 점령 공격 · 지형 = 이동 (이동/공격 단추를 먼저 눌렀으면 그 명령으로)
   _fwRgTap(x, y) {
-    const u = this._fw, g = u.rg, mp = this._rmap, st = FW.load(), Tt = st && st.th, R = Tt && Tt.rb; if (!mp || !R || !g || R.over || g.res || g.confirm) return;
+    const u = this._fw, g = u.rg, mp = this._rmap, st = FW.load(), Tt = st && st.th, R = Tt && Tt.rb; if (!mp || !R || !g || R.over || g.res || g.confirm || R.sq) return;
     const a = mp.pickUnit(x, y, 0); u.hudT = 0;
     if (a >= 0) { this.game.sound.play("click"); g.cmd = ""; g.sel = [a]; return; }
     if (!g.sel.length) return void this._fwSay("함대를 먼저 고르세요");
@@ -414,6 +418,31 @@ const T = {
   },
   a_fwrgcf() { const u = this._fw, st = FW.load(), R = st && st.th && st.th.rb; if (!R || R.over) return; const tn = FW.rbTurn(R); if (!tn.open) return; FW.rbConfirm(R); u.rg.cmd = ""; u.hudT = 0; this.game.sound.play("confirm"); this._fwSay("턴 진행"); },
   a_fwrgsk() { const u = this._fw, st = FW.load(), R = st && st.th && st.th.rb; if (!R || R.over) return; const tn = FW.rbTurn(R); if (!tn.open) return; FW.rbSkip(R); u.rg.cmd = ""; u.hudT = 0; this.game.sound.play("click"); this._fwSay("이전 명령대로 진행"); },
+  // 교전 시 자동/출격: 고른 함대의 설정을 바꾼다 (명령 단계에서만)
+  a_fwrgsq() {
+    const u = this._fw, g = u.rg, st = FW.load(), R = st && st.th && st.th.rb; if (!g || !R || R.over) return;
+    if (!FW.rbTurn(R).open) return void this._fwSay("실행 중에는 바꿀 수 없습니다");
+    const A = g.sel.map((i) => R.U[i]).filter((x) => x && !x.dead && !x.side); if (!A.length) return void this._fwSay("함대를 먼저 고르세요");
+    const on = !A.every((x) => x.sq); for (const x of A) FW.rbSortieSet(R, x.id, on);
+    FW.store(st); u.hudT = 0; this.game.sound.play("click"); this._fwSay(on ? "교전 시 출격" : "교전 시 자동 전투");
+  },
+  a_fwrgsqa() { const u = this._fw, st = FW.load(); if (!u || !u.rg || !st || !st.th) return; FW.rbSortieAuto(st.th); u.rg.sqShown = 0; FW.store(st); this.game.sound.play("click"); this.redraw(); },
+  // 출격: 교전 지점의 지형 · 적 규모로 FPV 전투를 연다 (끝나면 fwSortieDone 이 같은 턴으로 돌려 놓는다)
+  a_fwrgsqo() {
+    const u = this._fw, st = FW.load(), q = u && u.rg && st && st.th && FW.rbSortieGo(st.th); if (!q) { if (u && u.rg) { u.rg.sqShown = 0; this.redraw(); } return; }
+    FW.store(st); if (this._rmap) { this._rmap.dispose(); this._rmap = null; }
+    this.game.sound.play("confirm");
+    this.game.startSession({ mode: "fleetwar", map: fwMapId(st.at, q.k, q.s), difficulty: st.diff, fw: q });
+  },
+  // FPV 전투가 끝났다(modes/fleetwar.js 가 부른다): 결과를 지역 전투에 반영하고 같은 턴의 실행 단계로 돌아온다. rep = { res: win | fail | abort }
+  fwSortieDone(rep) {
+    const u = this._fwU(), st = FW.load(), T = st && st.th;
+    let o = null; if (T && T.rb && rep) { o = FW.rbSortieEnd(T, rep.res); FW.store(st); }
+    Object.assign(u, { fadeIn: true, acc: 0, endT: 0, hudT: 0 }); if (u.rg) u.rg.sqShown = 0;
+    this.sel.mode = "fleetwar"; this._group = "mission"; this.game.quit(); this.show("setup");
+    if (o && rep.res === "win") GP.addPoints(Math.round(FW.SORTIE_PTS * (GP.FW_PTS_K[st.diff] || 1)), "출격 승리");
+    if (o) this._fwSay(rep.res === "win" ? (o.kill ? "출격 성공 · 적 함대 격침" : "출격 성공 · 적 함대 큰 피해") : rep.res === "fail" ? "출격 실패 · 함대 피해" : "출격 철수");
+  },
   a_fwrgleave() { const u = this._fw; if (!u || !u.rg || u.launching) return; if (u.rg.res) return; u.rg.confirm = true; this.redraw(); },
   a_fwrgno() { const u = this._fw; if (u.rg) { u.rg.confirm = false; this.redraw(); } },
   a_fwrgyes() { const u = this._fw; if (!u.rg) return; u.rg.confirm = false; this._fwRgResult("abort"); this.a_fwrgok(); },
