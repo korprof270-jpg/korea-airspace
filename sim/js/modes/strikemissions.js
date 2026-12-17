@@ -16,7 +16,8 @@
 //  협동: 표적은 this.list 에 넣어 기존 격추 동기화(kl·bd)를 그대로 쓰고, 가동 게이지·문·전선·열차는 방장이 pg.mx 로 알린다
 import * as THREE from "../../vendor/three.module.min.js";
 import { installIndoor, MT_X, X_KINDS } from "./strikeindoor.js";
-import { cntK } from "./strikeambush.js";   // 뒤 단계 적 수
+import { cntK, rolePick, tierOf } from "./strikeambush.js";   // 뒤 단계 적 수 · 적 역할
+import { GATE_FAC } from "./strikezones.js";   // 구역 사이 장벽 테마
 
 const V3 = THREE.Vector3;
 export const DEV_KINDS = ["destroy", "chain", "hold", ...X_KINDS];
@@ -34,6 +35,7 @@ const SEIZE_COL = { css: "#ffd24a", col: 0xffd24a };
 const glowMat = (c, o = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.8), transparent: o < 1, opacity: o, depthWrite: o >= 1, fog: false });
 
 export function installMissions(P) {
+  installGates(P);    // 작전 구도: 구역 사이 장벽 · 구역 이벤트 (아래)
   installIndoor(P);   // 방화문 돌파 · 붕괴 터널 탈출 · 장갑 열차 추격 (strikeindoor.js)
   Object.assign(P, {
     // 장치 점: [x,y,z] 는 절대 높이, [x,y,z,1] 은 땅에서 잰 높이
@@ -306,3 +308,336 @@ export function installMissions(P) {
   });
 }
 
+
+
+// ═══════════ 작전 구도: 구역 사이 장벽(게이트) · 구역 이벤트 ═══════════
+//  작전은 외곽 → 중간 구역 → 중심부(보스) 순서다. 다음 구역은 장벽(충돌하는 벽 고리 + 빛나는 막)이 감싸고 있어서, 풀기 전에는 들어갈 수 없다 (플레이어·적·아군 모두 물리 충돌)
+//   shield 보호막 발전기·발진기 N기 파괴 · hack 제어 단말 곁에서 일정 시간 해킹(머물기) · battery 방어 포대 제압 · vent 좁은 출입구로 기동 (벽은 그대로, 틈이 열려 있다 — 안으로 들어서면 벽이 사라진다)
+//   (구역 확보 → 다음 구역이 정해지는 순간 장벽·목표·지키는 적이 놓이고, 풀리면 1.6초에 걸쳐 서서히 사라진다 — 깜빡임 없음)
+//  안전: 장벽은 조종사에게서 24m 넘게 떨어진 자리에만 세운다(안쪽 지름이 모자라면 장벽 없음) · 목표는 열린 공중(막히지 않은 자리)에만 · 출입구는 지나갈 길(앞뒤 25m)이 열린 각도만
+//        재출격 자리(sp)는 장벽 바깥 · 다음 구역으로 가는 자동 시작(발견·진입)은 장벽이 풀리기 전엔 막는다 · 장벽에 부딪혀도 충돌 피해는 없다 (strike.js onImpact)
+//  구역 이벤트(evt): 구역에 들어서면(교전·임무 시작) 한 가지가 일어난다 — drop 증원 투하(기둥이 서고 8초 뒤 증원) · barrage 포격 지대(바닥 표시 2.6초 뒤 폭발, 3번) · trap 함정 포탑(숨어 있다 일어선다) · rescue 아군 구출(곁에 머물면 보상)
+//  작전 구도(_planZones): 첫 구역은 출발 기지 가까이, 다음마다 비행로 이웃 가운데 본진에 더 가까운 곳 — 외곽 → 중심부
+const GATE = { seg: 24, gapW: 22, hackR: 24, hackT: 11, hackTk: 2.2, fade: 1.6 };
+const _gUp = new V3(0, 1, 0);
+
+function installGates(P) {
+  Object.assign(P, {
+    // ── 작전 구도 ──
+    _planZones() {
+      const Z = this.zones, R = this.route, n = this.N - 1;
+      if (!Z || !R || n < 1) return null;
+      this._rngS(3900);
+      const rnd = this.R, fin = this.fin, A = this.home;
+      const dF = (i) => Math.hypot(Z[i].x - fin.x, Z[i].z - fin.z), dA = (i) => Math.hypot(Z[i].x - A.x, Z[i].z - A.z);
+      const all = Z.map((z, i) => i), used = new Set(), out = [];
+      const near = all.slice().sort((a, b) => dA(a) - dA(b)).slice(0, 2);
+      let cur = near[rnd() < 0.65 ? 0 : near.length - 1]; used.add(cur); out.push(cur);
+      while (out.length < n) {
+        const free = [...R.links[cur]].filter((i) => !used.has(i));
+        const fw = free.filter((i) => dF(i) < dF(cur) + 20).sort((a, b) => dF(a) - dF(b));
+        let nx;
+        if (fw.length) nx = fw[fw.length > 1 && rnd() < 0.3 ? 1 : 0];
+        else if (free.length) nx = free.sort((a, b) => dF(a) - dF(b))[0];
+        else { const rest = all.filter((i) => !used.has(i)).sort((a, b) => dF(a) - dF(b)); nx = rest.length ? rest[0] : cur; }
+        used.add(nx); out.push(nx); cur = nx;
+      }
+      return out;
+    },
+
+    // ── 장벽 ──
+    // 열린 공중 자리 (막히지 않고, 맵 안, 실내 맵은 열린 칸)
+    _barOpenAt(x, z, up) {
+      const w = this.s.world;
+      if (Math.abs(x) > w.size - 24 || Math.abs(z) > w.size - 24 || (w.def.land && !w.def.land(x, z))) return null;
+      if (this.tight) { const p = new V3(x, this._airY(x, z, 6), z); return w.col.blocked(p, 3.6) ? null : p; }
+      for (const dy of [0, 9, 18, 30]) { const p = new V3(x, w.h(x, z) + up + dy, z); if (!w.col.blocked(p, 3.6)) return p; }   // 숲·탑이 빽빽한 곳은 위로
+      return null;
+    },
+    // 장벽 둘레(바깥) 목표 자리 n 곳: 조종사 쪽(a0)을 중심으로 부채꼴로
+    _barPts(n, rad0, a0, spread) {
+      const C = this.bar ? this.bar.C : this.target, out = [];
+      for (let i = 0; i < n; i++) {
+        const base = a0 + (n === 1 ? 0 : (i / (n - 1) - 0.5) * spread);
+        let p = null;
+        for (let k = 0; k < 48 && !p; k++) {
+          const da = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.09, r = rad0 + Math.floor(k / 6) * 6;
+          p = this._barOpenAt(C.x + Math.cos(base + da) * r, C.z + Math.sin(base + da) * r, 7);
+          if (p && out.some((q) => q.distanceTo(p) < 16)) p = null;
+        }
+        if (!p) return null;
+        out.push(p);
+      }
+      return out;
+    },
+    // 장벽 정하기 (스테이지를 정하는 순간): 종류·반지름·목표 자리. 세울 수 없으면 장벽 없음
+    _gatePlan() {
+      this.bar = null;
+      const st = this.st, si = this.si, F = this.camp && GATE_FAC[this.camp.id];
+      if (!F || si < 1 || !st || st.surf || st.surfB || !this.target || this.cfg.noBar) return;
+      const C = this.target, n = this.op.n, last = si === this.N - 1, w = this.s.world;
+      const P0 = this.me && !this.out && this.me.alive ? this.me.pos : this.cur;
+      let dmin = Math.min(Math.hypot(this.cur.x - C.x, this.cur.z - C.z), Math.hypot(P0.x - C.x, P0.z - C.z));
+      for (const q of this._pilots()) dmin = Math.min(dmin, Math.hypot(q.x - C.x, q.z - C.z));
+      const R = Math.min((this.enterR || 50) + 22, dmin - 26);
+      if (R < 34) { this.barSkip = `${st.name}: 반지름 ${Math.round(R)}m`; return; }
+      let kind = last ? "shield" : si === 1 ? F.first[n % F.first.length] : F.mid[(si + n) % F.mid.length];
+      const a0 = Math.atan2(this.cur.z - C.z, this.cur.x - C.x), k5 = this.op.k || n, rnd0 = (this._rngS(8100 + si), this.R);
+      const b = { kind, last, R, C: C.clone(), a0, open: false, fade: 0, off: false, boxes: [], mats: [], objs: [], guards: [], css: F.css, col: F.col, t: 0 };
+      // 변 하나 (shield·battery: 목표 수 · hack: 단말 · vent: 출입구)
+      const NM = F.names[last && kind === "shield" ? "last" : kind];
+      b.nm = NM[0]; b.on = NM[1];
+      let ok = true;
+      if (kind === "vent") {   // 출입구: 조종사 쪽에서 비껴난 각도에서, 앞뒤 25m·여러 높이가 열린 자리
+        const sgn = rnd0() < 0.5 ? 1 : -1, offs = [70, 95, 50, 120, 35].map((d) => (d * Math.PI) / 180);
+        ok = false;
+        for (const o of offs) for (const sg of [sgn, -sgn]) {
+          const ang = a0 + sg * o; let free = true;
+          for (const r of [R + 26, R + 10, R, R - 10, R - 26]) for (const hh of [8, 18, 30]) {
+            const q = new V3(C.x + Math.cos(ang) * r, 0, C.z + Math.sin(ang) * r);
+            if (Math.abs(q.x) > w.size - 24 || Math.abs(q.z) > w.size - 24 || (w.def.land && !w.def.land(q.x, q.z))) { free = false; continue; }
+            q.y = this.tight ? this._airY(q.x, q.z, 6) + (hh > 18 ? 2 : 0) : w.h(q.x, q.z) + hh;
+            if (w.col.blocked(q, 3.8)) free = false;
+          }
+          if (free) { b.gapA = ang; b.gapHalf = GATE.gapW / 2 / R; ok = true; break; }
+        }
+        if (ok) { b.gp = new V3(C.x + Math.cos(b.gapA) * R, 0, C.z + Math.sin(b.gapA) * R); b.gp.y = this.tight ? this._airY(b.gp.x, b.gp.z, 6) : w.h(b.gp.x, b.gp.z) + 12; b.pts = [b.gp]; }
+        else { kind = "shield"; b.kind = kind; const N2 = F.names.shield; b.nm = N2[0]; b.on = N2[1]; }
+      }
+      if (b.kind === "shield" || b.kind === "battery") {
+        const cnt = Math.min(4, 2 + (k5 >= 2.5 ? 1 : 0) + (last ? 1 : 0) - (b.kind === "battery" && !last && k5 < 1.6 ? 0 : 0));
+        b.pts = this._barPts(cnt, R + 14, a0, Math.min(2.4, 0.75 * (cnt - 1)));
+        ok = !!b.pts;
+      } else if (b.kind === "hack") {
+        const p = this._barPts(1, R + 26, a0 + (rnd0() < 0.5 ? 0.5 : -0.5), 0);
+        b.pts = p; b.tp = p && p[0]; ok = !!p; b.T = GATE.hackT + GATE.hackTk * k5; b.prog = 0;
+      }
+      if (!ok) { this.barSkip = `${st.name}: ${b.kind} 목표 자리 없음`; return; }
+      // 벽 높이: 둘레의 가장 낮은 바닥 아래에서 천장 위까지
+      let gmin = 1e9, gmax = -1e9;
+      for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, h = w.h(C.x + Math.cos(a) * R, C.z + Math.sin(a) * R); gmin = Math.min(gmin, h); gmax = Math.max(gmax, h); }
+      b.y0 = gmin - 6; b.y1 = Math.max(w.ceiling || 160, gmax + 40) + 12;
+      this.bar = b;
+    },
+    // 장벽 짓기 (미리 배치 뒤): 벽·충돌 상자·목표·지키는 적·무전
+    _barBuild() {
+      const b = this.bar; if (!b) return;
+      const w = this.s.world, c = this.combat, F = GATE_FAC[this.camp.id], lvl = this.lvl, C = b.C, R = b.R, k5 = this.op.k || this.op.n;
+      this._rngS(8200 + this.si);
+      // 충돌 상자: 고리를 조각으로 (출입구는 비운다)
+      const arcs = b.kind === "vent" ? [[b.gapA + b.gapHalf, b.gapA - b.gapHalf + Math.PI * 2]] : [[0, Math.PI * 2]], hh = (b.y1 - b.y0) / 2;
+      for (const [t0, t1] of arcs) {
+        const k = Math.max(1, Math.ceil(((t1 - t0) * R) / GATE.seg));
+        for (let i = 0; i < k; i++) {
+          const a0 = t0 + ((t1 - t0) * i) / k, a1 = t0 + ((t1 - t0) * (i + 1)) / k, am = (a0 + a1) / 2, ch = 2 * R * Math.sin((a1 - a0) / 2);
+          const bx = w.col.addDynamic(new V3(ch / 2 + 1.3, hh, 1.5), "barrier");
+          bx.c.set(C.x + Math.cos(am) * R, b.y0 + hh, C.z + Math.sin(am) * R);
+          bx.q.setFromAxisAngle(_gUp, -am - Math.PI / 2); bx.qi.copy(bx.q).invert();
+          b.boxes.push(bx);
+        }
+      }
+      // 겉모습 (더하기 혼합 · 서서히 변하는 막): 벽 + 띠(종류마다 다름) + (보호막) 돔 + 출입구 기둥
+      const g = (b.g = new THREE.Group()), H = Math.min(b.y1 - b.y0, 150), cy = b.y0 + H / 2;
+      const mat = (col, o) => { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(1.5), transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }); m.userData.o = o; b.mats.push(m); return m; };
+      const cyl = (rad, h, y, m) => {
+        for (const [t0, t1] of arcs) { const geo = new THREE.CylinderGeometry(rad, rad, h, 48, 1, true, Math.PI / 2 - t1, t1 - t0); const me = new THREE.Mesh(geo, m); me.position.set(C.x, y, C.z); g.add(me); }
+      };
+      cyl(R, H, cy, mat(b.col, b.kind === "shield" ? 0.1 : 0.07));
+      const bands = b.kind === "hack" ? 7 : b.kind === "battery" ? 5 : 3;
+      for (let i = 0; i < bands; i++) cyl(R + 0.2, 1.1, b.y0 + 6 + (i * (H - 12)) / Math.max(1, bands - 1), mat(b.kind === "battery" ? 0xff6a5a : b.col, 0.5));
+      if (b.kind === "shield") { const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 40, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(b.col, 0.09)); dome.scale.y = Math.min(0.9, 40 / R + 0.35); dome.position.set(C.x, b.y0 + H, C.z); g.add(dome); }
+      if (b.kind === "vent") for (const s of [-1, 1]) {
+        const a = b.gapA + s * (b.gapHalf + 0.4 / R * 2), post = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, H, 10, 1, true), mat(0x5aff7a, 0.5));
+        post.position.set(C.x + Math.cos(a) * R, cy, C.z + Math.sin(a) * R); g.add(post);
+      }
+      w.scene.add(g);
+      // 목표
+      const cnt = (n) => this._cnt(n), P = b.pts, objs = b.objs;
+      const pylon = (a, p) => { const hgt = Math.max(2, p.y - w.h(p.x, p.z)), m = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, hgt, 8), new THREE.MeshLambertMaterial({ color: 0x2c3440 })); m.position.y = -hgt / 2; a.model.add(m); };
+      if (b.kind === "shield") P.forEach((p, i) => { const a = this._wpActor(p, `${b.on} ${i + 1}`, Math.round(150 * lvl), b.col); a.wi = i; pylon(a, p); objs.push(a); });
+      else if (b.kind === "battery") P.forEach((p, i) => { const t = c.spawnTurret(p.x, p.z, 1, { name: `${b.on} ${i + 1}`, hp: Math.round(190 * lvl), range: 95 }); objs.push(t); });
+      else if (b.kind === "hack") { b.orb = this._orb(b.tp, 0x5affc8, 6); const hgt = Math.max(2, b.tp.y - w.h(b.tp.x, b.tp.z)), m = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 1, hgt, 8), new THREE.MeshLambertMaterial({ color: 0x2c3440 })); m.position.set(b.tp.x, b.tp.y - hgt / 2, b.tp.z); w.scene.add(m); this.gfx.push(m); }
+      b.total = b.kind === "hack" ? 1 : objs.length || 1;
+      // 지키는 적: 목표 둘레 드론 + 포탑 (작전·단계에 따라 늘어난다)
+      const G = [], at = (p, r) => this._barOpenAt(p.x + this.rr(-r, r), p.z + this.rr(-r, r), this.rr(10, 22)) || p.clone();
+      const drone = (p, n) => { for (let i = 0; i < n; i++) { const q = at(p, 20), a = c.spawnBot({ kind: rolePick("drone", tierOf(this), this.R()), team: 1, pos: q, temp: true, hpScale: lvl }); if (a) { if (a.ai) a.ai.home = p.clone(); G.push(a); } } };
+      const tur = (p, n, off) => { for (let i = 0; i < n; i++) { const q = this._barOpenAt(p.x + this.rr(-off, off), p.z + this.rr(-off, off), 0) || p; const t = c.spawnTurret(q.x, q.z, 1, { name: "방어 포탑", hp: Math.round(140 * lvl), range: 85 }); G.push(t); } };
+      if (b.kind === "shield") { for (const p of P) drone(p, cnt(1.2)); tur(P[Math.floor(P.length / 2)], 1 + (k5 >= 3 ? 1 : 0), 16); }
+      else if (b.kind === "battery") { for (const p of P) drone(p, 1); drone(P[0], cnt(1)); }
+      else if (b.kind === "hack") { drone(b.tp, cnt(2)); tur(b.tp, 1, 18); }
+      else { const gp = b.gp; tur(gp, 2, 22); drone(gp, cnt(1.6)); }
+      b.guards = G;
+      this._push(objs.concat(G));
+      if (this.comms) this.comms.ev("gate", { kind: b.kind, last: b.last && b.kind === "shield" });
+      else this._say([`${b.nm}가 ${this.st.name}를 감쌌다.`, b.kind === "vent" ? "벽 둘레의 출입구로 들어가라." : b.kind === "hack" ? `${b.on} 곁에서 해킹이 끝날 때까지 버텨라.` : `${b.on}을 모두 부숴라.`]);
+      this.s.hud.toast(`${b.nm} — ${b.kind === "vent" ? "출입구로 기동" : b.kind === "hack" ? `${b.on} 해킹` : `${b.on} ${objs.length}기 파괴`}`, b.css, 2.6, 24);
+    },
+    gateBlocked() { return !!this.bar && !this.bar.open; },
+    // 장벽 때문에 막힌 동안 이동 목표: { pos, label, color }
+    gateGoal() {
+      const b = this.bar; if (!b || b.open || this.phase !== "rest" || !this.me) return null;
+      const me = this.me.pos; let best = null, bd = 1e9;
+      if (b.kind === "shield" || b.kind === "battery") {
+        for (const a of b.objs) if (a.alive) { const d = a.pos.distanceTo(me); if (d < bd) { bd = d; best = a.pos; } }
+        const dn = b.objs.filter((a) => !a.alive).length;
+        return best ? { pos: best, label: `${b.on} ${dn}/${b.objs.length}`, color: b.css } : null;
+      }
+      if (b.kind === "hack") return { pos: b.tp, label: `${b.on} ${Math.floor((100 * b.prog) / b.T)}%`, color: "#5affc8" };
+      return { pos: b.gp, label: b.nm === "" ? "출입구" : "출입구", color: "#5aff7a" };
+    },
+    _barText() {
+      const b = this.bar; if (!b || b.open) return "";
+      if (b.kind === "hack") return `${b.on} 해킹 ${Math.floor((100 * b.prog) / b.T)}%`;
+      if (b.kind === "vent") return `${b.nm} 출입구`;
+      return `${b.on} ${b.objs.filter((a) => !a.alive).length}/${b.objs.length}`;
+    },
+    // 진행 막대 (0..1)
+    _barFrac() { const b = this.bar; if (!b) return 0; return b.kind === "hack" ? b.prog / b.T : b.kind === "vent" ? 0 : b.objs.filter((a) => !a.alive).length / Math.max(1, b.objs.length); },
+    // 장벽 풀기: 1.6초에 걸쳐 서서히 사라진다 (quick: 곧바로 — 교전이 먼저 시작됐을 때)
+    _barOpen(quick) {
+      const b = this.bar; if (!b || b.open) return;
+      b.open = true; b.fade = quick ? 1 : 0;
+      if (b.orb) b.orb.visible = false;
+      for (const a of b.guards) if (a.alive) { a.remoteKill = true; this.combat.kill(a, null); }
+      if (!quick) {
+        this.s.hud.toast(`${b.nm} 해제 — 길이 열렸다`, b.css, 2, 24); this.s.game.sound.play("lap");
+        this.combat.fx.ring(b.C.clone().setY(this.s.world.h(b.C.x, b.C.z) + 4), b.col, b.R * 0.8, 1.2);
+        if (this.comms) this.comms.ev("open");
+      }
+      if (quick) this._barFree();
+    },
+    _barFree() {
+      const b = this.bar; if (!b) return;
+      const col = this.s.world.col;
+      if (b.boxes.length) { const S = new Set(b.boxes); col.dyn = col.dyn.filter((c) => !S.has(c)); b.boxes.length = 0; }
+      if (b.g) { this.s.world.scene.remove(b.g); b.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); for (const m of b.mats) m.dispose(); b.g = null; }
+      this.bar = null;
+    },
+    // 장벽에 닿았나 (충돌 피해를 빼는 데): 점 p 에서 장벽 충돌 상자까지 r m 안
+    _barNear(p, r) {
+      const b = this.bar; if (!b || !b.boxes.length || b.off) return false;
+      const col = this.s.world.col;
+      for (const c of b.boxes) if (col._dist(c, p) < r) return true;
+      return false;
+    },
+    // 매 프레임 (이동 단계): 부드러운 맥동 · 해제 조건 · 사라지는 중
+    _barTick(dt) {
+      const b = this.bar; if (!b) return;
+      const t = this.s.time;
+      if (b.open) {
+        b.fade = Math.min(1, b.fade + dt / GATE.fade);
+        const k = b.fade * b.fade * (3 - 2 * b.fade);
+        for (const m of b.mats) m.opacity = m.userData.o * (1 - k);
+        if (b.fade > 0.45 && !b.off) { b.off = true; for (const c of b.boxes) c.off = true; }   // 막이 반쯤 걷히면 벽도 비킨다
+        if (b.fade >= 1) this._barFree();
+        return;
+      }
+      b.t += dt;
+      const pulse = 0.93 + 0.07 * Math.sin(t * 1.1);   // 느린 맥동 (1초에 한 번보다 느리게, 변화 7%)
+      for (const m of b.mats) m.opacity = m.userData.o * pulse;
+      for (const a of b.objs) if (a.alive && a.core) { a.core.rotation.y += dt * 1.4; a.ring.rotation.z += dt * 0.8; a.ring2.rotation.y += dt * 0.6; }
+      const me = this.me;
+      if (b.kind === "shield" || b.kind === "battery") { if (this.auth && b.objs.every((a) => !a.alive)) this._barOpen(); return; }
+      if (b.kind === "hack") {
+        if (b.orb) { b.orb.userData.ring.rotation.z += dt * (0.4 + 2 * b.prog / b.T); b.orb.userData.s.material.opacity = 0.06 + 0.2 * (b.prog / b.T); }
+        if (!this.auth) return;
+        const near = this._xAnyNear(b.tp, GATE.hackR, 24);
+        b.prog = near ? Math.min(b.T, b.prog + dt) : Math.max(0, b.prog - dt * 0.4);
+        if (near && !b.half && b.prog > b.T * 0.45) { b.half = true; const q = this._barOpenAt(b.tp.x + 60 * Math.cos(b.a0), b.tp.z + 60 * Math.sin(b.a0), 16) || b.tp; const G = []; for (let i = 0; i < this._cnt(2); i++) { const a = this.combat.spawnBot({ kind: "grunt", team: 1, pos: q.clone(), temp: true, hpScale: this.lvl }); if (a) { a.ai.home = b.tp.clone(); G.push(a); } } b.guards.push(...G); this._push(G); this.s.hud.toast("적 증원 접근 — 단말을 지켜라", "#ff8a3a", 1.4, 22); }
+        if (b.prog >= b.T) this._barOpen();
+        return;
+      }
+      // vent: 누구든 벽 안(출입구를 지나)에 들어서면 벽이 풀린다
+      if (this.auth) for (const q of this._pilots()) if (Math.hypot(q.x - b.C.x, q.z - b.C.z) < b.R - 9) { this._barOpen(); break; }
+    },
+
+    // ── 구역 이벤트 ──
+    _evtPlan() {
+      this._evtOff(); this.evt = null;
+      const st = this.st, F = this.camp && GATE_FAC[this.camp.id];
+      if (!F || this.si < 1 || !st || st.last || st.surf || st.surfA || !["fight", "destroy", "chain", "hold", "seize"].includes(st.type)) return;
+      const kind = F.evtOrder[(this.si + this.op.n) % F.evtOrder.length];
+      this._rngS(8600 + this.si);
+      this.evt = { kind, nm: F.evt[kind], css: F.css, t: 0, step: 0, on: false, done: false, fx: [], local: [], ang: this.rr(0, Math.PI * 2), n: 0 };
+    },
+    _evtStart() {
+      const e = this.evt; if (!e || e.on) return;
+      e.on = true; e.t = 0;
+      const C = this.target, z = this.zones && this.st.zi !== undefined ? this.zones[this.st.zi] : null, zr = (z && z.r) || 30, c = this.combat;
+      if (e.kind === "trap") {
+        for (let i = 0; i < 3; i++) {
+          const a = e.ang + (i * Math.PI * 2) / 3, q = this._barOpenAt(C.x + Math.cos(a) * zr * 1.1, C.z + Math.sin(a) * zr * 1.1, 0);
+          if (!q) continue;
+          const t = c.spawnTurret(q.x, q.z, 1, { name: "함정 포탑", hp: Math.round(130 * this.lvl), range: 90 });
+          t.invulnerable = true; t.targetable = false; t.ai.range = 0.001; t.model.scale.setScalar(0.3); t.rise = 0;
+          e.local.push(t);
+        }
+      } else if (e.kind === "rescue") {
+        const q = this._barOpenAt(C.x + Math.cos(e.ang) * zr * 0.9, C.z + Math.sin(e.ang) * zr * 0.9, 9) || C.clone().setY(this.s.world.h(C.x, C.z) + 10);
+        e.pt = q; e.orb = this._orb(q, 0x8cff4a, 7); e.prog = 0;
+      }
+    },
+    _evtTick(dt) {
+      const e = this.evt; if (!e || !e.on || e.done) return;
+      e.t += dt;
+      const me = this.me, w = this.s.world, c = this.combat, C = this.target, z = this.zones && this.st.zi !== undefined ? this.zones[this.st.zi] : null, zr = (z && z.r) || 30;
+      const say = (t) => { this.s.hud.toast(`${e.nm}${t ? " — " + t : ""}`, e.css, 2.2, 24); if (this.comms) this.comms.ev("evt", { kind: e.kind }); };
+      if (e.kind === "drop") {
+        if (e.step === 0 && e.t > 14) {
+          e.step = 1; const a = e.ang, p = C.clone(); p.x += Math.cos(a) * zr * 1.4; p.z += Math.sin(a) * zr * 1.4; p.y = w.h(p.x, p.z);
+          const n0 = this.gfx.length; this._pillar(p, 0xffa63a, false, this.gfx); e.fx = this.gfx.slice(n0); say("낙하 지점 표시");
+        } else if (e.step === 1 && e.t > 22) {
+          e.step = 2; e.done = true; if (this.auth) this._reinforce();
+          const S = new Set(e.fx); for (let i = this.gfx.length - 1; i >= 0; i--) if (S.has(this.gfx[i])) this.gfx.splice(i, 1);
+          this._dispose(e.fx);
+        }
+      } else if (e.kind === "barrage") {
+        const T0 = [9, 19, 29];
+        if (e.n < 3 && e.t > T0[e.n] && me.alive && !this.out) {
+          e.n++;
+          const p = new V3(me.pos.x + this.rr(-9, 9), 0, me.pos.z + this.rr(-9, 9)); p.y = (this.tight ? this._xFloor(p.x, p.z) : w.h(p.x, p.z)) + 0.8;
+          const ring = new THREE.Mesh(new THREE.RingGeometry(13.2, 14, 40), new THREE.MeshBasicMaterial({ color: 0xff7a3a, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+          const disc = new THREE.Mesh(new THREE.CircleGeometry(13.2, 40), new THREE.MeshBasicMaterial({ color: 0xff5a2a, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+          for (const m of [ring, disc]) { m.rotation.x = -Math.PI / 2; m.position.copy(p); w.scene.add(m); }
+          disc.scale.setScalar(0.05); e.fx.push({ ring, disc, p, t: 0 });
+          if (e.n === 1) say("바닥 표시 밖으로");
+        }
+        for (const f of e.fx) {
+          f.t += dt; const k = Math.min(1, f.t / 2.6);
+          f.disc.scale.setScalar(Math.max(0.05, k)); f.disc.material.opacity = 0.28 * k;   // 천천히 차오른다 (깜빡임 없음)
+          if (f.t >= 2.6 && !f.hit) {
+            f.hit = true; c.fx.ring(f.p, 0xffa060, 18, 0.7);
+            if (me.alive && !this.out && Math.hypot(me.pos.x - f.p.x, me.pos.z - f.p.z) < 14 && me.pos.y - f.p.y < 40) c.damage(me, Math.round(me.maxHp * 0.15), null, f.p);
+          }
+          if (f.t >= 3.4) { f.dead = true; for (const m of [f.ring, f.disc]) { w.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } }
+        }
+        e.fx = e.fx.filter((f) => !f.dead);
+        if (e.n >= 3 && !e.fx.length) e.done = true;
+      } else if (e.kind === "trap") {
+        for (const t of e.local) {
+          if (!t.alive) continue;
+          if (t.rise === 0 && (e.t > 11 || (me.alive && me.pos.distanceTo(t.pos) < 55))) { t.rise = 0.001; if (!e.said) { e.said = true; say("숨은 포탑 기동"); } }
+          if (t.rise > 0 && t.rise < 1) { t.rise = Math.min(1, t.rise + dt / 1.4); t.model.scale.setScalar(0.3 + 0.7 * t.rise); if (t.rise >= 1) { t.invulnerable = false; t.targetable = true; t.ai.range = 90; } }
+        }
+        if (e.said && e.local.every((t) => !t.alive || t.rise >= 1)) e.done = true;
+      } else if (e.kind === "rescue") {
+        if (!e.pt) { e.done = true; return; }
+        if (e.orb) { e.orb.userData.ring.rotation.z += dt * 1.2; e.orb.userData.s.material.opacity = 0.06 + 0.2 * (e.prog / 5); }
+        if (e.t > 3 && !e.said) { e.said = true; say("가까이 붙어 구조"); }
+        const near = me.alive && !this.out && me.pos.distanceTo(e.pt) < 20;
+        e.prog = near ? Math.min(5, e.prog + dt) : Math.max(0, e.prog - dt * 0.5);
+        if (e.prog >= 5) {
+          e.done = true; if (e.orb) e.orb.visible = false;
+          this._give(120, `${e.nm} 완료`); me.hp = Math.min(me.maxHp, me.hp + me.maxHp * 0.25); c.fx.ring(e.pt, 0x8cff4a, 14, 0.9); this.s.game.sound.play("pickup");
+        }
+      }
+    },
+    _evtOff() {
+      const e = this.evt; if (!e) return;
+      if (e.fx) for (const f of e.fx) { if (f && f.ring) for (const m of [f.ring, f.disc]) { this.s.world.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } }
+      e.fx = [];
+      for (const t of e.local || []) if (t.alive) { t.remoteKill = true; this.combat.kill(t, null); }
+      e.local = []; e.done = true;
+    },
+  });
+}

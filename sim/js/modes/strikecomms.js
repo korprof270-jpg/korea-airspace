@@ -86,6 +86,21 @@ export const COMMS = {
         dev: ["c|{n} 쪽 장치를 처리한다. 이동."],
         last: ["c|남은 건 본진뿐이다. 정비하고 와."],
       },
+      // 구역 사이 장벽(strikemissions.js 게이트): 장벽이 보일 때 · 풀렸을 때 · 구역 이벤트 (28자 이하)
+      gate: {
+        vent: ["o|철책에 출입구가 하나 있어요.", "c|정면은 막혔어. 옆 출입구로 붙는다."],
+        shield: ["o|레이저망이에요. 발진기를 꺼야 해요.", "c|발진기부터 친다. 포대 조심해."],
+        hack: ["o|봉쇄 셔터예요. 제어함을 해킹해요.", "c|제어함 곁에서 버텨. 놈들이 온다."],
+        battery: ["o|방공 포대선이에요. 포대부터요.", "c|포대가 길을 막았네. 하나씩 끈다."],
+        last: ["c|요새 방호막이다. 발전기가 핵심.", "o|전부 끄면 성문이 열려요."],
+      },
+      open: ["o|장벽 해제 확인! 지나가세요.", "c|열렸다. 지금 들어간다.", "o|길이 열렸어요. 서두르세요."],
+      evt: {
+        drop: ["o|수송기 접근! 증원이 떨어져요.", "c|낙하 지점 비워. 내려오면 친다."],
+        barrage: ["o|포격 지대예요! 바닥 표시 보세요.", "c|표시 밖으로. 포탄 떨어진다."],
+        trap: ["c|포탑이 깨어났어! 숨어 있었네.", "o|함정 포탑이에요. 조심하세요."],
+        rescue: ["o|아군 신호예요! 구조 기다려요.", "c|아군이다. 가까이 붙어 풀어 줘."],
+      },
       alarm: ["o|들켰어요! 증원 옵니다!", "o|경보 울려요. 서두르세요!"],
       ambush: ["o|길목에 매복! 앞쪽이에요!", "c|매복이다. 흩어지지 마."],
       mid: ["o|중형 반응이에요. 먼저 잡으세요."],
@@ -158,6 +173,20 @@ export const COMMS = {
         dev: ["c|{n} 쪽 장치를 처리합니다."],
         last: ["c|남은 건 본진입니다. 정비하고 오세요."],
       },
+      gate: {
+        vent: ["o|성채 외벽에 정비 출입구가 있어요.", "c|정면은 보호막입니다. 출입구로 갑니다."],
+        shield: ["c|성채 보호막입니다. 발전기를 끕니다.", "o|발전기 위치 표시했어요. 포대 주의요."],
+        hack: ["o|방벽 제어소예요. 단말을 해킹할게요.", "c|단말 곁을 지키십시오. 증원이 옵니다."],
+        battery: ["c|방어 포대선입니다. 포대부터 제압합니다.", "o|포대 좌표 보냈어요. 하나씩요."],
+        last: ["c|중심부 보호막입니다. 전부 끕니다.", "o|코어 발전기 표시했어요."],
+      },
+      open: ["c|방벽 해제. 안쪽으로 진입합니다.", "o|방벽이 내려갔어요. 지금이에요."],
+      evt: {
+        drop: ["o|강하 포드 감지! 증원이 내려와요.", "c|낙하 지점을 피해 배치하십시오."],
+        barrage: ["o|포격 구역이에요! 바닥 보세요.", "c|표시 바깥으로 이동합니다."],
+        trap: ["c|함정 포탑입니다. 숨겨 뒀군요.", "o|포탑이 기동했어요!"],
+        rescue: ["o|포로 신호예요! 구속 장치 안에요.", "c|접근해서 풀어 주십시오."],
+      },
       alarm: ["o|앗, 들켰어요! 증원 신호예요!", "c|경보입니다. 속도를 올리세요."],
       ambush: ["o|앞에 매복이에요! 숨어 있었어요!", "c|매복입니다. 예상보다 이릅니다."],
       mid: ["o|중형 반응 하나요. 먼저 잡아요!"],
@@ -229,6 +258,20 @@ export const COMMS = {
         seize: ["c|지킬 곳은 {n}. 무리가 몰려오오."],
         dev: ["c|{n} 쪽에 굳은 것이 있소. 깨 주시오."],
         last: ["c|이제 둥지 한가운데요. 채비하시오."],
+      },
+      gate: {
+        vent: ["o|장막에 틈이 있어! 좁은 균열이야.", "c|정면은 장막이오. 틈으로 들어가겠소."],
+        shield: ["c|장막이 둥지를 감쌌소. 결절을 끊으시오.", "o|결절이 빛나는 곳이야! 저기!"],
+        hack: ["o|공명 핵이야! 곁에서 노래를 맞추자.", "c|가까이 머무시오. 놈들이 몰려오오."],
+        battery: ["c|가시 둥지가 길을 막았소. 쓸어내시오.", "o|둥지 위치 알려 줄게! 하나씩!"],
+        last: ["c|어미 장막이오. 근원 결절을 끊으시오.", "o|결절이 넷이야! 다 끊자!"],
+      },
+      open: ["c|장막이 걷혔소. 들어가시오.", "o|열렸다! 얼른 지나가자!"],
+      evt: {
+        drop: ["o|위에서 뭔가 떨어져! 포자 무리야!", "c|낙하지를 피하시오."],
+        barrage: ["c|독포자 구름이오. 바닥 빛을 보시오.", "o|빛 밖으로 나가!"],
+        trap: ["o|숨어 있던 둥지가 깼어!", "c|함정이었소. 조심하시오."],
+        rescue: ["o|갇힌 아군 노래가 들려! 가 보자!", "c|가까이 가서 풀어 주시오."],
       },
       alarm: ["o|들켰다! 떼로 온다, 조심해!", "c|무리가 울음을 들었소. 서두르시오."],
       ambush: ["c|길에 숨은 무리요! 앞을 보시오!", "o|앞에 뭐 숨어 있었어! 조심!"],
@@ -303,7 +346,7 @@ export class StrikeComms {
     if (o.front) this.q.unshift(it); else this.q.push(it);
     return true;
   }
-  // 사건 → 줄. ev: start · order · enter · alarm · ambush · mid · boss · final · gim · life · low · clear
+  // 사건 → 줄. ev: start · order · enter · gate · open · evt · alarm · ambush · mid · boss · final · gim · life · low · clear
   ev(ev, o = {}) {
     if (!this.on) return false;
     const P = this.C.pool, m = this.m, n = m.op.n, tier = m.tier ? m.tier.id : "normal";
@@ -317,6 +360,10 @@ export class StrikeComms {
       return ok;
     }
     if (ev === "enter") { const k = DEVK.has(o.type) ? "dev" : o.type; return this.push(this._pick(P.enter[k] || P.enter.fight), { ttl: 10 }); }
+    // 구역 사이 장벽: 장벽이 보일 때(gate: kind · last) · 풀렸을 때(open) · 구역 이벤트(evt: kind) — 같은 줄은 한 번씩만 돌려 쓴다
+    if (ev === "gate") return this.push(this._pick(o.last && P.gate.last ? P.gate.last : P.gate[o.kind], true), { ttl: 16 });
+    if (ev === "open") return this.push(this._pick(P.open, true), { ttl: 8 });
+    if (ev === "evt") return this.push(this._pick(P.evt[o.kind], true), { ttl: 8, front: true });
     if (ev === "alarm") return cool("alarm", 20) ? false : this.push(this._pick(P.alarm), { ttl: 5, front: true });
     if (ev === "ambush") return cool("ambush", 25) ? false : this.push(this._pick(P.ambush), { ttl: 5, front: true });
     if (ev === "gim") return cool("gim", 45) ? false : this.push(this._pick(P.gim), { ttl: 4 });

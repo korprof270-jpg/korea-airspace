@@ -826,3 +826,26 @@ export const DEVS = {   // (검사 스크립트 strike-play.cjs 가 읽는다)
   },
 };
 for (const [m, list] of Object.entries(DEVS)) for (const z of ZONES[m] || []) if (list[z.name]) z.dev = list[z.name];
+
+// ── 작전 구도: 구역 사이 장벽(게이트) 테마 (strikemissions.js installGates 가 읽는다) ──
+//  작전은 외곽 → 중간 구역 → 중심부 순서로 이어지고, 구역 사이마다 장벽(충돌하는 벽)이 다음 구역을 감싼다. 풀어야 다음 구역으로 들어갈 수 있다
+//   shield 발전기 N기 파괴 · hack 제어 단말 곁에서 해킹(머물기) · battery 방어 포대 제압 · vent 좁은 출입구로 기동해 들어가기 (벽은 그대로, 틈만 열려 있다)
+//  first: 첫 장벽 종류(작전 번호로 돌려 쓴다) · mid: 중간 장벽 · 마지막 장벽(중심부·본진)은 늘 shield
+//  names[종류] = [장벽 이름, 목표 이름] · evt: 구역 이벤트 이름 (drop 증원 투하 · barrage 포격 지대 · trap 함정 터렛 · rescue 아군 구출)
+export const GATE_FAC = {
+  earth: {
+    col: 0x35d8ff, css: "#35d8ff", first: ["battery", "vent"], mid: ["hack", "battery", "shield"], evtOrder: ["drop", "barrage", "trap", "rescue"],
+    names: { shield: ["방공 레이저망", "레이저 발진기"], hack: ["봉쇄 셔터", "셔터 제어함"], battery: ["방공 포대선", "방공 포대"], vent: ["검문 철책", "검문 출입구"], last: ["요새 방호막", "방호막 발전기"] },
+    evt: { drop: "수송기 증원 투하", barrage: "포격 지대", trap: "함정 포탑", rescue: "아군 구출" },
+  },
+  machine: {
+    col: 0x5ab4ff, css: "#5ab4ff", first: ["vent"], mid: ["shield", "hack", "battery"], evtOrder: ["trap", "barrage", "drop", "rescue"],
+    names: { shield: ["성채 보호막", "보호막 발전기"], hack: ["방벽 제어소", "제어 단말"], battery: ["방어 포대선", "방어 포대"], vent: ["성채 외벽", "정비 출입구"], last: ["중심부 보호막", "코어 발전기"] },
+    evt: { drop: "강하 포드 투하", barrage: "포격 지대", trap: "함정 포탑", rescue: "포로 구출" },
+  },
+  ail: {
+    col: 0xc060ff, css: "#c060ff", first: ["vent", "battery"], mid: ["hack", "battery", "shield"], evtOrder: ["rescue", "drop", "barrage", "trap"],
+    names: { shield: ["포자 장막", "공명 결절"], hack: ["공명 장벽", "공명 핵"], battery: ["가시 둥지선", "가시 둥지"], vent: ["장막 틈", "균열 입구"], last: ["어미 장막", "근원 결절"] },
+    evt: { drop: "포자 낙하", barrage: "독포자 지대", trap: "숨은 둥지", rescue: "아군 구출" },
+  },
+};

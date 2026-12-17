@@ -255,6 +255,9 @@ export class StrikeMode extends CombatMode {
   // 작전 브리핑 (7초 또는 누르면 닫힘)
 
 
+  // 장벽(에너지 벽)에 부딪혀도 충돌 피해는 없다 (튕겨 나올 뿐)
+  onImpact(impact, hard) { if (this.bar && this._barNear(this.s.player.body.pos, 9)) return; super.onImpact(impact, hard); }
+
   // 후보 지점: 맵 전체를 60m 격자로 훑어 지형 성격(건물 밀도 · 높낮이)을 매긴다. 같은 맵이면 모두 같은 결과
   _cands() {
     const w = this.s.world, RE = this.RE, out = [];
@@ -306,7 +309,9 @@ export class StrikeMode extends CombatMode {
     if (!pool.length) pool = Z.map((z, i) => i).filter((i) => i !== curZi).sort((a, b) => dC(a) - dC(b)).slice(0, 3);   // 모든 구역을 다 썼으면(검사 도구처럼 단계를 계속 넘길 때) 이미 간 곳이라도 가까운 곳
     pool.sort((a, b) => a - b);
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-    const pick = pool.slice(0, si === 0 ? 1 : 3), seen = new Set();
+    if (this.camp && this.planSeed !== this.seed) { this.plan = this._planZones(); this.planSeed = this.seed; this._rngS(4000 + si); }   // 작전 구도(strikemissions.js): 진영 작전은 외곽 → 중심부 한 길 (씨앗으로 모두 같게)
+    const planned = this.camp && this.plan && this.plan[si] !== undefined ? [this.plan[si]] : null;
+    const pick = planned || pool.slice(0, si === 0 ? 1 : 3), seen = new Set();
     return pick.map((i) => {
       const z = Z[i], dk = z.dev && DEV.has(z.dev.k) ? z.dev.k : null;
       let type;
@@ -517,13 +522,15 @@ export class StrikeMode extends CombatMode {
     for (const m of this.gfx) m.userData.pil = true;   // 빛 기둥: 교전이 시작되면 이것만 거둔다 (미리 놓인 임무 표시는 남긴다)
     if (this.st.type === "final") this._arena();
     this._routeTo(from, to, prevZi);   // 비행로: 출발점을 구역으로 들어가는 길 위에 잡는다
-    this.sp = this._startPos();   // 이동 중 격추되면 다시 나오는 자리 (구역 앞)
     this.enterR = this._enterR();
+    this._gatePlan(); this._evtPlan();   // 구역 사이 장벽 · 구역 이벤트 (strikemissions.js) — 다시 출격할 자리(sp)가 장벽 바깥이도록 먼저 정한다
+    this.sp = this._startPos();   // 이동 중 격추되면 다시 나오는 자리 (구역 앞)
     if (this.amb) this.amb.plan(si);   // 이번 이동 길의 매복 (남은 매복은 거둔다)
     this.sub = null;   // 옛 이동 중 서브미션(보급 캡슐·정찰기)은 이동 구간이 없어져 뺐다
     this._rngS(4700 + si); this._orders(si);
     if (si > 0) this.s.game.sound.play("lap");
     this._prePlace();   // 첫 파·임무 장치는 지금 구역에 놓아 둔다 — 멀리서부터 보이고, 다가가 들키면 교전 시작
+    this._barBuild();   // 장벽·목표·지키는 적 (미리 배치 뒤 — 목록 번호가 이어진다)
   }
   // ── 미리 배치: 스테이지를 정하는 순간 첫 파(적·포탑·임무 장치)를 구역에 놓는다. 교전 전(phase "rest")에는 잠잠하다(a.calm) ──
   //  교전 시작(_launch): 조종사 누구든 미리 놓인 적에게 agR m 안으로 다가가 보이거나(바깥 90~230m · 실내 45~110m, 놓일 때 거리의 75% · 적어도 15m 다가가야),
@@ -738,7 +745,7 @@ export class StrikeMode extends CombatMode {
   }
   // 스테이지 출발점: 구역 중심에서 비행로를 거슬러 60m(공성 140m) 떨어진 곳, 구역을 바라본다. 막혀 있으면 위로
   _startPos() {
-    const w = this.s.world, to = this.target, st = this.st, W = this.wps || [], D = st.type === "siege" ? 140 : 60;
+    const w = this.s.world, to = this.target, st = this.st, W = this.wps || [], D = Math.max(st.type === "siege" ? 140 : 60, this.bar ? this.bar.R + 26 : 0);   // 장벽이 있으면 그 바깥
     if (st.surf) { const S = this.surfDef, p = new V3(S.sp[0], S.y + 12, S.sp[1]); return { pos: p, yaw: Math.atan2(-(to.x - p.x), -(to.z - p.z)) }; }   // 지상 출구 광장: 수직구 꼭대기 옆
     const pts = [this.wpFrom || this.cur].concat(W.slice(0, -1)).concat([to]);   // 출발 → 꺾은 점들 → 구역
     let p = null, need = D;
@@ -749,6 +756,10 @@ export class StrikeMode extends CombatMode {
     if (!p) {   // 길이 짧으면 출발 쪽(없으면 기지 쪽 축) 방향으로
       const d = new V3(this.cur.x - to.x, 0, this.cur.z - to.z); if (d.lengthSq() < 1) d.copy(this.axis).negate(); d.setY(0).normalize();
       p = new V3(to.x + d.x * D, 0, to.z + d.z * D);
+    }
+    if (this.bar) {   // 비행로가 휘어 장벽 안쪽으로 들어오면, 구역 중심에서 바깥으로 밀어낸다
+      const C = this.bar.C, need = this.bar.R + 24, dx = p.x - C.x, dz = p.z - C.z, d = Math.hypot(dx, dz);
+      if (d < need) { const k = d > 1 ? 1 / d : 0, ux = k ? dx * k : Math.cos(this.bar.a0), uz = k ? dz * k : Math.sin(this.bar.a0); p.x = C.x + ux * need; p.z = C.z + uz * need; }
     }
     const lim = w.size - 20; p.x = clamp(p.x, -lim, lim); p.z = clamp(p.z, -lim, lim);
     p.y = w.h(p.x, p.z) + (st.type === "infil" ? 8 : 14);   // 침투: 레이더 아래로 낮게
@@ -858,7 +869,7 @@ export class StrikeMode extends CombatMode {
   }
   _redFog() { const sc = this.s.world.scene; if (!this.fog0 && sc.fog && sc.fog.color) { this.fog0 = sc.fog.color.clone(); sc.fog.color.lerp(new THREE.Color(0x3a0a10), 0.45); } }
   _dispose(list) { for (const m of list) { this.s.world.scene.remove(m); m.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); } list.length = 0; }
-  _clearGfx() { this._dispose(this.gfx); this.beamM = null; this.arrowM = null; this.zoneM = null; this.sent = null; this.bubble = null; if (this.inf) { this.inf.dispose(); this.inf = null; } }
+  _clearGfx() { this._barFree(); this._evtOff(); this._dispose(this.gfx); this.beamM = null; this.arrowM = null; this.zoneM = null; this.sent = null; this.bubble = null; if (this.inf) { this.inf.dispose(); this.inf = null; } }
 
   // ── 무전: 사령부가 다음 임무를 내린다 (화면 카드 없이, 스토리 무전 패널에 한 줄씩) ──
   // 새 명령이 오면 아직 안 나온 앞 무전은 버린다 (밀려서 늦게 나오지 않게)
@@ -895,6 +906,7 @@ export class StrikeMode extends CombatMode {
   // ── 교전 ──
   _enter() {
     if (this.phase !== "rest") return;
+    if (this.bar) { if (!this.bar.open) this._barOpen(true); else this._barFree(); }   // 장벽이 안 풀렸는데 교전이 시작되면(시험·협동) 곧바로 거둔다
     if (!this.pre) this._prePlace();   // (미리 놓지 못했으면 지금)
     { const pil = [], keep = []; for (const m of this.gfx) (m.userData.pil ? pil : keep).push(m); this._dispose(pil); this.gfx.length = 0; this.gfx.push(...keep); }   // 빛 기둥만 거둔다
     this.beamM = null; this.arrowM = null;
@@ -903,6 +915,7 @@ export class StrikeMode extends CombatMode {
       a.calm = false; if (a.ai) a.ai.think = 0;
       if (a.calmHome) { if (a.ai && !a.unit) { a.ai.home = a.calmHome; a.ai.roam = null; } else if (a.unit && a.unit.home) a.unit.home.copy(a.calmHome); a.calmHome = null; }
     }
+    this._evtStart();   // 구역 이벤트 (strikemissions.js)
     if (this.perks) this.perks.newStage();   // 장갑 15: 최후의 버팀은 스테이지마다 1번
     if (this.sub && !this.sub.done) { for (const it of this.sub.items) if (it.a && it.a.alive) this.combat.removeActor(it.a); this.sub.done = true; }
     const T = this.st.type;
@@ -1233,7 +1246,7 @@ export class StrikeMode extends CombatMode {
     for (const b of this.extras) if (b.alive) this.combat.kill(b, null);
     for (const a of this.list) if (a.alive) { a.remoteKill = true; this.combat.kill(a, null); }
     this.extras.length = 0; for (const b of this.brains) b._cleanup(); this.brains = [];
-    this._dispose(this.gfx); this._mxFree(); this.sent = null; this.zoneM = null; if (this.inf) { this.inf.dispose(); this.inf = null; }
+    this._evtOff(); this._dispose(this.gfx); this._mxFree(); this.sent = null; this.zoneM = null; if (this.inf) { this.inf.dispose(); this.inf = null; }
     this.phase = "rest"; this.restAge = 0; this.cur = this.target.clone();
     // 업그레이드 창은 저절로 열지 않는다 — 왼쪽 위 ⓟ 판을 누르거나 [B]·(아이템이 없을 때) [아이템] 키로만 (사용자 결정)
     this.s.game.sound.play("lap");
@@ -1331,6 +1344,7 @@ export class StrikeMode extends CombatMode {
     if (this.phase === "fight") {
       const left = this.list.filter((a) => a.alive).length;
       this.left = left;
+      this._evtTick(dt);
       if (this.mx) this._devTick(dt);
       else if (st.type === "infil") this._infilTick(dt);
       else {
@@ -1342,9 +1356,12 @@ export class StrikeMode extends CombatMode {
       }
     } else if (this.phase === "rest") {
       this.restAge += dt;
+      this._barTick(dt);   // 장벽 맥동 · 해제 조건 · 사라지는 중
       if (this.inf) this.inf._pose(t);   // 침투 구역: 다가가는 동안에도 탐조 원뿔이 돈다 (멀리서 보고 틈을 잰다)
       // 미리 놓인 적을 발견하거나(_spotted) 맞히거나(agHit · 손님은 ag 표시), 구역에 들어서면 시작 · 손님은 방장의 시작 신호(pg.ph)를 따른다
-      if (this.auth && this.st.pos && this.restAge > 1 && (this.agHit || this._anyIn() || (this.pre && this._spotted(dt)) || this._agMate())) this._launch();
+      const lock = this.gateBlocked() || !!(this.bar && this.bar.open);   // 장벽이 안 풀렸거나 아직 사라지는 중이면(1.6초) 발견·진입으로 시작하지 않는다 — 벽이 다 걷힌 뒤에 교전
+      if (lock) this.agHit = false;   // (장벽 바깥에서 목표를 푸는 중)
+      else if (this.auth && this.st.pos && this.restAge > 1 && (this.agHit || this._anyIn() || (this.pre && this._spotted(dt)) || this._agMate())) this._launch();
       else if (!this.auth && this.agHit && this.co && this.ng.online) this.ng.setField("ag", this._agKey());
     }
   }
@@ -1375,7 +1392,7 @@ export class StrikeMode extends CombatMode {
       const canRp = (this.out && me.aos.pts >= REVIVE_COST) || others.some((p) => ng.field(p.id, "out") && ng.field(p.id, "rp"));
       if (live) this.allOutT = 0; else this.allOutT = (this.allOutT || 0) + 0.25;
       if (!live && this.endT < 0 && (!canRp || this.allOutT > 10)) this.endT = 2.5;
-      ng.setField("pg", { si: this.si, w: this.wave, ph: this.phase, ch: this.picks.slice(), pi: this.pickIdx.slice(), rf: this.rfN, cp: Math.round(this.cp), al: this.alN, af: this.alFullAt, mx: this._mxNet(), sb: this.st && this.st.surfB ? 1 : 0, fin: this.bossDead ? 1 : 0, fail: !live && this.endT > 0 ? 1 : 0 });
+      ng.setField("pg", { gt: this.bar && this.bar.open ? 1 : 0, si: this.si, w: this.wave, ph: this.phase, ch: this.picks.slice(), pi: this.pickIdx.slice(), rf: this.rfN, cp: Math.round(this.cp), al: this.alN, af: this.alFullAt, mx: this._mxNet(), sb: this.st && this.st.surfB ? 1 : 0, fin: this.bossDead ? 1 : 0, fail: !live && this.endT > 0 ? 1 : 0 });
       return;
     }
     const pg = ng.field(this.co.host, "pg");
@@ -1385,6 +1402,7 @@ export class StrikeMode extends CombatMode {
     let guard = 0;
     while (pg.si > this.si && guard++ < 8) { if (this.phase === "fight") this._cleared(); this.cur = this.target ? this.target.clone() : this.cur; this._go(this.si + 1); }   // 업그레이드 창은 시작(_launch) 때 닫는다
     if (pg.si !== this.si) return;
+    if (pg.gt && this.bar && !this.bar.open) this._barOpen();   // 방장이 장벽을 풀었다
     if (pg.sb && this.st && this.st.surfA) { if (this.phase === "fight") this._cleared(); else this._goSurf(); }   // 방장이 이미 지상 단계
     if (pg.ph === "fight" && this.phase === "rest") this._launch();
     if (this.phase === "fight") {
@@ -1416,6 +1434,7 @@ export class StrikeMode extends CombatMode {
     const me = this.me, st = this.st;
     if (!st || !this.target) return null;
     if (this.phase === "rest" && st.surf && me.pos.y < this.surfDef.y - 4) { o.pos = this._guide(); o.label = "↑ 수직구"; o.color = MT[st.type].css; return o; }
+    if (this.phase === "rest") { const gg = this.gateGoal(); if (gg) { o.pos = gg.pos; o.label = gg.label; o.dist = Math.round(gg.pos.distanceTo(me.pos)); o.color = gg.color; return o; } }   // 장벽이 막고 있으면 그 목표 (strikemissions.js)
     if (this.phase === "rest") { o.pos = this._guide(); o.label = st.name; o.dist = this._left(me.pos); o.color = MT[st.type].css; return o; }
     if (this.phase === "fight") {
       for (const b of this.brains) { const g = b.objective(); if (g) { o.pos = g.pos; o.label = g.label || "실드 발생기"; o.color = g.col || "#5ab4ff"; return o; } }   // 실드 발생기(옛) · 보스 장치(bossparts.js) · 코어 노출
@@ -1449,10 +1468,15 @@ export class StrikeMode extends CombatMode {
     }
     // 이동 단계: 안내판 글자 없이 다음 구역 쪽 화살표만. 새 목적지가 정해지면 그때 한 줄로 알려 준다 (예 "→ 천변 67m")
     if (this.phase === "rest" && this.state === "run") {
-      const left = this._left(me.pos), under = st.surfB && me.pos.y < this.surfDef.y - 4;
-      const key = `${this.si}|${under ? 1 : 0}`;
-      if (this._sayK !== key && me.alive) { this._sayK = key; h.say(under ? `↑ 지상으로 · 수직구 ${left}m` : `→ ${st.name} ${left}m`, M.css); }
-      if (me.alive && this.target) h.cue(this.target, s.camera, { color: M.css, dist: left, bare: true, big: true });   // 크고 고정된 화살표 + 거리 + 가장자리 표지 (hud._bigCue)
+      const left = this._left(me.pos), under = st.surfB && me.pos.y < this.surfDef.y - 4, gg = this.gateGoal();
+      const key = `${this.si}|${under ? 1 : 0}|${gg ? 1 : 0}`;
+      if (this._sayK !== key && me.alive) { this._sayK = key; h.say(gg ? `→ ${this.bar.kind === "vent" ? this.bar.nm + " 출입구" : this.bar.on} ${Math.round(gg.pos.distanceTo(me.pos))}m` : under ? `↑ 지상으로 · 수직구 ${left}m` : `→ ${st.name} ${left}m`, gg ? gg.color : M.css); }
+      if (me.alive && this.target) h.cue(gg ? gg.pos : this.target, s.camera, { color: gg ? gg.color : M.css, dist: gg ? Math.round(gg.pos.distanceTo(me.pos)) : left, bare: true, big: true });
+      if (gg && this.bar.kind !== "vent") {   // 장벽 해제 진행 막대 (나침반 아래, 장치 임무 막대와 같은 자리)
+        const bw = 260 * u, bx = cx - bw / 2, by = L.t + 70 * u;
+        h.g.fillStyle = "rgba(0,0,0,0.5)"; h.g.fillRect(bx, by, bw, 9 * u); h.g.fillStyle = this.bar.css; h.g.fillRect(bx, by, bw * clamp(this._barFrac(), 0, 1), 9 * u);
+        h.topEnd = Math.max(h.topEnd || 0, by + 14 * u);
+      }   // 크고 고정된 화살표 + 거리 + 가장자리 표지 (hud._bigCue)
     }
     if (this.state === "run" && !this.out && !s.cfg.objectives) h.objLine(this._objText(), M.css, `${M.icon || ""} ${Math.min(this.N, this.si + 1)}/${this.N}`);   // 위 가운데 지금 목표 (스토리 목표 체크리스트가 있으면 그쪽이 대신)
     if (this.phase === "fight" && st.type === "infil" && this.inf) this.inf.hud(h, cx, u);   // 탐지 막대 (글자 없음 — strikeinfil.js)
@@ -1476,6 +1500,7 @@ export class StrikeMode extends CombatMode {
   // 지금 목표 한 줄: 목표 이름 + 진행 (문장 없이)
   _objText() {
     const st = this.st, M = MT[st.type] || {};
+    if (this.phase === "rest" && this.gateGoal()) return this._barText();   // 장벽이 막고 있다: 이름 + 진행 (예 "보호막 발전기 1/3")
     if (this.phase === "rest") {
       const G = this.guide, left = G && G.indoor && G.P && G.goal && G.goal.zone ? G.left : this._left(this.me.pos), d = left >= 1000 ? `${(left / 1000).toFixed(1)}km` : `${Math.round(left)}m`;
       return st.surfB && this.me.pos.y < this.surfDef.y - 4 ? `수직구 ${d}` : `다음 구역 ${d}`;

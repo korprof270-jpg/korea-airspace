@@ -13,7 +13,7 @@ import "./modes/strike.js";   // 서바이벌 · 돌파 작전 (맵마다 작전
 import "./modes/raid.js";   // 레이드 · 우주 전쟁 (1시간 공동 보스전, 참가·관전)
 import "./modes/dronetag.js";   // 드론 태그 (링 점령전, 15단계)
 import "./modes/maze.js";   // 미로찾기 (탈출 · 추격, 12단계씩)
-// import "./modes/fleetwar.js";   // [V2.18] 함대전 FPV 출격은 없앴다 — 함대전은 전역 지도의 자동 대규모 전투 (파일은 남겨 둔다)
+// import "./modes/fleetwar.js";   // 옛 함대전 FPV 출격 모드 — 쓰지 않는다. 함대전은 fleetwarui.js 가 직접 돌리는 행성별 실시간 우주전(기함 1인칭 + 전황 홀로그램)이다 (파일은 남겨 둔다)
 import { UI } from "./ui.js";
 import { PadUI } from "./padui.js";
 import { Perf } from "./perf.js";

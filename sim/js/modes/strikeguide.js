@@ -202,7 +202,7 @@ export class StrikeGuide {
       this.css = (o && o.color) || "#8ff4ff";
       this._fg = m.phase === "fight" && o && o.pos && o.pos.distanceTo(me.pos) > 45 ? { p: o.pos, r: 8, zone: false } : null;
     }
-    if (m.phase === "rest") return { p: m.target, r: m.enterR || 50, zone: true };
+    if (m.phase === "rest") { const gg = m.gateGoal(); if (gg) return { p: gg.pos, r: 10, zone: false }; return { p: m.target, r: m.enterR || 50, zone: true }; }   // 장벽이 막고 있으면 그 목표로 안내
     return this._fg;
   }
   // 층: 지상 출구 광장 위인가 (def.surface)
