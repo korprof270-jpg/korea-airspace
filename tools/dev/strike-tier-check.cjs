@@ -409,8 +409,21 @@ const SH = path.join(__dirname, "shots");
         const kindsSeen = [];
         for (let si = 0; si < m.N; si++) {
           const zn = m.zones && m.st.zi !== undefined ? m.zones[m.st.zi].name : m.st.name, b = m.bar;
+          // 줄거리(strikezones.js)대로: 구역 이름 · 임무 · 경유 · 장벽은 줄거리가 정한 단계에만
+          const PLm = await import("/js/modes/strikezones.js"), PL = PLm.plotOf(camp, op), sp = PL && !m.st.last ? PL.st[si] : null;
+          if (!PL) bad.push("줄거리 없음");
+          else if (sp) {
+            if (zn !== sp.z) bad.push(`스테이지 ${si + 1}: 구역 ${zn} ≠ 줄거리 ${sp.z}`);
+            if (m.st.type !== sp.t) bad.push(`스테이지 ${si + 1}(${zn}): 임무 ${m.st.type} ≠ 줄거리 ${sp.t}`);
+            for (const v of sp.v || []) if (!(m.st.via && m.st.via.some((i) => m.zones[i].name === v))) bad.push(`스테이지 ${si + 1}: 경유 ${v} 없음`);
+            if (sp.v && !m.wps.some((q) => q.nm)) bad.push(`스테이지 ${si + 1}: 경유 경로점 없음`);
+            if (!!sp.bar !== !!b && !(sp.bar && m.barSkip)) bad.push(`스테이지 ${si + 1}: 장벽 ${b ? b.kind : "없음"} ≠ 줄거리 ${sp.bar || "없음"}`);
+            if (sp.bar && b && b.kind !== sp.bar && !(sp.bar === "vent" && b.kind === "shield")) bad.push(`스테이지 ${si + 1}: 장벽 종류 ${b.kind} ≠ ${sp.bar}`);
+            if (!!sp.evt !== !!m.evt && !(sp.evt && !m.evt)) bad.push(`스테이지 ${si + 1}: 사건 ${m.evt ? m.evt.kind : "없음"} ≠ ${sp.evt || "없음"}`);
+            if (sp.bar && !b) bad.push(`스테이지 ${si + 1}(${zn}) 줄거리의 장벽이 안 섬 (${m.barSkip || "?"})`);
+          } else if (PL && m.st.last) { if (!!PL.fb !== !!b && !(PL.fb && m.barSkip)) bad.push(`최종전 장벽 ${b ? b.kind : "없음"} ≠ 줄거리 ${PL.fb || "없음"}`); }
           if (si === 0) { if (b) bad.push("첫 구역에 장벽이 있다"); }
-          else if (!b) { if (!m.st.surfB) bad.push(`스테이지 ${si + 1}(${zn}) 장벽 없음 (${m.barSkip || "?"})`); }
+          else if (!b) { /* 줄거리가 장벽을 정하지 않은 단계 */ }
           else {
             kindsSeen.push(b.kind);
             const C = b.C, dMe = Math.hypot(me.pos.x - C.x, me.pos.z - C.z), dSp = Math.hypot(m.sp.pos.x - C.x, m.sp.pos.z - C.z);
@@ -452,7 +465,8 @@ const SH = path.join(__dirname, "shots");
           // 구역에 들어서 교전 시작
           const T0 = m.target.clone(); tp(T0, 10); let n = 0; while (m.phase === "rest" && n++ < 90) { tp(T0, 10); step(); }
           if (m.phase !== "fight") { bad.push(`스테이지 ${si + 1}: 구역에 들어서도 시작 안 됨`); break; }
-          flow.push(`${zn}${si ? `←${kindsSeen[kindsSeen.length - 1] || ""}` : ""}${m.evt ? `·${m.evt.kind}` : ""}`);
+          flow.push(`${zn}[${m.st.type}]${b ? `·장벽:${b.kind}` : ""}${m.evt ? `·${m.evt.kind}` : ""}`);
+          if (m.mx && m.mx.xk && !m.st.last) { const h = m._devHud(), ob = m.missionObjective({}); if (!h || !h.sub) bad.push(`${m.st.type}: HUD 글자 없음`); if (!ob && m.st.type !== "chase") bad.push(`${m.st.type}: 목표 표시 없음`); }
           if (m.st.last || m.st.surfA) { if (!m.list.some((a) => a.alive)) bad.push("마지막 단계에 적이 없음"); break; }
           for (const a of m.list) kill(a); for (const a of m.extras) kill(a); for (const q of m.evt && m.evt.local || []) kill(q);
           m._cleared(); step(4);

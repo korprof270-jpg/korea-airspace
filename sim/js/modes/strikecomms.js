@@ -36,6 +36,7 @@ const bundle = (n) => (n <= 5 ? "A" : n <= 7 ? "B" : n <= 12 ? "C" : "D");
 
 // 줄: "c|말" = 지휘, "o|말" = 관제·지원. {n} = 구역 이름
 // m[미션-1] = { s: 시작 1~2줄, b: 최종 보스 등장(없으면 pool.boss), e: 미션 성공 }
+import { LINES } from "./strikezones.js";
 export const COMMS = {
   earth: {
     m: [
@@ -298,7 +299,9 @@ export const COMMS = {
   },
 };
 
-const DEVK = new Set(["destroy", "chain", "hold", "breach", "collapse", "train"]);
+// 줄거리(strikezones.js)에 맞춘 단계별 통신: 첫 줄 = 그 장소에서 왜 그걸 하나 · 둘째 줄 = 옛 줄거리 한 줄
+for (const camp of Object.keys(LINES)) COMMS[camp].m.forEach((M, k) => { const L = LINES[camp][k + 1]; if (L && L.length === M.i.length) M.i = M.i.map((old, j) => [L[j], old[0]]); });
+const DEVK = new Set(["destroy", "chain", "hold", "breach", "collapse", "train", "recon", "rescue", "intercept", "escort", "chase"]);
 const asList = (x) => (Array.isArray(x) ? x : x ? [x] : []);
 
 // 미션 시작·끝 줄 (난이도 반영). 일반: 미션 줄 · 하드/헬: 변주 줄(미션 1·15는 전용, 그 밖은 묶음마다)

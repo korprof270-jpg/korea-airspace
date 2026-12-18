@@ -15,9 +15,9 @@
 //  방어 임무 말고는 제한 시간(tmax)이 지나면 사령부 지원(폭격·원격 가동·구조대)으로 끝난다 — 표적에 닿지 못해도 멈추지 않게 (보너스 없음)
 //  협동: 표적은 this.list 에 넣어 기존 격추 동기화(kl·bd)를 그대로 쓰고, 가동 게이지·문·전선·열차는 방장이 pg.mx 로 알린다
 import * as THREE from "../../vendor/three.module.min.js";
-import { installIndoor, MT_X, X_KINDS } from "./strikeindoor.js";
+import { installIndoor, MT_X, X_KINDS, OPS_KINDS } from "./strikeindoor.js";
 import { cntK, rolePick, tierOf } from "./strikeambush.js";   // 뒤 단계 적 수 · 적 역할
-import { GATE_FAC } from "./strikezones.js";   // 구역 사이 장벽 테마
+import { GATE_FAC, ZONES, zoneGoal, plotOf } from "./strikezones.js";
 
 const V3 = THREE.Vector3;
 export const DEV_KINDS = ["destroy", "chain", "hold", ...X_KINDS];
@@ -345,6 +345,23 @@ function installGates(P) {
       return out;
     },
 
+    // ── 줄거리 단계 (strikezones.js): 구역 이름으로 고른다. 구역이 없거나 장치가 안 맞으면 null / 교전으로 물러난다 ──
+    _plotStage(si) {
+      const PL = plotOf(this.camp.id, this.op.n), sp = PL && PL.st[si], Z = this.zones;
+      if (!sp || !Z) return null;
+      const zi = Z.findIndex((z) => z.name === sp.z); if (zi < 0) return null;
+      const z = Z[zi], full = ZONES[this.s.map.id] || [], at = (nm) => { const q = full.find((e) => e.name === nm); return q ? [q.x, q.z] : null; };
+      let type = sp.t, dev = null;
+      if (OPS_KINDS.includes(type)) {
+        dev = { n: { recon: "표적", rescue: "포로", intercept: "적 수송기", escort: "수송대", chase: "도주 호송대" }[type], from: sp.from ? at(sp.from) : null, to: sp.to ? at(sp.to) : null };
+        if ((sp.from && !dev.from) || (sp.to && !dev.to)) type = "fight";
+        if (type === "fight") dev = null;
+      } else if (DEV_KINDS.includes(type)) { if (z.dev && z.dev.k === type) dev = z.dev; else type = "fight"; }
+      const via = (sp.v || []).map((n) => Z.findIndex((e) => e.name === n)).filter((i) => i >= 0 && i !== zi);
+      const p = this._gs(z.x, z.z, Math.min(z.r || 25, 25), 8).clone();
+      return { type, pos: p, name: z.name, zi, goal: zoneGoal(z, type), what: z.what, dev, via: via.length ? via : null, bar: sp.bar || null, evt: sp.evt || null, plot: true };
+    },
+
     // ── 장벽 ──
     // 열린 공중 자리 (막히지 않고, 맵 안, 실내 맵은 열린 칸)
     _barOpenAt(x, z, up) {
@@ -376,12 +393,15 @@ function installGates(P) {
       const st = this.st, si = this.si, F = this.camp && GATE_FAC[this.camp.id];
       if (!F || si < 1 || !st || st.surf || st.surfB || !this.target || this.cfg.noBar) return;
       const C = this.target, n = this.op.n, last = si === this.N - 1, w = this.s.world;
+      // 장벽은 줄거리가 요구하는 단계에만 (strikezones.js: 단계의 bar · 최종전은 fb). 줄거리가 없는 구도는 예전처럼 매 단계
+      const PL = plotOf(this.camp.id, n);
+      if (PL) { const want = last ? PL.fb : st.bar; if (!want) return; var forced = want; }
       const P0 = this.me && !this.out && this.me.alive ? this.me.pos : this.cur;
       let dmin = Math.min(Math.hypot(this.cur.x - C.x, this.cur.z - C.z), Math.hypot(P0.x - C.x, P0.z - C.z));
       for (const q of this._pilots()) dmin = Math.min(dmin, Math.hypot(q.x - C.x, q.z - C.z));
       const R = Math.min((this.enterR || 50) + 22, dmin - 26);
       if (R < 34) { this.barSkip = `${st.name}: 반지름 ${Math.round(R)}m`; return; }
-      let kind = last ? "shield" : si === 1 ? F.first[n % F.first.length] : F.mid[(si + n) % F.mid.length];
+      let kind = forced ? forced : last ? "shield" : si === 1 ? F.first[n % F.first.length] : F.mid[(si + n) % F.mid.length];
       const a0 = Math.atan2(this.cur.z - C.z, this.cur.x - C.x), k5 = this.op.k || n, rnd0 = (this._rngS(8100 + si), this.R);
       const b = { kind, last, R, C: C.clone(), a0, open: false, fade: 0, off: false, boxes: [], mats: [], objs: [], guards: [], css: F.css, col: F.col, t: 0 };
       // 변 하나 (shield·battery: 목표 수 · hack: 단말 · vent: 출입구)
@@ -556,7 +576,9 @@ function installGates(P) {
       this._evtOff(); this.evt = null;
       const st = this.st, F = this.camp && GATE_FAC[this.camp.id];
       if (!F || this.si < 1 || !st || st.last || st.surf || st.surfA || !["fight", "destroy", "chain", "hold", "seize"].includes(st.type)) return;
-      const kind = F.evtOrder[(this.si + this.op.n) % F.evtOrder.length];
+      const PL = plotOf(this.camp.id, this.op.n);
+      if (PL && !st.evt) return;   // 줄거리가 사건을 정한 단계에만
+      const kind = PL ? st.evt : F.evtOrder[(this.si + this.op.n) % F.evtOrder.length];
       this._rngS(8600 + this.si);
       this.evt = { kind, nm: F.evt[kind], css: F.css, t: 0, step: 0, on: false, done: false, fx: [], local: [], ang: this.rr(0, Math.PI * 2), n: 0 };
     },
