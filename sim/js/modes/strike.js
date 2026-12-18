@@ -301,6 +301,8 @@ export class StrikeMode extends CombatMode {
     this._rngS(4000 + si);
     const R = this.R, Z = this.zones, fin = this.fin, from = this.cur;
     const dF = (p) => Math.hypot(p.x - fin.x, p.z - fin.z), dC = (i) => Math.hypot(Z[i].x - from.x, Z[i].z - from.z);
+    const ps = this.camp ? this._plotStage(si) : null;   // 줄거리(strikezones.js)가 정한 구역 · 임무 · 기동 경로 — 없으면 아래 예전 구도
+    if (ps) return [ps];
     const unused = Z.map((z, i) => i).filter((i) => !this.usedZ.has(i));
     const curZi = this.st && this.st.zi !== undefined && si > 0 ? this.st.zi : -1;
     let pool = curZi >= 0 && this.route ? [...this.route.links[curZi]].filter((i) => !this.usedZ.has(i)) : unused.slice().sort((a, b) => dC(a) - dC(b)).slice(0, 3);
@@ -336,7 +338,7 @@ export class StrikeMode extends CombatMode {
     }
     const opts = this.optsFor === si && this.opts ? this.opts : this._options(si);
     const opt = opts[this.pickIdx[si]] || opts.find((x) => x.type === this.picks[si]) || opts[0];
-    const st = { type: opt.type, pos: opt.pos, site: opt.site, name: opt.name, zi: opt.zi, goal: opt.goal, dev: opt.dev || null };
+    const st = { type: opt.type, pos: opt.pos, site: opt.site, name: opt.name, zi: opt.zi, goal: opt.goal, dev: opt.dev || null, via: opt.via || null, bar: opt.bar || null, evt: opt.evt || null, plot: !!opt.plot };
     if (opt.zi !== undefined) this.usedZ.add(opt.zi);
     if (opt.type === "fight") st.waves = this._fightWaves(si);
     else if (DEV.has(opt.type)) st.waves = [{ dev: opt.type }];
@@ -788,6 +790,18 @@ export class StrikeMode extends CombatMode {
     if (this.co && this.ng.online) for (const p of this.ng.players()) if (!p.me && p.actor && p.actor.alive !== false && !this.ng.field(p.id, "out") && this._dz(p.actor.pos) < R) return true;
     return false;
   }
+  // 경유 구역 안내: 아직 안 들른 경유지가 있으면 그곳이 지금 목표 (가까워지면 다음)
+  viaGoal() {
+    const st = this.st, me = this.me;
+    if (!st || !st.via || !st.via.length || !this.zones || this.phase !== "rest") return null;
+    while ((this.viaI || 0) < st.via.length) {
+      const zi = st.via[this.viaI], z = this.zones[zi];
+      if (Math.hypot(z.x - me.pos.x, z.z - me.pos.z) < 60) { this.viaI++; continue; }
+      if (!this._viaP || this._viaP.zi !== zi) this._viaP = { zi, p: new V3(z.x, this.s.world.h(z.x, z.z) + 8, z.z), nm: z.name };
+      return this._viaP;
+    }
+    return null;
+  }
   // 이동 안내: 비행로 꺾은 점을 차례로 (가까워지면 다음 점), 마지막은 구역
   _guide() {
     const W = this.wps, me = this.me;
@@ -819,8 +833,20 @@ export class StrikeMode extends CombatMode {
   // 이동 경로: 비행로를 따르는 꺾은 점(this.wps). 화면 화살표·서브미션이 이 길을 따른다
   _routeTo(from, to, prevZi) {
     const w = this.s.world, st = this.st;
-    const path = this.route && st.zi !== undefined ? this.route.path(from.x, from.z, st.zi, prevZi) : [[to.x, to.z]];
+    let path = this.route && st.zi !== undefined ? this.route.path(from.x, from.z, st.zi, prevZi) : [[to.x, to.z]];
+    const vias = [];   // 경유 구역(줄거리 기동 경로): 경유지를 차례로 거쳐 목표로
+    this.viaI = 0;
+    if (this.route && st.zi !== undefined && st.via && st.via.length && !st.surf) {
+      path = []; let x = from.x, z = from.z, pz = prevZi;
+      for (const vi of [...st.via, st.zi]) {
+        const seg = this.route.path(x, z, vi, pz);
+        for (const q of seg) path.push(q);
+        if (vi !== st.zi) vias.push([path.length - 1, this.zones[vi].name]);
+        const l = seg[seg.length - 1]; x = l[0]; z = l[1]; pz = vi;
+      }
+    }
     this.wps = path.map(([x, z]) => new V3(x, w.h(x, z), z));
+    for (const [i, nm] of vias) this.wps[i].nm = nm;
     this.wps[this.wps.length - 1] = to.clone();
     if (st.surf) {   // 지상 출구 광장: 저류조(수직구와 가장 가까운 구역)까지 비행로 → 수직구 밑 → 꼭대기 → 요새
       const S = this.surfDef, sh = S.shaft, Z = this.zones || [];
@@ -1435,7 +1461,7 @@ export class StrikeMode extends CombatMode {
     if (!st || !this.target) return null;
     if (this.phase === "rest" && st.surf && me.pos.y < this.surfDef.y - 4) { o.pos = this._guide(); o.label = "↑ 수직구"; o.color = MT[st.type].css; return o; }
     if (this.phase === "rest") { const gg = this.gateGoal(); if (gg) { o.pos = gg.pos; o.label = gg.label; o.dist = Math.round(gg.pos.distanceTo(me.pos)); o.color = gg.color; return o; } }   // 장벽이 막고 있으면 그 목표 (strikemissions.js)
-    if (this.phase === "rest") { o.pos = this._guide(); o.label = st.name; o.dist = this._left(me.pos); o.color = MT[st.type].css; return o; }
+    if (this.phase === "rest") { o.pos = this._guide(); o.label = o.pos && o.pos.nm ? `경유 ${o.pos.nm}` : st.name; o.dist = this._left(me.pos); o.color = MT[st.type].css; return o; }
     if (this.phase === "fight") {
       for (const b of this.brains) { const g = b.objective(); if (g) { o.pos = g.pos; o.label = g.label || "실드 발생기"; o.color = g.col || "#5ab4ff"; return o; } }   // 실드 발생기(옛) · 보스 장치(bossparts.js) · 코어 노출
       const near = (f) => { let best = null, bd = 1e9; for (const a of this.list) if (a.alive && f(a)) { const d = a.pos.distanceTo(me.pos); if (d < bd) { bd = d; best = a; } } return best; };
@@ -1503,6 +1529,8 @@ export class StrikeMode extends CombatMode {
     if (this.phase === "rest" && this.gateGoal()) return this._barText();   // 장벽이 막고 있다: 이름 + 진행 (예 "보호막 발전기 1/3")
     if (this.phase === "rest") {
       const G = this.guide, left = G && G.indoor && G.P && G.goal && G.goal.zone ? G.left : this._left(this.me.pos), d = left >= 1000 ? `${(left / 1000).toFixed(1)}km` : `${Math.round(left)}m`;
+      const vg = this.viaGoal();
+      if (vg) { const vl = Math.hypot(vg.p.x - this.me.pos.x, vg.p.z - this.me.pos.z); return `경유 ${vg.nm} ${vl >= 1000 ? (vl / 1000).toFixed(1) + "km" : Math.round(vl) + "m"}`; }
       return st.surfB && this.me.pos.y < this.surfDef.y - 4 ? `수직구 ${d}` : `다음 구역 ${d}`;
     }
     if (this.phase !== "fight") return "";

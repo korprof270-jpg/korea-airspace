@@ -15,16 +15,147 @@
 //  임무 도중 생기는 적은 모두 _reinforce 순번(rf)으로 — 순번마다 무엇을 낼지(rk)도 pg.mx 에 실어 팀원 목록 번호가 같게
 import * as THREE from "../../vendor/three.module.min.js";
 import { seen } from "../fairfire.js";
-import { rolePick, tierOf, cntK } from "./strikeambush.js";   // 적 역할 섞기 · 뒤 단계 적 수
+import { rolePick, tierOf, cntK } from "./strikeambush.js";
 
 const V3 = THREE.Vector3, _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _e = new V3(), _q = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _up = new V3(0, 1, 0), _m4 = new THREE.Matrix4();
+// ═══ 줄거리용 임무 다섯 (정찰·구출·요격·호위·추적) ═══
+// (strikeindoor.js 의 방화문·붕괴·열차와 같은 틀로 얹는다 — _setupX/_xTick/_xWave/_xHud/... 가 OPS_KINDS 면 여기로)
+//  · 정찰·표적 지정 recon: 구역 안 세 지점 위에 4초씩 머문다(곁 16m) → 지정 끝, 지원 포격이 쓸어 간다.   · 구출 rescue: 같은 틀, 포로 세 곳 곁에서 5초씩
+//  · 요격 intercept: 다른 구역에서 출발한 적 수송 무리가 이 구역으로 날아든다 — 다 잡으면 끝
+//  · 추적 chase: 도주 호송대(우두머리 + 호위)가 목적지 구역으로 달아난다 — 우두머리를 잡으면 끝
+//  · 호위 escort: 수송대(빛)가 이 구역에서 목적지 구역까지 천천히 간다 — 곁 50m 안에 적이 있으면 멈춘다. 가는 길에 매복 둘
+//  모두 제한 시간이 지나면 사령부 지원으로 끝난다(보너스 없음). 협동: 진행(지점·거리)은 방장이 정해 pg.mx 로, 증원은 rk 순번 코드(0 일반 · 41/42 매복)
+export const OPS_KINDS = ["recon", "rescue", "intercept", "escort", "chase"];
+export const MT_OPS = {
+  recon: { name: "정찰·표적 지정", icon: "🎯", css: "#7ad8ff", col: 0x7ad8ff, desc: "표적 세 곳 위에 머물러 지정하라 · 지원 포격이 쓸어 간다" },
+  rescue: { name: "구출", icon: "🛟", css: "#8cff4a", col: 0x8cff4a, desc: "포로 세 곳 곁을 지켜 구조선이 닿게 하라" },
+  intercept: { name: "요격", icon: "🛩", css: "#ff9a5a", col: 0xff9a5a, desc: "날아드는 적 수송 무리를 모두 격추하라" },
+  escort: { name: "호위", icon: "🚚", css: "#5affc8", col: 0x5affc8, desc: "수송대 곁을 지켜 목적지까지 데려가라" },
+  chase: { name: "추적", icon: "🎯", css: "#ff6ad0", col: 0xff6ad0, desc: "달아나는 호송대 우두머리를 따라잡아 격파하라" },
+};
+const VISIT = { recon: { T: 4, col: 0x7ad8ff, nm: "표적" }, rescue: { T: 5, col: 0x8cff4a, nm: "포로" } };
+const SPEED = 13, HALT_R = 50;
+
+
+export function installOps(P) {
+  Object.assign(P, {
+    _oSetup(k, mx, d) {
+      const C = this.target, w = this.s.world, z = this.zones && this.st.zi !== undefined ? this.zones[this.st.zi] : null, zr = Math.min((z && z.r) || 30, 45);
+      mx.tmax = (d.tmax || TMAX[k]) + Math.round((this.op.k || this.op.n) * 8);
+      mx.C = C.clone(); mx.zr = zr; mx.rfT = 24;
+      const at = (q) => { const x = q[0], zz = q[1], y = this.tight ? this._airY(x, zz, 8) : w.h(x, zz) + 12; return new V3(x, y, zz); };
+      const cnt = (n) => this._xCnt(n);
+      if (VISIT[k]) {
+        mx.n = 3; mx.vi = 0; mx.prog = 0; mx.T = VISIT[k].T; mx.shown = 0;
+        const a0 = this.rr(0, Math.PI * 2), rr = Math.max(14, zr * 0.55);
+        mx.P = [0, 1, 2].map((i) => { const a = a0 + (i * Math.PI * 2) / 3, x = C.x + Math.cos(a) * rr, zz = C.z + Math.sin(a) * rr; return this._barOpenAt(x, zz, 10) || at([x, zz]); });
+        mx.orbs = mx.P.map((p) => this._orb(p, VISIT[k].col, 8));
+        this._push(this._xGroup(["robot", 1, "drone", cnt(3)], C, zr * 0.6));
+      } else if (k === "escort") {
+        const to = d.to ? at(d.to) : C.clone().add(new V3(200, 0, 0));
+        mx.from = C.clone().setY(this.tight ? this._airY(C.x, C.z, 8) : w.h(C.x, C.z) + 12); mx.to = to; mx.L = Math.max(80, Math.hypot(to.x - mx.from.x, to.z - mx.from.z)); mx.s = 0; mx.halt = false;
+        mx.orb = this._orb(mx.from, VISIT.rescue.col, 10); mx.n = 1; mx.amb = [0.35, 0.7];
+        this._push(this._xGroup(["robot", 1, "drone", cnt(2)], C, 18));
+      } else {   // intercept · chase
+        const F = d.from ? at(d.from) : C.clone();
+        mx.dest = k === "chase" ? (d.to ? at(d.to) : C.clone().add(new V3(240, 0, 0))) : C.clone();
+        const src = k === "chase" ? C : F;
+        mx.grp = this._xGroup(k === "chase" ? ["ace", 1, "drone", cnt(3)] : ["drone", cnt(4 + Math.min(3, (this.op.n - 1) >> 2)), "jet", 1], src, 12, mx.dest);
+        this._push(mx.grp); mx.n = mx.grp.length || 1;
+        if (k === "chase" && mx.grp[0]) { mx.vip = mx.grp[0]; mx.vip.name = "도주 호송대장"; }
+      }
+    },
+    _oTick(dt, mx) {
+      const k = mx.k, t = this.s.time;
+      if (VISIT[k]) {
+        const cur = mx.P[mx.vi];
+        if (this.auth && cur) {
+          if (this._xAnyNear(cur, 16, 40)) mx.prog += dt; else mx.prog = Math.max(0, mx.prog - dt * 0.6);
+          if (mx.prog >= mx.T) { mx.vi++; mx.prog = 0; }
+        }
+        if (mx.vi !== mx.shown) {   // 지점 하나 끝 (방장·팀원 모두)
+          for (let i = mx.shown; i < mx.vi; i++) { if (mx.orbs[i]) mx.orbs[i].visible = false; this.combat.fx.ring(mx.P[i], VISIT[k].col, 18, 0.9); }
+          mx.shown = mx.vi; this.s.hud.toast(`${VISIT[k].nm} ${mx.vi}/${mx.n} ${k === "recon" ? "지정" : "구출"}`, MT_OPS[k].css, 1.5, 22);
+        }
+        mx.orbs.forEach((g, i) => { if (g.visible) { g.rotation.y += dt * 0.8; g.userData.s.material.opacity = (i === mx.vi ? 0.14 + 0.04 * Math.sin(t * 3) : 0.06) + (i === mx.vi ? mx.prog / mx.T * 0.2 : 0); } });
+        if (this.auth && (mx.rfT -= dt) <= 0) { mx.rfT = 26; this._xRf(0); }
+        if (this.auth && mx.vi >= mx.n) { this._say([k === "recon" ? "표적 지정 완료. 지원 포격이 쓸어 간다." : "포로 확보. 구조선이 닿는다."], 0.2); this._devDone(); return; }
+      } else if (k === "escort") {
+        const O = mx.orb;
+        let near = false;
+        for (const a of this.list) if (a.alive && !a.isProp && !a.invulnerable && Math.hypot(a.pos.x - O.position.x, a.pos.z - O.position.z) < HALT_R && Math.abs(a.pos.y - O.position.y) < 70) { near = true; break; }
+        mx.halt = near;
+        if (this.auth) {
+          if (!near && mx.s < mx.L) mx.s = Math.min(mx.L, mx.s + SPEED * dt);
+          mx.ambI = mx.ambI || 0;
+          if (mx.ambI < mx.amb.length && mx.s >= mx.amb[mx.ambI] * mx.L) { mx.ambI++; this._xRf(40 + mx.ambI); }
+        } else if (!near && mx.s < mx.L) mx.s = Math.min(mx.L, mx.s + SPEED * dt);
+        const f = mx.s / mx.L, q = mx.from.clone().lerp(mx.to, f);
+        if (!this.tight) q.y = this.s.world.h(q.x, q.z) + 12;
+        O.position.copy(q); O.rotation.y += dt * 0.8; O.userData.s.material.opacity = near ? 0.28 : 0.12;
+        if (this.auth && (mx.rfT -= dt) <= 0) { mx.rfT = 30; this._xRf(0); }
+        if (this.auth && mx.s >= mx.L - 0.5 && !near) { this._say(["수송대가 목적지에 닿았다."], 0.2); this._devDone(); return; }
+      } else {
+        const left = mx.grp.filter((a) => a.alive).length;
+        mx.left = left;
+        if (this.auth && k === "chase" ? (mx.vip && !mx.vip.alive) : this.auth && left === 0) { this._devDone(); return; }
+        if (this.auth && (mx.rfT -= dt) <= 0) { mx.rfT = 30; this._xRf(0); }
+      }
+      if (this.auth && mx.t > mx.tmax && !mx.fb) { mx.fb = true; this._say(["사령부 지원이 도착했다. 상황 종료."], 0.2); this._devDone(); }
+    },
+    _oWave(code) {
+      const mx = this.mx, cnt = (n) => this._xCnt(n), C = mx.k === "escort" && code >= 41 ? mx.orb.position.clone().lerp(mx.to, 0.15) : mx.C;
+      if (code === 41 || code === 42) {
+        C.y = this.tight ? this._airY(C.x, C.z, 8) : this.s.world.h(C.x, C.z);
+        this._push(this._xGroup(["robot", 1, "drone", cnt(3)], C, 20, mx.orb.position.clone()));
+        this.s.hud.toast("수송대 앞에 매복 — 쓸어내라", "#ff8a3a", 1.5, 22); return;
+      }
+      this._push(this._xGroup(["drone", cnt(2)], mx.C, this.tight ? 8 : 16));
+      this.s.hud.toast("적 증원 접근", "#ff8a3a", 1.4, 22);
+    },
+    _oHud(mx) {
+      const k = mx.k, rest = Math.max(0, Math.ceil(mx.tmax - mx.t)), tl = rest < 60 && !mx.fb ? ` · 지원까지 ${rest}초` : "";
+      if (VISIT[k]) return { sub: `${VISIT[k].nm} ${mx.vi}/${mx.n} ${k === "recon" ? "지정" : "구출"}${tl}`, bar: (mx.vi + mx.prog / mx.T) / mx.n, hint: mx.vi < mx.n ? (mx.prog > 0 ? `${Math.ceil(mx.T - mx.prog)}초 더 — 표시 안에 머물러라` : "빛 표시 안으로 들어가 머물러라") : "" };
+      if (k === "escort") return { sub: `수송대 ${Math.round(mx.s)}/${Math.round(mx.L)}m${mx.halt ? " · 멈춤" : ""}${tl}`, bar: mx.s / mx.L, warn: mx.halt, hint: mx.halt ? "수송대 곁의 적을 먼저 쓸어내라" : "" };
+      if (k === "chase") return { sub: `도주 호송대 추적${tl}`, bar: mx.vip && mx.vip.alive ? 0.1 : 1, hint: mx.vip && mx.vip.alive ? "우두머리를 따라잡아 격파" : "" };
+      return { sub: `수송 무리 ${mx.n - (mx.left || 0)}/${mx.n} 격추${tl}`, bar: (mx.n - (mx.left || 0)) / mx.n, hint: "" };
+    },
+    _oObjective(o, mx) {
+      const k = mx.k; o.color = MT_OPS[k].css;
+      if (VISIT[k]) { const p = mx.P[mx.vi]; if (!p) return null; o.pos = p; o.label = `${VISIT[k].nm} ${mx.vi + 1}/${mx.n}`; return o; }
+      if (k === "escort") { o.pos = mx.orb.position; o.label = "수송대"; return o; }
+      const me = this.me; let b = null, bd = 1e9;
+      const L = k === "chase" ? (mx.vip && mx.vip.alive ? [mx.vip] : []) : mx.grp.filter((a) => a.alive);
+      for (const a of L) { const q = a.pos.distanceTo(me.pos); if (q < bd) { bd = q; b = a; } }
+      if (!b) return null; o.pos = b.pos; o.label = b.name; return o;
+    },
+    _oBonus(mx) {
+      if (mx.fb) return [0, " · 사령부 지원"];
+      return mx.t < 150 ? [90, ` · 신속 ${MT_OPS[mx.k].name}`] : [0, ""];
+    },
+    _oNet(mx) {
+      const rk = mx.rk.slice(-40), r0 = mx.rk.length - rk.length;
+      return ["o", VISIT[mx.k] ? mx.vi : Math.round((mx.s || 0) * 10) / 10, VISIT[mx.k] ? Math.round(mx.prog * 10) / 10 : 0, mx.fb ? 1 : 0, r0, rk];
+    },
+    _oApply(v, mx) {
+      if (v[0] !== "o") return;
+      if (VISIT[mx.k]) { const vi = Math.max(0, Math.min(mx.n, v[1] | 0)); if (vi > mx.vi) mx.vi = vi; mx.prog = Math.max(0, Math.min(30, +v[2] || 0)); }
+      else if (mx.k === "escort") { const s = Math.max(0, Math.min(mx.L, +v[1] || 0)); if (Math.abs(s - mx.s) > 8) mx.s = s; else mx.s += (s - mx.s) * 0.3; }
+      if (v[3]) mx.fb = true;
+      const r0 = v[4] | 0, rk = v[5]; if (Array.isArray(rk)) rk.forEach((c, j) => { if (r0 + j >= mx.rk.length || mx.rk[r0 + j] === undefined) mx.rk[r0 + j] = c | 0; });
+    },
+  });
+}
+
 export const MT_X = {
   breach: { name: "방화문 돌파", icon: "🚪", css: "#5ac8ff", col: 0x5ac8ff, desc: "방화문을 차례로 열고 안쪽 목표를 부숴라" },
   collapse: { name: "붕괴 터널 탈출", icon: "🪨", css: "#e0a868", col: 0xe0a868, desc: "깊숙한 표적을 부수고, 무너지는 터널을 앞질러 출구로" },
   train: { name: "장갑 열차 추격", icon: "🚂", css: "#ff6ad0", col: 0xff6ad0, desc: "달아나는 장갑 열차를 맨 뒤부터 부수고 기관차를 멈춰라" },
+  ...MT_OPS,
 };
-export const X_KINDS = ["breach", "collapse", "train"];
-const TMAX = { breach: 300, collapse: 280, train: 300 };
+export const X_KINDS = ["breach", "collapse", "train", ...OPS_KINDS];
+const isO = (k) => OPS_KINDS.includes(k);
+const TMAX = { breach: 300, collapse: 280, train: 300, recon: 210, rescue: 230, intercept: 200, escort: 260, chase: 240 };
 const HACK_T = 12, HACK_R = 12, GUARD_T = 20, GUARD_R = 40, SHIELD_MAX = 40;
 const FRONT = { wait: 3, v0: 5, v1: 8.5, ramp: 25, back: 30, dmg: 0.4, safe: 40, ahead: 45, exitR: 18, side: 40 };
 const CAR_L = 12, LOCO_L = 14, CAR_GAP = 1.6;
@@ -61,6 +192,7 @@ function plProj(pl, x, z) {
 const yawQ = (n) => _q.setFromAxisAngle(_up, Math.atan2(n.x, n.z));
 
 export function installIndoor(P) {
+  installOps(P);
   Object.assign(P, {
     // 움직이는 충돌 상자 (문·열차·잔해 벽). 임무가 끝나면 _mxFree 가 거둔다
     _xBox(h, tag) { const c = this.s.world.col.addDynamic(h, tag); (this.dynC || (this.dynC = [])).push(c); return c; },
@@ -130,13 +262,15 @@ export function installIndoor(P) {
       const d = this.st.dev || {}, op = this.op.k || this.op.n;
       const mx = (this.mx = { k, xk: true, t: 0, tmax: (d.tmax || TMAX[k]) + Math.round(op * 10), fb: false, done: false, n: 1, rk: [], rfT: 18, pts: this._devPts() });
       this.rfN = 0; this.cp = 0;
-      if (k === "breach") this._setupBreach(mx, d);
+      if (isO(k)) this._oSetup(k, mx, d);
+      else if (k === "breach") this._setupBreach(mx, d);
       else if (k === "collapse") this._setupCollapse(mx, d);
       else this._setupTrain(mx, d);
     },
     _xTick(dt) {
       const mx = this.mx;
       mx.t += dt;
+      if (isO(mx.k)) return this._oTick(dt, mx);
       if (mx.k === "breach") return this._breachTick(dt, mx);
       if (mx.k === "collapse") return this._collapseTick(dt, mx);
       return this._trainTick(dt, mx);
@@ -144,6 +278,7 @@ export function installIndoor(P) {
     // 증원 순번 k (strike.js _reinforce → 같은 씨앗): 코드대로 무리를 낸다
     _xWave(k) {
       const mx = this.mx, code = mx.rk[k] !== undefined ? mx.rk[k] : 0, cnt = (n) => this._xCnt(n);
+      if (isO(mx.k)) return this._oWave(code);
       if (mx.k === "breach") {
         const D = mx.doors;
         if (code >= 1 && code <= D.length) {   // 문 code 가 열렸다 → 그 뒤 방에 새 무리 (마지막은 코어 방)
@@ -608,10 +743,11 @@ export function installIndoor(P) {
     },
 
     // ── 공통: HUD · 목표 · 보너스 · 협동 ──
-    _xHud() { const mx = this.mx; return mx.k === "breach" ? this._breachHud(mx) : mx.k === "collapse" ? this._collapseHud(mx) : this._trainHud(mx); },
-    _xObjective(o) { const mx = this.mx; o.color = MT_X[mx.k].css; return mx.k === "breach" ? this._breachObj(o, mx) : mx.k === "collapse" ? this._collapseObj(o, mx) : this._trainObj(o, mx); },
+    _xHud() { const mx = this.mx; if (isO(mx.k)) return this._oHud(mx); return mx.k === "breach" ? this._breachHud(mx) : mx.k === "collapse" ? this._collapseHud(mx) : this._trainHud(mx); },
+    _xObjective(o) { const mx = this.mx; o.color = MT_X[mx.k].css; if (isO(mx.k)) return this._oObjective(o, mx); return mx.k === "breach" ? this._breachObj(o, mx) : mx.k === "collapse" ? this._collapseObj(o, mx) : this._trainObj(o, mx); },
     _xBonus() {
       const mx = this.mx;
+      if (isO(mx.k)) return this._oBonus(mx);
       if (mx.fb) return [0, " · 사령부 지원"];
       if (mx.k === "breach") return mx.t < 150 ? [120, " · 신속 돌파"] : [0, ""];
       if (mx.k === "collapse") return mx.caught ? [0, ` · 붕괴에 ${mx.caught}번 휩쓸림`] : [150, " · 붕괴에 한 번도 안 잡힘"];
@@ -619,12 +755,14 @@ export function installIndoor(P) {
     },
     _xNet() {
       const mx = this.mx, rk = mx.rk.slice(-40), r0 = mx.rk.length - rk.length;
+      if (isO(mx.k)) return this._oNet(mx);
       if (mx.k === "breach") { const cur = mx.doors[mx.di]; return ["b", mx.di, cur ? Math.round(cur.prog * 10) / 10 : 0, cur && cur.go ? 1 : 0, mx.fb ? 1 : 0, r0, rk]; }
       if (mx.k === "collapse") return ["c", mx.ph, Math.round(mx.fs * 10) / 10, Math.round(mx.fv * 10) / 10, Math.round(mx.fw * 10) / 10, mx.fb ? 1 : 0, r0, rk];
       return ["t", Math.round(mx.s * 10) / 10, Math.round(mx.v * 10) / 10, mx.end ? 1 : 0, mx.fb ? 1 : 0, r0, rk];
     },
     _xApply(v) {
       const mx = this.mx, R = (i) => { const r0 = v[i] | 0, rk = v[i + 1]; if (Array.isArray(rk)) rk.forEach((c, j) => { if (r0 + j >= mx.rk.length || mx.rk[r0 + j] === undefined) mx.rk[r0 + j] = c | 0; }); };
+      if (isO(mx.k)) return this._oApply(v, mx);
       if (mx.k === "breach" && v[0] === "b") {
         const di = Math.max(0, Math.min(mx.n, v[1] | 0));
         for (let i = mx.di; i < di; i++) this._breachOpen(i);

@@ -202,7 +202,7 @@ export class StrikeGuide {
       this.css = (o && o.color) || "#8ff4ff";
       this._fg = m.phase === "fight" && o && o.pos && o.pos.distanceTo(me.pos) > 45 ? { p: o.pos, r: 8, zone: false } : null;
     }
-    if (m.phase === "rest") { const gg = m.gateGoal(); if (gg) return { p: gg.pos, r: 10, zone: false }; return { p: m.target, r: m.enterR || 50, zone: true }; }   // 장벽이 막고 있으면 그 목표로 안내
+    if (m.phase === "rest") { const gg = m.gateGoal(); if (gg) return { p: gg.pos, r: 10, zone: false }; const vg = m.viaGoal && m.viaGoal(); if (vg) return { p: vg.p, r: 55, zone: true, zi: vg.zi }; return { p: m.target, r: m.enterR || 50, zone: true }; }   // 장벽이 막고 있으면 그 목표로 안내
     return this._fg;
   }
   // 층: 지상 출구 광장 위인가 (def.surface)
@@ -243,7 +243,7 @@ export class StrikeGuide {
       else pts = gridLeg(from, G.x, G.z);
       this.gy = gTop ? S.y + 2.5 : navY(G.x, G.z, G.y + 2.5);
     } else {
-      const m = this.m, zi = g.zone && m.st.zi !== undefined && m.route ? m.st.zi : -1;
+      const m = this.m, zi = g.zone && g.zi !== undefined && m.route ? g.zi : g.zone && m.st.zi !== undefined && m.route ? m.st.zi : -1;
       const path = zi >= 0 ? m.route.path(from.x, from.z, zi) : [[G.x, G.z]];
       pts = [from.clone()].concat(path.map(([x, z]) => ground(x, z)));
       pts[pts.length - 1].set(G.x, Math.max(G.y, w.h(G.x, G.z)) + 3, G.z);
