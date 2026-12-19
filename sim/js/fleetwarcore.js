@@ -88,13 +88,46 @@ const ZN = [
 ];
 // 구역 그래프 (구역 수별)
 const GRAPH = { 5: [[1, 2], [0, 3], [0, 3], [1, 2, 4], [3]], 6: [[1, 2], [0, 3], [0, 4], [1, 4, 5], [2, 3, 5], [3, 4]], 7: [[1, 2], [0, 3], [0, 4], [1, 4, 5], [2, 3, 5], [3, 4, 6], [5]] };
-export const LAYOUT = {
-  5: [[-6.4, 0, 0.4], [-2.6, 1, 3.9], [-2.8, -0.6, -3.9], [2.6, 0.8, -3], [6.4, 0.2, 0.8]],
-  6: [[-6.4, 0, 0.4], [-3.2, 1.1, 3.8], [-3, -0.7, -3.8], [1.8, 0.9, 4.2], [2.4, -0.6, -3.9], [6.6, 0.2, 0.4]],
-  7: [[-6.6, 0, 0.4], [-3.6, 1, 3.6], [-3.4, -0.6, -3.6], [0.2, 1.2, 5], [0.4, -0.8, -5], [4.2, 0.5, 1.6], [7, 0.2, 0.6]],
-};
+// 궤도 배치: 구역이 행성 주위의 실제 자리에 놓인다 — 저궤도(원형 궤도선 위) · 위성 뒤편/곁 · 라그랑주점 L1~L5(행성-위성, 행성-태양 기준) · 고리 평면
+//  sun: 태양 방향(도, xz 평면 · 0=오른쪽 · 90=화면 앞쪽). moons: n 이름 · a 궤도 반지름 · ph 처음 각도(도) · sp 각속도(rad/s) · sz 크기 · col 빛깔
+//  zones: ["orb", 반지름, 각도] 원궤도 · ["moon", 위성, 바깥으로, 옆으로] 위성 곁 · ["L", 위성, 1~5] 라그랑주점 · ["sun", 거리] 태양 쪽(+)/반대쪽(−) 라그랑주점 · ["ring", 반지름, 각도] 고리 위
+//  rings: 그릴 궤도선 반지름 ([반지름, 위성 번호 또는 -1]) — 구역 자리에 쓰이는 궤도는 자동으로 그린다
+export const ORBIT = [
+  { sun: -10, moons: [], zones: [["orb", 3.2, 175], ["orb", 4, 280.6], ["orb", 4.1, 237], ["sun", 3.8], ["sun", 7.9]] },
+  { sun: -5, moons: [], zones: [["orb", 3.3, 175], ["orb", 6.4, -528.9], ["orb", 4.1, -603], ["orb", 3.4, -475.5], ["sun", 4.6]] },
+  { sun: 200, moons: [{ n: "달", a: 4.7, ph: -24, sp: 0.012, sz: 0.34, col: 0xb8b4aa }], zones: [["orb", 3.3, 175], ["moon", 0, 0.7, -3.1], ["L", 0, 1], ["L", 0, 5], ["L", 0, 2], ["moon", 0, -0.9, 3.3]] },
+  { sun: 200, moons: [{ n: "포보스", a: 5.4, ph: 126, sp: 0.05, sz: 0.2, col: 0x8a7a6a }, { n: "데이모스", a: 4.5, ph: -21, sp: 0.022, sz: 0.17, col: 0x9a8c7c }], zones: [["orb", 3.4, 215], ["moon", 0, 0.4, 1], ["moon", 1, -0.5, -3.3], ["orb", 3, -11.9], ["orb", 7.4, -37.1], ["moon", 1, -0.5, 3.2]] },
+  { sun: 200, moons: [{ n: "이오", a: 4.3, ph: 265, sp: 0.03, sz: 0.28, col: 0xd8c070 }, { n: "에우로파", a: 5.1, ph: 222, sp: 0.02, sz: 0.26, col: 0xd8d4c8 }, { n: "가니메데", a: 5.4, ph: -30, sp: 0.014, sz: 0.36, col: 0x9a948a }], zones: [["orb", 3.6, 170], ["moon", 0, -0.9, -0.9], ["moon", 1, -0.5, -0.9], ["orb", 6.9, -44.6], ["moon", 2, 0.4, 1.1], ["L", 2, 4]] },
+  { sun: 200, moons: [{ n: "엔셀라두스", a: 4.2, ph: 138, sp: 0.025, sz: 0.18, col: 0xeef4ff }, { n: "타이탄", a: 5.1, ph: -44, sp: 0.012, sz: 0.34, col: 0xd8a860 }], zones: [["orb", 5.6, 175], ["ring", 3.5, 113.4], ["orb", 4.9, -80.4], ["moon", 0, 0.7, 0.8], ["moon", 1, 1.7, 0.6], ["ring", 3.5, -16.3], ["L", 1, 4]] },
+  { sun: 200, moons: [{ n: "트리톤", a: 5.2, ph: 41, sp: -0.016, sz: 0.3, col: 0xe6d8d0 }], zones: [["orb", 3.3, 175], ["moon", 0, -0.5, -2.2], ["orb", 5.9, 146.8], ["orb", 3.2, -90.3], ["L", 0, 5], ["L", 0, 2], ["moon", 0, -0.1, 2.4]] },
+];
+const KOR = ["수성", "금성", "지구", "화성", "목성", "토성", "해왕성"];
+// 구역 자리를 한 줄로 (구역 이름표 · 위성 이름표 옆에 작게)
+export function zoneTag(p, i) {
+  const O = ORBIT[p], z = O.zones[i], mn = (m) => O.moons[m].n;
+  if (z[0] === "orb") return z[1] < 4 ? "저궤도" : z[1] < 6 ? "중궤도" : "고궤도";
+  if (z[0] === "ring") return "고리 위";
+  if (z[0] === "moon") return z[2] > 0.5 ? `${mn(z[1])} 뒤편` : `${mn(z[1])} 곁`;
+  if (z[0] === "L") return `${KOR[p]}–${mn(z[1])} L${z[2]}`;
+  return z[1] < 0 ? "태양 반대 L2" : z[1] < 6 ? "태양 쪽 L1" : "태양 쪽 외곽";
+}
+const D2R = Math.PI / 180;
+const _kw = (r) => 0.0035 * Math.pow(3.2 / r, 1.5);   // 궤도 각속도(rad/s): 안쪽이 빠르다
+// 위성 m 의 자리 (t 초)
+export function moonPos(p, m, t = 0, o = [0, 0, 0]) { const M = ORBIT[p].moons[m], a = M.ph * D2R + M.sp * t; o[0] = Math.cos(a) * M.a; o[1] = 0; o[2] = Math.sin(a) * M.a; return o; }
+export function zonePos(p, i, t = 0, o = [0, 0, 0]) {
+  const O = ORBIT[p], [k, a, b, c] = O.zones[i];
+  if (k === "orb" || k === "ring") { const ang = b * D2R + _kw(a) * t; o[0] = Math.cos(ang) * a; o[1] = 0; o[2] = Math.sin(ang) * a; return o; }
+  if (k === "sun") { const sa = O.sun * D2R; o[0] = Math.cos(sa) * a; o[1] = 0; o[2] = Math.sin(sa) * a; return o; }
+  const M = moonPos(p, a, t, [0, 0, 0]), len = Math.hypot(M[0], M[2]), ux = M[0] / len, uz = M[2] / len;
+  if (k === "moon") { o[0] = M[0] + ux * b - uz * c; o[1] = 0; o[2] = M[2] + uz * b + ux * c; return o; }
+  // L
+  if (b === 1) { o[0] = M[0] * 0.68; o[2] = M[2] * 0.68; } else if (b === 2) { o[0] = M[0] * 1.3; o[2] = M[2] * 1.3; } else if (b === 3) { o[0] = -M[0]; o[2] = -M[2]; }
+  else { const r = (b === 4 ? 60 : -60) * D2R, cs = Math.cos(r), sn = Math.sin(r); o[0] = M[0] * cs - M[2] * sn; o[2] = M[0] * sn + M[2] * cs; }
+  o[1] = 0; return o;
+}
 const _zc = [];
-export const zonesOf = (p) => _zc[p] || (_zc[p] = ZN[p].map(([name, k, scen, brief], i, a) => ({ i, name, k, scen, brief, adj: GRAPH[a.length][i], pos: LAYOUT[a.length][i], core: i === a.length - 1, home: i === 0 })));
+export const zonesOf = (p) => _zc[p] || (_zc[p] = ZN[p].map(([name, k, scen, brief], i, a) => ({ i, name, k, scen, brief, adj: GRAPH[a.length][i], pos: zonePos(p, i), core: i === a.length - 1, home: i === 0 })));
 
 // ── 시나리오: 구역 전투의 단계 ──
 //  ph(종류, 수, 옵션): air 적 전투기 격추 · tur 적 함선 포탑 파괴 · gen 표적함 실드 발생기 파괴 · eng 표적함 엔진 파괴 · sink 표시된 함선 격침(ref) · esc 수송 항모 호위(초) · pts 신호점 통과 · sur 버티기(초)
@@ -104,31 +137,31 @@ const ph = (k, n, o = {}) => Object.assign({ k, n }, o);
 export const SCEN = {
   ambush: { name: "기습과 지원", tg: "cru", ph: () => [
     ph("air", 8, { say: "c|소수 전대다. 전투기부터 쓸어." }),
-    ph("tur", 4, { say: "o|외곽 포탑을 걷어내요. 지원이 올 수 있어요.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 16, tag: "sup", alert: "적 지원 함대 워프 감지" }] }),
+    ph("tur", 4, { say: "o|외곽 포대를 걷어내요. 지원이 올 수 있어요.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 16, tag: "sup", alert: "적 지원 함대 워프 감지" }] }),
     ph("sur", 45, { op: "지원 함대 대응", say: "c|대함대다! 물러서지 말고 버텨.", on: [{ e: "ally", size: "big", delay: 36, alert: "아군 대함대 도착 예정" }] }),
     ph("sink", 1, { ref: "tg", say: "c|이제 저 함선을 친다." })] },
   relay: { name: "중계함 차단", tg: "cru", ph: () => [
     ph("air", 6, { say: "c|중계함 쪽 전투기를 걷어낸다." }),
     ph("sink", 1, { ref: "relay", tl: 150, op: "중계함 격파", say: "o|중계함이 지원을 불러요. 시간 안에 끊어요.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 142, tag: "sup", alert: "150초 안에 중계 차단" }],
       ok: [{ e: "cut" }, { e: "say", t: "o|중계 끊었어요. 지원 신호가 사라졌어요." }], no: [{ e: "say", t: "c|늦었다. 대함대가 온다. 버텨." }] }),
-    ph("tur", 4, { say: "o|표적함 방어 포탑을 걷어내요." }),
+    ph("tur", 4, { say: "o|표적함 방어 포대를 걷어내요." }),
     ph("sink", 1, { ref: "tg" })] },
   supply: { name: "보급선 차단", tg: "bat", ph: () => [
     ph("air", 8, { say: "c|보급선 호위기부터 쓸어." }),
     ph("sink", 1, { ref: "supply", tl: 160, op: "보급 항모 격침", say: "o|적 보급 항모예요. 끊으면 수리가 멈춰요.",
       ok: [{ e: "noRe" }, { e: "say", t: "o|보급이 끊겼어요. 수리도 재출격도 없어요." }], no: [{ e: "rep" }, { e: "warp", sd: 1, size: "mid", far: 1, delay: 4, alert: "적 보급 증원 도착" }, { e: "say", t: "c|보급이 닿았다. 적이 다시 선다." }] }),
-    ph("gen", 1, { say: "o|표적 전함 실드 발생기를 노려요." }),
+    ph("gen", 1, { say: "o|표적 전함 등에 푸른 장치가 보여요. 레이저로 맞혀요." }),
     ph("sink", 1, { ref: "tg" })] },
   jammer: { name: "재머 파괴", tg: "bat", ph: () => [
     ph("air", 8, { say: "c|재머함 주변부터 정리한다." }),
     ph("sink", 1, { ref: "jam", op: "재머함 격파", say: "o|재머가 주포 지원을 막고 있어요.", ok: [{ e: "cn", v: 1 }, { e: "say", t: "o|재머 꺼졌어요. 기함 주포 지원 가능해요." }] }),
-    ph("eng", 1, { say: "o|표적 전함 엔진을 먼저 부숴요." }),
+    ph("eng", 1, { say: "o|표적 전함 후미의 추진 불꽃을 먼저 맞혀요." }),
     ph("sink", 1, { ref: "tg", say: "c|주포 지원을 요청해. 표적을 지시한다." })] },
   beacon: { name: "비컨 차단", tg: "cru", ph: () => [
     ph("air", 8, { say: "c|비컨 주변 전투기를 쓸어." }),
     ph("sink", 1, { ref: "bcn", tl: 150, op: "워프 비컨 파괴", say: "o|비컨이 증원 경로를 열어요. 부숴요.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 142, tag: "sup", alert: "150초 안에 비컨 파괴" }],
       ok: [{ e: "cut" }, { e: "say", t: "o|비컨 파괴. 증원 경로가 막혔어요." }], no: [{ e: "say", t: "c|경로가 열렸다. 증원이 온다." }] }),
-    ph("gen", 1, { say: "o|표적함 실드 발생기를 노려요." }),
+    ph("gen", 1, { say: "o|표적함 등의 푸른 장치를 맞혀요." }),
     ph("sink", 1, { ref: "tg" })] },
   escort: { name: "항모 호위", tg: "cru", ph: () => [
     ph("esc", 70, { op: "수송 항모 호위", say: "c|항모를 지켜라. 물러서면 안 된다.", ok: [{ e: "ally", size: "mid", delay: 2, alert: "아군 증원 도착" }], on: [{ e: "warp", sd: 1, size: "mid", far: 0, flank: 1, delay: 20, alert: "적 요격대 접근" }] }),
@@ -136,13 +169,13 @@ export const SCEN = {
     ph("sink", 1, { ref: "tg" })] },
   flank: { name: "측면 매복", tg: "bat", ph: () => [
     ph("air", 8, { say: "c|정면 전대부터 쓸어." }),
-    ph("tur", 4, { say: "o|포탑을 걷어내요. 측면이 불안해요.", on: [{ e: "warp", sd: 1, size: "mid", far: 0, flank: 1, delay: 12, alert: "측면 매복 감지" }] }),
-    ph("gen", 1, { op: "실드 발생기 파괴", say: "c|옆구리를 찔렸다. 표적부터 깬다." }),
+    ph("tur", 4, { say: "o|포대를 걷어내요. 측면이 불안해요.", on: [{ e: "warp", sd: 1, size: "mid", far: 0, flank: 1, delay: 12, alert: "측면 매복 감지" }] }),
+    ph("gen", 1, { op: "방어막 해제", say: "c|옆구리를 찔렸다. 표적부터 깬다." }),
     ph("sink", 1, { ref: "tg" })] },
   giant: { name: "거대 기함 출현", tg: "flag", ph: () => [
     ph("air", 8, { say: "c|기함 호위기부터 쓸어낸다." }),
-    ph("gen", 1, { say: "o|기함 실드 발생기를 노려요." }),
-    ph("eng", 1, { say: "c|엔진을 부수면 움직이지 못한다.", on: [{ e: "giant", delay: 8, alert: "거대 기함 워프 감지" }] }),
+    ph("gen", 1, { say: "o|기함 등의 푸른 장치를 맞혀요." }),
+    ph("eng", 1, { say: "c|후미 추진 불꽃을 꺼야 움직이지 못한다.", on: [{ e: "giant", delay: 8, alert: "거대 기함 워프 감지" }] }),
     ph("sink", 1, { ref: "tg", say: "c|거대 기함이다. 주포 지원을 쓴다." })] },
   recon: { name: "정찰과 반전", tg: "cru", ph: () => [
     ph("pts", 3, { op: "신호점 정찰", say: "o|신호점 세 곳을 지나가요. 적 동향을 봐요." }),
@@ -154,17 +187,17 @@ export const SCEN = {
     ph("sink", 1, { ref: "tg", say: "c|이제 우리가 밀어붙인다." })] },
   hunt: { name: "기함 사냥", tg: "flag", ph: () => [
     ph("air", 10, { say: "c|적 기함 호위기를 쓸어낸다." }),
-    ph("gen", 1, { say: "o|기함 실드 발생기를 노려요." }),
-    ph("eng", 1, { say: "c|엔진을 부숴 발을 묶는다." }),
+    ph("gen", 1, { say: "o|기함 등의 푸른 장치를 맞혀요." }),
+    ph("eng", 1, { say: "c|후미 추진 불꽃을 꺼서 발을 묶는다." }),
     ph("sink", 1, { ref: "tg", say: "c|기함을 친다. 주포 지원을 쓴다." })] },
   siege: { name: "요새 공성", tg: "sta", ph: () => [
     ph("air", 10, { say: "c|요새 호위기를 쓸어낸다." }),
-    ph("tur", 6, { say: "o|요새 포탑을 걷어내요.", on: [{ e: "warp", sd: 1, size: "mid", far: 1, delay: 18, alert: "요새 수비대 워프 감지" }] }),
-    ph("gen", 1, { say: "c|요새 실드 발생기를 깬다." }),
+    ph("tur", 6, { say: "o|요새 포대를 걷어내요.", on: [{ e: "warp", sd: 1, size: "mid", far: 1, delay: 18, alert: "요새 수비대 워프 감지" }] }),
+    ph("gen", 1, { say: "c|요새 방어막 장치를 깬다." }),
     ph("sink", 1, { ref: "tg", say: "c|요새를 무너뜨린다. 주포 지원 요청." })] },
 };
 export const PHT = {
-  air: ["제공권 확보", "적 전투기 {n}기 격추"], tur: ["방어망 제거", "적 함선 포탑 {n}개 파괴"], gen: ["실드 발생기 파괴", "표적함 실드 발생기 파괴"], eng: ["엔진 파괴", "표적함 엔진 파괴"],
+  air: ["제공권 확보", "적 전투기 {n}기 격추"], tur: ["방어망 제거", "적 함선의 포대 {n}곳 침묵"], gen: ["방어막 해제", "표적함 등의 푸른 장치를 타격"], eng: ["기동 봉쇄", "표적함 후미의 추진 불꽃을 타격"],
   sink: ["표적 격침", "표시된 함선 격침"], esc: ["수송 항모 호위", "항모를 {n}초 지켜라"], pts: ["신호점 정찰", "신호점 {n}곳 통과"], sur: ["버티기", "{n}초 버텨라"],
 };
 export const REFN = { tg: "표적함", relay: "중계함", supply: "보급 항모", jam: "재머함", bcn: "비컨함" };

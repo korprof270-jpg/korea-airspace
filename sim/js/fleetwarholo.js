@@ -357,12 +357,26 @@ function wireModel(k) {
   if (P.ring) { const b = V.length, n = 24; for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2; V.push([Math.cos(a) * 1.1, 0, Math.sin(a) * 1.1]); E.push([b + i, b + (i + 1) % n]); } }
   return (WCACHE[k] = { V, E });
 }
-export function drawWire(g, model, cx, cy, size, yaw, pit, color, alpha, lw = 1.2) {
+// 홀로그램 목표 지시: 글자 대신 와이어 모형 위의 해당 부위 강조 (모형 좌표)
+export function wireMarks(k, pk) {
+  const P = WPROF[k] || WPROF.cru, o = [];
+  if (pk === "eng") for (let i = 0; i < P.en; i++) o.push([(i - (P.en - 1) / 2) * 0.16, 0, -1.1, 0.1]);
+  else if (pk === "gen") o.push([0, 0.34, -0.25, 0.14]);
+  else if (pk === "tur") for (const z of [0.5, 0.15, -0.2]) for (const x of [-1, 1]) o.push([x * 0.1, 0.22, z, 0.08]);
+  else if (pk === "brg") o.push([0, 0.36, P.tw[0] - 0.1, 0.14]);
+  return o;
+}
+export function drawWire(g, model, cx, cy, size, yaw, pit, color, alpha, lw = 1.2, marks) {
   const m = model, cs = Math.cos(yaw), sn = Math.sin(yaw), cp = Math.cos(pit), sp = Math.sin(pit), pts = [];
   for (const [x, y, z] of m.V) { const X = x * cs + z * sn, Z = -x * sn + z * cs, Y = y * cp - Z * sp, Z2 = y * sp + Z * cp, k = 1 / (1 + Z2 * 0.18); pts.push([cx + X * size * k, cy - Y * size * k]); }
   g.save(); g.strokeStyle = color; g.globalAlpha *= alpha; g.lineWidth = lw; g.lineCap = "round"; g.beginPath();
   for (const [a, b] of m.E) { g.moveTo(pts[a][0], pts[a][1]); g.lineTo(pts[b][0], pts[b][1]); }
-  g.stroke(); g.restore();
+  g.stroke();
+  if (marks && marks.length) {   // 부위 강조: 고리 + 점 (깜빡임 없이 은은하게 밝아진 채 유지)
+    g.strokeStyle = "#ffd070"; g.fillStyle = "rgba(255,208,112,0.35)"; g.globalAlpha = Math.min(1, alpha * 1.1);
+    for (const [x, y, z, r] of marks) { const X = x * cs + z * sn, Z = -x * sn + z * cs, Y = y * cp - Z * sp, Z2 = y * sp + Z * cp, k = 1 / (1 + Z2 * 0.18), px = cx + X * size * k, py = cy - Y * size * k, rr = Math.max(2.5, r * size * k); g.beginPath(); g.arc(px, py, rr, 0, PI * 2); g.fill(); g.stroke(); }
+  }
+  g.restore();
 }
 const HCOL = "#7fe8ff", HWARN = "#ffb070", HRED = "#ff8a78";
 export class HoloUI {
@@ -372,7 +386,7 @@ export class HoloUI {
   push(e, B) {
     if (e.t === "ph") {
       const tgS = e.ref >= 0 ? B.S[e.ref] : B.tg, k = tgS ? tgS.k : "cru";
-      const P = { kind: "op", title: e.op, line: e.ln, say: e.say, tl: e.tl, k, ref: e.ref >= 0 ? e.ref : B.tg ? B.tg.id : -1, i: e.i, N: e.N, age: 0, dur: e.i === 0 ? 7.5 : 6, shrink: 0 };
+      const P = { kind: "op", pk: e.k, title: e.op, line: e.ln, say: e.say, tl: e.tl, k, ref: e.ref >= 0 ? e.ref : B.tg ? B.tg.id : -1, i: e.i, N: e.N, age: 0, dur: e.i === 0 ? 7.5 : 6, shrink: 0 };
       this.icon = { title: e.op, line: e.ln, tl: e.tl, k, i: e.i, N: e.N, t0: B.t, shown: 0, ref: P.ref, prog: 0 };
       this.q.push(P);
     } else if (e.t === "alert") this.q.push({ kind: "alert", title: e.sd ? "적 신호" : "아군 신호", line: e.txt, big: e.big, sd: e.sd, k: e.big ? "bat" : "cru", age: -(e.delay || 0), dur: 4.2, ref: -1, shrink: 0 });
@@ -418,7 +432,7 @@ export class HoloUI {
         if (P.kind === "op") { h.text(P.line, x + 10 * u, y + 54 * u, { size: 12, color: tint, shadow: false }); if (P.say) h.text(P.say, x + 10 * u, y + 72 * u, { size: 11, color: "#bfe9f5", shadow: false }); if (P.tl) h.text(`제한 ${Math.round(P.tl)}초`, x + 10 * u, y + 90 * u, { size: 11, color: HWARN, shadow: false, mono: true }); }
         // 와이어프레임 모형 (패널이 보이는 동안만 돈다)
         const wx = x + w - (big ? 74 : 44) * u, wy = y + (big ? 56 : 40) * u, sz = (big ? 46 : 30) * u;
-        drawWire(g, wireModel(P.k), wx, wy, sz, this.t * 0.7, 0.42, tint, 0.9, 1.1 * u);
+        drawWire(g, wireModel(P.k), wx, wy, sz, this.t * 0.7, 0.42, tint, 0.9, 1.1 * u, wireMarks(P.k, P.pk));
         if (big && ctx) this._radar(g, x + w - 112 * u, y + hh - 34 * u, 24 * u, ctx, P.ref, u);
         g.restore();
       }

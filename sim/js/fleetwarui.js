@@ -76,6 +76,8 @@ const CSS = `
 .fwscr.appr .fwside,.fwscr.appr .fwlab,.fwscr.appr .fwvw,.fwscr.appr .fwdock{opacity:0}
 .fwscr .zlab{position:absolute;left:0;top:0;transform:translate(-999px,0);z-index:1;text-align:center;white-space:nowrap;font-size:12px;font-weight:900;text-shadow:0 0 6px #020611,0 1px 2px #020611;line-height:1.25;pointer-events:none}
 .fwscr .zlab b{display:block;color:var(--c)}
+.fwscr .zlab .zt{display:block;font-style:normal;font-size:9.5px;font-weight:700;color:#8fb4c8}
+.fwscr .mlab{position:absolute;left:0;top:0;transform:translate(-999px,0);z-index:1;font-size:10px;font-weight:800;color:#b9c6d2;text-shadow:0 0 5px #020611,0 1px 2px #020611;pointer-events:none;white-space:nowrap}
 .fwscr .zlab .cb{display:block;width:62px;height:6px;margin:2px auto 0;border-radius:3px;background:#ff6a50;overflow:hidden;border:1px solid rgba(2,6,17,.85)}
 .fwscr .zlab .cb u{display:block;height:100%;background:#4fe0ff;transition:width .6s ease}
 .fwscr .zlab small{display:block;font-size:10.5px;color:#cfe0f5;font-weight:800}
@@ -121,7 +123,7 @@ const T = {
 
   s_fleetwar() {
     const u = this._fwU(), st = this._fwState();
-    this._fwLab = null; this._zLab = null;
+    this._fwLab = null; this._zLab = null; this._mLab = null;
     if (st && st.at >= 0 && !st.over && st.orb) return this._fwOrbitHtml(st, u);
     return this._fwMapHtml(st, u);
   },
@@ -157,7 +159,7 @@ const T = {
     if (this._ovp !== p || this._ovO !== O) { this._ov.set(p, O); this._ovp = p; this._ovO = O; }
     if (u.sel < 0 || u.sel >= Zd.length) u.sel = this._fwSelDefault(st);
     this._ov.sel = u.sel;
-    const labs = Zd.map((d, i) => `<div class="zlab${d.core ? " core" : ""}" data-z="${i}" style="--c:#fff"><b>${esc(d.name)}</b><span class="cb"><u style="width:50%"></u></span><small></small></div>`).join("");
+    const labs = Zd.map((d, i) => `<div class="zlab${d.core ? " core" : ""}" data-z="${i}" style="--c:#fff"><b>${esc(d.name)}</b><i class="zt">${esc(FW.zoneTag(O.p, i))}</i><span class="cb"><u style="width:50%"></u></span><small></small></div>`).join("");
     const rows = Zd.map((d, i) => `<button class="zrow" data-a="fwzone" data-v="${i}"><b>${esc(d.name)}</b><span class="cb"><u style="width:50%"></u></span></button>`).join("");
     const pro = u.pro ? `<div class="hp big in" id="hpPro"><i>작전 개요 · ${D.name}</i><b>${esc(S.why)}</b>${S.pro.map((l) => { const [c, t] = l.split("|"); return `<span>${SPK[c]} · ${esc(t)}</span>`; }).join("")}</div>` : "";
     const tags = `${lives(st)}<span class="tg">정복 <b>${FW.conquered(st)}</b>/7</span><span class="tg tm"><b class="orbt">${clock(O.t)}</b></span><span class="sp"></span>`;
@@ -165,7 +167,7 @@ const T = {
     if (u.confirmLeave) ov = `<div class="fwov"><div class="fwbox"><h3>궤도 이탈</h3><p>${O.zw + O.zl ? "싸운 뒤에 물러나면 패배로 칩니다(지휘력 −1)." : "싸우지 않았으니 벌은 없습니다."}</p><div class="btns"><button data-a="fwleaveno">계속</button><button class="pri" data-a="fwleaveyes">물러난다</button></div></div></div>`;
     else if (u.report) ov = this._fwReport(u.report);
     return `<div class="screen fwscr fwor"><style>${CSS}</style>${this._fwHead(`<h2>${D.name}<small>위협 ${p + 1}</small></h2>${tags}`, "fwleave")}
-      <div class="fwb"><div class="fwl"><div class="fwholo orb">${labs}${pro}<div class="hp" id="hpBrief"></div>${this._fwMsg()}</div></div>
+      <div class="fwb"><div class="fwl"><div class="fwholo orb">${labs}${FW.ORBIT[p].moons.map((m) => `<div class="mlab">${esc(m.n)}</div>`).join("")}${pro}<div class="hp" id="hpBrief"></div>${this._fwMsg()}</div></div>
       <div class="fwside"><div class="fwcard" id="zlist">${rows}</div><div class="zinf" id="zinf"></div></div></div><div class="fwfade${u.fadeIn ? " out" : ""}"></div>${ov}</div>`;
   },
   // 이름표 · 목록 · 상세 갱신 (0.4초마다)
@@ -219,7 +221,18 @@ const T = {
       const r = orb.getBoundingClientRect();
       this._ov.update(dt, { x: r.left, y: r.top, w: Math.max(50, r.width), h: Math.max(50, r.height) }, innerWidth, innerHeight);
       const o = { x: 0, y: 0, on: false };
-      (this._zLab || (this._zLab = [...orb.querySelectorAll(".zlab")])).forEach((L, i) => { this._ov.project(i, o); L.style.transform = o.on ? `translate(${Math.round(o.x - r.left)}px,${Math.round(o.y - r.top)}px) translate(-50%,-100%)` : "translate(-999px,0)"; });
+      const labs = this._zLab || (this._zLab = [...orb.querySelectorAll(".zlab")]), rc = [];
+      labs.forEach((L, i) => {   // 표지 위에 라벨: 화면 밖으로 잘리지 않게 안쪽으로 밀고, 서로 겹치면 위아래로 벌린다
+        this._ov.project(i, o); const w = L.offsetWidth || 90, h = L.offsetHeight || 40;
+        let x = o.x - r.left, y = o.y - r.top;
+        x = Math.max(w / 2 + 2, Math.min(r.width - w / 2 - 2, x)); y = Math.max(h + 2, Math.min(r.height - 2, y));
+        rc[i] = { x, y, w, h, on: o.on };
+      });
+      const ord = rc.map((_, i) => i).sort((a, b) => rc[a].y - rc[b].y);
+      for (let n = 1; n < ord.length; n++) { const B = rc[ord[n]]; for (let m = 0; m < n; m++) { const A = rc[ord[m]]; if (Math.abs(A.x - B.x) < (A.w + B.w) / 2 && B.y - B.h < A.y && B.y > A.y - A.h) B.y = Math.min(r.height - 2, A.y + B.h + 2); } }
+      const ml = this._mLab || (this._mLab = [...orb.querySelectorAll(".mlab")]), op = { x: 0, y: 0, on: false };
+      ml.forEach((L, mi) => { this._ov.projectMoon(mi, op); L.style.transform = op.on ? `translate(${Math.round(op.x - r.left)}px,${Math.round(op.y - r.top)}px) translate(-50%,0)` : "translate(-999px,0)"; });
+      labs.forEach((L, i) => { const q = rc[i]; L.style.transform = q.on ? `translate(${Math.round(q.x)}px,${Math.round(q.y)}px) translate(-50%,-100%)` : "translate(-999px,0)"; });
       if ((u.domT -= dt) <= 0) { u.domT = 0.4; this._fwOrbDom(); }
       this.game.draw(this._ov.scene, this._ov.camera, mapBloom(this.game.q), 1);
       return true;

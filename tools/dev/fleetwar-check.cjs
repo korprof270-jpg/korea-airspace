@@ -34,7 +34,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
     await page.evaluate(() => { const g = window.__game; if (g.ui.tut) g.ui.tut.skipAll(); g.autoQ = false; g.ui.show("main"); });
   };
   // 페이지 안에서: (FW, g, m(전투 모드), B) 인자
-  const IN = (src, arg) => page.evaluate(([src, arg]) => import("./js/fleetwarcore.js").then((FW) => { const g = window.__game, m = g.session && g.session.mode; return new Function("FW", "g", "m", "B", "arg", src)(FW, g, m, m && m.B, arg); }), [src, arg]);
+  const IN = (src, arg) => page.evaluate(([src, arg]) => import("./js/fleetwarcore.js").then((FW) => { const g = window.__game, m = g.session && g.session.mode; const AF = Object.getPrototypeOf(async function () {}).constructor; return new AF("FW", "g", "m", "B", "arg", src)(FW, g, m, m && m.B, arg); }), [src, arg]);
   const layout = () => page.evaluate(() => ({
     hs: document.documentElement.scrollWidth > innerWidth,
     out: [...document.querySelectorAll(".fwscr button")].filter((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width && cs.visibility !== "hidden" && !e.closest(".fwside") && (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1); }).length,
@@ -70,6 +70,23 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   chk(Z.pro || true, "홀로그램 프롤로그 패널");
   await shot("2-orbit");
   L = await layout(); chk(!L.hs && !L.out && !L.blink, `궤도 화면 배치 (넘침 ${L.out} · 작은 단추 ${L.small} · 무한 반복 ${L.blink})`, true);
+  // 궤도 배치: 구역이 실제 궤도 자리(저궤도 · 위성 곁 · 라그랑주 · 고리)에 놓이고, 표지 · 라벨이 잘리거나 겹치지 않으며 탭이 표지 근처에서 잡힌다
+  const lay = await page.evaluate(async () => {
+    const FW = await import("./js/fleetwarcore.js"), ui = window.__game.ui, ov = ui._ov, orb = document.querySelector(".fwholo.orb"), r = orb.getBoundingClientRect(), o = { x: 0, y: 0, on: false };
+    const st = FW.load(), p = st.orb.p, Z = FW.zonesOf(p), pts = Z.map((_, i) => { ov.project(i, o, 0.25); return { x: o.x, y: o.y, on: o.on }; });
+    let minD = 1e9; for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) minD = Math.min(minD, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y));
+    const labs = [...orb.querySelectorAll(".zlab")].map((L) => L.getBoundingClientRect()), clipped = labs.filter((b) => b.left < r.left - 1 || b.right > r.right + 1 || b.top < r.top - 1 || b.bottom > r.bottom + 1).length;
+    let ov2 = 0; for (let i = 0; i < labs.length; i++) for (let j = i + 1; j < labs.length; j++) { const a = labs[i], b = labs[j]; if (a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2) ov2++; }
+    const picks = pts.map((q, i) => ov.pick(q.x + 22, q.y + 14) === i).filter(Boolean).length;
+    const tags = Z.map((_, i) => FW.zoneTag(p, i)), kinds = FW.ORBIT[p].zones.map((z) => z[0]);
+    return { n: Z.length, minD: Math.round(minD), clipped, ov2, picks, onAll: pts.every((q) => q.on), tags, anim: [...document.querySelectorAll(".fwor *")].filter((e) => getComputedStyle(e).animationIterationCount === "infinite").length, moons: FW.ORBIT[p].moons.length, extras: !!ov.ext && ov.ext.children.length };
+  });
+  chk(lay.onAll && lay.minD >= 40, `구역 표지가 서로 겹치지 않는다 (최소 간격 ${lay.minD}px)`);
+  chk(lay.clipped === 0, `구역 라벨이 화면 밖으로 잘리지 않는다 (잘림 ${lay.clipped})`);
+  chk(lay.ov2 === 0, `구역 라벨끼리 겹치지 않는다 (겹침 ${lay.ov2})`, true);
+  chk(lay.picks === lay.n, `표지 근처를 탭하면 그 구역이 잡힌다 (${lay.picks}/${lay.n})`);
+  chk(lay.extras >= 2 && lay.tags.every((t) => t), `궤도선·위성·구역 자리 표기 (${lay.tags.join(" / ")})`);
+  chk(lay.anim === 0, "궤도 화면에 무한 반복 CSS 애니메이션 없음");
   const o1 = await IN("const s = FW.load(); return { n: s.orb.Z.length, own: s.orb.Z.map((z) => z.own).join(''), home: s.orb.Z.findIndex((z) => z.home) }");
   chk(o1.n === Z.list, `전황: 구역 ${o1.n} · 점유 ${o1.own}`);
   // 궤도 전황은 자동으로 흐른다
@@ -108,6 +125,20 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await IN(face + `const t = B.S.filter((s) => !s.dead && s.side === 1 && s.k === 'cru' && s.warp <= 0)[0] || B.S.filter((s) => !s.dead && s.side === 1 && s.warp <= 0 && s.k !== 'sta')[0];
     const tp = [t.x * K, MID + t.y * K, t.z * K], p = [tp[0] - 45, tp[1] + 22, tp[2] + 55]; m.placePlayer(new V(p[0], p[1], p[2]), face([tp[0] - p[0], 0, tp[2] - p[2]])); return 0`);
   await wait(1500); await shot("4-drone-close");
+  // 부위: 이름표·표지 없음 · 레이저가 부위 볼륨에 닿을 때만 그 부위 체력이 준다
+  const wl = await IN(`const t = B.S.filter((s) => !s.dead && s.side === 1 && s.warp <= 0 && s.k !== 'sta' && m.prox.has(s.id))[0]; if (!t) return { none: 1 };
+    const P = m.prox.get(t.id), W = P.weak.find((w) => w.kind === 'tur') || P.weak[0]; if (!W) return { none: 1 };
+    const shoot = async (lat) => { const o = W.a.pos.clone(); o.y += 14; const tg = W.a.pos.clone(); tg.x += lat; const d = tg.sub(o).normalize(); const h0 = W.a.hp, n0 = m.combat.shots.length;
+      m.combat.fireLaser(m.me, o, d, 9, 0xffffff); const t0 = performance.now(); while (m.combat.shots.length > n0 && performance.now() - t0 < 4000) await new Promise((r) => setTimeout(r, 40)); return h0 - W.a.hp; };
+    let miss = 0, hit = 0; for (let i = 0; i < 3; i++) miss += await shoot(W.a.radius * 3.5); for (let i = 0; i < 3; i++) hit += await shoot(0);
+    const labels = [...m.prox.values()].flatMap((q) => q.weak.map((w) => (w.a.name || '') + (w.g.children.length ? 'M' : '') + (w.a.targetable && !w.a.noTarget ? 'T' : '')));
+    return { miss, hit, labels: labels.join('') };`);
+  chk(!wl.none, "부위 체력 시험 대상", true);
+  if (!wl.none) {
+    chk(wl.labels === "", "부위 이름표 · 표지 · 조준 대상 없음");
+    chk(wl.miss === 0, `빗나간 레이저는 부위 체력을 깎지 않는다 (${wl.miss})`, true);
+    chk(wl.hit > 0, `부위 볼륨에 닿은 레이저만 체력을 깎는다 (${wl.hit})`, true);
+  }
   // 약점 파괴 · 격추
   const wk0 = await IN("return B.wk.tur + B.wk.gen + B.wk.eng + B.wk.brg");
   const wr = await IN(`let n = 0; for (const [, P] of m.prox) for (const W of P.weak.slice()) { if (P.s.side === 1 && n < 2) { m.combat.damage(W.a, 99999, m.me); n++; } } return n`);

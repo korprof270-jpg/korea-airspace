@@ -23,8 +23,18 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
 const TIER = { low: { prox: 5, bot: [2, 3] }, med: { prox: 8, bot: [3, 5] }, high: { prox: 10, bot: [4, 7] } };
 const SZ = 2.5;   // 함선을 그리는 크기 배율 (시뮬 길이 × 축척 × SZ)
-const HULL_K = 14, WCOL = { tur: 0xffa04a, eng: 0xffe070, gen: 0x70c8ff, brg: 0xff6a6a }, WNAME = { tur: "포탑", eng: "엔진", gen: "실드 발생기", brg: "함교" };
-const WHP = { tur: 36, eng: 54, gen: 90, brg: 108 }, WR = { tur: 1.7, eng: 2.3, gen: 3.2, brg: 2.8 };
+const HULL_K = 14;
+// 부위 충돌 볼륨: 적 함선 모델(fleetwarmap.js shipGeo 의 e=1)의 엔진 · 포탑 · 발생기 · 함교 자리 (선체 좌표, 길이 단위). 이름표 · 표지 없음 — 레이저가 이 구에 닿을 때만 피해
+const WPOS = {
+  flag: { eng: [[-0.07, 0, -0.455], [0, 0, -0.455], [0.07, 0, -0.455]], tur: [[0.07, 0.056, 0.1], [-0.07, 0.056, 0.1], [0.07, 0.056, -0.05], [-0.07, 0.056, -0.05], [0.07, 0.056, 0.25], [-0.07, 0.056, 0.25]], gen: [[0, 0.1, -0.28]], brg: [[0, 0.09, -0.2]] },
+  cru: { eng: [[-0.04, 0, -0.37], [0.04, 0, -0.37]], tur: [[0, 0.074, 0.02], [0, 0.05, 0.2], [0, 0.05, -0.25]], gen: [[0, 0.06, -0.03]], brg: [[0, 0.05, -0.12]] },
+  des: { eng: [[-0.03, 0, -0.4], [0.03, 0, -0.4]], tur: [[0, 0.05, 0.1], [0, 0.05, -0.15]], gen: [[0, 0.05, 0]], brg: [[0, 0.045, -0.12]] },
+  car: { eng: [[-0.09, 0, -0.42], [-0.03, 0, -0.42], [0.03, 0, -0.42], [0.09, 0, -0.42]], tur: [[0.12, 0.07, 0.1], [-0.12, 0.07, 0.1], [0.12, 0.07, -0.1], [-0.12, 0.07, -0.1]], gen: [[0, 0.06, 0.1]], brg: [[-0.12, 0.1, -0.2]] },
+  sta: { eng: [[0, 0, -0.46]], tur: [[0, 0.1, 0.3], [0, 0.1, 0], [0, 0.1, -0.3], [0.1, 0.1, 0.15], [-0.1, 0.1, 0.15], [0.1, 0.1, -0.15], [-0.1, 0.1, -0.15], [0, 0.1, 0.45]], gen: [[0, 0.1, 0.55]], brg: [[0, 0, 0.66]] },
+};
+WPOS.bat = { ...WPOS.flag, tur: WPOS.flag.tur.map(([x, y, z]) => [x * 1.28, y * 1.5, z]), brg: [[0, 0.135, -0.2]], gen: [[0, 0.15, -0.28]] };
+const WR_K = { tur: 0.04, eng: 0.05, gen: 0.05, brg: 0.055 };   // 충돌 구 반지름(길이 단위)
+const WHP = { tur: 36, eng: 54, gen: 90, brg: 108 };
 const SORTIES = { easy: 6, normal: 5, mid: 4, hard: 3 };
 const CAPN = { flag: "기함", bat: "전함", cru: "순양함", des: "구축함", car: "항모", sta: "요새" };
 const simToWorld = (s, o) => o.set(s.x * K, MID + s.y * K, s.z * K);
@@ -56,10 +66,7 @@ export class FleetWarMode extends CombatMode {
     this.sb = new SpaceBattle(s.game.renderer, q, this.host); this.sb.bind(B);
     s.player.body.dragK = 0.4;
     // 보이지 않는 포대(함포 사격의 주인) · 약점 표지 재료
-    this.flakA = c.addProp(new THREE.Object3D(), { name: "함포", team: 1, radius: 1, hp: 1e6, maxHp: 1e6, static: true, targetable: false, noTarget: true, invulnerable: true });
-    this.wg = new THREE.SphereGeometry(1, 12, 8); this.wr = new THREE.TorusGeometry(1.5, 0.08, 6, 20);
-    this.wm = {}; for (const k in WCOL) this.wm[k] = new THREE.MeshBasicMaterial({ color: WCOL[k], transparent: true, opacity: 0.85, fog: false });
-    this.own.push(this.wg, this.wr, ...Object.values(this.wm));
+    this.flakA = c.addProp(new THREE.Object3D(), { name: "", noTarget: true, team: 1, radius: 1, hp: 1e6, maxHp: 1e6, static: true, targetable: false, noTarget: true, invulnerable: true });
     const sp = this._spawnPt(this.me); this.placePlayer(sp.pos, sp.yaw);
     for (let i = 0; i < this.T.bot[0]; i++) c.spawnBot({ kind: "ace", team: 0, respawns: true, name: `편대 ${i + 1}`, pos: this._spawnPt({ team: 0 }).pos });
     const ne = Math.round(this.T.bot[1] * (0.7 + 0.3 * this.dk));
@@ -93,34 +100,35 @@ export class FleetWarMode extends CombatMode {
   }
 
   // ── 대리 몸체: 가까운 대형함 · 약점 ──
-  _hullBoxes(s) { const L = FW.CL[s.k].len * K * SZ; return s.k === "sta" ? [[0, 0, 0, L * 0.4, L * 0.2, L * 0.4]] : [[0, 0, 0, L * 0.17, L * 0.1, L * 0.47], [0, L * 0.12, -L * 0.12, L * 0.07, L * 0.06, L * 0.13]]; }
+  // 선체 충돌 상자: 모델 몸통에 바짝 붙인다 — 부위 구(WPOS)가 표면 밖으로 튀어나와 레이저가 먼저 닿게
+  _hullBoxes(s) {
+    const L = FW.CL[s.k].len * K * SZ; if (s.k === "sta") return [[0, 0, 0, L * 0.4, L * 0.2, L * 0.4]];
+    const H = { flag: [0.09, 0.04, 0.4, -0.06], bat: [0.115, 0.06, 0.4, -0.06], cru: [0.065, 0.04, 0.4, -0.08], des: [0.05, 0.03, 0.38, -0.07], car: [0.15, 0.045, 0.4, -0.04] }[s.k] || [0.07, 0.04, 0.4, -0.06];
+    return [[0, 0, H[3] * L, H[0] * L, H[1] * L, H[2] * L]];
+  }
   _mkProxy(s) {
     const c = this.combat, w = this.s.world, node = new THREE.Object3D(); w.scene.add(node);
     const nm = (s.side ? "적 " : "아군 ") + (s.giant ? "거대 기함" : CAPN[s.k]), enemy = s.side === 1;
     const a = c.addProp(node, { name: nm, team: s.side, radius: FW.CL[s.k].len * K * SZ * 0.4, hp: 1000, maxHp: 1000, static: true, targetable: enemy, flagship: true, armor: 1 });
-    a.fwShip = s; a.ai = { lastHit: null, lastHitT: 0 };
+    a.fwShip = s; a.ai = { lastHit: null, lastHitT: 0 }; a.hitR = Math.max(1, FW.CL[s.k].len * K * SZ * 0.08);   // 몸 구는 작게 — 몸통 맞춤은 충돌 상자가 받고, 부위는 자기 구에 닿을 때만
     const cols = w.rider(node, this._hullBoxes(s), enemy ? "enemy" : "mover"); for (const cc of cols) cc.owner = a; a.colliders = cols;
     const P = { s, node, a, cols, weak: [] }; if (!s.wp0 && s.wp) s.wp0 = { ...s.wp };
     this._place(P);
-    if (enemy && s.wp) for (const kind of ["tur", "eng", "gen", "brg"]) for (let i = 0; i < s.wp[kind]; i++) P.weak.push(this._mkWeak(P, kind, i));
+    if (enemy && s.wp0) for (const kind of ["tur", "eng", "gen", "brg"]) {
+      const idx = []; for (let i = 0; i < s.wp0[kind]; i++) if (!(s.wdead && s.wdead[kind] && s.wdead[kind].includes(i))) idx.push(i);
+      for (const i of idx.slice(0, Math.max(0, s.wp[kind]))) P.weak.push(this._mkWeak(P, kind, i));
+    }
     return P;
   }
   // 약점 표지: 함선 몸통 위 (선체 좌표 · 길이 단위)
   _wOff(s, kind, i, o) {
-    const n = s.wp0 && s.wp0[kind] || 1;
-    if (kind === "tur") o.set((i % 2 ? 1 : -1) * 0.075, 0.1, 0.34 - Math.floor(i / 2) * 0.22 - (i % 2) * 0.05);
-    else if (kind === "eng") o.set((i - (n - 1) / 2) * 0.1, 0.0, -0.5);
-    else if (kind === "gen") o.set(0, 0.17, 0.1);
-    else o.set(0, 0.23, -0.1);
-    return o;
+    const T = (WPOS[s.k] || WPOS.cru)[kind], q = T[i % T.length]; return o.set(q[0], q[1], q[2]);
   }
   _mkWeak(P, kind, i) {
-    const s = P.s;
-    const g = new THREE.Group(), r = WR[kind] * (0.6 + FW.CL[s.k].len * K * SZ / 40), sph = new THREE.Mesh(this.wg, this.wm[kind]), ring = new THREE.Mesh(this.wr, this.wm[kind]);
-    sph.scale.setScalar(r * 0.6); ring.scale.setScalar(r); ring.rotation.x = PI / 2; g.add(sph, ring); this.s.world.scene.add(g);
+    const s = P.s, g = new THREE.Group(), r = Math.max(1.6, FW.CL[s.k].len * K * SZ * WR_K[kind]);
     const hp = WHP[kind] * (0.8 + 0.3 * this.dk);
-    const a = this.combat.addProp(g, { name: WNAME[kind], team: 1, radius: r * 1.1, hp, maxHp: hp, static: true, targetable: true, armor: 1 });
-    a.fwW = { id: s.id, kind, i }; a.ai = { lastHit: null, lastHitT: 0 };
+    const a = this.combat.addProp(g, { name: "", team: 1, radius: r, hp, maxHp: hp, static: true, targetable: true, noTarget: true, armor: 1 });   // noTarget: 조준 · 락온 대상 아님 — 맞으면 피해만
+    a.fwW = { id: s.id, kind, i }; a.ai = { lastHit: null, lastHitT: 0 }; a.weakOf = P.a;   // 몸 구보다 먼저 맞는다
     return { a, g, kind, i };
   }
   _place(P) {
@@ -128,7 +136,7 @@ export class FleetWarMode extends CombatMode {
     P.a.pos.copy(P.node.position); P.a.vel.set(Math.sin(s.yaw) * s.sp * K, 0, Math.cos(s.yaw) * s.sp * K);
     const pc = FW.hullPct(s); P.a.maxHp = 1000; P.a.hp = Math.max(1, pc * 1000); P.a.fwHp = pc;
     const L = FW.CL[s.k].len * K * SZ;
-    for (const W of P.weak) { if (!W.a.alive) continue; this._wOff(s, W.kind, W.i, _a).multiplyScalar(L).applyQuaternion(P.node.quaternion).add(P.node.position); W.g.position.copy(_a); W.a.pos.copy(_a); W.g.visible = s.warp <= 0; }
+    for (const W of P.weak) { if (!W.a.alive) continue; this._wOff(s, W.kind, W.i, _a).multiplyScalar(L).applyQuaternion(P.node.quaternion).add(P.node.position); W.g.position.copy(_a); W.a.pos.copy(_a); }
   }
   _dropProxy(P) {
     const c = this.combat, sc = this.s.world.scene;
@@ -153,14 +161,17 @@ export class FleetWarMode extends CombatMode {
       if (k && k.isPlayer && !s.dead) FW.hullHit(this.B, s.id, amt * HULL_K);
       a.hp = Math.max(1, FW.hullPct(s) * 1000); return;
     }
-    if (a.fwW) { if (!(k && k.isPlayer)) a.hp = Math.min(a.maxHp, a.hp + amt); return; }
+    if (a.fwW) { if (!(k && k.isPlayer)) a.hp = Math.min(a.maxHp, a.hp + amt); else this.s.fx.spark(a.pos, 0xffd27a, 4); return; }
   }
   _onKill(a, k) {
     const B = this.B;
     if (a.isPlayer) { if (--this.sortLeft < 0 && !this.over) this._end("lose"); else if (!this.over) this.s.hud.toast(`재출격 — 남은 ${Math.max(0, this.sortLeft)}회`, "#7fe6ff", 1.4, 18); return; }
     if (a.fwW) {
       const w = a.fwW, P = this.prox.get(w.id);
-      if (FW.weakHit(B, w.id, w.kind)) { this.s.fx.destroy(a.pos, 1.4); this.s.fx.debrisBurst(a.pos, 0x6a6a72, 8, 10, 0.8); this.s.hud.toast(`${WNAME[w.kind]} 파괴`, "#ffd24a", 1.2, 20); }
+      if (FW.weakHit(B, w.id, w.kind)) {   // 레이저가 부위 구에 닿아 체력이 다한 경우만 — 불꽃 · 연기 · 부품 이탈, 이후 그 자리에서 연기가 오른다
+        const sh = B.S[w.id]; sh.wdead = sh.wdead || {}; (sh.wdead[w.kind] = sh.wdead[w.kind] || []).push(w.i);
+        this.s.fx.destroy(a.pos, 1.4); this.s.fx.debrisBurst(a.pos, w.kind === "eng" ? 0xffb060 : 0x6a6a72, 10, 12, 0.9); this.s.fx.spark(a.pos, 0xffd27a, 14);
+      }
       if (P) { const W = P.weak.find((x) => x.a === a); if (W) { this.s.world.scene.remove(W.g); P.weak.splice(P.weak.indexOf(W), 1); } }
       this.combat.removeActor(a);
       return;
@@ -224,6 +235,13 @@ export class FleetWarMode extends CombatMode {
     }
   }
 
+  _smoke(dt) {
+    if ((this.smT = (this.smT || 0) - dt) > 0) return; this.smT = 0.16;
+    for (const [, P] of this.prox) {
+      const sh = P.s; if (!sh.wdead || sh.dead) continue; const L = FW.CL[sh.k].len * K * SZ;
+      for (const kind in sh.wdead) for (const i of sh.wdead[kind]) { this._wOff(sh, kind, i, _a).multiplyScalar(L).applyQuaternion(P.node.quaternion).add(P.node.position); this.s.fx.smoke(_a, L * 0.03, 1.8, 0.1, 0.5); if (kind === "eng" || Math.random() < 0.3) this.s.fx.spark(_a, 0xff9a50, 2); }
+    }
+  }
   update(dt) {
     const s = this.s, B = this.B, b = s.player.body;
     if (this.state === "countdown") { this.count = 99; if ((this.cd -= dt) <= 0) this.state = "run"; }
@@ -246,7 +264,7 @@ export class FleetWarMode extends CombatMode {
     this.holo.update(dt);
     if (b.pos.y < 40) b.vel.y += (40 - b.pos.y) * 0.9 * dt + 10 * dt;   // 보이지 않는 바닥 대신: 낮게 내려가면 부드럽게 밀어 올린다
     if (this.over) { if ((this.over.t += dt) > 3 && !this.left) setTimeout(() => this._leave(), 0); return; }
-    if (this.state === "run") { this._cannon(dt); this._flak(dt); }
+    if (this.state === "run") { this._cannon(dt); this._flak(dt); this._smoke(dt); }
     if (B.over && !this.over) this._end(B.over.win ? "win" : "lose");
     this.time = B.t;
   }
