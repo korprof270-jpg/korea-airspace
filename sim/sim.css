@@ -168,6 +168,8 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
 #touch .tbtns.top { top: calc(env(safe-area-inset-top) + 8px); right: calc(env(safe-area-inset-right) + 10px); flex-direction: row; }
 #touch .tbtns.fire { right: calc(env(safe-area-inset-right) + 12px); top: 24%; }
 /* 스킬 버튼: 오른쪽 조종석(아래 계기) 위. 회피는 왼쪽 위, 아이템 두 칸은 아래 양쪽 구석 (길게 눌러 옮길 수 있다 — touchlayout.js) */
+#touch .tbtns.cannon { right: calc(env(safe-area-inset-right) + 12px); top: 40%; }
+#touch .tbtns.cannon button { border-color: #7fe8ff; color: #bff4ff; }
 #touch .tbtns.skill { right: calc(env(safe-area-inset-right) + 18px); bottom: calc(env(safe-area-inset-bottom) + 140px); }
 #touch .tbtns.dodge { left: calc(env(safe-area-inset-left) + 168px); top: calc(env(safe-area-inset-top) + 30px); }
 #touch .tbtns.slot.s0 { left: calc(env(safe-area-inset-left) + 14px); bottom: calc(env(safe-area-inset-bottom) + 14px); }

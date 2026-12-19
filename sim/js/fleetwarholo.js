@@ -327,120 +327,157 @@ export class Holo {
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  BattleHolo — 작전지역 전체의 전황을 보여 주는 3D 홀로그램 탁자 (전투 화면에서 켜고 끈다)
-//  · 청록 선으로 그린 전장 상자 · 바닥 격자 · 함선 표지(원뿔: 우리 = 청록 · 적 = 붉은색 · 고른 함대 = 금빛) · 전투기 점 · 정거장 · 주포/미사일
-//  · 전투는 멈추지 않는다 (이 화면이 열려 있어도 sim 은 계속 흐른다). 입력은 fleetwarui.js 가 받아 아래 메서드를 부른다
-//  · rotate/zoom · project(월드→화면) · boxSelect(끌어서 고르기) · pick(눌러서 고르기) · ground(화면 → 고른 함대 높이의 평면 위 한 점)
+//  HoloUI — 구역 전투 안의 홀로그램 브리핑 (드론 시점 HUD 위에 그린다, fleetwarmode 가 쓴다)
+//  · 작전 하달: 청록 반투명 패널이 주사선과 함께 부드럽게 펼쳐지고(0.5초), 돌아가는 와이어프레임(표적함) + 레이더 점 + 한두 줄 글을 보여 준 뒤
+//    몇 초 뒤 HUD 구석의 작은 목표 아이콘(단계 · 목표 · 진행/시간 막대)으로 줄어든다. 깜빡임 · 흔들림 없음 (모든 변화는 부드러운 보간)
+//  · 점수 도달(25/50/75/100%): 호 게이지가 차올랐다 서서히 사라지는 배지. 증원 · 표적 노출 · 단계 완료: 같은 양식의 작은 알림
+//  · 주포 지원: 표적 지정 → 충전 → 발사 게이지 (아래 가운데)
+//  · 패널은 보일 때만 돌린다 (줄어든 아이콘은 정지한 작은 모형)
 // ══════════════════════════════════════════════════════════════════════════
-const HK_ = 0.0004, HY_ = 1.9;   // 월드 → 홀로 배율 (높이는 보기 좋게 늘린다)
-const hx3 = (B, x, y, z, o) => o.set(x * HK_, y * HK_ * HY_, z * HK_);
-export class BattleHolo {
-  constructor() {
-    const sc = (this.scene = new THREE.Scene()); sc.background = new THREE.Color(0x020812);
-    this.camera = new THREE.PerspectiveCamera(42, 2, 0.05, 80); this.yaw = -0.5; this.pit = 0.62; this.d = 7.4; this.W = 1; this.H = 1; this.B = null; this.sel = new Set(); this.t = 0;
-    const A = FW.ARENA, ax = A.x * HK_, ay = A.y * HK_ * HY_, az = A.z * HK_;
-    const mat = (c, o) => new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending });
-    // 전장 상자
-    const e = [], bx = [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1], [-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]];
-    for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]]) e.push(bx[a][0] * ax, bx[a][1] * ay, bx[a][2] * az, bx[b][0] * ax, bx[b][1] * ay, bx[b][2] * az);
-    const g1 = new THREE.BufferGeometry(); g1.setAttribute("position", new THREE.Float32BufferAttribute(e, 3)); sc.add(new THREE.LineSegments(g1, mat(0x3fd0ff, 0.55)));
-    // 바닥 격자 + 높이 눈금
-    const gl = []; for (let x = -A.x; x <= A.x + 1; x += 1400) gl.push(x * HK_, -ay, -az, x * HK_, -ay, az); for (let z = -A.z; z <= A.z + 1; z += 1200) gl.push(-ax, -ay, z * HK_, ax, -ay, z * HK_);
-    for (const f of [0, 0.5]) { const y = -ay + 2 * ay * f; if (f) for (let x = -A.x; x <= A.x + 1; x += 2800) gl.push(x * HK_, y, -az, x * HK_, y, az); }
-    const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.Float32BufferAttribute(gl, 3)); sc.add(new THREE.LineSegments(g2, mat(0x2a8fb8, 0.28)));
-    // 중앙선(양 진영의 경계) + 우리 쪽 · 적 쪽 바닥 빛
-    const cg = new THREE.BufferGeometry(); cg.setAttribute("position", new THREE.Float32BufferAttribute([0, -ay, -az, 0, -ay, az, 0, ay, -az, 0, ay, az], 3)); sc.add(new THREE.LineSegments(cg, mat(0x5fb0d0, 0.2)));
-    for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(ax, az * 2), new THREE.MeshBasicMaterial({ color: s < 0 ? 0x1a6a9a : 0x9a2a1a, transparent: true, opacity: 0.1, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); m.rotation.x = -PI / 2; m.position.set(s * ax * 0.5, -ay + 0.001, 0); sc.add(m); }
-    // 함선 표지(원뿔) · 전투기 점 · 줄 · 점선
-    const cone = new THREE.ConeGeometry(0.5, 1.4, 6); cone.rotateX(PI / 2);
-    this.cm = new THREE.InstancedMesh(cone, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }), 280); this.cm.count = 0; this.cm.frustumCulled = false; this.cm.setColorAt(0, new THREE.Color(0)); sc.add(this.cm);
-    this.NFI = 900; const fp = new Float32Array(this.NFI * 3), fc = new Float32Array(this.NFI * 3), fg = new THREE.BufferGeometry(); fg.setAttribute("position", new THREE.BufferAttribute(fp, 3)); fg.setAttribute("color", new THREE.BufferAttribute(fc, 3)); fg.setDrawRange(0, 0);
-    this.fi = new THREE.Points(fg, new THREE.PointsMaterial({ size: 0.028, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true })); this.fi.frustumCulled = false; sc.add(this.fi);
-    this.NL = 900; const mkL = (n, c, o) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 6), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 6), 3)); g.setDrawRange(0, 0); const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); l.frustumCulled = false; sc.add(l); return l; };
-    this.drop = mkL(320, 0, 0.35); this.beam = mkL(80, 0, 0.9); this.ordL = mkL(40, 0, 0.9);
-    this.ND = 600; const dg = new THREE.BufferGeometry(); dg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.ND * 3), 3)); dg.setAttribute("color", new THREE.BufferAttribute(new Float32Array(this.ND * 3), 3)); dg.setDrawRange(0, 0);
-    this.dots = new THREE.Points(dg, new THREE.PointsMaterial({ size: 0.04, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.dots.frustumCulled = false; sc.add(this.dots);
-    // 고른 함대 고리 · 기함 고리
-    const rg = new THREE.RingGeometry(0.9, 1, 28); rg.rotateX(-PI / 2); this.rings = new THREE.InstancedMesh(rg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), 40); this.rings.count = 0; this.rings.frustumCulled = false; this.rings.setColorAt(0, new THREE.Color(0)); sc.add(this.rings);
-    // 곁의 작은 행성
-    this.orb = null;
+const sstep = (u) => { u = u < 0 ? 0 : u > 1 ? 1 : u; return u * u * (3 - 2 * u); };
+const clampH = (v, a, b) => (v < a ? a : v > b ? b : v);
+// 와이어프레임 모형: 함급마다 단면(z 위치, 반폭, 반높이)을 이은 선 + 함교 · 엔진
+const WPROF = {
+  flag: { L: 1, st: [[-1, 0.2, 0.1], [-0.6, 0.34, 0.16], [0, 0.4, 0.2], [0.5, 0.3, 0.14], [1, 0.05, 0.04]], tw: [0.15, 0.22, 0.2], en: 3, wing: 0.3 },
+  bat: { L: 1, st: [[-1, 0.24, 0.12], [-0.4, 0.4, 0.2], [0.1, 0.44, 0.22], [0.6, 0.28, 0.12], [1, 0.04, 0.03]], tw: [0.1, 0.2, 0.22], en: 4, wing: 0.15 },
+  cru: { L: 1, st: [[-1, 0.14, 0.08], [-0.3, 0.22, 0.12], [0.3, 0.2, 0.1], [1, 0.03, 0.03]], tw: [0.0, 0.14, 0.16], en: 2, wing: 0.1 },
+  des: { L: 1, st: [[-1, 0.1, 0.06], [-0.2, 0.15, 0.08], [0.4, 0.1, 0.05], [1, 0.02, 0.02]], tw: [0.1, 0.08, 0.1], en: 2, wing: 0 },
+  car: { L: 1, st: [[-1, 0.36, 0.08], [-0.4, 0.5, 0.1], [0.4, 0.5, 0.1], [1, 0.22, 0.05]], tw: [0.3, 0.16, 0.2], en: 4, wing: 0 },
+  sta: { L: 1, st: [[-1, 0.5, 0.3], [-0.3, 0.7, 0.4], [0.3, 0.7, 0.4], [1, 0.5, 0.3]], tw: [0, 0.3, 0.3], en: 0, wing: 0, ring: 1 },
+};
+const WCACHE = {};
+function wireModel(k) {
+  if (WCACHE[k]) return WCACHE[k];
+  const P = WPROF[k] || WPROF.cru, V = [], E = [], N = 6, rings = [];
+  for (const [z, w, h] of P.st) { const r = []; for (let i = 0; i < N; i++) { const a = (i / N) * PI * 2 + PI / N; r.push(V.length); V.push([Math.cos(a) * w, Math.sin(a) * h * 1.2, z]); } rings.push(r); }
+  rings.forEach((r, i) => { for (let j = 0; j < N; j++) { E.push([r[j], r[(j + 1) % N]]); if (i) E.push([rings[i - 1][j], r[j]]); } });
+  const [tz, tw, th] = P.tw; if (th) { const b = V.length, y0 = 0.18; for (const [dx, dz, dy] of [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0], [-0.7, -0.7, 1], [0.7, -0.7, 1], [0.7, 0.7, 1], [-0.7, 0.7, 1]]) V.push([dx * tw * 0.5, y0 + dy * th, tz + dz * tw * 0.6]); for (let i = 0; i < 4; i++) { E.push([b + i, b + (i + 1) % 4]); E.push([b + 4 + i, b + 4 + (i + 1) % 4]); E.push([b + i, b + 4 + i]); } }
+  for (let i = 0; i < P.en; i++) { const x = (i - (P.en - 1) / 2) * 0.16, b = V.length; V.push([x, 0, -1], [x, 0, -1.18]); E.push([b, b + 1]); }
+  if (P.wing) { const b = V.length; V.push([-P.wing - 0.4, 0, -0.5], [P.wing + 0.4, 0, -0.5], [0, 0, 0.1]); E.push([b, b + 2], [b + 1, b + 2], [b, b + 1]); }
+  if (P.ring) { const b = V.length, n = 24; for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2; V.push([Math.cos(a) * 1.1, 0, Math.sin(a) * 1.1]); E.push([b + i, b + (i + 1) % n]); } }
+  return (WCACHE[k] = { V, E });
+}
+export function drawWire(g, model, cx, cy, size, yaw, pit, color, alpha, lw = 1.2) {
+  const m = model, cs = Math.cos(yaw), sn = Math.sin(yaw), cp = Math.cos(pit), sp = Math.sin(pit), pts = [];
+  for (const [x, y, z] of m.V) { const X = x * cs + z * sn, Z = -x * sn + z * cs, Y = y * cp - Z * sp, Z2 = y * sp + Z * cp, k = 1 / (1 + Z2 * 0.18); pts.push([cx + X * size * k, cy - Y * size * k]); }
+  g.save(); g.strokeStyle = color; g.globalAlpha *= alpha; g.lineWidth = lw; g.lineCap = "round"; g.beginPath();
+  for (const [a, b] of m.E) { g.moveTo(pts[a][0], pts[a][1]); g.lineTo(pts[b][0], pts[b][1]); }
+  g.stroke(); g.restore();
+}
+const HCOL = "#7fe8ff", HWARN = "#ffb070", HRED = "#ff8a78";
+export class HoloUI {
+  constructor() { this.reset(); }
+  reset() { this.pan = null; this.q = []; this.icon = null; this.notes = []; this.badge = null; this.t = 0; this.tg = null; }
+  // B.pev 의 사건 하나를 받는다. B: 전투(함선 정보 조회용)
+  push(e, B) {
+    if (e.t === "ph") {
+      const tgS = e.ref >= 0 ? B.S[e.ref] : B.tg, k = tgS ? tgS.k : "cru";
+      const P = { kind: "op", title: e.op, line: e.ln, say: e.say, tl: e.tl, k, ref: e.ref >= 0 ? e.ref : B.tg ? B.tg.id : -1, i: e.i, N: e.N, age: 0, dur: e.i === 0 ? 7.5 : 6, shrink: 0 };
+      this.icon = { title: e.op, line: e.ln, tl: e.tl, k, i: e.i, N: e.N, t0: B.t, shown: 0, ref: P.ref, prog: 0 };
+      this.q.push(P);
+    } else if (e.t === "alert") this.q.push({ kind: "alert", title: e.sd ? "적 신호" : "아군 신호", line: e.txt, big: e.big, sd: e.sd, k: e.big ? "bat" : "cru", age: -(e.delay || 0), dur: 4.2, ref: -1, shrink: 0 });
+    else if (e.t === "arrive") this.notes.push({ txt: e.txt, sd: e.sd, age: 0, dur: 3.4, big: e.big || e.giant });
+    else if (e.t === "note") this.notes.push({ txt: e.txt, sd: 0, age: 0, dur: 3.2 });
+    else if (e.t === "phdone") { if (this.icon) this.icon.done = e.ok ? 1 : -1; if (e.tl) this.notes.push({ txt: e.ok ? "작전 성공" : "시간 초과", sd: e.ok ? 0 : 1, age: 0, dur: 3.2, res: e.ok ? 1 : -1 }); }
+    else if (e.t === "ms") this.badge = { v: e.v, age: 0, from: this.badge ? this.badge.to : (e.v - 25) / 100, to: e.v / 100 };
+    else if (e.t === "cn") this.notes.push({ txt: e.st === "charge" ? "주포 충전 시작" : "주포 발사", sd: 0, age: 0, dur: 3 });
   }
-  bind(B) {
-    this.B = B; this.sel.clear();
-    if (this.orb) { this.scene.remove(this.orb); this.orb.geometry.dispose(); this.orb.material.map.dispose(); this.orb.material.dispose(); }
-    const R = 0.22 * FW.PLANETS[B.p].r + 0.18; this.orb = new THREE.Mesh(new THREE.SphereGeometry(R, 24, 16), new THREE.MeshBasicMaterial({ map: planetTexture(B.p, 256), transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending }));
-    this.orb.position.set(1.6, -0.9, FW.ARENA.z * HK_ + R + 0.5); this.scene.add(this.orb);
+  update(dt) {
+    dt = Math.min(dt, 0.1); this.t += dt;
+    if (!this.pan && this.q.length) { const n = this.q.shift(); this.pan = n; }
+    const P = this.pan;
+    if (P) { P.age += dt; if (P.age > P.dur + 0.7) { this.pan = null; if (P.kind === "op" && this.icon) this.icon.shown = 1; } }
+    for (let i = this.notes.length - 1; i >= 0; i--) { this.notes[i].age += dt; if (this.notes[i].age > this.notes[i].dur) this.notes.splice(i, 1); }
+    if (this.badge) { this.badge.age += dt; if (this.badge.age > 4.4) this.badge = null; }
   }
-  resize(W, H) { this.W = W; this.H = H; this.camera.aspect = W / H; this.camera.updateProjectionMatrix(); }
-  rotate(dx, dy) { this.yaw -= dx * 0.008; this.pit = Math.max(0.12, Math.min(1.45, this.pit + dy * 0.006)); }
-  zoom(k) { this.d = Math.max(2.6, Math.min(12, this.d * k)); }
-  _cam() {
-    const c = this.camera, cp = Math.cos(this.pit); c.position.set(Math.sin(this.yaw) * cp * this.d, Math.sin(this.pit) * this.d, Math.cos(this.yaw) * cp * this.d); c.lookAt(0, -0.1, 0); c.updateMatrixWorld(true); c.matrixWorldInverse.copy(c.matrixWorld).invert();
+  _box(g, x, y, w, h, a, col, u) {
+    g.save(); g.globalAlpha *= a; g.fillStyle = "rgba(10,60,84,0.34)"; g.fillRect(x, y, w, h);
+    g.fillStyle = "rgba(127,232,255,0.07)"; for (let yy = y + 2 * u; yy < y + h; yy += 4 * u) g.fillRect(x, yy, w, 1);
+    g.strokeStyle = col; g.lineWidth = 1.4 * u; const c = 9 * u;
+    g.beginPath(); g.moveTo(x, y + c); g.lineTo(x, y); g.lineTo(x + c, y); g.moveTo(x + w - c, y); g.lineTo(x + w, y); g.lineTo(x + w, y + c); g.moveTo(x + w, y + h - c); g.lineTo(x + w, y + h); g.lineTo(x + w - c, y + h); g.moveTo(x + c, y + h); g.lineTo(x, y + h); g.lineTo(x, y + h - c); g.stroke();
+    g.globalAlpha *= 0.4; g.strokeRect(x, y, w, h); g.restore();
   }
-  // 월드(sim) → 화면(px)
-  project(x, y, z, o = { x: 0, y: 0, z: 0, on: false }) {
-    const v = hx3(null, x, y, z, new V3()).applyMatrix4(this.camera.matrixWorldInverse).applyMatrix4(this.camera.projectionMatrix); o.z = v.z; o.on = v.z > -1 && v.z < 1;
-    o.x = (v.x * 0.5 + 0.5) * this.W; o.y = (-v.y * 0.5 + 0.5) * this.H; return o;
-  }
-  _pos(f) { const p = FW.fleetPos(this.B, f); return p.n ? p : null; }
-  // 화면 사각형 안에 있는 우리 함대(기함 함대 제외)
-  boxSelect(x0, y0, x1, y1) {
-    const a = Math.min(x0, x1), b = Math.max(x0, x1), c = Math.min(y0, y1), d = Math.max(y0, y1), out = [], o = {};
-    for (const f of this.B.F) { if (!FW.orderOk(this.B, f.id)) continue; const p = this._pos(f); if (!p) continue; this.project(p.x, p.y, p.z, o); if (o.on && o.x >= a && o.x <= b && o.y >= c && o.y <= d) out.push(f.id); }
-    return out;
-  }
-  // 눌러서 고르기: 가장 가까운 함대 (side: 0 우리 · 1 적) 또는 정거장 → { k: "fleet" | "sta", id, side }
-  pick(sx, sy, rad = 30) {
-    const B = this.B, o = {}; let best = null, bd = rad;
-    for (const f of B.F) { const p = this._pos(f); if (!p) continue; this.project(p.x, p.y, p.z, o); if (!o.on) continue; const d = Math.hypot(o.x - sx, o.y - sy) - (f.side === 0 ? 4 : 0); if (d < bd) { bd = d; best = { k: "fleet", id: f.id, side: f.side }; } }
-    for (const s of B.S) { if (s.k !== "sta" || s.dead) continue; this.project(s.x, s.y, s.z, o); if (!o.on) continue; const d = Math.hypot(o.x - sx, o.y - sy) - 8; if (d < bd) { bd = d; best = { k: "sta", id: s.id, side: s.side }; } }
-    return best;
-  }
-  // 화면의 한 점 → 높이 y(월드)의 평면 위 한 점
-  ground(sx, sy, wy = 0) {
-    const nx = (sx / this.W) * 2 - 1, ny = -(sy / this.H) * 2 + 1, c = this.camera, a = new V3(nx, ny, 0.5).unproject(c), dir = a.sub(c.position).normalize(), py = wy * HK_ * HY_;
-    if (Math.abs(dir.y) < 1e-4) return null; const t = (py - c.position.y) / dir.y; if (t < 0) return null;
-    const p = c.position.clone().addScaledVector(dir, t), A = FW.ARENA;
-    return { x: Math.max(-A.x, Math.min(A.x, p.x / HK_)), y: wy, z: Math.max(-A.z, Math.min(A.z, p.z / HK_)) };
-  }
-  // 고른 함대들의 평균 높이
-  selY() { let n = 0, y = 0; for (const id of this.sel) { const p = this._pos(this.B.F[id]); if (p) { y += p.y; n++; } } return n ? y / n : 0; }
-  frame(dt, W, H) {
-    const B = this.B; if (!B) return; if (W !== this.W || H !== this.H) this.resize(W, H); this.t += dt; this._cam();
-    const CL = FW.CL, cm = this.cm; let n = 0, nr = 0; const A = FW.ARENA, ay = A.y * HK_ * HY_;
-    for (const id of [...this.sel]) { const f = B.F[id]; if (!f || !FW.fleetAlive(B, f)) this.sel.delete(id); }
-    const sz = { flag: 0.19, bat: 0.15, cru: 0.11, des: 0.075, car: 0.14, sta: 0.28 }, V = new V3(), Q = new THREE.Quaternion(), Sc = new V3(), Mx = new THREE.Matrix4(), E = new THREE.Euler(), C = new THREE.Color();
-    const dp = this.drop.geometry.attributes, dpp = dp.position.array, dpc = dp.color.array; let nd = 0;
-    for (const s of B.S) {
-      if (s.dead || s.warp > 0 || n >= 280) continue; hx3(B, s.x, s.y, s.z, V); Q.setFromEuler(E.set(-s.pit, s.yaw, 0, "YXZ")); const k = sz[s.k] || 0.06; Sc.set(k, k, k);
-      cm.setMatrixAt(n, Mx.compose(V, Q, Sc));
-      const fl = B.F[s.fl], sel = fl && this.sel.has(fl.id);
-      cm.setColorAt(n, C.set(s.me ? 0xb8ffd0 : sel ? 0xffe27a : s.side ? (s.id === B.foeFlag ? 0xff9a60 : 0xff4a38) : 0x38d8ff));
-      n++;
-      if ((s.k !== "des" || sel) && nd < 320) { dpp.set([V.x, V.y, V.z, V.x, -ay, V.z], nd * 6); const c = s.side ? 0.5 : 0.25; dpc.set(s.side ? [0.5, 0.12, 0.08, 0.2, 0.04, 0.03] : [0.12, 0.4, 0.5, 0.04, 0.14, 0.2], nd * 6); nd++; }
-      if ((s.me || (s.side && s.id === B.foeFlag) || s.k === "sta" || sel) && nr < 40) { Mx.compose(V.clone().setY(-ay + 0.002), Q.identity(), Sc.set(k * 1.6 + 0.04, 1, k * 1.6 + 0.04)); this.rings.setMatrixAt(nr, Mx); this.rings.setColorAt(nr, C.set(s.me ? 0xb8ffd0 : sel ? 0xffe27a : s.side ? 0xff6a50 : 0x50d8ff)); nr++; }
+  // ctx: { B, dots: [{x, z, s, t}] (−1..1), arenaX, arenaZ }
+  draw(h, B, ctx) {
+    const g = h.g, u = h.u, L = h.L, col = HCOL;
+    g.save();
+    const P = this.pan;
+    if (P && P.age >= 0) {
+      const big = P.kind === "op", W0 = (big ? 310 : 230) * u, H0 = (big ? 128 : 78) * u, X0 = L.l + 8 * u, Y0 = L.t + 6 * u;
+      const ex = sstep(P.age / 0.5), sh = sstep((P.age - P.dur) / 0.7);
+      let x = X0, y = Y0, w = W0, hh = H0 * ex, a = Math.min(1, P.age / 0.4) * 0.92;
+      if (sh > 0) { const ic = this._iconRect(h), k = sh; x = X0 + (ic.x - X0) * k; y = Y0 + (ic.y - Y0) * k; w = W0 + (ic.w - W0) * k; hh = H0 + (ic.h - H0) * k; a = 0.92 * (1 - k * 0.6); }
+      const tint = P.kind === "alert" && P.sd ? HRED : col;
+      this._box(g, x, y, w, hh, a, tint, u);
+      if (ex > 0.7 || sh > 0) {
+        g.save(); g.beginPath(); g.rect(x, y, w, hh); g.clip(); g.globalAlpha *= a * (1 - sh);
+        const ct = sstep((P.age - 0.3) / 0.4);
+        g.globalAlpha *= ct;
+        h.text(P.kind === "op" ? `작전 ${P.i + 1}/${P.N}` : P.title, x + 10 * u, y + 15 * u, { size: 10, color: tint, shadow: false, mono: true });
+        h.text(P.kind === "op" ? P.title : P.line, x + 10 * u, y + (P.kind === "op" ? 34 : 38) * u, { size: P.kind === "op" ? 17 : 14, color: "#eaffff", shadow: false });
+        if (P.kind === "op") { h.text(P.line, x + 10 * u, y + 54 * u, { size: 12, color: tint, shadow: false }); if (P.say) h.text(P.say, x + 10 * u, y + 72 * u, { size: 11, color: "#bfe9f5", shadow: false }); if (P.tl) h.text(`제한 ${Math.round(P.tl)}초`, x + 10 * u, y + 90 * u, { size: 11, color: HWARN, shadow: false, mono: true }); }
+        // 와이어프레임 모형 (패널이 보이는 동안만 돈다)
+        const wx = x + w - (big ? 74 : 44) * u, wy = y + (big ? 56 : 40) * u, sz = (big ? 46 : 30) * u;
+        drawWire(g, wireModel(P.k), wx, wy, sz, this.t * 0.7, 0.42, tint, 0.9, 1.1 * u);
+        if (big && ctx) this._radar(g, x + w - 112 * u, y + hh - 34 * u, 24 * u, ctx, P.ref, u);
+        g.restore();
+      }
+      // 주사선: 펼쳐지는 동안 위에서 아래로 한 번 훑는다
+      if (P.age < 0.7) { const sy = y + hh * sstep(P.age / 0.6); g.save(); g.globalAlpha *= 0.6 * (1 - P.age / 0.7); g.fillStyle = col; g.fillRect(x, sy, w, 1.5 * u); g.restore(); }
     }
-    cm.count = n; cm.instanceMatrix.needsUpdate = true; if (n) cm.instanceColor.needsUpdate = true; this.rings.count = nr; this.rings.instanceMatrix.needsUpdate = true; if (nr) this.rings.instanceColor.needsUpdate = true;
-    this.drop.geometry.setDrawRange(0, nd * 2); dp.position.needsUpdate = dp.color.needsUpdate = true;
-    // 전투기
-    const fa = this.fi.geometry.attributes; let nf = 0; for (const f of B.FI) { if (f.dead || nf >= this.NFI) continue; hx3(B, f.x, f.y, f.z, V); fa.position.setXYZ(nf, V.x, V.y, V.z); if (f.side) fa.color.setXYZ(nf, 1, 0.3, 0.2); else fa.color.setXYZ(nf, 0.3, 0.85, 1); nf++; }
-    this.fi.geometry.setDrawRange(0, nf); fa.position.needsUpdate = fa.color.needsUpdate = true;
-    // 주포 · 미사일
-    const ba = this.beam.geometry.attributes; let nb = 0; for (const s of B.S) { if (s.dead || !(s.bT > 0) || nb >= 80) continue; hx3(B, s.x, s.y, s.z, V); ba.position.setXYZ(nb * 2, V.x, V.y, V.z); hx3(B, s.bx, s.by, s.bz, V); ba.position.setXYZ(nb * 2 + 1, V.x, V.y, V.z); const c = s.side ? [1, 0.45, 0.3] : [0.5, 0.95, 1]; ba.color.setXYZ(nb * 2, c[0], c[1], c[2]); ba.color.setXYZ(nb * 2 + 1, c[0] * 0.5, c[1] * 0.5, c[2] * 0.5); nb++; }
-    for (const m of B.M) { if (m.dead || nb >= 80) continue; hx3(B, m.x, m.y, m.z, V); ba.position.setXYZ(nb * 2, V.x, V.y, V.z); ba.position.setXYZ(nb * 2 + 1, V.x - m.vx * HK_ * 0.25, V.y - m.vy * HK_ * HY_ * 0.25, V.z - m.vz * HK_ * 0.25); const c = m.side ? [1, 0.7, 0.3] : [0.7, 1, 1]; ba.color.setXYZ(nb * 2, c[0], c[1], c[2]); ba.color.setXYZ(nb * 2 + 1, 0, 0, 0); nb++; }
-    this.beam.geometry.setDrawRange(0, nb * 2); ba.position.needsUpdate = ba.color.needsUpdate = true;
-    // 명령 점선: 우리 함대의 현재 명령
-    const da = this.dots.geometry.attributes; let ndot = 0; const oa = this.ordL.geometry.attributes; let no = 0;
-    for (const f of B.F) {
-      if (f.side !== 0 || !f.ord || f.id === 0 || !FW.fleetAlive(B, f) || f.ord.src !== "me") continue; const p = this._pos(f); if (!p) continue; const o = f.ord; let tx, ty, tz;
-      if (o.k === "move") { tx = o.x; ty = o.y; tz = o.z; } else if (o.k === "atk") { if (o.tf >= 0) { const q = this._pos(B.F[o.tf]); if (!q) continue; tx = q.x; ty = q.y; tz = q.z; } else { const t = B.S[o.tgt]; if (!t || t.dead) continue; tx = t.x; ty = t.y; tz = t.z; } } else if (o.k === "follow") { const t = B.S[o.tgt]; if (!t) continue; tx = t.x; ty = t.y; tz = t.z; } else continue;
-      const atk = o.k === "atk", col = atk ? [1, 0.45, 0.3] : [1, 0.9, 0.45], sel = this.sel.has(f.id);
-      const L = Math.hypot(tx - p.x, ty - p.y, tz - p.z), N = Math.min(28, Math.max(4, Math.round(L * HK_ * 7)));
-      for (let i = 1; i <= N && ndot < this.ND; i++) { const k = i / N; hx3(B, p.x + (tx - p.x) * k, p.y + (ty - p.y) * k, p.z + (tz - p.z) * k, V); da.position.setXYZ(ndot, V.x, V.y, V.z); da.color.setXYZ(ndot, col[0] * (sel ? 1 : 0.7), col[1] * (sel ? 1 : 0.7), col[2] * (sel ? 1 : 0.7)); ndot++; }
-      if (no < 40) { hx3(B, tx, ty, tz, V); oa.position.setXYZ(no * 2, V.x, V.y, V.z); oa.position.setXYZ(no * 2 + 1, V.x, -ay, V.z); oa.color.setXYZ(no * 2, col[0], col[1], col[2]); oa.color.setXYZ(no * 2 + 1, col[0] * 0.2, col[1] * 0.2, col[2] * 0.2); no++; }
+    // 작은 목표 아이콘
+    if (this.icon && (this.icon.shown || (P && P.kind !== "op"))) this._icon(h, B, u);
+    // 알림
+    let ny = L.t + 8 * u;
+    for (const n of this.notes) {
+      const k = sstep(n.age / 0.5) * sstep((n.dur - n.age) / 0.6), w = 250 * u, x = L.cx - w / 2, y = ny + 36 * u;
+      g.save(); g.globalAlpha *= k * 0.95; this._box(g, x, y, w, 26 * u, 1, n.sd ? HRED : n.res ? (n.res > 0 ? "#9fffb0" : HWARN) : col, u);
+      h.text(n.txt, L.cx, y + 14 * u, { size: n.big ? 15 : 13, color: n.sd ? "#ffd0c8" : "#eaffff", shadow: false, align: "center", base: "middle" }); g.restore(); ny += 32 * u;
     }
-    this.dots.geometry.setDrawRange(0, ndot); da.position.needsUpdate = da.color.needsUpdate = true; this.ordL.geometry.setDrawRange(0, no * 2); oa.position.needsUpdate = oa.color.needsUpdate = true;
-    if (this.orb) this.orb.rotation.y += dt * 0.05;
+    if (this.badge) this._badge(h, u);
+    if (B.cn) this._cannon(h, B, u);
+    g.restore();
   }
-  dispose() { this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
+  _iconRect(h) { const u = h.u; return { x: h.L.l + 8 * u, y: h.L.t + 6 * u, w: 200 * u, h: 44 * u }; }
+  _icon(h, B, u) {
+    const I = this.icon, r = this._iconRect(h), g = h.g, P = this.pan; if (P && P.kind === "op") return;
+    const k = I.shown ? 1 : 0.7; g.save(); g.globalAlpha *= k;
+    this._box(g, r.x, r.y, r.w, r.h, 0.8, I.done < 0 ? HWARN : HCOL, u);
+    drawWire(g, wireModel(I.k), r.x + 22 * u, r.y + 22 * u, 14 * u, 0.9, 0.42, HCOL, 0.85, 1 * u);
+    h.text(`${I.i + 1}/${I.N}  ${I.title}`, r.x + 44 * u, r.y + 14 * u, { size: 11, color: "#eaffff", shadow: false });
+    h.text(I.line, r.x + 44 * u, r.y + 28 * u, { size: 10, color: "#9fdcec", shadow: false });
+    const prog = this.icProg = (this.icProg === undefined || this.icI !== I.i ? 0 : this.icProg) + ((B.pl && B.pl[I.i] ? clampH(B.pl[I.i].v / Math.max(1, B.pl[I.i].n), 0, 1) : 0) - (this.icProg || 0)) * 0.1; this.icI = I.i;
+    g.fillStyle = "rgba(127,232,255,0.18)"; g.fillRect(r.x + 44 * u, r.y + 35 * u, r.w - 54 * u, 3 * u); g.fillStyle = HCOL; g.fillRect(r.x + 44 * u, r.y + 35 * u, (r.w - 54 * u) * prog, 3 * u);
+    if (I.tl && B.ph) {
+      const left = clampH(1 - (B.t - B.pl[I.i].t0) / I.tl, 0, 1), sm = this.tlS === undefined || this.tlI !== I.i ? 1 : this.tlS; this.tlS = sm + (left - sm) * 0.15; this.tlI = I.i;
+      const y = r.y + r.h + 4 * u, w = r.w; g.fillStyle = "rgba(255,176,112,0.16)"; g.fillRect(r.x, y, w, 4 * u); g.fillStyle = left > 0.3 ? HCOL : HWARN; g.fillRect(r.x, y, w * this.tlS, 4 * u);
+      h.text(`${Math.ceil(left * I.tl)}`, r.x + w + 5 * u, y + 2 * u, { size: 10, color: left > 0.3 ? "#bfe9f5" : HWARN, shadow: false, mono: true, base: "middle" });
+    }
+    g.restore();
+  }
+  _radar(g, cx, cy, R, ctx, ref, u) {
+    g.save(); g.strokeStyle = "rgba(127,232,255,0.5)"; g.lineWidth = u; g.beginPath(); g.arc(cx, cy, R, 0, PI * 2); g.stroke(); g.globalAlpha *= 0.5; g.beginPath(); g.arc(cx, cy, R * 0.5, 0, PI * 2); g.stroke(); g.globalAlpha *= 2;
+    for (const d of ctx.dots || []) { const x = cx + d.x * R * 0.95, y = cy + d.z * R * 0.95; g.fillStyle = d.s ? HRED : HCOL; g.globalAlpha = d.id === ref ? 1 : 0.8; g.fillRect(x - 1.2 * u, y - 1.2 * u, 2.4 * u, 2.4 * u); if (d.id === ref) { g.strokeStyle = "#fff"; g.beginPath(); g.arc(x, y, 4.5 * u, 0, PI * 2); g.stroke(); } }
+    g.restore();
+  }
+  _badge(h, u) {
+    const b = this.badge, g = h.g, a = sstep(b.age / 0.6) * sstep((4.4 - b.age) / 1.2), v = b.from + (b.to - b.from) * sstep(b.age / 1.1), cx = h.L.cx, cy = h.L.t + 150 * u, R = 26 * u;
+    g.save(); g.globalAlpha *= a * 0.95; g.fillStyle = "rgba(10,60,84,0.34)"; g.beginPath(); g.arc(cx, cy, R + 6 * u, 0, PI * 2); g.fill();
+    g.strokeStyle = "rgba(127,232,255,0.22)"; g.lineWidth = 4 * u; g.beginPath(); g.arc(cx, cy, R, 0, PI * 2); g.stroke();
+    g.strokeStyle = HCOL; g.lineCap = "round"; g.beginPath(); g.arc(cx, cy, R, -PI / 2, -PI / 2 + PI * 2 * v); g.stroke();
+    h.text(`${Math.round(v * 100)}%`, cx, cy, { size: 14, color: "#eaffff", shadow: false, align: "center", base: "middle", mono: true });
+    h.text("임무 점수", cx, cy + R + 14 * u, { size: 11, color: HCOL, shadow: false, align: "center", base: "middle" }); g.restore();
+  }
+  _cannon(h, B, u) {
+    const c = B.cn; if (!c || (c.cred <= 0 && c.st === "idle" && c.cd <= 0)) return;
+    const g = h.g, w = 190 * u, x = h.L.cx - w / 2, y = h.L.b - 70 * u;
+    let lab, k, col = HCOL;
+    if (c.st === "charge") { lab = "주포 충전"; k = c.t / c.dur; } else if (c.st === "fire") { lab = "주포 발사"; k = 1 - c.t / c.dur; col = "#eaffff"; }
+    else if (c.cd > 0) { lab = "재충전"; k = 1 - c.cd / 45; col = "#7a98a8"; } else if (c.lock) { lab = "주포 잠김"; k = 0; col = "#7a98a8"; }
+    else if (c.mark > 0.05) { lab = "표적 지정"; k = c.mark / 2.2; } else { lab = `주포 지원 ×${c.cred}`; k = 1; }
+    this.cK = this.cK === undefined ? k : this.cK + (k - this.cK) * 0.2;
+    g.save(); this._box(g, x, y, w, 24 * u, 0.85, col, u);
+    h.text(lab, x + 8 * u, y + 12 * u, { size: 11, color: "#eaffff", shadow: false, base: "middle" });
+    g.fillStyle = "rgba(127,232,255,0.18)"; g.fillRect(x + 78 * u, y + 9 * u, w - 88 * u, 6 * u); g.fillStyle = col; g.fillRect(x + 78 * u, y + 9 * u, (w - 88 * u) * clampH(this.cK, 0, 1), 6 * u); g.restore();
+  }
 }

@@ -10,7 +10,8 @@ import { planetTexture, ringTexture, ringGeo } from "../fleetwarholo.js";
 import { PLANETS } from "../fleetwarcore.js";
 
 const V3 = THREE.Vector3, PI = Math.PI;
-export const FW_MID = 320, FW_SIZE = 760;
+export const FW_MID = 320, FW_SIZE = 1150, FW_TOP = 700, FW_K = 0.2;   // 함대전 구역 전장: 한 변 ±1150 (전투 sim 의 ±5600 을 FW_K 배로 줄여 얹는다)
+const SC = 1.7;   // 지형 틀은 ±700 기준으로 짜 두었다 — 위치 · 크기를 SC 배로 키워 큰 전장에 깐다
 // R·D: 배경 행성의 반지름·거리 · sunI·disc: 햇빛 세기·해 크기(태양에서 멀수록 작고 어둡다) · atm: 대기 테두리 빛 · rock: 떠다니는 바위 빛깔 · tint: 구름·안개 빛깔
 const VIS = [
   { R: 900, D: 2700, sunC: 0xfff0d2, sunI: 4.6, disc: 8, hemi: 0.8, hs: 0xffe6c0, hg: 0x70604c, atm: [0.5, 0.45, 0.4, 0.12], rock: [0x6f675c, 0x5a5560, 0x7a6e60], tint: 0x6a5238, exp: 1.0 },
@@ -81,7 +82,7 @@ function puffs(w, list, color, alpha) {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
   const o = new Float32Array(list.length * 4), sh = new Float32Array(list.length);
-  list.forEach((p, i) => { o.set(p, i * 4); sh[i] = 0.55 + hsh(i * 31 + 7) * 0.45; });
+  list.forEach((p, i) => { o.set([p[0] * SC, FW_MID + (p[1] - FW_MID) * SC, p[2] * SC, p[3] * SC], i * 4); sh[i] = 0.55 + hsh(i * 31 + 7) * 0.45; });
   g.setAttribute("off", new THREE.InstancedBufferAttribute(o, 4)); g.setAttribute("shade", new THREE.InstancedBufferAttribute(sh, 1));
   g.instanceCount = list.length;
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { col: { value: new THREE.Color(color) }, al: { value: alpha } },
@@ -96,8 +97,18 @@ function puffs(w, list, color, alpha) {
   w.disposables.push({ dispose() { g.dispose(); m.material.dispose(); } });
 }
 
-function build(w, p, k, v) {
-  const V = VIS[p], T = TPL[k] || "open", r = w.rand, lo = w.quality === "low", M = FW_MID;
+// 지형 틀의 좌표 · 크기를 SC 배로 (바닥이 없는 우주라 고도는 FW_MID 기준)
+function scaled(w) {
+  const M = FW_MID, Y = (y) => M + (y - M) * SC, W = Object.create(w);
+  W.blob = (x, y, z, a, b, c, col, o) => w.blob(x * SC, Y(y), z * SC, a * SC, b * SC, c * SC, col, o);
+  W.sph = (x, y, z, r, col, o) => w.sph(x * SC, Y(y), z * SC, r * SC, col, o);
+  W.box = (x, y, z, a, b, c, col, o) => w.box(x * SC, Y(y), z * SC, a * SC, b * SC, c * SC, col, o);
+  W.cyl = (x, y, z, r, h, col, o) => w.cyl(x * SC, Y(y), z * SC, r * SC, h * SC, col, o);
+  W.pipe = (x1, y1, z1, x2, y2, z2, r, col, o) => w.pipe(x1 * SC, Y(y1), z1 * SC, x2 * SC, Y(y2), z2 * SC, r * SC, col, o);
+  return W;
+}
+function build(w0, p, k, v) {
+  const w = scaled(w0), V = VIS[p], T = TPL[k] || "open", r = w.rand, lo = w.quality === "low", M = FW_MID;
   const rock = (x, y, z, s, c) => w.blob(x, y, z, s * (0.8 + r() * 0.5), s * (0.6 + r() * 0.4), s * (0.8 + r() * 0.5), c ?? V.rock[(r() * 3) | 0], { mat: "std:rock", grad: [0.55, 1.12] });
   // 가운데 띠(양쪽 함대 사이)에 덩이를 뿌린다. 함대가 서는 자리(x ±240 언저리)는 비운다
   const scatter = (n, s0, s1, xr, yr, c) => { for (let i = 0; i < n; i++) { const x = (r() * 2 - 1) * xr, z = (r() * 2 - 1) * 520, y = M + (r() * 2 - 1) * yr; if (Math.abs(Math.abs(x) - 250) < 70 && Math.abs(z) < 200) continue; rock(x, y, z, s0 + r() * r() * (s1 - s0), c); } };
@@ -142,20 +153,20 @@ function build(w, p, k, v) {
     scatter(lo ? 6 : 10, 6, 22, 170, 180, undefined);
     puffs(w, Array.from({ length: lo ? 8 : 12 }, () => [(r() * 2 - 1) * 600, M + (r() * 2 - 1) * 240, (r() * 2 - 1) * 640, 120 + r() * 160]), V.tint, 0.1);
   }
-  backdrop(w, p, v, T === "cloud" ? 0.8 : T === "post" ? 1.1 : 1);
+  backdrop(w0, p, v, T === "cloud" ? 0.8 : T === "post" ? 1.1 : 1);
 }
 
 function def(p, k, v) {
   const V = VIS[p], T = TPL[k] || "open", cloud = T === "cloud", tint = new THREE.Color(V.tint);
   const fc = cloud ? tint.clone().multiplyScalar(0.22).getHex() : 0x05070f;
   return {
-    id: `fw_${p}_${k}_${v}`, name: PLANETS[p].name, desc: "", size: FW_SIZE, ceiling: 640, seed: 733 + p * 97 + v * 13 + k.length * 7 + k.charCodeAt(0), fwPlanet: p,
+    id: `fw_${p}_${k}_${v}`, name: PLANETS[p].name, desc: "", size: FW_SIZE, ceiling: FW_TOP, seed: 733 + p * 97 + v * 13 + k.length * 7 + k.charCodeAt(0), fwPlanet: p,
     env: {
       stars: true, cloud: 0, noWind: true, noShadow: true,
       sky: cloud ? { top: 0x000004, horizon: tint.clone().multiplyScalar(0.16).getHex(), bottom: tint.clone().multiplyScalar(0.07).getHex() } : { top: 0x000004, horizon: 0x03040c, bottom: 0x000000 },
       sunDir: DIRS[v][1], sunColor: V.sunC, sun: V.sunI * (k === "shade" ? 0.55 : k === "glare" ? 1.25 : 1), sunDisc: V.disc,
       hemi: V.hemi * (k === "shade" ? 0.6 : 1), hemiSky: V.hs, hemiGround: V.hg, toon: { sun: 0.66, fill: 0.3 },
-      fog: cloud ? { color: fc, near: 260, far: 2400 } : { color: fc, near: 1000, far: 3800 }, exposure: V.exp, glow: 2.0, bloom: { strength: 0.34, radius: 0.5, threshold: 0.92 }, look: { scatter: 0.06, shafts: 0.08 },
+      fog: cloud ? { color: fc, near: 500, far: 3400 } : { color: fc, near: 1000, far: 3800 }, exposure: V.exp, glow: 2.0, bloom: { strength: 0.34, radius: 0.5, threshold: 0.92 }, look: { scatter: 0.06, shafts: 0.08 },
     },
     spawn: { pos: [-300, FW_MID, 0], yaw: -90 },
     thumb: { pos: [-260, FW_MID + 60, 240], look: [200, FW_MID - 60, -200] },

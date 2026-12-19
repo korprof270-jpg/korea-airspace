@@ -125,7 +125,7 @@ export function drawCombatHud(c, h, o = {}) {
     const b = h.bracket(a.pos, cam, a.radius * 1.15, col, lab, K, em ? 3.4 : enemy ? 2.6 : 2);   // 아군(윙맨) 이름표는 없앴다 — 파란 꺾쇠만
     if (!b) { if (isBoss) h.marker(a.pos, cam, bossCol(a), a.name || "보스", d); continue; }   // 화면 밖 보스: 가장자리에 방향·거리
     if (isBoss && d > 90) h.text(`${Math.round(d)}m`, b.x, b.y + b.px + 20 * u, { size: 12, align: "center", color: "#ff8a8a" });
-    if (enemy && a.rk && d >= 200 && (d < 240 || isAim || isLock)) {   // 가까우면(200m 안) 식별 마름모를 그리지 않는다 — 몸체를 가린다
+    if (enemy && a.rk && d >= 200 && (d < 240 || isAim || isLock) && s.cfg.mode !== "fleetwar") {   // 가까우면(200m 안) 식별 마름모를 그리지 않는다 — 몸체를 가린다
    // 계급 색 마름모: 병 노랑 · 부사관 초록 · 장교 파랑 · 고위 장교 빨강
       const r = 7 * u, x = b.x - b.px - 3 * u, y = b.y - b.px - 3 * u;
       g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); h.fill2(a.rk.css, 2);
@@ -276,6 +276,7 @@ function farMark(c, h, a, d, focal, full) {
     if (lbl) distLabel(h, d, _m.x, _m.y + r + 15 * u * K, boss ? col : "#ffb0b0");
   }
   if (kIn <= 0) { h.fade(1); return; }
+  if (c.s.cfg.mode === "fleetwar" && !boss) { h.fade(1); return; }   // 함대전: 적을 마름모로 표시하지 않는다 (가까운 꺾쇠 · 조준/락온 꺾쇠 · 화면 밖 화살표만)
   const kOut = boss ? 1 : clamp((P.out1 - d) / (P.out1 - P.out0), 0, 1);
   if (kOut <= 0) { h.fade(1); return; }
   const far = clamp((d - P.in1) / 220, 0, 1);
