@@ -212,7 +212,7 @@ export class DroneBody {
     // 공기 저항: 기체 좌표계에서 축별 2차 항력
     _qi.copy(this.quat).invert();
     _vb.copy(this.vel).applyQuaternion(_qi);
-    const kF = 0.5 * RHO * sp.cdaF, kT = 0.5 * RHO * sp.cdaT;
+    const dk = this.dragK || 1, kF = 0.5 * RHO * sp.cdaF * dk, kT = 0.5 * RHO * sp.cdaT * dk;   // dragK: 우주(함대전)는 공기 저항이 작다
     const sv = _vb.length();
     _vb.set(-kF * _vb.x * sv, -kT * _vb.y * sv, -kF * _vb.z * sv).applyQuaternion(this.quat);
     _f.add(_vb);

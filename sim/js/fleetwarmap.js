@@ -1,9 +1,7 @@
-// 함대전 우주 전장(3D) — 행성 하나의 궤도 전투를 그린다 (fleetwarui.js 가 쓴다)
-//  · 시점: 우리 기함 함교의 1인칭(기본). 창틀 · 계기판은 3D 도형으로 카메라에 붙인다 (그림 파일 없음)
-//  · 함선: 진영 × 함급마다 InstancedMesh 한 묶음. 기함 · 전함 · 순양함 · 구축함 · 항모 · 정거장 + 전투기 떼(진영마다 상한)
-//  · 포화: 주포 레이저(굵은 빛줄기 · 서서히 켜지고 꺼진다) · 속사 예광탄 · 미사일 · 폭발(연쇄) · 파편 · 격침 잔해 · 증원 전이
-//  · 배경: 행성별 성운 · 큰 행성 · 소행성대/잔해/얼음 · 별. 품질(low/med/high)마다 전투기 · 불티 · 암석 수 상한이 다르다
-//  · 화면 전체 번쩍임 · 강한 흔들림 없음 (피격은 가장자리의 부드러운 붉은 빛으로만, UI 쪽)
+// 함대전 우주 전장(3D)
+//  · SpaceBattle: 구역 전투 하나(fleetwarcore 의 B)를 그린다. 호스트 모드(host)면 드론 세션의 월드 장면 안, 축척 K 로 줄인 그룹에 함선 · 포화 · 폭발 · 증원 전이 · 주포 지원(충전 → 발사)을 그린다
+//  · OrbitView: 행성 주위 구역 선택 화면 — 행성과 구역 표지, 구역마다 작은 함대전
+//  · 함선: 진영 × 함급마다 InstancedMesh 한 묶음 + 전투기 떼. 화면 전체 번쩍임 · 강한 흔들림 없음
 import * as THREE from "../vendor/three.module.min.js";
 import * as FW from "./fleetwarcore.js";
 import { planetTexture, ringTexture, ringGeo } from "./fleetwarholo.js";
@@ -19,6 +17,8 @@ const SIDE = [0x4fd8ff, 0xff5a40];
 const _q2 = new THREE.Quaternion(), _v = new V3(), _v2 = new V3(), _v3 = new V3(), _q = new THREE.Quaternion(), _s = new V3(), _m = new THREE.Matrix4(), _c = new THREE.Color(), _e = new THREE.Euler();
 const QPI = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), PI);
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const smooth = (u) => u * u * (3 - 2 * u);
+const fwdV = (s, o) => { const c = Math.cos(s.pit); o.set(Math.sin(s.yaw) * c, Math.sin(s.pit), Math.cos(s.yaw) * c); return o; };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hsh = (a, b) => { let n = Math.imul(a, 374761393) ^ Math.imul(b, 668265263); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const add = (o) => Object.assign(o, { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
@@ -55,8 +55,8 @@ const SKY_FS = `varying vec3 vD; uniform sampler2D map; uniform vec3 sunDir; uni
     #include <colorspace_fragment>
   }`;
 // 화면을 보는 빛 덩이(가산) · 연기(반투명)
-const SPR_VS = `attribute vec3 iPos; attribute vec4 iCol; attribute float iSz; varying vec2 vU; varying vec4 vC;
-  void main(){ vU = position.xy * 2.0; vC = iCol; vec4 mv = viewMatrix * vec4(iPos, 1.0); mv.xy += position.xy * iSz; gl_Position = projectionMatrix * mv; }`;
+const SPR_VS = `uniform float uS; attribute vec3 iPos; attribute vec4 iCol; attribute float iSz; varying vec2 vU; varying vec4 vC;
+  void main(){ vU = position.xy * 2.0; vC = iCol; vec4 mv = viewMatrix * modelMatrix * vec4(iPos, 1.0); mv.xy += position.xy * iSz * uS; gl_Position = projectionMatrix * mv; }`;
 const SPR_ADD = `varying vec2 vU; varying vec4 vC; void main(){ float r = length(vU), a = max(0.0, 1.0 - r); a = a * a * 0.8 + pow(a, 7.0) * 0.7; gl_FragColor = vec4(vC.rgb * a * vC.a, 1.0); }`;
 const SPR_SMK = `varying vec2 vU; varying vec4 vC; void main(){ float r = length(vU), a = smoothstep(1.0, 0.15, r); gl_FragColor = vec4(vC.rgb * (0.75 + 0.25 * (0.5 - vU.y * 0.5)), a * vC.a);
     #include <tonemapping_fragment>
@@ -215,19 +215,21 @@ const RK = [[1.1, 0x6b6560, 1, 0.8], [0.5, 0x8a6a40, 0.9, 0.8], [0.5, 0x8c93a0, 
 const ZAX = new V3(0, 0, 1), BD = 6;   // 함교 도형을 카메라 앞 BD 에 둔다 (near 보다 멀리)
 
 export class SpaceBattle {
-  constructor(renderer, q = "med") {
-    this.r = renderer; this.q = QN[q] ? q : "med"; this.Q = QN[this.q];
-    const sc = (this.scene = new THREE.Scene()); sc.background = new THREE.Color(0x02040a);
-    this.camera = new THREE.PerspectiveCamera(64, 2, 3, 130000); sc.add(this.camera);
+  constructor(renderer, q = "med", host = null) {
+    this.r = renderer; this.q = QN[q] ? q : "med"; this.Q = QN[this.q]; this.host = host;
+    if (host) { this.scene = host.root; this.camera = host.camera; } else { this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x02040a); this.camera = new THREE.PerspectiveCamera(64, 2, 3, 130000); this.scene.add(this.camera); }
+    const sc = this.scene;
     this.sunV = new V3(-0.55, 0.3, -0.75).normalize(); this.t = 0; this.W = 1; this.H = 1; this.B = null; this.me = null;
-    this.sun = new THREE.DirectionalLight(0xffffff, 2.8); sc.add(this.sun); sc.add(this.sun.target); this.hemi = new THREE.HemisphereLight(0xbfd4ff, 0x30384c, 1.1); sc.add(this.hemi);
+    if (!host) { this.sun = new THREE.DirectionalLight(0xffffff, 2.8); sc.add(this.sun); sc.add(this.sun.target); this.hemi = new THREE.HemisphereLight(0xbfd4ff, 0x30384c, 1.1); sc.add(this.hemi); }
     this.mats = {
       hull: toonMat({ color: 0xffffff, vertexColors: true, spec: 0.7, shine: 70, rim: 0.55, rimEdge: 0.5, metal: true, env: 0.85, soft: 0.7, sheen: 0.35, side: THREE.DoubleSide }),
       glow: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false }),
     };
     this.wrecks = new Map(); this.bolts = []; this.pt = [[], []]; this.deb = []; this.later = []; this.shakeT = 0; this.php = 1; this.cam = { x: 0, y: 0, z: 0, v: new V3() };
     this._eng = [];
-    this._sky(); this._decor(); this._ships(); this._fx(); this._bridge();
+    this.tmp = [];
+    if (!host) { this._sky(); this._decor(); }
+    this._ships(); this._fx(); if (!host) this._bridge();
   }
   // ── 배경 ──
   _sky() {
@@ -296,7 +298,7 @@ export class SpaceBattle {
     const P = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3), C = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), S = new THREE.InstancedBufferAttribute(new Float32Array(n), 1);
     P.setUsage(THREE.DynamicDrawUsage); C.setUsage(THREE.DynamicDrawUsage); S.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute("iPos", P); g.setAttribute("iCol", C); g.setAttribute("iSz", S); g.instanceCount = 0;
-    const o = { vertexShader: SPR_VS, fragmentShader: fs, transparent: true, depthWrite: false, fog: false };
+    const o = { vertexShader: SPR_VS, fragmentShader: fs, transparent: true, depthWrite: false, fog: false, uniforms: { uS: { value: this.host ? this.host.K : 1 } } };
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial(additive ? add(o) : o)); m.frustumCulled = false; m.userData = { P, C, S, n }; this.scene.add(m); return m;
   }
   _ships() {
@@ -343,7 +345,7 @@ export class SpaceBattle {
   // ── 시작 ──
   bind(B) {
     this.B = B; B.wantEv = true; B.ev.length = 0; this.me = B.me; this.t = 0;
-    this._look(B.p, B.seed); this._planet(B.p); this._setDecor(B.p, B.seed);
+    if (!this.host) { this._look(B.p, B.seed); this._planet(B.p); this._setDecor(B.p, B.seed); }
     this.clearFx(); this.shakeT = 0; this.php = 1; this.debM.count = 0;
   }
   clearFx() { this.bolts.length = 0; this.pt[0].length = this.pt[1].length = 0; this.deb.length = 0; this.later.length = 0; this.wrecks.clear(); }
@@ -402,22 +404,27 @@ export class SpaceBattle {
   }
   // ── 한 프레임 ──
   frame(dt, W, H) {
-    const B = this.B; if (!B) return; if (W !== this.W || H !== this.H) this.resize(W, H); dt = Math.min(dt, 0.1); this.t += dt;
+    const B = this.B; if (!B) return; if (!this.host && (W !== this.W || H !== this.H)) this.resize(W, H); dt = Math.min(dt, 0.1); this.t += dt;
     this._ev();
     for (let i = this.later.length - 1; i >= 0; i--) { const l = this.later[i]; if ((l.t -= dt) <= 0) { this.boom(l.x, l.y, l.z, l.size, 0.8); this.later.splice(i, 1); } }
     const S = B.S, me = B.me, E = this._eng;
     for (const e of [0, 1]) for (const k of HK) this.hl[e][k].n = 0;
     let ne = 0;
     for (const s of S) {
-      const C = FW.CL[s.k], L = C.len, hm = this.hl[s.side][s.k];
+      const C = FW.CL[s.k], L = C.len * (this.host ? this.host.sz || 1 : 1), hm = this.hl[s.side][s.k];
       let wr = null, kt = 1;
       if (s.dead) { wr = this.wrecks.get(s.id); if (!wr) continue; wr.t += dt; if (wr.t > 22) continue; kt = wr.t > 14 ? 1 - (wr.t - 14) / 8 : 1; if (kt <= 0.02) continue; }
-      if (hm.n >= hm.cap || (s.me && !s.dead)) continue;
+      if (hm.n >= hm.cap || (!this.host && s.me && !s.dead)) continue;
       let x = s.x, y = s.y, z = s.z, yaw = s.yaw, pit = s.pit, rol = s.rol;
       if (wr) { wr.x += wr.fx * wr.sp * dt; wr.y += wr.fy * wr.sp * dt; wr.z += wr.fz * wr.sp * dt; wr.sp *= Math.exp(-dt * 0.15); wr.yaw += wr.ry * dt; wr.pit += wr.rx * dt; wr.rol += wr.rz * dt; x = wr.x; y = wr.y; z = wr.z; yaw = wr.yaw; pit = wr.pit; rol = wr.rol; }
       if (s.k === "sta") rol = this.t * 0.05;
       _q.setFromEuler(_e.set(-pit, yaw, rol, "YXZ")); let sx = L * kt, sz = L * kt;
-      if (s.warp > 0) { const w = clamp(s.warp / 2.6, 0, 1); sx = L * (1 - w * 0.85) * 0.8; sz = L * (1 + w * 2.2); }
+      if (s.warp > 0) {
+        if (!s.wt) s.wt = s.fwarp || Math.max(2.6, s.warp); const u = clamp(s.warp / s.wt, 0, 1), a0 = hsh(s.id, 77) * PI * 2, off = (s.wt > 3 ? 2600 : 600) * u * u;
+        if (this.tmp.length < 260) this.tmp.push([x + Math.cos(a0) * off, y + (hsh(s.id, 78) - 0.5) * off * 0.3, z + Math.sin(a0) * off, L * (0.25 + 0.9 * (1 - u)) + 24, s.side, 0.35 + 0.65 * (1 - u), s.side ? 0xff9a70 : 0x9fe4ff]);
+        if (u > 0.3) continue;
+        const w = u / 0.3; sx = L * (1 - w * 0.85) * 0.8; sz = L * (1 + w * 2.2);
+      }
       _m.compose(_v.set(x, y, z), _q, _s.set(sx, sx, sz)); const i = hm.n++; hm.im.setMatrixAt(i, _m);
       hm.im.setColorAt(i, _c.setScalar(wr ? 0.28 : s.me ? 1.15 : 0.95));
       if (hm.gm) { hm.gm.setMatrixAt(i, _m); const th = wr ? (wr.t < 3 ? 0.4 * (1 - wr.t / 3) : 0) : s.k === "sta" ? 1 : clamp(0.55 + Math.max(0, s.thr || 0.6) * 0.6, 0.4, 1.2); hm.gm.setColorAt(i, _c.setScalar(th)); }
@@ -431,8 +438,7 @@ export class SpaceBattle {
       _q.setFromEuler(_e.set(-f.pit, f.yaw, f.rol || 0, "YXZ")); _m.compose(_v.set(f.x, f.y, f.z), _q, _s.set(34, 34, 34)); const i = hm.n++; hm.im.setMatrixAt(i, _m); hm.im.setColorAt(i, _c.setScalar(1)); if (hm.gm) { hm.gm.setMatrixAt(i, _m); hm.gm.setColorAt(i, _c.setScalar(1)); } nf++;
     }
     for (const e of [0, 1]) for (const k of HK) { const h = this.hl[e][k]; h.im.count = h.n; h.im.instanceMatrix.needsUpdate = true; if (h.im.instanceColor) h.im.instanceColor.needsUpdate = true; if (h.gm) { h.gm.count = h.n; h.gm.instanceMatrix.needsUpdate = true; if (h.gm.instanceColor) h.gm.instanceColor.needsUpdate = true; } }
-    this._camera(dt, me);
-    this.camera.updateMatrixWorld(true); this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
+    if (this.host) { this.cam.v.copy(this.host.camLocal); } else { this._camera(dt, me); this.camera.updateMatrixWorld(true); this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert(); }
     const cp = this.cam.v;
     // 주포 빛줄기: 서서히 켜지고 꺼진다
     let nb = 0;
@@ -443,6 +449,7 @@ export class SpaceBattle {
       this._seg(this.beamO, nb, a, b, w * 3.2, SIDE[s.side], env * 0.22); this._seg(this.beamI, nb, a, b, w, s.side ? 0xffe0d0 : 0xe8fcff, env * 0.9); nb++;
       if (((this.t * 30) | 0) % 2 === 0) { this.spr(0, b.x, b.y, b.z, 0, 0, 0, 0.5, w * 3, w * 7, s.side ? 0xff8040 : 0x80e0ff, 0.6 * env); this.spr(0, a.x, a.y, a.z, 0, 0, 0, 0.4, w * 3, w * 6, SIDE[s.side], 0.5 * env); }
     }
+    nb = this._cannon(dt, nb, cp);
     this.beamO.count = this.beamI.count = nb; this.beamO.instanceMatrix.needsUpdate = this.beamI.instanceMatrix.needsUpdate = true; if (nb) this.beamO.instanceColor.needsUpdate = this.beamI.instanceColor.needsUpdate = true;
     // 예광탄
     for (let i = this.bolts.length - 1; i >= 0; i--) { const b = this.bolts[i]; b.t += dt; if (b.t >= b.T) { if (b.hit) this.spr(0, b.b.x, b.b.y, b.b.z, 0, 0, 0, 0.45, 8, 38, b.col, 0.7); this.bolts.splice(i, 1); } }
@@ -457,6 +464,33 @@ export class SpaceBattle {
     }
     this.mslM.count = nm; this.mslM.instanceMatrix.needsUpdate = true; if (nm) this.mslM.instanceColor.needsUpdate = true;
     this._sprites(dt, ne); this._debris(dt);
+  }
+  // 주포 지원: 충전(빛 알갱이가 포구로 모이고 고리가 돈다) → 발사(굵은 빛줄기, 서서히 켜지고 꺼진다). 플레이어가 줄기 가까이 있으면 흐리게
+  _cannon(dt, nb, cp) {
+    const B = this.B, c = B.cn; if (!c || c.st === "idle" || c.st === undefined) return nb;
+    const from = B.S[c.from], tg = B.S[c.tgt]; if (!from || from.dead || !tg || tg.dead) return nb;
+    fwdV(from, _v3); const R = from.r, mz = new V3(from.x + _v3.x * R * 0.98, from.y + _v3.y * R * 0.98, from.z + _v3.z * R * 0.98);
+    if (c.st === "charge") {
+      const u = clamp(c.t / c.dur, 0, 1), k = (this.t * 20) | 0;
+      for (let i = 0; i < Math.round(3 * this.Q.fxm) + 1; i++) { const a = hsh(i, k) * PI * 2, e = (hsh(i + 5, k) - 0.5) * 2, r0 = R * (1.2 + 1.8 * (1 - u) + hsh(i + 9, k)); this.spr(0, mz.x + Math.cos(a) * r0, mz.y + e * r0 * 0.6, mz.z + Math.sin(a) * r0, -Math.cos(a) * r0 * 1.25, -e * r0 * 0.75, -Math.sin(a) * r0 * 1.25, 0.8, 14 + 10 * u, 5, 0x9fe8ff, 0.45 + 0.4 * u, 0); }
+      this._core(mz, R * (0.12 + 0.5 * u * u), 0.25 + 0.6 * u);
+      for (let g = 0; g < 3; g++) { const rr = R * (0.28 + g * 0.16), n = 14; for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2 + this.t * (0.9 + g * 0.5) * (g % 2 ? -1 : 1); _v.set(Math.cos(a) * rr, Math.sin(a) * rr, 0); this._tmpAxis(mz, _v3, _v); this.tmp.push([_v.x, _v.y, _v.z, 9 + 7 * u, 0, (0.18 + 0.5 * u) * (0.6 + 0.4 * Math.sin(i + this.t * 2)), 0xb8f0ff]); } }
+    } else if (c.st === "fire" && c.dx !== undefined) {
+      const env = smooth(Math.min(c.t / 0.9, 1)) * smooth(Math.min((c.dur - c.t) / 0.9, 1));
+      const a = mz, b = new V3(mz.x + c.dx * c.len, mz.y + c.dy * c.len, mz.z + c.dz * c.len);
+      // 줄기와 카메라 사이 거리 → 가까우면 흐리게 (눈부심 방지)
+      _v2.subVectors(cp, a); const L2 = c.len * c.len, tt = clamp(_v2.dot(_v3.set(c.dx, c.dy, c.dz)) / Math.max(1, c.len), 0, c.len), cd = _v2.addScaledVector(_v3, -tt).length(), dim = clamp(cd / 260, 0.18, 1);
+      const w = Math.max(22, R * 0.13) * (0.6 + 0.4 * env);
+      this._seg(this.beamO, nb, a, b, w * 3.4, 0x8fe0ff, env * 0.18 * dim); this._seg(this.beamI, nb, a, b, w, 0xe8fcff, env * 0.8 * dim); nb++;
+      this._core(mz, R * 0.5 * env, 0.5 * env * dim);
+      if (((this.t * 12) | 0) % 2 === 0) this.spr(0, b.x, b.y, b.z, 0, 0, 0, 0.7, w * 2, w * 6, 0xa0e8ff, 0.5 * env * dim);
+      if (Math.random() < 0.3) this.boom(tg.x + (Math.random() - 0.5) * tg.r, tg.y + (Math.random() - 0.5) * tg.r * 0.3, tg.z + (Math.random() - 0.5) * tg.r, tg.r * 0.4, 0.7 * env);
+    }
+    return nb;
+  }
+  _core(p, size, a) { this.tmp.push([p.x, p.y, p.z, size, 0, a, 0xc8f4ff]); }
+  _tmpAxis(mz, axis, v) { // 포구 방향(axis = 앞)을 z 로 하는 좌표계에서 v 를 월드로 (mz 에 더한다)
+    const B = this.B, c = B.cn, from = B.S[c.from]; fwdV(from, axis); _q.setFromUnitVectors(ZAX, axis); v.applyQuaternion(_q).add(mz);
   }
   _seg(mesh, i, a, b, w, col, k) {
     _v3.subVectors(b, a); const len = Math.max(1, _v3.length()); _v3.divideScalar(len); _q.setFromUnitVectors(ZAX, _v3); _s.set(w, w, len);
@@ -473,6 +507,8 @@ export class SpaceBattle {
   }
   _sprites(dt, ne) {
     const A = this.sprA.userData, Sm = this.sprS.userData; let n = 0; const E = this._eng;
+    for (const e of this.tmp) { if (n >= A.n) break; const dd = _v.set(e[0], e[1], e[2]).distanceTo(this.cam.v), sz = Math.max(e[3], dd * 0.004); A.P.setXYZ(n, e[0], e[1], e[2]); _c.set(e[6] !== undefined ? e[6] : e[4] ? 0xff6a3c : 0x62c8ff); A.C.setXYZ(n, _c.r, _c.g, _c.b); A.C.setW(n, e[5]); A.S.setX(n, sz); n++; }
+    this.tmp.length = 0;
     for (let i = 0; i < ne; i++) { const e = E[i], dd = _v.set(e[0], e[1], e[2]).distanceTo(this.cam.v), sz = Math.max(e[3], dd * 0.0055); A.P.setXYZ(n, e[0], e[1], e[2]); _c.set(e[4] ? 0xff6a3c : 0x62c8ff); A.C.setXYZ(n, _c.r, _c.g, _c.b); A.C.setW(n, e[5]); A.S.setX(n, sz); n++; }
     n = this._pstep(0, dt, A, n); A.P.needsUpdate = A.C.needsUpdate = A.S.needsUpdate = true; this.sprA.geometry.instanceCount = n;
     n = this._pstep(1, dt, Sm, 0); Sm.P.needsUpdate = Sm.C.needsUpdate = Sm.S.needsUpdate = true; this.sprS.geometry.instanceCount = n;
@@ -496,7 +532,131 @@ export class SpaceBattle {
     M.count = n; M.instanceMatrix.needsUpdate = true; if (M.instanceColor) M.instanceColor.needsUpdate = true;
   }
   dispose() {
-    this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { for (const u of Object.values(o.material.uniforms || {})) if (u.value && u.value.isTexture && u.value !== this.nebRT.texture) u.value.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
-    for (const m of Object.values(this.mats)) m.dispose(); this.nebRT.dispose(); this.nebMat.dispose();
+    this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { for (const u of Object.values(o.material.uniforms || {})) if (u.value && u.value.isTexture && (!this.nebRT || u.value !== this.nebRT.texture)) u.value.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+    for (const m of Object.values(this.mats)) m.dispose(); if (this.nebRT) { this.nebRT.dispose(); this.nebMat.dispose(); }
   }
 }
+
+// ══════════════════════════════════════════════════════════════════════════
+//  OrbitView — 행성 주위 구역 선택 화면. 구역마다 작은 함대전이 실제로 돌아간다 (병력 수만큼 함선 · 포화 · 폭발)
+//  · 구역 표지: 소유 색 고리 · 지형(암석 · 구름 · 정거장 · 잔해) · 구역을 잇는 항로
+//  · 입력: pick(px, py) → 구역 번호 · drag(dx) 로 살짝 돌려 본다 · project(i) 로 HTML 이름표 자리를 얻는다
+// ══════════════════════════════════════════════════════════════════════════
+const OCAP = 24, OZ = 7, BOLTN = 56, BOOMN = 36;
+const OCOL = { 1: 0x4fe0ff, "-1": 0xff5a40, 0: 0xb8c0d0 };
+const ROCKK = ["rock", "debris", "ice", "shade", "mine"], CLOUDK = { cloud: 0x7aa0c8, dust: 0xa87850, storm: 0x5a6688, acid: 0xb8a23c, heat: 0xc8683a, glare: 0xd8c8a0 };
+export class OrbitView {
+  constructor(q = "med") {
+    this.Q = QN[q] || QN.med; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x01030a);
+    this.camera = new THREE.PerspectiveCamera(46, 2, 0.1, 400); this.W = 1; this.H = 1; this.t = 0; this.p = -1; this.yaw = 0; this.yawT = 0; this.sel = -1; this.O = null; this.zd = []; this.zg = [];
+    const sc = this.scene, sun = new THREE.DirectionalLight(0xffffff, 2.6); sun.position.set(-6, 5, 8); sc.add(sun); sc.add(new THREE.HemisphereLight(0xbfd4ff, 0x20283a, 1.0));
+    const n = 700, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const a = hsh(i, 1) * PI * 2, y = hsh(i, 2) * 2 - 1, r = Math.sqrt(1 - y * y), k = 0.3 + 0.7 * Math.pow(hsh(i, 3), 3); pos.set([Math.cos(a) * r * 150, y * 150, Math.sin(a) * r * 150], i * 3); col.set([k, k * 0.95, k * (0.85 + 0.2 * hsh(i, 4))], i * 3); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(pos, 3)); sg.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, fog: false })); sc.add(this.stars);
+    this.root = new THREE.Group(); sc.add(this.root);
+    this.hull = toonMat({ color: 0xffffff, vertexColors: true, spec: 0.6, shine: 60, rim: 0.5, rimEdge: 0.5, metal: true, env: 0.8, soft: 0.7, sheen: 0.3, side: THREE.DoubleSide });
+    this.glowM = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false });
+    this.cls = {};
+    for (const [k, sc0] of [["cru", 0.3], ["des", 0.2], ["flag", 0.62]]) for (const e of [0, 1]) {
+      const g = hullGeo(k, e), cap = OZ * OCAP, im = new THREE.InstancedMesh(g.hull, this.hull, cap); im.count = 0; im.frustumCulled = false; this.root.add(im);
+      let gm = null; if (g.glow) { gm = new THREE.InstancedMesh(g.glow, this.glowM, cap); gm.count = 0; gm.frustumCulled = false; this.root.add(gm); }
+      this.cls[k + e] = { im, gm, n: 0, s: sc0, e };
+    }
+    const bx = new THREE.BoxGeometry(1, 1, 1), mk = (g, n, ro) => { const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial(add({ color: 0xffffff })), n); m.count = 0; m.frustumCulled = false; m.renderOrder = ro; m.setColorAt(0, _c.set(0)); this.root.add(m); return m; };
+    this.boltM = mk(bx, BOLTN, 5); this.boomM = mk(new THREE.IcosahedronGeometry(1, 1), BOOMN, 6);
+    this.bolts = []; this.booms = []; this.prev = [];
+    this.planetM = null; this.ringM = null; this.hits = []; this.ray = new THREE.Raycaster(); this.lines = null;
+  }
+  // 행성 · 구역 표지를 다시 만든다
+  set(p, O) {
+    this.p = p; this.O = O; const Zd = FW.zonesOf(p), root = this.root;
+    for (const o of [this.planetM, this.ringM, this.lines, ...this.zg]) if (o) { root.remove(o); o.traverse((x) => { if (x.geometry) x.geometry.dispose(); if (x.material && x.material !== this.hull) { if (x.material.map) x.material.map.dispose(); x.material.dispose(); } }); }
+    this.zg = []; this.hits = []; this.prev = Zd.map(() => [0, 0]); this.bolts.length = 0; this.booms.length = 0;
+    const R = 1.5 + 0.35 * FW.PLANETS[p].r, tex = planetTexture(p, 512);
+    this.planetM = new THREE.Mesh(new THREE.SphereGeometry(R, 56, 36), new THREE.MeshLambertMaterial({ map: tex })); this.planetM.rotation.z = [0.03, 0.05, 0.41, 0.44, 0.05, -0.2, 0.3][p]; root.add(this.planetM); this.R = R;
+    if (p === 5) { this.ringM = new THREE.Mesh(ringGeo(R * 1.28, R * 2.2, 96), new THREE.MeshBasicMaterial({ map: ringTexture(), transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.85 })); this.ringM.rotation.x = 1.38; root.add(this.ringM); }
+    const lp = [], lc = [];
+    Zd.forEach((d, i) => {
+      const g = new THREE.Group(), P = d.pos; g.position.set(P[0], P[1], P[2]); root.add(g); this.zg.push(g);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.12, 1.2, 64), new THREE.MeshBasicMaterial(add({ color: 0xffffff, opacity: 0.8, side: THREE.DoubleSide }))); ring.rotation.x = -PI / 2; g.add(ring); g.userData.ring = ring;
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(1.12, 48), new THREE.MeshBasicMaterial(add({ color: 0xffffff, opacity: 0.05, side: THREE.DoubleSide }))); disc.rotation.x = -PI / 2; g.add(disc); g.userData.disc = disc;
+      const hit = new THREE.Mesh(new THREE.SphereGeometry(1.25, 8, 6), new THREE.MeshBasicMaterial({ visible: false })); hit.userData.zi = i; g.add(hit); this.hits.push(hit);
+      this._feature(g, d, i);
+      for (const j of d.adj) if (j > i) { const q = Zd[j].pos; lp.push(P[0], P[1], P[2], q[0], q[1], q[2]); lc.push(1, 1, 1, 1, 1, 1); }
+    });
+    const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3)); lg.setAttribute("color", new THREE.Float32BufferAttribute(lc, 3));
+    this.lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial(add({ vertexColors: true, opacity: 0.5 }))); root.add(this.lines);
+    this._links = []; Zd.forEach((d, i) => { for (const j of d.adj) if (j > i) this._links.push([i, j]); });
+  }
+  _feature(g, d, i) {
+    const k = d.k, r = (a) => hsh(i * 13 + a, this.p + 5);
+    if (ROCKK.includes(k) || k === "open" || k === "lane") {
+      const n = k === "open" || k === "lane" ? 6 : 16, rg = new THREE.IcosahedronGeometry(1, 0), m = new THREE.MeshLambertMaterial({ color: k === "ice" ? 0xc8d6e6 : k === "shade" ? 0x3a3c46 : 0x7a6e60, flatShading: true });
+      const im = new THREE.InstancedMesh(rg, m, n); for (let j = 0; j < n; j++) { const a = r(j) * PI * 2, rr = 0.5 + r(j + 30) * 0.9, s = 0.04 + r(j + 60) * 0.1; _m.compose(_v.set(Math.cos(a) * rr, (r(j + 90) - 0.5) * 0.5, Math.sin(a) * rr), _q.identity(), _s.set(s, s * 0.7, s)); im.setMatrixAt(j, _m); } g.add(im);
+      if (k === "mine") for (let j = 0; j < 8; j++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff5a3a })); s.position.set((r(j + 5) - 0.5) * 1.6, (r(j + 6) - 0.5) * 0.4, (r(j + 7) - 0.5) * 1.6); g.add(s); }
+    } else if (CLOUDK[k] !== undefined) {
+      for (let j = 0; j < 3; j++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.55 + r(j) * 0.25, 14, 10), new THREE.MeshBasicMaterial({ color: CLOUDK[k], transparent: true, opacity: 0.16, depthWrite: false })); s.position.set((r(j + 3) - 0.5) * 0.9, (r(j + 6) - 0.5) * 0.3, (r(j + 9) - 0.5) * 0.9); g.add(s); }
+    } else {
+      const m = new THREE.MeshLambertMaterial({ color: 0x8a94a4 }), t = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.035, 8, 28), m); t.rotation.x = PI / 2; g.add(t);
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.55, 8), m); g.add(c);
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: k === "well" || k === "magnet" ? 0xb070ff : 0x6fe0ff })); core.position.y = 0.3; g.add(core);
+    }
+  }
+  drag(dx) { this.yawT = clamp(this.yawT + dx * 0.004, -0.5, 0.5); }
+  pick(px, py) {
+    this.ray.setFromCamera({ x: (px / this.W) * 2 - 1, y: -(py / this.H) * 2 + 1 }, this.camera); this.root.updateMatrixWorld(true);
+    const h = this.ray.intersectObjects(this.hits, false); return h.length ? h[0].object.userData.zi : -1;
+  }
+  project(i, o = { x: 0, y: 0, on: false }) {
+    const g = this.zg[i]; if (!g) { o.on = false; return o; }
+    _v.copy(g.position).add(_v2.set(0, 0.9, 0)).applyMatrix4(this.root.matrixWorld).project(this.camera);
+    o.x = (_v.x * 0.5 + 0.5) * this.W; o.y = (-_v.y * 0.5 + 0.5) * this.H; o.on = _v.z < 1; return o;
+  }
+  // rect: 화면에서 이 장면이 차지할 자리(px) · W, H: 창 크기
+  update(dt, rect, W, H) {
+    this.W = W; this.H = H; dt = Math.min(dt, 0.1); this.t += dt;
+    const c0 = this.camera, tn = Math.tan((c0.fov * PI) / 360); c0.aspect = W / H;
+    this.dist = Math.max(14.5, (6.4 * H) / (rect.h * tn), (9.4 * H) / (rect.w * tn));
+    c0.setViewOffset(W, H, W / 2 - (rect.x + rect.w / 2), H / 2 - (rect.y + rect.h / 2), W, H);
+    const O = this.O, Zd = FW.zonesOf(this.p); if (!O) return;
+    this.yaw += (this.yawT - this.yaw) * Math.min(1, dt * 3);
+    const a = this.yaw, d = this.dist || 14.5; this.camera.position.set(Math.sin(a) * d * 0.2, d * 0.5, Math.cos(a) * d * 0.86); this.camera.lookAt(0, -0.2, 0); this.camera.updateMatrixWorld(true);
+    this.planetM.rotation.y += dt * 0.02; this.root.updateMatrixWorld(true);
+    for (const k in this.cls) this.cls[k].n = 0;
+    const put = (z, side, kind, x, y, zz, yaw) => { const c = this.cls[kind + side]; if (c.n >= OZ * OCAP) return; _q.setFromEuler(_e.set(0, yaw, 0)); _m.compose(_v.set(x, y, zz), _q, _s.setScalar(c.s)); c.im.setMatrixAt(c.n, _m); if (c.gm) c.gm.setMatrixAt(c.n, _m); c.n++; };
+    const pos = (i, side, j, o) => { // 구역 i 의 side 편 j 번째 함선 자리
+      const P = Zd[i].pos, sg = side ? 1 : -1, col = j % 4, row = (j / 4) | 0, ph = j * 1.7 + i;
+      o.x = P[0] + sg * (0.3 + row * 0.1) + Math.sin(this.t * 0.45 + ph) * 0.05; o.z = P[2] + (col - 1.5) * 0.2 + Math.cos(this.t * 0.38 + ph) * 0.06; o.y = P[1] + (j % 3 - 1) * 0.07 + Math.sin(this.t * 0.3 + ph) * 0.03; return o;
+    };
+    Zd.forEach((dz, i) => {
+      const z = O.Z[i], na = z.a > 0.08 ? clamp(Math.round(z.a * 1.7), 1, OCAP) : 0, ne = z.e > 0.08 ? clamp(Math.round(z.e * 1.7), 1, OCAP) : 0, pv = this.prev[i];
+      for (const [side, n] of [[0, na], [1, ne]]) {
+        if (n < pv[side]) for (let j = n; j < pv[side] && this.booms.length < BOOMN; j += 2) { pos(i, side, j, _v3); this.booms.push({ x: _v3.x, y: _v3.y, z: _v3.z, t: 0, T: 1.0, s: 0.2, col: side ? 0xff8a50 : 0x9fe8ff }); }
+        pv[side] = n;
+        for (let j = 0; j < n; j++) { const kind = j === 0 && (side ? z.e : z.a) >= 6 ? "flag" : j % 3 === 2 ? "des" : "cru"; pos(i, side, j, _v3); put(z, side, kind, _v3.x, _v3.y, _v3.z, side ? -PI / 2 : PI / 2); }
+      }
+      if (na && ne && this.bolts.length < BOLTN - 4) for (let k = 0; k < 2; k++) if (Math.random() < dt * (2.5 + Math.min(na, ne) * 0.35)) {
+        const ja = (Math.random() * na) | 0, je = (Math.random() * ne) | 0, fromA = Math.random() < 0.5; pos(i, fromA ? 0 : 1, fromA ? ja : je, _v3); pos(i, fromA ? 1 : 0, fromA ? je : ja, _v2);
+        this.bolts.push({ a: _v3.clone(), b: _v2.clone(), t: 0, T: 0.55 + Math.random() * 0.3, col: fromA ? 0x7fe8ff : 0xff7a5a, hit: Math.random() < 0.55 });
+      }
+      const g = this.zg[i], own = z.own, hot = na && ne ? 1 : 0, sel = this.sel === i ? 1 : 0, ring = g.userData.ring;
+      ring.material.color.setHex(OCOL[own]); ring.material.opacity = 0.5 + 0.3 * sel + 0.1 * hot; g.userData.disc.material.color.setHex(OCOL[own]); g.userData.disc.material.opacity = 0.05 + 0.07 * sel;
+      const s = 1 + 0.06 * sel; ring.scale.setScalar(s);
+    });
+    for (const k in this.cls) { const c = this.cls[k]; c.im.count = c.n; c.im.instanceMatrix.needsUpdate = true; if (c.gm) { c.gm.count = c.n; c.gm.instanceMatrix.needsUpdate = true; } }
+    // 항로 빛깔
+    if (this.lines) { const ca = this.lines.geometry.attributes.color; this._links.forEach(([i, j], n) => { const oi = O.Z[i].own, oj = O.Z[j].own, c = oi === 1 && oj === 1 ? [0.2, 0.8, 1] : oi === -1 && oj === -1 ? [0.9, 0.25, 0.2] : [0.45, 0.5, 0.62]; ca.setXYZ(n * 2, ...c); ca.setXYZ(n * 2 + 1, ...c); }); ca.needsUpdate = true; }
+    // 포화
+    let nb = 0;
+    for (let i = this.bolts.length - 1; i >= 0; i--) { const b = this.bolts[i]; b.t += dt; if (b.t >= b.T) { if (b.hit && this.booms.length < BOOMN) this.booms.push({ x: b.b.x, y: b.b.y, z: b.b.z, t: 0, T: 0.8, s: 0.09, col: b.col }); this.bolts.splice(i, 1); } }
+    for (const b of this.bolts) { const u = b.t / b.T, A = _v.lerpVectors(b.a, b.b, Math.max(0, u - 0.18)).clone(), Z = _v2.lerpVectors(b.a, b.b, u); _v3.subVectors(Z, A); const len = Math.max(0.01, _v3.length()); _v3.divideScalar(len); _q.setFromUnitVectors(ZAX, _v3); _m.compose(_v4.lerpVectors(A, Z, 0.5), _q, _s.set(0.012, 0.012, len)); this.boltM.setMatrixAt(nb, _m); this.boltM.setColorAt(nb, _c.set(b.col)); nb++; }
+    this.boltM.count = nb; this.boltM.instanceMatrix.needsUpdate = true; if (nb) this.boltM.instanceColor.needsUpdate = true;
+    let nm = 0;
+    for (let i = this.booms.length - 1; i >= 0; i--) { const b = this.booms[i]; b.t += dt; if (b.t >= b.T) { this.booms.splice(i, 1); continue; } }
+    for (const b of this.booms) { const u = b.t / b.T, env = Math.min(1, u / 0.18) * (1 - u) * (1 - u), sz = b.s * (0.5 + 1.8 * Math.sqrt(u)); _q.identity(); _m.compose(_v.set(b.x, b.y, b.z), _q, _s.setScalar(sz)); this.boomM.setMatrixAt(nm, _m); this.boomM.setColorAt(nm, _c.set(b.col).multiplyScalar(env * 0.9)); nm++; }
+    this.boomM.count = nm; this.boomM.instanceMatrix.needsUpdate = true; if (nm) this.boomM.instanceColor.needsUpdate = true;
+  }
+  dispose() { this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); this.hull.dispose(); }
+}
+const _v4 = new V3();

@@ -543,7 +543,7 @@ export class UI {
     }
     const G = HUB[this._group] && HUB[this._group].items ? HUB[this._group] : HUB.game;
     const pic = { strike: "strike", fleetwar: "story-moon", maze: "maze", race: "race", survival: "teamfight", mission: "strike" };
-    const dsc = { strike: "진영 셋의 미션 15개를 차례로 돌파", fleetwar: "행성마다 우주 함대전 — 기함을 몰고 홀로그램으로 함대를 지휘", maze: "미로 안에서 탈출하거나 추격" };
+    const dsc = { strike: "진영 셋의 미션 15개를 차례로 돌파", fleetwar: "행성 궤도의 우주 함대전 — 구역을 골라 드론으로 대함대전에 참가", maze: "미로 안에서 탈출하거나 추격" };
     const rows = G.items.map((k, i) => { const m = Object.assign({}, MODE_META[k], SUB[k]);
       return this._hcard("sub", k, { c: m.c, en: m.en, name: m.name, desc: m.desc || dsc[k], pic: pic[k] || k }, i); }).join("");
     return this._lscreen("lm-" + (this._group || "game"), G.c, G.en, G.name, this._list(rows, G.name));
