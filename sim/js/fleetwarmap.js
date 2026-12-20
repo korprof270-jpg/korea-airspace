@@ -641,11 +641,11 @@ export class OrbitView {
   update(dt, rect, W, H) {
     this.W = W; this.H = H; dt = Math.min(dt, 0.1); this.t += dt;
     const c0 = this.camera, tn = Math.tan((c0.fov * PI) / 360); c0.aspect = W / H;
-    this.dist = Math.max(11, (5.0 * H) / (rect.h * tn), (8.2 * H) / (rect.w * tn));
+    this.dist = Math.max(11, (5.7 * H) / (rect.h * tn), (8.6 * H) / (rect.w * tn));
     c0.setViewOffset(W, H, W / 2 - (rect.x + rect.w / 2), H / 2 - (rect.y + rect.h / 2), W, H);
     const O = this.O, Zd = FW.zonesOf(this.p); if (!O) return;
     this.yaw += (this.yawT - this.yaw) * Math.min(1, dt * 3);
-    const a = this.yaw, d = this.dist || 14.5; this.camera.position.set(Math.sin(a) * d * 0.2, d * 0.66, Math.cos(a) * d * 0.75); this.camera.lookAt(0, -0.4, 0.3); this.camera.updateMatrixWorld(true);
+    const a = this.yaw, d = this.dist || 14.5; this.camera.position.set(Math.sin(a) * d * 0.2, d * 0.66, Math.cos(a) * d * 0.75); this.camera.lookAt(0, -0.4, 0.9); this.camera.updateMatrixWorld(true);
     this.planetM.rotation.y += dt * 0.02;
     this.zp = this.zp || Zd.map(() => [0, 0, 0]);
     Zd.forEach((dz, i) => { FW.zonePos(this.p, i, this.t, this.zp[i]); const q = this.zp[i]; this.zg[i].position.set(q[0], q[1], q[2]); });
