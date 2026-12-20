@@ -164,10 +164,10 @@ const OPN = (id) => { const m = /_(r\d+)$/.exec(id); return GROUPS[(m && m[1]) |
       // 가동 장치 · 위험 지대 · 생존 보조
       const r4 = await page.evaluate(() => {
         const T = window.__gt, { m, s, c, me, V3, GM } = T, G = m.gim, log = [], fail = [], col = s.world.col, find = (k) => G.L.find((x) => x.k === k);
-        const hov = (g, sec) => { T.tp(new V3(g.sw.x, g.sw.y + 3.5, g.sw.z)); T.step(sec); };
+        const hov = (g, sec) => { T.tp(new V3(g.sw.x, g.sw.y + 3.5, g.sw.z)); const pn = g.acts.find((a) => Math.hypot(a.pos.x - g.sw.x, a.pos.z - g.sw.z) < 3) || g.acts[0]; if (pn && g.st === "ready") pn.hp -= 5; T.step(sec); };   // 제어반을 쏴서 켠다 (고리에 머무는 방식은 없다)
         const foe = (p, kind = "grunt") => { const e = c.spawnBot({ kind, team: 1, pos: p.clone(), temp: true, hpScale: 50 }); e.ai.home = p.clone(); return e; };
         let g;
-        // 포탑: 고리에 머물러 켠다 → 적이 맞는다 → 20초 뒤 꺼지고 45초 뒤 다시
+        // 포탑: 제어반을 쏴 켠다 → 적이 맞는다 → 20초 뒤 꺼지고 45초 뒤 다시
         if ((g = find("turret"))) {
           T.boss(g.pos.clone().addScaledVector(m.axis, 300));
           let ep = null; for (let k = 0; k < 12 && !ep; k++) { const q = new V3(g.pos.x + Math.cos(k * 0.5236) * 28, g.pos.y + 10, g.pos.z + Math.sin(k * 0.5236) * 28); if (!col.blocked(q, 2) && col.visible(g.tur.pos, q, 1.5)) ep = q; }   // 포탑에서 보이는 자리
@@ -252,7 +252,7 @@ const OPN = (id) => { const m = /_(r\d+)$/.exec(id); return GROUPS[(m && m[1]) |
         }
         if ((g = find("smoke"))) {   // 연막: 안에서는 적이 나를 놓친다
           const e = c.spawnBot({ kind: "grunt", team: 1, pos: new V3(g.pos.x + m.axis.x * 40, g.pos.y + 12, g.pos.z + m.axis.z * 40), temp: true, hpScale: 50 });
-          T.tp(new V3(g.sw.x, g.sw.y + 3.5, g.sw.z)); T.step(0.9); const tg0 = e.ai.target === me, h0 = c.hostile(e, me);
+          T.tp(new V3(g.sw.x, g.sw.y + 3.5, g.sw.z)); { const pn = g.acts.find((a) => Math.hypot(a.pos.x - g.sw.x, a.pos.z - g.sw.z) < 3) || g.acts[0]; if (g.st === "ready") pn.hp -= 5; } T.step(0.9); const tg0 = e.ai.target === me, h0 = c.hostile(e, me);
           T.step(0.5); const st = g.st; T.tp(new V3(g.pos.x, g.pos.y + 4, g.pos.z)); T.step(1.5); const tg1 = e.ai.target === me, h1 = c.hostile(e, me);
           T.tp(new V3(g.pos.x - m.axis.x * 30, g.pos.y + 6, g.pos.z - m.axis.z * 30)); T.step(1.2); const h2 = c.hostile(e, me); T.step(g.d.on); const st2 = g.st;
           log.push(`smoke: 가동 전 적이 나를 ${tg0 ? "겨눔" : "아직"}(적대 ${h0}) → ${st} · 연막 안: 표적 ${tg1 ? "그대로(오류)" : "놓침"}(적대 ${h1}) · 연막 밖: 적대 ${h2} · ${g.d.on}초 뒤 ${st2} · 대기 ${g.d.cd}초`);

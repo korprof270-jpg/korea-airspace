@@ -3,6 +3,7 @@
 //                       md: 훈장 🎖 (Lv.11~20 강화), drops:[{t, kind, v, g, pts?}] (임무 보상 기록, 최근 30개),
 //                       sp: 스킬 포인트 잔액, spb: 지금까지 산 SP 개수(값이 오른다), skf:{스킬:[Lv2, Lv3, Lv5 분기 0|1]},
 //                       stars:{"슬롯.부품": ★0~5}, mats:{"슬롯.부품": 강화 재료(중복 파츠) 개수} }   (stars·mats 가 없던 옛 저장은 0 으로)
+//   pl: 파일럿 { xp, pt:{사격·기동·내구·집중·회복 단계} } (없던 옛 저장은 Lv.1 · 능력치 0 으로 — pilotFix),
 //  (옛 ox:{} · skox:{} 한계 돌파 기록은 migrate 에서 훈장으로 돌려주고 지운다)
 // 등급(일반~전설)·가격·등급 보너스·임무 보상 확률은 grades.js
 import { records, save, settings } from "./config.js";
@@ -19,8 +20,10 @@ function S() {
     o[`frame:${d.frame}`] = o[`canopy:${d.canopy}`] = o[`skin:${d.skin}`] = o[`led:${d.ledMode}`] = o[`trail:${d.trail}`] = 1;
   }
   if (checked !== records.gp) { checked = records.gp; try { migrate(checked); } catch (_) { checked.parts = {}; checked.own = {}; checked.sk = {}; checked.skf = {}; } }
+  if (pilotChecked !== records.gp) { pilotChecked = records.gp; pilotFix(records.gp); if (records.gp.pl.acct && typeof window !== "undefined") setTimeout(() => acctSync(), 2500); }   // 로그인 상태면 시작할 때 한 번 맞춘다
   return records.gp;
 }
+let pilotChecked = null;
 // 옛 저장 → 지금 형식. 옛 파츠는 슬롯마다 단계가 하나({v, lv:숫자}) 였다: 그 단계를 같은 슬롯의 기본 부품(과 쓰던 부품)에 넘긴다.
 // 옛 "아이템 모듈" 슬롯은 "실드 발생기" 로 이어진다. 어떤 값이 와도 던지지 않는다
 function migrate(s) {
@@ -67,19 +70,20 @@ function migrate(s) {
 export const points = () => S().pts;
 let listeners = [];
 export const onChange = (f) => listeners.push(f);
-function changed() { save(); for (const f of listeners) f(); }
+function changed() { save(); for (const f of listeners) f(); acctPoke(); }
 let toastFn = null;   // 비행 중 알림 (세션 HUD)
 export const setToast = (f) => (toastFn = f);
 function notify(text, color = "#ffd24a") { if (toastFn) toastFn(text, color); pending.push({ text, color }); if (pending.length > 12) pending.shift(); }
 const pending = [];
 export const takeNotices = () => pending.splice(0);
 // 지난 결과 화면 뒤로 모인 포인트 · 훈장 (결과 화면 보상 카드)
-let gain = { pts: 0, md: 0 };
-export const takeGains = () => { const g = gain; gain = { pts: 0, md: 0 }; return g; };
+let gain = { pts: 0, md: 0, xp: 0, lv0: 0 };
+export const takeGains = () => { const g = gain; gain = { pts: 0, md: 0, xp: 0, lv0: 0 }; g.xp = Math.round(g.xp); g.lv1 = pilotLv(); return g; };
 
 export function addPoints(n, why) {
   const s = S();
   s.pts += n; s.earned += n; gain.pts += n;
+  if (n > 0) pilotXpAdd(n * PXP_PTS);   // 포인트를 번 만큼 파일럿 경험치도
   changed();
   if (why) notify(`+${n}P  ${why}`);
 }
@@ -170,6 +174,7 @@ export function ev(name, n = 1) {
   if (!n) return;
   const s = S();
   s.stat[name] = (s.stat[name] || 0) + n;
+  if (PXP_EV[name]) pilotXpAdd(PXP_EV[name] * n);
   const q = quests();
   let any = false;
   for (const [key, bonus, label, pool, list] of [["daily", DAILY_BONUS, "일일", DAILY_POOL, s.daily.list], ["weekly", WEEKLY_BONUS, "주간", WEEKLY_POOL, s.weekly.list]]) {
@@ -643,7 +648,7 @@ export function partLook(over) {
 
 // 장착 상태 → 전투·비행 배율 (모두 0 기준의 가산치). over: 미리보기용 { slot, v, lv }
 // lookOver: 외형 미리보기 { frame, canopy, skin, ledMode, trail } 중 일부 (주지 않은 것은 지금 외형)
-export function loadout(over, lookOver) {
+export function loadout(over, lookOver, opt) {
   const L = { thrust: 0, boost: 0, heat: 0, cool: 0, itemDur: 0, boostDur: 0, overDur: 0, spawnShield: 0, regen: 0, hp: 0, guard: 0, crash: 0, shieldK: 0, laserDmg: 0, rate: 0, spread: 0, spreadK: 0, crit: 0, critK: 0, lock: 0, range: 0, mCap: 0, mDmg: 0, mStart: 0, repair: 0, emp: 0, gauge: 0, gaugeStart: 0 };
   const look = partLook(over);
   for (const slot of SLOTS) for (const [k, v] of Object.entries(partEffect(slot, look[slot].v, look[slot].lv))) L[k] = (L[k] || 0) + v;
@@ -654,6 +659,7 @@ export function loadout(over, lookOver) {
   for (const [k, v] of Object.entries(lookFx("frame", fr) || {})) L[k] = (L[k] || 0) + v;
   for (const kind of GR.LOOK_BONUS_KINDS) { const v = lk(kind); if (v !== undefined && (owns(kind, v) || (lookOver && lookOver[LOOK_KEY[kind]] !== undefined))) for (const [k, x] of Object.entries(GR.lookBonus(kind, v))) L[k] = (L[k] || 0) + x; }   // 외형 등급 보너스 (가진 것만)
   const f = (slot) => FX[slot].items[fxEquipped(slot)] || FX[slot].items[FX[slot].def];
+  if (!opt || opt.pilot !== false) applyPilot(L);   // 파일럿 능력치·패시브 (대전은 opt.pilot=false)
   L.fx = { laser: f("laser").color, beam: f("beam"), missile: f("missile").color, boost: f("boost"), item: f("item") };
   return L;
 }
@@ -694,6 +700,7 @@ export const skillOwns = (id) => !!SKILLS[id] && (SKILLS[id].price === 0 || !!S(
 export function skillBuy(id) {
   if (!SKILLS[id]) return false;
   if (skillOwns(id)) return true;
+  if (!skillOpen(id)) return false;   // 파일럿 레벨이 모자라면 살 수 없다 (이미 가진 스킬은 그대로 쓴다)
   if (!spend(SKILLS[id].price)) return false;
   S().owned[`skill:${id}`] = 1; changed(); return true;
 }
@@ -733,5 +740,239 @@ export function skillRespec(id, lv, c) {
 export const skillSpSpent = (id) => { let n = 0; for (let l = 2; l <= skillLv(id); l++) n += SKILL_TIER_SP[l]; return n; };
 
 // ── 훈장 🎖: 돌파 작전 3단계 이상을 이기면 받는다. 파츠 Lv.11~20 · 스킬 Lv.11~20 강화에 포인트와 함께 든다 ──
+
+// ── 파일럿: 조종사 한 명의 성장. 경험치(포인트를 번 만큼 + 격추)로 Lv.1~20 → 레벨마다 능력치 포인트 2, 레벨에 따라 스킬 해금 ──
+//  능력치 5가지는 각각 최대 10단계, 단계마다 효과가 작다 (파츠 효과에 더해지고, 아래 PILOT_CAP 을 넘겨 올리지는 않는다)
+//  대전(온라인·PvP)에서는 능력치가 꺼진다 (loadout(…, { pilot:false }) · baseLoadout). 연습 모드(비행훈련·자유 비행)는 경험치가 없다
+export const PILOT_MAX = 20, PILOT_PT_LV = 2, PSTAT_MAX = 10;
+const PXP_PTS = 0.2;                                   // 포인트 1 → 경험치 0.2
+const PXP_EV = { kill: 1, boss: 14, capture: 4, turret: 0.5 };   // 격추 · 보스 · 점령 · 포탑
+export const pilotNeed = (lv) => (lv >= PILOT_MAX ? 0 : 50 + 20 * (lv - 1) + 2 * (lv - 1) * (lv - 1));   // Lv.lv → lv+1 에 드는 경험치
+const PXP_CUM = [0]; for (let l = 1; l < PILOT_MAX; l++) PXP_CUM.push(PXP_CUM[l - 1] + pilotNeed(l));
+const lvOfXp = (xp) => { let l = 1; while (l < PILOT_MAX && xp >= PXP_CUM[l]) l++; return l; };
+export const PSTATS = {
+  aim:   { name: "사격", icon: "◎", per: { rate: 0.012, range: 0.01 },                       tx: "연사 +1.2% · 조준 거리 +1%" },
+  agi:   { name: "기동", icon: "»", per: { thrust: 0.005, boost: 0.01 },                      tx: "추력 +0.5% · 부스트 +1%" },
+  tough: { name: "내구", icon: "⬢", per: { hp: 0.015, guard: -0.008 },                        tx: "내구도 +1.5% · 받는 피해 −0.8%" },
+  focus: { name: "집중", icon: "✦", per: { gauge: 0.012, lock: -0.015, cool: 0.01 },         tx: "스킬 충전 +1.2% · 락온 −1.5% · 냉각 +1%" },
+  rec:   { name: "회복", icon: "✚", per: { regen: 0.08, spawnShield: 4 },                    tx: "재생 +0.08/초 · 출격 실드 +4" },
+};
+export const PSTAT_IDS = Object.keys(PSTATS);
+// 파츠와 합쳐도 넘지 않는 합계 상한 (이미 파츠만으로 넘은 값은 건드리지 않는다 — 파일럿이 더해 키우지 않을 뿐)
+const PILOT_CAP = { hp: 2.5, guard: -0.6, rate: 1.2, range: 0.8, thrust: 0.5, boost: 1.4, gauge: 1, lock: -0.65, cool: 1, regen: 6, spawnShield: 300, heat: -0.6, crit: 0.4, gaugeStart: 80 };
+// 해금 목록: kind "skill" = 그 레벨부터 해당 스킬을 살 수 있다(장착은 스킬 탭 하나, 버튼도 하나) · "pas" = 자동 패시브
+export const PILOT_SKILLS = [
+  { id: "dash",     lv: 2,  kind: "skill", skill: "overdrive", name: "순간 가속",      tx: "오버드라이브 해금 — 잠깐 크게 빨라진다" },
+  { id: "calm",     lv: 3,  kind: "pas", name: "침착한 손",      tx: "과열 누적 −8%", L: { heat: -0.08 } },
+  { id: "scan",     lv: 4,  kind: "pas", name: "정찰 시야",      tx: "조준·락온 거리 +12%", L: { range: 0.12 } },
+  { id: "aid",      lv: 5,  kind: "pas", name: "응급 수습",      tx: "출격 실드 +25", L: { spawnShield: 25 } },
+  { id: "guard",    lv: 6,  kind: "skill", skill: "aegis", name: "방어막",           tx: "이지스 방벽 해금 — 막고 되돌려 보낸다" },
+  { id: "sharp",    lv: 7,  kind: "pas", name: "정밀 사격",      tx: "치명타 확률 +3%", L: { crit: 0.03 } },
+  { id: "salvo",    lv: 8,  kind: "skill", skill: "swarm", name: "유도탄 일제사격",   tx: "스웜 미사일 해금 — 여럿을 한꺼번에" },
+  { id: "quick",    lv: 9,  kind: "pas", name: "재출격 숙련",    tx: "재출격 대기 3초 → 2초" },
+  { id: "overload", lv: 10, kind: "pas", name: "과부하 사격",    tx: "4연속 격추하면 5초간 연사 +35% (30초마다)" },
+  { id: "pulse",    lv: 12, kind: "skill", skill: "emp", name: "EMP 펄스",          tx: "EMP 쇼크웨이브 해금 — 주변 적을 멈춘다" },
+  { id: "strike",   lv: 14, kind: "skill", skill: "orbital", name: "궤도 포격",     tx: "궤도 포격 해금 — 한 지점을 쓸어 낸다" },
+  { id: "grit",     lv: 16, kind: "pas", name: "불굴",           tx: "쓰러질 피해를 한 번 버틴다 (90초마다)" },
+  { id: "ace",      lv: 18, kind: "pas", name: "에이스",         tx: "시작 스킬 게이지 +20 · 충전 +6%", L: { gaugeStart: 20, gauge: 0.06 } },
+];
+let xpOn = true;
+// 한 판을 시작할 때: 연습 모드는 경험치가 없다
+export function pilotBegin(cfg) { xpOn = !(cfg && (cfg.mode === "training" || cfg.mode === "freestyle" || cfg.training)); }
+// 대전(온라인·PvP)이 아니면 능력치를 쓴다
+export const pilotFair = (cfg) => !(cfg && (cfg.net || cfg.pvp || cfg.mode === "pvp"));
+// 저장 점검: 없거나 이상하면 Lv.1 · 능력치 0. 쓴 포인트가 레벨이 주는 몫을 넘으면 뒤에서부터 줄인다
+function pilotFix(s) {
+  const o = (v) => v && typeof v === "object" && !Array.isArray(v);
+  if (!o(s.pl)) s.pl = { xp: 0, pt: {} };
+  s.pl.xp = Number.isFinite(+s.pl.xp) && +s.pl.xp > 0 ? Math.min(PXP_CUM[PILOT_MAX - 1], +s.pl.xp) : 0;
+  if (!o(s.pl.pt)) s.pl.pt = {};
+  let left = (lvOfXp(s.pl.xp) - 1) * PILOT_PT_LV;
+  for (const id of PSTAT_IDS) { const n = Math.max(0, Math.min(PSTAT_MAX, Math.floor(+s.pl.pt[id]) || 0)); s.pl.pt[id] = Math.min(n, left); left -= s.pl.pt[id]; }
+  for (const id of Object.keys(s.pl.pt)) if (!PSTATS[id]) delete s.pl.pt[id];
+  const a = s.pl.acct;
+  if (!(o(a) && typeof a.name === "string" && /^[0-9a-f]+$/.test(a.id || "") && /^[0-9a-f]{64}$/.test(a.h || ""))) delete s.pl.acct;
+  if (typeof s.pl.last !== "string") delete s.pl.last;
+}
+export const pilotLv = () => lvOfXp(S().pl.xp);
+export function pilotXp() {
+  const xp = S().pl.xp, lv = lvOfXp(xp), need = pilotNeed(lv), cur = xp - PXP_CUM[lv - 1];
+  return { lv, xp, cur: lv >= PILOT_MAX ? 0 : cur, need, frac: lv >= PILOT_MAX ? 1 : Math.min(1, cur / need), max: lv >= PILOT_MAX };
+}
+function pilotXpAdd(n) {
+  if (!xpOn || !(n > 0)) return;
+  const p = S().pl, lv0 = lvOfXp(p.xp);
+  if (!gain.lv0) gain.lv0 = lv0;
+  const before = p.xp; p.xp = Math.min(PXP_CUM[PILOT_MAX - 1], p.xp + n); gain.xp += p.xp - before;
+  const lv1 = lvOfXp(p.xp);
+  if (lv1 > lv0) {
+    notify(`파일럿 Lv.${lv1} · 능력치 포인트 +${(lv1 - lv0) * PILOT_PT_LV}`, "#9fe8ff");
+    for (const k of PILOT_SKILLS) if (k.lv > lv0 && k.lv <= lv1) notify(`새 ${k.kind === "skill" ? "스킬" : "패시브"} · ${k.name}`, "#9fe8ff");
+  }
+}
+export const pilotStat = (id) => (PSTATS[id] ? S().pl.pt[id] || 0 : 0);
+export const pilotSpent = () => PSTAT_IDS.reduce((a, id) => a + pilotStat(id), 0);
+export const pilotFree = () => (pilotLv() - 1) * PILOT_PT_LV - pilotSpent();
+// 능력치 한 단계 올리기(+1) · 내리기(−1)
+export function pilotAlloc(id, d) {
+  if (!PSTATS[id]) return false;
+  const s = S(), n = pilotStat(id) + d;
+  if (n < 0 || n > PSTAT_MAX || (d > 0 && pilotFree() <= 0)) return false;
+  s.pl.pt[id] = n; changed(); return true;
+}
+export function pilotReset() { const s = S(); if (!pilotSpent()) return false; s.pl.pt = {}; changed(); return true; }
+export const pilotHas = (id) => { const k = PILOT_SKILLS.find((x) => x.id === id); return !!k && pilotLv() >= k.lv; };
+// 스킬을 살 수 있는 파일럿 레벨 (표에 없으면 처음부터)
+export const skillReq = (id) => { const k = PILOT_SKILLS.find((x) => x.skill === id); return k ? k.lv : 1; };
+export const skillOpen = (id) => skillOwns(id) || pilotLv() >= skillReq(id);
+// 능력치·패시브가 주는 효과 합 (미리보기용으로도)
+export function pilotEffect() {
+  const e = {};
+  for (const id of PSTAT_IDS) { const n = pilotStat(id); if (n) for (const [k, v] of Object.entries(PSTATS[id].per)) e[k] = (e[k] || 0) + v * n; }
+  for (const k of PILOT_SKILLS) if (k.L && pilotLv() >= k.lv) for (const [key, v] of Object.entries(k.L)) e[key] = (e[key] || 0) + v;
+  return e;
+}
+function applyPilot(L) {
+  const e = pilotEffect();
+  for (const [k, v] of Object.entries(e)) {
+    const cap = PILOT_CAP[k], cur = L[k] || 0;
+    if (cap === undefined) { L[k] = cur + v; continue; }
+    const nv = cur + v;
+    L[k] = cap < 0 ? Math.min(cur, Math.max(nv, cap)) : Math.max(cur, Math.min(nv, cap));   // 이미 상한을 넘은 값은 그대로, 파일럿이 더해 넘기지는 않는다
+  }
+}
+
+// ── 파일럿 이름·코드: 다른 기기에서 이어 하기 ──
+//  서버는 없고, claude.ai 아티팩트의 공유 DB(window.claude.use("db"))를 쓴다 → 쓸 수 없는 환경(github.io 등)에서는 기기 저장만 된다
+//  문서 pilots/<이름을 16진수로> = { name, h: SHA-256("정규화이름:코드"), v, p: 진행, t: 시각 }.  코드는 해시로만 올린다
+//  이름은 중복 불가(acquire 로 선점 후 확인). 받은 값은 믿지 않고 범위를 검사해 적용한다
+const NAME_RE = /^[0-9a-z가-힣_-]{2,12}$/, CODE_RE = /^[0-9A-Za-z]{4,12}$/;
+export const pilotNorm = (n) => String(n || "").normalize("NFC").toLowerCase().replace(/\s+/g, "");
+export const pilotNameOk = (n) => NAME_RE.test(pilotNorm(n));
+export const pilotCodeOk = (c) => CODE_RE.test(String(c || ""));
+const hex = (u8) => [...u8].map((b) => b.toString(16).padStart(2, "0")).join("");
+const nameId = (n) => hex(new TextEncoder().encode(pilotNorm(n)));
+async function sha(t) {
+  const sub = typeof crypto !== "undefined" && crypto.subtle;
+  if (!sub) throw new Error("nocrypto");
+  return hex(new Uint8Array(await sub.digest("SHA-256", new TextEncoder().encode(t))));
+}
+const hashOf = (n, c) => sha(`${pilotNorm(n)}:${c}`);
+const tmo = (p, ms = 10000) => Promise.race([p, new Promise((_, rj) => setTimeout(() => rj(new Error("timeout")), ms))]);
+let dbP = null, dbAt = 0;
+// 공유 DB (없으면 null). 못 얻었으면 30초 뒤에 다시 시도
+export function pilotDb() {
+  if (dbP && (dbAt === 0 || Date.now() - dbAt < 30000)) return dbP;
+  dbAt = 0;
+  dbP = (async () => {
+    const c = typeof window !== "undefined" ? window.claude : null;
+    if (!c || typeof c.use !== "function") return null;
+    try { const db = await Promise.race([c.use("db"), new Promise((r) => setTimeout(() => r(null), 11000))]); return db && typeof db.doc === "function" ? db : null; } catch (_) { return null; }
+  })().then((db) => { if (!db) dbAt = Date.now(); return db; });
+  return dbP;
+}
+export const pilotDbReset = () => { dbP = null; dbAt = 0; };   // (점검용) 다시 찾기
+export const pilotAcct =() => { const a = S().pl.acct; return a ? { name: a.name, id: a.id } : null; };
+// 지금 진행을 올릴 작은 객체
+function pilotPack() {
+  const s = S(), sk = {}, skf = {}, own = [];
+  for (const id of Object.keys(SKILLS)) {
+    if (SKILLS[id].price > 0 && s.owned[`skill:${id}`]) own.push(id);
+    if ((s.sk[id] || 1) > 1) sk[id] = skillLv(id);
+    if (Array.isArray(s.skf[id])) skf[id] = skillBr(id);
+  }
+  return { xp: Math.round(s.pl.xp * 10) / 10, pt: { ...s.pl.pt }, eq: skillEquipped(), own, sk, skf };
+}
+// 받은 진행을 검사해 적용 (손상·조작된 값은 범위로 깎는다)
+function pilotApply(p) {
+  const s = S(), num = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(+v) ? +v : lo));
+  if (!p || typeof p !== "object") return false;
+  s.pl.xp = num(p.xp, 0, PXP_CUM[PILOT_MAX - 1]);
+  s.pl.pt = {}; if (p.pt && typeof p.pt === "object") for (const id of PSTAT_IDS) s.pl.pt[id] = Math.floor(num(p.pt[id], 0, PSTAT_MAX));
+  if (Array.isArray(p.own)) for (const id of p.own) if (typeof id === "string" && SKILLS[id] && SKILLS[id].price > 0) s.owned[`skill:${id}`] = 1;
+  if (p.sk && typeof p.sk === "object") for (const id of Object.keys(SKILLS)) { const n = Math.floor(num(p.sk[id], 1, SKILL_MAX)); if (n > (s.sk[id] || 1)) { s.sk[id] = n; if (Array.isArray(p.skf && p.skf[id])) s.skf[id] = SKILL_FORK_LV.map((_, i) => (p.skf[id][i] === 1 ? 1 : 0)); } }
+  if (typeof p.eq === "string" && SKILLS[p.eq] && skillOwns(p.eq)) s.eq.skill = p.eq;
+  pilotFix(s);
+  return true;
+}
+const cleanDoc = (d) => (d && typeof d === "object" && typeof d.h === "string" && /^[0-9a-f]{64}$/.test(d.h) ? d : null);
+const DEV = Math.random().toString(36).slice(2, 10);
+// 등록: 이름이 비어 있으면 만들고 지금 진행을 올린다. 반환 { ok, msg }
+export async function pilotRegister(name, code) {
+  if (!pilotNameOk(name)) return { ok: false, msg: "이름은 2~12자 (한글·영문·숫자·_ -)" };
+  if (!pilotCodeOk(code)) return { ok: false, msg: "코드는 영문·숫자 4~12자" };
+  const db = await pilotDb(); if (!db) return { ok: false, msg: "이 환경에서는 쓸 수 없습니다" };
+  try {
+    const h = await hashOf(name, code), ref = db.doc(`pilots/${nameId(name)}`);
+    if (typeof ref.acquire === "function") { const r = await tmo(ref.acquire({ holder: DEV, ttlMs: 8000 })); if (!r || !r.acquired) return { ok: false, msg: "잠시 뒤 다시 시도하세요" }; }
+    const snap = await tmo(ref.get());
+    if (snap.exists && cleanDoc(snap.data())) return { ok: false, msg: "이미 사용 중인 이름입니다" };
+    const pack = pilotPack();
+    await tmo(ref.set({ name: String(name).trim().slice(0, 12), h, v: 1, p: pack, t: Date.now() }));
+    const s = S(); s.pl.acct = { name: String(name).trim().slice(0, 12), id: nameId(name), h }; s.pl.last = JSON.stringify(pack); changed();
+    return { ok: true, msg: "등록했습니다" };
+  } catch (e) { return { ok: false, msg: "연결하지 못했습니다" }; }
+}
+// 로그인(다른 기기): 이름+코드가 맞으면 진행을 내려받아 이 기기를 그 파일럿으로
+export async function pilotLogin(name, code) {
+  if (!pilotNameOk(name) || !pilotCodeOk(code)) return { ok: false, msg: "이름 또는 코드가 맞지 않습니다" };
+  const db = await pilotDb(); if (!db) return { ok: false, msg: "이 환경에서는 쓸 수 없습니다" };
+  try {
+    const h = await hashOf(name, code), snap = await tmo(db.doc(`pilots/${nameId(name)}`).get()), d = snap.exists ? cleanDoc(snap.data()) : null;
+    if (!d || d.h !== h) return { ok: false, msg: "이름 또는 코드가 맞지 않습니다" };
+    pilotApply(d.p);
+    const s = S(); s.pl.acct = { name: typeof d.name === "string" ? d.name.slice(0, 12) : String(name).trim(), id: nameId(name), h }; s.pl.last = JSON.stringify(pilotPack()); changed();
+    return { ok: true, msg: "불러왔습니다" };
+  } catch (e) { return { ok: false, msg: "연결하지 못했습니다" }; }
+}
+export function pilotLogout() { const s = S(); delete s.pl.acct; delete s.pl.last; changed(); return { ok: true, msg: "로그아웃했습니다" }; }
+// 변경: 현재 코드 확인 → 이름이 다르면 새 이름 등록 후 옛 문서 삭제, 새 코드가 있으면 코드 변경
+export async function pilotChange(name, code, newCode) {
+  const s = S(), a = s.pl.acct; if (!a) return { ok: false, msg: "로그인이 필요합니다" };
+  const nc = newCode ? newCode : code;
+  if (!pilotNameOk(name)) return { ok: false, msg: "이름은 2~12자 (한글·영문·숫자·_ -)" };
+  if (!pilotCodeOk(nc) || !pilotCodeOk(code)) return { ok: false, msg: "코드는 영문·숫자 4~12자" };
+  const db = await pilotDb(); if (!db) return { ok: false, msg: "이 환경에서는 쓸 수 없습니다" };
+  try {
+    if ((await hashOf(a.name, code)) !== a.h) return { ok: false, msg: "코드가 맞지 않습니다" };
+    const nid = nameId(name), h = await hashOf(name, nc), pack = pilotPack();
+    if (nid === a.id) {
+      await tmo(db.doc(`pilots/${a.id}`).set({ name: String(name).trim().slice(0, 12), h, v: 1, p: pack, t: Date.now() }));
+      a.name = String(name).trim().slice(0, 12); a.h = h; s.pl.last = JSON.stringify(pack); changed();
+      return { ok: true, msg: "코드를 바꿨습니다" };
+    }
+    const ref = db.doc(`pilots/${nid}`);
+    if (typeof ref.acquire === "function") { const r = await tmo(ref.acquire({ holder: DEV, ttlMs: 8000 })); if (!r || !r.acquired) return { ok: false, msg: "잠시 뒤 다시 시도하세요" }; }
+    const snap = await tmo(ref.get());
+    if (snap.exists && cleanDoc(snap.data())) return { ok: false, msg: "이미 사용 중인 이름입니다" };
+    await tmo(ref.set({ name: String(name).trim().slice(0, 12), h, v: 1, p: pack, t: Date.now() }));
+    try { await tmo(db.doc(`pilots/${a.id}`).delete()); } catch (_) { /* 옛 문서는 다음에 정리 */ }
+    s.pl.acct = { name: String(name).trim().slice(0, 12), id: nid, h }; s.pl.last = JSON.stringify(pack); changed();
+    return { ok: true, msg: "이름을 바꿨습니다" };
+  } catch (e) { return { ok: false, msg: "연결하지 못했습니다" }; }
+}
+// 맞추기: 원격에 더 앞선 진행(경험치)이 있으면 받아 오고, 아니면 바뀐 내 진행을 올린다. 한 번에 하나만 쓴다
+let syncing = false, syncTimer = 0;
+export async function acctSync() {
+  const s = S(), a = s.pl.acct;
+  if (!a || syncing) return false;
+  syncing = true;
+  try {
+    const db = await pilotDb(); if (!db) return false;
+    const ref = db.doc(`pilots/${a.id}`), snap = await tmo(ref.get()), d = snap.exists ? cleanDoc(snap.data()) : null;
+    if (d && d.h !== a.h) { delete s.pl.acct; delete s.pl.last; changed(); return false; }   // 다른 기기에서 코드를 바꿨다: 다시 로그인해야 한다
+    const mine = pilotPack(), str = JSON.stringify(mine);
+    if (d && d.p && Number(d.p.xp) > mine.xp + 0.05 && str === s.pl.last) { pilotApply(d.p); s.pl.last = JSON.stringify(pilotPack()); changed(); return true; }   // 내가 안 바꿨고 원격이 앞섰다
+    if (d && d.p && Number(d.p.xp) > mine.xp + 0.05 && str !== s.pl.last) pilotApply({ ...mine, xp: Number(d.p.xp), pt: d.p.pt });   // 둘 다 바뀌었으면 경험치가 큰 쪽
+    const now = pilotPack(), ns = JSON.stringify(now);
+    if (!d || ns !== s.pl.last) { await tmo(ref.set({ name: a.name, h: a.h, v: 1, p: now, t: Date.now() })); }
+    s.pl.last = ns; save();
+    return true;
+  } catch (_) { return false; } finally { syncing = false; }
+}
+function acctPoke() {
+  if (typeof window === "undefined" || !records.gp || !records.gp.pl || !records.gp.pl.acct || syncTimer) return;
+  syncTimer = setTimeout(() => { syncTimer = 0; acctSync(); }, 4000);
+}
 export const medals = () => S().md || 0;
 export function addMedals(n, why) { if (!(n > 0)) return; const s = S(); s.md = (s.md || 0) + n; gain.md += n; changed(); if (why) notify(`+${n}🎖  ${why}`, "#ffb02e"); }

@@ -1414,6 +1414,7 @@ export class UI {
   a_gskill(v) {
     const k = GP.SKILLS[v];
     if (!GP.skillOwns(v)) {
+      if (!GP.skillOpen(v)) return (this._gnote(`파일럿 Lv.${GP.skillReq(v)} 에 열립니다`, true), this.redraw());
       if (!GP.skillBuy(v)) return (this._gnote(`포인트가 부족합니다 (${k.price.toLocaleString()}P 필요)`, true), this.redraw());
       this._gnote(`${k.name} 구매 · -${k.price.toLocaleString()}P`);
     }
@@ -1518,7 +1519,7 @@ export class UI {
   // ── 설정 ──
   s_settings() {
     const t = this.tab;
-    const tabs = [["control", "조종"], ["camera", "시점"], ["hud", "HUD·효과"], ["input", "입력장치"], ["etc", "그래픽·사운드"]];
+    const tabs = [["control", "조종"], ["camera", "시점"], ["hud", "HUD·효과"], ["input", "입력장치"], ["etc", "그래픽·사운드"], ["pilot", "파일럿"]];
     let body = "";
     if (t === "control") {
       const sm = STICK_MODES[settings.stickMode];
@@ -1583,6 +1584,8 @@ export class UI {
         ${this.toggle("perfHud", "성능 표시", "FPS·프레임 시간 표시 (F3)")}
         ${this.toggle("fx.fleet", "대규모 전투 함대", "대규모 전투의 하늘 함대 (느리면 끄기)")}
         ${this.toggle("fx.reduceMotion", "움직임 줄이기", "슬로모션·카메라 회전·흔들림 줄임 (멀미 시)")}`;
+    } else if (t === "pilot") {
+      body = this._plBody();
     } else if (t === "input") {
       const inp = this.game.input, info = inp.padInfo, custom = settings.gamepad.layout === "custom";
       const ax = custom || !info ? settings.gamepad.axes : info.axes;
@@ -1640,6 +1643,31 @@ export class UI {
     return ` <span class="qnow">지금: ${QUALITY_NAMES[q.tier]} · 해상도 ${q.scale}%</span>`;
   }
   a_tab(v) { this.tab = v; this.show("settings"); }
+  // ── 설정 > 파일럿 > 등록/변경: 이름·코드로 다른 기기에서도 이어 하기 (공유 DB 가 있을 때만, garage.js 파일럿 이름·코드) ──
+  _plBody() {
+    const st = this._pl || (this._pl = { name: "", code: "", nc: "", msg: "", bad: false, busy: false }), a = GP.pilotAcct(), x = GP.pilotXp();
+    if (this._plDb === undefined) { this._plDb = null; GP.pilotDb().then((db) => { this._plDb = !!db; if (this.screen === "settings" && this.tab === "pilot") { this._plRead(); this.redraw(); } }); }
+    const off = this._plDb !== true || st.busy ? "disabled" : "";
+    const line = a ? `연결됨 · ${esc(a.name)}` : this._plDb === true ? "이 기기에만 저장 중" : this._plDb === false ? "이 기기에만 저장됩니다 (온라인 저장소 없음)" : "확인하는 중";
+    const fld = (id, label, val, ph, type = "text") => `<div class="opt"><label>${label}</label><input id="${id}" type="${type}" value="${esc(val)}" placeholder="${ph}" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:140px;max-width:260px"></div>`;
+    return `<div class="opt"><label>파일럿</label><b>Lv.${x.lv}</b><span class="muted">${line}</span></div>
+      ${fld("pl-name", a ? "이름" : "이름", a && !st.name ? a.name : st.name, "2~12자")}
+      ${fld("pl-code", a ? "현재 코드" : "코드", st.code, "영문·숫자 4~12자", "password")}
+      ${a ? fld("pl-nc", "새 코드", st.nc, "바꿀 때만", "password") : ""}
+      <div class="opt"><label></label>${a ? `<button class="primary" style="min-height:44px;min-width:64px" data-a="plchange" ${off}>변경 저장</button><button class="ghost" style="min-height:44px;min-width:64px" data-a="pllogout">로그아웃</button>` : `<button class="primary" style="min-height:44px;min-width:64px" data-a="plreg" ${off}>등록</button><button class="ghost" style="min-height:44px;min-width:64px" data-a="pllogin" ${off}>로그인</button>`}
+        <div class="hint" role="status" style="${st.bad ? "color:#ff9a8a" : ""}">${esc(st.msg || (a ? "다른 기기에서는 같은 이름과 코드로 로그인하세요." : "이름은 한 사람만 쓸 수 있습니다. 코드는 서버에 암호화해 올립니다."))}</div></div>`;
+  }
+  _plRead() { const g = (id) => { const e = this.root.querySelector("#" + id); return e ? e.value : null; }, st = this._pl || (this._pl = {}); for (const [k, id] of [["name", "pl-name"], ["code", "pl-code"], ["nc", "pl-nc"]]) { const v = g(id); if (v !== null) st[k] = v; } return st; }
+  async _plRun(fn) {
+    const st = this._plRead(); st.busy = true; st.msg = "처리 중"; st.bad = false; this.redraw();
+    let r; try { r = await fn(st); } catch (_) { r = { ok: false, msg: "연결하지 못했습니다" }; }
+    st.busy = false; st.msg = r.msg; st.bad = !r.ok; if (r.ok) { st.code = ""; st.nc = ""; st.name = ""; }
+    if (this.screen === "settings" && this.tab === "pilot") this.redraw();
+  }
+  a_plreg() { return this._plRun((st) => GP.pilotRegister(st.name, st.code)); }
+  a_pllogin() { return this._plRun((st) => GP.pilotLogin(st.name, st.code)); }
+  a_plchange() { return this._plRun((st) => GP.pilotChange(st.name, st.code, st.nc)); }
+  a_pllogout() { return this._plRun(async () => GP.pilotLogout()); }
   a_tutreplay() { this.tut.replay(); }
   a_flip(v, el) {
     const path = el.dataset.k;

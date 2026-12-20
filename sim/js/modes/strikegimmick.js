@@ -2,7 +2,7 @@
 //  · 네 갈래 (GIM_KINDS.cat)
 //    fall 무너뜨리는 구조물 — 크레인·급수탑·굴뚝·바위 기둥. 쏘면(제 체력, 기울어짐·연기로 손상 표시) 쏜 쪽 반대로 쓰러진다(거꾸로 선 진자 — 서서히 빨라진다).
 //         쓰러진 자리에 있던 적은 큰 피해, 보스는 큰 피해 + 휘청임(BossBrain.gimStagger). 선 충돌체는 꺼지고 누운 충돌체(엄폐물)가 생긴다
-//    dev  가동 장치 — 바닥 고리 안에 1초 머물거나 제어반을 쏘면 켜진다(재사용 대기). turret 아군 포탑 · emp 보스 실드·패턴 정지 + 약점 노출 · wall 탄을 막는 방벽
+//    dev  가동 장치 — 제어반을 쏘면 켜진다(재사용 대기). turret 아군 포탑 · emp 보스 실드·패턴 정지 + 약점 노출 · wall 탄을 막는 방벽
 //    haz  위험 지대 — fuel 연료 탱크(쏘면 0.9초 뒤 폭발) · vent 증기/용암 분출구(주기, 2초 예고) · hv 고압선(애자를 쏘면 끊어져 8초 감전 지대). 안에 있으면 나도 다친다
 //    aid  생존 보조 — repair 수리대(고리 안에 낮게 머물면 회복, 충전량 한정) · cover 엄폐 블록 · smoke 연막(안에 있는 동안 적이 나를 놓친다)
 //  · 글자 없이 알린다: 머리 위 마름모 표식(갈래마다 색·그림), 바닥 범위 고리, 손상 상태. 갈래마다 처음 가까이 갔을 때만 hud.say 한 줄
@@ -23,7 +23,7 @@ const HP1 = 1e6;   // 맞는 구(prop)의 겉 체력 — 실제 체력은 따로
 // 갈래 색 (표식·고리)
 export const GIM_CAT = { fall: 0xffb02e, dev: 0x35d8ff, haz: 0xff5a36, aid: 0x4dff8a };
 // 처음 가까이 갔을 때 한 줄 (갈래마다 — 생존 보조는 종류마다). 기기에 적어 두고 모두 합쳐 세 번까지만 띄운다
-const SAY = { fall: "◆ 쏘면 무너진다", dev: "◆ 고리에 머물면 가동", haz: "◆ 위험 지대", repair: "◆ 고리 안에서 수리", smoke: "◆ 연막 — 적이 놓친다" };
+const SAY = { fall: "◆ 쏘면 무너진다", dev: "◆ 제어반을 쏘면 가동", haz: "◆ 위험 지대", repair: "◆ 고리 안에서 수리", smoke: "◆ 연막 — 적이 놓친다" };
 const SAY_MAX = 3, SAY_KEY = "fpv.gimSaid";
 const saidLoad = () => { try { return JSON.parse(localStorage.getItem(SAY_KEY) || "{}") || {}; } catch (e) { return {}; } };
 const saidSave = (o) => { try { localStorage.setItem(SAY_KEY, JSON.stringify(o)); } catch (e) { /* 저장 못 해도 그만 */ } };
@@ -365,9 +365,6 @@ export class StrikeGimmicks {
       g.panel = pg.children[pg.children.length - 1];
       g.acts.push(this._prop(g, g.sw.x, g.sw.y + 3.4, g.sw.z, 1.7));
       g.hold = 0;
-      // 고리 안 채움 (머무는 동안 차오른다)
-      const fill = new THREE.Mesh(new THREE.CircleGeometry(4.2, 28), new THREE.MeshBasicMaterial({ color: GIM_CAT[d.cat], transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false }));
-      fill.rotation.x = -Math.PI / 2; fill.position.set(g.sw.x, g.sw.y + 0.22, g.sw.z); fill.scale.setScalar(0.001); fill.userData.keep = true; this.w.scene.add(fill); g.extra.push(fill); g.fill = fill;
     }
     g.meshes = K.mesh(root);
     this.w.scene.add(root);
@@ -586,16 +583,13 @@ export class StrikeGimmicks {
     g.lie = this._box(g, p.x + ax.x * d.H / 2, p.y + ax.y * d.H / 2 + d.W * 0.2, p.z + ax.z * d.H / 2, d.W / 2, d.W / 2, d.H / 2, q);
   }
 
-  // ── 가동 장치 · 연막 (공통: 고리에 머물기 / 제어반 쏘기) ──
+  // ── 가동 장치 · 연막 (공통: 제어반 쏘기) ──
   _switch(g, dt, hit) {
     const me = this.me, d = g.d;
     if (g.st === "ready") {
-      const inR = me.alive && Math.hypot(me.pos.x - g.sw.x, me.pos.z - g.sw.z) < 4.5 && me.pos.y - g.sw.y < 9 && me.pos.y - g.sw.y > -2;
-      g.hold = clamp(g.hold + (inR ? dt : -dt * 2), 0, 1);
-      if (hit > 0 || g.hold >= 1) { g.hold = 0; g.st = "on"; g.t = d.on; this.ringDirty = true; return true; }
+      if (hit > 0) { g.hold = 0; g.st = "on"; g.t = d.on; this.ringDirty = true; return true; }
     } else if (g.st === "on") { if ((g.t -= dt) <= 0) { g.st = "cd"; g.cd = d.cd; return false; } }
     else if (g.st === "cd") { if ((g.cd -= dt) <= 0) { g.st = "ready"; this.ringDirty = true; if (this.c.snd.playAt) this.c.snd.playAt("beep", g.sw, this.s.camera, 0.5); } }
-    g.fill.scale.setScalar(Math.max(0.001, ease(g.hold)));
     // 표식 밝기: 준비 1 · 가동 중 1 · 대기 0.3 → 다 차면 1 (천천히)
     const want = g.st === "cd" ? 0.3 + 0.5 * (1 - g.cd / d.cd) : 1;
     g.mark += (want - g.mark) * Math.min(1, dt * 3);
@@ -749,7 +743,6 @@ export class StrikeGimmicks {
     const K = new Kit(), ring = (x, y, z, r, col, wd = 0.45) => { const ge = new THREE.RingGeometry(r - wd, r, 40); K.add(ge, col, x, y + 0.26, z, -Math.PI / 2, 0, 0, true); };
     for (const g of this.L) {
       const p = g.pos, col = GIM_CAT[g.cat];
-      if (g.sw && g.st === "ready") ring(g.sw.x, g.sw.y, g.sw.z, 4.5, col);
       if (g.k === "fuel" && (g.st === "ready" || g.st === "fuse")) ring(p.x, p.y, p.z, g.d.R, col, 0.5);
       if (g.k === "vent") ring(p.x, p.y, p.z, g.d.R, col, 0.4);
       if (g.k === "repair" && g.charge > 0) ring(p.x, p.y, p.z, g.d.R, col, 0.5);

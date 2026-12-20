@@ -55,7 +55,8 @@ export class Session {
     this.mode = new (cfg.mode === "survival" && cfg.variant === "tf" ? (this.map.tf && this.map.tf.hunt ? SurvivalHuntMode : TeamFightMode) : MODES[cfg.mode])(this, cfg);   // 팀 파이트(레이저 태그풍 · 전용 맵)는 서바이벌의 별도 모드 클래스
     if (cfg.title) this.mode.title = cfg.title;   // 스토리 단계 이름
     GP.setToast((t, c) => this.hud.toast(t, c, 2, 18));   // 퀘스트·업적 달성 알림
-    if (!this.mode.combat && cfg.mode !== "training") this.player.body.boost = 1 + GP.loadout().thrust;   // 모터 업그레이드 (전투 없는 모드)
+    GP.pilotBegin(cfg);   // 연습 모드는 파일럿 경험치 없음
+    if (!this.mode.combat && cfg.mode !== "training") this.player.body.boost = 1 + GP.loadout(null, null, { pilot: GP.pilotFair(cfg) }).thrust;   // 모터 업그레이드 (전투 없는 모드)
     this.mode.start();
     this.player.updateCamera(0, this.camera);
     game.input.flush();

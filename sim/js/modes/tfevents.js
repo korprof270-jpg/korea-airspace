@@ -1,5 +1,5 @@
 // 팀 파이트(작은 맵 팀전) 중반 이벤트: 판이 단조로워지지 않게 1분 남짓마다 새 상황을 던진다
-//  · 보급 투하: 링 안에 머물러 점령하면 팀 점수 + 수리·미사일. 적 점령조도 달려든다
+//  · 보급 투하: 보급 수송기를 먼저 격추한 팀이 점수 + 수리·미사일
 //  · 제3세력 출현: 양쪽 모두를 노리는 약탈단 드론. 더 많이 잡은 팀에 보너스
 //  · 함대 지원전: 양 팀에 전투함 한 척씩. 상대 전투함을 격침하면 큰 점수 (내 쪽 함선은 지켜야 한다)
 //  · 거대 로봇 강하: 양쪽 모두의 적인 폭주 거대로봇. 막타 친 팀이 큰 점수
@@ -68,31 +68,28 @@ export class TFEvents {
     if (this.ev && ev.limit && ev.t >= ev.limit) ev.timeout();
   }
 
-  // ── 보급 투하 ──
+  // ── 보급 투하 ── 보급 수송기가 판 한가운데로 날아든다. 먼저 격추하는 팀이 보급을 가져간다 (링·머물기 없음)
   _supply() {
-    const p = this._mid(rnd(0.4, 0.6), rnd(-60, 60)), r = 18, c = this.c;
-    const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.8, r, 48), new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, p.y + 0.6, p.z); this.w.scene.add(ring);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 120, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false }));
-    beam.position.set(p.x, p.y + 60, p.z); this.w.scene.add(beam);
-    const goal = p.clone().setY(p.y + 8), cappers = [];
-    for (const a of c.actors) if (a.kind === "bot" && a.alive && a.team === 1 && cappers.length < 2 && a.ai) { a.ai.path = [goal]; a.ai.pi = 0; cappers.push(a); }
-    const ev = { title: "보급 투하 — 먼저 점령하라!", say: "보급 컨테이너 투하! 링 안에 머물러 먼저 점령하는 팀이 보급을 가져갑니다!", col: "#ffd24a", limit: 45, prog: [0, 0], pos: goal, label: "보급 투하" };
-    ev.upd = (dt) => {
-      const n = [0, 0];
-      for (const a of c.actors) if (a.alive && (a.kind === "bot" || a.kind === "player") && (a.team === 0 || a.team === 1) && Math.hypot(a.pos.x - p.x, a.pos.z - p.z) < r && a.pos.y < p.y + 40) n[a.team]++;
-      for (const t of [0, 1]) if (n[t] && !n[1 - t]) ev.prog[t] = Math.min(1, ev.prog[t] + dt * Math.min(2, n[t]) / 9);
-      ev.contest = n[0] && n[1];
-      ring.material.color.set(ev.contest ? 0xff6b5a : n[0] ? 0x35ff7a : n[1] ? 0xff5a66 : 0xffd24a);
-      ring.material.opacity = 0.45 + 0.25 * Math.sin(this.s.time * 6);
-      ev.text = ev.contest ? "교전 중 — 점령 정지" : `점령 아군 ${Math.round(ev.prog[0] * 100)}% · 적 ${Math.round(ev.prog[1] * 100)}%`;
-      for (const t of [0, 1]) if (ev.prog[t] >= 1) {
-        if (t === 0) { const me = this.m.me; if (me.alive) { c.give(me, "repair"); c.give(me, "missiles"); } }
-        return this._finish(t, 600, t === 0 ? "보급 확보!  +600 · 수리 · 미사일" : "적이 보급을 가져갔습니다");
-      }
+    const c = this.c, mid = this._mid(rnd(0.4, 0.6), rnd(-60, 60)), list = [];
+    const mk = (kind, name, hs, dx, dy, dz) => {
+      const b = c.spawnBot({ kind, team: 2, pos: mid.clone().add(new V3(dx, dy, dz)), temp: true, hpScale: hs, name });
+      if (b) { b.ai.home = mid.clone().setY(mid.y + 26); list.push(b); }
+      return b;
     };
-    ev.timeout = () => { const t = ev.prog[0] === ev.prog[1] ? -1 : ev.prog[0] > ev.prog[1] ? 0 : 1; this._finish(t, 300, t < 0 ? "보급 컨테이너 소실" : t === 0 ? "보급 일부 확보  +300" : "적이 보급 일부를 가져갔습니다"); };
-    ev.clean = () => { this.w.scene.remove(ring, beam); ring.geometry.dispose(); ring.material.dispose(); beam.geometry.dispose(); beam.material.dispose(); for (const a of cappers) if (a.ai) a.ai.path = null; };
+    const carrier = mk("gunship", "보급 수송기", 1.4, 0, 28, 0);
+    mk("grunt", "수송기 호위", 1, rnd(-18, -10), 22, rnd(-12, 12)); mk("grunt", "수송기 호위", 1, rnd(10, 18), 24, rnd(-12, 12));
+    const ev = { title: "보급 투하 — 수송기를 먼저 격추하라!", say: "보급 수송기 진입! 먼저 격추하는 팀이 보급을 가져갑니다!", col: "#ffd24a", limit: 45, list, label: "보급 수송기" };
+    ev.text = "보급 수송기 격추 시 +600 · 수리 · 미사일";
+    ev.onKill = (a, k) => {
+      if (a !== carrier) return;
+      const t = k && (k.team === 0 || k.team === 1) ? k.team : -1;
+      if (t === 0) { const me = this.m.me; if (me.alive) { c.give(me, "repair"); c.give(me, "missiles"); } }
+      this._finish(t, 600, t === 0 ? "보급 확보!  +600 · 수리 · 미사일" : t === 1 ? "적이 보급을 가져갔습니다" : "보급 수송기 소실");
+    };
+    ev.upd = () => { if (carrier && !carrier.alive && this.ev === ev) this._finish(-1, 0, "보급 수송기 소실"); };
+    ev.timeout = () => { this._finish(-1, 0, "보급 수송기가 이탈했습니다"); };
+    ev.clean = () => { for (const b of list) if (b.alive) c.removeActor(b); };
+    ev.target = () => (carrier && carrier.alive ? carrier : null);
     return ev;
   }
 

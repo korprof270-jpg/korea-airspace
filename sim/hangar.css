@@ -475,3 +475,28 @@
 .hg-star button.star { padding: 4px 10px; border-radius: 9px; border: 2px solid #ffd24a; background: rgba(255, 210, 74, 0.14); color: #ffe9a0; font-weight: 800; font-size: 12px; }
 .hg-star button.star:disabled { border-color: rgba(255, 255, 255, 0.18); background: transparent; color: #7d8aa3; }
 .hg-star .nx { flex-basis: 100%; color: #8a98b2; }
+
+/* 파일럿 (hangarui.js _hgPilot · 결과 화면 카드). 움직임·깜빡임 없음 */
+.rwc.pl { --gc: #6fe0ff; } .rwc.pl .rwc-v { color: #9fe8ff; white-space: normal; font-size: 12px; line-height: 1.25; }
+.pl-top { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; }
+.pl-lv { font-size: 18px; color: #9fe8ff; flex: none; }
+.pl-bar { flex: 1; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.pl-bar i { display: block; height: 100%; background: #6fe0ff; border-radius: 4px; transition: width 0.5s ease; }
+.pl-top small { flex: none; font-size: 11px; color: var(--muted); }
+.pl-st { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.pl-st .ic { flex: none; width: 28px; text-align: center; font-size: 17px; color: #9fe8ff; }
+.pl-st .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pl-st .tx b { font-size: 14px; } .pl-st .tx small { font-size: 11px; color: var(--muted); }
+.pl-st .pips { display: none; }
+.pl-b { flex: none; width: 46px; height: 46px; border-radius: 10px; border: 1.5px solid rgba(143, 232, 255, 0.5); background: rgba(143, 232, 255, 0.08); color: #cdf5ff; font-size: 20px; font-weight: 800; }
+.pl-b:disabled { opacity: 0.35; }
+.pl-n { flex: none; width: 24px; text-align: center; font-size: 15px; }
+.pl-rs button { min-height: 44px; min-width: 64px; }
+.pl-rs { display: flex; justify-content: flex-end; padding: 6px 0 2px; }
+.pl-sk { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.pl-sk .lv { flex: none; width: 44px; font-size: 12px; font-weight: 800; color: #9fe8ff; }
+.pl-sk .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; } .pl-sk .tx b { font-size: 13.5px; } .pl-sk .tx small { font-size: 11px; color: var(--muted); }
+.pl-sk .st { flex: none; font-style: normal; font-size: 11.5px; font-weight: 800; color: #cfdaeb; }
+.pl-sk.lk { opacity: 0.55; }
+.pl-sk button.small { flex: none; min-height: 44px; padding: 0 10px; font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .pl-bar i { transition: none; } }
