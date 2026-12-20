@@ -2,7 +2,7 @@
 //  · 파괴 destroy: 구조물의 약점(빛나는 표적) 여러 곳을 부순다. 둘레를 포탑·적이 지키고 계속 증원이 온다
 //  · 연쇄 폭파 chain: 번호가 매겨진 표적(탱크·변압기 등)을 순서대로. 지금 차례만 맞는다. 하나를 터뜨리면 다음까지 제한 시간,
 //    놓치면 연쇄가 끊겨 적 증원(보너스 없음). 끊기지 않고 끝내면 보너스
-//  · 장치 사수 hold: 장치가 스스로 가동되는 동안 몰려오는 적을 막는다 — 방어 임무(아래). 원 안에 머물 필요 없음
+//  · 장치 사수 hold: 장치를 노리고 몰려오는 적을 막는다 — 방어 임무(아래). 구역 안에 있을 필요 없음
 //  · 방화문 돌파 breach · 붕괴 터널 탈출 collapse · 장갑 열차 추격 train: strikeindoor.js (실내 맵 위주)
 //  (옛 화물 운반 carry 는 뺐다 — 모르는 종류가 오면 약점이 있으면 파괴, 없으면 장치 사수로 대신한다)
 //  실내 맵(this.tight)에서는 임무가 2~4분 가도록: 파괴·연쇄 약점마다 지키는 무리 + 보호막(무리를 다 잡거나 40초 뒤 풀림), 약점 체력 1.6배,
@@ -24,7 +24,7 @@ export const DEV_KINDS = ["destroy", "chain", "hold", ...X_KINDS];
 export const MT_DEV = {
   destroy: { name: "파괴", icon: "💥", css: "#ff5a6a", col: 0xff5a6a, desc: "구조물의 약점을 모두 부숴라" },
   chain: { name: "연쇄 폭파", icon: "⛓", css: "#ffa63a", col: 0xffa63a, desc: "표적을 번호 순서대로, 제한 시간 안에 연달아" },
-  hold: { name: "장치 사수", icon: "⚙", css: "#5affc8", col: 0x5affc8, desc: "장치가 가동되는 동안 버티거나, 적을 처치해 점수를 채워라" },
+  hold: { name: "장치 사수", icon: "⚙", css: "#5affc8", col: 0x5affc8, desc: "장치를 노리는 적을 막아라 · 버티거나 처치 점수를 채워라" },
   ...MT_X,
 };
 const TMAX = { destroy: 210, chain: 230 }, TMAX_IN = 280;   // 실내는 280초 (+ 작전 세기 × 10)
@@ -186,11 +186,11 @@ export function installMissions(P) {
       const mx = this.mx, d = this.st.dev || {}, me = this.me;
       if (!mx) return { sub: "", bar: 0 };
       if (mx.def) {
-        const left = Math.max(0, Math.ceil(mx.T - mx.hold)), lab = mx.k === "hold" ? `${d.n || "장치"} 가동` : "거점 사수", far = me.alive && !this.out && !mx.near;
+        const left = Math.max(0, Math.ceil(mx.T - mx.hold)), lab = mx.k === "hold" ? `${d.n || "장치"} 사수` : "거점 사수";
         return {
           sub: `${lab} ${Math.floor(this.cp)}% · 남은 ${left}초 · 점수 ${mx.score}/${mx.need}`, bar: mx.hold / mx.T, bar2: Math.min(1, mx.score / mx.need), col2: DEF.score,
           t2: `⏱ ${left}초 버티기${mx.paused ? "(멈춤)" : ""}   또는   ★ 점수 ${mx.score} / ${mx.need}`,
-          hint: mx.paused ? "⏸ 방어 구역이 비어 진행이 멈췄다 — 구역으로 돌아와라" : far ? "방어 구역 밖 — 오래 비우면 진행이 멈춘다" : "", warn: mx.paused,
+          hint: "", warn: false,
         };
       }
       if (mx.xk) return this._xHud();
@@ -224,16 +224,9 @@ export function installMissions(P) {
         SL: Math.max(50, zr * 1.5), awayT: 0, paused: false, near: true, win: "", half: false, last: false, rfT: 4,
       });
       this.rfN = 0; this.cp = 0;
-      // 방어 구역 경계: 땅 위 고리 (머물 원이 아니라 '너무 멀리 가지 마라' 표시)
-      const ring = new THREE.Mesh(new THREE.RingGeometry(mx.SL - 1.4, mx.SL, 72), new THREE.MeshBasicMaterial({ color: K.col, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false }));
-      ring.rotation.x = -Math.PI / 2; ring.position.set(C.x, C.y + 1, C.z); w.scene.add(ring); this.gfx.push(ring); mx.ring = ring;
-      if (k === "hold") mx.orbs = mx.pts.map((p) => this._orb(p, K.col, 5));   // 가동 중인 장치: 빛이 차오른다
-      else {   // 거점: 가운데 신호 기둥이 진행만큼 솟는다
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 1, 16, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(K.col).multiplyScalar(1.6), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-        col.position.set(C.x, C.y, C.z); w.scene.add(col); this.gfx.push(col); mx.col = col;
-      }
+      // (방어 구역 고리·진행 기둥은 없다 — 적을 쓰러뜨려 점수를 채우거나 시간을 버티면 된다)
       this._defPush(this._group(k === "hold" ? ["tank", 1, "drone", this._cnt(3)] : ["tank", 1, "robot", 1, "drone", this._cnt(3)], C, 10, 50));
-      this._say([k === "hold" ? `${d.n || "장치"} 가동 시작. ${mx.T}초 동안 적을 막아라.` : `거점에 들어섰다. 적 반격이 온다. ${mx.T}초를 버텨라.`, `적을 처치해 점수 ${mx.need}점을 채우면 더 빨리 끝난다.`], 0.3);
+      this._say([k === "hold" ? `${d.n || "장치"} 사수. 몰려오는 적을 막아라 — ${mx.T}초를 버티면 된다.` : `적 반격이 온다. ${mx.T}초를 버텨라.`, `적을 처치해 점수 ${mx.need}점을 채우면 더 빨리 끝난다.`], 0.3);
     },
     // 이번 임무 적: 구역(target)을 home 으로 삼아 몰려오게
     _defPush(L) {
@@ -273,20 +266,10 @@ export function installMissions(P) {
     _defTick(dt) {
       const mx = this.mx, me = this.me, C = this.target, t = this.s.time;
       mx.t += dt;
-      // 방어 구역 안? (격추돼 재출격 중이면 안으로 친다, 관전 중이면 빼고)
-      const near = !this.out && (!me.alive || Math.hypot(me.pos.x - C.x, me.pos.z - C.z) < mx.SL);
-      mx.near = near;
-      if (this.co && this.ng.online) this.ng.setField("in", near ? this.si : -1);
-      const p = mx.hold / mx.T;
-      mx.ring.material.opacity = mx.paused ? 0.3 + 0.25 * Math.sin(t * 8) : 0.4;
-      if (mx.col) { const h = 4 + 46 * p; mx.col.scale.y = h; mx.col.position.y = C.y + h / 2; }
-      if (mx.orbs) for (const g of mx.orbs) { g.userData.ring.rotation.z += dt * (0.4 + 2.4 * p); g.userData.s.material.opacity = 0.06 + 0.16 * p + 0.03 * Math.sin(t * 5); g.children[2].rotation.y += dt * (1 + 3 * p); }
+      mx.near = true;
       if (!this.auth) return;
-      let any = near;
-      if (!any && this.co && this.ng.online) for (const q of this.ng.players()) if (!q.me && !this.ng.field(q.id, "out") && this.ng.field(q.id, "in") === this.si) { any = true; break; }
-      mx.awayT = any ? 0 : mx.awayT + dt;
-      mx.paused = mx.awayT > DEF.away;
-      if (!mx.paused) mx.hold = Math.min(mx.T, mx.hold + dt);
+      mx.paused = false;
+      mx.hold = Math.min(mx.T, mx.hold + dt);
       // 처치 점수: 이번 임무 적(list) 중 쓰러진 것 — 누가 잡았든 (자폭한 것은 빼고)
       for (const a of this.list) if (!a.alive && !a.dsc) { a.dsc = true; if (!a.boomed) mx.score += this._defW(a); }
       this.cp = 100 * mx.hold / mx.T;
@@ -298,11 +281,10 @@ export function installMissions(P) {
     _defObjective(o) {
       const mx = this.mx, me = this.me, C = this.target, d = this.st.dev || {};
       o.color = mx.k === "hold" ? MT_DEV.hold.css : SEIZE_COL.css;
-      if (me.alive && !mx.near) { o.pos = C; o.label = "방어 구역으로"; return o; }
       let b = null, bd = 1e9;
       for (const a of this.list) if (a.alive && Math.hypot(a.pos.x - C.x, a.pos.z - C.z) < mx.SL + 130) { const q = a.pos.distanceTo(me.pos); if (q < bd) { bd = q; b = a; } }
       if (b) { o.pos = b.pos; o.label = `${b.name} +${this._defW(b)}점`; o.color = "#ff6a5a"; return o; }
-      o.pos = mx.k === "hold" && mx.pts[0] ? mx.pts[0] : C; o.label = mx.k === "hold" ? `${d.n || "장치"} 가동 ${Math.floor(this.cp)}%` : `거점 ${Math.floor(this.cp)}%`;
+      o.pos = mx.k === "hold" && mx.pts[0] ? mx.pts[0] : C; o.label = mx.k === "hold" ? `${d.n || "장치"}` : "거점";
       return o;
     },
   });
@@ -312,13 +294,13 @@ export function installMissions(P) {
 
 // ═══════════ 작전 구도: 구역 사이 장벽(게이트) · 구역 이벤트 ═══════════
 //  작전은 외곽 → 중간 구역 → 중심부(보스) 순서다. 다음 구역은 장벽(충돌하는 벽 고리 + 빛나는 막)이 감싸고 있어서, 풀기 전에는 들어갈 수 없다 (플레이어·적·아군 모두 물리 충돌)
-//   shield 보호막 발전기·발진기 N기 파괴 · hack 제어 단말 곁에서 일정 시간 해킹(머물기) · battery 방어 포대 제압 · vent 좁은 출입구로 기동 (벽은 그대로, 틈이 열려 있다 — 안으로 들어서면 벽이 사라진다)
+//   shield 보호막 발전기·발진기 N기 파괴 · hack 제어 단말 1기 파괴(보호 포탑·드론이 지킨다) · battery 방어 포대 제압 · vent 좁은 출입구로 기동 (벽은 그대로, 틈이 열려 있다 — 안으로 들어서면 벽이 사라진다)
 //   (구역 확보 → 다음 구역이 정해지는 순간 장벽·목표·지키는 적이 놓이고, 풀리면 1.6초에 걸쳐 서서히 사라진다 — 깜빡임 없음)
 //  안전: 장벽은 조종사에게서 24m 넘게 떨어진 자리에만 세운다(안쪽 지름이 모자라면 장벽 없음) · 목표는 열린 공중(막히지 않은 자리)에만 · 출입구는 지나갈 길(앞뒤 25m)이 열린 각도만
 //        재출격 자리(sp)는 장벽 바깥 · 다음 구역으로 가는 자동 시작(발견·진입)은 장벽이 풀리기 전엔 막는다 · 장벽에 부딪혀도 충돌 피해는 없다 (strike.js onImpact)
-//  구역 이벤트(evt): 구역에 들어서면(교전·임무 시작) 한 가지가 일어난다 — drop 증원 투하(기둥이 서고 8초 뒤 증원) · barrage 포격 지대(바닥 표시 2.6초 뒤 폭발, 3번) · trap 함정 포탑(숨어 있다 일어선다) · rescue 아군 구출(곁에 머물면 보상)
+//  구역 이벤트(evt): 구역에 들어서면(교전·임무 시작) 한 가지가 일어난다 — drop 증원 투하(기둥이 서고 8초 뒤 증원) · barrage 포격 지대(바닥 표시 2.6초 뒤 폭발, 3번) · trap 함정 포탑(숨어 있다 일어선다) · rescue 아군 구출(구속 장치를 쏘아 부수면 보상)
 //  작전 구도(_planZones): 첫 구역은 출발 기지 가까이, 다음마다 비행로 이웃 가운데 본진에 더 가까운 곳 — 외곽 → 중심부
-const GATE = { seg: 24, gapW: 22, hackR: 24, hackT: 11, hackTk: 2.2, fade: 1.6 };
+const GATE = { seg: 24, gapW: 22, fade: 1.6 };
 const _gUp = new V3(0, 1, 0);
 
 function installGates(P) {
@@ -430,7 +412,7 @@ function installGates(P) {
         ok = !!b.pts;
       } else if (b.kind === "hack") {
         const p = this._barPts(1, R + 26, a0 + (rnd0() < 0.5 ? 0.5 : -0.5), 0);
-        b.pts = p; b.tp = p && p[0]; ok = !!p; b.T = GATE.hackT + GATE.hackTk * k5; b.prog = 0;
+        b.pts = p; b.tp = p && p[0]; ok = !!p;
       }
       if (!ok) { this.barSkip = `${st.name}: ${b.kind} 목표 자리 없음`; return; }
       // 벽 높이: 둘레의 가장 낮은 바닥 아래에서 천장 위까지
@@ -475,9 +457,9 @@ function installGates(P) {
       const cnt = (n) => this._cnt(n), P = b.pts, objs = b.objs;
       const pylon = (a, p) => { const hgt = Math.max(2, p.y - w.h(p.x, p.z)), m = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, hgt, 8), new THREE.MeshLambertMaterial({ color: 0x2c3440 })); m.position.y = -hgt / 2; a.model.add(m); };
       if (b.kind === "shield") P.forEach((p, i) => { const a = this._wpActor(p, `${b.on} ${i + 1}`, Math.round(150 * lvl), b.col); a.wi = i; pylon(a, p); objs.push(a); });
+      else if (b.kind === "hack") { const a = this._wpActor(P[0], b.on, Math.round(260 * lvl), b.col); a.wi = 0; pylon(a, P[0]); objs.push(a); }   // 제어 단말: 쏘아 부순다
       else if (b.kind === "battery") P.forEach((p, i) => { const t = c.spawnTurret(p.x, p.z, 1, { name: `${b.on} ${i + 1}`, hp: Math.round(190 * lvl), range: 95 }); objs.push(t); });
-      else if (b.kind === "hack") { b.orb = this._orb(b.tp, 0x5affc8, 6); const hgt = Math.max(2, b.tp.y - w.h(b.tp.x, b.tp.z)), m = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 1, hgt, 8), new THREE.MeshLambertMaterial({ color: 0x2c3440 })); m.position.set(b.tp.x, b.tp.y - hgt / 2, b.tp.z); w.scene.add(m); this.gfx.push(m); }
-      b.total = b.kind === "hack" ? 1 : objs.length || 1;
+      b.total = objs.length || 1;
       // 지키는 적: 목표 둘레 드론 + 포탑 (작전·단계에 따라 늘어난다)
       const G = [], at = (p, r) => this._barOpenAt(p.x + this.rr(-r, r), p.z + this.rr(-r, r), this.rr(10, 22)) || p.clone();
       const drone = (p, n) => { for (let i = 0; i < n; i++) { const q = at(p, 20), a = c.spawnBot({ kind: rolePick("drone", tierOf(this), this.R()), team: 1, pos: q, temp: true, hpScale: lvl }); if (a) { if (a.ai) a.ai.home = p.clone(); G.push(a); } } };
@@ -489,35 +471,32 @@ function installGates(P) {
       b.guards = G;
       this._push(objs.concat(G));
       if (this.comms) this.comms.ev("gate", { kind: b.kind, last: b.last && b.kind === "shield" });
-      else this._say([`${b.nm}가 ${this.st.name}를 감쌌다.`, b.kind === "vent" ? "벽 둘레의 출입구로 들어가라." : b.kind === "hack" ? `${b.on} 곁에서 해킹이 끝날 때까지 버텨라.` : `${b.on}을 모두 부숴라.`]);
-      this.s.hud.toast(`${b.nm} — ${b.kind === "vent" ? "출입구로 기동" : b.kind === "hack" ? `${b.on} 해킹` : `${b.on} ${objs.length}기 파괴`}`, b.css, 2.6, 24);
+      else this._say([`${b.nm}가 ${this.st.name}를 감쌌다.`, b.kind === "vent" ? "벽 둘레의 출입구로 들어가라." : b.kind === "hack" ? `${b.on}을 부숴라. 둘레를 포탑이 지킨다.` : `${b.on}을 모두 부숴라.`]);
+      this.s.hud.toast(`${b.nm} — ${b.kind === "vent" ? "출입구로 기동" : `${b.on} ${objs.length}기 파괴`}`, b.css, 2.6, 24);
     },
     gateBlocked() { return !!this.bar && !this.bar.open; },
     // 장벽 때문에 막힌 동안 이동 목표: { pos, label, color }
     gateGoal() {
       const b = this.bar; if (!b || b.open || this.phase !== "rest" || !this.me) return null;
       const me = this.me.pos; let best = null, bd = 1e9;
-      if (b.kind === "shield" || b.kind === "battery") {
+      if (b.kind === "shield" || b.kind === "battery" || b.kind === "hack") {
         for (const a of b.objs) if (a.alive) { const d = a.pos.distanceTo(me); if (d < bd) { bd = d; best = a.pos; } }
         const dn = b.objs.filter((a) => !a.alive).length;
         return best ? { pos: best, label: `${b.on} ${dn}/${b.objs.length}`, color: b.css } : null;
       }
-      if (b.kind === "hack") return { pos: b.tp, label: `${b.on} ${Math.floor((100 * b.prog) / b.T)}%`, color: "#5affc8" };
       return { pos: b.gp, label: b.nm === "" ? "출입구" : "출입구", color: "#5aff7a" };
     },
     _barText() {
       const b = this.bar; if (!b || b.open) return "";
-      if (b.kind === "hack") return `${b.on} 해킹 ${Math.floor((100 * b.prog) / b.T)}%`;
       if (b.kind === "vent") return `${b.nm} 출입구`;
       return `${b.on} ${b.objs.filter((a) => !a.alive).length}/${b.objs.length}`;
     },
     // 진행 막대 (0..1)
-    _barFrac() { const b = this.bar; if (!b) return 0; return b.kind === "hack" ? b.prog / b.T : b.kind === "vent" ? 0 : b.objs.filter((a) => !a.alive).length / Math.max(1, b.objs.length); },
+    _barFrac() { const b = this.bar; if (!b) return 0; return b.kind === "vent" ? 0 : b.objs.filter((a) => !a.alive).length / Math.max(1, b.objs.length); },
     // 장벽 풀기: 1.6초에 걸쳐 서서히 사라진다 (quick: 곧바로 — 교전이 먼저 시작됐을 때)
     _barOpen(quick) {
       const b = this.bar; if (!b || b.open) return;
       b.open = true; b.fade = quick ? 1 : 0;
-      if (b.orb) b.orb.visible = false;
       for (const a of b.guards) if (a.alive) { a.remoteKill = true; this.combat.kill(a, null); }
       if (!quick) {
         this.s.hud.toast(`${b.nm} 해제 — 길이 열렸다`, b.css, 2, 24); this.s.game.sound.play("lap");
@@ -557,16 +536,7 @@ function installGates(P) {
       for (const m of b.mats) m.opacity = m.userData.o * pulse;
       for (const a of b.objs) if (a.alive && a.core) { a.core.rotation.y += dt * 1.4; a.ring.rotation.z += dt * 0.8; a.ring2.rotation.y += dt * 0.6; }
       const me = this.me;
-      if (b.kind === "shield" || b.kind === "battery") { if (this.auth && b.objs.every((a) => !a.alive)) this._barOpen(); return; }
-      if (b.kind === "hack") {
-        if (b.orb) { b.orb.userData.ring.rotation.z += dt * (0.4 + 2 * b.prog / b.T); b.orb.userData.s.material.opacity = 0.06 + 0.2 * (b.prog / b.T); }
-        if (!this.auth) return;
-        const near = this._xAnyNear(b.tp, GATE.hackR, 24);
-        b.prog = near ? Math.min(b.T, b.prog + dt) : Math.max(0, b.prog - dt * 0.4);
-        if (near && !b.half && b.prog > b.T * 0.45) { b.half = true; const q = this._barOpenAt(b.tp.x + 60 * Math.cos(b.a0), b.tp.z + 60 * Math.sin(b.a0), 16) || b.tp; const G = []; for (let i = 0; i < this._cnt(2); i++) { const a = this.combat.spawnBot({ kind: "grunt", team: 1, pos: q.clone(), temp: true, hpScale: this.lvl }); if (a) { a.ai.home = b.tp.clone(); G.push(a); } } b.guards.push(...G); this._push(G); this.s.hud.toast("적 증원 접근 — 단말을 지켜라", "#ff8a3a", 1.4, 22); }
-        if (b.prog >= b.T) this._barOpen();
-        return;
-      }
+      if (b.kind === "shield" || b.kind === "battery" || b.kind === "hack") { if (this.auth && b.objs.every((a) => !a.alive)) this._barOpen(); return; }
       // vent: 누구든 벽 안(출입구를 지나)에 들어서면 벽이 풀린다
       if (this.auth) for (const q of this._pilots()) if (Math.hypot(q.x - b.C.x, q.z - b.C.z) < b.R - 9) { this._barOpen(); break; }
     },
@@ -596,7 +566,7 @@ function installGates(P) {
         }
       } else if (e.kind === "rescue") {
         const q = this._barOpenAt(C.x + Math.cos(e.ang) * zr * 0.9, C.z + Math.sin(e.ang) * zr * 0.9, 9) || C.clone().setY(this.s.world.h(C.x, C.z) + 10);
-        e.pt = q; e.orb = this._orb(q, 0x8cff4a, 7); e.prog = 0;
+        e.pt = q; e.dev = this._wpActor(q, "구속 장치", Math.round(150 * this.lvl), 0x8cff4a); this._push([e.dev]);
       }
     },
     _evtTick(dt) {
@@ -644,12 +614,10 @@ function installGates(P) {
         if (e.said && e.local.every((t) => !t.alive || t.rise >= 1)) e.done = true;
       } else if (e.kind === "rescue") {
         if (!e.pt) { e.done = true; return; }
-        if (e.orb) { e.orb.userData.ring.rotation.z += dt * 1.2; e.orb.userData.s.material.opacity = 0.06 + 0.2 * (e.prog / 5); }
-        if (e.t > 3 && !e.said) { e.said = true; say("가까이 붙어 구조"); }
-        const near = me.alive && !this.out && me.pos.distanceTo(e.pt) < 20;
-        e.prog = near ? Math.min(5, e.prog + dt) : Math.max(0, e.prog - dt * 0.5);
-        if (e.prog >= 5) {
-          e.done = true; if (e.orb) e.orb.visible = false;
+        if (e.dev && e.dev.alive) { e.dev.core.rotation.y += dt * 1.4; e.dev.ring.rotation.z += dt * 0.8; }
+        if (e.t > 3 && !e.said) { e.said = true; say("구속 장치를 쏴서 풀어라"); }
+        if (e.dev && !e.dev.alive) {
+          e.done = true;
           this._give(120, `${e.nm} 완료`); me.hp = Math.min(me.maxHp, me.hp + me.maxHp * 0.25); c.fx.ring(e.pt, 0x8cff4a, 14, 0.9); this.s.game.sound.play("pickup");
         }
       }
@@ -659,6 +627,7 @@ function installGates(P) {
       if (e.fx) for (const f of e.fx) { if (f && f.ring) for (const m of [f.ring, f.disc]) { this.s.world.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } }
       e.fx = [];
       for (const t of e.local || []) if (t.alive) { t.remoteKill = true; this.combat.kill(t, null); }
+      if (e.dev && e.dev.alive) { e.dev.remoteKill = true; this.combat.kill(e.dev, null); }
       e.local = []; e.done = true;
     },
   });

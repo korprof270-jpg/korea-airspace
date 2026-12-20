@@ -473,22 +473,20 @@ export class Director {
     for (let i = 0; i < n; i++) this.spawnE(i === 0 ? pick(mix.filter((k) => k !== "swarm")) : pick(["grunt", "ace"]), this.at(sc, rnd(0.2, 1), rnd(-0.8, 0.8), rnd(14, 26)));
   }
 
-  // 점령: 링 안에 머물면 차오른다. 적 드론이 링 안에 있으면 멈춘다
+  // 정찰 거점 제압: 거점을 지키는 적 무리를 모두 격파한다 (링·머물기 없음)
   _o_capture(sc) {
-    const p = this._ground(sc, rnd(-0.2, 0.5), rnd(-0.5, 0.5), 10), r = 26, vis = this._zone(p, r, 0xffd24a);
-    const o = { name: "정찰 거점 점령", pts: 500, gift: "over", limit: 85 * this.k + 20, prog: 0, contest: false, okLine: "정찰 거점 확보! 적 배치가 보입니다.", failLine: "정찰 거점을 확보하지 못했어요! 적이 몰려옵니다!" };
-    o.marks = [{ pos: p.clone().setY(p.y + 8), label: "점령 지역", color: "#ffd24a" }];
-    for (let i = 0; i < 2; i++) this.spawnE("grunt", _v.copy(p).add(new V3(rnd(-30, 30), rnd(12, 20), rnd(-30, 30))).clone());
-    o.upd = (dt) => {
-      const me = this.me, inside = me.alive && Math.hypot(me.pos.x - p.x, me.pos.z - p.z) < r && me.pos.y < p.y + 50;
-      o.contest = false;
-      for (const a of this.c.actors) if (a.alive && a.kind === "bot" && this.c.hostile(me, a) && !a.cloaked && Math.hypot(a.pos.x - p.x, a.pos.z - p.z) < r && a.pos.y < p.y + 50) { o.contest = true; break; }
-      if (inside && !o.contest) o.prog += dt / (16 * Math.max(0.7, this.k));
-      vis.set(o.prog, inside ? (o.contest ? 0xff6b5a : 0x35ff7a) : 0xffd24a, this.s.time);
-      if (o.prog >= 1) this._end(o, true);
+    const p = this._ground(sc, rnd(-0.2, 0.5), rnd(-0.5, 0.5), 10), T = [];
+    const o = { name: "정찰 거점 제압", pts: 500, gift: "over", limit: 85 * this.k + 20, prog: 0, okLine: "정찰 거점 제압! 적 배치가 보입니다.", failLine: "정찰 거점을 제압하지 못했어요! 적이 몰려옵니다!" };
+    o.marks = [{ pos: p.clone().setY(p.y + 8), label: "정찰 거점", color: "#ffd24a" }];
+    const n = Math.min(8, 4 + Math.round(this.tier * 0.6));
+    for (let i = 0; i < n; i++) { const b = this.spawnE(i % 4 === 3 ? "ace" : "grunt", _v.copy(p).add(new V3(rnd(-34, 34), rnd(12, 24), rnd(-34, 34))).clone()); if (b) T.push(b); }
+    o.upd = () => {
+      const tot = Math.max(1, T.length), dead = T.filter((b) => !b.alive).length;
+      o.prog = dead / tot;
+      if (T.length && dead >= T.length) this._end(o, true);
     };
-    o.line = () => ({ text: o.contest ? "적 교전 — 점령 정지" : `점령 ${Math.floor(o.prog * 100)}%`, frac: o.prog, col: o.contest ? "#ff6b5a" : "#ffd24a" });
-    o.clean = () => vis.dispose();
+    o.line = () => ({ text: `거점 수비대 ${Math.floor(o.prog * 100)}% 격파`, frac: o.prog, col: "#ffd24a" });
+    o.clean = () => {};
     return o;
   }
 
@@ -706,9 +704,9 @@ export class Director {
     return o;
   }
 
-  // 점령 방어(수비): 적 점령조가 링 안으로 몰려와 게이지를 채운다. 링 안 적을 쫓아내고, 아무도 없으면 내가 서서 되돌린다
+  // 점령 저지(수비): 적 점령조가 거점으로 몰려온다. 거점에 닿은 적이 게이지를 채우니 닿기 전에 격추한다 (내가 머물 필요는 없다)
   _o_hold(sc) {
-    const p = this._ground(sc, rnd(-0.4, 0.2), rnd(-0.4, 0.4), 10), r = 26, vis = this._zone(p, r, 0x5aa9ff), goal = p.clone().setY(p.y + 10);
+    const p = this._ground(sc, rnd(-0.4, 0.2), rnd(-0.4, 0.4), 10), r = 26, goal = p.clone().setY(p.y + 10);
     const o = { name: "점령 저지", pts: 700, ePts: 900, gift: "shield", limit: 70 * this.k + 20, prog: 0, n: 0, wave: 2, okLine: "점령 저지 성공! 거점을 지켰어요.", failLine: "적이 거점을 점령했어요! 방어선이 밀립니다!" };
     o.marks = [{ pos: goal, label: "방어 지역", color: "#5aa9ff" }];
     o.upd = (dt) => {
@@ -719,18 +717,16 @@ export class Director {
           if (b) { b.ai.path = [goal]; b.ai.pi = 0; b.capper = true; }
         }
       }
-      const me = this.me, inside = me.alive && Math.hypot(me.pos.x - p.x, me.pos.z - p.z) < r && me.pos.y < p.y + 50;
       let n = 0;
       for (const a of this.c.actors) if (a.alive && a.kind === "bot" && a.team === 1 && !a.cloaked && Math.hypot(a.pos.x - p.x, a.pos.z - p.z) < r && a.pos.y < p.y + 50) n++;
       o.n = n;
       if (n) o.prog += dt * Math.min(3, n) / (34 * Math.max(0.7, this.k));
-      else if (inside) o.prog = Math.max(0, o.prog - dt / 12);
-      vis.set(o.prog, n ? 0xff6b5a : inside ? 0x35ff7a : 0x5aa9ff, this.s.time);
+      else o.prog = Math.max(0, o.prog - dt / 12);
       if (o.prog >= 1) this._end(o, false);
     };
     o.timeout = () => this._end(o, true);
     o.line = () => ({ text: o.n ? `적 ${o.n}기 점령 중 ${Math.floor(o.prog * 100)}%` : `적 점령 ${Math.floor(o.prog * 100)}%`, frac: 1 - o.prog, col: o.n ? "#ff6b5a" : "#5aa9ff" });
-    o.clean = () => vis.dispose();
+    o.clean = () => {};
     return o;
   }
 

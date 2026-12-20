@@ -443,10 +443,9 @@ const SH = path.join(__dirname, "shots");
             // 중심에 순간 이동해도(벽 안) 장벽이 풀리기 전엔 시작하지 않는다 (출입구는 안에 들면 풀리니 제외)
             if (b.kind !== "vent") { m.agHit = true; tp(C, 14); step(40); if (m.phase !== "rest") bad.push(`스테이지 ${si + 1}: 장벽이 안 풀렸는데 교전이 시작됨`); m.agHit = false; }
             // 해제
-            if (b.kind === "shield" || b.kind === "battery") {
+            if (b.kind === "shield" || b.kind === "battery" || b.kind === "hack") {
+              if (b.kind === "hack" && (b.orb || b.prog !== undefined || !b.objs.length)) bad.push("hack 장벽이 아직 머물기형이다 (orb/prog/목표 없음)");
               tp(from); for (const a of b.objs) if (!a.alive) bad.push("목표가 이미 죽어 있다"); for (const a of b.objs) m.combat.damage(a, 1e7, me, a.pos); step(2);
-            } else if (b.kind === "hack") {
-              tp(b.tp); const p0 = b.prog; step(30); if (!(b.prog > p0 + 0.5)) bad.push("해킹이 오르지 않음"); for (let i = 0; i < 30 * 40 && !b.open; i++) { tp(b.tp); step(); }
             } else {
               const ang = b.gapA, out0 = new V3(C.x + Math.cos(ang) * (b.R + 30), 0, C.z + Math.sin(ang) * (b.R + 30)); out0.y = b.gp.y; tp(out0);
               for (let i = 0; i < 90 && !b.open; i++) { const d = new V3(C.x - B.pos.x, 0, C.z - B.pos.z).normalize(); B.vel.set(d.x * 30, 0, d.z * 30); step(); }
@@ -465,6 +464,12 @@ const SH = path.join(__dirname, "shots");
           // 구역에 들어서 교전 시작
           const T0 = m.target.clone(); tp(T0, 10); let n = 0; while (m.phase === "rest" && n++ < 90) { tp(T0, 10); step(); }
           if (m.phase !== "fight") { bad.push(`스테이지 ${si + 1}: 구역에 들어서도 시작 안 됨`); break; }
+          // 체류형(빛 고리·구체 안에 머무르기) 없음: 진행 고리·구체·기둥이 없고, 문은 제어반 파괴, 정찰·구출은 목표물 파괴
+          { const mx = m.mx; if (mx) {
+            if (mx.orbs || mx.ring || mx.col) bad.push(`${m.st.type}: 체류형 표시(orbs/ring/col)가 남음`);
+            if (mx.doors && mx.doors.some((d) => d.orb || d.how !== "destroy")) bad.push("방화문에 머물기형이 남음");
+            if (mx.k === "recon" || mx.k === "rescue") { if (!mx.parts || mx.parts.length !== 3 || mx.parts.some((a) => !a.alive)) bad.push(`${mx.k}: 부술 목표 3기가 아님`); }
+          } if (m.evt && (m.evt.orb || m.evt.prog !== undefined)) bad.push("구역 사건에 머물기형이 남음"); }
           flow.push(`${zn}[${m.st.type}]${b ? `·장벽:${b.kind}` : ""}${m.evt ? `·${m.evt.kind}` : ""}`);
           if (m.mx && m.mx.xk && !m.st.last) { const h = m._devHud(), ob = m.missionObjective({}); if (!h || !h.sub) bad.push(`${m.st.type}: HUD 글자 없음`); if (!ob && m.st.type !== "chase") bad.push(`${m.st.type}: 목표 표시 없음`); }
           if (m.st.last || m.st.surfA) { if (!m.list.some((a) => a.alive)) bad.push("마지막 단계에 적이 없음"); break; }
