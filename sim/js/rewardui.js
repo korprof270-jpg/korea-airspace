@@ -36,6 +36,11 @@ export function rewardItems(rw, thumbs) {
   const got = rw.got || { pts: rw.pts || 0, md: 0 };
   if (got.pts > 0) out.push({ cls: "pt", im: `<span class="rwc-im ic">${coinSvg()}</span>`, nm: "포인트", v: `ⓟ +${num(got.pts)}` });
   if (got.md > 0) out.push({ cls: "md", im: `<span class="rwc-im ic">${medalSvg()}</span>`, nm: "훈장", v: `🎖 ×${got.md}` });
+  if (got.xp > 0) {   // 파일럿 경험치: 고리는 다음 레벨까지 얼마나 찼는지 (움직임 없이 그대로)
+    const x = GP.pilotXp(), up = got.lv0 && got.lv1 > got.lv0, C = 2 * Math.PI * 20;
+    out.push({ cls: "pl", im: `<span class="rwc-im ic"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="20" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="6"/><circle cx="32" cy="32" r="20" fill="none" stroke="#6fe0ff" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(C * x.frac).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 32 32)"/><text x="32" y="38" text-anchor="middle" font-size="18" font-weight="800" fill="#fff">${x.lv}</text></svg></span>`,
+      nm: up ? `파일럿 Lv.${got.lv0} → ${got.lv1}` : `파일럿 Lv.${got.lv1}`, v: up ? `EXP +${num(got.xp)} · 포인트 +${(got.lv1 - got.lv0) * GP.PILOT_PT_LV}` : `EXP +${num(got.xp)}` });
+  }
   for (const d of [...(rw.drops || (rw.drop ? [rw.drop] : [])), ...(rw.parts ? GP.pendingParts() : [])]) {
     const G = GP.GRADES[d.g] || GP.GRADES[0];
     if (d.kind === "pts") out.push({ cls: "pt", gc: G.c, g: G.name, im: `<span class="rwc-im ic">${coinSvg()}</span>`, nm: "포인트", v: `ⓟ +${num(d.pts)}` });

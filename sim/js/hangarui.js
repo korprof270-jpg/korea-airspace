@@ -14,7 +14,7 @@ const TRAILS = { off: "끄기", "#ffffff": "흰색", "#ff5a1f": "주황", "#21d4
 const LOOK = [["frame", "프레임"], ["canopy", "덮개"], ["skin", "스킨"], ["preset", "색 조합"], ["paint", "페인트"], ["led", "LED"], ["trail", "꼬리빛"], ["cls", "기체 등급"]];
 const SETS = [["theme", "테마"], ["fx", "무기 효과"]];
 const KIND_NAME = { frame: "프레임", canopy: "덮개", skin: "스킨", led: "LED", trail: "꼬리빛", preset: "색 조합", paint: "페인트", theme: "테마", cls: "기체 등급" };
-const LOOK_ICON = { frame: "✣", canopy: "🛸", skin: "🎨", preset: "🌈", paint: "🖌", led: "💡", trail: "☄", cls: "✈", theme: "★", fx: "✨", skill: "🌀", quest: "📜" };
+const LOOK_ICON = { frame: "✣", canopy: "🛸", skin: "🎨", preset: "🌈", paint: "🖌", led: "💡", trail: "☄", cls: "✈", theme: "★", fx: "✨", skill: "🌀", quest: "📜", pilot: "✪" };
 
 // 외형 미리보기 조각 (ui.js 의 lookPatch 와 같다)
 function patchOf(kind, v) {
@@ -100,7 +100,7 @@ const H = {
           <div class="hg-g">${LOOK.map(([k, l]) => nav(k, l)).join("")}</div>
           <div class="hg-g">${SETS.map(([k, l]) => nav(k, l)).join("")}</div>
           <div class="hg-g">${parts}</div>
-          <div class="hg-g">${nav("skill", "스킬")}${nav("quest", "퀘스트", { r: qn ? `<small class="nb">${qn}</small>` : "" })}</div>
+          <div class="hg-g">${nav("pilot", "파일럿", { r: `<small class="lv">Lv.${GP.pilotLv()}</small>` })}${nav("skill", "스킬")}${nav("quest", "퀘스트", { r: qn ? `<small class="nb">${qn}</small>` : "" })}</div>
         </nav>
         <div class="hg-lh"><h3>${esc(body.title)}</h3>${body.sub ? `<small>${body.sub}</small>` : ""}</div>
         <div class="hg-list" data-scroll>${body.list}</div>
@@ -152,10 +152,10 @@ const H = {
 
   // 지금 분류 (옛 탭 값에서 이어받는다)
   _hgCat() {
-    const ok = (c) => c && (LOOK.some((x) => x[0] === c) || SETS.some((x) => x[0] === c) || c === "skill" || c === "quest" || (c.startsWith("part.") && GP.PARTS[c.slice(5)]));
-    if (!ok(this._hc)) this._hc = this._gtab === "parts" ? `part.${this._pslot || GP.SLOTS[0]}` : this._gtab === "skill" || this._gtab === "quest" ? this._gtab : this._gtab === "theme" ? "theme" : this._gtab === "fx" ? "fx" : this._lcat && LOOK.some((x) => x[0] === this._lcat) ? this._lcat : "frame";
+    const ok = (c) => c && (LOOK.some((x) => x[0] === c) || SETS.some((x) => x[0] === c) || c === "skill" || c === "quest" || c === "pilot" || (c.startsWith("part.") && GP.PARTS[c.slice(5)]));
+    if (!ok(this._hc)) this._hc = this._gtab === "parts" ? `part.${this._pslot || GP.SLOTS[0]}` : this._gtab === "skill" || this._gtab === "quest" || this._gtab === "pilot" ? this._gtab : this._gtab === "theme" ? "theme" : this._gtab === "fx" ? "fx" : this._lcat && LOOK.some((x) => x[0] === this._lcat) ? this._lcat : "frame";
     const c = this._hc;
-    this._gtab = c.startsWith("part.") ? "parts" : c === "skill" || c === "quest" ? c : c === "theme" || c === "fx" ? c : "look";
+    this._gtab = c.startsWith("part.") ? "parts" : c === "skill" || c === "quest" || c === "pilot" ? c : c === "theme" || c === "fx" ? c : "look";
     if (c.startsWith("part.")) this._pslot = c.slice(5);
     if (LOOK.some((x) => x[0] === c)) this._lcat = c;
     return c;
@@ -180,7 +180,7 @@ const H = {
     if (cat.startsWith("part.")) {
       const slot = cat.slice(5), cur = GP.partOf(slot).v;
       this._lpv = null; this._ppv = sel.v && sel.v !== cur ? { slot, v: sel.v } : null;
-    } else if (cat === "skill" || cat === "quest" || cat === "fx" || !sel.v) { this._lpv = null; this._ppv = null; }
+    } else if (cat === "skill" || cat === "quest" || cat === "pilot" || cat === "fx" || !sel.v) { this._lpv = null; this._ppv = null; }
     else { this._ppv = null; this._lpv = cat !== "paint" && this._lon(cat, sel.v) ? null : { kind: cat, v: sel.v }; }
     if (this._hgHovKey) { this._hgHovKey = null; this._ptKey = "?"; }
     this._pvApply();
@@ -192,6 +192,7 @@ const H = {
   _hgBody(cat) {
     if (cat === "quest") { this._hgSync(cat, {}); return { title: "퀘스트 · 업적", sub: "달성하면 바로 포인트", list: this._hgQuest() }; }
     if (cat === "skill") { this._hgSync(cat, {}); return this._hgSkill(); }
+    if (cat === "pilot") { this._hgSync(cat, {}); return this._hgPilot(); }
     const sel = this._hgSel(cat);
     this._hgSync(cat, sel);
     const items = this._hgItems(cat);
@@ -448,7 +449,7 @@ const H = {
     }
     const nx = cmpLv ? GP.skillStat(id, cmpLv, cmpBr) : null;
     const rowsT = GP.skillRows(id).map(([key, nm, un]) => { const a = cur[key], b = nx ? nx[key] : a, d = b !== a, good = key === "cost" || key === "take" || key === "delay" ? b < a : b > a; return `<tr><th>${nm}</th><td>${a}${un}</td><td class="${d ? (good ? "up" : "dn") : ""}">${d ? `${b}${un}` : "–"}</td></tr>`; }).join("");
-    let act = on ? `<span class="hg-st eq">✔ 장착 중</span>` : own ? `<button class="primary small" data-a="gskill" data-v="${id}">장착</button>` : `<button class="primary small buy" data-a="gskill" data-v="${id}" ${pts < k.price ? "disabled" : ""}>구매 · ${P(k.price)}</button>`;
+    let act = on ? `<span class="hg-st eq">✔ 장착 중</span>` : own ? `<button class="primary small" data-a="gskill" data-v="${id}">장착</button>` : `${GP.skillOpen(id) ? `<button class="primary small buy" data-a="gskill" data-v="${id}" ${pts < k.price ? "disabled" : ""}>구매 · ${P(k.price)}</button>` : `<button class="primary small buy" disabled>파일럿 Lv.${GP.skillReq(id)} 필요</button>`}`;
     // 노드를 고르지 않았을 때: 다음 단계가 분기가 아니면 바로 살 수 있게 (두 비용을 버튼에 함께)
     if (own && lv < MAX && !sel && nfi < 0) { const m = GP.skillMs(id, lv + 1); act += buyBtn(lv + 1, 0, m ? m.name : "수치 강화"); }
     else if (own && lv < MAX && !sel) act += `<span class="hg-nt">Lv.${lv + 1} 분기 — 트리에서 갈래를 고르세요</span>`;
@@ -466,6 +467,22 @@ const H = {
     const i = GP.SKILL_FORK_LV.indexOf(n.lv), b = br.slice(); if (i >= 0) b[i] = n.c;
     return { lv: Math.max(lv, n.lv), br: b };
   },
+  // ── 파일럿: 레벨 · 경험치 · 능력치 분배 · 스킬 해금 ──
+  _hgPilot() {
+    const x = GP.pilotXp(), free = GP.pilotFree(), MAX = GP.PSTAT_MAX, lv = x.lv;
+    const bar = `<div class="pl-top"><b class="pl-lv">Lv.${lv}</b><div class="pl-bar"><i style="width:${Math.round(x.frac * 100)}%"></i></div><small>${x.max ? "최대 레벨" : `${Math.floor(x.cur)} / ${x.need}`}</small></div>`;
+    const rows = GP.PSTAT_IDS.map((id) => { const S = GP.PSTATS[id], n = GP.pilotStat(id);
+      return `<div class="pl-st"><span class="ic">${S.icon}</span><span class="tx"><b>${S.name}</b><small>${esc(S.tx)}</small></span>
+        <span class="pips">${Array.from({ length: MAX }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span>
+        <button class="pl-b" data-a="hgpa" data-v="${id}.-1" ${n <= 0 ? "disabled" : ""} aria-label="${S.name} 내리기">−</button><b class="pl-n">${n}</b><button class="pl-b" data-a="hgpa" data-v="${id}.1" ${free <= 0 || n >= MAX ? "disabled" : ""} aria-label="${S.name} 올리기">＋</button></div>`; }).join("");
+    const sk = GP.PILOT_SKILLS.map((k) => { const on = lv >= k.lv, S = k.skill ? GP.SKILLS[k.skill] : null;
+      return `<div class="pl-sk ${on ? "on" : "lk"}"><span class="lv">Lv.${k.lv}</span><span class="tx"><b>${esc(k.name)}</b><small>${esc(k.tx)}</small></span>${k.kind === "skill" ? (on ? `<button class="small" data-a="hgcat" data-v="skill">${GP.skillEquipped() === k.skill ? "장착 중" : GP.skillOwns(k.skill) ? "장착하러" : "스킬 탭"}</button>` : `<i class="st">🔒</i>`) : `<i class="st">${on ? "✔ 적용" : "🔒"}</i>`}</div>`; }).join("");
+    return { title: "파일럿", sub: `능력치 포인트 <b>${free}</b> · 대전에서는 능력치가 꺼집니다`, list: `${bar}<h5 class="hg-sh">능력치 <small>최대 ${MAX}단계</small></h5>${rows}
+      <div class="pl-rs"><button class="ghost small" data-a="hgpr" ${GP.pilotSpent() ? "" : "disabled"}>능력치 초기화</button></div>
+      <h5 class="hg-sh">스킬 · 패시브</h5>${sk}` };
+  },
+  a_hgpa(v) { const [id, d] = String(v).split("."); if (GP.pilotAlloc(id, +d || 0)) this.game.sound.play("click"); this.redraw(); },
+  a_hgpr() { if (GP.pilotReset()) this._gnote("능력치를 초기화했습니다"); this.redraw(); },
   // ── 퀘스트 · 업적 · 최근 보상 ──
   _hgQuest() {
     const q = GP.quests(), rin = GP.resetIn(), hm = (ms) => `${Math.floor(ms / 3600000)}시간 ${Math.floor((ms % 3600000) / 60000)}분`;

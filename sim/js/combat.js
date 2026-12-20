@@ -116,7 +116,9 @@ export class Combat {
     this.h = handlers;
     this.ffa = !!handlers.ffa;
     this.glow = new EnemyGlow(this);   // 적 윤곽선 빛 (붉은 테두리)
-    this.L = handlers.baseStats ? GP.baseLoadout() : GP.loadout();   // 격납고 파츠·효과 (PvP: 파츠 능력치 미적용, 외형 효과만)
+    this.pFair = GP.pilotFair(session.cfg);                  // 파일럿 능력치·패시브: 온라인·PvP 에서는 끈다
+    this.pf = (id) => this.pFair && GP.pilotHas(id);
+    this.L = handlers.baseStats ? GP.baseLoadout() : GP.loadout(null, null, { pilot: this.pFair });   // 격납고 파츠·효과 (PvP: 파츠 능력치 미적용, 외형 효과만)
     this.skillK = handlers.skillK ?? 1;         // 스킬이 주는 피해 배율 (PvP 0.6)
     this._sk = 0;                                // > 0: 지금 스킬이 피해를 주는 중 (스킬 탄·미사일은 skl 표시로 이어 받는다)
     this._net = false;                           // 네트워크로 받은 피해를 적용하는 중
@@ -570,7 +572,7 @@ export class Combat {
     const wantFire = inp.isHeld("fire") || (auto && !!this.aim && (p.heat < 0.8 || hot));
     if (wantFire && p.fireT <= 0 && (!p.overheated || hot)) {
       const hotShot = p.overheated;
-      p.fireT = 0.105 / Math.max(0.4, 1 + this.L.rate) / this._acro() * (hotShot ? 2 : 1);   // 레이저 포 부품: 연사 속도
+      p.fireT = 0.105 / Math.max(0.4, 1 + this.L.rate + (this.s.time < (this.overUntil || 0) ? 0.35 : 0)) / this._acro() * (hotShot ? 2 : 1);   // 레이저 포 부품: 연사 속도
       _d.copy(pl.aimDir);
       // 조준 보정: 조준선 근처의 적에게는 예상 위치로 끌어당김 (세기·자동 조준은 aimassist.js, '약' = 예전 그대로)
       const aimK = AA.steer(_d, _a);
@@ -738,6 +740,7 @@ export class Combat {
     }
     if (amount <= 0) return;
     a.hp -= amount;
+    if (a.hp <= 0 && a.isPlayer && this.pf("grit") && this.s.time >= (this.gritAt || 0)) { this.gritAt = this.s.time + 90; a.hp = Math.max(1, a.maxHp * 0.2); amount = 0; this.s.hud.toast("불굴 — 한 번 버텼다", "#9fe8ff", 1.6, 20); }   // 파일럿 불굴: 쓰러질 피해를 한 번 막는다
     if (a.hp <= 0 && a.isPlayer && this.perk && this.perk.lastStand(a)) amount = Math.max(0, amount - 1);   // 장갑 15: 최후의 버팀 (체력 1)
     a.flash = 0.12;
     if (a.kind === "bot" && a.ai && a.model && !a.remote) this._hitReact(a, amount, attacker, point);
@@ -891,7 +894,7 @@ export class Combat {
       const pl = this.s.player;
       pl.crash(); pl.broken = true; pl.model.visible = false;
       pl.body.vel.multiplyScalar(0.3);
-      a.respawnT = RESPAWN_ME;   // 내 기체는 3초 뒤 재출격
+      a.respawnT = RESPAWN_ME - (this.pf("quick") ? 1 : 0);   // 내 기체는 3초 뒤 재출격 (파일럿 재출격 숙련: 2초)
       this.feel.emit("death");
       if (this.skill) this.skill.onPlayerDeath();
     } else {
@@ -916,6 +919,7 @@ export class Combat {
     const t = this.s.time;
     this.killStreak = t - this.killAt < 4 ? this.killStreak + 1 : 1;
     this.killAt = t;
+    if (this.pf("overload") && this.killStreak >= 4 && t >= (this.overCd || 0)) { this.overUntil = t + 5; this.overCd = t + 30; this.s.hud.toast("과부하 사격", "#ffd27a", 1.4, 20); }   // 파일럿 과부하 사격: 4연속 격추 → 5초 연사 +35%
     this.killMark = big >= 4 ? 1.6 : 1.1; this.killName = a.name || "표적"; this.killBig = big;
     this.fx.explosion(a.pos, big * 0.45 + 0.35);                               // 내 격파는 한 겹 더 크게
     this.fx.debrisBurst(a.pos, a.color || (a.rk && a.rk.color) || 0x8a93a6, 6 + big * 5, 9 + big * 3, 0.22 + Math.min(1.2, (a.radius || 1) * 0.18));

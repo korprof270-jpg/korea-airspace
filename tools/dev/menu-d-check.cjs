@@ -201,6 +201,82 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
     await page.screenshot({ path: path.join(SHOTS, `submenu-story-progress-${tag}.png`) });
     await common("스토리(진행)");
 
+    const plSmall = () => page.$$eval(".pl-b, .pl-sk button, .pl-rs button, [data-a^='pl']", (els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.width < 44 || r.height < 44); }).map((e) => e.textContent.trim()));
+    // ── 파일럿: 정비소 화면 · 경험치/레벨/능력치/스킬 해금 · 보상 카드 · 저장·옛 저장 · 이름·코드(가짜 공유 DB)
+    await page.evaluate(() => { const g = window.__game; g.ui.show("hangar"); });
+    await page.waitForTimeout(500);
+    await page.click('.hg-c[data-v="pilot"]'); await page.waitForTimeout(300);
+    chk((await page.$$(".pl-st")).length === 5 && (await page.$$(".pl-sk")).length >= 10, "정비소 > 파일럿: 능력치 5줄 · 스킬 목록");
+    chk(!(await hscroll()), "파일럿 화면: 가로 넘침 없음"); chk(!(await plSmall()).length, `파일럿 화면: 새 단추 44px 이상 ${await plSmall()}`);
+    await page.screenshot({ path: path.join(SHOTS, `pilot-${tag}.png`) });
+    const pv = await page.evaluate(async () => {
+      const GP = await import("/js/garage.js"), C = await import("/js/config.js"), RW = await import("/js/rewardui.js");
+      const o = {};
+      o.lv0 = GP.pilotLv(); o.free0 = GP.pilotFree();
+      GP.addPoints(2000); o.lv1 = GP.pilotLv(); o.free1 = GP.pilotFree(); o.xpOk = GP.pilotXp().xp > 300;
+      o.base = GP.loadout(null, null, { pilot: false }).rate; GP.pilotAlloc("aim", 1); GP.pilotAlloc("aim", 1);
+      o.on = GP.loadout().rate; o.off = GP.loadout(null, null, { pilot: false }).rate; o.pvpBase = GP.baseLoadout().rate;
+      o.hp0 = GP.loadout(null, null, { pilot: false }).hp; GP.pilotAlloc("tough", 1); o.hp1 = GP.loadout().hp;
+      for (let i = 0; i < 12; i++) GP.pilotAlloc("aim", 1); o.aimMax = GP.pilotStat("aim");
+      o.free2 = GP.pilotFree(); GP.pilotReset(); o.spent = GP.pilotSpent(); o.free3 = GP.pilotFree();
+      o.buyLow = GP.skillBuy("swarm"); C.records.gp.pts = 99999; o.buyLow2 = GP.skillBuy("swarm");
+      C.records.gp.pl.xp = 99999; o.lvMax = GP.pilotLv(); o.buyHi = GP.skillBuy("swarm"); o.has = GP.pilotHas("overload");
+      C.records.gp.pl.pt = { aim: 10, agi: 10, tough: 10, focus: 10, rec: 10 }; const Lh = GP.loadout(); o.cap = Lh.hp <= 2.5 + 1e-9 && Lh.rate <= 1.2 + 1e-9 && Lh.guard >= -0.6 - 1e-9 && Lh.thrust <= 0.5 + 1e-9;
+      GP.pilotBegin({ mode: "race" }); GP.takeGains(); C.records.gp.pl.xp = 0; C.records.gp.pl.pt = {}; const r = GP.onResult({ mode: "race" }, { stars: 2, win: true });
+      o.gainXp = r.got.xp; o.card = RW.rewardCards(r, null, true).includes("파일럿");
+      GP.pilotBegin({ mode: "training" }); const x0 = GP.pilotXp().xp; GP.addPoints(500); o.practice = GP.pilotXp().xp === x0; GP.pilotBegin({ mode: "race" });
+      C.records.gp.pl.xp = 400; C.records.gp.pl.pt = { aim: 3 }; C.save();
+      let sv = {}; for (const k of Object.keys(localStorage)) { try { const j = JSON.parse(localStorage.getItem(k)); if (j && j.records && j.records.gp) sv = j; } catch (_) { /* 다른 키 */ } }
+      o.saved = !!(sv.records && sv.records.gp && sv.records.gp.pl && sv.records.gp.pl.xp === 400 && sv.records.gp.pl.pt.aim === 3);
+      const old = JSON.parse(JSON.stringify(C.records.gp)); delete old.pl; old.pts = 777; C.records.gp = old;
+      o.migLv = GP.pilotLv(); o.migPts = GP.points(); o.migStat = GP.pilotSpent();
+      C.records.gp = { ...C.records.gp, pl: { xp: "abc", pt: { aim: 99, zzz: 5 }, acct: { name: 1 } } }; o.badLv = GP.pilotLv(); o.badSpent = GP.pilotSpent();
+      return o;
+    });
+    chk(pv.lv0 === 1 && pv.free0 === 0 && pv.lv1 >= 4 && pv.free1 === (pv.lv1 - 1) * 2 && pv.xpOk, `경험치·레벨: 시작 Lv.${pv.lv0} → 포인트 2000 뒤 Lv.${pv.lv1} (능력치 포인트 ${pv.free1})`);
+    chk(pv.on > pv.base && pv.off === pv.base && pv.pvpBase <= pv.base + 1e-9 && pv.hp1 > pv.hp0, `능력치 적용: 연사 ${pv.base.toFixed(3)} → ${pv.on.toFixed(3)} · 대전(끔) ${pv.off.toFixed(3)} · PvP 기본 ${pv.pvpBase} · 내구 ${pv.hp0.toFixed(3)} → ${pv.hp1.toFixed(3)}`);
+    chk(pv.aimMax <= 10 && pv.free2 >= 0 && pv.spent === 0 && pv.free3 === (pv.lv1 - 1) * 2, `분배 한도(단계 ${pv.aimMax}/10 · 남은 포인트 ${pv.free2}) · 초기화 → 쓴 포인트 ${pv.spent}`);
+    chk(!pv.buyLow && !pv.buyLow2 && pv.buyHi && pv.has && pv.lvMax === 20, `스킬 해금: Lv 부족이면 구입 불가(포인트 있어도) · Lv.${pv.lvMax} 에서 구입 · 패시브 적용`);
+    chk(pv.cap, "능력치 합계 상한(파츠와 합쳐도) 지켜짐");
+    chk(pv.gainXp > 0 && pv.card && pv.practice, `결과: 경험치 +${pv.gainXp} · 보상 카드 표시 · 연습은 경험치 없음`);
+    chk(pv.saved && pv.migLv === 1 && pv.migStat === 0 && pv.migPts === 777 && pv.badLv === 1 && pv.badSpent === 0, `저장·옛 저장: 저장됨 ${pv.saved} · 옛 저장 Lv.${pv.migLv} 포인트 유지 ${pv.migPts} · 손상 값 Lv.${pv.badLv}`);
+    await page.evaluate(() => { window.__game.ui.tab = "pilot"; window.__game.ui.show("settings"); }); await page.waitForTimeout(1500);
+    chk(await page.evaluate(() => { const r = document.querySelector('[data-a="plreg"]'), l = document.querySelector('[data-a="pllogin"]'); return !!r && r.disabled && l.disabled && /이 기기에만/.test(document.body.innerText); }), "DB 없음: 등록·로그인 비활성 + 기기 저장 안내");
+    await page.screenshot({ path: path.join(SHOTS, `pilot-settings-${tag}.png`) });
+    chk(!(await hscroll()), "설정 > 파일럿: 가로 넘침 없음"); chk(!(await plSmall()).length, `설정 > 파일럿: 새 단추 44px 이상 ${await plSmall()}`);
+    const ac = await page.evaluate(async () => {
+      const GP = await import("/js/garage.js"), C = await import("/js/config.js"), o = {};
+      const store = new Map();
+      const mk = (path) => ({ get: async () => ({ exists: store.has(path), data: () => store.get(path) }), set: async (d) => { store.set(path, JSON.parse(JSON.stringify(d))); }, delete: async () => { store.delete(path); },
+        acquire: async ({ holder }) => ({ acquired: true, holder }) });
+      window.claude = { use: async (n) => (n === "db" ? { doc: mk } : null) };
+      GP.pilotDbReset();
+      const reset = (xp, pt) => { C.records.gp = { ...C.records.gp, pl: { xp, pt } }; };
+      reset(400, { aim: 2 });
+      o.badName = (await GP.pilotRegister("a", "abc123")).ok; o.badCode = (await GP.pilotRegister("조종사킴", "12")).ok;
+      const r1 = await GP.pilotRegister("조종사 킴", "abc123"); o.reg = r1.ok; o.acct = !!GP.pilotAcct();
+      o.plain = !JSON.stringify([...store.values()]).includes("abc123");
+      const doc = [...store.values()][0]; o.doc = !!doc && doc.name === "조종사 킴" && /^[0-9a-f]{64}$/.test(doc.h) && doc.p.xp === 400;
+      GP.pilotLogout(); const dup = await GP.pilotRegister("조종사킴", "zzzz99"); o.dup = !dup.ok && /사용 중/.test(dup.msg);
+      reset(0, {});
+      const bad = await GP.pilotLogin("조종사킴", "wrong1"); o.badLogin = !bad.ok && !GP.pilotAcct();
+      o.noName = !(await GP.pilotLogin("없는사람", "abc123")).ok;
+      const ok = await GP.pilotLogin("조종사킴", "abc123"); o.login = ok.ok && GP.pilotXp().xp === 400 && GP.pilotStat("aim") === 2 && !!GP.pilotAcct();
+      GP.addPoints(1000); await GP.acctSync(); o.sync = [...store.values()][0].p.xp > 400 && [...store.values()][0].p.xp === GP.pilotXp().xp;
+      const k = [...store.keys()][0], d = store.get(k); d.p.xp = 1500; store.set(k, d); await GP.acctSync(); o.pull = GP.pilotXp().xp === 1500;
+      d.p.xp = 1e12; d.p.pt = { aim: 99, rec: -4 }; d.p.own = ["swarm", "zzz"]; store.set(k, d); await GP.acctSync(); o.clamp = GP.pilotLv() === 20 && GP.pilotStat("aim") <= 10 && GP.pilotStat("rec") === 0;
+      o.wrongChange = !(await GP.pilotChange("조종사킴", "nope11", "new4567")).ok;
+      const cc = await GP.pilotChange("조종사킴", "abc123", "new4567"); o.changeCode = cc.ok && !(await GP.pilotLogin("조종사킴", "abc123")).ok;
+      GP.pilotLogout(); o.reLogin = (await GP.pilotLogin("조종사킴", "new4567")).ok;
+      const rn = await GP.pilotChange("에이스킴", "new4567", ""); o.rename = rn.ok && store.size === 1 && GP.pilotAcct().name === "에이스킴";
+      o.oldGone = !(await GP.pilotLogin("조종사킴", "new4567")).ok;
+      GP.pilotLogout(); delete window.claude; GP.pilotDbReset();
+      return o;
+    });
+    chk(!ac.badName && !ac.badCode && ac.reg && ac.acct && ac.plain && ac.doc, "이름·코드: 잘못된 입력 거절 · 등록 · 코드는 해시만 저장(평문 없음) · 문서 모양");
+    chk(ac.dup && ac.badLogin && ac.noName && ac.login, "중복 이름 거절(공백·대소문자 무시) · 코드 틀림·없는 이름 거절 · 다른 기기 로그인 시 진행 내려받기");
+    chk(ac.sync && ac.pull && ac.clamp, "동기화: 바뀐 진행 올림 · 원격이 앞서면 받음 · 이상한 값은 범위로 깎음");
+    chk(ac.wrongChange && ac.changeCode && ac.reLogin && ac.rename && ac.oldGone, "코드 변경(현재 코드 확인) · 이름 변경(옛 문서 삭제)");
     // ── 드론 태그: 저장된 sel.mode 가 tag 여도 메뉴에 나오지 않고 기본 모드로 돌아간다
     chk(await page.evaluate(() => { const u = window.__game.ui; return !Object.values(document.querySelectorAll("*")).some((e) => /드론 태그/.test(e.textContent || "") && e.children.length === 0); }), "화면 어디에도 '드론 태그' 글자 없음");
     chk(!errs.length, `페이지 오류 없음 ${errs.slice(0, 3).join(" | ")}`);

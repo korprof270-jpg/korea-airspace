@@ -49,6 +49,30 @@ const MAP = "sv_frontier";
     return Math.round(performance.now() - t0);
   }, cfg);
 
+  // ── 파일럿: 능력치·패시브가 실제 전투에 적용되는지 ──
+  console.log("[파일럿]");
+  await page.evaluate(async () => { const GP = await import("/js/garage.js"), C = await import("/js/config.js"); C.records.gp.pl = { xp: 99999, pt: { aim: 10, tough: 10, rec: 10, agi: 8 } }; C.records.gp = { ...C.records.gp }; });
+  await mk({ goal: "bases", q: "med" });
+  const pc = await page.evaluate(async () => {
+    const GP = await import("/js/garage.js"), g = window.__game, s = g.session, c = s.mode.combat, p = c.player, o = {};
+    o.lv = GP.pilotLv(); o.fair = c.pFair; o.L = { hp: c.L.hp, rate: c.L.rate, guard: c.L.guard, regen: c.L.regen, thrust: c.L.thrust };
+    o.match = Math.abs(c.L.rate - GP.loadout().rate) < 1e-9;
+    o.fairFn = GP.pilotFair({ net: {} }) === false && GP.pilotFair({ pvp: {} }) === false && GP.pilotFair({ mode: "pvp" }) === false && GP.pilotFair({ mode: "survival" }) === true;
+    // 과부하 사격: 4연속 격추
+    const dead = () => ({ pos: s.camera.position.clone(), name: "t", color: 0x888888, radius: 1, kind: "bot" });
+    try { for (let i = 0; i < 4; i++) c._myKill(dead(), 1); } catch (e) { o.err = String(e.message); }
+    o.overload = c.overUntil > s.time && c.overCd > s.time;
+    // 불굴: 치명 피해를 한 번 버틴다 (90초에 한 번)
+    p.hp = 10; p.shield = 0; p.invulnerable = false; p.spawnGodT = 0; p.dodgeT = 0;
+    c.damage(p, 9999, null, p.pos); o.grit1 = p.alive && p.hp > 0;
+    p.hp = 10; p.shield = 0; c.damage(p, 9999, null, p.pos); o.grit2 = !p.alive;
+    return o;
+  });
+  chk(pc.lv === 20 && pc.fair && pc.match && pc.L.hp >= 0.149 && pc.L.rate > 0.1 && pc.L.guard < -0.07 && pc.L.regen >= 0.79 && pc.L.thrust > 0.03, `전투에 능력치 적용: ${JSON.stringify(pc.L)}`);
+  chk(pc.fairFn, "대전(온라인·PvP)은 능력치 꺼짐 판정");
+  chk(pc.overload && !pc.err, `과부하 사격(4연속 격추) 발동 ${pc.err || ""}`);
+  chk(pc.grit1 && pc.grit2, "불굴: 첫 치명 피해는 버티고 재사용 대기 중에는 쓰러짐");
+
   // ── 2) 구조 ──
   console.log("[구조]");
   const ms = await mk({ goal: "bases", q: "med" });
