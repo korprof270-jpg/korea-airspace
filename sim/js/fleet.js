@@ -15,6 +15,7 @@ import { settings } from "./config.js";
 import { makeEscortCraft } from "./ships.js";
 import { factionModel } from "./factions.js";
 import { fleetMats, turretGeos, TURRET, allyShip, eiaShip, ailShip } from "./fleetmodels.js";
+const FLEET_VIS = 3;   // 함선 겉모습 배율 (판정·간격은 그대로)
 
 const V3 = THREE.Vector3, PI = Math.PI;
 const _v = new V3(), _a = new V3(), _b = new V3(), _d = new V3(), _s = new V3(), _p = new V3(), _w = new V3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m4 = new THREE.Matrix4(), _m5 = new THREE.Matrix4(), _c = new THREE.Color();
@@ -112,7 +113,7 @@ export class Fleet {
       for (let i = 0; i < nShip; i++) {
         const big = i === 0, sc = big ? (side ? 1.5 : 1.4) : 0.72, style = side ? this.enemyStyle : "ally";
         const model = (side ? (style === "ail" ? ailShip : eiaShip) : allyShip)(big, this.mats, i + 1 + side * 10);
-        model.scale.setScalar(sc);
+        model.scale.setScalar(sc * FLEET_VIS);   // 겉모습만 3배 (간격·판정은 그대로)
         w.scene.add(model);
         const ud = model.userData;
         const off = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 82 * (side ? -1 : 1);   // 기함을 가운데 두고 양옆으로

@@ -507,10 +507,11 @@ const _q = new THREE.Quaternion(), _v1 = new THREE.Vector3(), _v2 = new THREE.Ve
 // look: settings.drone 형태. 반환 Group 의 userData.tick(dt, thrust, time) 로 프로펠러·LED 를 움직인다
 // opts.parts: 장착 파츠 { slot: { v, lv } } (garage.partLook) 를 주면 부품 형상을 붙인다 (플레이어 기체)
 // 모든 기체는 만든 뒤 같은 재질끼리 합친다(mergeStatic) → 기체 한 대 그리기 호출 15회 안팎
+const DRONE_VIS = 1.5;
 export function buildDrone(look, scale = 1, opts = {}) {
   const root = new THREE.Group();
   const g = new THREE.Group();
-  g.scale.setScalar(scale);
+  g.scale.setScalar(scale * DRONE_VIS);   // 겉모습 1.5배 (판정·카메라 거리는 그대로)
   root.add(g);
 
   const frame = look.frame || "x";
