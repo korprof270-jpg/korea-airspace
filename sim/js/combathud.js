@@ -37,7 +37,8 @@ const _m = {}, _ep = {};
 const _edge = Array.from({ length: EDGE_MAX }, () => ({ d: 0, ang: 0, x: 0, y: 0 }));
 const _ord = new Int8Array(EDGE_MAX);
 const _lx = new Float32Array(LBL_MAX), _ly = new Float32Array(LBL_MAX);
-let _edgeN = 0, _lblN = 0, _near3 = 0, _lastT = -1, _dt = 0;
+const _bx = new Float32Array(32), _by = new Float32Array(32);
+let _bn = 0, _edgeN = 0, _lblN = 0, _near3 = 0, _lastT = -1, _dt = 0;
 const VIG_K = ["l", "r", "t", "b"];
 const _vig = { l: 0, r: 0, t: 0, b: 0 }, _vigT = { l: 0, r: 0, t: 0, b: 0 };
 let _vigG = null, _vigW = 0, _vigH = 0;
@@ -106,7 +107,7 @@ export function drawCombatHud(c, h, o = {}) {
   P = settings.hud.enemyMark === false ? LEG : ENH;
   K = P.E ? clamp(Math.max(h.u, 0.92) * (settings.hud.markSize || 1.25) / h.u, 1, 2.6) : 1; h.mk = K;
   _dt = _lastT < 0 ? 0 : clamp(s.time - _lastT, 0, 0.1); _lastT = s.time;
-  _edgeN = 0; _lblN = 0;
+  _edgeN = 0; _lblN = 0; _bn = 0;
   _vigT.l = _vigT.r = _vigT.t = _vigT.b = 0;
   if (P.E) { edgeGlow(h); nearest3(c, h); cam.getWorldDirection(_cf); _cf.y = 0; if (_cf.lengthSq() < 1e-6) _cf.set(0, 0, -1); _cf.normalize(); }   // 가장자리 빛은 표식 밑에 깐다 (지난 프레임까지 다듬은 값)
   for (const a of c.actors) { if (a.noTarget) continue;   // 보스 부위: 사각 표시·이름표 없음
@@ -263,9 +264,15 @@ function farMark(c, h, a, d, focal, full) {
   }
   if (P.E) {
     const r = clamp(rpx * 1.3 + 5 * u * K, 13 * u * K, h.H * 0.3);
-    h.fade(boss ? 1 : clamp(1.25 - d / 400, 0.5, 0.95));   // 멀수록 연하게 — 무리가 몰려도 서로 덮지 않게
-    nearBracket(h, _m.x, _m.y, r, boss ? col : NEAR_COL, (boss ? 3.0 : 1.9) * K);
-    if (lbl) distLabel(h, d, _m.x, _m.y + r + 15 * u * K, boss ? col : "#ffb0b0");
+    // 무리·보스 부위가 몰려 있으면 앞서 그린 꺾쇠와 겹치는 적은 꺾쇠를 생략한다 (형체가 가려지지 않게)
+    let dup = false;
+    if (!boss) for (let i = 0; i < _bn; i++) { const dx = _bx[i] - _m.x, dy = _by[i] - _m.y; if (dx * dx + dy * dy < r * r * 1.4) { dup = true; break; } }
+    if (!dup) {
+      if (_bn < 32) { _bx[_bn] = _m.x; _by[_bn] = _m.y; _bn++; }
+      h.fade(boss ? 1 : clamp(1.25 - d / 400, 0.5, 0.95));   // 멀수록 연하게
+      nearBracket(h, _m.x, _m.y, r, boss ? col : NEAR_COL, (boss ? 3.0 : 1.9) * K);
+      if (lbl) distLabel(h, d, _m.x, _m.y + r + 15 * u * K, boss ? col : "#ffb0b0");
+    }
   }
   h.fade(1);
 }
