@@ -2,15 +2,12 @@
 const KEY = "haneulgil-fpv-v1";
 
 // 게임 버전: 업데이트할 때마다 올린다 (첫 화면 왼쪽 아래에 표시)
-export const VERSION = "V2.23";
+export const VERSION = "V2.24";
 
-export const FLIGHT_MODES = ["ACRO", "HORIZON", "ANGLE", "ALTHOLD", "LOITER"];
+export const FLIGHT_MODES = ["ACRO", "LOITER"];
 export const FLIGHT_MODE_INFO = {
-  ACRO: { label: "ACRO", ko: "아크로 (수동)", desc: "자동 수평 없음. 스틱 = 회전 속도. 플립·롤 등 모든 기동 가능" },
-  HORIZON: { label: "HORIZON", ko: "호라이즌", desc: "스틱을 놓으면 수평 복귀, 끝까지 밀면 플립·롤 가능" },
-  ANGLE: { label: "ANGLE", ko: "앵글 (자동 수평)", desc: "스틱 = 기울기 각도. 놓으면 수평으로 복귀" },
-  ALTHOLD: { label: "ALT HOLD", ko: "고도 유지", desc: "앵글 + 스로틀 중앙에서 고도 자동 유지" },
-  LOITER: { label: "LOITER", ko: "로이터 (GPS)", desc: "스틱을 놓으면 제자리 정지. 스틱 = 이동 속도" },
+  ACRO: { label: "아크로", ko: "아크로 (수동)", desc: "자동 수평 없음. 스틱 = 회전 속도. 플립·롤 등 모든 기동 가능" },
+  LOITER: { label: "기본 (GPS)", ko: "기본 (GPS)", desc: "스틱을 놓으면 제자리 정지. 스틱 = 이동 속도" },
 };
 
 // 스틱 모드: 왼쪽/오른쪽 스틱의 세로·가로 축이 어떤 채널인지
@@ -62,7 +59,7 @@ export const HUD_ITEMS = [
   ["speed", "속도계", "아래쪽 속도 표시 (km/h)"],
   ["altitude", "고도계", "아래쪽 고도 표시와 상승·하강률"],
   ["distance", "목표 거리", "다음 게이트·피사체·표적까지 거리"],
-  ["mode", "비행 모드", "ACRO·ANGLE 등 현재 모드 배지"],
+  ["mode", "비행 모드", "아크로·기본(GPS) 현재 모드 배지"],
   ["throttle", "스로틀 게이지", "현재 추력 막대"],
   ["horizon", "수평선·자세", "피치 사다리와 기울기 표시"],
   ["compass", "나침반", "기수 방위와 목표 방향"],
@@ -97,18 +94,18 @@ export const DIFFICULTY = {
 
 export const DEFAULTS = {
   stickMode: 2,
-  flightMode: "ANGLE",
+  flightMode: "LOITER",
   perfHud: false,          // 성능 표시(F3)
   gravityFeel: 0.35,       // 중력 반영 0~1: 중력 세기(최대 1.4배)와 기울일 때 고도 처짐
   hoverThrottle: true,      // 스로틀 스틱 중앙 = 호버 (스프링 복귀 스틱·키보드용)
   invertPitch: false,
   ratePreset: "standard",
   rates: structuredClone(RATE_PRESETS.standard),
-  angleLimit: 50,           // ANGLE/HORIZON 최대 기울기(°)
+  angleLimit: 50,           // 최대 기울기(°)
   loiterSpeed: 14,          // LOITER 최대 수평 속도(m/s)
   camTilt: 25,              // FPV 카메라 상향 각도(°)
   fov: 105,
-  camera: "fpv",            // fpv | chase | los
+  camera: "fpv",            // fpv | chase
   gamepad: {
     layout: "auto",         // auto: 연결된 패드 종류(Xbox·PS·Switch·RC)에 맞춘 축 배치 | custom: 아래 axes 를 직접 지정
     deadzone: 0.04,
@@ -116,6 +113,7 @@ export const DEFAULTS = {
   },
   touchSticks: "auto",      // auto | on | off
   touchPos: {},             // 옮긴 터치 버튼 자리 { skill|dodge|slot0|slot1: { x, y } } — 화면 대비 비율 (touchlayout.js)
+  gfxStyle: "basic",        // basic | hd — hd(실사)는 켠 사람만 img/hd 에셋을 받는다 (gfx.js hdSet)
   quality: "auto",          // auto | low | med | high — 자동은 프레임 시간을 재며 해상도·그림자·후처리·파티클·시야 거리를 조절
   volume: 0.6,              // 효과음
   musicVolume: 0.5,         // 음악
@@ -162,6 +160,9 @@ export const settings = deepMerge(structuredClone(DEFAULTS), stored.settings || 
 // 예전 설정 옮기기: '알아서 낮추기'(qualityAuto)가 켜져 있었거나 그 값이 없던 설정은 '자동'으로, 직접 고른 품질은 그대로
 if (stored.settings && stored.settings.quality && stored.settings.quality !== "auto" && stored.settings.qualityAuto !== false) settings.quality = "auto";
 delete settings.qualityAuto;
+// 비행 모드는 아크로·기본(GPS)만, 시점은 1인칭·3인칭만: 없어진 값이 저장돼 있으면 기본값으로
+if (!FLIGHT_MODES.includes(settings.flightMode)) settings.flightMode = DEFAULTS.flightMode;
+if (settings.camera !== "fpv" && settings.camera !== "chase") settings.camera = DEFAULTS.camera;
 // 시야각 기본값을 92°→105°로 넓혔다: 예전 기본값 그대로 쓰던 설정만 새 기본값으로, 직접 바꾼 값은 유지
 if (stored.settings && stored.settings.fov === 92) settings.fov = DEFAULTS.fov;
 export const QUALITY_NAMES = { auto: "자동", low: "낮음", med: "보통", high: "높음" };

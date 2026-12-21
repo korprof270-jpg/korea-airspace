@@ -8,8 +8,8 @@ import { gimbalOn, gimbalAim } from "./aimassist.js";
 
 const STEP = 1 / 240;
 const DEG = Math.PI / 180;
-export const CAMERAS = ["fpv", "chase", "los"];
-export const CAMERA_NAMES = { fpv: "1인칭 (FPV)", chase: "3인칭 (추적)", los: "지상 시점 (LOS)" };
+export const CAMERAS = ["fpv", "chase"];
+export const CAMERA_NAMES = { fpv: "1인칭 (FPV)", chase: "3인칭 (추적)" };
 
 const _v = new THREE.Vector3();
 const _f = new THREE.Vector3();
@@ -30,7 +30,7 @@ export class Player {
     this.model = buildDrone(settings.drone, cls.scale, { parts: partLook() });   // 격납고에서 장착한 파츠가 기체에 보인다
     session.world.scene.add(this.model);
     this.flightMode = settings.flightMode;
-    this.camMode = settings.camera;
+    this.camMode = CAMERAS.includes(settings.camera) ? settings.camera : "fpv";
     this.acc = 0;
     this.crashed = false;
     this.crashTimer = 0;
@@ -236,7 +236,7 @@ export class Player {
       this.model.visible = !this.broken;
     }
     // 수평 안정 조준 (ACRO 가 아닌 모드): 총구가 기체 기울기 대신 기수 방위·수평을 따른다. 조준선은 이 방향을 투영해 그리므로 화면 밖으로 나가지 않게 카메라 정면 기준으로 묶는다
-    if (gimbalOn(this.flightMode)) gimbalAim(this.aimDir, b.heading, this.camMode === "los" ? null : _f.set(0, 0, -1).applyQuaternion(cam.quaternion), cam.fov * DEG * 0.42);
+    if (gimbalOn(this.flightMode)) gimbalAim(this.aimDir, b.heading, _f.set(0, 0, -1).applyQuaternion(cam.quaternion), cam.fov * DEG * 0.42);
     this.camInit = true;
     cam.updateProjectionMatrix();
   }

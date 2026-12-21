@@ -4,6 +4,7 @@ import { settings, save, DRONE_CLASSES } from "./config.js";
 import { FRAMES, CANOPIES, SKINS, LED_MODES, COLOR_PRESETS } from "./dronemodel.js";
 import * as GP from "./garage.js";
 import { story } from "./story.js";
+import { hdEmblem } from "./gfx.js";   // 실사: 파일럿 등급 휘장
 import * as SY from "./story.js";
 import { toGame } from "./rotate.js";
 
@@ -470,7 +471,7 @@ const H = {
   // ── 파일럿: 레벨 · 경험치 · 능력치 분배 · 스킬 해금 ──
   _hgPilot() {
     const x = GP.pilotXp(), free = GP.pilotFree(), MAX = GP.PSTAT_MAX, lv = x.lv;
-    const bar = `<div class="pl-top"><b class="pl-lv">Lv.${lv}</b><div class="pl-bar"><i style="width:${Math.round(x.frac * 100)}%"></i></div><small>${x.max ? "최대 레벨" : `${Math.floor(x.cur)} / ${x.need}`}</small></div>`;
+    const bar = `<div class="pl-top">${hdEmblem(lv, "pl")}<b class="pl-lv">Lv.${lv}</b><div class="pl-bar"><i style="width:${Math.round(x.frac * 100)}%"></i></div><small>${x.max ? "최대 레벨" : `${Math.floor(x.cur)} / ${x.need}`}</small></div>`;
     const rows = GP.PSTAT_IDS.map((id) => { const S = GP.PSTATS[id], n = GP.pilotStat(id);
       return `<div class="pl-st"><span class="ic">${S.icon}</span><span class="tx"><b>${S.name}</b><small>${esc(S.tx)}</small></span>
         <span class="pips">${Array.from({ length: MAX }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span>

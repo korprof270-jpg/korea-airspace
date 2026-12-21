@@ -500,3 +500,8 @@
 .pl-sk.lk { opacity: 0.55; }
 .pl-sk button.small { flex: none; min-height: 44px; padding: 0 10px; font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .pl-bar i { transition: none; } }
+
+/* 실사 그래픽: 파일럿 등급 휘장 (img/hd/hd-emblems.jpg 5칸 띠를 칸 번호 --i 로 잘라 쓴다. 어두운 바탕은 screen 으로 녹인다) */
+.hdem { display: inline-block; flex: none; width: 52px; aspect-ratio: 240 / 219; background: url(img/hd/hd-emblems.jpg) no-repeat; background-size: 500% 100%; background-position: calc(var(--i, 0) * 25%) 0; mix-blend-mode: screen; }
+.hdem.pl { width: 64px; margin-right: 2px; }
+.rwc .rwc-im.ic .hdem { width: 62px; }

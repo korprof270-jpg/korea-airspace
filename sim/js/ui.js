@@ -7,6 +7,7 @@ import { MAPS, MAP_LIST, TF_MAP_LIST, RACE_MAP_LIST, TRAIN_MAP_LIST } from "./ma
 import { opGroup, groupRegion, strikeMapId } from "./maps/stagevar.js";   // 돌파 작전 미션 묶음 → 지역 맵
 import { loadRun, wipeRun, RUN_DIFF, CAMPS, campOf, campOpen, campMap, campDone, TIERS, tierInfo, tierOpen } from "./modes/strikerun.js";   // 돌파 작전: 캠페인(지구 → 기계제국 → 에일)마다 미션 1→15 진행 저장
 import { FRAMES, CANOPIES, SKINS, LED_MODES, COLOR_PRESETS, skinSwatch } from "./dronemodel.js";
+import { HD, hdSet, hdEmblem } from "./gfx.js";   // 실사 그래픽 (설정 gfxStyle)
 import { VARIANTS } from "./modes/survival.js";
 import { TF_ROLES } from "./modes/teamfight.js";
 // 서바이벌 미션 종류: 맵 크기(반경 m)로 어울리는 맵을 고른다
@@ -1146,6 +1147,10 @@ export class UI {
     // 슬라이더를 움직이면 그 음량으로 짧게 들려준다
     if (path === "volume") g.sound.cue("click", 1);
     if (path === "voiceVolume") g.sound.cue("vblip", 1, 0, 0.9 + Math.random() * 0.3);
+    if (path === "gfxStyle") {   // 실사: 켠 뒤에야 에셋을 받는다 (기본은 받지 않음). 받는 대로 메뉴 드론도 바꾼다
+      hdSet(settings.gfxStyle === "hd", () => { g.menu.setLook(settings.drone); if (this.screen === "settings") this.redraw(); });
+      g._pixelRatio();
+    }
     if (path === "quality") { g._autoTier = null; g.dprScale = 1; g.applyQuality(); }
     if (path === "gamepad.layout" && settings.gamepad.layout === "custom" && g.input.padInfo) settings.gamepad.axes = structuredClone(g.input.padInfo.axes);   // 자동 배치에서 출발
   }
@@ -1529,7 +1534,7 @@ export class UI {
         <div class="opt"><label>스틱 모드</label>${this.seg("stickMode", [[1, "MODE 1"], [2, "MODE 2"], [3, "MODE 3"], [4, "MODE 4"]], settings.stickMode, "set")}
           <div class="hint">${sm.desc}. 키보드: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 왼쪽 · 방향키 오른쪽 스틱</div></div>
         <div class="opt"><label>비행 모드</label>${this.seg("flightMode", FLIGHT_MODES.map((m) => [m, FLIGHT_MODE_INFO[m].label]), settings.flightMode, "set")}
-          <div class="hint"><b>${FLIGHT_MODE_INFO[settings.flightMode].ko}</b> — ${FLIGHT_MODE_INFO[settings.flightMode].desc}. 비행 중 <kbd>1</kbd>~<kbd>5</kbd> · <kbd>M</kbd></div></div>
+          <div class="hint"><b>${FLIGHT_MODE_INFO[settings.flightMode].ko}</b> — ${FLIGHT_MODE_INFO[settings.flightMode].desc}. 비행 중 <kbd>1</kbd> <kbd>2</kbd> · <kbd>M</kbd></div></div>
         ${this.pct("gravityFeel", "중력 반영", 0, 1, 0.05, "높일수록 중력이 세져 스로틀이 더 필요합니다")}
         ${this.toggle("hoverThrottle", "스로틀 중앙 = 호버", "스틱 중앙에서 제자리 비행 (RC 조종기는 끄기)")}
         ${this.toggle("invertPitch", "피치 반전")}
@@ -1551,13 +1556,12 @@ export class UI {
         ${this.range("rates.yaw.center", "요 중앙 감도", 30, 400, 10, "°/s")}
         ${this.range("rates.yaw.max", "요 최대 각속도", 100, 1000, 10, "°/s")}
         ${this.range("rates.yaw.expo", "요 엑스포", 0, 1, 0.05)}
-        <h3>자동 수평 모드</h3>
-        ${this.range("angleLimit", "최대 기울기", 20, 75, 1, "°", "ANGLE·HORIZON·ALT HOLD 최대 기울기")}
-        ${this.range("loiterSpeed", "LOITER 최대 속도", 4, 25, 1, "m/s")}`;
+        <h3>기본 (GPS) 모드</h3>
+        ${this.range("loiterSpeed", "최대 이동 속도", 4, 25, 1, "m/s")}`;
     } else if (t === "camera") {
       body = `
         <div class="opt"><label>기본 시점</label>${this.seg("camera", Object.entries(CAMERA_NAMES), settings.camera, "set")}
-          <div class="hint">비행 중 <kbd>C</kbd> 키로 전환</div></div>
+          <div class="hint">설정 화면에서 바꿉니다 (키보드: <kbd>C</kbd>)</div></div>
         ${this.range("camTilt", "FPV 카메라 각도", 0, 60, 1, "°", "레이싱 30~45°, 촬영 10~20° 추천")}
         ${this.range("fov", "시야각 (FOV)", 60, 130, 1, "°")}
         <div class="opt"><label>계기 표시</label><button class="ghost" data-a="tab" data-v="hud">HUD 설정 열기 →</button></div>`;
@@ -1623,6 +1627,8 @@ export class UI {
       body = `
         <div class="opt"><label>그래픽</label>${this.seg("quality", ["auto", "low", "med", "high"].map((k) => [k, QUALITY_NAMES[k]]), settings.quality, "set")}
           <div class="hint">자동은 프레임에 맞춰 조절합니다. 다음 비행부터 적용.${this._qnow()}</div></div>
+        <div class="opt"><label>그래픽 스타일</label>${this.seg("gfxStyle", [["basic", "기본"], ["hd", "실사"]], settings.gfxStyle, "set")}
+          <div class="hint">${this._hdHint()}</div></div>
         <h3>소리</h3>
         ${this.toggle("mute", "음소거", "모든 소리 끄기")}
         ${this.pct("musicVolume", "음악", 0, 1, 0.05, "메뉴·비행·장면 곡")}
@@ -1636,6 +1642,11 @@ export class UI {
       <div class="tabs">${tabs.map(([k, l]) => `<button class="${t === k ? "on" : ""}" data-a="tab" data-v="${k}">${l}</button>`).join("")}</div>
       <div class="panel">${body}</div>
     </div></div>`;
+  }
+  _hdHint() {
+    if (settings.gfxStyle !== "hd") return "실사: 내 드론·함대전 우주·도시 하늘이 사진 같은 그림으로 바뀝니다. 다음 비행부터 적용.";
+    const s = HD.state, note = s === "loading" ? " 에셋을 받는 중이에요." : s === "fail" ? " 에셋을 받지 못해 기본으로 보여요." : "";
+    return `기기에 따라 느려질 수 있어요. 버벅이면 기본으로 돌아오세요.${note}`;
   }
   _qnow() {
     const q = this.game.qinfo ? this.game.qinfo() : null;
@@ -1697,8 +1708,8 @@ export class UI {
         <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>오른쪽 스틱 세로 — <b>${ch[m.ry]}</b></td></tr>
         <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>오른쪽 스틱 가로 — <b>${ch[m.rx]}</b></td></tr>
         <tr><td><kbd>Shift</kbd></td><td>누르는 동안 스틱을 절반만 (정밀 조종)</td></tr>
-        <tr><td><kbd>1</kbd>~<kbd>5</kbd> / <kbd>M</kbd></td><td>비행 모드: ACRO · HORIZON · ANGLE · ALT HOLD · LOITER(GPS)</td></tr>
-        <tr><td><kbd>C</kbd></td><td>시점 전환: 1인칭(FPV) → 3인칭(추적) → 지상 시점</td></tr>
+        <tr><td><kbd>1</kbd> <kbd>2</kbd> / <kbd>M</kbd></td><td>비행 모드: 아크로 · 기본(GPS) (<kbd>M</kbd> 은 번갈아 전환)</td></tr>
+        <tr><td><kbd>C</kbd></td><td>시점 전환: 1인칭(FPV) ↔ 3인칭(추적)</td></tr>
         <tr><td><kbd>X</kbd></td><td>스킬 발동 (전투 · 게이지가 차면)</td></tr>
         <tr><td><kbd>V</kbd></td><td>고속 회피 (전투 · 2회 충전, 6초마다 1회 회복 · 잠깐 무적, 노리던 미사일 유도 끊기)</td></tr>
         <tr><td><kbd>R</kbd></td><td>마지막 체크포인트에서 다시 시작 / 뒤집힌 기체 세우기</td></tr>
@@ -1714,9 +1725,9 @@ export class UI {
       <p class="muted" style="font-size:13px;line-height:1.6">
         ${this._padHelp()}<br>
         <b>RC 조종기</b>: USB 조이스틱 모드로 연결 → 설정 &gt; 입력장치에서 축을 지정하고, 스로틀이 고정식이면 “스로틀 중앙 = 호버”를 끄세요.<br>
-        <b>모바일</b>: 화면 왼쪽/오른쪽을 누르면 가상 스틱이 나타납니다. 위쪽 HUD 버튼으로 계기 표시 수준을 바꿉니다.<br>
+        <b>모바일</b>: 화면 왼쪽/오른쪽을 누르면 가상 스틱이 나타납니다. 계기 표시·시점·비행 모드는 설정에서 바꿉니다.<br>
         <b>게이트 안내</b>: 레이싱에서는 다음 게이트까지 초록 화살표가 흐르고 게이트 위에 빛기둥이 섭니다. 게이트가 화면 밖이면 중앙의 큰 화살표가 방향과 거리를 알려 줍니다.<br>
-        <b>처음이라면</b>: ANGLE 또는 LOITER 모드 + 3인칭 시점으로 시작해 보세요. 익숙해지면 ACRO + 1인칭이 가장 자유롭습니다.</p></div>
+        <b>처음이라면</b>: 기본(GPS) 모드 + 3인칭 시점으로 시작해 보세요. 익숙해지면 ACRO + 1인칭이 가장 자유롭습니다.</p></div>
     </div></div>`;
   }
 
