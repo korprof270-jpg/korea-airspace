@@ -52,6 +52,8 @@ export const UNIT_INFO = {
   aa: "연사 대공포 + 미사일", sniperbot: "멀리서 충전 저격 — 빛줄기가 보이면 피하라", shieldbot: "정면 방패로 피해 대부분 차단 — 뒤나 옆을 노려라", mortarbot: "포격 경고 원 뒤 곡사 포탄",
   frigate: "균형형 전투함", destroyer: "빠르게 돌며 어뢰형 미사일 연사", cruiser: "포탑 다수 + 미사일", carrier: "자폭·소형 드론을 계속 띄운다", flagship: "주포 빔 · 근접 방공 · 두꺼운 장갑",
 };
+// 로봇 겉모습 배율 (판정 반경·지면 높이는 그대로). 3배
+const ROBOT_VIS = 3;
 const VT = {   // 전차 변형
   tank: {},
   lighttank: { S: 0.8, speed: 8, turn: 1.6, hp: 0.55, color: 0x8a7a48, burst: 3, dmg: 8, cool: 2.2, score: 200 },
@@ -243,7 +245,7 @@ export class Units {
 function makeTank(U, o, vk = "tank") {
   const V = VT[vk] || {}, S = (o.scale || 1) * (V.S || 1), w = U.w, g = new THREE.Group(), body = lam(V.color || 0x4a5a3a), dark = lam(0x23272f), red = glow(o.tc);
   const p = U.groundSpot(o.pos ? o.pos.x : 0, o.pos ? o.pos.z : 0, 30, 5 * S);
-  g.position.copy(p); g.scale.setScalar(S); w.scene.add(g);
+  g.position.copy(p); g.scale.setScalar(S * ROBOT_VIS); w.scene.add(g);
   // ── 모델: 궤도(알약 꼴 띠·보기륜·기동륜) + 경사 전면 장갑 차체 + 쐐기 포탑 + 방열 덮개·제퇴기 달린 주포 ──
   const { B, C, T, P, L, R } = K1;
   const steel = lam(0x7c8592), rub = lam(0x15181e), lite = lam(new THREE.Color(V.color || 0x4a5a3a).lerp(new THREE.Color(0xc8ccc0), 0.3)), hz = lam(0xd9a21c), lamp = glow(0xfff0c0, 2), eye = glow(o.tc, 2.2);
@@ -327,7 +329,7 @@ function makeTank(U, o, vk = "tank") {
 function makeAA(U, o, vk = "aa") {
   const V = VR[vk] || {}, S = o.scale || 1, w = U.w, g = new THREE.Group(), body = lam(V.color || 0x55607a), dark = lam(0x22262e), eye = glow(o.tc);
   const p = U.groundSpot(o.pos ? o.pos.x : 0, o.pos ? o.pos.z : 0, 30, 4 * S);
-  g.position.copy(p); g.scale.setScalar(S); w.scene.add(g);
+  g.position.copy(p); g.scale.setScalar(S * ROBOT_VIS); w.scene.add(g);
   // ── 모델: 골반 축 → 허벅지(겉 장갑·유압 실린더) → 무릎 축 → 정강이 → 발 / 쐐기꼴 몸통(눈 = 가는 발광 틈) + 어깨 축 + 포 포드 + 미사일 함 ──
   const { B, C, T, P, L, R, Sp, Pi } = K1;
   const steel = lam(0x3a404c), metal = lam(0x8a93a3), rub = lam(0x15181e), hz = lam(0xd9a21c), lite = lam(new THREE.Color(V.color || 0x55607a).lerp(new THREE.Color(0xd0d6e2), 0.32));
