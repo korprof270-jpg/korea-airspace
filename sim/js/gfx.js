@@ -310,14 +310,18 @@ export function hdLoad() {
   HD.state = "loading";
   HD.p = (async () => {
     try {
-      const [mod, j] = await Promise.all([import("../vendor/GLTFLoader.js"), fetch(new URL("hd-drone.json", HD_DIR)).then((r) => { if (!r.ok) throw new Error("hd-drone"); return r.json(); })]);
-      const bin = atob(j.glb), u8 = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-      const gltf = await new Promise((res, rej) => new mod.GLTFLoader().parse(u8.buffer, "", res, rej));
-      let mesh = null; gltf.scene.traverse((o) => { if (o.isMesh && !mesh) mesh = o; });
-      if (!mesh) throw new Error("no mesh");
-      const mat = mesh.material, max = hdCoarse() ? 512 : 1024;   // 텍스처 크기 제한 (원본 2048²)
-      for (const k of ["map", "emissiveMap"]) if (mat[k] && mat[k].image) { mat[k].image = shrinkImg(mat[k].image, max); mat[k].needsUpdate = true; mat[k].anisotropy = 4; }
+      // hd-drone.json: 정점·법선·UV(float32)·인덱스(uint16) base64 + 텍스처 data URI (tools 없이 GLB 에서 미리 풀어 둔 것)
+      const j = await fetch(new URL("hd-drone.json", HD_DIR)).then((r) => { if (!r.ok) throw new Error("hd-drone"); return r.json(); });
+      const raw = (s) => { const t = atob(s), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u.buffer; };
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(raw(j.pos)), 3));
+      geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(raw(j.nor)), 3));
+      geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(raw(j.uv)), 2));
+      geo.setIndex(new THREE.BufferAttribute(new Uint16Array(raw(j.idx)), 1));
+      const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = j.tex; });
+      const tex = new THREE.Texture(shrinkImg(img, hdCoarse() ? 512 : 1024));   // 텍스처 크기 제한 (원본 2048²)
+      tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
+      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex }));   // 원본도 조명 없는 구운 텍스처(emissive)
       mesh.geometry.userData.shared = true;   // 기체마다 dispose 할 때 공유 지오메트리를 지우지 않는다
       mesh.geometry.computeBoundingBox();
       HD.box = mesh.geometry.boundingBox.clone(); HD.model = mesh; HD.state = "ready";
