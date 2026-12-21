@@ -124,7 +124,7 @@ export function drawCombatHud(c, h, o = {}) {
     const em = enemy && (isAim || isLock);   // 조준·락온 중인 표적: 더 굵은 꺾쇠 + 이름·거리 + 머리 위 삼각 표지 (고정 — 깜빡임 없음)
     const lab = enemy && (d < 90 || big || isAim || isLock || a.isPilot) ? (em && settings.hud.distance !== false ? `${a.name} ${Math.round(d)}m` : a.name) : null;
     if (em) h.fade(0.8);
-    const b = h.bracket(a.pos, cam, a.radius * (em ? 1.4 : 1.15), col, lab, K, em ? 1.6 : enemy ? 2.6 : 2);   // 조준·락온 표적: 몸체 바깥으로 넓힌 얇은 꺾쇠   // 아군(윙맨) 이름표는 없앴다 — 파란 꺾쇠만
+    const b = h.bracket(a.pos, cam, a.radius * (a.kind === "turret" ? 3 : 1) * (em ? 1.4 : 1.15), col, lab, K, em ? 1.6 : enemy ? 2.6 : 2);   // 조준·락온 표적: 몸체 바깥으로 넓힌 얇은 꺾쇠   // 아군(윙맨) 이름표는 없앴다 — 파란 꺾쇠만
     h.fade(1);
     if (!b) { if (isBoss) h.marker(a.pos, cam, bossCol(a), a.name || "보스", d); continue; }   // 화면 밖 보스: 가장자리에 방향·거리
     if (isBoss && d > 90) h.text(`${Math.round(d)}m`, b.x, b.y + b.px + 20 * u, { size: 12, align: "center", color: "#ff8a8a" });
@@ -253,7 +253,7 @@ function farMark(c, h, a, d, focal, full) {
     return;
   }
   const big = a.kind === "core" || a.kind === "turret" || a.botKind === "gunship" || a.kind === "prop";
-  const rpx = clamp((a.radius * 1.15 / Math.max(d, 0.5)) * focal, 2 * u, h.H * 0.4);   // 화면상 반지름
+  const rpx = clamp((a.radius * (a.kind === "turret" ? 3 : 1) * 1.15 / Math.max(d, 0.5)) * focal, 2 * u, h.H * 0.4);   // 화면상 반지름
   const col = boss ? bossCol(a) : FAR_COL;
   const lbl = P.E && (full || boss) && d <= _near3;
   // 적 식별은 마름모 없이 몸체 둘레의 모서리 꺾쇠만 쓴다 (사용자 요청: 마름모가 적을 가리고 잘 안 보임)

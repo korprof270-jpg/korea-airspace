@@ -315,7 +315,7 @@ export class Combat {
     if (o.free !== false && o.y === undefined) { const q = this.openSpot(x, z); x = q.x; z = q.z; }
     const y = o.y ?? this.w.h(x, z), col = TEAM_COLOR[team];   // o.y: 지붕·판 위처럼 지형보다 높은 바닥에 세울 때 (깃발뺏기 가드 포탑)
     const { g, head } = buildTurretModel(col, mergeStatic);   // 받침 + 도는 머리 (unitskin.js). 재질은 공유, 지오메트리는 포탑마다
-    g.position.set(x, y, z);
+    g.position.set(x, y, z); g.scale.setScalar(3);   // 눈에 잘 띄게 모양만 3배 (판정·위치는 그대로)
     this.w.scene.add(g);
     const collider = this.w.col.addCapsule(new THREE.Vector3(x, y + 1, z), new THREE.Vector3(x, y + 2.6, z), 1.3, "turret");
     const a = this._actor({
