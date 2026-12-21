@@ -14,7 +14,7 @@ const PLATE = "rgba(12,18,32,0.7)";
 // 보스 등장 컷신: 위아래 검은 띠, 경고 문구, 비스듬한 이름 카드(옆에서 미끄러져 들어옴), 차오르는 체력바
 // 기체·구조물 표시 거리(m, 보스 제외): 이보다 멀면 화면에 꺾쇠·이름·거리를 그리지 않는다 (레이더·미니맵에는 그대로)
 export const MARK_R = 200;
-// 거리별 적 표식(사용자 결정): 가까운 적은 실루엣만, 80m 밖은 머리 위 작은 빨간 마름모, 화면 밖은 가장자리 작은 화살표
+// 적 표식(V2.26): 적에게 마름모·삼각 표지를 달지 않는다 — 몸체 둘레 모서리 꺾쇠 + 화면 밖 가장자리 작은 화살표
 // 깜빡임 금지 — 경계 거리에서는 부드럽게 나타나고 사라진다
 // 강화 표시(settings.hud.enemyMark, 기본 켜짐 — 사용자 피드백 "적의 위치가 잘 보이지 않아"):
 //   화면 안: 가까운 적(~80m 안)은 몸체를 가리지 않게 둘레에 얇은 붉은 모서리 꺾쇠, 먼 적은 더 큰 마름모(먹선 테두리로 눈·하늘 위에서도 또렷)
@@ -128,15 +128,6 @@ export function drawCombatHud(c, h, o = {}) {
     h.fade(1);
     if (!b) { if (isBoss) h.marker(a.pos, cam, bossCol(a), a.name || "보스", d); continue; }   // 화면 밖 보스: 가장자리에 방향·거리
     if (isBoss && d > 90) h.text(`${Math.round(d)}m`, b.x, b.y + b.px + 20 * u, { size: 12, align: "center", color: "#ff8a8a" });
-    if (enemy && a.rk && d >= 200 && (d < 240 || isAim || isLock) && s.cfg.mode !== "fleetwar") {   // 가까우면(200m 안) 식별 마름모를 그리지 않는다 — 몸체를 가린다
-   // 계급 색 마름모: 병 노랑 · 부사관 초록 · 장교 파랑 · 고위 장교 빨강
-      const r = 7 * u, x = b.x - b.px - 3 * u, y = b.y - b.px - 3 * u;
-      g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); h.fill2(a.rk.css, 2);
-    }
-    if (em && P.E && d >= 200) {   // 머리 위 삼각 표지 (가까우면 생략) (이름표 위)
-      const ty = b.y - b.px - 24 * u * K, tr = 7 * u * K;
-      g.beginPath(); g.moveTo(b.x - tr, ty - tr); g.lineTo(b.x + tr, ty - tr); g.lineTo(b.x, ty + tr * 0.8); g.closePath(); h.fill2(col, 2.4);
-    }
     if (enemy || big) h.bar(b.x - b.px, b.y + b.px + 5 * u, b.px * 2, (enemy ? 5 * K : 4) * u, a.hp / a.maxHp, enemy ? "#ff5a5a" : "#5aa9ff");
     if (isLock && enemy) lockRing(h, b, clamp(c.lockT / LOCK_T, 0, 1), s.time);
   }
@@ -236,7 +227,7 @@ function nearBracket(h, x, y, r, col, lw) {
 }
 
 // 거리별 적 표식 (조준·락온 중이 아닌 적)
-// 강화 표시: 가까우면 모서리 꺾쇠, 70~90m 에서 머리 위 마름모로 부드럽게 넘어간다. 예전 표시: 가까우면 실루엣만
+// 화면 안 적: 모서리 꺾쇠만 (마름모 없음)
 // 화면 밖이면 가장자리 화살표 후보로 모은다(가까운 순). 보스는 화면 밖에서 이름·거리 표지를 따로 쓴다
 function farMark(c, h, a, d, focal, full) {
   const g = h.g, u = h.u, cam = c.s.camera;
@@ -263,35 +254,19 @@ function farMark(c, h, a, d, focal, full) {
   }
   const big = a.kind === "core" || a.kind === "turret" || a.botKind === "gunship" || a.kind === "prop";
   const rpx = clamp((a.radius * 1.15 / Math.max(d, 0.5)) * focal, 2 * u, h.H * 0.4);   // 화면상 반지름
-  const kIn = clamp((d - P.in0) / (P.in1 - P.in0), 0, 1);
-  const mid = boss && a.bossBar && a.bossBar.mid;
   const col = boss ? bossCol(a) : FAR_COL;
   const lbl = P.E && (full || boss) && (d > 120 || d <= _near3);
-  // 가까운 큰 구조물(포탑·코어 등): 얇은 체력바 — 마름모로 넘어가며 같이 흐려진다
-  if (big && kIn < 1 && a.hp < a.maxHp) {
-    h.fade(1 - kIn);
+  // 적 식별은 마름모 없이 몸체 둘레의 모서리 꺾쇠만 쓴다 (사용자 요청: 마름모가 적을 가리고 잘 안 보임)
+  // 먼 적도 꺾쇠가 최소 크기를 지켜 계속 보인다. 가까운 큰 구조물은 얇은 체력바를 함께 단다
+  if (big && a.hp < a.maxHp && d < P.in1) {
     h.bar(_m.x - rpx, _m.y + rpx + 5 * u, rpx * 2, 3 * u, a.hp / a.maxHp, "#ff5a5a");
   }
-  if (P.E && kIn < 1) {
+  if (P.E) {
     const r = clamp(rpx * 1.3 + 5 * u * K, 13 * u * K, h.H * 0.3);
-    h.fade((1 - kIn) * 0.98);
+    h.fade(boss ? 1 : 0.98);
     nearBracket(h, _m.x, _m.y, r, boss ? col : NEAR_COL, (boss ? 3.4 : 2.6) * K);
     if (lbl) distLabel(h, d, _m.x, _m.y + r + 15 * u * K, boss ? col : "#ffb0b0");
   }
-  if (kIn <= 0) { h.fade(1); return; }
-  if (c.s.cfg.mode === "fleetwar" && !boss) { h.fade(1); return; }   // 함대전: 적을 마름모로 표시하지 않는다 (가까운 꺾쇠 · 조준/락온 꺾쇠 · 화면 밖 화살표만)
-  const kOut = boss ? 1 : clamp((P.out1 - d) / (P.out1 - P.out0), 0, 1);
-  if (kOut <= 0) { h.fade(1); return; }
-  const far = clamp((d - P.in1) / 220, 0, 1);
-  const r = P.E
-    ? Math.max(8, (8.5 - 1.5 * far) * u * K * (boss ? 1.5 : big ? 1.15 : 1))     // 반폭: 대략 10~14px × 설정 배율 (보스 더 크게)
-    : Math.max(3.5, (5.5 - 1.5 * far) * u * (boss ? 1.45 : big ? 1.15 : 1)); // 예전: 대략 7~11px
-  const x = _m.x, y = _m.y - Math.min(rpx, 40 * u) - r - 5 * u;
-  h.fade(kIn * kOut);
-  g.beginPath(); g.moveTo(x, y - r * 1.15); g.lineTo(x + r, y); g.lineTo(x, y + r * 1.15); g.lineTo(x - r, y); g.closePath();
-  h.fill2(P.E ? col : mid ? "#ffb02e" : FAR_COL, P.E ? 3 : 1.6);
-  if (P.E) { if (lbl) distLabel(h, d, x, y - r * 1.15 - 6 * u * K, boss ? col : "#ffb0b0"); }
-  else if (boss) h.text(`${Math.round(d)}m`, x, y - r - 6 * u, { size: 11, align: "center", color: "#ff8a8a" });
   h.fade(1);
 }
 
