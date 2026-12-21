@@ -173,7 +173,7 @@ export class Feel {
         this.hitCombo = this.hitGap > 0 ? Math.min(12, this.hitCombo + 1) : 0;
         this.hitGap = 0.7;
         if (this.t - this.hitCueT > 0.035) { this.hitCueT = this.t; this.cue("hitc", 0.9, 0, Math.pow(2, this.hitCombo / 16)); }
-        this.flash(WHITE, 0.13 + Math.min(0.08, k / 250), 9, "thin");
+        this.flash(WHITE, 0.05 + Math.min(0.03, k / 600), 9, "thin");   // 연사 중 명중마다 번쩍이지 않게 아주 약하게
         // 손맛: 맞힐 때마다 아주 작게 화면이 튄다 (연속 명중일수록 조금 더)
         this.addTrauma(0.018 + Math.min(0.05, k / 500) + this.hitCombo * 0.002);
         this.kickRot((0.1 + Math.min(0.25, k / 120)) * DEG, (Math.random() - 0.5) * 0.12 * DEG, (Math.random() - 0.5) * 0.2 * DEG);
@@ -405,7 +405,7 @@ export class Feel {
     this.dodgeK += (dodge - this.dodgeK) * Math.min(1, dt * (dodge ? 14 : 4));
 
     // 속도감: 고속·부스터에서 가장자리 속도선과 FOV 확대
-    const sp = b.speed, fly = pl.camMode !== "los" && !pl.crashed && run;
+    const sp = b.speed, fly = !pl.crashed && run;
     const rm = settings.fx && settings.fx.reduceMotion ? 0.5 : 1;
     const st = fly ? Math.max(smooth(26, 50, sp) * 0.75, this.boostK * smooth(8, 22, sp), this.dodgeK * rm) : 0;
     this.streakPulse = Math.max(0, this.streakPulse - dt * 2.2);
@@ -484,7 +484,7 @@ export class Feel {
     // '움직임 줄이기'면 흔들림·킥·FOV 변화를 크게 줄인다
     const SH = shown ? 0 : clamp(settings.fx ? +settings.fx.shake || 0 : 1, 0, 1.5) * (settings.fx && settings.fx.reduceMotion ? 0.35 : 1);
     if (SH <= 0) { this._pr[0] = this._pr[1] = this._pr[2] = 0; this._pf = 0; return; }
-    const fpv = s.player.camMode === "fpv", los = s.player.camMode === "los";
+    const fpv = s.player.camMode === "fpv", los = false;
     const view = clamp(cam.fov / 90, 0.1, 1.1);                  // 망원(LOS)일수록 같은 각도가 크게 보이므로 줄인다
     const sh = this.trauma * this.trauma * SH * view * (fpv ? 0.8 : 1);
     const t = this.t;
@@ -693,7 +693,7 @@ export class Feel {
       if (!this.lowDesat) this._layer(g, im.vigBlack, this.lowK * 0.22 * F, W, H);   // '낮음': 탈색 대신 어두운 테두리
     }
     if (this.hurtA > 0.01) {
-      const a = this.hurtA * 0.5 * F, b = this.hurtBias;
+      const a = this.hurtA * 0.28 * F, b = this.hurtBias;
       this._layer(g, im.vigRed, a * (1 - 0.5 * b), W, H);
       if (b > 0.05) this._side(g, im.sideRed, a * b, this.hurtAng, W, H);
     }
@@ -727,7 +727,7 @@ export class Feel {
     // 6) 총구 섬광 (FPV): 쏜 쪽 아래 모서리의 빛
     if (fpv && this.muzzleA > 0.02) {
       const S = H * 0.62;
-      g.globalAlpha = this.muzzleA * 0.55 * F;
+      g.globalAlpha = this.muzzleA * 0.2 * F;
       g.drawImage(this.muzzleHot ? im.blobMagenta : im.blobCyan, W / 2 + this.muzzleSide * W * 0.38 - S / 2, H * 1.02 - S / 2, S, S);
       this.drawn++;
     }
