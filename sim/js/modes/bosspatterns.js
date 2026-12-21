@@ -12,6 +12,8 @@
 //  난이도 전용 (돌파 작전 하드·헬 — strikerun.js TIERS.add, 어느 차체든 쓴다):
 //   cross 십자 포화(하드~): 표적 쪽을 포함한 네 갈래 옅은 예고 광선(1.3초) → 그 선으로 한꺼번에 쏜다. 헬·3단계는 45° 돌려 한 번 더 (광선 사이로 비켜라)
 //   bloom 탄막 고리(헬): 충전 구(0.9초) → 느린 빛 구슬 고리를 세 겹(3단계 네 겹)으로 내보낸다. 겹마다 반 칸씩 어긋난다 (틈으로 빠지거나 높이를 바꿔라)
+//   spiral 나선 탄막(하드 4단계~): 충전 후 4초 동안 빛 구슬 팔이 돌며 이어서 나간다 (팔 사이 틈을 따라 돌거나 높이를 바꿔라)
+//   meteor 유성 낙하(헬 5단계): 표적 둘레에 경고 원이 차례로 깔리고 1.8초 뒤부터 하나씩 터진다 (원 밖으로, 또는 높이 떠서)
 //  모든 예고는 서서히 짙어지고 서서히 사라진다 (깜박임·화면 번쩍임 없음)
 import * as THREE from "../../vendor/three.module.min.js";
 
@@ -23,6 +25,7 @@ export const PAT_BASE = {
   wall: { name: "방패벽 — 옆이나 뒤로 돌아라!", col: 0x6ad0ff }, grab: { name: "집게 돌진 — 띠 밖으로!", col: 0xff6a3a },
   pods: { name: "꼬투리 포위 — 가운데에서 벗어나라!", col: 0xd080ff }, tdash: { name: "변신 돌진 — 광선 밖으로!", col: 0xff7a30 },
   carpet: { name: "융단 폭격 — 경고 원 밖으로!", col: 0xff6a2a }, ringsaw: { name: "고리 칼날 — 위아래로 비켜라!", col: 0xffd060 },
+  spiral: { name: "나선 탄막 — 휘는 틈으로 돌아라!", col: 0xff8a5a, kind: "orb" }, meteor: { name: "유성 낙하 — 경고 원 밖으로!", col: 0xff9a3a },
   cross: { name: "십자 포화 — 광선 사이로!", col: 0xff4a6a }, bloom: { name: "탄막 고리 — 틈으로 빠져나가라!", col: 0xff7ad0, kind: "orb" },
 };
 // 패턴마다 쓸 수 있는 차체 (T: 테마 보스만) — bossdefs COMPAT 에 더해진다
@@ -373,6 +376,52 @@ export const PATTERNS = {
       c.snd.play("elaser", c.volAt(from) * 0.7, c.panAt(from), 1.3);
       this.n++;
       return true;
+    } };
+  },
+
+  // ── 나선 탄막 (하드 4단계~) ──
+  _p_spiral(t, fl, mid) {
+    if (!t) return;
+    const self = this, fx = this.fx, c = this.c, a = this.a, ARMS = 3 + (this.sub > 1 ? 1 : 0), CH = 0.9, DUR = 4.2, GAPT = 0.22, SP = 17;
+    const from = new V3(), v = new V3(), d0 = new V3();
+    fx.orb(this, this._muz(), _v.set(0, 0, 0), (a.radius || 3) * 0.4 + 1.2, fl.col, CH, 0.05);
+    this._anchorPos("muzzle", from); d0.copy(t.pos).sub(from);
+    const ang0 = Math.atan2(d0.x, d0.z), pitch = Math.max(-0.7, Math.min(0.4, Math.atan2(d0.y, Math.max(6, Math.hypot(d0.x, d0.z))))), dirS = Math.random() < 0.5 ? -1 : 1;
+    this.act = { k: "spiral", t: 0, n: 0, step() {
+      if (this.t < CH) return true;
+      if (this.t > CH + DUR) return false;
+      if (this.t < CH + this.n * GAPT) return true;
+      self._anchorPos("muzzle", from);
+      const base = ang0 + dirS * this.n * 0.3;
+      for (let i = 0; i < ARMS; i++) {
+        const ang = base + (i / ARMS) * Math.PI * 2;
+        v.set(Math.sin(ang) * Math.cos(pitch), Math.sin(pitch), Math.cos(ang) * Math.cos(pitch)).multiplyScalar(SP);
+        fx.proj(self, from, v, { kind: fl.kind || "orb", color: fl.col, size: 1.0, grav: 0, life: 5, hitR: 1.4, spin: 1.5, ground: true,
+          onHit: (p, o) => { if (self._reach(p, o)) { c.damage(o, mid ? 10 : 13, a, p); c.fx.burst(p, fl.col, 8, 6, 0.4, 0.3, 2); } } });
+      }
+      if (this.n % 4 === 0) c.snd.play("elaser", c.volAt(from) * 0.6, c.panAt(from), 1.2);
+      this.n++;
+      return true;
+    } };
+  },
+
+  // ── 유성 낙하 (헬 5단계) ──
+  _p_meteor(t, fl, mid) {
+    if (!t) return;
+    const self = this, fx = this.fx, c = this.c, a = this.a, N = mid ? 6 : 9, R = 7, tg = t.pos.clone(), spots = [];
+    for (let i = 0; i < N; i++) {
+      const an = Math.random() * Math.PI * 2, rad = i === 0 ? 0 : 8 + Math.random() * 26, p = new V3(tg.x + Math.cos(an) * rad, 0, tg.z + Math.sin(an) * rad);
+      if (this.indoor && this.w.def.land && !this.w.def.land(p.x, p.z)) continue;
+      p.y = this._gy(p) + 0.3; spots.push({ p, at: 1.8 + i * 0.28, done: false });
+    }
+    for (const s of spots) fx.circle(this, s.p, R, fl.col, s.at, 0, 14, 0.42);
+    this.act = { k: "meteor", t: 0, step() {
+      for (const s of spots) if (!s.done && this.t >= s.at) {
+        s.done = true; c.fx.explosion(s.p, 1.1); c.fx.ring(s.p, fl.col, R, 0.5);
+        c.snd.playAt ? c.snd.playAt("explode", s.p, self.m.s.camera, 0.4) : 0;
+        self._hurt(s.p, R, mid ? 20 : 26, 10);
+      }
+      return spots.some((s) => !s.done);
     } };
   },
 

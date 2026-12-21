@@ -130,7 +130,17 @@ export class BossBrain {
   _sees(t) { return !!t && seen(this.c, this.a, t, this.a.pos, this.a.unit || null, this.m.s.time); }
   // 단계별 패턴 목록: 테마 보스는 정의 + 맵 대표 패턴, 원래 보스는 기존 목록 + 맵 대표 패턴
   //  난이도(m.tier.add — 하드 "cross" · 헬 "cross"+"bloom", bosspatterns.js): 스테이지 보스는 2·3단계(헬은 1단계부터 첫 패턴), 중간 보스는 3단계(헬은 2단계부터)에 끼워 넣는다
+  // 보스 단계 경계(체력 비율): 일반 [0.66, 0.33] · 하드 4단계 · 헬 5단계 (중간 보스는 한 단계 적게, 하드 이하는 3단계)
+  _th() {
+    const tr = this.m.tier, th = (tr && tr.th) || [0.66, 0.33];
+    return this.stage ? th : th.length > 3 ? th.slice(0, 3) : th.slice(0, 2);
+  }
   _sets() {
+    const S = this._sets1(), tr = this.m.tier, ex = ((tr && tr.add2) || []).filter((k) => compatible(k, this.type, !!this.T)), nSub = Math.max(0, this._th().length - 2);
+    if (nSub && S.length >= 3 && ex.length) for (let i = 1; i <= nSub; i++) S.push([...new Set(S[2].concat(ex.slice(0, Math.min(ex.length, i))))]);   // 4단계: 3단계 패턴 + 나선 · 5단계: 거기에 유성 낙하
+    return S;
+  }
+  _sets1() {
     const S = this._sets0(), add = (this.m.tier && this.m.tier.add) || [];
     if (!add.length) return S;
     const hell = add.length > 1, from = this.stage ? 1 : hell ? 1 : 2;
@@ -197,13 +207,17 @@ export class BossBrain {
     if (this.warnT > 0) this.warnT -= dt;
     if (this.m.cut) return;
     if (this.introT > 0 && (this.introT -= dt) <= 0) this._line("intro");
-    const f = a.hp / a.maxHp, ph = f < 0.33 ? 3 : f < 0.66 ? 2 : 1;
-    if (ph !== this.ph) {
-      if (this.ph && ph > this.ph) {
-        this.m.s.hud.toast(ph === 3 ? `${a.name} 격노!` : `${a.name} 2단계`, "#ff3d4d", 1.8, 26); this.m.s.game.sound.play("warn");
-        this._morph(ph);
+    // 단계: 일반 3단계(체력 66%·33%), 하드 4단계 · 헬 5단계(보스 체력 비율은 tier.th). 형태 변화·기존 패턴 강화는 3단계까지(ph), 그 뒤는 sub(속도·패턴·이펙트 강화)
+    const f = a.hp / a.maxHp, TH = this._th();
+    let st = 1; for (const x of TH) if (f < x) st++;
+    const ph = Math.min(3, st), sub = Math.max(0, st - 3);
+    if (st !== this.st) {
+      if (this.st && st > this.st) {
+        const last = st === TH.length + 1;
+        this.m.s.hud.toast(last ? `${a.name} 격노!` : `${a.name} ${st}단계`, "#ff3d4d", 1.8, 26); this.m.s.game.sound.play("warn");
+        if (ph > (this.ph || 1)) this._morph(ph); else this._enrage(sub);
       }
-      this.ph = ph; this.seq = this.sets[ph - 1] || this.seq;
+      this.st = st; this.sub = sub; this.ph = ph; this.seq = this.sets[sub ? 2 + sub : ph - 1] || this.seq;
     }
     if (this.D) this.D.update(this.m.s.time);
     if (this.links) this._linkTick();
@@ -231,7 +245,7 @@ export class BossBrain {
     if (!FREE.has(k) && !this._sees(this._target())) { this.patT = 0.6; return; }   // 공정한 사선: 보이지 않으면 기다린다 (그동안 거점을 옮긴다)
     this.pi++;
     const opN = (this.m.op && this.m.op.n) || 1;
-    this.patT = (ph === 3 ? 3.2 : ph === 2 ? 4.6 : 6.2) * (this.stage ? 1 : 1.25) * this.rig.patK() * (1 - 0.05 * this.rig.st) * (1 - Math.min(0.2, (opN - 1) * 0.015)) * ((this.m.tier && this.m.tier.pat) || 1);   // 뒤 작전일수록 조금 잦게 · 난이도(하드·헬): 공격 간격 단축
+    this.patT = (ph === 3 ? 3.2 : ph === 2 ? 4.6 : 6.2) * (this.stage ? 1 : 1.25) * this.rig.patK() * (1 - 0.05 * this.rig.st) * (1 - Math.min(0.2, (opN - 1) * 0.015)) * ((this.m.tier && this.m.tier.pat) || 1) * (1 - 0.1 * (this.sub || 0));   // 뒤 작전일수록 조금 잦게 · 난이도(하드·헬): 공격 간격 단축
     this._start(k);
     this._combo(k);
   }
@@ -247,7 +261,7 @@ export class BossBrain {
     const tc = (this.m.tier && this.m.tier.combo) || 0;   // 난이도(하드·헬): 패턴 겹치기가 잦아진다 (미션 1~3 에서도 조금)
     if (!this.T) return 0;
     if (n <= 3) return tc * (this.stage ? 0.6 : 0.3);
-    let k = ((n - 3) / 12) * 0.5 + (hard ? 0.12 : 0) + (this.ph === 3 ? 0.18 : this.ph === 2 ? 0.06 : 0) + tc;
+    let k = ((n - 3) / 12) * 0.5 + (hard ? 0.12 : 0) + (this.ph === 3 ? 0.18 : this.ph === 2 ? 0.06 : 0) + tc + 0.08 * (this.sub || 0);
     if (!this.stage) k *= 0.5;
     return Math.min(0.7, k);
   }
@@ -276,6 +290,14 @@ export class BossBrain {
       if (Math.random() < 0.25) c.fx.smoke(_p.copy(a.pos).add(_u.set((Math.random() - 0.5) * a.radius, Math.random() * a.radius * 0.6, (Math.random() - 0.5) * a.radius)), 1.2, 2, 0.12, 1);
       return this.t < 1.8;
     }, end() { self.patT = Math.min(self.patT, 1.2); } };
+  }
+
+  // 4·5단계: 모습은 3단계 그대로, 잠깐 멈추고 고리가 퍼지며 더 빨라지고 공격이 거세진다
+  _enrage(sub) {
+    this._morph(3);
+    const T = this.T, a = this.a;
+    if (T) T.spdK = (T.spdK || 1) * 1.12;
+    this.c.fx.ring(_p.copy(a.pos), this.th.skin.glow, (a.radius || 4) * 2.2, 0.9);
   }
 
   // 이동: 거점을 차례로 (돌진·급강하 중에는 패턴이 직접 옮긴다)
@@ -341,7 +363,7 @@ export class BossBrain {
     this._say(k);
     const t = this._target(), fl = this._fl(k);
     if (k === "barrage") {
-      const n = Math.round((this.ph === 3 ? 14 : this.ph === 2 ? 11 : 8) * ((this.m.tier && this.m.tier.dense) || 1));   // 난이도: 탄막 밀도
+      const n = Math.round((this.ph === 3 ? 14 : this.ph === 2 ? 11 : 8) * ((this.m.tier && this.m.tier.dense) || 1) * (1 + 0.15 * (this.sub || 0)));   // 난이도: 탄막 밀도
       fx.orb(this, this._muz(), _v.set(0, 0, 0), (a.radius || 3) * 0.45 + 1, fl.col, 0.85, 0.05);
       this.act = { k, t: 0, n: 0, step() {
         if (this.t < 0.85) return true;

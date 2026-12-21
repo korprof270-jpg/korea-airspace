@@ -241,6 +241,7 @@ export class UI {
     this._syncStage();
     if (name === "title") this._titleShow(); else clearInterval(this._slideT);
     if (name === "setup") this.game.thumbs.want("map", [...(this.sel.mode === "race" ? RACE_MAP_LIST : this.sel.mode === "freestyle" ? TRAIN_MAP_LIST : []), ...MAP_LIST, ...TF_MAP_LIST, ...RACE_MAP_LIST, ...TRAIN_MAP_LIST].map((mp) => mp.id));
+    if (name === "setup") RGN.mountAll(this.root);   // 돌파 작전: 작전 지역 지형 홀로그램
     if (name === "hangar") this._wantThumbs();
     if (this.tut) this.tut.onShow(name);
   }
@@ -956,7 +957,10 @@ export class UI {
       + this._hseg("인원", [["solo", "혼자", { on: party === "solo" }], ["coop", "협동", { on: party === "coop" }]], "sel", "party");
     const run = loadRun(s.camp, tier);
     if (!run) this._newArm = null;
-    return this._lscreen("lm-strike", m.c, m.en, m.name, this._list(rows, "진영"), { head, foot: this._foot(`${campOf(s.camp).name} · ${tierInfo(tier).name} · ${party === "coop" ? "협동" : "혼자"}`, this._startBtns()) });
+    // 다음 작전 지역 홀로그램: 지형을 천천히 돌려 보여 주고, 점으로 구역을 표시한다 (아래 RGN · data/strike-terrain.json)
+    const op = s.op || 1, rid = strikeMapId(s.map, op), oR = groupRegion(s.map, opGroup(op)), oMap = MAPS[rid], rname = oR ? oR.name : oMap ? oMap.name : "", stg = (STRIKE_OPS[op - 1] || [])[2];
+    const holo = `<div class="rgnbox"><canvas class="rgn" data-rgn="${esc(rid)}"></canvas><div class="rgncap"><b>${esc(this._msLabel(op))}</b><span>${esc(rname)}${stg ? ` · 스테이지 ${stg}개` : ""}</span><small>점 = 작전 구역 · 보라 침투 · 빨강 교전 · 초록 거점 방어</small></div></div>`;
+    return this._lscreen("lm-strike", m.c, m.en, m.name, this._list(holo + rows, "진영"), { head, foot: this._foot(`${campOf(s.camp).name} · ${tierInfo(tier).name} · ${party === "coop" ? "협동" : "혼자"}`, this._startBtns()) });
   }
   // 돌파 작전 미션 이름표 · 출격 단추 (저장된 진행이 있으면 이어하기 / 처음부터, 없으면 시작 하나)
   _msLabel(n) { return `미션 ${n} · ${STRIKE_OPS[n - 1][0]}`; }
@@ -1883,3 +1887,79 @@ installHangar(UI);
 installMazeUI(UI);
 installFleetWar(UI);
 installCtf(UI);
+
+// ── 돌파 작전 작전 지역 지형 홀로그램 (data/strike-terrain.json 은 tools/dev/gen-terrain.cjs 로 만든다) ──
+const RGN = (() => {
+// 돌파 작전 메뉴: 작전 지역 지형 홀로그램 — 미리 뽑아 둔 높이 격자(data/strike-terrain.json, tools/dev/gen-terrain.cjs)를 천천히 돌리며 선 그림으로 보여 준다
+//  깜빡임·번쩍임 없음 (일정한 속도로 도는 선 그림). 구역은 임무 종류 색 점: 침투 보라 · 교전 빨강 · 거점 방어 초록
+let _data = null, _p = null;
+function loadTerrain() {
+  if (_data) return Promise.resolve(_data);
+  return _p || (_p = fetch("data/strike-terrain.json").then((r) => r.json()).then((d) => (_data = d)).catch(() => (_data = {})));
+}
+const N = 48, ZC = { infil: "#c58cff", fight: "#ff6a6a", seize: "#5affa0" };
+const regionZones = (id) => (_data && _data[id] ? _data[id].z.map((z) => ({ name: z[0], x: z[1], z: z[2], r: z[3], t: z[4] })) : []);
+
+function grid(r) {
+  if (r._q) return r._q;
+  const b = atob(r.h), q = new Float32Array(b.length);
+  for (let i = 0; i < q.length; i++) q[i] = b.charCodeAt(i) / 255;
+  return (r._q = q);
+}
+
+// 캔버스 하나에 그린다. 캔버스가 화면에서 사라지면 스스로 멈춘다
+function mountRegionHolo(canvas, id, label = "") {
+  loadTerrain().then((d) => {
+    const r = d[id];
+    if (!r) { const o = canvas.closest(".opt"); if (o) o.style.display = "none"; return; }
+    const q = grid(r), S = r.s, g = canvas.getContext("2d"), t0 = performance.now();
+    let last = 0;
+    const frame = (now) => {
+      if (!canvas.isConnected) return;
+      requestAnimationFrame(frame);
+      if (now - last < 33) return;
+      last = now;
+      const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.max(2, Math.round(canvas.clientWidth * dpr)), H = Math.max(2, Math.round(canvas.clientHeight * dpr));
+      if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+      g.clearRect(0, 0, W, H);
+      const yaw = 0.7 + ((now - t0) / 1000) * 0.22, cy = Math.cos(yaw), sy = Math.sin(yaw), pit = 0.95, cp = Math.cos(pit), sp = Math.sin(pit);
+      const sc = Math.min(W / (S * 3.4), H / (S * 2.35)), vex = S * 0.26;
+      const px = new Float32Array(N * N), py = new Float32Array(N * N);
+      const proj = (x, y, z, o, k) => { const xr = x * cy - z * sy, zr = x * sy + z * cy; o[k] = W * 0.64 + xr * sc; o[k + 1] = H * 0.5 + (zr * sp - y * cp) * sc; };
+      const tmp = [0, 0];
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const x = (i / (N - 1) * 2 - 1) * S, z = (j / (N - 1) * 2 - 1) * S; proj(x, q[j * N + i] * vex, z, tmp, 0); px[j * N + i] = tmp[0]; py[j * N + i] = tmp[1];
+      }
+      g.lineWidth = Math.max(1, dpr * 0.9);
+      const line = (a, b, h) => { g.strokeStyle = `rgba(${70 + h * 120 | 0},${190 + h * 50 | 0},255,${0.2 + h * 0.55})`; g.beginPath(); g.moveTo(px[a], py[a]); g.lineTo(px[b], py[b]); g.stroke(); };
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const k = j * N + i;
+        if (i < N - 1) line(k, k + 1, q[k]);
+        if (j < N - 1) line(k, k + N, q[k]);
+      }
+      // 테두리 (바닥 사각형)
+      g.strokeStyle = "rgba(120,220,255,0.6)"; g.beginPath();
+      [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].forEach(([a, b], n) => { proj(a * S, 0, b * S, tmp, 0); n ? g.lineTo(tmp[0], tmp[1]) : g.moveTo(tmp[0], tmp[1]); });
+      g.stroke();
+      // 구역 점
+      for (const z of r.z) {
+        const gi = Math.max(0, Math.min(N - 1, Math.round((z[1] / S + 1) / 2 * (N - 1)))), gj = Math.max(0, Math.min(N - 1, Math.round((z[2] / S + 1) / 2 * (N - 1))));
+        proj(z[1], q[gj * N + gi] * vex + 2, z[2], tmp, 0);
+        const col = ZC[(z[4] || [])[0]] || "#9fe8ff";
+        g.fillStyle = col; g.strokeStyle = col; g.globalAlpha = 0.85;
+        g.beginPath(); g.arc(tmp[0], tmp[1], 3.2 * dpr, 0, 7); g.fill();
+        g.globalAlpha = 0.4; g.beginPath(); g.arc(tmp[0], tmp[1], 7 * dpr, 0, 7); g.stroke(); g.globalAlpha = 1;
+      }
+      if (label) { g.fillStyle = "#bff1ff"; g.font = `${12 * dpr}px sans-serif`; g.textBaseline = "top"; g.fillText(label, 10 * dpr, 8 * dpr); }
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
+// 메뉴 화면 안의 [data-rgn] 캔버스를 모두 켠다
+function mountRegionHolos(root) {
+  for (const c of root.querySelectorAll("canvas[data-rgn]")) mountRegionHolo(c, c.dataset.rgn, c.dataset.label || "");
+}
+
+  return { mountAll: mountRegionHolos };
+})();

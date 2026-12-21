@@ -1,0 +1,42 @@
+// 돌파 작전 메뉴용 지형 홀로그램 데이터 생성: 지도마다 지형 높이를 48×48 으로 뽑아 sim/data/strike-terrain.json 에 담는다
+//  사용: PORT=8765 node tools/dev/gen-terrain.cjs [맵id ...]    (서버: cd sim && python3 -m http.server 8765)
+const { chromium } = require("playwright");
+const fs = require("fs"), path = require("path");
+const PORT = process.env.PORT || "8765", N = 48;
+(async () => {
+  const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  const page = await b.newPage({ viewport: { width: 640, height: 360 } });
+  const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+  await page.goto(`http://localhost:${PORT}/index.html`);
+  await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
+  const ids = process.argv.slice(2).length ? process.argv.slice(2) : await page.evaluate(async () => {
+    const R = await import("/js/modes/strikerun.js"), S = await import("/js/maps/stagevar.js");
+    const set = new Set();
+    for (const c of R.CAMPS) for (let op = 1; op <= 15; op++) set.add(S.strikeMapId(R.campMap(c.id, op), op));
+    return [...set];
+  });
+  console.log("맵", ids.length, ids.join(","));
+  const out = {};
+  for (const id of ids) {
+    try {
+      await page.evaluate((id) => window.__game.startSession({ mode: "survival", map: id, variant: "tdm", bots: 1, time: 60, noDirector: true, difficulty: "normal" }), id);
+      await page.waitForFunction(() => window.__game.session && window.__game.state === "play", null, { timeout: 90000 });
+      const r = await page.evaluate(async (N) => {
+        const T = await import("/vendor/three.module.min.js"); const w = window.__game.session.world, S = w.size || 200, hs = [];
+        let lo = 1e9, hi = -1e9;
+        for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = (i / (N - 1) * 2 - 1) * S, z = (j / (N - 1) * 2 - 1) * S; let h = w.h(x, z); if (w.col && w.col.raycast) { const d = w.col.raycast(new T.Vector3(x, 400, z), new T.Vector3(0, -1, 0), 800, 0.3, 0.1); if (d >= 0) h = Math.max(h, 400 - d); } hs.push(h); if (h < lo) lo = h; if (h > hi) hi = h; }
+        const q = new Uint8Array(N * N); for (let k = 0; k < q.length; k++) q[k] = Math.round((hs[k] - lo) / Math.max(1, hi - lo) * 255);
+        let s = ""; for (const v of q) s += String.fromCharCode(v);
+        const Z = await import("/js/modes/strikezones.js"), B = await import("/js/maps/stagevar.js");
+        const zs = (Z.ZONES[w.def.id] || Z.ZONES[B.baseOf(w.def.id)] || []).map((z) => [z.name, Math.round(z.x), Math.round(z.z), z.r, z.t]);
+        return { s: S, lo: Math.round(lo), hi: Math.round(hi), h: btoa(s), z: zs, name: w.def.name };
+      }, N);
+      out[id] = r; console.log("✓", id, r.name, "size", r.s, "h", r.lo, "~", r.hi, "구역", r.z.length);
+    } catch (e) { console.log("✗", id, String(e.message).slice(0, 100)); }
+  }
+  const f = path.join(__dirname, "../../sim/data/strike-terrain.json");
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, JSON.stringify(out));
+  console.log("저장", f, (fs.statSync(f).size / 1024).toFixed(0) + "KB", "오류", errs.length);
+  await b.close();
+})();

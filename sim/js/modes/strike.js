@@ -161,7 +161,7 @@ export class StrikeMode extends CombatMode {
     if (this.camp && (this.camp.hp !== 1 || this.camp.cnt !== 1)) this.op = { ...this.op, hp: this.op.hp * this.camp.hp, cnt: this.op.cnt * this.camp.cnt };
     // 난이도(cfg.tier: 일반·하드·헬 — strikerun.js TIERS): 적 체력·수(여기) · 적 피해(start) · 적 구성(tierUp → strikeambush tierOf) · 보스 패턴(bossbrain 이 m.tier 를 읽는다). 목숨·회복은 같다
     this.tier = tierInfo(cfg.tier); this.tierUp = this.tier.elite;
-    if (this.tier.id !== "normal") this.op = { ...this.op, hp: this.op.hp * this.tier.hp, cnt: Math.min(2.1, this.op.cnt * this.tier.cnt) };   // 적 수 배율은 2.1 까지 (보통·낮음 그래픽 성능)
+    if (this.tier.id !== "normal") this.op = { ...this.op, hp: this.op.hp * this.tier.hp, cnt: Math.min(2.5, this.op.cnt * this.tier.cnt) };   // 적 수 배율은 2.1 까지 (보통·낮음 그래픽 성능)
     this.duration = 3600; this.title = `${this.tier.id === "normal" ? "" : this.tier.name + " · "}미션 ${this.op.n} · ${this.op.name}`;
     this.cmap = baseOf(session.campaign || session.map.id);   // 작전을 고른 기본맵 (지역 맵에서 날아도 기록·이어 가기는 이 맵 기준)
     this.recKey = (this.camp ? `strike:${this.camp.id}:m${this.op.n}` : `strike:${this.cmap}:op${this.op.n}`) + (this.tier.id === "normal" ? "" : `:${this.tier.id}`);
@@ -999,10 +999,10 @@ export class StrikeMode extends CombatMode {
         if (!ship && moved) g = this.combat.units.groundSpot(px, pz, 24, need, Math.random).clone();
         if (ship && moved) { this._shipOut(g, S.P); g.y = this.s.world.h(g.x, g.z); }
         if (ship) g.y += 38;
-        a = c.units.spawn(B.unit, { pos: g, near: true, home: g.clone(), hp: B.hp * lvl, scale: B.scale, rank: isBoss ? 14 + this.si : 8 + this.si, name: B.name });
+        a = c.units.spawn(B.unit, { pos: g, near: true, home: g.clone(), hp: B.hp * lvl * (this.tier.bossK || 1), scale: B.scale, rank: isBoss ? 14 + this.si : 8 + this.si, name: B.name });
         if (a) this._lift(a.unit.group);
         if (a && ship && moved) this._shipFar(a, S.P);
-      } else { const p = new V3(px, this.s.world.h(px, pz) + 24, pz); a = c.spawnBot({ kind: B.bot, team: 1, pos: p, temp: true, hpScale: B.hp * lvl, name: B.name, rank: isBoss ? 14 : 9 }); if (a) { a.ai.home = C; if (B.bot === "gunship") { a.model.scale.multiplyScalar(1.35); c.fitBody(a); } } }
+      } else { const p = new V3(px, this.s.world.h(px, pz) + 24, pz); a = c.spawnBot({ kind: B.bot, team: 1, pos: p, temp: true, hpScale: B.hp * lvl * (this.tier.bossK || 1), name: B.name, rank: isBoss ? 14 : 9 }); if (a) { a.ai.home = C; if (B.bot === "gunship") { a.model.scale.multiplyScalar(1.35); c.fitBody(a); } } }
       if (!a) continue;
       a.name = B.name + (n > 1 ? ` ${i + 1}` : "");
       if (isBoss) a.isStageBoss = true; else a.isMidBoss = true;
@@ -1030,7 +1030,7 @@ export class StrikeMode extends CombatMode {
     const c = this.combat, w = this.s.world, C = at || this.target, lvl = this.lvl;
     const dk = indoorPick(this, isBoss || final, this.R), D = BDEFS[dk];
     if (D.grid) return this._spawnGrid(dk, isBoss, final, C);
-    const hpK = (D.hp || 1) * (final ? 1.35 : 1) * lvl, px = C.x + this.axis.x * 16, pz = C.z + this.axis.z * 16, P = this._pilots();
+    const hpK = (D.hp || 1) * (final ? 1.35 : 1) * lvl * (this.tier.bossK || 1), px = C.x + this.axis.x * 16, pz = C.z + this.axis.z * 16, P = this._pilots();
     let a = null;
     if (D.type === "air") {
       const g = this._roomFar(this._gs(px, pz, 40, 6).clone(), C, P, 6);

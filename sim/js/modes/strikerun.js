@@ -26,13 +26,14 @@ export const CAMPS = [
 export const campOf = (id) => CAMPS.find((c) => c.id === id) || CAMPS[0];
 // 난이도 단계 (진영마다 따로): 일반 15미션을 모두 깨면 그 진영의 하드, 하드 15미션을 모두 깨면 헬이 열린다. 진행·기록은 난이도마다 따로 저장
 //  hp 적 체력 · dmg 적이 주는 피해 · cnt 적 수 · elite 적 구성 단계(tierInfo 에 더한다 — 에이스·방패기·저격기·중전차 비중) 
+//  bossK 보스 체력 추가 배율(hp 에 곱한다 → 보스 하드 ×2.25·헬 ×3.5) · phases 보스 단계 수 · th 단계가 바뀌는 체력 비율 · add2 4단계 이후 전용 패턴(spiral 나선 · meteor 유성 낙하)
 //  pat 보스 패턴 간격 · combo 보스 패턴 겹치기 확률 더하기 · dense 탄막 밀도(일제 사격 발수) · add 난이도 전용 보스 패턴(bosspatterns.js)
 //  pts 정비소 포인트 배율 · medal 훈장 배율(올림) · luck 보상 운 더하기(상위 등급 확률) · 목숨·회복은 일반과 같다
 //  일반은 옛 키 그대로(records["strikeCamp:<진영>"]) → 옛 세이브가 일반 진행으로 이어진다. 하드·헬은 키 뒤에 ":hard" · ":hell"
 export const TIERS = [
   { id: "normal", name: "일반", icon: "", hp: 1, dmg: 1, cnt: 1, elite: 0, pat: 1, combo: 0, dense: 1, add: [], pts: 1, medal: 1, luck: 0 },
-  { id: "hard", name: "하드", icon: "🔥", need: "normal", hp: 1.4, dmg: 1.5, cnt: 1.2, elite: 0.2, pat: 0.82, combo: 0.15, dense: 1.25, add: ["cross"], pts: 1.5, medal: 1.5, luck: 0.3 },
-  { id: "hell", name: "헬", icon: "💀", need: "hard", hp: 1.7, dmg: 2.1, cnt: 1.35, elite: 0.4, pat: 0.68, combo: 0.3, dense: 1.5, add: ["cross", "bloom"], pts: 2.2, medal: 2, luck: 0.6 },
+  { id: "hard", name: "하드", icon: "🔥", need: "normal", hp: 1.5, dmg: 1.5, cnt: 1.5, elite: 0.25, pat: 0.78, combo: 0.2, dense: 1.35, add: ["cross"], add2: ["spiral"], bossK: 1.5, phases: 4, th: [0.75, 0.5, 0.25], pts: 1.5, medal: 1.5, luck: 0.3 },
+  { id: "hell", name: "헬", icon: "💀", need: "hard", hp: 2, dmg: 2.1, cnt: 2, elite: 0.5, pat: 0.62, combo: 0.35, dense: 1.6, add: ["cross", "bloom"], add2: ["spiral", "meteor"], bossK: 1.75, phases: 5, th: [0.8, 0.6, 0.4, 0.2], pts: 2.2, medal: 2, luck: 0.6 },
 ];
 export const tierInfo = (id) => TIERS.find((t) => t.id === id) || TIERS[0];
 const sfx = (t) => { const T = tierInfo(t); return T.id === "normal" ? "" : `:${T.id}`; };

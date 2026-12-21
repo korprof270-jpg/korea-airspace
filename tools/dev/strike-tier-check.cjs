@@ -208,6 +208,28 @@ const SH = path.join(__dirname, "shots");
         for (let i = 0; i < 30 * 5 && br.act === A; i++) { br.act.t += 1 / 30; if (br.act.step(1 / 30) === false) br._endAct(); max = Math.max(max, br.fx.projs.filter((p) => p.on).length); }
         chk(A.k === "bloom" && max - before >= 20, `헬: 탄막 고리 — 빛 구슬 ${max - before}개가 고리로 나간다`);
       }
+      // 4·5단계 (하드 4 · 헬 5): 세트 수 · 체력 비율에 따라 단계가 바뀌고 4·5단계 전용 패턴(나선 · 유성)이 돈다
+      {
+        const want = { normal: 3, hard: 4, hell: 5 }[tier];
+        chk(br.sets.length === want, `${tier}: 보스 단계 ${want}개 (세트 ${br.sets.length})`);
+        if (tier !== "normal") chk(br.sets[3] && br.sets[3].includes("spiral"), `${tier}: 4단계에 나선 탄막(spiral)`);
+        if (tier === "hell") chk(br.sets[4] && br.sets[4].includes("meteor") && br.sets[4].includes("spiral"), "헬: 5단계에 유성 낙하(meteor)");
+        if (br.act) br._endAct();
+        const fr = tier === "hell" ? [0.7, 0.5, 0.3, 0.1] : tier === "hard" ? [0.6, 0.4, 0.15] : [0.5, 0.2];
+        const got = [];
+        for (const f of fr) { boss.hp = boss.maxHp * f; for (let i = 0; i < 6; i++) T.step(); got.push(br.st); }
+        chk(got.join() === (tier === "hell" ? "2,3,4,5" : tier === "hard" ? "2,3,4" : "2,3"), `${tier}: 체력 ${fr.map((x) => x * 100 + "%").join("·")} → 단계 ${got.join(",")}`);
+        if (tier !== "normal") {
+          const ks = tier === "hell" ? ["spiral", "meteor"] : ["spiral"];
+          for (const k of ks) {
+            if (br.act) br._endAct(); if (br.act2) br._endAct2();
+            me.invulnerable = true; const before = br.fx.projs.filter((q) => q.on).length; let max = 0;
+            br._start(k); const A = br.act; let n = 0;
+            for (let i = 0; i < 30 * 9 && br.act === A; i++) { br.act.t += 1 / 30; if (br.act.step(1 / 30) === false) br._endAct(); br.fx.update(1 / 30, (T.ft = (T.ft || 1e6) + 1), c.actors); max = Math.max(max, br.fx.projs.filter((q) => q.on).length); n++; }
+            chk(A && A.k === k && n > 20 && (k === "meteor" || max - before >= 10), `${tier}: ${k} 발동 · ${n}프레임${k === "spiral" ? ` · 구슬 ${max - before}개` : ""}`);
+          }
+        }
+      }
       // 약점·히트 판정 구조는 그대로: 부위(약점) 수가 일반과 같다
       const parts = br.T && br.T.P ? br.T.P.list.length : -1;
       T.parts = T.parts || {}; T.parts[tier] = `${boss.name}|${parts}|${boss.radius && boss.radius.toFixed(1)}`;
