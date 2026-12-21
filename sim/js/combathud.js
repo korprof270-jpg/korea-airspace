@@ -28,7 +28,7 @@ const LEG = { E: false, in0: 70, in1: 90, out0: 380, out1: 420, edgeN: 6, edgeR:
 const ENH = { E: true, in0: 200, in1: 230, out0: 560, out1: 620, edgeN: 10, edgeR: 600 };     // 강화 표시
 const EDGE_MAX = 10;                       // 화면 밖 화살표 최대 수(가까운 순)
 const VIG_R = 60;                          // 이 거리 안의 화면 밖 적이 가장자리 빛을 켠다(m)
-const LBL_MAX = 12;                        // 한 화면 거리 숫자 최대 수
+const LBL_MAX = 3;                        // 한 화면 거리 숫자 최대 수
 let P = ENH;
 // 표적 표시 배율: 화면이 작아 HUD 단위(u)가 줄어도 표식은 최소 크기를 지키고, 설정(HUD › 표적 표시 크기: 보통 1 · 크게 1.25 · 아주 크게 1.5)만큼 키운다.
 //  강화 표시가 꺼져 있으면 1 (예전 크기 그대로)
@@ -255,7 +255,7 @@ function farMark(c, h, a, d, focal, full) {
   const big = a.kind === "core" || a.kind === "turret" || a.botKind === "gunship" || a.kind === "prop";
   const rpx = clamp((a.radius * 1.15 / Math.max(d, 0.5)) * focal, 2 * u, h.H * 0.4);   // 화면상 반지름
   const col = boss ? bossCol(a) : FAR_COL;
-  const lbl = P.E && (full || boss) && (d > 120 || d <= _near3);
+  const lbl = P.E && (full || boss) && d <= _near3;
   // 적 식별은 마름모 없이 몸체 둘레의 모서리 꺾쇠만 쓴다 (사용자 요청: 마름모가 적을 가리고 잘 안 보임)
   // 먼 적도 꺾쇠가 최소 크기를 지켜 계속 보인다. 가까운 큰 구조물은 얇은 체력바를 함께 단다
   if (big && a.hp < a.maxHp && d < P.in1) {
@@ -263,8 +263,8 @@ function farMark(c, h, a, d, focal, full) {
   }
   if (P.E) {
     const r = clamp(rpx * 1.3 + 5 * u * K, 13 * u * K, h.H * 0.3);
-    h.fade(boss ? 1 : 0.98);
-    nearBracket(h, _m.x, _m.y, r, boss ? col : NEAR_COL, (boss ? 3.4 : 2.6) * K);
+    h.fade(boss ? 1 : clamp(1.25 - d / 400, 0.5, 0.95));   // 멀수록 연하게 — 무리가 몰려도 서로 덮지 않게
+    nearBracket(h, _m.x, _m.y, r, boss ? col : NEAR_COL, (boss ? 3.0 : 1.9) * K);
     if (lbl) distLabel(h, d, _m.x, _m.y + r + 15 * u * K, boss ? col : "#ffb0b0");
   }
   h.fade(1);

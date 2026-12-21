@@ -243,8 +243,8 @@ export class StrikeGimmicks {
     geo.setDrawRange(0, 0);
     this.markMat = new THREE.ShaderMaterial({
       uniforms: { map: { value: atlas() }, uH: { value: 540 } }, transparent: true, depthWrite: false, toneMapped: false,
-      vertexShader: "attribute vec4 tint; attribute float cell; varying vec4 vT; varying float vC; uniform float uH; void main(){ vT = tint; vC = cell; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(3.4 * uH / max(1.0, -mv.z), uH * 0.02, uH * 0.062); }",
-      fragmentShader: "uniform sampler2D map; varying vec4 vT; varying float vC; void main(){ vec2 c = vec2(mod(vC, 4.0), floor(vC / 4.0)); vec4 t = texture2D(map, (c + gl_PointCoord) / 4.0); if (t.a < 0.04) discard; gl_FragColor = vec4(mix(vec3(0.03, 0.05, 0.07), vT.rgb, t.r), t.a * vT.a); }",
+      vertexShader: "attribute vec4 tint; attribute float cell; varying vec4 vT; varying float vC; uniform float uH; void main(){ vT = tint; vC = cell; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(2.2 * uH / max(1.0, -mv.z), uH * 0.016, uH * 0.034); }",
+      fragmentShader: "uniform sampler2D map; varying vec4 vT; varying float vC; void main(){ vec2 c = vec2(mod(vC, 4.0), floor(vC / 4.0)); vec4 t = texture2D(map, (c + gl_PointCoord) / 4.0); if (t.a < 0.04) discard; gl_FragColor = vec4(mix(vec3(0.03, 0.05, 0.07), vT.rgb, t.r), t.a * vT.a * 0.6); }",
     });
     this.marks = new THREE.Points(geo, this.markMat); this.marks.frustumCulled = false; this.marks.renderOrder = 5; this.marks.userData.keep = true;
     this.w.scene.add(this.marks);
