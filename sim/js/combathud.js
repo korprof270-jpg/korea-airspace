@@ -118,11 +118,14 @@ export function drawCombatHud(c, h, o = {}) {
     if (d > MARK_R && !isLock && !isAim && !a.bossBar && a.botKind !== "boss") continue;   // 화면 표시는 200m 이내만 (조준·락온 중인 표적과 보스는 예외 — 보스는 늘 위치 표시)
     if (!enemy && !full) continue;
     const big = a.kind === "core" || a.kind === "turret" || a.botKind === "boss" || a.botKind === "gunship" || a.kind === "prop";
-    const col = enemy ? (isLock && locked ? "#ff3030" : isAim ? "#ffd24a" : c.multi ? TEAM_CSS[a.team] : "rgba(255,96,96,0.95)") : "rgba(96,174,255,0.9)";
+    if (isLock && enemy) _lockMix = Math.min(1, _lockMix + _dt / 0.4); else if (a === c.aim) _lockMix = Math.max(0, _lockMix - _dt / 0.4);
+    const col = enemy ? (isLock ? mixCss(_lockMix) : isAim ? "#ffd24a" : c.multi ? TEAM_CSS[a.team] : "rgba(255,96,96,0.95)") : "rgba(96,174,255,0.9)";
     const isBoss = enemy && (a.bossBar || a.botKind === "boss");
     const em = enemy && (isAim || isLock);   // 조준·락온 중인 표적: 더 굵은 꺾쇠 + 이름·거리 + 머리 위 삼각 표지 (고정 — 깜빡임 없음)
     const lab = enemy && (d < 90 || big || isAim || isLock || a.isPilot) ? (em && settings.hud.distance !== false ? `${a.name} ${Math.round(d)}m` : a.name) : null;
-    const b = h.bracket(a.pos, cam, a.radius * 1.15, col, lab, K, em ? 3.4 : enemy ? 2.6 : 2);   // 아군(윙맨) 이름표는 없앴다 — 파란 꺾쇠만
+    if (em) h.fade(0.8);
+    const b = h.bracket(a.pos, cam, a.radius * (em ? 1.4 : 1.15), col, lab, K, em ? 1.6 : enemy ? 2.6 : 2);   // 조준·락온 표적: 몸체 바깥으로 넓힌 얇은 꺾쇠   // 아군(윙맨) 이름표는 없앴다 — 파란 꺾쇠만
+    h.fade(1);
     if (!b) { if (isBoss) h.marker(a.pos, cam, bossCol(a), a.name || "보스", d); continue; }   // 화면 밖 보스: 가장자리에 방향·거리
     if (isBoss && d > 90) h.text(`${Math.round(d)}m`, b.x, b.y + b.px + 20 * u, { size: 12, align: "center", color: "#ff8a8a" });
     if (enemy && a.rk && d >= 200 && (d < 240 || isAim || isLock) && s.cfg.mode !== "fleetwar") {   // 가까우면(200m 안) 식별 마름모를 그리지 않는다 — 몸체를 가린다
@@ -440,22 +443,19 @@ function enemyRadio(c, h) {
 }
 
 // 락온 진행: 네 쐐기가 표적으로 조여 들고, 완료되면 붉게 고정
+// 락온 완료 색 전환: 번쩍임 없이 0.4초에 걸쳐 금색 → 붉은색
+let _lockMix = 0, _retA = 0.55;
+const mixCss = (m) => `rgb(${Math.round(255 + (255 - 255) * m)},${Math.round(210 - 162 * m)},${Math.round(74 - 26 * m)})`;
 function lockRing(h, b, k, time) {
-  const g = h.g, u = h.u, done = k >= 1;
-  const r = b.px * (2.3 - 1.1 * k) + 6 * u, rot = (1 - k) * 1.4 + Math.PI / 4, col = done ? "#ff3030" : HC.gold, w = 7 * u;
-  for (let i = 0; i < 4; i++) {
-    const a = rot + i * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a);
-    g.beginPath();
-    g.moveTo(b.x + ca * r, b.y + sa * r);
-    g.lineTo(b.x + ca * (r + 11 * u) - sa * w, b.y + sa * (r + 11 * u) + ca * w);
-    g.lineTo(b.x + ca * (r + 11 * u) + sa * w, b.y + sa * (r + 11 * u) - ca * w);
-    g.closePath();
-    h.fill2(col, 2);
-  }
+  // 적 실루엣을 덮지 않는다: 바깥쪽 브래킷의 오른쪽 위 모서리 바깥에 작은 진행 호 하나 + 작은 글자만
+  const g = h.g, u = h.u, done = k >= 1, col = mixCss(_lockMix);
+  const r = 7 * u, x = b.x + b.px + r + 6 * u, y = b.y - b.px - r * 0.4;
+  h.fade(0.85);
+  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.lineWidth = 1.4 * u; g.strokeStyle = "rgba(255,255,255,0.28)"; g.stroke();
+  g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2);
+  h.thin(col, 1.8 * u, 0.9);
+  if (done) h.text("LOCK", x + r + 5 * u, y + 4 * u, { size: 10.5, color: col });
   h.fade(1);
-  g.beginPath(); g.arc(b.x, b.y, r - 3 * u, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2);
-  h.stroke2(col, 2 * u);
-  if (done) h.text("LOCK", b.x, b.y + r + 26 * u, { size: 13, align: "center", color: "#ff5050" });
 }
 
 // 조준선: 조준(적이 걸림)·락온·명중·과열 상태에 반응
@@ -469,34 +469,33 @@ function reticle(c, h) {
   const col = hot ? "#ff6a3a" : c.killMark > 0.8 ? "#ff3b3b" : hit > 0.5 ? (c.hitKind === "shield" ? "#bff4ff" : "#fff6c8") : aim ? "#ff6a3a" : "#ffffff";
   // 미래적 조준선: 끊어진 고리(대각 네 호) + 사방 짧은 눈금 + 가운데 점. 모두 고정 밝기
   const R = (aim ? 13 : 12) * u + hit * 3 * u, tk = (aim ? 9 : 7) * u;
-  const idle = !aim && !hot && hit <= 0 && !(c.killMark > 0), ra = idle ? 0.92 : 1;
+  const idle = !aim && !hot && hit <= 0 && !(c.killMark > 0);
+  _retA += ((aim || lockK > 0 ? 0.3 : 0.55) - _retA) * Math.min(1, _dt / 0.3);   // 적이 조준선 아래 겹치면 0.3초에 걸쳐 더 옅게
+  const ra = hot ? 0.8 : _retA;
   g.save(); g.translate(x, y);
   if (hot) g.rotate(Math.PI / 4);
   g.beginPath();
   for (let i = 0; i < 4; i++) { const a0 = Math.PI / 4 + i * Math.PI / 2; g.moveTo(Math.cos(a0 - 0.52) * R, Math.sin(a0 - 0.52) * R); g.arc(0, 0, R, a0 - 0.52, a0 + 0.52); }
-  h.thin(col, (idle ? 2.2 : 2.8) * u, ra);
+  h.thin(col, 1.5 * u, ra);
   g.beginPath();
   g.moveTo(R + 4 * u, 0); g.lineTo(R + 4 * u + tk, 0); g.moveTo(-R - 4 * u, 0); g.lineTo(-R - 4 * u - tk, 0);
   g.moveTo(0, R + 4 * u); g.lineTo(0, R + 4 * u + tk); g.moveTo(0, -R - 4 * u); g.lineTo(0, -R - 4 * u - tk);
-  h.thin(col, (idle ? 2.4 : 3) * u, ra);
+  h.thin(col, 1.5 * u, ra);
   g.restore();
-  { const r = (idle ? 3.4 : 4) * u, a0 = g.globalAlpha;   // 가운데: 속이 빈 작은 마름모 + 점
-    g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath();
-    g.globalAlpha = a0 * ra; g.lineWidth = 3.4 * u; g.strokeStyle = "rgba(0,0,0,0.7)"; g.stroke(); g.lineWidth = 1.6 * u; g.strokeStyle = col; g.stroke();
-    g.beginPath(); g.arc(x, y, 1.3 * u, 0, 7); g.fillStyle = col; g.fill(); g.globalAlpha = a0; }
+  // 가운데는 비운다 (점·마름모 없음) — 표적이 조준선 한복판에서 가려지지 않게
 
   // 조준 중: 표적을 감싸는 회전 꺾쇠
   if (aim && !hot) {
     const r = 21 * u, rot = t * 2.4;
     g.beginPath();
     for (let i = 0; i < 4; i++) { const a = rot + i * Math.PI / 2; g.moveTo(x + Math.cos(a - 0.3) * r, y + Math.sin(a - 0.3) * r); g.arc(x, y, r, a - 0.3, a + 0.3); }
-    h.stroke2("#ff6a3a", 2.4 * u);
+    g.save(); h.fade(0.5); h.thin("#ff6a3a", 1.4 * u, 0.9); g.restore(); h.fade(1);
   }
   // 락온 진행 호
   if (lockK > 0 && p.missiles > 0) {
     const done = lockK >= 1;
     g.beginPath(); g.arc(x, y, 29 * u, -Math.PI / 2, -Math.PI / 2 + lockK * Math.PI * 2);
-    h.stroke2(done ? "#ff3030" : HC.gold, 2.4 * u);
+    h.fade(0.55); h.thin(mixCss(_lockMix), 1.5 * u, 0.9); h.fade(1);
   }
   // 명중 표시(×): 맞는 순간 크게 튀었다가 조여든다. 피해가 클수록 크고, 연속 명중일수록 흰색→노랑→주황, 실드는 하늘색
   if (hit > 0 && !(c.killMark > 0.75)) {
@@ -506,10 +505,11 @@ function reticle(c, h) {
     const mc = c.hitKind === "shield" ? "#7fe6ff" : combo >= 8 ? "#ff9a3a" : combo >= 4 ? "#ffe14a" : "#ffffff";
     g.beginPath();
     for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a); g.moveTo(x + ca * r0, y + sa * r0); g.lineTo(x + ca * r1, y + sa * r1); }
-    h.fade(Math.min(1, hit * 2.2));
-    h.stroke2(mc, (3.6 + big * 1.8) * u);
+    h.fade(Math.min(0.7, hit * 1.5));
+    h.thin(mc, (1.8 + big * 0.8) * u, 1);
     // HIT 글자 + 연속 명중 수
-    h.text(combo >= 2 ? `HIT ×${combo + 1}` : "HIT", x + r1 + 6 * u, y - r1 * 0.55, { size: 13 + Math.min(5, combo * 0.5) + pop * 4, color: mc });
+    h.fade(0.75);
+    h.text(combo >= 2 ? `HIT ×${combo + 1}` : "HIT", x + r1 + 6 * u, y - r1 * 0.55, { size: 11 + Math.min(2, combo * 0.2), color: mc });
     h.fade(1);
   }
   damagePops(c, h);
@@ -521,11 +521,12 @@ function reticle(c, h) {
     const r = 36 * u, a0 = Math.PI * 0.78, a1 = Math.PI * 0.22;      // 왼아래 → 오른아래
     g.lineCap = "round";
     g.beginPath(); g.arc(x, y, r, a0, a1, true);
-    g.lineWidth = 8 * u; g.strokeStyle = INK; g.stroke();
-    g.lineWidth = 4.5 * u; g.strokeStyle = "rgba(255,255,255,0.2)"; g.stroke();
+    const ga0 = g.globalAlpha; g.globalAlpha = ga0 * (hot ? 0.8 : 0.5); g.lineWidth = 3.2 * u; g.strokeStyle = INK; g.stroke();
+    g.lineWidth = 1.6 * u; g.strokeStyle = "rgba(255,255,255,0.2)"; g.stroke();
     const f = over ? 1 : heat;
     g.beginPath(); g.arc(x, y, r, a0, a0 - (a0 - a1) * f, true);
-    g.lineWidth = 4.5 * u; g.strokeStyle = hot ? "#ff4a3a" : over ? HC.pink : heat > 0.7 ? HC.orange : HC.gold; g.stroke();
+    g.lineWidth = 1.6 * u; g.strokeStyle = hot ? "#ff4a3a" : over ? HC.pink : heat > 0.7 ? HC.orange : HC.gold; g.stroke();
+    g.globalAlpha = ga0;
     if (hot) h.text("과열", x, y + r + 16 * u, { size: 12, align: "center", color: "#ff6b5a" });
     else if (over) h.text("과충전", x, y + r + 16 * u, { size: 11, align: "center", color: HC.pink });
   }
@@ -539,9 +540,9 @@ function damagePops(c, h) {
     h.project(q.pos, cam, _s);
     if (!_s.front) continue;
     const e = q.t / 0.9, rise = (20 + 34 * e) * u, out = clamp((1 - e) / 0.35, 0, 1);
-    const size = (14 + clamp(q.amt / 4, 0, 12)) * (1 + q.bump * 0.45 + (q.t < 0.08 ? (0.08 - q.t) * 6 : 0));
+    const size = (10 + clamp(q.amt / 8, 0, 5)) * (1 + q.bump * 0.2);   // 작게 — 적 위를 덮지 않는다
     const col = q.kind === "shield" ? "#9fefff" : q.kind === "kill" ? "#ff5a4a" : q.kind === "armor" ? "#c9d3e2" : q.amt >= 20 ? "#ffd24a" : "#ffffff";
-    h.fade(out);
+    h.fade(out * 0.75);
     h.text(String(Math.max(1, Math.round(q.amt))), _s.x + q.dx * 26 * u * e, _s.y - rise, { size, align: "center", color: col });
   }
   h.fade(1);

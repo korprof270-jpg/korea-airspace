@@ -165,8 +165,7 @@ export class AimAssist {
       }
       h.fade(al);
       g.beginPath(); g.arc(_s.x, _s.y, r, 0, Math.PI * 2);
-      h.stroke2(col, (1.6 + 0.8 * e.m) * u * Math.min(K, 1.5));
-      g.beginPath(); g.arc(_s.x, _s.y, 1.4 * u, 0, Math.PI * 2); g.fillStyle = col; g.fill();
+      h.fade(al * 0.6); h.stroke2(col, 1.4 * u);
     }
     // 자동 조준: 표적 둘레 금색 모서리 꺾쇠 + 조준선 옆 AUTO
     if (this.autoK > 0.01) {
@@ -180,7 +179,7 @@ export class AimAssist {
             const sx = i & 1 ? 1 : -1, sy = i & 2 ? 1 : -1, x = _t.x + sx * px, y = _t.y + sy * px;
             g.moveTo(x - sx * q, y); g.lineTo(x, y); g.lineTo(x, y - sy * q);
           }
-          h.fade(this.autoK); h.stroke2("#ffd24a", 2.6 * u * Math.min(K, 1.5));
+          h.fade(this.autoK * 0.8); h.stroke2("#ffd24a", 1.6 * u);
         }
       }
       _a.copy(pl.aimPos).addScaledVector(pl.aimDir, 80);

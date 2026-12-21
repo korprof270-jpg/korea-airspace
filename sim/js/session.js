@@ -2,6 +2,7 @@
 import * as THREE from "../vendor/three.module.min.js";
 import { settings, FLIGHT_MODES, FLIGHT_MODE_INFO } from "./config.js";
 import { World } from "./world.js";
+import { hdBackdrop } from "./gfx.js";
 import { Player, CAMERA_NAMES } from "./player.js";
 import { FX } from "./fx.js";
 import { Feel } from "./feel.js";
@@ -41,6 +42,7 @@ export class Session {
     this.campaign = cfg.map;
     this.map = (cfg.mode === "strike" && MAPS[strikeMapId(cfg.map, cfg.op || 1)]) || MAPS[cfg.map];
     this.world = new World(stageDef(this.map, cfg), game.q || "med", game.renderer);   // 돌파 작전: 작전 단계별 변형 맵 (그 밖의 모드는 기본맵 그대로)
+    hdBackdrop(this.world, this.map.id);   // 실사: 함대전 우주 · 도시 노을 하늘 (켠 사람만)
     this.camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.05, 4000);
     this.fx = new FX(this.world.scene);
     this.applyQuality(game.q || "med");
@@ -94,6 +96,7 @@ export class Session {
     if (inp.take("camera")) this.hud.toast(`시점: ${CAMERA_NAMES[pl.cycleCamera()]}`, "#9fd8ff", 1.2, 20);
     let fm = null;
     for (let i = 0; i < FLIGHT_MODES.length; i++) if (inp.take(`mode${i + 1}`)) fm = FLIGHT_MODES[i];
+    for (let i = FLIGHT_MODES.length + 1; i <= 5; i++) inp.take(`mode${i}`);
     if (inp.take("modeNext")) fm = FLIGHT_MODES[(FLIGHT_MODES.indexOf(pl.flightMode) + 1) % FLIGHT_MODES.length];
     if (fm && pl.setFlightMode(fm)) { this.hud.toast(`${FLIGHT_MODE_INFO[fm].label} — ${FLIGHT_MODE_INFO[fm].ko}`, "#9fd8ff", 1.4, 22); g.sound.play("click"); }
     if (inp.take("reset") && mode.state === "run") mode.onReset();

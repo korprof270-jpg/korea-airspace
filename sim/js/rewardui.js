@@ -4,6 +4,7 @@
 //  등장: 차례로 아래에서 살짝 올라오며 나타난다 (깜빡임·번쩍임·반복 없음). 움직임 줄이기면 바로 보인다
 import * as GP from "./garage.js";
 import { itemName } from "./hangarui.js";
+import { hdEmblem } from "./gfx.js";   // 실사: 파일럿 등급 휘장
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const num = (n) => Math.round(n).toLocaleString();
@@ -38,7 +39,8 @@ export function rewardItems(rw, thumbs) {
   if (got.md > 0) out.push({ cls: "md", im: `<span class="rwc-im ic">${medalSvg()}</span>`, nm: "훈장", v: `🎖 ×${got.md}` });
   if (got.xp > 0) {   // 파일럿 경험치: 고리는 다음 레벨까지 얼마나 찼는지 (움직임 없이 그대로)
     const x = GP.pilotXp(), up = got.lv0 && got.lv1 > got.lv0, C = 2 * Math.PI * 20;
-    out.push({ cls: "pl", im: `<span class="rwc-im ic"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="20" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="6"/><circle cx="32" cy="32" r="20" fill="none" stroke="#6fe0ff" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(C * x.frac).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 32 32)"/><text x="32" y="38" text-anchor="middle" font-size="18" font-weight="800" fill="#fff">${x.lv}</text></svg></span>`,
+    const em = hdEmblem(x.lv, "rw");   // 실사 그래픽이면 경험치 고리 자리에 등급 휘장
+    out.push({ cls: "pl", im: em ? `<span class="rwc-im ic">${em}</span>` : `<span class="rwc-im ic"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="20" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="6"/><circle cx="32" cy="32" r="20" fill="none" stroke="#6fe0ff" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(C * x.frac).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 32 32)"/><text x="32" y="38" text-anchor="middle" font-size="18" font-weight="800" fill="#fff">${x.lv}</text></svg></span>`,
       nm: up ? `파일럿 Lv.${got.lv0} → ${got.lv1}` : `파일럿 Lv.${got.lv1}`, v: up ? `EXP +${num(got.xp)} · 포인트 +${(got.lv1 - got.lv0) * GP.PILOT_PT_LV}` : `EXP +${num(got.xp)}` });
   }
   for (const d of [...(rw.drops || (rw.drop ? [rw.drop] : [])), ...(rw.parts ? GP.pendingParts() : [])]) {

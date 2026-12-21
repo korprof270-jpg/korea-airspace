@@ -4,6 +4,7 @@ import { toonMat } from "./toon.js";
 import { FIGHTER_FRAMES, isFighter, buildFighter } from "./fighters.js";
 import { addParts } from "./partmodel.js";
 import { mergeStatic } from "./mergemodel.js";
+import { hdDroneFor } from "./gfx.js";   // 실사 그래픽: 내 드론 외형을 GLB 로
 import { modelHigh } from "./modeltier.js";   // 높음 품질에서만 잔 부품(볼트·배선·유리·날개꼴 프로펠러)을 더한다
 
 export const FRAMES = {
@@ -877,6 +878,9 @@ export function buildDrone(look, scale = 1, opts = {}) {
   // 따로 움직이는 노드: 프로펠러 허브 + 파츠의 도는 부품. g 도 넣어 둬 합친 덩어리가 g(정비소 부착점 기준) 아래에 남게 한다
   root.userData.anim = [g, ...hubs, ...(partTicks.anim || [])];
   mergeStatic(root);
+  // 실사 그래픽: 내 기체(파츠·hd 옵션을 준 호출)는 모양만 GLB 로 바꾼다 — 크기·가운데·앞쪽은 원래 외형에 맞추고, 충돌·물리·tick 은 그대로
+  const hdm = opts.parts || opts.hd ? hdDroneFor(g) : null;
+  if (hdm) { for (const c of g.children) if (c !== halo) c.visible = false; g.add(hdm); root.userData.hdModel = hdm; }
   root.userData.dispose = () => {
     root.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
     for (const m of [frameMat, accentMat, bellMat, darkMat, metalMat, detailMat, coilMat, battMat, ductMat, propMat, discMat, ledMat, lensMat, ...(HI ? [ledG, lensCoat, discMat2] : []), ...extraMats]) m.dispose();

@@ -309,17 +309,18 @@ export class FX {
       g.instanceCount = 0;
       this.boltMat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide, ...PREMULT,
-        vertexShader: `attribute vec3 iA; attribute vec3 iB; attribute vec4 iCol; varying vec3 vC; varying vec2 vQ; varying float vL; ${CAPSULE_VS}
+        vertexShader: `attribute vec3 iA; attribute vec3 iB; attribute vec4 iCol; varying vec3 vC; varying vec2 vQ; varying float vL; varying float vF; ${CAPSULE_VS}
           void main(){ vC = iCol.rgb; vec3 a = (viewMatrix * vec4(iA, 1.0)).xyz, b = (viewMatrix * vec4(iB, 1.0)).xyz;
+            vF = smoothstep(3.0, 16.0, -mix(a.z, b.z, position.y));   // 카메라 바로 앞(총구 근처)은 투명하게 — 화면 가운데를 덮지 않는다
             gl_Position = capsule(a, b, iCol.w, position.xy, vQ, vL); }`,
-        fragmentShader: `varying vec3 vC; varying vec2 vQ; varying float vL;
+        fragmentShader: `varying vec3 vC; varying vec2 vQ; varying float vL; varying float vF;
           void main(){ float along = clamp(vQ.y / max(vL, 0.001), 0.0, 1.0);
             float d = length(vec2(vQ.x, vQ.y - clamp(vQ.y, 0.0, vL)));
             float taper = 0.45 + 0.55 * along;                                   // 꼬리 쪽이 가늘고 옅다
             float core = 1.0 - smoothstep(0.2 * taper, 0.4 * taper, d);
             float halo = max(0.0, 1.0 - d); halo = halo * halo * (0.3 + 0.7 * along);
-            vec3 hot = mix(vC, vec3(1.0), 0.62);
-            gl_FragColor = vec4(hot * core + vC * halo * 0.7 * (1.0 - core), core * 0.92); }`,
+            vec3 hot = mix(vC, vec3(1.0), 0.18);                                 // 하얗게 타지 않게: 채도 있는 중간 밝기 색
+            gl_FragColor = vec4((hot * core * 0.8 + vC * halo * 0.32 * (1.0 - core)) * vF, core * 0.6 * vF); }`,
       });
       this.bolts = new THREE.Mesh(g, this.boltMat);
       this.bolts.frustumCulled = false; this.bolts.visible = false; this.bolts.renderOrder = 20;
@@ -638,10 +639,9 @@ export class FX {
   // 명중 불꽃: 탄이 날아온 반대쪽으로 불똥 줄기가 튄다 (dir = 탄 진행 방향)
   hitSpark(pos, dir, color = 0xffd27a, n = 7, big = false, flash = true) {
     _s.copy(dir).multiplyScalar(-1);
-    this.cone(pos, _s, color, n, big ? 12 : 9, 0.9, 0.3, big ? 0.24 : 0.17, 9);
+    this.cone(pos, _s, color, Math.ceil(n * 0.6), big ? 9 : 7, 0.9, 0.26, big ? 0.14 : 0.1, 9);   // 작고 적게 — 적 몸체를 가리지 않게
     if (!flash) return;
-    this.cone(pos, _s, 0xffffff, big ? 3 : 2, 4, 0.6, 0.14, 0.16, 0);
-    this.flash(pos, color, big ? 1.4 : 0.85, 0.12);
+    this.flash(pos, color, big ? 0.7 : 0.45, 0.18);
   }
 
   // 탄이 땅·벽에 박힘: 불똥 몇 줄기 + 먼지 뭉치 (dir = 탄 진행 방향). 땅 가까이면 흙먼지, 아니면 회색 콘크리트 가루
@@ -655,9 +655,9 @@ export class FX {
 
   // 총구 섬광 (dir = 발사 방향): 작고 짧게, 총구 앞에만. scale 로 기체 크기에 맞춘다
   muzzle(pos, dir, color, scale = 1) {
-    this.cone(pos, dir, color, 3, 8 * scale, 0.25, 0.07, 0.15 * scale, 0);
-    _c.set(color).lerp(_cw, 0.55);
-    this.glow.spawn(pos.x, pos.y, pos.z, dir.x * 2.5 * scale, dir.y * 2.5 * scale, dir.z * 2.5 * scale, _c.r, _c.g, _c.b, 0.06, 0.2 * scale, 0, 0, 0, 0, 0.8);
+    this.cone(pos, dir, color, 2, 6 * scale, 0.25, 0.08, 0.09 * scale, 0);
+    _c.set(color).lerp(_cw, 0.15).multiplyScalar(0.7);   // 작고 어둡게, 하얗게 타지 않는 색
+    this.glow.spawn(pos.x, pos.y, pos.z, dir.x * 2 * scale, dir.y * 2 * scale, dir.z * 2 * scale, _c.r, _c.g, _c.b, 0.08, 0.11 * scale, 0, 0, 0, 0, 0.45);
   }
 
   _slot(list) {

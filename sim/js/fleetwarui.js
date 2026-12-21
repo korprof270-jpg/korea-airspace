@@ -8,6 +8,7 @@
 //  · 진행은 fleetwarcore.js 가 records 에 저장한다
 import * as FW from "./fleetwarcore.js";
 import * as GP from "./garage.js";
+import { hdWants } from "./gfx.js";   // 실사 그래픽
 import { Holo, HOLO_BLOOM } from "./fleetwarholo.js";
 import { OrbitView, mapBloom } from "./fleetwarmap.js";
 import { fwMapId } from "./maps/fwzones.js";
@@ -106,6 +107,9 @@ const CSS = `
 .fwscr .hp.epi{left:50%;bottom:50%;transform:translate(-50%,50%);text-align:center;max-width:420px;position:relative;margin:6px auto 10px;left:auto;bottom:auto}
 .fwscr .hp.epi b{font-size:15px}
 .fwscr .fwor .fwholo{cursor:grab}
+/* 실사 그래픽: 브리핑 패널 뒤에 홀로 작전실 그림 (어둡게 덮어 글자가 읽히게) */
+.fwscr.hd .fwside{background-image:linear-gradient(rgba(4,10,20,.84),rgba(4,10,20,.84)),url(img/hd/hd-holo.jpg);background-size:cover;background-position:center}
+.fwscr.hd .fwbox{background-image:linear-gradient(rgba(4,10,20,.88),rgba(4,10,20,.88)),url(img/hd/hd-holo.jpg);background-size:cover;background-position:center}
 @media (max-width:620px){.fwscr .fwb{flex-direction:column}.fwscr .fwside{width:auto;max-height:42%;border-left:0;border-top:1px solid var(--ln)}.fwscr .tg.opt{display:none}}
 @media (max-height:420px){.fwscr .hp{padding:5px 8px}.fwscr .hp span{font-size:11px}.fwscr .zlab{font-size:11px}.fwscr .zlab small{display:none}}
 `;
@@ -144,7 +148,7 @@ const T = {
     else if (st && st.over) ov = `<div class="fwov"><div class="fwbox"><h3>${st.over === "win" ? "태양계 정복" : "지휘력 소진 — 패배"}</h3><p>행성 ${FW.conquered(st)}/7 · 승 ${st.stats.won} · 패 ${st.stats.lost}</p><div class="btns"><button class="pri" data-a="fwnewyes">새 전쟁</button></div></div></div>`;
     const tags = st ? `<span class="tg">정복 <b>${FW.conquered(st)}</b>/7</span>${lives(st)}<span class="sp"></span><button class="gh" data-a="fwnew">새 전쟁</button>` : `<span class="tg">행성 선택</span>`;
     const diff = st ? `<div class="kv"><span>난이도</span><b>${FW.DIFFS.find((d) => d[0] === st.diff)[1]}</b></div>` : "";
-    return `<div class="screen fwscr"><style>${CSS}</style>${this._fwHead(`<h2>함대전</h2>${tags}`)}<div class="fwb"><div class="fwl"><div class="fwholo map">${labs}${this._fwMsg()}</div></div>
+    return `<div class="screen fwscr${hdWants() ? " hd" : ""}"><style>${CSS}</style>${this._fwHead(`<h2>함대전</h2>${tags}`)}<div class="fwb"><div class="fwl"><div class="fwholo map">${labs}${this._fwMsg()}</div></div>
       <div class="fwside"><div class="fwcard">${rows}</div>${diff}</div></div><div class="fwfade"></div>${ov}</div>`;
   },
 
@@ -166,7 +170,7 @@ const T = {
     let ov = "";
     if (u.confirmLeave) ov = `<div class="fwov"><div class="fwbox"><h3>궤도 이탈</h3><p>${O.zw + O.zl ? "싸운 뒤에 물러나면 패배로 칩니다(지휘력 −1)." : "싸우지 않았으니 벌은 없습니다."}</p><div class="btns"><button data-a="fwleaveno">계속</button><button class="pri" data-a="fwleaveyes">물러난다</button></div></div></div>`;
     else if (u.report) ov = this._fwReport(u.report);
-    return `<div class="screen fwscr fwor"><style>${CSS}</style>${this._fwHead(`<h2>${D.name}<small>위협 ${p + 1}</small></h2>${tags}`, "fwleave")}
+    return `<div class="screen fwscr fwor${hdWants() ? " hd" : ""}"><style>${CSS}</style>${this._fwHead(`<h2>${D.name}<small>위협 ${p + 1}</small></h2>${tags}`, "fwleave")}
       <div class="fwb"><div class="fwl"><div class="fwholo orb">${labs}${FW.ORBIT[p].moons.map((m) => `<div class="mlab">${esc(m.n)}</div>`).join("")}${pro}<div class="hp" id="hpBrief"></div>${this._fwMsg()}</div></div>
       <div class="fwside"><div class="fwcard" id="zlist">${rows}</div><div class="zinf" id="zinf"></div></div></div><div class="fwfade${u.fadeIn ? " out" : ""}"></div>${ov}</div>`;
   },

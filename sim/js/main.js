@@ -18,6 +18,7 @@ import { UI } from "./ui.js";
 import { PadUI } from "./padui.js";
 import { Perf } from "./perf.js";
 import { PostFX } from "./post.js";
+import { hdSet, hdWants } from "./gfx.js";   // 실사 그래픽(설정 gfxStyle=hd)
 import { setModelTier } from "./modeltier.js";   // 모델 상세도(높음에서만 잔 부품)
 import { MenuScene, Thumbs } from "./menu3d.js";
 import { complete as completeStage } from "./story.js";
@@ -61,6 +62,7 @@ class Game {
     this.perf = new Perf(this);   // 성능 표시·측정 (F3)
     this._capAvg = qcapLoad();   // 지난번에 알아낸 이 기기의 화면 갱신 제한(ms)
     this.input.onPad = (kind, info, was) => { this.padui.onPad(kind, info, was); this._touchLayer(); };   // 연결·해제 때 화면 스틱 다시 판단
+    hdSet(settings.gfxStyle === "hd", (ok) => { if (ok && this.menu) this.menu.setLook(settings.drone); });   // 실사를 켜 둔 사람만 에셋을 미리 받기 시작한다
     this.applyQuality();
     addEventListener("resize", () => this.resize());
     document.addEventListener("visibilitychange", () => { if (document.hidden && this.state === "play") this.pause(); });
@@ -107,7 +109,7 @@ class Game {
   _pixelRatio() {
     const q = this.q, dpr = window.devicePixelRatio || 1, coarse = matchMedia("(pointer: coarse)").matches;
     const cap = q === "low" ? Math.min(dpr, 1) : q === "med" ? Math.min(dpr, coarse ? 1.5 : 1.75) : Math.min(dpr, coarse ? 1.75 : 2);   // 먼 곳을 덜 그리는 만큼 해상도를 올림 (높음: 휴대폰은 1.75배)
-    const pr = Math.max(0.5, cap * (this.dprScale || 1));
+    const pr = Math.max(0.5, Math.min(cap, hdWants() && coarse ? 1.5 : 9) * (this.dprScale || 1));   // 실사 + 휴대폰: 픽셀 비율 1.5 까지
     if (Math.abs(this.renderer.getPixelRatio() - pr) > 0.01) { this.renderer.setPixelRatio(pr); this.resize(); }
   }
 

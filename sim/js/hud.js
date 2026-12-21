@@ -19,8 +19,8 @@ export const HC = {
   white: "#ffffff", dim: "#b4c2d4", gold: "#ffd24a", ok: "#35ff7a", cyan: "#3ad8ff", warn: "#ff5a4a",
   orange: "#ff8a2a", pink: "#ff5ad6", blue: "#5aa9ff", red: "#ff5a66",
 };
-const MODE_COLOR = { ACRO: "#ff5a1f", HORIZON: "#22b573", ANGLE: "#22b573", ALTHOLD: "#16a3a3", LOITER: "#2f7dff" };
-const CAM_SHORT = { fpv: "FPV", chase: "3인칭", los: "지상" };
+const MODE_COLOR = { ACRO: "#ff5a1f", LOITER: "#2f7dff" };
+const CAM_SHORT = { fpv: "FPV", chase: "3인칭" };
 const COMPASS = { 0: "북", 90: "동", 180: "남", 270: "서" };
 // 최소 표시 수준에서도 남기는 항목
 const MINIMAL = new Set(["distance", "gateArrow", "reticle", "panels", "markers"]);
@@ -578,9 +578,9 @@ export class Hud {
 
   // 비행 모드 배지: 배터리 오른쪽 (배터리를 끄면 그 자리)
   _modeBadge(pl) {
-    const u = this.u, L = this.L, info = FLIGHT_MODE_INFO[pl.flightMode] || FLIGHT_MODE_INFO.ANGLE;
+    const u = this.u, L = this.L, info = FLIGHT_MODE_INFO[pl.flightMode] || FLIGHT_MODE_INFO.LOITER;
     const x = L.l + (this.vis("battery") ? 108 * u : 0), y = L.t - L.batH - (L.batH ? 0 : 0), w = 70 * u, h = 16 * u;
-    this.plate(x, y, w, h, { fill: MODE_COLOR[pl.flightMode] || MODE_COLOR.ANGLE, skew: 0.3, lw: 2 });
+    this.plate(x, y, w, h, { fill: MODE_COLOR[pl.flightMode] || MODE_COLOR.LOITER, skew: 0.3, lw: 2 });
     this.text(info.label, x + w / 2, y + h / 2 + 0.5 * u, { size: 11, align: "center", base: "middle", shadow: false });
     if (this.lvl === "full") this.text(`MODE ${settings.stickMode} · ${CAM_SHORT[pl.camMode] || ""}`, x + w + 8 * u, y + h / 2 + 0.5 * u, { size: 10, base: "middle", color: HC.dim });
   }

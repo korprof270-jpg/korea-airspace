@@ -581,7 +581,7 @@ export class Combat {
       _b.copy(pl.aimPos).addScaledVector(_x, p.side * 0.12).addScaledVector(_d, 0.5);
       const L = this.L, crit = L.crit && Math.random() < L.crit;
       const ldmg = (over ? 18 : 9) * Math.max(0.2, 1 + L.laserDmg) * this._amp(p) * aimK;   // 부스터 증폭(돌파 작전)
-      this.fireLaser(p, _b, _d, ldmg * (crit ? 2 + L.critK : 1), over ? 0xff4ad6 : crit ? 0xffffff : L.fx.laser);
+      this.fireLaser(p, _b, _d, ldmg * (crit ? 2 + L.critK : 1), over ? 0xff4ad6 : crit ? 0xffd24a : L.fx.laser);
       const sh = this.shots[this.shots.length - 1]; sh.wk = L.fx.beam.wk; sh.sk = L.fx.beam.spark * (crit ? 1.6 : 1);
       if (this.perk) this.perk.laserShot(sh, p);   // 돌파 작전 특수 효과: 관통 · 오버로드 · 열기 모드
       // 확산형 레이저: 좌우로 벌어지는 보조탄 (피해는 주탄의 일부, 열은 더 쌓이지 않는다)
@@ -1093,7 +1093,6 @@ export class Combat {
       if (victim && (wall < 0 || bestT <= wall)) {
         _b.copy(s.pos).addScaledVector(s.dir, bestT);
         fx.hitSpark(_b, s.dir, s.color, s.owner.isPlayer ? Math.round(13 * (s.sk || 1)) : 5, victim.radius > 1.5 || s.owner.isPlayer);
-        if (s.owner.isPlayer) fx.hitSpark(_b, s.dir, 0xffffff, 4, false, false);   // 흰 불똥을 덧대 명중 지점이 또렷하게
         this._sk += s.skl ? 1 : 0; try { this.damage(victim, s.dmg, s.owner, _b); if (this.perk) this.perk.laserHit(s, victim, _b); } finally { this._sk -= s.skl ? 1 : 0; }
         if (!(s.pierce > 0)) { this.shots.splice(i, 1); continue; }
         s.pierce--; (s.hit || (s.hit = [])).push(victim); s.dmg *= s.pk || 1;   // 돌파 작전 레이저 5·15: 관통 — 맞힌 적을 빼고 계속 날아간다
@@ -1115,11 +1114,11 @@ export class Combat {
       if (s.life <= 0) { this.shots.splice(i, 1); continue; }
       // 굵은 머리 + 길게 끌리는 꼬리. 가까이서는 가늘게(화면을 덮지 않게), 멀수록 굵게(멀리서도 보이게)
       const cd = s.pos.distanceTo(this.s.camera.position), mine = s.owner.isPlayer;
-      const wd = (mine ? 0.17 : 0.26) * (s.wk || 1) * clamp(cd / 12, 0.25, 1) * clamp(cd / 30, 1, 3.4);   // 가늘지만 멀어질수록 굵혀 화면에서는 늘 2~3픽셀 이상
+      const wd = (mine ? 0.1 : 0.2) * (s.wk || 1) * clamp(cd / 12, 0.25, 1) * clamp(cd / 30, 1, 3.4);   // 가늘지만 멀어질수록 굵혀 화면에서는 늘 2~3픽셀 이상
       s.far = (s.far || 0) + len;   // 날아간 거리: 총구 근처에서는 꼬리를 그리지 않아 화면을 가리지 않는다
-      if (s.far > 11) fx.bolt(_b.copy(s.pos).addScaledVector(s.dir, -5), s.dir, 10, s.color, wd);
+      if (s.far > 8) fx.bolt(_b.copy(s.pos).addScaledVector(s.dir, -3), s.dir, 6, s.color, wd);
       else fx.bolt(_b.copy(s.pos).addScaledVector(s.dir, -s.far * 0.45), s.dir, s.far * 0.9, s.color, wd);
-      if (s.far > 30) fx.bolt(_b.copy(s.pos).addScaledVector(s.dir, -19), s.dir, 18, s.color, wd * 0.45);
+      if (s.far > 30 && !mine) fx.bolt(_b.copy(s.pos).addScaledVector(s.dir, -14), s.dir, 12, s.color, wd * 0.45);
       if (!mine && (s.pt = (s.pt || 0) + 1) % 3 === 0) fx.puff(s.pos, s.color, 0.32 * clamp(cd / 30, 0.4, 1.6), 0.2, 0.05);   // 적 탄 머리의 빛 뭉치
     }
     this.snd.updateFlybys(this.shots, this.s.camera, "laser", (o) => o.owner === this.player);   // 스쳐 가는 레이저: 도플러 휘익

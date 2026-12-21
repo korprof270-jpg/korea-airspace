@@ -281,3 +281,126 @@ export function edgeFade(m, k = 1.4) {
   m.needsUpdate = true;
   return m;
 }
+
+// ══════════════════════════════════════════════════════════════════════════
+//  실사 그래픽 (설정 graphics: "hd") — 켠 사람만 img/hd 에셋을 받는다 (기본은 다운로드 0)
+//  · 드론 GLB 는 base64 JSON 으로 감싸 둔 것을 한 번만 읽어 clone 으로 재사용 (지오메트리·재질 공유)
+//  · 하늘 그림은 가로로 거울 이음해 이음매 없는 전천구 텍스처로 만든다 (그림 비율 그대로)
+//  · 어떤 단계에서 실패해도 조용히 기본 그래픽으로 남는다 (hdActive() 가 false)
+// ══════════════════════════════════════════════════════════════════════════
+export const HD = { on: false, state: "idle", model: null, box: null, tex: {}, pend: {}, p: null };
+const HD_DIR = new URL("../img/hd/", import.meta.url);
+const hdCoarse = () => { try { return matchMedia("(pointer: coarse)").matches; } catch (_) { return false; } };
+export const hdActive = () => HD.on && HD.state === "ready";
+export const hdWants = () => HD.on;
+// 켜기/끄기. 켜면 드론 모델을 바로 받기 시작한다 (끝나면 cb 를 부른다)
+export function hdSet(on, cb) {
+  HD.on = !!on;
+  if (HD.on) hdLoad().then(() => { if (cb) cb(hdActive()); });
+  else if (cb) cb(false);
+}
+const shrinkImg = (img, max) => {
+  const w = img.width || img.naturalWidth, h = img.height || img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+  if (k >= 1 && !(img instanceof ImageBitmap)) return img;
+  const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); return c;
+};
+export function hdLoad() {
+  if (HD.p) return HD.p;
+  HD.state = "loading";
+  HD.p = (async () => {
+    try {
+      const [mod, j] = await Promise.all([import("../vendor/GLTFLoader.js"), fetch(new URL("hd-drone.json", HD_DIR)).then((r) => { if (!r.ok) throw new Error("hd-drone"); return r.json(); })]);
+      const bin = atob(j.glb), u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const gltf = await new Promise((res, rej) => new mod.GLTFLoader().parse(u8.buffer, "", res, rej));
+      let mesh = null; gltf.scene.traverse((o) => { if (o.isMesh && !mesh) mesh = o; });
+      if (!mesh) throw new Error("no mesh");
+      const mat = mesh.material, max = hdCoarse() ? 512 : 1024;   // 텍스처 크기 제한 (원본 2048²)
+      for (const k of ["map", "emissiveMap"]) if (mat[k] && mat[k].image) { mat[k].image = shrinkImg(mat[k].image, max); mat[k].needsUpdate = true; mat[k].anisotropy = 4; }
+      mesh.geometry.userData.shared = true;   // 기체마다 dispose 할 때 공유 지오메트리를 지우지 않는다
+      mesh.geometry.computeBoundingBox();
+      HD.box = mesh.geometry.boundingBox.clone(); HD.model = mesh; HD.state = "ready";
+    } catch (_) { HD.state = "fail"; HD.model = null; }
+    if (HD.state === "ready") hdPreload();   // 하늘 두 장도 이어서 (함대전·도시 맵을 고르기 전에 준비)
+    return HD.state === "ready";
+  })();
+  return HD.p;
+}
+// 모양 모델 한 대 (원본 외형 그룹 g 의 크기·가운데·앞쪽에 맞춰 붙인다). 준비 안 됐으면 null
+const HD_YAW = Math.PI;   // GLB 의 앞쪽이 -Z 가 아니면 여기서 돌린다
+export function hdDroneFor(g) {
+  if (!hdActive()) return null;
+  g.updateWorldMatrix(true, true);
+  const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), pb = new THREE.Box3();
+  g.traverse((o) => { if (o.isMesh && o.visible && o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); pb.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).applyMatrix4(inv)); } });
+  if (pb.isEmpty()) return null;
+  const ps = pb.getSize(new THREE.Vector3()), pc = pb.getCenter(new THREE.Vector3()), hs = HD.box.getSize(new THREE.Vector3()), hc = HD.box.getCenter(new THREE.Vector3());
+  const k = Math.max(ps.x, ps.z) / Math.max(hs.x, hs.z);
+  const m = HD.model.clone(); m.frustumCulled = true;
+  const w = new THREE.Group(); w.add(m); m.position.copy(hc).multiplyScalar(-1); w.rotation.y = HD_YAW; w.scale.setScalar(k); w.position.copy(pc);
+  w.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  w.userData.hd = true; return w;
+}
+// 이미지 → 텍스처 (있으면 바로, 없으면 null 을 주고 받기 시작한다). 받으면 cb(texture)
+function hdImage(name, max) {
+  return new Promise((res) => { const im = new Image(); im.decoding = "async"; im.onload = () => res(shrinkImg(im, max)); im.onerror = () => res(null); im.src = new URL(name, HD_DIR).href; });
+}
+// 하늘 전천구(등장방형) 만들기: 그림을 한 변 180° 로 펴고 거울로 이어 360° 를 채운다. band 위·아래는 가장자리 색으로 번지게
+//  mode "space": 그림이 적도 둘레 / "sky": 그림 아래끝이 지평선 바로 아래
+function skyCanvas(img, mode, W) {
+  const H = W / 2, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d"), hw = W / 2, hh = hw * (img.height / img.width);
+  const y0 = mode === "sky" ? H / 2 + H * 0.03 - hh : (H - hh) / 2;
+  const av = (row) => { const t = document.createElement("canvas"); t.width = t.height = 1; const q = t.getContext("2d"); q.drawImage(img, 0, row, img.width, 1, 0, 0, 1, 1); const d = q.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2]]; };
+  const top = av(0), bot = av(img.height - 1);
+  x.fillStyle = `rgb(${top})`; x.fillRect(0, 0, W, H / 2); x.fillStyle = `rgb(${bot})`; x.fillRect(0, H / 2, W, H / 2);
+  x.drawImage(img, 0, 0, img.width, 1, 0, 0, hw, Math.max(0, y0)); x.drawImage(img, 0, 0, img.width, 1, hw, 0, hw, Math.max(0, y0));   // 위 가장자리 줄 늘이기
+  x.drawImage(img, 0, img.height - 1, img.width, 1, 0, y0 + hh, hw, H); x.drawImage(img, 0, img.height - 1, img.width, 1, hw, y0 + hh, hw, H);
+  for (const [yy, col, up] of [[y0, top, true], [y0 + hh, bot, false]]) {   // 늘인 줄 → 평균색으로 서서히 (줄무늬 방지)
+    const L = H * 0.22, g = x.createLinearGradient(0, yy, 0, up ? yy - L : yy + L);
+    g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(1, `rgba(${col},1)`); x.fillStyle = g; x.fillRect(0, up ? yy - L : yy, W, L);
+  }
+  x.drawImage(img, 0, y0, hw, hh);
+  x.save(); x.translate(W, 0); x.scale(-1, 1); x.drawImage(img, 0, y0, hw, hh); x.restore();
+  return c;
+}
+function skyRot(c, rot) {
+  if (!rot) return c;
+  const o = document.createElement("canvas"); o.width = c.width; o.height = c.height; const x = o.getContext("2d"), off = Math.round(((rot / (Math.PI * 2)) % 1) * c.width);
+  x.drawImage(c, off, 0); x.drawImage(c, off - c.width, 0); return o;
+}
+const HD_SKY = { space: ["hd-space.jpg", "space", 4096, 2.07], citysky: ["hd-citysky.jpg", "sky", 4096, 0] };   // [파일, 모드, 가로, 돌릴 각도(rad)] — three r160 에는 backgroundRotation 이 없어 그림 자체를 돌려 둔다
+export function hdSky(name) {
+  if (!hdWants()) return Promise.resolve(null);
+  if (HD.tex[name]) return Promise.resolve(HD.tex[name]);
+  if (HD.pend[name]) return HD.pend[name];
+  const [f, mode, big, rot] = HD_SKY[name], W = hdCoarse() ? 2048 : big;   // 모바일은 절반
+  return (HD.pend[name] = hdImage(f, 2048).then((img) => {
+    if (!img) return null;
+    const t = new THREE.CanvasTexture(skyRot(skyCanvas(img, mode, W), rot)); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return (HD.tex[name] = t);
+  }));
+}
+// 파일럿 등급 휘장 (레벨 1-4,5-8,9-12,13-16,17-20 → 0~4). 켜 있지 않으면 빈 문자열
+export const hdEmblemIdx = (lv) => Math.max(0, Math.min(4, Math.floor((Math.max(1, lv) - 1) / 4)));
+export function hdEmblem(lv, cls = "") {
+  if (!hdWants()) return "";
+  return `<i class="hdem ${cls}" style="--i:${hdEmblemIdx(lv)}" role="img" aria-label="파일럿 등급 ${hdEmblemIdx(lv) + 1}"></i>`;
+}
+// 비행 장면 하늘 바꾸기: 함대전(fw_*) = 우주, 도시(city · city_r1 · city_r3) = 노을 하늘. 이미 받아 뒀으면 장면을 만들 때 바로, 아니면 받은 뒤 0.6초에 걸쳐 밝아진다 (갑작스런 밝기 변화 없이)
+const HD_BACKDROP = [[/^fw_/, "space", 1], [/^city(_r[13])?$/, "citysky", 0.85]];
+export function hdBackdrop(world, mapId) {
+  if (!hdWants() || !world || !world.scene) return;
+  const row = HD_BACKDROP.find((r) => r[0].test(mapId || "")); if (!row) return;
+  const [, name, k] = row, sc = world.scene, set = (t, from) => {
+    sc.background = t;
+    if (from >= 1) { sc.backgroundIntensity = k; return; }
+    const t0 = performance.now(); sc.backgroundIntensity = k * from;
+    const step = () => { const a = Math.min(1, (performance.now() - t0) / 600); sc.backgroundIntensity = k * (from + (1 - from) * a * a * (3 - 2 * a)); if (a < 1 && world.scene === sc) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  };
+  if (HD.tex[name]) set(HD.tex[name], 1);
+  else hdSky(name).then((t) => { if (t && world.scene === sc) set(t, 0.6); });
+}
+export function hdPreload() { if (hdWants()) { hdSky("space"); hdSky("citysky"); } }

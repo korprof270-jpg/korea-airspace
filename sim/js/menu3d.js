@@ -95,7 +95,7 @@ class Trail {
 
 // ── 모드별 미니 장면 ─────────────────────────────────────────
 // 반환: { group, tick(dt, t), view: { dist, h, look, angle, spin } }
-function playerDrone(s = 1.45) { const d = buildDrone(settings.drone, s, { parts: partLook() }); return d; }
+function playerDrone(s = 1.45) { const d = buildDrone(settings.drone, s, { parts: partLook(), hd: true }); return d; }
 function botDrone(kind, team, s = 1.35) { return buildDrone(botLook(kind, team), s, { halo: team ? 0xff3d4d : 0x2f8cff }); }
 
 function vRace() {
