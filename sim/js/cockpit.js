@@ -1,6 +1,7 @@
 // 조종석 효과 (1인칭 FPV 시점 전용): 캐노피 틀과 기둥(기동에 따라 관성으로 쏠린다), 유리 반사광, 속도선·회피 터널,
 // G 포스 시야 흐림, 피격 충격(틀이 튀고 맞은 쪽에서 불티), 가까운 폭발의 열기와 흔들림, 낮은 체력 심장 박동,
 // 미사일 경고등, 지면 접근 경고, 엔진 진동, 고속 바람 줄기. HUD 캔버스 맨 아래층에 그린다
+import { hdWants } from "./gfx.js";
 import { settings, clamp } from "./config.js";
 
 import * as THREE from "../vendor/three.module.min.js";
@@ -189,7 +190,7 @@ export class Cockpit {
     const c = this._ly || (this._ly = document.createElement("canvas"));
     this._lyK = key; c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
     const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-    const C = "rgba(90,220,255,", top = 30 * u;
+    const C = hdWants() ? "rgba(196,214,224," : "rgba(90,220,255,", top = 30 * u;
     const glow = (path, col, w) => { g.strokeStyle = col.replace(/[\d.]+\)$/, "0.18)"); g.lineWidth = w * 4; path(); g.stroke(); g.strokeStyle = col; g.lineWidth = w; path(); g.stroke(); };
     // 가장자리 어둠
     for (const sd of [-1, 1]) {
@@ -259,7 +260,7 @@ export class Cockpit {
 
   // 매 프레임 바뀌는 것만: 눈금 호(스로틀), 계기판 빛줄기, PWR 칸, 글자
   _dyn(h, s, W, H, u, thr, kmh, agl, me) {
-    const g = h.g, t = this.t, C = "rgba(90,220,255,", top = 30 * u, D = this._dy || { cy: H * 0.81, sy: H * 0.88 }, cy = D.cy, sy = D.sy;
+    const g = h.g, t = this.t, C = hdWants() ? "rgba(196,214,224," : "rgba(90,220,255,", top = 30 * u, D = this._dy || { cy: H * 0.81, sy: H * 0.88 }, cy = D.cy, sy = D.sy;
     // 눈금 호: 켜진 것·꺼진 것을 각각 한 번에 긋는다
     const n = 31, on = [], off = [];
     for (let i = 0; i < n; i++) { const k = i / (n - 1); (k <= thr ? on : off).push([W * (0.3 + 0.4 * k), top * 0.55 + (top * 1.15) * (1 - Math.pow(2 * k - 1, 2)) * 0.5 + 5 * u, i % 5 === 0]); }

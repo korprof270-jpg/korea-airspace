@@ -1,6 +1,7 @@
 // HUD(OSD): 2D 캔버스에 게임풍 파일럿 계기·마커·메시지를 그린다
 // 굵은 먹선 외곽 + 선명한 색 판으로 밤(네온)·낮(노을) 어느 배경에서도 읽히게 한다
 import { Cockpit } from "./cockpit.js";
+import { hdWants } from "./gfx.js";
 import * as THREE from "../vendor/three.module.min.js";
 import { settings, save, FLIGHT_MODE_INFO, HUD_DENSITY, HUD_DENSITY_NAMES, clamp } from "./config.js";
 
@@ -19,6 +20,11 @@ export const HC = {
   white: "#ffffff", dim: "#b4c2d4", gold: "#ffd24a", ok: "#35ff7a", cyan: "#3ad8ff", warn: "#ff5a4a",
   orange: "#ff8a2a", pink: "#ff5ad6", blue: "#5aa9ff", red: "#ff5a66",
 };
+// 실사 톤: 채도 높은 네온 대신 계기판처럼 차분한 색, 번지는 빛은 줄인다 (설정 gfxStyle=hd 일 때만 · 켜고 끄면 바로 바뀐다)
+const HC_BASE = { ...HC };
+const HC_HD = { dim: "#c6cdd6", gold: "#e9d08a", ok: "#93e3b0", cyan: "#a9dcec", warn: "#f09484", orange: "#eeb070", pink: "#e2a8d2", blue: "#a0c4ec", red: "#ee9096" };
+let _hdTone = false, GLOW = 1;
+function hudTone(on) { if (on === _hdTone) return; _hdTone = on; Object.assign(HC, on ? HC_HD : HC_BASE); GLOW = on ? 0.3 : 1; }
 const MODE_COLOR = { ACRO: "#ff5a1f", LOITER: "#2f7dff" };
 const CAM_SHORT = { fpv: "FPV", chase: "3인칭" };
 const COMPASS = { 0: "북", 90: "동", 180: "남", 270: "서" };
@@ -170,7 +176,7 @@ export class Hud {
   // 홀로그램 패널: 허공에 투사된 듯한 반투명 화면 (무전·설명용)
   //  o.col 색 · o.k 0→1 열림(가운데 선에서 위아래로 펼쳐짐) · o.t 시간(깜빡임·주사선 흐름) · o.emit 아래 투사점 [x,y]
   holo(x, y, w, h, o = {}) {
-    const g = this.g, u = this.u, col = o.col || "#5ff0ff", t = o.t || 0, k = Math.max(0, Math.min(1, o.k ?? 1));
+    const g = this.g, u = this.u, col = o.col || (_hdTone ? "#b9d6e2" : "#5ff0ff"), t = o.t || 0, k = Math.max(0, Math.min(1, o.k ?? 1));
     const cy = y + h / 2, hh = Math.max(2 * u, h * k);
     const fl = k < 1 ? 0.6 + Math.random() * 0.4 : 0.9 + 0.1 * Math.sin(t * 37) * Math.sin(t * 11.3);   // 열리는 동안 크게 깜빡
     const gx = (Math.sin(t * 13.7) > 0.985) ? (Math.random() - 0.5) * 8 * u : 0;                          // 가끔 옆으로 튀는 글리치
@@ -193,7 +199,7 @@ export class Hud {
     sb.addColorStop(0, col + "00"); sb.addColorStop(0.5, col + "26"); sb.addColorStop(1, col + "00");
     g.fillStyle = sb; g.fillRect(X, by - 14 * u, w, 28 * u);
     g.restore();
-    g.shadowColor = col; g.shadowBlur = 10 * u;
+    g.shadowColor = col; g.shadowBlur = 10 * u * GLOW;
     g.strokeStyle = col + "aa"; g.lineWidth = 1.2 * u; g.strokeRect(X + 0.5, Y + 0.5, w - 1, hh - 1);
     const c = Math.min(14 * u, hh * 0.4); g.strokeStyle = col; g.lineWidth = 2.4 * u; g.beginPath();   // 모서리 꺾쇠
     for (const [px, py, dx, dy] of [[X, Y, 1, 1], [X + w, Y, -1, 1], [X, Y + hh, 1, -1], [X + w, Y + hh, -1, -1]]) { g.moveTo(px, py + dy * c); g.lineTo(px, py); g.lineTo(px + dx * c, py); }
@@ -203,7 +209,7 @@ export class Hud {
   }
   // 홀로그램 글자 (번지는 빛)
   holoText(s, x, y, o = {}) {
-    const g = this.g; g.save(); g.shadowColor = o.glow || o.color || "#5ff0ff"; g.shadowBlur = (o.blur ?? 8) * this.u;
+    const g = this.g; g.save(); g.shadowColor = o.glow || o.color || "#5ff0ff"; g.shadowBlur = (o.blur ?? 8) * this.u * GLOW;
     this.text(s, x, y, { ...o, shadow: false }); g.restore();
   }
   plate(x, y, w, h, o = {}) {
@@ -506,6 +512,7 @@ export class Hud {
 
   // ── 공통 비행 계기 ──
   drawFlight(session, dt) {
+    hudTone(hdWants());
     const pl = session.player, b = pl.body, cam = session.camera, inp = session.game.input;
     this.inp = inp;
     this.t += dt;
@@ -907,5 +914,5 @@ export class Hud {
   }
 }
 
-const SPEED_TAPE = { range: 70, step: 5, major: 20, min: 0, int: true, label: "속도", unit: "km/h", color: HC.gold };
-const ALT_TAPE = { range: 28, step: 2, major: 10, min: 0, max: undefined, label: "고도", unit: "m", color: HC.cyan };
+const SPEED_TAPE = { range: 70, step: 5, major: 20, min: 0, int: true, label: "속도", unit: "km/h", get color() { return HC.gold; } };
+const ALT_TAPE = { range: 28, step: 2, major: 10, min: 0, max: undefined, label: "고도", unit: "m", get color() { return HC.cyan; } };

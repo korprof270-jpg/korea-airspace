@@ -375,7 +375,14 @@ export class SpaceBattle {
     L.push({ x, y, z, vx, vy, vz, t: 0, T, s0, s1, r: _c.r, g: _c.g, b: _c.b, a, drag });
   }
   boom(x, y, z, size, hot = 1) {
-    const fx = this.Q.fxm; this.spr(0, x, y, z, 0, 0, 0, 0.9, size * 0.4, size * 1.5, 0xffb060, 0.8 * hot); this.spr(0, x, y, z, 0, 0, 0, 1.4, size * 0.2, size * 0.8, 0xff6a20, 0.7 * hot);
+    const fx = this.Q.fxm;
+    if (hdActive()) {   // 실사 톤: 짧은 백열 중심 → 주황 불덩이 → 오래 남는 검은 연기. 번쩍임 없이 서서히 커지고 사그라든다
+      this.spr(0, x, y, z, 0, 0, 0, 0.7, size * 0.18, size * 0.7, 0xfff0d8, 0.5 * hot); this.spr(0, x, y, z, 0, 0, 0, 1.3, size * 0.35, size * 1.3, 0xff9a48, 0.62 * hot);
+      this.spr(0, x, y, z, 0, 0, 0, 2.2, size * 0.3, size * 1.1, 0xb8481c, 0.4 * hot);
+      const k2 = (this.t * 100) | 0;
+      for (let i = 0, n = Math.round(9 * fx); i < n; i++) { const a = hsh(i, k2) * PI * 2, e = (hsh(i + 4, k2) - 0.5) * 2, v = size * (0.3 + hsh(i + 8, 3) * 0.8); this.spr(1, x, y, z, Math.cos(a) * v, e * v * 0.5, Math.sin(a) * v, 3.6, size * 0.35, size * 1.5, 0x26231f, 0.42, 1.1); }
+      return;
+    } this.spr(0, x, y, z, 0, 0, 0, 0.9, size * 0.4, size * 1.5, 0xffb060, 0.8 * hot); this.spr(0, x, y, z, 0, 0, 0, 1.4, size * 0.2, size * 0.8, 0xff6a20, 0.7 * hot);
     const k = (this.t * 100) | 0;
     for (let i = 0, n = Math.round(6 * fx); i < n; i++) { const a = hsh(i, k) * PI * 2, e = (hsh(i + 4, k) - 0.5) * 2, v = size * (0.4 + hsh(i + 8, 3)); this.spr(1, x, y, z, Math.cos(a) * v, e * v * 0.6, Math.sin(a) * v, 2.2, size * 0.3, size * 1.1, 0x40362e, 0.5, 1.2); }
   }
@@ -455,7 +462,9 @@ export class SpaceBattle {
       if (s.dead || !(s.bT > 0) || nb >= 80) continue; const C = FW.CL[s.k], dur = C.bm ? C.bm.dur : 1.5, el = dur - s.bT, env = clamp(Math.min(el / 0.3, s.bT / 0.4), 0, 1) * (0.55 + 0.45 * (s.bdmg || 1));
       const dx = s.bdx || 0, dy = s.bdy || 0, dz = s.bdz || 1, k = s.me ? s.r * 0.95 + 260 : s.r * 0.95, a = new V3(s.x + dx * k, s.y + dy * k, s.z + dz * k), b = new V3(s.bx, s.by, s.bz);
       const w = Math.max(10 + s.r * 0.06, _v3.copy(a).add(b).multiplyScalar(0.5).distanceTo(cp) * 0.0045) * (s.me ? 0.45 : s.k === "flag" || s.k === "sta" ? 1.4 : 1);
-      this._seg(this.beamO, nb, a, b, w * 3.2, SIDE[s.side], env * 0.22); this._seg(this.beamI, nb, a, b, w, s.side ? 0xffe0d0 : 0xe8fcff, env * 0.9); nb++;
+      if (hdActive()) { this._seg(this.beamO, nb, a, b, w * 4.2, SIDE[s.side], env * 0.1); this._seg(this.beamI, nb, a, b, w * 0.55, s.side ? 0xfff0e4 : 0xf4fcff, env); }   // 실사: 가는 백열 심 + 옅은 번짐
+      else { this._seg(this.beamO, nb, a, b, w * 3.2, SIDE[s.side], env * 0.22); this._seg(this.beamI, nb, a, b, w, s.side ? 0xffe0d0 : 0xe8fcff, env * 0.9); }
+      nb++;
       if (((this.t * 30) | 0) % 2 === 0) { this.spr(0, b.x, b.y, b.z, 0, 0, 0, 0.5, w * 3, w * 7, s.side ? 0xff8040 : 0x80e0ff, 0.6 * env); this.spr(0, a.x, a.y, a.z, 0, 0, 0, 0.4, w * 3, w * 6, SIDE[s.side], 0.5 * env); }
     }
     nb = this._cannon(dt, nb, cp);
@@ -490,7 +499,9 @@ export class SpaceBattle {
       // 줄기와 카메라 사이 거리 → 가까우면 흐리게 (눈부심 방지)
       _v2.subVectors(cp, a); const L2 = c.len * c.len, tt = clamp(_v2.dot(_v3.set(c.dx, c.dy, c.dz)) / Math.max(1, c.len), 0, c.len), cd = _v2.addScaledVector(_v3, -tt).length(), dim = clamp(cd / 260, 0.18, 1);
       const w = Math.max(22, R * 0.13) * (0.6 + 0.4 * env);
-      this._seg(this.beamO, nb, a, b, w * 3.4, 0x8fe0ff, env * 0.18 * dim); this._seg(this.beamI, nb, a, b, w, 0xe8fcff, env * 0.8 * dim); nb++;
+      if (hdActive()) { this._seg(this.beamO, nb, a, b, w * 4.4, 0x8fe0ff, env * 0.09 * dim); this._seg(this.beamI, nb, a, b, w * 0.55, 0xf4fcff, env * 0.9 * dim); }
+      else { this._seg(this.beamO, nb, a, b, w * 3.4, 0x8fe0ff, env * 0.18 * dim); this._seg(this.beamI, nb, a, b, w, 0xe8fcff, env * 0.8 * dim); }
+      nb++;
       this._core(mz, R * 0.5 * env, 0.5 * env * dim);
       if (((this.t * 12) | 0) % 2 === 0) this.spr(0, b.x, b.y, b.z, 0, 0, 0, 0.7, w * 2, w * 6, 0xa0e8ff, 0.5 * env * dim);
       if (Math.random() < 0.3) this.boom(tg.x + (Math.random() - 0.5) * tg.r, tg.y + (Math.random() - 0.5) * tg.r * 0.3, tg.z + (Math.random() - 0.5) * tg.r, tg.r * 0.4, 0.7 * env);
