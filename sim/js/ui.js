@@ -107,24 +107,24 @@ const MODE_META = {
 // 타이틀 배경 장면 (sim/img/title): 파일 이름, 아래 작은 표시
 const TITLE_SLIDES = [["fleet", "함대전 · 전열 교전"], ["orbit", "돌파 작전 · 궤도 요새"], ["7-training", "도심 · 노을 진 밤거리"], ["4-story", "스토리 · 달 기지"],
   ["11-ail", "레이싱 · 에일 행성"], ["6-vault", "스토리 · 제국 코어 저장고"], ["1-race", "레이싱 · 석양의 항만"], ["9-empire", "레이싱 · 기계제국 수도"],
-  ["5-tracking", "트래킹 · 화산섬"], ["3-freestyle", "프리스타일 · 붉은 협곡"], ["8-snow", "프리스타일 · 설국 산장"], ["2-combat", "서바이벌 · 네온 아레나"]];   // 실사 설정으로 찍은 컷 (tools/dev/title-shots.cjs)
+  ["5-tracking", "트래킹 · 화산섬"], ["3-freestyle", "프리스타일 · 붉은 협곡"], ["8-snow", "프리스타일 · 설국 산장"]];   // 실사 설정으로 찍은 컷 (tools/dev/title-shots.cjs)
 // 메인 메뉴의 세 갈래와 하위 메뉴 카드 (이미지 = sim/img/title)
 const HUB = {
   practice: { name: "연습 모드", en: "PRACTICE", c: "#ffd24a", img: "7-training", desc: "조작을 익히는 곳", items: ["training", "trick", "free"] },
   story: { name: "스토리 모드", en: "STORY", c: "#3dd68c", img: "4-story", desc: "노을의 날개 · 갈림길마다 작전 선택" },
-  // 첫 페이지: 연습 · 스토리 · 레이싱 · 미션 · 서바이벌 (게임 모드 묶음은 풀었다. 코드는 남겨 둠)
+  // 첫 페이지: 연습 · 스토리 · 레이싱 · 돌파 작전 · 함대전 (서바이벌과 미션 묶음은 메뉴에서 뺐다. 서바이벌 코드는 스토리 임무가 함께 쓴다)
   race: { name: "레이싱", en: "RACING", c: "#ff5a1f", img: "1-race", desc: "게이트를 지나 결승선까지" },
-  mission: { name: "미션", en: "MISSION", c: "#35ff7a", img: "6-vault", desc: "작전을 하나씩 돌파", items: ["strike", "fleetwar"] },   // 미션 종류를 한 줄씩 쌓는다 — 새 미션 모드는 이 목록 끝(아래)에 붙인다
-  survival: { name: "서바이벌", en: "SURVIVAL", c: "#ff3d5a", img: "2-combat", desc: "팀 파이트" },
-  game: { name: "게임 모드", en: "GAME", c: "#ff5a1f", img: "2-combat", desc: "레이싱·공중전으로 겨루기", items: ["race", "mission", "survival"], hidden: true },   // 드론 태그·깃발뺏기는 메뉴에서 뺐다 (코드는 남겨 둠)   // 트래킹·프리스타일은 메뉴에서 숨김 (코드는 남겨 둠) //   // 레이드는 메뉴에서 뺐다 (사용자 요청)
+  strike: { name: "돌파 작전", en: "STRIKE", c: "#35ff7a", img: "orbit", desc: "진영 셋의 미션 30개를 차례로 돌파" },
+  fleetwar: { name: FW_META.name, en: FW_META.en, c: FW_META.c, img: "fleet", desc: "드론으로 뛰어드는 대규모 우주 함대전" },
+  game: { name: "게임 모드", en: "GAME", c: "#ff5a1f", img: "9-empire", desc: "레이싱·공중전으로 겨루기", items: ["race", "strike", "fleetwar"], hidden: true },   // 드론 태그·깃발뺏기는 메뉴에서 뺐다 (코드는 남겨 둠)   // 트래킹·프리스타일은 메뉴에서 숨김 (코드는 남겨 둠) //   // 레이드는 메뉴에서 뺐다 (사용자 요청)
 };
 const SUB = {
   training: { img: "7-training" },
   trick: { name: "트릭 연습", en: "TRICKS", c: "#ff5ad6", img: "3-freestyle", desc: "시범을 보고 묘기를 따라 합니다." },
   free: { name: "자유 비행", en: "FREE FLIGHT", c: "#21d4fd", img: "8-snow", desc: "시간 제한 없는 자유 비행" },
   raid: { name: "레이드", en: "RAID · 우주 전쟁", c: "#b44cff", img: "4-story", desc: "매시 정각부터 1시간 열리는 공동 보스전" },
-  race: { img: "1-race" }, tracking: { img: "5-tracking" }, freestyle: { img: "3-freestyle" }, survival: { img: "2-combat" },
-  pve: { name: "PVE", en: "PVE · AI 대전", c: "#ff3d5a", img: "2-combat", desc: "AI 드론과 싸우는 서바이벌" },
+  race: { img: "1-race" }, tracking: { img: "5-tracking" }, freestyle: { img: "3-freestyle" }, survival: { img: "9-empire" },
+  pve: { name: "PVE", en: "PVE · AI 대전", c: "#ff3d5a", img: "9-empire", desc: "AI 드론과 싸우는 서바이벌" },
   fleetwar: FW_META,   // 함대전 (fleetwarui.js)
   ctf: CTF_META,
   mission: { name: "미션", en: "MISSION", c: "#35ff7a" },
@@ -210,7 +210,7 @@ export class UI {
       // 비행 중 H: HUD 표시 수준 전환(전체 → 최소 → 끄기). 실제 전환은 HUD 가 입력 큐에서 꺼내 처리
       if (e.code === "KeyH" && !e.repeat && this.game.state === "play" && !(e.target instanceof HTMLInputElement)) { this.game.input.queue.push("hud"); return; }
       // 타이틀: 아무 키나 누르면 메뉴로
-      if (this.screen === "title" && !["ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight"].includes(e.code)) { e.preventDefault(); this.a_enter(); return; }
+      if ((this.screen === "title" || this.screen === "intro") && !["ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight"].includes(e.code)) { e.preventDefault(); this.a_enter(); return; }
       if (e.code === "Escape" && this._rebind) { this._rebind = null; this.game.input.suppressNavUntil = 0; this.redraw(); return; }
       if (e.code === "Escape" && this.root.querySelector("[data-ovl]")) { this.a_ovclose(); return; }
       // 하위 메뉴(.lm): 방향키는 패드처럼 가까운 칸·단추로 (Enter 는 고른 단추를 누른다)
@@ -253,7 +253,11 @@ export class UI {
     if (sc && this._scroll && this._scroll.name === name) sc.scrollTop = this._scroll.y;
     this._scroll = null;
     this._syncStage();
-    if (name === "title") this._titleShow(); else clearInterval(this._slideT);
+    if (name === "title") { this._titleShow(); this._introLoad(); } else clearInterval(this._slideT);
+    // 처음에는 조용히 있다가 메인 메뉴가 뜰 때부터 메뉴 음악을 튼다
+    const mu = this.game.music;
+    if (name === "intro" || (name === "title" && !this._introDone)) { if (mu) mu.setMood("-"); this._hush = true; } else if (this._hush) { this._hush = false; if (mu) mu.setMood(null); }
+    if (name === "intro") this._introPlay();
     if (name === "setup") this.game.thumbs.want("map", [...(this.sel.mode === "race" ? RACE_MAP_LIST : this.sel.mode === "freestyle" ? TRAIN_MAP_LIST : []), ...MAP_LIST, ...TF_MAP_LIST, ...RACE_MAP_LIST, ...TRAIN_MAP_LIST].map((mp) => mp.id));
     if (name === "setup") { try { RGN.mountAll(this.root); } catch (e) { for (const b of this.root.querySelectorAll(".rgnbox")) b.style.display = "none"; } }   // 돌파 작전: 작전 지역 지형 홀로그램
     if (name === "hangar") this._wantThumbs();
@@ -368,7 +372,40 @@ export class UI {
       load((i + 1) % els.length);
     }, 4800);
   }
-  a_enter() { if (this.screen === "title") this.show("main"); }
+  // START → 시작 영상(이번 실행에서 한 번) → 메인 메뉴. 브라우저는 누르기 전에 소리를 막으므로 START 를 누른 뒤에 튼다
+  a_enter() {
+    if (this.screen === "intro") return this.a_introskip();
+    if (this.screen !== "title") return;
+    if (this._introDone || !this._introV) return this.show("main");
+    this._introDone = true; this.show("intro");
+  }
+  _introLoad() {   // 타이틀이 떠 있는 동안 미리 받는다
+    if (this._introDone || this._introV) return;
+    const v = (this._introV = document.createElement("video"));
+    v.playsInline = true; v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", ""); v.preload = "auto"; v.disablePictureInPicture = true; v.src = "img/title/intro.mp4";
+  }
+  s_intro() { return `<div class="screen intro" data-a="introskip" aria-label="시작 영상 — 누르면 건너뛰기"></div>`; }
+  _introPlay() {
+    const v = this._introV, box = this.root.querySelector(".intro"); if (!v || !box) return this._introEnd(true);
+    box.appendChild(v); this._introT0 = performance.now(); this._introOut = false;
+    v.muted = !!settings.mute; try { v.volume = clamp(settings.volume ?? 1, 0, 1); } catch (_) { /* iOS 는 기기 음량만 */ }
+    v.onended = () => this._introEnd(); v.onerror = () => this._introEnd(true);
+    const go = () => { const p = v.play(); return p && p.catch ? p : Promise.resolve(); };
+    go().catch(() => { if (this._introOut) return; v.muted = true; return go().catch(() => this._introEnd(true)); });   // 소리가 막히면 소리 없이라도
+    // 5초 동안 한 장면도 나아가지 않으면(느린 연결) 기다리지 않고 메뉴로
+    let last = -1, at = performance.now(); clearInterval(this._introW);
+    this._introW = setInterval(() => { const n = performance.now(); if (document.hidden) { v.pause(); at = n; return; } if (v.paused && !v.ended && !this._introOut && last >= 0) go().catch(() => {}); if (v.currentTime !== last) { last = v.currentTime; at = n; } else if (n - at > 5000) this._introEnd(true); }, 250);
+  }
+  a_introskip() { if (performance.now() - (this._introT0 || 0) > 350) this._introEnd(); }   // START 를 두 번 누른 것은 건너뛰기로 치지 않는다
+  _introEnd(now) {
+    if (this._introOut) return; this._introOut = true;
+    clearInterval(this._introW);
+    const v = this._introV, box = this.root.querySelector(".intro"); this._introV = null;
+    const fin = () => { if (v) { v.onended = v.onerror = null; v.pause(); v.removeAttribute("src"); v.load(); v.remove(); } if (this.screen === "intro") this.show("main"); };
+    if (now || !box) return fin();
+    box.classList.add("out"); const v0 = v ? v.volume : 0; let i = 0;   // 0.35초에 걸쳐 어두워지며 소리도 함께 줄인다
+    const t = setInterval(() => { i++; try { v.volume = Math.max(0, v0 * (1 - i / 7)); } catch (_) { /* 무시 */ } if (i >= 7) { clearInterval(t); fin(); } }, 50);
+  }
 
   // ── 난이도 선택 오버레이 (설정 화면 위에 겹쳐 뜬다) ──
   _openDiff(andStart) {
@@ -425,7 +462,7 @@ export class UI {
   }
   a_hub(v) {
     if (v === "story") { this._group = null; this._stDetail = false; this.sel.mode = "challenge"; this.sel.stab = "main"; this._persist(); return this.show("setup"); }
-    if (v === "race" || v === "survival") { this._group = null; return this.a_sub(v); }   // 첫 페이지 카드에서 바로 설정으로 (뒤로 = 첫 페이지)
+    if (v === "race" || v === "strike" || v === "fleetwar") { this._group = null; return this.a_sub(v); }   // 첫 페이지 카드에서 바로 설정으로 (뒤로 = 첫 페이지)
     if (HUB[v]) { this._group = v; this.show("group"); }
   }
   // ── 하위 메뉴: 연습(비행훈련·자유 비행) / 게임(레이싱·트래킹·프리스타일·서바이벌) ──
@@ -498,7 +535,7 @@ export class UI {
   s_raid() {
     const now = Date.now(), left = 3600 - Math.floor((now % 3600000) / 1000), wv = Math.floor(((now % 3600000) / 1000) / 600) + 1;
     const cards = [
-      ["join", { name: "참가", en: "JOIN RAID", c: "#ff3d4d", img: "2-combat", desc: "지금 진행 중인 레이드에 바로 합류. 맞히고 격추해 모은 ⓟ로 화력·장갑·기동·스킬을 강화합니다.", list: ["언제든 참가·이탈", "ⓟ 업그레이드", "연속 격추 궤도 폭격"] }],
+      ["join", { name: "참가", en: "JOIN RAID", c: "#ff3d4d", img: "9-empire", desc: "지금 진행 중인 레이드에 바로 합류. 맞히고 격추해 모은 ⓟ로 화력·장갑·기동·스킬을 강화합니다.", list: ["언제든 참가·이탈", "ⓟ 업그레이드", "연속 격추 궤도 폭격"] }],
       ["spec", { name: "관전", en: "SPECTATE", c: "#21d4fd", img: "4-story", desc: "싸우지 않고 보스와 참가자들을 따라다니며 지켜봅니다. [발사] 버튼으로 대상을 바꿉니다.", list: ["보스·참가자 시점 전환", "피해 순위판"] }],
     ].map(([k, o], i) => this._hcard("raidgo", k, o, i)).join("");
     setTimeout(() => this._raidStatus(), 0);
@@ -566,7 +603,6 @@ export class UI {
   }
   a_sub(v) {
     if (v === "raid") return this.show("raid");
-    if (v === "mission") { this._group = "mission"; return this.show("group"); }   // 미션 카드 → 미션 종류 목록
     if (v === "survival") v = "pve";   // PVP 는 당분간 뺐다: 서바이벌은 바로 AI 대전 설정으로
     if (v === "pvp") return;   // PVP 는 당분간 막아 둠
     if (v === "pve") v = "survival";
@@ -597,8 +633,6 @@ export class UI {
     if (this.game.state === "pause") return this.show("pause");
     // 스토리: 인연·엔딩 / 장 안쪽(단계·브리핑) → 장 고르기 타일
     if (this.screen === "setup" && this.sel.mode === "challenge" && ((this.sel.stab || "main") !== "main" || this._stDetail)) { this.sel.stab = "main"; this._stDetail = false; this._persist(); return this.show("setup"); }
-    // 돌파 작전 그림 타일 → 서바이벌 '미션 종류' 단계 (팀 파이트 쪽이 펼쳐진다)
-    if (this.screen === "setup" && this.sel.mode === "survival" && this.sel.svType === "strike") { this._group = "mission"; this._scroll = null; return this.show("group"); }   // 돌파 작전 → 미션 목록
     if (this.screen === "setup" && this._group) return this.show("group");   // 하위 메뉴에서 들어왔으면 그리로
     if (this.screen === "pvp") return this._pvBack();
     if (this.screen === "raid") return this.show("group");

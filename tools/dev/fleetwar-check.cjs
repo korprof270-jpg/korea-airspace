@@ -53,7 +53,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   }
 
   await boot();
-  await page.evaluate(async () => { const FW = await import("./js/fleetwarcore.js"); FW.clear(); const g = window.__game; g.ui.sel.mode = "fleetwar"; g.ui._group = "mission"; g.ui.show("setup"); });
+  await page.evaluate(async () => { const FW = await import("./js/fleetwarcore.js"); FW.clear(); const g = window.__game; g.ui.sel.mode = "fleetwar"; g.ui._group = null; g.ui.show("setup"); });
   await wait(1200);
   // ── 1) 성계도
   chk(!!(await page.$(".fwholo.map")), "성계도 화면");

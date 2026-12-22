@@ -2,7 +2,6 @@
 const GATE = (i, up, look, side = 0) => `const G=s.world.def.tracks[0].gates,a=V(G[${i}].p),b=V(G[${look}].p),d=b.clone().sub(a).setY(0).normalize();P.copy(a).addScaledVector(d,-14).add(new THREE.Vector3(-d.z*${side},${up},d.x*${side}));L.copy(b);L.y+=3;`;
 module.exports = {
   "1-race": { map: "factory", fn: GATE(1, 5, 2), drone: [-0.55, 0.2, 1.6, -2.55, -0.55, -0.25] },
-  "2-combat": { map: "arena", cam: [-58, 24, 30], look: [10, 12, -10], fov: 70, drone: [0.55, 0.25, 1.6, 2.55, -0.55, 0.25] },
   "3-freestyle": { map: "canyon", drone: [0.55, 0.3, 1.6, 2.55, -0.55, 0.25] },
   "4-story": { map: "moon", drone: [-0.55, 0.3, 1.6, -2.55, -0.55, -0.25] },
   "5-tracking": { map: "island", drone: [0.58, 0.35, 1.6, 2.55, -0.55, 0.25] },

@@ -69,7 +69,7 @@ export class PadUI {
     const g = this.game, inp = g.input;
     // 비행 중에는 HUD 가 따로 표시하므로 칩을 숨긴다
     this.chip.classList.toggle("off", g.state === "play" || (g.state === "pause" && !g.ui.screen) || !!document.querySelector(".vn"));
-    this.chip.classList.toggle("mini", !["title", "main", "group"].includes(g.ui.screen));
+    this.chip.classList.toggle("mini", !["title", "intro", "main", "group"].includes(g.ui.screen));
     const list = [];
     let n;
     while ((n = inp.takeNav())) list.push(n);
@@ -105,7 +105,7 @@ export class PadUI {
 
   _nav(n) {
     const g = this.game, ui = g.ui, sc = this._scope();
-    if (n === "any") { if (ui.screen === "title") ui.a_enter(); return; }
+    if (n === "any") { if (ui.screen === "title" || ui.screen === "intro") ui.a_enter(); return; }
     // 대화 장면: 선택지가 없으면 확인 = 다음 대사, 뒤로 = 건너뛰기
     if (sc.vn && !sc.el) {
       if (n === "ok") this._key("Enter");
@@ -113,7 +113,7 @@ export class PadUI {
       return;
     }
     if (!sc.el) return;
-    if (ui.screen === "title" && !sc.vn) { if (n === "ok") ui.a_enter(); return; }
+    if ((ui.screen === "title" || ui.screen === "intro") && !sc.vn) { if (n === "ok") ui.a_enter(); return; }
     if (n === "back") return this._back(sc);
     const items = this._items(sc.el);
     if (!items.length) return;

@@ -6,7 +6,7 @@ import { ctfMapIds, hasSites } from "./modes/ctfsites.js";
 import { ROLES, ROLE_IDS, DIFFS } from "./modes/ctf.js";   // registerMode("ctf")
 
 export const CTF_META = {
-  name: "깃발뺏기", en: "CAPTURE THE FLAG", icon: "⚑", c: "#ffc928", img: "2-combat",
+  name: "깃발뺏기", en: "CAPTURE THE FLAG", icon: "⚑", c: "#ffc928", img: "9-empire",
   desc: "3대3 깃발전. 적 깃발을 가져와 우리 기지에 닿으면 1점",
   long: "나 + AI 아군 둘 대 AI 셋. 역할(스카우트·건십·가드)을 고르고 적 깃발을 훔쳐 오세요. 먼저 3번 귀환하거나 4분 뒤 더 많은 팀이 승리.",
   tags: ["3 대 3", "역할 3종", "전용 맵", "4분"],

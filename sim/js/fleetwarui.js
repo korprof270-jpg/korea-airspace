@@ -353,7 +353,7 @@ const T = {
   },
   // 모드가 돌려주는 결과: { res: win | lose | abort, zi, ratio }
   fwZoneDone(rep) {
-    const g = this.game; this.sel.mode = "fleetwar"; this._group = "mission"; g.quit(); this.show("setup");
+    const g = this.game; this.sel.mode = "fleetwar"; this._group = null; g.quit(); this.show("setup");
     const st = FW.load(), u = this._fwU(); if (!st || !st.orb) return this.redraw();
     const O = st.orb;
     if (rep && rep.res !== "abort") { FW.zoneResult(O, rep.zi, rep.res, rep.ratio); u.sel = rep.zi; } else O.in = -1;

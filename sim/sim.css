@@ -397,6 +397,10 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
 /* ── 타이틀 화면 ── */
 #ui > .screen.titlescreen { cursor: pointer; overflow: hidden; align-items: center; justify-content: flex-start; padding-top: clamp(28px, 11vh, 110px); text-align: center; user-select: none;
   background: radial-gradient(70% 60% at 50% 55%, rgba(6, 9, 20, 0) 30%, rgba(6, 9, 20, 0.55) 75%, rgba(6, 9, 20, 0.92)); }
+#ui > .screen.intro { position: fixed; inset: 0; padding: 0; background: #000; cursor: pointer; overflow: hidden; z-index: 5; }
+.intro video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; animation: introIn 0.4s ease both; }
+.intro.out video { opacity: 0; animation: none; transition: opacity 0.34s linear; }
+@keyframes introIn { from { opacity: 0; } }
 .titlescreen .slides { position: absolute; inset: 0; background: #070b18; pointer-events: none; }
 .titlescreen .slide { position: absolute; inset: 0; margin: 0; opacity: 0; transition: opacity 1.4s ease; }
 .titlescreen .slide img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.04); }
@@ -1211,6 +1215,7 @@ body.nocur, body.nocur * { cursor: none !important; }
 
 /* 첫 페이지 다섯 줄: 줄이 낮아져 아래 칩 목록은 뺀다 (설명 한 줄만) */
 .hcards.wide.n5 .hlist { display: none; }
+@media (max-height: 500px) { .hcards.wide.n5 .hcard .htx { padding-top: 0; } .hcards.wide.n5 .hcard .htx em { display: none; } }
 
 /* ══ 하위 메뉴 (연습 · 스토리 · 레이싱 · 미션 · 서바이벌 · 돌파 작전 …) — 첫 페이지와 같은 양식 ══
    틀: .screen.hub.lm = 머리줄(뒤로 + 제목) · 목록/스크롤 영역 · 아래 단추줄(.startbar)

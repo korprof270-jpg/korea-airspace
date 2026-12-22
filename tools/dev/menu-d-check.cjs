@@ -1,7 +1,7 @@
 // 메뉴 점검: 첫 페이지(5줄)와 모든 하위 메뉴가 같은 양식인지 — 클릭으로 따라가며
-//  1) 첫 페이지 카드 5장 → 레이싱·서바이벌은 설정 화면으로, 연습·미션·스토리는 목록으로
+//  1) 첫 페이지 카드 5장 → 레이싱·돌파 작전·함대전은 바로 그 화면으로, 연습·스토리는 목록으로
 //  2) 하위 메뉴는 모두 같은 틀: .screen.hub.lm + 머리줄(← 뒤로 + 영문 라벨·제목) 같은 자리·크기·글꼴, 목록 칸은 첫 페이지와 같은 .hcard, 아래 단추줄(.startbar)도 같은 자리
-//  3) 연습: 비행훈련 · 트릭 연습 · 자유 비행 / 미션: 돌파 작전 · 함대전 · 미로찾기 (드론 태그는 메뉴 어디에도 없다)
+//  3) 연습: 비행훈련 · 트릭 연습 · 자유 비행 (서바이벌·미션 묶음·드론 태그는 메뉴 어디에도 없다)
 //  4) 잠긴 칸(스토리 장 · 돌파 작전 진영)은 disabled 이고 눌러도 화면이 바뀌지 않는다
 //  5) 돌파 작전: 인원 전환 · 시작(출격 설정 확인, 실제 출격은 막음) · 처음부터/이어하기
 //  6) 키보드(방향키 + Enter, Esc) · 게임패드 이동, 가로 넘침 · 글자 잘림 · 44px 미만 터치 대상 없음
@@ -57,11 +57,12 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
       const sm = await small(); chk(!sm.length, `${name}: 작은 터치 대상 없음 ${sm}`);
     };
 
-    // ── 첫 페이지: 연습 · 스토리 · 레이싱 · 미션 · 서바이벌 (한 줄씩)
+    // ── 첫 페이지: 연습 · 스토리 · 레이싱 · 돌파 작전 · 함대전 (한 줄씩)
     let s = await st(), t = await rows();
-    chk(s.screen === "main" && t.map((x) => x.name).join(",") === "연습 모드,스토리 모드,레이싱,미션,서바이벌", `첫 페이지 카드 5장: ${t.map((x) => x.name).join(",")}`);
+    chk(s.screen === "main" && t.map((x) => x.name).join(",") === "연습 모드,스토리 모드,레이싱,돌파 작전,함대전", `첫 페이지 카드 5장: ${t.map((x) => x.name).join(",")}`);
     chk(t.every((x) => x.h >= 44), "첫 페이지 카드 44px 이상");
     chk(!(await page.evaluate(() => document.body.innerText.includes("드론 태그"))), "첫 페이지에 드론 태그 없음");
+    chk(!(await page.evaluate(() => /서바이벌|미션 선택/.test(document.body.innerText))) && !(await page.$('.hcard[data-v="mission"], .hcard[data-v="survival"]')), "첫 페이지에 서바이벌·미션 묶음 없음");
     await common("첫 페이지");
 
     // ── 기준 틀: 연습 모드
@@ -95,21 +96,9 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
     const goRef = gr.go || (await geo()).go;
     await back(); s = await st(); chk(s.screen === "main", "뒤로 → 첫 페이지");
 
-    // ── 서바이벌 = 팀 파이트
-    await click('.hcard[data-v="survival"]'); s = await st();
-    chk(s.screen === "setup" && s.mode === "survival" && s.sv === "tf" && s.isLm, "서바이벌 → 팀 파이트 설정 (통일 틀)");
-    chk((await page.$('[data-step="1"] .opt')) !== null && !(await page.$(".kindcard")), "옵션 줄 (미션 종류 칸 없음)");
-    await frameOk("서바이벌"); const gs = await sameFrame("서바이벌", { ...ref, go: goRef }); await common("서바이벌");
-    chk(gs.go === goRef, "레이싱·서바이벌 시작 단추 같은 자리");
-    await page.screenshot({ path: path.join(SHOTS, `submenu-survival-${tag}.png`) });
-    await back(); s = await st(); chk(s.screen === "main", "뒤로 → 첫 페이지");
-
-    // ── 미션 목록 → 돌파 작전
-    await click('.hcard[data-v="mission"]'); s = await st(); t = await rows();
-    chk(s.screen === "group" && s.isLm && t.map((x) => x.name).join(",") === "돌파 작전,함대전,미로찾기", `미션 목록: ${t.map((x) => x.name).join(",")}`);
-    chk(!(await page.evaluate(() => document.body.innerText.includes("드론 태그"))), "미션 목록에 드론 태그 없음");
-    await frameOk("미션"); await sameFrame("미션", { ...ref, go: null }); await common("미션");
-    await page.screenshot({ path: path.join(SHOTS, `submenu-mission-${tag}.png`) });
+    // ── 함대전 · 돌파 작전 (첫 페이지에서 바로)
+    await click('.hcard[data-v="fleetwar"]'); s = await st(); chk(s.screen === "setup" && s.mode === "fleetwar", "함대전 → 함대전 화면");
+    await click('.screen [data-a="back"]'); s = await st(); chk(s.screen === "main", "함대전 뒤로 → 첫 페이지");
     await click('.hcard[data-v="strike"]'); s = await st(); t = await rows();
     chk(s.lm.includes("lm-strike") && s.mode === "survival" && s.sv === "strike", "돌파 작전 진입");
     chk(t.map((x) => x.name).join(",") === "지구,기계제국,에일", `진영 목록: ${t.map((x) => x.name + (x.dis ? "(잠김)" : "") + (x.sub ? " " + x.sub : "")).join(" · ")}`);
@@ -123,7 +112,6 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
     await click(".startbar .primary");
     let cfg = await page.evaluate(() => window.__cfgs.pop());
     chk(cfg && cfg.mode === "strike" && cfg.camp === "earth" && cfg.op === 1 && cfg.run, `시작 → 지구 미션 1 출격 설정 (${cfg && cfg.mode} ${cfg && cfg.camp} ${cfg && cfg.op})`);
-    await back(); s = await st(); chk(s.screen === "group", "뒤로 → 미션 목록");
     await back(); s = await st(); chk(s.screen === "main", "뒤로 → 첫 페이지");
 
     // ── 스토리: 장 목록
@@ -153,11 +141,11 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
     const foc = () => page.evaluate(() => (document.activeElement || {}).dataset ? document.activeElement.dataset.v : null);
     const press = async (key) => { await page.keyboard.press(key); await page.waitForTimeout(40); return foc(); };
     chk((await press("ArrowRight")) === "practice", `첫 방향키 = 첫 카드 (${await foc()})`);
-    const walk = [["ArrowRight", "story"], ["ArrowDown", "race"], ["ArrowDown", "mission"], ["ArrowDown", "survival"], ["ArrowDown", "practice"], ["ArrowUp", "survival"]];
+    const walk = [["ArrowRight", "story"], ["ArrowDown", "race"], ["ArrowDown", "strike"], ["ArrowDown", "fleetwar"], ["ArrowDown", "practice"], ["ArrowUp", "fleetwar"], ["ArrowUp", "strike"]];
     const got = []; for (const [key] of walk) got.push(await press(key));
     chk(got.join(",") === walk.map((x) => x[1]).join(","), `방향키로 카드 사이 이동: ${got.join(" → ")}`);
     await page.keyboard.press("Enter"); await page.waitForTimeout(80); s = await st();
-    chk(s.screen === "setup" && s.mode === "survival" && s.sv === "tf", "Enter → 서바이벌 설정");
+    chk(s.screen === "setup" && s.mode === "survival" && s.sv === "strike", "Enter → 돌파 작전");
     await page.keyboard.press("Escape"); await page.waitForTimeout(80); s = await st(); chk(s.screen === "main", "Esc → 첫 페이지");
     // 하위 메뉴(연습) 키보드: 아래로 이동 + Enter
     await click('.hcard[data-v="practice"]'); await page.evaluate(() => { document.activeElement && document.activeElement.blur(); window.__game.padui._clear(); });
@@ -171,7 +159,7 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
     await page.waitForTimeout(900);
     const padAt = await page.evaluate(() => { const p = window.__game.padui, at = () => (p.cur && p.cur.isConnected ? p.cur.dataset.v : null); document.activeElement && document.activeElement.blur(); p._clear();
       p._nav("down"); const first = at(), seen = new Set([first]); for (const d of ["down", "down", "down", "down", "up", "up", "up", "up"]) { p._nav(d); seen.add(at()); }
-      for (const d of ["down", "down", "down", "down", "down", "down"]) { if (at() === "race") break; p._nav(d); } return [first, ["practice", "story", "race", "mission", "survival"].filter((v) => seen.has(v)).length, at(), [...seen].join("/")]; });
+      for (const d of ["down", "down", "down", "down", "down", "down"]) { if (at() === "race") break; p._nav(d); } return [first, ["practice", "story", "race", "strike", "fleetwar"].filter((v) => seen.has(v)).length, at(), [...seen].join("/")]; });
     chk(padAt[0] === "practice" && padAt[1] === 5 && padAt[2] === "race", `게임패드 첫 입력 = 첫 카드, 방향으로 카드 사이 이동 (${padAt.join(" · ")})`);
     await page.evaluate(() => window.__game.padui._nav("ok")); await page.waitForTimeout(80); s = await st();
     chk(s.screen === "setup" && s.mode === "race", `게임패드 확인 → ${s.mode} 설정`);
@@ -186,8 +174,8 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
     });
     await page.waitForTimeout(1200);
     await page.screenshot({ path: path.join(SHOTS, `submenu-main-${tag}.png`) });
-    await click('.hcard[data-v="mission"]'); await click('.hcard[data-v="strike"]'); await page.waitForTimeout(500);
-    t = await rows(); chk(t[0].sub === "5 / 15 · 목숨 5", `지구 진행 표시: ${t[0].sub}`);
+    await click('.hcard[data-v="strike"]'); await page.waitForTimeout(500);
+    t = await rows(); chk(t[0].sub === "5 / 30 · 목숨 5", `지구 진행 표시: ${t[0].sub}`);
     chk((await page.$$eval(".startbar button", (els) => els.map((e) => e.textContent.trim().replace(/\s*→$/, "")))).join(",") === "처음부터,이어하기 (미션 6)", "진행 있음: 처음부터 · 이어하기");
     await page.screenshot({ path: path.join(SHOTS, `submenu-strike-${tag}.png`) });
     await common("돌파 작전(진행)");
