@@ -8,7 +8,49 @@ import { RaceGuide } from "./raceguide.js";
 import * as GP from "../garage.js";
 
 const PACE = { easy: 0.42, normal: 0.62, hard: 0.86 }, RACE_PACE = 0.76;   // 레이싱은 난이도를 고르지 않는다: 보통과 어려움 사이로 고정 (이야기 임무만 임무에 정한 값)
-const NAMES = ["번개", "솔개", "매", "바람", "혜성", "제비"];
+const NAMES = ["번개", "솔개", "매", "바람", "혜성", "제비", "유성"];
+const LEDS = [0xff3b4a, 0x3f9bff, 0xffc400, 0xb765ff, 0x35ff9a, 0xff7a2a, 0xff5fc0];   // 라이벌의 LED · 궤적 빛깔
+const RIVALS = 7;   // 자유 레이싱: 첫 게이트를 지나면 합류하는 봇 수
+
+// LED 궤적: 기체마다 지나온 길을 LED 빛깔의 가는 빛줄기로 남긴다 (밝기 일정 · 뒤로 갈수록 서서히 옅어진다). 모든 기체를 한 번에 그린다
+const TN = 72, TSTEP = 0.8;   // 점 수 · 점 간격(m) → 꼬리 길이 약 57 m
+class LedTrails {
+  constructor(scene, cols) {
+    const K = cols.length, n = K * TN * 2; this.scene = scene; this.K = K; this.T = cols.map(() => ({ n: 0 }));
+    this.pos = new Float32Array(n * 3); this.dir = new Float32Array(n * 3); this.a = new Float32Array(n);
+    const side = new Float32Array(n), col = new Float32Array(n * 3), idx = [], c = new THREE.Color();
+    for (let k = 0; k < K; k++) {
+      c.set(cols[k]);
+      for (let i = 0; i < TN; i++) { const q = (k * TN + i) * 2; side[q] = -1; side[q + 1] = 1; for (const v of [q, q + 1]) col.set([c.r, c.g, c.b], v * 3); if (i < TN - 1) idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+    }
+    const g = (this.g = new THREE.BufferGeometry()), dyn = (a, s) => { const b = new THREE.BufferAttribute(a, s); b.setUsage(THREE.DynamicDrawUsage); return b; };
+    g.setAttribute("position", dyn(this.pos, 3)); g.setAttribute("aDir", dyn(this.dir, 3)); g.setAttribute("aA", dyn(this.a, 1));
+    g.setAttribute("aSide", new THREE.BufferAttribute(side, 1)); g.setAttribute("aCol", new THREE.BufferAttribute(col, 3)); g.setIndex(idx);
+    this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: `attribute vec3 aDir; attribute vec3 aCol; attribute float aA; attribute float aSide; varying vec3 vC; varying float vA; varying float vS;
+        void main() { vec3 v = cameraPosition - position; float d = length( v ); vec3 s = cross( aDir, v ); s /= max( length( s ), 1e-4 );
+          vC = aCol; vS = aSide; vA = aA * smoothstep( 0.8, 4.0, d ); gl_Position = projectionMatrix * viewMatrix * vec4( position + s * aSide * max( 0.055, d * 0.0032 ), 1.0 ); }`,
+      fragmentShader: `varying vec3 vC; varying float vA; varying float vS;
+        void main() { float e = 1.0 - abs( vS ), core = smoothstep( 0.55, 0.95, e ); gl_FragColor = vec4( ( vC * ( e * e * 0.8 + core * 0.9 ) + vec3( core * 0.22 ) ) * vA, 1.0 ); }` });
+    this.mesh = new THREE.Mesh(g, this.m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; scene.add(this.mesh);
+  }
+  reset(k) { this.T[k].n = 0; this.a.fill(0, k * TN * 2, (k + 1) * TN * 2); }
+  // 0 번 점이 기체 자리, 뒤로 갈수록 지나온 자리. 크게 튀면(재출발) 처음부터 다시 잇는다
+  push(k, x, y, z) {
+    const t = this.T[k], P = this.pos, D = this.dir, o = k * TN * 6;
+    const set = (i, a, b, c) => { const q = o + i * 6; P[q] = P[q + 3] = a; P[q + 1] = P[q + 4] = b; P[q + 2] = P[q + 5] = c; };
+    if (!t.n) { for (let i = 0; i < TN; i++) set(i, x, y, z); t.n = 1; }
+    let d = Math.hypot(x - P[o + 6], y - P[o + 7], z - P[o + 8]);
+    if (d > 12) { this.reset(k); return; }
+    if (d >= TSTEP) { P.copyWithin(o + 6, o, o + (TN - 1) * 6); D.copyWithin(o + 6, o, o + (TN - 1) * 6); t.n = Math.min(TN, t.n + 1); }
+    set(0, x, y, z);
+    const q1 = o + 6; let dx = x - P[q1], dy = y - P[q1 + 1], dz = z - P[q1 + 2]; d = Math.hypot(dx, dy, dz);
+    if (d > 0.02) { dx /= d; dy /= d; dz /= d; for (let i = 0; i < 2; i++) { const q = o + i * 6; D[q] = D[q + 3] = dx; D[q + 1] = D[q + 4] = dy; D[q + 2] = D[q + 5] = dz; } }
+    for (let i = 0; i < TN; i++) { const f = i < t.n ? 1 - i / Math.max(8, t.n - 1) : 0, q = (k * TN + i) * 2; this.a[q] = this.a[q + 1] = Math.max(0, f) * 0.85; }
+  }
+  flush() { for (const n of ["position", "aDir", "aA"]) this.g.attributes[n].needsUpdate = true; }
+  dispose() { this.scene.remove(this.mesh); this.g.dispose(); this.m.dispose(); }
+}
 const DIV = 40;
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _t = new THREE.Vector3(), _t2 = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
@@ -100,19 +142,22 @@ export class RaceMode extends Mode {
     this.tlim = this.cfg.limit || (this.cfg.limitK ? Math.round((this.L * this.laps) / 10 * this.cfg.limitK + 5) : 0);
 
     // 라이벌
-    const count = clamp(this.cfg.rivals ?? 3, 0, 5);
+    const story = !!this.cfg.story, count = clamp(this.cfg.rivals ?? (story ? 3 : RIVALS), 0, RIVALS);
+    this.joined = story;   // 이야기 임무는 함께 출발, 자유 레이싱은 첫 게이트를 지나면 합류
     const pace = this.cfg.story ? PACE[this.cfg.difficulty] || PACE.normal : RACE_PACE;
     for (let i = 0; i < count; i++) {
-      const model = buildDrone(botLook("racer", i % 2), 1.8, { halo: [0xff2d3d, 0x2f8cff, 0xffc400, 0xb44cff, 0x35ff7a][i] });
+      const model = buildDrone({ ...botLook("racer", i % 2), ledColor: "#" + LEDS[i].toString(16).padStart(6, "0"), ledMode: "solid" }, 1.8, { halo: LEDS[i] });
+      model.visible = this.joined;
       w.scene.add(model);
       w.rider(model, [[0, 0, 0, 0.4, 0.16, 0.4]], "rival");
       this.bots.push({
-        name: NAMES[i], model, v: 0, lat: (i % 2 ? 1 : -1) * (1.6 + Math.floor(i / 2) * 1.2), up: 0.4 * (i % 3),
+        name: NAMES[i], model, v: 0, lat: (i % 2 ? 1 : -1) * (1.4 + Math.floor(i / 2) * 0.9), up: 0.4 * (i % 3),
         d: this.loop ? -(9 + i * 4.5) : 2 + i * 3, skill: pace * (0.94 + ((i * 37) % 10) * 0.012),
-        pos: new THREE.Vector3(), finished: 0, count: 0, roll: 0,
+        pos: new THREE.Vector3(), av: new THREE.Vector3(), finished: 0, count: 0, roll: 0,
       });
     }
     this._moveBots(0);
+    this.trails = new LedTrails(w.scene, [settings.drone.ledColor || "#3dff7c", ...LEDS.slice(0, count)]);
     this._states();
     // 월드 안내(흐르는 화살표·표지)
     this.guide = new RaceGuide(this);
@@ -143,6 +188,22 @@ export class RaceMode extends Mode {
     });
   }
 
+  // 라이벌 합류: 첫 게이트를 지난 순간 바로 뒤에서 같은 속도로 따라붙는다
+  _join() {
+    if (this.joined || !this.bots.length) return;
+    this.joined = true;
+    const g = this.loop ? 0 : this.sGate[0], v = clamp(this.s.player.body.vel.length(), 9, 26), gap = this.loop ? 2.8 : Math.min(2.8, (g - 1) / (this.bots.length + 1));
+    this.bots.forEach((b, i) => { b.d = g - 3 - i * gap; b.v = v; b.model.visible = true; b.av.set(0, 0, 0); });
+    this._moveBots(0);
+    this.s.hud.toast(`라이벌 ${this.bots.length}기 합류`, "#ffb86b", 1.8);
+  }
+  // 코스 위에서 내가 있는 거리 (라이벌이 너무 멀어지지 않게 속도를 조금 맞추는 데 쓴다)
+  _myD() {
+    const n = this.gates.length, p = this.playerProgress(), i = Math.floor(p), f = p - i;
+    if (!this.loop) { const a = i ? this.sGate[Math.min(i, n) - 1] : 0; return a + ((this.sGate[Math.min(i, n - 1)] || this.L) - a) * f; }
+    if (i < 1) return 0; const k = (i - 1) % n, a = this.sGate[k]; return Math.floor((i - 1) / n) * this.L + a + ((k + 1 < n ? this.sGate[k + 1] : this.L) - a) * f;
+  }
+
   onGo() { this.lapStart = 0; this.cueT = 0; }
 
   physicsStep(p0, p1) {
@@ -155,6 +216,7 @@ export class RaceMode extends Mode {
     this.cueT = 0;
     s.game.sound.play("gate");
     GP.ev("gate");
+    if (this.passed === 1) this._join();
     if (this.loop && this.next === 0 && this.passed > 1) {
       // 한 바퀴 완료
       const lt = this.time - this.lapStart;
@@ -199,14 +261,15 @@ export class RaceMode extends Mode {
   }
 
   _moveBots(dt) {
-    const n = this.gates.length;
+    if (!this.joined) return;
+    const n = this.gates.length, me = this.s.player.body.pos, myD = dt > 0 && !this.cfg.story && this.state === "run" ? this._myD() : null;
     for (const b of this.bots) {
       if (dt > 0 && !b.finished) {
         // 앞쪽 곡률로 코너 속도 제한
         const u0 = this._u(b.d + 5), u1 = this._u(b.d + 11);
         this.curve.getTangentAt(u0, _t); this.curve.getTangentAt(u1, _t2);
         const kappa = _t.distanceTo(_t2) / 6;
-        const vmax = 31 * b.skill, alat = 30 * b.skill * b.skill + 4;
+        const sk = b.skill * (myD === null ? 1 : 1 - clamp((b.d - myD - 8) / 45, -0.4, 1) * 0.3), vmax = 31 * sk, alat = 30 * sk * sk + 4;   // 앞서면 조금 늦추고 뒤처지면 조금 서두른다
         const vt = Math.min(vmax, Math.sqrt(alat / Math.max(kappa, 1e-4)));
         b.v += clamp(vt - b.v, -24 * dt, 13 * b.skill * dt + 2 * dt);
         b.d += b.v * dt;
@@ -222,6 +285,10 @@ export class RaceMode extends Mode {
       for (const sg of this.sGate) { const dd = Math.abs(((b.d % this.L) + this.L) % this.L - sg); near = Math.min(near, Math.min(dd, this.L - dd) / 9); }
       const k = clamp(near, 0.12, 1);
       b.pos.addScaledVector(_x, b.lat * k * 0.5 * GATE_SCALE).addScaledVector(UP, b.up * k * 0.4 * GATE_SCALE);   // 게이트가 커진 만큼 라이벌 간격도 조금 더 넓게
+      // 내 기체와 겹치지 않게 옆으로 비켜 난다 (가까울수록 많이, 부드럽게)
+      _a.copy(b.pos).sub(me); const al = _a.dot(_t); _a.addScaledVector(_t, -al); let pd = _a.length(); if (pd < 0.05) { _a.copy(_x).multiplyScalar(Math.sign(b.lat)); pd = 1; }
+      _a.multiplyScalar(Math.max(0, 1.7 - pd) * clamp(1.6 - Math.abs(al) / 5, 0, 1) / pd);
+      b.av.lerp(_a, dt ? Math.min(1, dt * 7) : 0); b.pos.add(b.av);
       // 자세: 진행 방향 + 뱅크 + 전진 기울기
       this.curve.getTangentAt(this._u(b.d + 2), _t2);
       const turn = _t.x * _t2.z - _t.z * _t2.x;
@@ -265,6 +332,11 @@ export class RaceMode extends Mode {
   update(dt) {
     super.update(dt);
     this._moveBots(this.state === "run" || this.state === "done" ? dt : 0);
+    if (this.trails) {
+      const p = this.s.player.body.pos; if (this.state !== "countdown") this.trails.push(0, p.x, p.y, p.z);
+      if (this.joined) this.bots.forEach((b, i) => { if (!b.finished) this.trails.push(i + 1, b.pos.x, b.pos.y, b.pos.z); });
+      this.trails.flush();
+    }
     // 타임어택(스토리 침투 임무): 제한 시간을 넘기면 실패
     if (this.tlim && this.state === "run" && this.time > this.tlim) {
       if (this.guide) this.guide.setTarget(null);
@@ -322,7 +394,7 @@ export class RaceMode extends Mode {
     }
 
     // 오른쪽 위: 순위
-    if (this.bots.length) {
+    if (this.bots.length && this.joined) {
       const my = this.playerProgress();
       const rank = 1 + this.bots.filter((b) => b.count > my).length, first = rank === 1;
       const rw = 118 * u, rh = 46 * u, rx = L.r - rw, ry = L.trY;
@@ -372,6 +444,7 @@ export class RaceMode extends Mode {
 
   dispose() {
     for (const b of this.bots) { this.s.world.scene.remove(b.model); b.model.userData.dispose(); }
+    if (this.trails) this.trails.dispose();
     if (this.guide) { this.guide.dispose(); this.guide = null; }
   }
 }

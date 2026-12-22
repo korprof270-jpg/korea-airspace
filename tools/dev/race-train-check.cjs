@@ -121,8 +121,8 @@ async function raceChecks(b, which = "new") {
           if (r.state !== "done" || r.passed < r.need) bad.push(`통과 실패 offset ${off} → ${r.state} ${r.passed}/${r.need}`);
         }
         // AI 라이벌 완주 (laps=AI_LAPS)
-        const s2 = await L.open({ mode: "race", map: id, track: tid, laps: AI_LAPS, rivals: 5, difficulty: "hard" }, Q);
-        const m2 = s2.mode; let t = 0;
+        const s2 = await L.open({ mode: "race", map: id, track: tid, laps: AI_LAPS, rivals: 7, difficulty: "hard" }, Q);
+        const m2 = s2.mode; m2._join(); let t = 0;
         const cap = (m2.L * AI_LAPS) / 7 + 30;
         for (let i = 0; i < 60 * 5; i++) s2.update(1 / 60);   // 카운트다운
         for (; t < cap; t += 1 / 30) { s2.update(1 / 30); if (m2.bots.every((x) => x.finished)) break; }

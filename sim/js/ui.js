@@ -895,7 +895,6 @@ export class UI {
           route: this._route(t.gates.map((g) => [g.p[0], g.p[2]]), t.loop !== false) }, i);
       }).join("");
       if (loop) opts += `<div class="opt"><label>랩 수</label>${this.seg("laps", [[1, "1"], [2, "2"], [3, "3"], [5, "5"]], s.laps)}</div>`;
-      opts += `<div class="opt"><label>AI 라이벌</label>${this.seg("rivals", [[0, "없음"], [1, "1"], [3, "3"], [5, "5"]], s.rivals)}</div>`;
     } else if (s.mode === "tracking") {
       if (!map.tracking.find((t) => t.id === s.subject)) s.subject = map.tracking[0].id;
       t2 = "피사체 선택"; p2 = map.tracking.find((t) => t.id === s.subject).name;
@@ -1023,11 +1022,9 @@ export class UI {
   a_start() {
     const s = this.sel;
     // AI 와 겨루는 모드는 출격 전에 난이도 화면을 겹쳐 띄운다
-    if (s.mode === "race" && s.rivals > 0 && !this._diffOk) return this._openDiff(true);   // 서바이벌은 난이도 자동 조절이라 묻지 않는다
-    this._diffOk = false;
     const cfg = { mode: s.mode, map: s.map, difficulty: settings.difficulty };
     if (s.mode === "survival" && s.variant === "strike") { this._newArm = null; return this._strikeGo(s.camp, s.party === "coop"); }   // 돌파 작전: 저장된 진행을 잇는다 (없으면 미션 1)
-    if (s.mode === "race") Object.assign(cfg, { track: s.track, laps: s.laps, rivals: s.rivals });
+    if (s.mode === "race") Object.assign(cfg, { track: s.track, laps: s.laps });
     else if (s.mode === "tracking") cfg.subject = s.subject;
     else if (s.mode === "freestyle") cfg.session = s.fs;
     // 서바이벌: 공방전(전·후반 각 5분) · 적 수 고정 · 실력에 따라 자동 난이도
