@@ -7,12 +7,11 @@ import * as FW from "./fleetwarcore.js";
 import { planetTexture, ringTexture, ringGeo } from "./fleetwarholo.js";
 import { toonMat, rustMat } from "./toon.js";
 import { hdActive, hdSky } from "./gfx.js";
-// 함선·전투기 선체 재질: 실사 설정이면 물리 기반 금속 (우주 배경이 비친다), 아니면 툰
+// 함선·전투기 선체 재질: 늘 물리 기반 금속. 실사 설정이면 우주 배경까지 비친다
 function battleHull() {
-  if (!hdActive()) return toonMat({ color: 0xffffff, vertexColors: true, spec: 0.7, shine: 70, rim: 0.55, rimEdge: 0.5, metal: true, env: 0.85, soft: 0.7, sheen: 0.35, side: THREE.DoubleSide });
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.85, roughness: 0.36, envMapIntensity: 1.3, side: THREE.DoubleSide });
+  const hd = hdActive(), m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: hd ? 0.72 : 0.28, roughness: hd ? 0.42 : 0.58, envMapIntensity: 1.3, side: THREE.DoubleSide });
   m.userData.keepPbr = true;
-  hdSky("space").then((t) => { if (t) { m.envMap = t; m.needsUpdate = true; } });
+  if (hd) hdSky("space").then((t) => { if (t) { m.envMap = t; m.needsUpdate = true; } });
   return m;
 }
 
@@ -82,95 +81,236 @@ function mergeGeo(list, cols) {
   return g;
 }
 
-// ── 우주함선 모양 ── 길이 1(+z 가 선수, 위 +y)로 만들어 두고 함급 길이만큼 키워 쓴다. 진영마다 실루엣이 다르다:
-//   아군 = 흰 은빛 · 매끈하게 뒤로 젖힌 날개 · 청록 불빛 / 적 = 흑철 · 각진 집게 · 가시 · 붉은 불빛
+// ── 우주함선 모양 ── 길이 1(+z 가 선수, 위 +y)로 만들어 두고 함급 길이만큼 키워 쓴다. 함급마다 뼈대부터 다르다:
+//   기함 = 층층이 쌓은 사령탑 · 전함 = 3연장 주포와 두꺼운 장갑띠 · 순양함 = 수직 발사관과 좌우 추진 포드 · 구축함 = 칼날 선체 · 항모 = 비행갑판과 격납고
+//   아군 = 해군 회색 · 푸른 불빛 / 적 = 그을린 철판을 덧댄 각진 선체 · 충각 · 주황 불빛.  lod 0(낮은 품질 · 전황 지도) 은 잔 부품을 뺀다
 const PAL = [
-  { hull: 0xe4eaf2, dark: 0x8793a6, trim: 0x4f6a8c, acc: 0x4fd8ff, gl2: 0xbff4ff },
-  { hull: 0x5a4f58, dark: 0x2c262c, trim: 0x8a3030, acc: 0xff4a30, gl2: 0xffb080 },
+  { hull: 0xa3abb3, dark: 0x4a525b, trim: 0x64788c, acc: 0x4fd8ff, gl2: 0xffe2b0, deck: 0x6d757d },
+  { hull: 0x77675c, dark: 0x3a322f, trim: 0x84402e, acc: 0xff5a30, gl2: 0xffa860, deck: 0x51463f },
 ];
 class Parts {
-  constructor() { this.h = []; this.hc = []; this.g = []; this.gc = []; }
+  constructor(lod = 1) { this.h = []; this.hc = []; this.g = []; this.gc = []; this.lod = lod; }
   _a(geo, col, glow) { (glow ? this.g : this.h).push(geo); (glow ? this.gc : this.hc).push(col); return this; }
   box(w, h, l, x, y, z, col, glow, rot) { const g = new THREE.BoxGeometry(w, h, l); if (rot) g.applyMatrix4(_m.makeRotationFromEuler(_e.set(rot[0], rot[1], rot[2]))); g.translate(x, y, z); return this._a(g, col, glow); }
   // 앞(+z)이 rt · 뒤가 rb 인 원뿔대 — sx · sy 로 납작하게
-  tube(rt, rb, l, x, y, z, col, seg = 8, sx = 1, sy = 1, glow) { const g = new THREE.CylinderGeometry(rt, rb, l, seg, 1); g.rotateX(PI / 2); g.scale(sx, sy, 1); g.translate(x, y, z); return this._a(g, col, glow); }
+  tube(rt, rb, l, x, y, z, col, seg = 8, sx = 1, sy = 1, glow, open) { const g = new THREE.CylinderGeometry(rt, rb, l, seg, 1, !!open); g.rotateX(PI / 2); g.scale(sx, sy, 1); g.translate(x, y, z); return this._a(g, col, glow); }
   ball(r, x, y, z, sx, sy, sz, col, glow) { const g = new THREE.SphereGeometry(r, 10, 6); g.scale(sx, sy, sz); g.translate(x, y, z); return this._a(g, col, glow); }
   // 위에서 본 다각형 판 [x, z] (좌우 대칭이면 sym)
   slab(pts, t, y, col, sym = true, glow) {
     for (const s of sym ? [1, -1] : [1]) { const sh = new THREE.Shape(); pts.forEach((p, i) => (i ? sh.lineTo(p[0] * s, p[1]) : sh.moveTo(p[0] * s, p[1]))); const g = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false }); g.rotateX(PI / 2); g.translate(0, y + t / 2, 0); this._a(g, col, glow); }
     return this;
   }
+  // 옆에서 본 다각형 판 [z, y] (지느러미 · 충각): 두께 t, 가로 자리 x
+  fin(pts, t, x, col, glow) { const sh = new THREE.Shape(); pts.forEach((p, i) => (i ? sh.lineTo(-p[0], p[1]) : sh.moveTo(-p[0], p[1]))); const g = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false }); g.translate(0, 0, -t / 2); g.rotateY(PI / 2); g.translate(x, 0, 0); return this._a(g, col, glow); }
+  // 모깎기한 팔각 단면을 이어 만든 선체. secs = [z, 반폭, 위, 아래, 모깎기 0..1] (뒤 → 앞)
+  loft(secs, col, x = 0, top) {
+    const ring = ([z, w, t, b, c = 0.35]) => { const a = w * c, h = ((t - b) / 2) * c; return [[w, t - h], [w - a, t], [a - w, t], [-w, t - h], [-w, b + h], [a - w, b], [w - a, b], [w, b + h]].map((p) => [p[0] + x, p[1], z]); };
+    const R = secs.map(ring), P = [], T = [];
+    const quad = (L, a, b, c, d) => L.push(...a, ...b, ...c, ...a, ...c, ...d);
+    for (let i = 0; i < R.length - 1; i++) for (let j = 0; j < 8; j++) { const k = (j + 1) % 8; quad(top !== undefined && j === 1 ? T : P, R[i][j], R[i][k], R[i + 1][k], R[i + 1][j]); }
+    const A = R[0], Z = R[R.length - 1]; for (let j = 1; j < 7; j++) { P.push(...A[0], ...A[j + 1], ...A[j]); P.push(...Z[0], ...Z[j], ...Z[j + 1]); }
+    for (const [L, c] of [[P, col], [T, top]]) if (L.length) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(L, 3)); g.computeVertexNormals(); this._a(g, c); }
+    return this;
+  }
   done() { return { hull: mergeGeo(this.h, this.hc), glow: this.g.length ? mergeGeo(this.g, this.gc) : null }; }
 }
-function engines(S, P, xs, z, r, e) { for (const x of xs) { S.tube(r, r * 1.25, 0.06, x, 0.004, z, P.dark, e ? 5 : 8); S.tube(r * 0.9, r * 0.9, 0.012, x, 0.004, z - 0.034, P.acc, e ? 5 : 8, 1, 1, true); } }
-function turret(S, P, x, y, z, s, e) { if (e) { S.box(0.05 * s, 0.022 * s, 0.05 * s, x, y, z, P.dark); S.box(0.01 * s, 0.01 * s, 0.09 * s, x, y + 0.01 * s, z + 0.05 * s, P.trim); } else { S.ball(0.03 * s, x, y, z, 1, 0.5, 1, P.dark); S.tube(0.004 * s, 0.005 * s, 0.085 * s, x - 0.009 * s, y + 0.006 * s, z + 0.05 * s, P.hull, 5); S.tube(0.004 * s, 0.005 * s, 0.085 * s, x + 0.009 * s, y + 0.006 * s, z + 0.05 * s, P.hull, 5); } }
-function shipGeo(cl, e) {
-  const P = PAL[e], S = new Parts();
-  if (cl === "flag") {
-    if (!e) {
-      S.box(0.15, 0.07, 0.52, 0, 0, -0.09, P.hull).tube(0.012, 0.078, 0.36, 0, 0, 0.32, P.hull, 12, 1, 0.5).box(0.21, 0.085, 0.14, 0, 0.004, -0.37, P.dark)
-        .box(0.06, 0.05, 0.16, 0, 0.06, -0.15, P.hull).box(0.04, 0.04, 0.07, 0, 0.105, -0.16, P.dark).box(0.046, 0.007, 0.012, 0, 0.112, -0.125, P.gl2, true).box(0.004, 0.06, 0.004, 0, 0.15, -0.17, P.trim)
-        .slab([[0.07, 0.12], [0.17, -0.06], [0.18, -0.22], [0.07, -0.3]], 0.02, -0.004, P.hull).slab([[0.17, -0.06], [0.18, -0.22], [0.13, -0.2]], 0.028, -0.004, P.trim);
-      for (const s of [-1, 1]) S.box(0.006, 0.012, 0.3, s * 0.078, 0.012, -0.02, P.acc, true).box(0.01, 0.014, 0.05, s * 0.18, -0.004, -0.2, P.acc, true);
-      for (const z of [0.2, 0.06, -0.3]) turret(S, P, 0, 0.04, z, 1, 0);
-      engines(S, P, [-0.09, -0.03, 0.03, 0.09], -0.455, 0.026, 0);
-    } else {
-      S.box(0.16, 0.06, 0.5, 0, 0, -0.1, P.dark).box(0.12, 0.04, 0.44, 0, 0.042, -0.08, P.hull).tube(0.0, 0.05, 0.32, 0, 0, 0.32, P.dark, 4, 1, 0.7)
-        .slab([[0.02, 0.5], [0.085, 0.18], [0.14, 0.14], [0.13, 0.3], [0.06, 0.47]], 0.03, 0, P.hull).box(0.03, 0.01, 0.22, 0, 0.066, 0.0, P.acc, true)
-        .box(0.06, 0.05, 0.08, 0, 0.09, -0.2, P.hull).box(0.05, 0.008, 0.012, 0, 0.098, -0.16, P.acc, true)
-        .slab([[0.08, 0.0], [0.27, -0.3], [0.2, -0.28], [0.24, -0.45], [0.08, -0.36]], 0.022, 0, P.dark).slab([[0.08, 0.0], [0.2, -0.2], [0.08, -0.2]], 0.03, 0.01, P.trim);
-      for (const z of [-0.12, -0.28, -0.4]) S.box(0.012, 0.11 - (z < -0.3 ? 0.04 : 0), 0.05, 0, 0.1, z, P.dark, false, [-0.5, 0, 0]);
-      for (const s of [-1, 1]) { S.box(0.012, 0.012, 0.06, s * 0.23, -0.004, -0.4, P.acc, true); turret(S, P, s * 0.07, 0.056, 0.1, 1, 1); turret(S, P, s * 0.07, 0.056, -0.05, 1, 1); }
-      engines(S, P, [-0.07, 0, 0.07], -0.455, 0.036, 1);
-    }
-  } else if (cl === "cap") {
-    if (!e) {
-      S.tube(0.03, 0.06, 0.62, 0, 0, -0.1, P.hull, 10, 1, 0.65).tube(0.008, 0.06, 0.28, 0, 0, 0.34, P.hull, 10, 1, 0.65).box(0.05, 0.04, 0.1, 0, 0.05, -0.18, P.dark).box(0.034, 0.006, 0.012, 0, 0.073, -0.15, P.gl2, true)
-        .slab([[0.05, 0.2], [0.18, -0.2], [0.19, -0.34], [0.05, -0.32]], 0.016, -0.004, P.hull);
-      for (const s of [-1, 1]) { S.tube(0.03, 0.038, 0.32, s * 0.17, 0, -0.3, P.dark, 8).tube(0.025, 0.025, 0.012, s * 0.17, 0, -0.466, P.acc, 8, 1, 1, true).box(0.004, 0.008, 0.2, s * 0.05, 0.02, 0.0, P.acc, true); }
-      turret(S, P, 0, 0.032, 0.1, 0.9, 0); turret(S, P, 0, 0.032, -0.32, 0.9, 0); engines(S, P, [0], -0.43, 0.028, 0);
-    } else {
-      S.box(0.1, 0.06, 0.6, 0, 0, -0.08, P.dark).tube(0.0, 0.06, 0.3, 0, 0, 0.37, P.dark, 4, 1, 0.8).box(0.07, 0.04, 0.2, 0, 0.05, -0.12, P.hull).box(0.05, 0.007, 0.012, 0, 0.06, -0.03, P.acc, true)
-        .slab([[0.05, 0.3], [0.22, 0.1], [0.24, 0.0], [0.05, -0.05]], 0.016, 0, P.hull).slab([[0.05, -0.1], [0.2, -0.3], [0.16, -0.42], [0.05, -0.34]], 0.016, 0, P.dark);
-      for (const s of [-1, 1]) S.box(0.008, 0.08, 0.06, s * 0.2, 0.0, 0.07, P.trim).box(0.01, 0.01, 0.1, s * 0.04, 0.034, 0.1, P.acc, true);
-      turret(S, P, 0, 0.074, 0.02, 0.8, 1); engines(S, P, [-0.04, 0.04], -0.37, 0.03, 1);
-    }
-  } else if (cl === "car") {
-    if (!e) {
-      S.box(0.3, 0.03, 0.74, 0, 0.01, -0.04, P.hull).slab([[-0.15, 0.33], [0.15, 0.33], [0.09, 0.5], [-0.09, 0.5]], 0.03, 0.01, P.hull, false).box(0.2, 0.06, 0.72, 0, -0.035, -0.06, P.dark).tube(0.05, 0.09, 0.2, 0, -0.04, 0.36, P.dark, 8, 1, 0.5)
-        .box(0.05, 0.11, 0.15, 0.12, 0.07, -0.16, P.hull).box(0.044, 0.008, 0.014, 0.12, 0.12, -0.1, P.gl2, true).box(0.004, 0.05, 0.004, 0.12, 0.16, -0.16, P.trim)
-        .box(0.008, 0.005, 0.62, -0.06, 0.027, 0, P.acc, true).box(0.008, 0.005, 0.62, 0.0, 0.027, 0, P.acc, true).box(0.16, 0.034, 0.006, 0, -0.02, -0.425, P.gl2, true)
-        .slab([[0.15, 0.1], [0.27, -0.18], [0.27, -0.28], [0.15, -0.3]], 0.014, -0.01, P.hull);
-      for (const s of [-1, 1]) S.box(0.014, 0.08, 0.12, s * 0.28, 0.0, -0.22, P.dark).box(0.012, 0.012, 0.18, s * 0.15, 0.03, 0.14, P.acc, true);
-      engines(S, P, [-0.08, 0, 0.08], -0.42, 0.034, 0);
-    } else {
-      S.box(0.3, 0.03, 0.7, 0, 0.01, -0.06, P.dark).box(0.2, 0.06, 0.7, 0, -0.035, -0.08, P.hull).box(0.1, 0.04, 0.6, 0, 0.04, -0.08, P.trim)
-        .slab([[0.02, 0.5], [0.07, 0.2], [0.16, 0.12], [0.15, 0.32], [0.09, 0.47]], 0.036, 0.008, P.dark).tube(0.0, 0.05, 0.3, 0, -0.03, 0.36, P.hull, 4, 1, 0.7)
-        .box(0.006, 0.006, 0.55, -0.07, 0.03, -0.06, P.acc, true).box(0.006, 0.006, 0.55, 0.07, 0.03, -0.06, P.acc, true).box(0.16, 0.03, 0.006, 0, -0.02, -0.43, P.acc, true)
-        .box(0.055, 0.12, 0.14, -0.12, 0.08, -0.2, P.hull).box(0.05, 0.008, 0.014, -0.12, 0.13, -0.15, P.acc, true);
-      for (const z of [-0.1, -0.22, -0.34]) S.box(0.012, 0.09, 0.045, 0.12, 0.07, z, P.dark, false, [-0.4, 0, 0.3]);
-      engines(S, P, [-0.09, -0.03, 0.03, 0.09], -0.42, 0.028, 1);
-    }
-  } else if (cl === "des") {
-    if (!e) {
-      S.tube(0.02, 0.045, 0.66, 0, 0, -0.07, P.hull, 8, 1, 0.7).tube(0.004, 0.02, 0.32, 0, 0, 0.35, P.hull, 8, 1, 0.7).ball(0.03, 0, 0.026, 0.1, 1, 0.8, 2.2, P.gl2, true)
-        .slab([[0.03, 0.1], [0.2, -0.26], [0.2, -0.4], [0.03, -0.3]], 0.012, -0.004, P.hull).box(0.008, 0.08, 0.15, 0, 0.055, -0.32, P.dark, false, [0.3, 0, 0]).box(0.006, 0.006, 0.3, 0.036, 0.0, 0.0, P.acc, true).box(0.006, 0.006, 0.3, -0.036, 0.0, 0.0, P.acc, true);
-      for (const s of [-1, 1]) S.box(0.012, 0.012, 0.06, s * 0.2, -0.004, -0.38, P.acc, true);
-      engines(S, P, [-0.025, 0.025], -0.42, 0.022, 0);
-    } else {
-      S.box(0.08, 0.05, 0.62, 0, 0, -0.1, P.dark).tube(0.0, 0.05, 0.3, 0, 0, 0.36, P.dark, 4, 1, 0.8).box(0.05, 0.03, 0.16, 0, 0.04, -0.12, P.hull).box(0.034, 0.007, 0.012, 0, 0.05, -0.04, P.acc, true)
-        .slab([[0.04, -0.05], [0.2, 0.2], [0.23, 0.12], [0.18, -0.3], [0.04, -0.34]], 0.012, 0, P.hull);
-      for (const s of [-1, 1]) S.box(0.01, 0.05, 0.12, s * 0.21, 0.0, 0.14, P.trim).box(0.01, 0.01, 0.06, s * 0.2, 0, -0.3, P.acc, true);
-      engines(S, P, [-0.03, 0.03], -0.4, 0.026, 1);
-    }
-  } else {   // esc: 호위정
-    if (!e) {
-      S.tube(0.015, 0.05, 0.7, 0, 0, -0.1, P.hull, 6, 1, 0.7).tube(0.002, 0.015, 0.3, 0, 0, 0.4, P.hull, 6, 1, 0.7).slab([[0.04, 0.1], [0.3, -0.3], [0.3, -0.42], [0.04, -0.36]], 0.02, -0.004, P.hull).ball(0.03, 0, 0.03, 0.15, 1, 0.8, 2, P.gl2, true).tube(0.03, 0.03, 0.02, 0, 0, -0.46, P.acc, 6, 1, 1, true);
-    } else {
-      S.box(0.1, 0.06, 0.7, 0, 0, -0.1, P.dark).tube(0.0, 0.05, 0.3, 0, 0, 0.4, P.dark, 4, 1, 1).slab([[0.04, 0.0], [0.3, -0.1], [0.28, -0.25], [0.04, -0.4]], 0.02, 0, P.hull).box(0.04, 0.012, 0.08, 0, 0.034, 0.05, P.acc, true).tube(0.034, 0.034, 0.02, 0, 0, -0.46, P.acc, 4, 1, 1, true);
-    }
+// 엔진: 종 모양 노즐 + 안쪽 빛
+function engines(S, P, xs, z, r, e, y = 0.004) {
+  const n = S.lod ? 12 : 7;
+  for (const x of xs) {
+    S.tube(r * 0.72, r * 1.16, 0.055, x, y, z + 0.004, P.dark, n, 1, 1, false, true).tube(r * 1.0, r * 1.0, 0.03, x, y, z + 0.04, P.deck, n).tube(r * 0.7, r * 0.7, 0.008, x, y, z + 0.012, P.acc, n, 1, 1, true);
+    if (S.lod) S.tube(r * 1.2, r * 1.2, 0.008, x, y, z - 0.02, P.trim, n, 1, 1, false, true);
   }
-  return S.done();
+}
+// 포탑: 받침 + 비스듬한 포실 + n 연장 포신 (dir −1 이면 뒤를 본다)
+function turret(S, P, x, y, z, s, n = 2, dir = 1, bl = 0.085) {
+  if (!S.lod) { S.box(0.05 * s, 0.022 * s, 0.055 * s, x, y, z, P.dark).box(0.024 * s, 0.008 * s, bl * s, x, y + 0.004 * s, z + dir * (0.02 + bl / 2) * s, P.deck); return; }
+  const h = 0.024 * s, w = 0.029 * s;
+  const c = new THREE.CylinderGeometry(0.027 * s, 0.031 * s, 0.016 * s, 10); c.translate(x, y - 0.012 * s, z); S._a(c, P.dark);
+  const F = [[-0.034, 0.8, 0.8], [-0.012, 1, 1], [0.014, 1, 1], [0.036, 0.74, 0.5]].map(([q, a, b]) => [z + q * s * dir, w * a, y + h * b, y - 0.006 * s, 0.3]); if (dir < 0) F.reverse();
+  S.loft(F, P.hull, x, P.deck);
+  for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * 0.017 * s, q = z + dir * (0.03 + bl / 2) * s; S.tube(0.0042 * s, 0.0042 * s, bl * s, x + o, y + 0.007 * s, q, P.dark, 6).tube(0.0062 * s, 0.0062 * s, 0.012 * s, x + o, y + 0.007 * s, q + dir * (bl / 2) * s, P.deck, 6); }
+}
+// 잔 부품: 네모 구역 안에 배관함 · 환기구 · 승강구를 흩뿌린다
+function greeble(S, P, x0, x1, y, z0, z1, n, seed) {
+  if (!S.lod) return;
+  for (let i = 0; i < n; i++) { const a = hsh(i, seed), b = hsh(i, seed + 1), c = hsh(i, seed + 2), w = 0.006 + 0.016 * a, l = 0.008 + 0.028 * b, h = 0.003 + 0.008 * c; S.box(w, h * 2, l, x0 + (x1 - x0) * hsh(i, seed + 3), y, z0 + (z1 - z0) * hsh(i, seed + 4), c > 0.6 ? P.dark : c > 0.25 ? P.deck : P.trim); }
+}
+// 사령탑: 층마다 조금씩 좁아지는 상자 + 창 띠 + 마스트
+function tower(S, P, x, y, z, w, l, floors, fh, mast = 0.05) {
+  for (let i = 0; i < floors; i++) { const k = 1 - i * 0.17, yy = y + fh * i; S.loft([[z - (l * k) / 2, (w * k) / 2, yy + fh, yy, 0.25], [z + l * k * 0.3, (w * k) / 2, yy + fh, yy, 0.25], [z + (l * k) / 2, w * k * 0.36, yy + fh * 0.8, yy, 0.25]], i % 2 ? P.deck : P.hull, x); }
+  const t = y + fh * floors, k = 1 - (floors - 1) * 0.17;
+  S.box(w * k * 0.74, fh * 0.16, 0.003, x, t - fh * 0.42, z + l * k * 0.44, P.gl2, true);
+  if (!S.lod) return;
+  S.box(w * k * 1.35, fh * 0.2, l * k * 0.24, x, t - fh * 0.1, z, P.dark).box(0.0035, mast, 0.0035, x, t + mast / 2, z - l * 0.1, P.dark).box(0.026, 0.0025, 0.0025, x, t + mast * 0.62, z - l * 0.1, P.dark).box(0.018, 0.0025, 0.0025, x, t + mast * 0.85, z - l * 0.1, P.dark).ball(0.009, x + w * 0.2, t + 0.006, z + l * 0.12, 1, 1, 1, P.hull);
+}
+// 수직 발사관: 뚜껑 격자
+function vls(S, P, x, y, z, nx, nz, d = 0.013) { S.box(nx * d + 0.006, 0.006, nz * d + 0.006, x, y, z, P.dark); if (S.lod) for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) S.box(d * 0.74, 0.004, d * 0.74, x + (i - (nx - 1) / 2) * d, y + 0.0045, z + (j - (nz - 1) / 2) * d, P.hull); }
+const SHIPS = {
+  // 기함: 긴 선체 · 5층 사령탑 · 3연장 주포 셋 · 옆구리 격납고
+  flag0(S, P) {
+    S.loft([[-0.44, 0.066, 0.036, -0.038, 0.3], [-0.38, 0.092, 0.046, -0.046, 0.3], [-0.1, 0.088, 0.044, -0.048, 0.32], [0.12, 0.07, 0.038, -0.042, 0.36], [0.34, 0.036, 0.026, -0.03, 0.4], [0.5, 0.008, 0.01, -0.012, 0.4]], P.hull, 0, P.deck)
+      .loft([[-0.36, 0.03, -0.044, -0.082, 0.4], [0.02, 0.034, -0.044, -0.088, 0.4], [0.2, 0.012, -0.036, -0.056, 0.4]], P.dark)
+      .loft([[-0.36, 0.05, 0.066, 0.04, 0.3], [-0.06, 0.052, 0.066, 0.04, 0.3], [0.0, 0.034, 0.052, 0.036, 0.3]], P.hull, 0, P.deck);
+    tower(S, P, 0, 0.064, -0.2, 0.066, 0.12, 5, 0.02, 0.07); tower(S, P, 0, 0.064, -0.32, 0.044, 0.05, 2, 0.018, 0.04);
+    for (const s of [-1, 1]) {
+      S.loft([[-0.36, 0.014, 0.024, -0.026, 0.3], [-0.06, 0.018, 0.026, -0.028, 0.3], [0.08, 0.006, 0.014, -0.018, 0.3]], P.trim, s * 0.1).box(0.003, 0.02, 0.09, s * 0.1185, -0.002, -0.16, 0xb08a58, true).box(0.01, 0.005, 0.1, s * 0.117, 0.013, -0.16, P.dark).box(0.01, 0.005, 0.1, s * 0.117, -0.016, -0.16, P.dark);
+      greeble(S, P, s * 0.06, s * 0.082, 0.046, -0.34, 0.02, 14, 11 + s); turret(S, P, s * 0.108, 0.028, -0.3, 0.5, 2, 1, 0.06); turret(S, P, s * 0.106, 0.03, -0.03, 0.5, 2, 1, 0.06);
+    }
+    turret(S, P, 0, 0.034, 0.24, 1.05, 3); turret(S, P, 0, 0.046, 0.12, 1.15, 3); turret(S, P, 0, 0.076, -0.01, 1.0, 3); turret(S, P, 0, 0.052, -0.4, 0.9, 3, -1, 0.06);
+    engines(S, P, [-0.062, 0, 0.062], -0.462, 0.027, 0, 0.004); engines(S, P, [-0.03, 0.03], -0.45, 0.014, 0, -0.03);
+  },
+  // 적 기함: 갈라진 충각 · 등뼈 장갑판 · 덧댄 어깨 장갑
+  flag1(S, P) {
+    S.loft([[-0.44, 0.09, 0.034, -0.036, 0.2], [-0.3, 0.1, 0.05, -0.05, 0.22], [0.1, 0.092, 0.046, -0.046, 0.24], [0.26, 0.09, 0.044, -0.034, 0.2], [0.34, 0.05, 0.026, -0.024, 0.2]], P.dark, 0, P.deck)
+      .loft([[-0.38, 0.034, -0.04, -0.09, 0.3], [0.0, 0.04, -0.04, -0.1, 0.3], [0.2, 0.014, -0.03, -0.06, 0.3]], P.hull);
+    tower(S, P, 0, 0.044, -0.2, 0.074, 0.11, 3, 0.02, 0.06);
+    S.loft([[-0.33, 0.028, 0.105, 0.04, 0.4], [-0.25, 0.022, 0.095, 0.04, 0.4]], P.trim).tube(0.017, 0.017, 0.06, 0, 0.098, -0.28, P.acc, 8, 1, 1, true);
+    for (const z of [-0.36, -0.405]) S.fin([[z - 0.03, 0.03], [z - 0.05, 0.14], [z - 0.025, 0.14], [z + 0.025, 0.03]], 0.01, 0, P.hull);
+    for (const s of [-1, 1]) {
+      S.loft([[0.2, 0.034, 0.03, -0.03, 0.2], [0.36, 0.03, 0.026, -0.026, 0.2], [0.5, 0.005, 0.006, -0.012, 0.2]], P.hull, s * 0.062)
+        .slab([[0.09, 0.14], [0.155, 0.06], [0.2, -0.22], [0.235, -0.42], [0.15, -0.36], [0.09, -0.38]], 0.022, -0.002, P.hull).slab([[0.12, 0.05], [0.165, -0.02], [0.185, -0.18], [0.12, -0.2]], 0.034, 0, P.dark)
+        .box(0.006, 0.012, 0.1, s * 0.186, 0, -0.2, P.acc, true).fin([[-0.42, 0], [-0.46, 0.05], [-0.3, 0.05], [-0.26, 0]], 0.008, s * 0.2, P.trim);
+      greeble(S, P, s * 0.03, s * 0.09, 0.05, -0.38, 0.0, 14, 31 + s);
+      for (const [z, k] of [[0.25, 0.9], [0.1, 1], [-0.05, 1]]) turret(S, P, s * 0.07, 0.052, z, k, 2);
+    }
+    S.box(0.007, 0.006, 0.26, 0, 0.049, 0.08, P.acc, true).box(0.024, 0.008, 0.3, 0, 0.046, 0.08, P.hull); engines(S, P, [-0.07, 0, 0.07], -0.455, 0.032, 1);
+  },
+  // 전함: 넓은 쇄빙 선수 · 두꺼운 장갑띠 · 3연장 주포 넷
+  bat0(S, P) {
+    S.loft([[-0.43, 0.09, 0.054, -0.05, 0.25], [-0.36, 0.124, 0.064, -0.064, 0.25], [0.06, 0.124, 0.062, -0.064, 0.25], [0.28, 0.088, 0.05, -0.052, 0.3], [0.44, 0.04, 0.034, -0.03, 0.35], [0.5, 0.02, 0.018, -0.016, 0.4]], P.hull, 0, P.deck)
+      .loft([[-0.32, 0.066, 0.092, 0.056, 0.3], [-0.02, 0.066, 0.092, 0.056, 0.3], [0.06, 0.04, 0.072, 0.054, 0.3]], P.hull, 0, P.deck);
+    tower(S, P, 0, 0.09, -0.15, 0.076, 0.1, 4, 0.024, 0.06); S.loft([[-0.29, 0.02, 0.142, 0.09, 0.4], [-0.24, 0.022, 0.148, 0.09, 0.4]], P.dark);
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 6; i++) S.loft([[-0.35 + i * 0.09, 0.012, 0.032, -0.036, 0.3], [-0.268 + i * 0.09, 0.012, 0.032, -0.036, 0.3]], i % 2 ? P.trim : P.dark, s * (0.13 - Math.max(0, i - 4) * 0.012));
+      for (const z of [-0.28, -0.12, 0.04]) turret(S, P, s * 0.094, 0.07, z, 0.52, 2, 1, 0.055);
+      greeble(S, P, s * 0.07, s * 0.09, 0.064, -0.34, 0.1, 12, 51 + s); S.box(0.003, 0.005, 0.3, s * 0.1255, 0.044, -0.14, P.gl2, true);
+    }
+    turret(S, P, 0, 0.056, 0.3, 1.35, 3); turret(S, P, 0, 0.082, 0.16, 1.45, 3); turret(S, P, 0, 0.1, -0.33, 1.1, 3, -1); turret(S, P, 0, 0.066, -0.4, 0.8, 3, -1, 0.06);
+    engines(S, P, [-0.082, -0.028, 0.028, 0.082], -0.452, 0.027, 0, 0.018); engines(S, P, [-0.055, 0, 0.055], -0.448, 0.02, 0, -0.03);
+  },
+  // 적 전함: 망치머리 충각 · 층진 장갑 · 옆 포곽
+  bat1(S, P) {
+    S.loft([[-0.44, 0.1, 0.05, -0.05, 0.18], [-0.3, 0.128, 0.076, -0.07, 0.2], [0.14, 0.118, 0.074, -0.066, 0.2], [0.3, 0.11, 0.066, -0.05, 0.2]], P.dark, 0, P.deck)
+      .loft([[0.27, 0.15, 0.05, -0.056, 0.25], [0.36, 0.17, 0.044, -0.056, 0.25], [0.46, 0.13, 0.016, -0.036, 0.25], [0.5, 0.1, 0.0, -0.016, 0.25]], P.hull).box(0.2, 0.006, 0.004, 0, 0.02, 0.462, P.acc, true);
+    tower(S, P, 0, 0.074, -0.2, 0.09, 0.12, 3, 0.03, 0.05); S.loft([[-0.33, 0.034, 0.16, 0.06, 0.4], [-0.25, 0.028, 0.14, 0.06, 0.4]], P.trim).tube(0.02, 0.02, 0.07, 0, 0.15, -0.285, P.acc, 8, 1, 1, true);
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 4; i++) S.box(0.02, 0.1 - i * 0.006, 0.1, s * (0.142 - (i % 2) * 0.006), -0.004, -0.28 + i * 0.125, i % 2 ? P.trim : P.hull, false, [0, 0, s * 0.18]);
+      for (const z of [0.25, 0.1, -0.05]) turret(S, P, s * 0.0896, 0.08, z, 1.15, 2);
+      for (const z of [-0.2, 0.0]) { S.tube(0.008, 0.008, 0.1, s * 0.166, -0.012, z + 0.07, P.dark, 6).box(0.03, 0.03, 0.06, s * 0.154, -0.012, z, P.dark); }
+      S.fin([[-0.46, 0.02], [-0.5, 0.12], [-0.4, 0.12], [-0.32, 0.04]], 0.012, s * 0.1, P.hull); greeble(S, P, s * 0.05, s * 0.12, 0.076, -0.4, -0.08, 16, 71 + s);
+    }
+    engines(S, P, [-0.07, 0, 0.07], -0.455, 0.034, 1); engines(S, P, [-0.035, 0.035], -0.45, 0.02, 1, -0.036);
+  },
+  // 순양함: 날씬한 선체 · 앞 갑판 수직 발사관 · 좌우 추진 포드
+  cru0(S, P) {
+    S.loft([[-0.42, 0.034, 0.032, -0.034, 0.3], [-0.3, 0.056, 0.04, -0.044, 0.3], [0.08, 0.05, 0.036, -0.044, 0.34], [0.3, 0.03, 0.026, -0.032, 0.38], [0.5, 0.005, 0.01, -0.008, 0.4]], P.hull, 0, P.deck).loft([[-0.28, 0.034, 0.056, 0.036, 0.3], [-0.03, 0.036, 0.056, 0.036, 0.3]], P.hull, 0, P.deck);
+    tower(S, P, 0, 0.054, -0.11, 0.056, 0.09, 3, 0.02, 0.06); vls(S, P, 0, 0.037, 0.08, 4, 7); vls(S, P, 0, 0.057, -0.24, 4, 5);
+    turret(S, P, 0, 0.034, 0.21, 0.85, 2); turret(S, P, 0, 0.042, -0.34, 0.8, 2, -1, 0.06);
+    for (const s of [-1, 1]) {
+      S.slab([[0.045, -0.12], [0.13, -0.2], [0.13, -0.32], [0.045, -0.3]], 0.018, -0.004, P.trim).loft([[-0.42, 0.024, 0.026, -0.03, 0.4], [-0.2, 0.028, 0.03, -0.034, 0.4], [-0.08, 0.01, 0.012, -0.016, 0.4]], P.hull, s * 0.15, P.dark).box(0.003, 0.005, 0.13, s * 0.1785, 0, -0.27, P.acc, true);
+      S.box(0.003, 0.004, 0.2, s * 0.053, 0.018, -0.1, P.gl2, true); turret(S, P, s * 0.044, 0.046, -0.02, 0.42, 2, 1, 0.06); greeble(S, P, s * 0.036, s * 0.05, 0.04, -0.28, 0.0, 9, 91 + s);
+    }
+    engines(S, P, [-0.15, 0.15], -0.44, 0.026, 0, -0.002); engines(S, P, [0], -0.445, 0.026, 0);
+  },
+  // 적 순양함: 두 갈래 집게 선수 · 가운데 포문
+  cru1(S, P) {
+    S.loft([[-0.38, 0.056, 0.03, -0.034, 0.2], [-0.26, 0.066, 0.044, -0.044, 0.22], [0.1, 0.054, 0.046, -0.04, 0.22], [0.24, 0.042, 0.04, -0.03, 0.22]], P.dark, 0, P.deck).loft([[-0.24, 0.036, 0.062, 0.04, 0.3], [0.05, 0.034, 0.064, 0.04, 0.3]], P.hull);
+    tower(S, P, 0, 0.048, -0.13, 0.054, 0.08, 2, 0.02, 0.05); S.tube(0.016, 0.016, 0.03, 0, 0.066, -0.04, P.acc, 8, 1, 1, true).tube(0.016, 0.02, 0.14, 0, 0.0, 0.3, P.hull, 8, 1, 1, false, true).tube(0.013, 0.013, 0.004, 0, 0, 0.33, P.acc, 8, 1, 1, true);
+    for (const s of [-1, 1]) {
+      S.loft([[-0.16, 0.02, 0.02, -0.024, 0.25], [0.12, 0.034, 0.026, -0.028, 0.25], [0.34, 0.022, 0.018, -0.02, 0.25], [0.48, 0.004, 0.004, -0.01, 0.25]], P.hull, s * 0.1).slab([[0.05, 0.12], [0.1, 0.08], [0.1, -0.08], [0.05, -0.06]], 0.02, 0, P.trim)
+        .slab([[0.05, -0.12], [0.18, -0.28], [0.2, -0.42], [0.05, -0.34]], 0.014, 0, P.hull).box(0.004, 0.008, 0.2, s * 0.136, 0, 0.12, P.acc, true).fin([[-0.4, 0], [-0.45, 0.06], [-0.34, 0.05], [-0.28, 0]], 0.007, s * 0.17, P.trim); greeble(S, P, s * 0.036, s * 0.058, 0.044, -0.3, 0.06, 9, 111 + s);
+    }
+    turret(S, P, 0, 0.05, 0.18, 0.8, 2); turret(S, P, 0, 0.07, 0.02, 0.85, 2); turret(S, P, 0, 0.05, -0.25, 0.75, 2, -1, 0.06); engines(S, P, [-0.04, 0.04], -0.385, 0.03, 1);
+  },
+  // 구축함: 칼날 선체 · 주포 하나 · 옆구리 어뢰관 · 큰 엔진
+  des0(S, P) {
+    S.loft([[-0.4, 0.04, 0.034, -0.036, 0.3], [-0.24, 0.05, 0.036, -0.04, 0.32], [0.1, 0.034, 0.028, -0.036, 0.36], [0.5, 0.003, 0.012, -0.004, 0.4]], P.hull, 0, P.deck);
+    tower(S, P, 0, 0.034, -0.08, 0.046, 0.1, 2, 0.022, 0.07); turret(S, P, 0, 0.034, 0.12, 0.9, 1, 1, 0.1); vls(S, P, 0, 0.036, -0.2, 3, 4, 0.014); S.loft([[-0.33, 0.016, 0.062, 0.03, 0.3], [-0.26, 0.016, 0.066, 0.03, 0.3]], P.dark);
+    for (const s of [-1, 1]) {
+      S.slab([[0.04, -0.16], [0.13, -0.32], [0.13, -0.4], [0.04, -0.34]], 0.012, -0.006, P.trim).fin([[-0.4, 0], [-0.43, 0.07], [-0.37, 0.07], [-0.3, 0]], 0.008, s * 0.125, P.hull).box(0.003, 0.004, 0.16, s * 0.046, 0.014, -0.12, P.gl2, true);
+      for (const y of [0.004, -0.018]) S.tube(0.009, 0.009, 0.12, s * 0.05, y, 0.0, P.dark, 6); greeble(S, P, s * 0.026, s * 0.04, 0.036, -0.34, 0.02, 7, 131 + s);
+    }
+    engines(S, P, [-0.03, 0.03], -0.42, 0.03, 0);
+  },
+  // 적 구축함: 짧고 굵은 송곳니 · 세 갈래 꼬리날개
+  des1(S, P) {
+    S.loft([[-0.4, 0.05, 0.03, -0.034, 0.2], [-0.22, 0.062, 0.04, -0.044, 0.22], [0.14, 0.046, 0.036, -0.036, 0.22], [0.34, 0.026, 0.018, -0.026, 0.25], [0.5, 0.004, -0.012, -0.022, 0.25]], P.dark, 0, P.deck);
+    tower(S, P, 0, 0.036, -0.12, 0.046, 0.08, 2, 0.017, 0.05); S.tube(0.012, 0.012, 0.03, 0, 0.05, 0.0, P.acc, 8, 1, 1, true).fin([[-0.42, 0.02], [-0.48, 0.13], [-0.4, 0.13], [-0.28, 0.03]], 0.01, 0, P.trim);
+    for (const s of [-1, 1]) { S.loft([[-0.2, 0.012, 0.022, -0.026, 0.25], [0.12, 0.018, 0.02, -0.022, 0.25], [0.3, 0.004, 0.006, -0.012, 0.25]], P.hull, s * 0.066).slab([[0.05, -0.1], [0.17, -0.26], [0.2, -0.46], [0.15, -0.4], [0.05, -0.34]], 0.014, -0.004, P.hull).box(0.004, 0.008, 0.1, s * 0.172, 0, -0.33, P.acc, true); greeble(S, P, s * 0.03, s * 0.052, 0.04, -0.34, 0.04, 7, 151 + s); }
+    turret(S, P, 0, 0.044, 0.1, 0.8, 2); turret(S, P, 0, 0.046, -0.21, 0.7, 2, -1, 0.05); engines(S, P, [-0.03, 0.03], -0.405, 0.026, 1);
+  },
+  // 항모: 각진 비행갑판 · 활주선 · 오른쪽 함교 · 옆과 뒤 격납고 입구 · 세워 둔 전투기
+  car0(S, P) {
+    S.loft([[-0.42, 0.09, 0.0, -0.075, 0.25], [-0.3, 0.11, 0.004, -0.085, 0.25], [0.2, 0.1, 0.004, -0.08, 0.3], [0.42, 0.05, 0.0, -0.05, 0.35], [0.48, 0.02, -0.004, -0.03, 0.4]], P.hull)
+      .slab([[-0.17, -0.44], [0.15, -0.44], [0.15, 0.24], [0.11, 0.5], [-0.09, 0.5], [-0.11, 0.3], [-0.2, 0.1], [-0.2, -0.22]], 0.014, 0.014, P.deck, false).slab([[-0.176, -0.446], [0.156, -0.446], [0.156, 0.24], [0.115, 0.506], [-0.095, 0.506], [-0.116, 0.302], [-0.207, 0.1], [-0.207, -0.224]], 0.007, 0.004, P.dark, false);
+    for (const x of [-0.03, 0.05]) for (let i = 0; i < (S.lod ? 7 : 3); i++) S.box(0.004, 0.002, 0.05, x, 0.0222, S.lod ? 0.0 + i * 0.07 : 0.05 + i * 0.16, P.gl2, true);
+    S.box(0.004, 0.002, 0.52, -0.1, 0.0222, -0.12, P.acc, true, [0, 0.2, 0]).box(0.05, 0.003, 0.055, 0.122, 0.0225, 0.03, P.dark).box(0.05, 0.003, 0.055, 0.122, 0.0225, -0.34, P.dark);
+    tower(S, P, 0.128, 0.02, -0.17, 0.042, 0.13, 4, 0.022, 0.06); tower(S, P, 0.128, 0.02, -0.07, 0.036, 0.045, 2, 0.02, 0.03);
+    for (const s of [-1, 1]) for (const z of [-0.2, 0.06]) S.box(0.006, 0.03, 0.11, s * 0.107, -0.026, z, P.dark).box(0.003, 0.018, 0.09, s * 0.1105, -0.028, z, P.gl2, true);
+    S.box(0.13, 0.03, 0.004, 0, -0.022, -0.424, P.gl2, true); for (const [x, z] of [[-0.14, -0.3], [-0.14, -0.22], [-0.14, -0.14], [0.115, 0.12], [0.115, 0.19]]) if (S.lod) S.slab([[x, z + 0.03], [x + 0.005, z + 0.006], [x + 0.02, z - 0.012], [x + 0.005, z - 0.018], [x - 0.005, z - 0.018], [x - 0.02, z - 0.012], [x - 0.005, z + 0.006]], 0.007, 0.026, P.hull, false);
+    turret(S, P, -0.16, 0.012, 0.24, 0.5, 2); turret(S, P, 0.165, 0.0, 0.28, 0.5, 2); engines(S, P, [-0.066, 0, 0.066], -0.442, 0.03, 0, -0.055);
+  },
+  // 적 항모: 갈비뼈 격납고 · 붉은 발진구 · 두 갈래 갑판
+  car1(S, P) {
+    S.loft([[-0.43, 0.11, 0.03, -0.04, 0.2], [-0.3, 0.13, 0.04, -0.06, 0.2], [0.24, 0.12, 0.04, -0.056, 0.2], [0.4, 0.06, 0.02, -0.03, 0.25]], P.dark, 0, P.deck).box(0.005, 0.004, 0.56, -0.028, 0.041, -0.04, P.acc, true).box(0.005, 0.004, 0.56, 0.028, 0.041, -0.04, P.acc, true).box(0.046, 0.004, 0.56, 0, 0.0405, -0.04, P.dark);
+    for (let i = 0; i < 6; i++) { const z = -0.32 + i * 0.105; for (const s of [-1, 1]) { S.fin([[z, -0.066], [z - 0.012, 0.056], [z + 0.03, 0.056], [z + 0.026, -0.066]], 0.03, s * 0.135, i % 2 ? P.trim : P.hull); if (i < 5) S.box(0.004, 0.026, 0.05, s * 0.131, -0.008, z + 0.065, P.gl2, true); } }
+    tower(S, P, -0.12, 0.05, -0.2, 0.06, 0.12, 3, 0.028, 0.05); S.tube(0.02, 0.02, 0.04, 0, 0.06, 0.1, P.acc, 8, 1, 1, true).box(0.05, 0.02, 0.06, 0, 0.046, 0.1, P.hull);
+    for (const s of [-1, 1]) { S.loft([[0.2, 0.034, 0.034, -0.04, 0.2], [0.36, 0.028, 0.026, -0.03, 0.2], [0.5, 0.006, 0.0, -0.014, 0.2]], P.hull, s * 0.094); turret(S, P, s * 0.12, 0.066, 0.1, 0.8, 2); turret(S, P, s * 0.12, 0.066, -0.1, 0.8, 2); greeble(S, P, s * 0.035, s * 0.1, 0.041, -0.38, -0.2, 9, 171 + s); }
+    engines(S, P, [-0.09, -0.03, 0.03, 0.09], -0.435, 0.026, 1);
+  },
+  // 전투기 (수백 기: 부품을 아낀다)
+  fi0(S, P) {
+    S.loft([[-0.42, 0.05, 0.036, -0.04, 0.4], [0.05, 0.05, 0.04, -0.04, 0.4], [0.5, 0.008, 0.004, -0.012, 0.4]], P.hull).loft([[-0.1, 0.018, 0.068, 0.03, 0.5], [0.06, 0.022, 0.074, 0.03, 0.5], [0.24, 0.008, 0.034, 0.02, 0.5]], 0x18242e)
+      .slab([[0.045, 0.14], [0.33, -0.26], [0.33, -0.36], [0.045, -0.32]], 0.014, -0.004, P.deck);
+    for (const s of [-1, 1]) S.box(0.044, 0.05, 0.3, s * 0.07, -0.006, -0.14, P.dark).fin([[-0.4, 0.02], [-0.5, 0.15], [-0.4, 0.15], [-0.24, 0.02]], 0.01, s * 0.075, P.trim).box(0.01, 0.01, 0.22, s * 0.32, -0.004, -0.24, P.dark).tube(0.026, 0.026, 0.012, s * 0.055, 0, -0.43, P.acc, 6, 1, 1, true);
+  },
+  fi1(S, P) {
+    S.loft([[-0.4, 0.05, 0.034, -0.04, 0.2], [0.0, 0.066, 0.044, -0.044, 0.25], [0.34, 0.03, 0.012, -0.024, 0.25]], P.dark).slab([[0.05, 0.1], [0.17, 0.2], [0.15, 0.5], [0.24, 0.12], [0.32, -0.3], [0.2, -0.24], [0.05, -0.34]], 0.018, 0, P.hull).box(0.05, 0.014, 0.05, 0, 0.034, 0.12, P.acc, true, [0.3, 0, 0]);
+    S.fin([[-0.36, 0.03], [-0.5, 0.17], [-0.36, 0.13], [-0.1, 0.03]], 0.012, 0, P.trim); for (const s of [-1, 1]) S.tube(0.028, 0.028, 0.012, s * 0.03, 0, -0.41, P.acc, 5, 1, 1, true);
+  },
+  // 정거장: 회전 고리 모듈 · 태양판 · 정박 팔
+  sta0(S, P) {
+    S.loft([[-0.46, 0.08, 0.08, -0.08, 0.55], [-0.3, 0.1, 0.1, -0.1, 0.55], [0.36, 0.1, 0.1, -0.1, 0.55], [0.56, 0.06, 0.06, -0.06, 0.55]], P.hull).ball(0.06, 0, 0, 0.6, 1, 1, 1, P.dark).tube(0.05, 0.05, 0.02, 0, 0, 0.655, P.gl2, 12, 1, 1, true).tube(0.12, 0.12, 0.06, 0, 0, 0.18, P.deck, 14).tube(0.12, 0.12, 0.06, 0, 0, -0.16, P.trim, 14).tube(0.11, 0.11, 0.04, 0, 0, -0.46, P.dark, 12);
+    const n = S.lod ? 20 : 10; for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2, c = Math.cos(a), s = Math.sin(a), rot = [0, 0, a]; S.box(0.05, (PI * 2 * 0.36) / n * 1.02, i % 5 ? 0.09 : 0.12, c * 0.36, s * 0.36, 0, i % 5 ? P.hull : P.dark, false, rot); S.box(0.004, 0.05, 0.012, c * 0.387, s * 0.387, 0.02, P.gl2, true, rot); if (!(i % 5)) S.box(0.26, 0.026, 0.03, c * 0.22, s * 0.22, 0, P.dark, false, rot); }
+    for (const s of [-1, 1]) { S.box(0.5, 0.014, 0.014, s * 0.32, 0, -0.3, P.dark); for (let i = 0; i < 4; i++) S.box(0.1, 0.004, 0.2, s * (0.18 + i * 0.112), 0.004, -0.3, 0x2a3c5e); S.box(0.012, 0.02, 0.24, s * 0.14, 0, 0.42, P.trim).box(0.03, 0.03, 0.05, s * 0.14, 0, 0.55, P.dark); greeble(S, P, s * 0.03, s * 0.05, 0.1, -0.28, 0.34, 14, 191 + s); }
+    for (const z of [0.3, 0.0, -0.3]) turret(S, P, 0, 0.12, z, 1.4, 2);
+  },
+  // 적 요새: 겹겹 장갑 덩어리 · 뿔 고리
+  sta1(S, P) {
+    S.loft([[-0.48, 0.15, 0.13, -0.15, 0.25], [-0.36, 0.13, 0.1, -0.12, 0.25], [0.4, 0.12, 0.1, -0.12, 0.25], [0.56, 0.08, 0.08, -0.08, 0.3], [0.74, 0.012, 0.012, -0.012, 0.3]], P.dark, 0, P.deck).loft([[-0.24, 0.06, 0.16, -0.18, 0.3], [0.22, 0.06, 0.15, -0.17, 0.3]], P.hull).tube(0.04, 0.04, 0.05, 0, 0.1, 0.55, P.acc, 8, 1, 1, true);
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * PI * 2 + 0.13, c = Math.cos(a), s = Math.sin(a), rot = [0, 0, a]; S.box(0.09, 0.172, i % 2 ? 0.16 : 0.11, c * 0.33, s * 0.33, 0, i % 3 ? P.dark : P.trim, false, rot); if (i % 2) { const g = new THREE.ConeGeometry(0.04, 0.24, 5); g.translate(0, 0.12, 0); g.rotateZ(a - PI / 2); g.translate(c * 0.35, s * 0.35, 0); S._a(g, P.hull); } else S.box(0.2, 0.04, 0.05, c * 0.2, s * 0.2, 0, P.hull, false, rot).box(0.004, 0.09, 0.02, c * 0.377, s * 0.377, 0, P.acc, true, rot); }
+    for (const s of [-1, 1]) { S.slab([[0.1, 0.2], [0.3, 0.06], [0.52, -0.2], [0.5, -0.34], [0.1, -0.4]], 0.03, 0, P.hull).box(0.2, 0.008, 0.006, s * 0.3, 0.018, -0.1, P.acc, true); for (const z of [0.15, -0.15]) turret(S, P, s * 0.1, 0.11, z, 1.1, 2); greeble(S, P, s * 0.07, s * 0.1, 0.102, -0.34, 0.36, 14, 211 + s); }
+    for (const z of [0.45, 0.3, 0, -0.3]) turret(S, P, 0, z === 0 ? 0.165 : 0.112, z, 1.2, 2); tower(S, P, 0, 0.12, -0.42, 0.12, 0.1, 3, 0.035, 0.08); engines(S, P, [-0.09, 0, 0.09], -0.5, 0.04, 1);
+  },
+};
+export const shipHull = () => rustMat(plateMat(battleHull()), 1, 0.62, 0.8);
+export function hullGeo(k, e, lod = 1) { const S = new Parts(lod); SHIPS[k + e](S, PAL[e]); return S.done(); }
+// 장갑판 이음새 · 판마다 다른 빛깔 · 옆면 창 불빛 (선체 좌표로 그려 텍스처가 필요 없다). 멀어서 선이 화소보다 가늘어지면 서서히 사라진다 (아른거림 없음)
+const PLATE = /* glsl */ `
+  float plWin = 0.0, plV = 0.5;
+  {
+    vec3 an = abs( normalize( vPlN ) ); vec2 pu = an.y > max( an.x, an.z ) ? vPlP.zx : an.x > an.z ? vPlP.zy : vPlP.xy;
+    vec2 fw = max( fwidth( pu ), vec2( 1e-6 ) ); float px = max( fw.x, fw.y );
+    float row = floor( pu.y / 0.031 ), rh = fract( sin( row * 57.31 ) * 917.7 ); vec2 g = vec2( pu.x / ( 0.075 + 0.11 * rh ) + rh * 7.0, pu.y / 0.031 ); vec2 id = floor( g ), f = fract( g );
+    plV = fract( sin( dot( id, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+    if ( plV > 0.74 ) { vec2 g2 = g * vec2( 2.0, 2.0 ); f = fract( g2 ); vec2 i2 = floor( g2 ); plV = fract( sin( dot( i2, vec2( 39.35, 11.135 ) ) ) * 24634.634 ); g = g2; }
+    vec2 e = min( f, 1.0 - f ) / max( abs( fw / vec2( 0.075 + 0.11 * rh, 0.031 ) ), vec2( 1e-5 ) ); float far = clamp( 0.0032 / px, 0.0, 1.0 );
+    float seam = ( 1.0 - smoothstep( 0.3, 1.1, min( e.x, e.y ) ) ) * far;
+    diffuseColor.rgb *= ( 1.0 - 0.42 * seam ) * mix( 1.0, 0.86 + 0.28 * plV, 0.35 + 0.65 * far );
+    vec2 w = pu / vec2( 0.0062, 0.0115 ), wi = floor( w ), wf = abs( fract( w ) - 0.5 ); float wr = fract( sin( dot( wi, vec2( 7.13, 157.31 ) ) ) * 9631.17 ), wl = fract( sin( wi.y * 41.7 + floor( wi.x / 9.0 ) * 17.3 ) * 731.3 );
+    plWin = step( 0.74, wl ) * step( 0.35, wr ) * step( 0.6, an.x ) * ( 1.0 - smoothstep( 0.2, 0.3, wf.x ) ) * ( 1.0 - smoothstep( 0.1, 0.16, wf.y ) ) * clamp( 0.0024 / px - 0.35, 0.0, 1.0 );
+  }`;
+function plateMat(m) {
+  const prev = m.onBeforeCompile, key0 = m.customProgramCacheKey ? m.customProgramCacheKey.call(m) : "";
+  m.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    sh.vertexShader = "varying vec3 vPlP; varying vec3 vPlN;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vPlP = position; vPlN = normal;");
+    sh.fragmentShader = "varying vec3 vPlP; varying vec3 vPlN;\n" + sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n" + PLATE)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n  roughnessFactor = clamp( roughnessFactor + ( plV - 0.5 ) * 0.3, 0.05, 1.0 );")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3( 1.0, 0.72, 0.4 ) * plWin * 0.9;");
+  };
+  m.customProgramCacheKey = () => key0 + "|plate"; return m;
 }
 
 const LOOKS = [
@@ -190,35 +330,7 @@ const BG_FS = `varying vec3 vN; varying vec3 vW; varying vec2 vU; uniform sample
     #include <colorspace_fragment>
   }`;
 
-// 정거장 · 전함 모양을 더한다 (함대 · 호위정은 위 shipGeo)
-function stationGeo(e) {
-  const P = PAL[e], S = new Parts();
-  if (!e) {
-    S.tube(0.09, 0.1, 0.9, 0, 0, 0, P.hull, 12).tube(0.02, 0.09, 0.2, 0, 0, 0.55, P.hull, 12).ball(0.07, 0, 0, 0.66, 1, 1, 1, P.gl2, true).tube(0.12, 0.12, 0.08, 0, 0, -0.46, P.dark, 10);
-    S._a(new THREE.TorusGeometry(0.36, 0.045, 6, 32), P.hull, false);
-    const tg2 = new THREE.TorusGeometry(0.36, 0.01, 4, 32); tg2.translate(0, 0, 0.05); S._a(tg2, P.acc, true);
-    S.box(0.7, 0.03, 0.03, 0, 0, 0, P.dark).box(0.03, 0.7, 0.03, 0, 0, 0, P.dark);
-    for (const s of [-1, 1]) { S.box(0.5, 0.012, 0.2, s * 0.32, 0, -0.3, P.trim).box(0.5, 0.004, 0.17, s * 0.32, 0.008, -0.3, 0x2a4a9a); S.box(0.05, 0.05, 0.2, s * 0.4, 0, 0.1, P.dark).box(0.012, 0.012, 0.06, s * 0.4, 0.03, 0.22, P.acc, true); }
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * PI * 2; S.box(0.03, 0.03, 0.03, Math.cos(a) * 0.36, Math.sin(a) * 0.36, 0.05, P.acc, true); }
-    for (const z of [0.3, 0.0, -0.3]) turret(S, P, 0, 0.1, z, 1.4, 0);
-  } else {
-    S.box(0.22, 0.22, 0.8, 0, 0, 0, P.dark).box(0.14, 0.3, 0.5, 0, 0, 0.0, P.hull).tube(0.0, 0.14, 0.34, 0, 0, 0.56, P.dark, 4).box(0.3, 0.3, 0.12, 0, 0, -0.42, P.dark);
-    S._a(new THREE.TorusGeometry(0.34, 0.06, 4, 8), P.dark, false);
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * PI * 2 + 0.2, g = new THREE.ConeGeometry(0.045, 0.3, 5); g.translate(0, 0.15, 0); g.rotateZ(a - PI / 2); g.translate(Math.cos(a) * 0.32, Math.sin(a) * 0.32, 0); S._a(g, P.hull, false); }
-    S.box(0.5, 0.01, 0.01, 0, 0, 0.15, P.acc, true).box(0.01, 0.5, 0.01, 0, 0, 0.15, P.acc, true).box(0.08, 0.02, 0.4, 0, 0.12, 0.0, P.acc, true);
-    S.slab([[0.1, 0.2], [0.5, -0.1], [0.5, -0.3], [0.1, -0.4]], 0.02, 0, P.trim, true);
-    for (const z of [0.35, 0.05, -0.25]) { S.box(0.06, 0.06, 0.12, 0.13, 0.12, z, P.dark); S.box(0.06, 0.06, 0.12, -0.13, 0.12, z, P.dark); }
-    engines(S, P, [-0.09, 0, 0.09], -0.5, 0.04, 1);
-  }
-  return S.done();
-}
-function hullGeo(k, e) {
-  if (k === "sta") return stationGeo(e);
-  if (k === "bat") { const g = shipGeo("flag", e); g.hull.scale(1.28, 1.5, 1); if (g.glow) g.glow.scale(1.28, 1.5, 1); return g; }
-  if (k === "fi") return shipGeo("esc", e);
-  return shipGeo(k === "cru" ? "cap" : k, e);
-}
-const HK = ["flag", "bat", "cru", "des", "car", "sta", "fi"];
+const HK = ["flag", "bat", "cru", "des", "car", "sta", "fi"], HKA = [...HK, ...HK.slice(0, 6).map((k) => k + "_")];   // 뒤에 _ : 먼 함선용 간단한 모델
 // 행성별 암석 · 파편대: [개수 배율, 빛깔, 크기, 납작함]
 const RK = [[1.1, 0x6b6560, 1, 0.8], [0.5, 0x8a6a40, 0.9, 0.8], [0.5, 0x8c93a0, 0.7, 0.8], [1.3, 0x8a5a3c, 1.2, 0.8], [1.0, 0x6a5a4e, 1, 0.8], [1.4, 0xcfd8e4, 0.9, 0.7], [1.0, 0x9ab8e0, 0.9, 0.7]];
 const ZAX = new V3(0, 0, 1), BD = 6;   // 함교 도형을 카메라 앞 BD 에 둔다 (near 보다 멀리)
@@ -231,7 +343,7 @@ export class SpaceBattle {
     this.sunV = new V3(-0.55, 0.3, -0.75).normalize(); this.t = 0; this.W = 1; this.H = 1; this.B = null; this.me = null;
     if (!host) { this.sun = new THREE.DirectionalLight(0xffffff, 2.8); sc.add(this.sun); sc.add(this.sun.target); this.hemi = new THREE.HemisphereLight(0xbfd4ff, 0x30384c, 1.1); sc.add(this.hemi); }
     this.mats = {
-      hull: rustMat(battleHull(), 1, 0.9, 0.62),
+      hull: shipHull(),
       glow: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false }),
     };
     this.wrecks = new Map(); this.bolts = []; this.pt = [[], []]; this.deb = []; this.later = []; this.shakeT = 0; this.php = 1; this.cam = { x: 0, y: 0, z: 0, v: new V3() };
@@ -314,11 +426,11 @@ export class SpaceBattle {
     const M = this.mats, sc = this.scene, cap = { flag: 3, bat: 40, cru: 90, des: 110, car: 40, sta: 2, fi: this.Q.fi };
     this.hl = [0, 1].map((e) => {
       const o = {};
-      for (const k of HK) {
-        const g = hullGeo(k, e), n = cap[k], im = new THREE.InstancedMesh(g.hull, M.hull, n); im.count = 0; im.frustumCulled = false; sc.add(im);
+      for (const kk of HKA) {
+        const k = kk.replace("_", ""), g = hullGeo(k, e, this.q === "low" || kk !== k ? 0 : 1), n = cap[k], im = new THREE.InstancedMesh(g.hull, M.hull, n); im.count = 0; im.frustumCulled = false; sc.add(im);
         const hm = { im, gm: null, n: 0, cap: n };
         if (g.glow) { const gm = new THREE.InstancedMesh(g.glow, M.glow, n); gm.count = 0; gm.frustumCulled = false; gm.renderOrder = 1; sc.add(gm); hm.gm = gm; }
-        o[k] = hm;
+        o[kk] = hm;
       }
       return o;
     });
@@ -423,11 +535,12 @@ export class SpaceBattle {
     const B = this.B; if (!B) return; if (!this.host && (W !== this.W || H !== this.H)) this.resize(W, H); dt = Math.min(dt, 0.1); this.t += dt;
     this._ev();
     for (let i = this.later.length - 1; i >= 0; i--) { const l = this.later[i]; if ((l.t -= dt) <= 0) { this.boom(l.x, l.y, l.z, l.size, 0.8); this.later.splice(i, 1); } }
-    const S = B.S, me = B.me, E = this._eng;
-    for (const e of [0, 1]) for (const k of HK) this.hl[e][k].n = 0;
+    const S = B.S, me = B.me, E = this._eng, CV = this.host ? this.host.camLocal : this.cam.v;
+    for (const e of [0, 1]) for (const k of HKA) this.hl[e][k].n = 0;
     let ne = 0;
     for (const s of S) {
-      const C = FW.CL[s.k], L = C.len * (this.host ? this.host.sz || 1 : 1), hm = this.hl[s.side][s.k];
+      const C = FW.CL[s.k], L = C.len * (this.host ? this.host.sz || 1 : 1), cd = Math.hypot(s.x - CV.x, s.y - CV.y, s.z - CV.z) / L; s.lodF = cd > (s.lodF ? 5 : 6);
+      const hm = this.hl[s.side][s.lodF ? s.k + "_" : s.k];
       let wr = null, kt = 1;
       if (s.dead) { wr = this.wrecks.get(s.id); if (!wr) continue; wr.t += dt; if (wr.t > 22) continue; kt = wr.t > 14 ? 1 - (wr.t - 14) / 8 : 1; if (kt <= 0.02) continue; }
       if (hm.n >= hm.cap || (!this.host && s.me && !s.dead)) continue;
@@ -453,7 +566,7 @@ export class SpaceBattle {
       if (f.dead) continue; const hm = this.hl[f.side].fi; if (hm.n >= hm.cap) continue;
       _q.setFromEuler(_e.set(-f.pit, f.yaw, f.rol || 0, "YXZ")); _m.compose(_v.set(f.x, f.y, f.z), _q, _s.set(34, 34, 34)); const i = hm.n++; hm.im.setMatrixAt(i, _m); hm.im.setColorAt(i, _c.setScalar(1)); if (hm.gm) { hm.gm.setMatrixAt(i, _m); hm.gm.setColorAt(i, _c.setScalar(1)); } nf++;
     }
-    for (const e of [0, 1]) for (const k of HK) { const h = this.hl[e][k]; h.im.count = h.n; h.im.instanceMatrix.needsUpdate = true; if (h.im.instanceColor) h.im.instanceColor.needsUpdate = true; if (h.gm) { h.gm.count = h.n; h.gm.instanceMatrix.needsUpdate = true; if (h.gm.instanceColor) h.gm.instanceColor.needsUpdate = true; } }
+    for (const e of [0, 1]) for (const k of HKA) { const h = this.hl[e][k]; h.im.count = h.n; h.im.instanceMatrix.needsUpdate = true; if (h.im.instanceColor) h.im.instanceColor.needsUpdate = true; if (h.gm) { h.gm.count = h.n; h.gm.instanceMatrix.needsUpdate = true; if (h.gm.instanceColor) h.gm.instanceColor.needsUpdate = true; } }
     if (this.host) { this.cam.v.copy(this.host.camLocal); } else { this._camera(dt, me); this.camera.updateMatrixWorld(true); this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert(); }
     const cp = this.cam.v;
     // 주포 빛줄기: 서서히 켜지고 꺼진다
@@ -579,7 +692,7 @@ export class OrbitView {
     this.glowM = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false });
     this.cls = {};
     for (const [k, sc0] of [["cru", 0.3], ["des", 0.2], ["flag", 0.62]]) for (const e of [0, 1]) {
-      const g = hullGeo(k, e), cap = OZ * OCAP, im = new THREE.InstancedMesh(g.hull, this.hull, cap); im.count = 0; im.frustumCulled = false; this.root.add(im);
+      const g = hullGeo(k, e, 0), cap = OZ * OCAP, im = new THREE.InstancedMesh(g.hull, this.hull, cap); im.count = 0; im.frustumCulled = false; this.root.add(im);
       let gm = null; if (g.glow) { gm = new THREE.InstancedMesh(g.glow, this.glowM, cap); gm.count = 0; gm.frustumCulled = false; this.root.add(gm); }
       this.cls[k + e] = { im, gm, n: 0, s: sc0, e };
     }

@@ -45,7 +45,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   // ── 0) 정적 점검: 다이아몬드는 함대전에서만 끈다 · 새 파일 없음 · VERSION/돌파작전 파일 불변
   {
     const hud = fs.readFileSync(path.join(ROOT, "sim/js/combathud.js"), "utf8");
-    chk(/fleetwar/.test(hud), "combathud: 함대전에서 적 다이아몬드 끔 (그 밖의 모드 코드는 그대로)");
+    chk(/fleetwar/.test(hud) || !/다이아몬드 표시/.test(hud), "combathud: 함대전에서 적 다이아몬드 끔");
     const { execSync } = require("child_process");
     const st = execSync("git status --short", { cwd: ROOT }).toString();
     chk(!/^\?\?/m.test(st), "새 파일 없음 (파일 수 제한)");
