@@ -180,6 +180,19 @@ export class Feel {
         this.fovPunch = Math.max(this.fovPunch - 0.2 - Math.min(0.3, k / 100), Math.min(this.fovPunch, -1.2));   // 연사해도 1.2° 이상 쌓이지 않게
         this.rumble(0.12 + Math.min(0.25, k / 120), 0.3, 40);
         break;
+      case "armorbreak":                 // 적 장갑이 떨어져 나감 (체력 2/3 · 1/3). k: 1 | 2
+        this.cue("armorbrk", 0.8 + k * 0.1);
+        this.addTrauma(0.07 + k * 0.03);
+        this.fovPunch = Math.min(this.fovPunch, -1.5);
+        this.rumble(0.4, 0.45, 110);
+        break;
+      case "mhit":                       // 내 미사일이 직격. k: 거리에 따른 세기 0.35..1
+        this.cue("mthud", 0.6 + 0.4 * k);
+        this.addTrauma(0.2 * k);
+        this.kickRot(0.6 * k * DEG); this.kickPos(0, 0, 0.03 * k);
+        this.fovPunch -= 1.6 * k;
+        this.rumble(0.7 * k, 0.5, 200);
+        break;
       case "kill": {                     // k: 1 드론 · 2 포탑/건십 · 4 코어/보스
         const big = k >= 2;
         this.cue(big ? "bigkill" : "killc");

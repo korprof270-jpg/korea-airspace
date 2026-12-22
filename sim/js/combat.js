@@ -16,6 +16,7 @@ import { rollRank, rankStats, baseLevel, clampRank } from "./ranks.js";
 import { EnemyGlow } from "./enemyglow.js";
 import { AimAssist } from "./aimassist.js";
 import { HitFeel } from "./hitfeel.js";
+import { HitFx } from "./hitfx.js";
 
 export const ITEMS = {
   repair: { name: "수리 키트", color: 0x35ff7a, instant: true, icon: "✚" },
@@ -129,6 +130,7 @@ export class Combat {
     this.diff = DIFFICULTY[session.cfg.difficulty || settings.difficulty] || DIFFICULTY.normal;
     this.actors = []; this.shots = []; this.missiles = []; this.pickups = [];
     this.id = 1;
+    this.hitfx = new HitFx(this);   // 내 공격의 명중 연출 (hitfx.js)
     this.hurtT = 0; this.hurtDir = new THREE.Vector3(); this.warn = 0; this.hitMark = 0;
     this.lock = null; this.lockT = 0; this.aim = null;
     this.killMark = 0;             // 내가 격파한 직후 잠깐 > 0 (HUD 격파 표시용)
@@ -717,7 +719,7 @@ export class Combat {
         amount *= a.K.front;
         a.shieldFx = 0.25;
         if (attacker && attacker.isPlayer) {
-          this.fx.spark(point || a.pos, 0x7fe6ff, 6);
+          this.hitfx.hit(a, amount, point, "armor");
           this.hitMark = HIT_T; this.hitKind = "shield"; this.hitAmt = amount;
           if (!(this.frontT > this.s.time)) { this.frontT = this.s.time + 6; this.s.hud.toast("정면 방패! 옆이나 뒤를 노리세요", "#7fe6ff", 1.4, 18); }
         }
@@ -740,7 +742,7 @@ export class Combat {
         this.feel.emit("shield", s, src);
         if (a.shield <= 0) { this.feel.emit("shieldBreak"); this.fx.ring(a.pos, 0x7fe6ff, 3, 0.4); }
         if (this.perk) this.perk.reflect(a, attacker, s);   // 실드 5: 실드 반사
-      } else if (attacker && attacker.isPlayer) { this.hitMark = HIT_T; this.hitKind = "shield"; this.hitAmt = s; this.feel.emit("hit", s, a); this.fx.spark(point || a.pos, 0x7fe6ff, 8); this._pop(point || a.pos, s, "shield"); }
+      } else if (attacker && attacker.isPlayer) { this.hitMark = HIT_T; this.hitKind = "shield"; this.hitAmt = s; this.feel.emit("hit", s, a); this.hitfx.hit(a, s, point, "shield"); this._pop(point || a.pos, s, "shield"); }
     }
     if (amount <= 0) return;
     a.hp -= amount;
@@ -757,7 +759,7 @@ export class Combat {
       if (this.hitfeel) { this.hitfeel.onHit(attacker, point, this._hfS || 0, amount); this._hfS = 0; }   // 종류별 피격음·밀림·휘청임·진동 (hitfeel.js)
       else src ? this.snd.playAt("hurt", src, this.s.camera, clamp(amount / 20, 0.3, 1), 1, 0) : this.snd.play("hurt", clamp(amount / 20, 0.3, 1), 0);   // 맞은 방향에서 들리게
       this.feel.emit("hurt", amount, src);
-    } else if (attacker && attacker.isPlayer) { this.hitMark = HIT_T; this.hitKind = "hp"; this.hitAmt = amount; this.feel.emit("hit", amount, a); this._pop(point || a.pos, amount, a.hp - amount <= 0 ? "kill" : (a.armor && a.armor < 0.9) || (a.guardK && a.guardK < 0.9) ? "armor" : "hp"); this._pulse(a); }   // 명중 확인음은 feel 이 낸다(연속 명중 시 음 상승)
+    } else if (attacker && attacker.isPlayer) { this.hitMark = HIT_T; this.hitKind = "hp"; this.hitAmt = amount; this.feel.emit("hit", amount, a); this._pop(point || a.pos, amount, a.hp - amount <= 0 ? "kill" : (a.armor && a.armor < 0.9) || (a.guardK && a.guardK < 0.9) ? "armor" : "hp"); this._pulse(a); if (!(a.K && a.K.front && a.shieldFx === 0.25)) this.hitfx.hit(a, amount, point, (a.armor && a.armor < 0.9) || (a.guardK && a.guardK < 0.9) ? "armor" : "hp"); }   // 명중 확인음은 feel 이 낸다(연속 명중 시 음 상승)
     if (this.h.onDamage) this.h.onDamage(a, amount, attacker);
     if (a.hp <= 0) this.kill(a, attacker);
   }
@@ -773,7 +775,7 @@ export class Combat {
     const sh = a.shield > 0;
     this.hitMark = HIT_T; this.hitKind = sh ? "shield" : "hp"; this.hitAmt = amount;
     this.feel.emit("hit", amount, a);
-    this._pop(point || a.pos, amount, sh ? "shield" : a.hp - amount <= 0 ? "kill" : "hp");
+    this._pop(point || a.pos, amount, sh ? "shield" : a.hp - amount <= 0 ? "kill" : "hp"); this.hitfx.hit(a, amount, point, sh ? "shield" : "hp");
   }
 
   // 피격 방향 표시 추가: 같은 쪽(가까운 위치)에서 연달아 맞으면 하나로 합쳐 더 진하게
@@ -931,6 +933,7 @@ export class Combat {
     if (big >= 4) this.s.slowMo(1.1, 0.22, 0.4);
     else if (big >= 2) this.s.slowMo(0.16, 0.08, 0.6);
     else this.s.slowMo(0.075, 0.06, 0.7);
+    this.hitfx.kill(a, big);
     this.feel.emit("kill", big, a);
   }
 
@@ -1089,14 +1092,14 @@ export class Combat {
       if (body && !(victim && bestT <= wall)) {
         const tgt = this._bodyTarget(body);
         if (tgt && this.hostile(s.owner, tgt)) {
-          fx.hitSpark(_b, s.dir, s.color, s.owner.isPlayer ? Math.round(8 * (s.sk || 1)) : 5, true);
+          fx.hitSpark(_b, s.dir, s.color, s.owner.isPlayer ? Math.round(5 * (s.sk || 1)) : 5, true, !s.owner.isPlayer);   // 내 탄의 명중 연출은 hitfx.js
           this._sk += s.skl ? 1 : 0; try { this.damage(tgt, s.dmg, s.owner, _b); } finally { this._sk -= s.skl ? 1 : 0; }
           this.shots.splice(i, 1); continue;
         }
       }
       if (victim && (wall < 0 || bestT <= wall)) {
         _b.copy(s.pos).addScaledVector(s.dir, bestT);
-        fx.hitSpark(_b, s.dir, s.color, s.owner.isPlayer ? Math.round(13 * (s.sk || 1)) : 5, victim.radius > 1.5 || s.owner.isPlayer);
+        fx.hitSpark(_b, s.dir, s.color, s.owner.isPlayer ? Math.round(6 * (s.sk || 1)) : 5, victim.radius > 1.5 || s.owner.isPlayer, !s.owner.isPlayer);
         this._sk += s.skl ? 1 : 0; try { this.damage(victim, s.dmg, s.owner, _b); if (this.perk) this.perk.laserHit(s, victim, _b); } finally { this._sk -= s.skl ? 1 : 0; }
         if (!(s.pierce > 0)) { this.shots.splice(i, 1); continue; }
         s.pierce--; (s.hit || (s.hit = [])).push(victim); s.dmg *= s.pk || 1;   // 돌파 작전 레이저 5·15: 관통 — 맞힌 적을 빼고 계속 날아간다
@@ -1122,6 +1125,7 @@ export class Combat {
       s.far = (s.far || 0) + len;   // 날아간 거리: 총구 근처에서는 꼬리를 그리지 않아 화면을 가리지 않는다
       if (s.far > 8) fx.bolt(_b.copy(s.pos).addScaledVector(s.dir, -3), s.dir, 6, s.color, wd);
       else fx.bolt(_b.copy(s.pos).addScaledVector(s.dir, -s.far * 0.45), s.dir, s.far * 0.9, s.color, wd);
+      if (mine && s.far > 24) fx.bolt(_b.copy(s.pos).addScaledVector(s.dir, -13), s.dir, 14, s.color, wd * 0.5);   // 내 탄: 길게 끌리는 꼬리
       if (s.far > 30 && !mine) fx.bolt(_b.copy(s.pos).addScaledVector(s.dir, -14), s.dir, 12, s.color, wd * 0.45);
       if (!mine && (s.pt = (s.pt || 0) + 1) % 3 === 0) fx.puff(s.pos, s.color, 0.32 * clamp(cd / 30, 0.4, 1.6), 0.2, 0.05);   // 적 탄 머리의 빛 뭉치
     }
@@ -1176,6 +1180,7 @@ export class Combat {
         this.fx.explosion(m.pos, 1.3);
         this.snd.playAt("explode", m.pos, this.s.camera, 0.8);
         this._blast(m.pos, 1.3);
+        if (m.owner && m.owner.isPlayer) this.hitfx.missile(m.pos, _d.copy(m.vel).normalize(), direct);
         if (direct && m.owner && m.owner.isPlayer && (this.ffa || m.owner.team !== direct.team)) this._mHit = true;
         this._sk += m.skl ? 1 : 0;
         try { if (direct) this.damage(direct, m.dmg, m.owner, m.pos); this.splash(m.pos, m.owner && m.owner.isPlayer ? 8 : 7, m.dmg * 0.5, m.owner, direct); } finally { this._sk -= m.skl ? 1 : 0; }
