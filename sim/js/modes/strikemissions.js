@@ -309,7 +309,7 @@ function installGates(P) {
     _planZones() {
       const Z = this.zones, R = this.route, n = this.N - 1;
       if (!Z || !R || n < 1) return null;
-      this._rngS(3900);
+      { const sv = this.seed; this.seed = (((this.op.n | 0) * 7919 + 4099) >>> 0); this._rngS(3900); this.seed = sv; }   // 순서는 작전마다 고정 (메뉴 홀로그램이 같은 번호를 보여 준다)
       const rnd = this.R, fin = this.fin, A = this.home;
       const dF = (i) => Math.hypot(Z[i].x - fin.x, Z[i].z - fin.z), dA = (i) => Math.hypot(Z[i].x - A.x, Z[i].z - A.z);
       const all = Z.map((z, i) => i), used = new Set(), out = [];

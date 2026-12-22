@@ -1,8 +1,8 @@
-// 돌파 작전 메뉴용 지형 홀로그램 데이터 생성: 지도마다 지형 높이를 48×48 으로 뽑아 sim/data/strike-terrain.json 에 담는다
+// 돌파 작전 메뉴용 지형 홀로그램 데이터 생성: 지도마다 지형 높이를 64×64 으로 뽑아 sim/data/strike-terrain.json 에 담는다
 //  사용: PORT=8765 node tools/dev/gen-terrain.cjs [맵id ...]    (서버: cd sim && python3 -m http.server 8765)
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path");
-const PORT = process.env.PORT || "8765", N = 48;
+const PORT = process.env.PORT || "8765", N = 64;
 (async () => {
   const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const page = await b.newPage({ viewport: { width: 640, height: 360 } });
@@ -34,6 +34,26 @@ const PORT = process.env.PORT || "8765", N = 48;
       out[id] = r; console.log("✓", id, r.name, "size", r.s, "h", r.lo, "~", r.hi, "구역", r.z.length);
     } catch (e) { console.log("✗", id, String(e.message).slice(0, 100)); }
   }
+  // 작전마다 구역 진행 순서 (진영 작전은 순서가 고정이다): _ops["진영:작전"] = { m: 맵id, o: [구역 이름...], g: 성문, f: 본진 }
+  const ops = {};
+  if (!process.argv.slice(2).length) {
+    const camps = await page.evaluate(async () => (await import("/js/modes/strikerun.js")).CAMPS.map((c) => c.id));
+    for (const c of camps) for (let op = 1; op <= 15; op++) {
+      try {
+        const r = await page.evaluate(async ([c, op]) => {
+          const R = await import("/js/modes/strikerun.js"), g = window.__game;
+          if (g.session) { g.session.dispose(); g.session = null; g.state = "menu"; }
+          g.startSession({ mode: "strike", camp: c, op, map: R.campMap(c, op), tier: "normal", party: "solo" });
+          await new Promise((res, rej) => { let n = 0; const t = setInterval(() => { if (g.session && g.state === "play") { clearInterval(t); res(); } else if (++n > 300) { clearInterval(t); rej(new Error("시간 초과")); } }, 200); });
+          const m = g.session.mode, o = [];
+          if (m.zones) for (let si = 0; si < m.N - 1; si++) { const q = m._options(si); if (!q[0] || q[0].zi === undefined) break; o.push(q[0].name); }
+          return { m: g.session.world.def.id, o, g: [Math.round(m.gate.x), Math.round(m.gate.z)], f: [Math.round(m.fin.x), Math.round(m.fin.z)], n: m.N };
+        }, [c, op]);
+        ops[c + ":" + op] = r; console.log("op", c, op, r.m, r.o.join(">"));
+      } catch (e) { console.log("✗ op", c, op, String(e.message).slice(0, 100)); }
+    }
+  }
+  if (Object.keys(ops).length) out._ops = ops;
   const f = path.join(__dirname, "../../sim/data/strike-terrain.json");
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, JSON.stringify(out));

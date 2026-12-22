@@ -959,7 +959,7 @@ export class UI {
     if (!run) this._newArm = null;
     // 다음 작전 지역 홀로그램: 지형을 천천히 돌려 보여 주고, 점으로 구역을 표시한다 (아래 RGN · data/strike-terrain.json)
     const op = s.op || 1, rid = strikeMapId(s.map, op), oR = groupRegion(s.map, opGroup(op)), oMap = MAPS[rid], rname = oR ? oR.name : oMap ? oMap.name : "", stg = (STRIKE_OPS[op - 1] || [])[2];
-    const holo = `<div class="rgnbox"><canvas class="rgn" data-rgn="${esc(rid)}"></canvas><div class="rgncap"><b>${esc(this._msLabel(op))}</b><span>${esc(rname)}${stg ? ` · 스테이지 ${stg}개` : ""}</span><small>점 = 작전 구역 · 보라 침투 · 빨강 교전 · 초록 거점 방어</small></div></div>`;
+    const holo = `<div class="rgnbox"><canvas class="rgn" data-rgn="${esc(rid)}" data-op="${esc(campOf(s.camp).id + ":" + op)}"></canvas><div class="rgncap"><b>${esc(this._msLabel(op))}</b><span>${esc(rname)}${stg ? ` · 스테이지 ${stg}개` : ""}</span><small>번호 = 진행 순서 · ★ = 최종전</small></div></div>`;
     return this._lscreen("lm-strike", m.c, m.en, m.name, this._list(holo + rows, "진영"), { head, foot: this._foot(`${campOf(s.camp).name} · ${tierInfo(tier).name} · ${party === "coop" ? "협동" : "혼자"}`, this._startBtns()) });
   }
   // 돌파 작전 미션 이름표 · 출격 단추 (저장된 진행이 있으면 이어하기 / 처음부터, 없으면 시작 하나)
@@ -1890,75 +1890,88 @@ installCtf(UI);
 
 // ── 돌파 작전 작전 지역 지형 홀로그램 (data/strike-terrain.json 은 tools/dev/gen-terrain.cjs 로 만든다) ──
 const RGN = (() => {
-// 돌파 작전 메뉴: 작전 지역 지형 홀로그램 — 미리 뽑아 둔 높이 격자(data/strike-terrain.json, tools/dev/gen-terrain.cjs)를 천천히 돌리며 선 그림으로 보여 준다
-//  깜빡임·번쩍임 없음 (일정한 속도로 도는 선 그림). 구역은 임무 종류 색 점: 침투 보라 · 교전 빨강 · 거점 방어 초록
+// 돌파 작전 · 함대전 메뉴: 작전 지역 지형 홀로그램 — 미리 뽑아 둔 높이 격자(data/strike-terrain.json, tools/dev/gen-terrain.cjs)를 면으로 칠해 지도처럼 보여 준다
+//  깜빡임·번쩍임 없음 (천천히 좌우로 흔들릴 뿐). 번호 = 스테이지 진행 순서 (진영 작전은 순서가 고정), ★ = 최종전 (적 본진 성문)
 let _data = null, _p = null;
 function loadTerrain() {
   if (_data) return Promise.resolve(_data);
   return _p || (_p = fetch("data/strike-terrain.json").then((r) => r.json()).then((d) => (_data = d)).catch(() => (_data = {})));
 }
-const N = 48, ZC = { infil: "#c58cff", fight: "#ff6a6a", seize: "#5affa0" };
-const regionZones = (id) => (_data && _data[id] ? _data[id].z.map((z) => ({ name: z[0], x: z[1], z: z[2], r: z[3], t: z[4] })) : []);
-
 function grid(r) {
   if (r._q) return r._q;
   const b = atob(r.h), q = new Float32Array(b.length);
   for (let i = 0; i < q.length; i++) q[i] = b.charCodeAt(i) / 255;
+  r._n = Math.round(Math.sqrt(q.length));
   return (r._q = q);
 }
 
 // 캔버스 하나에 그린다. 캔버스가 화면에서 사라지면 스스로 멈춘다
-function mountRegionHolo(canvas, id, label = "") {
+function mountRegionHolo(canvas, id, opKey = "") {
   loadTerrain().then((d) => {
     const r = d[id];
-    if (!r) { const o = canvas.closest(".opt"); if (o) o.style.display = "none"; return; }
+    const hide = () => { const o = canvas.closest(".rgnbox") || canvas.closest(".opt"); if (o) o.style.display = "none"; };
+    if (!r) { hide(); return; }
     { const bw = canvas.clientWidth || 800, bh = canvas.clientHeight || 190, k = Math.min(1.5, 1100 / bw); canvas.width = Math.round(bw * k); canvas.height = Math.round(bh * k); }
-    const q = grid(r), S = r.s, g = canvas.getContext("2d"), t0 = performance.now();
-    if (!g) { const o = canvas.closest(".rgnbox"); if (o) o.style.display = "none"; return; }
+    const q = grid(r), N = r._n, S = r.s, g = canvas.getContext("2d"), t0 = performance.now();
+    if (!g) { hide(); return; }
+    // 진행 순서: 구역 이름 → 번호
+    const op = opKey && d._ops ? d._ops[opKey] : null, order = op && op.m === id ? op.o : [];
+    const num = new Map(order.map((n, i) => [n, i + 1]));
+    const hAt = (x, z) => { const gi = Math.max(0, Math.min(N - 1, Math.round((x / S + 1) / 2 * (N - 1)))), gj = Math.max(0, Math.min(N - 1, Math.round((z / S + 1) / 2 * (N - 1)))); return q[gj * N + gi]; };
+    const px = new Float32Array(N * N), py = new Float32Array(N * N), tmp = [0, 0];
     let last = 0;
     const frame = (now) => {
       if (!canvas.isConnected) return;
       requestAnimationFrame(frame);
-      if (now - last < 40) return;
+      if (now - last < 50) return;
       last = now;
-      const dpr = canvas.width / (canvas.clientWidth || canvas.width) , W = canvas.width, H = canvas.height;
+      const dpr = canvas.width / (canvas.clientWidth || canvas.width), W = canvas.width, H = canvas.height;
       g.clearRect(0, 0, W, H);
-      const yaw = 0.7 + ((now - t0) / 1000) * 0.22, cy = Math.cos(yaw), sy = Math.sin(yaw), pit = 0.95, cp = Math.cos(pit), sp = Math.sin(pit);
-      const sc = Math.min(W / (S * 3.4), H / (S * 2.35)), vex = S * 0.26;
-      const px = new Float32Array(N * N), py = new Float32Array(N * N);
-      const proj = (x, y, z, o, k) => { const xr = x * cy - z * sy, zr = x * sy + z * cy; o[k] = W * 0.64 + xr * sc; o[k + 1] = H * 0.5 + (zr * sp - y * cp) * sc; };
-      const tmp = [0, 0];
+      const yaw = 0.62 + 0.3 * Math.sin((now - t0) / 1000 * 0.35), cy = Math.cos(yaw), sy = Math.sin(yaw), pit = 0.98, cp = Math.cos(pit), sp = Math.sin(pit);
+      const sc = Math.min(W / (S * 3.2), H / (S * 2.3)), vex = S * 0.2, cx = W * 0.64, cyy = H * 0.52;
+      const proj = (x, y, z, o) => { const xr = x * cy - z * sy, zr = x * sy + z * cy; o[0] = cx + xr * sc; o[1] = cyy + (zr * sp - y * cp) * sc; };
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-        const x = (i / (N - 1) * 2 - 1) * S, z = (j / (N - 1) * 2 - 1) * S; proj(x, q[j * N + i] * vex, z, tmp, 0); px[j * N + i] = tmp[0]; py[j * N + i] = tmp[1];
+        proj((i / (N - 1) * 2 - 1) * S, q[j * N + i] * vex, (j / (N - 1) * 2 - 1) * S, tmp); px[j * N + i] = tmp[0]; py[j * N + i] = tmp[1];
       }
-      g.lineWidth = Math.max(1, dpr * 0.9);
-      const line = (a, b, h) => { g.strokeStyle = `rgba(${70 + h * 120 | 0},${190 + h * 50 | 0},255,${0.2 + h * 0.55})`; g.beginPath(); g.moveTo(px[a], py[a]); g.lineTo(px[b], py[b]); g.stroke(); };
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-        const k = j * N + i;
-        if (j % 2 === 0 && i < N - 1) line(k, k + 1, q[k]);
-        if (i % 2 === 0 && j < N - 1) line(k, k + N, q[k]);
+      // 지형 면: 먼 곳부터 칠한다. 높이로 색을, 동서 경사로 음영을 준다
+      g.lineWidth = 0.6; g.lineJoin = "round";
+      for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
+        const a = j * N + i, b = a + 1, c = a + N + 1, e = a + N, h = (q[a] + q[b] + q[c] + q[e]) / 4, sl = (q[a] + q[e] - q[b] - q[c]) * 0.5;
+        const lt = Math.max(0.55, Math.min(1.5, 1 + sl * 5.5));
+        const R = (16 + h * 105) * lt, G = (62 + h * 150) * lt, B = (92 + h * 120) * lt;
+        g.fillStyle = g.strokeStyle = `rgb(${Math.min(255, R) | 0},${Math.min(255, G) | 0},${Math.min(255, B) | 0})`;
+        g.beginPath(); g.moveTo(px[a], py[a]); g.lineTo(px[b], py[b]); g.lineTo(px[c], py[c]); g.lineTo(px[e], py[e]); g.closePath(); g.fill(); g.stroke();
       }
       // 테두리 (바닥 사각형)
-      g.strokeStyle = "rgba(120,220,255,0.6)"; g.beginPath();
-      [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].forEach(([a, b], n) => { proj(a * S, 0, b * S, tmp, 0); n ? g.lineTo(tmp[0], tmp[1]) : g.moveTo(tmp[0], tmp[1]); });
+      g.lineWidth = Math.max(1, dpr); g.strokeStyle = "rgba(120,220,255,0.7)"; g.beginPath();
+      [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].forEach(([a, b], n) => { proj(a * S, 0, b * S, tmp); n ? g.lineTo(tmp[0], tmp[1]) : g.moveTo(tmp[0], tmp[1]); });
       g.stroke();
-      // 구역 점
-      const lab = [];
+      const at = (x, z, up) => { proj(x, hAt(x, z) * vex + up, z, tmp); return [tmp[0], tmp[1]]; };
+      // 번호 없는 구역은 작은 점
       for (const z of r.z) {
-        const gi = Math.max(0, Math.min(N - 1, Math.round((z[1] / S + 1) / 2 * (N - 1)))), gj = Math.max(0, Math.min(N - 1, Math.round((z[2] / S + 1) / 2 * (N - 1))));
-        proj(z[1], q[gj * N + gi] * vex + 2, z[2], tmp, 0);
-        const col = ZC[(z[4] || [])[0]] || "#9fe8ff";
-        g.fillStyle = col; g.strokeStyle = col; g.globalAlpha = 0.85;
-        g.beginPath(); g.arc(tmp[0], tmp[1], 3.2 * dpr, 0, 7); g.fill();
-        g.globalAlpha = 0.4; g.beginPath(); g.arc(tmp[0], tmp[1], 7 * dpr, 0, 7); g.stroke(); g.globalAlpha = 1;
-        // 구역 이름 (겹치면 건너뜀)
-        const nm = String(z[0] || ""), fs = 11 * dpr, lw = nm.length * fs * 0.95, lx = tmp[0] + 9 * dpr, ly = tmp[1] - fs * 0.5;
-        if (nm && !lab.some((o) => lx < o[0] + o[2] && lx + lw > o[0] && ly < o[1] + fs && ly + fs > o[1])) {
-          lab.push([lx, ly, lw]); g.font = `${fs}px sans-serif`; g.textBaseline = "top";
-          g.lineWidth = 3 * dpr; g.strokeStyle = "rgba(0,8,16,.85)"; g.strokeText(nm, lx, ly); g.fillStyle = "#e8fbff"; g.fillText(nm, lx, ly);
+        if (num.has(z[0]) && order.length) continue;
+        const p = at(z[1], z[2], 2);
+        g.fillStyle = "rgba(220,245,255,.75)"; g.beginPath(); g.arc(p[0], p[1], 2.2 * dpr, 0, 7); g.fill();
+        if (!order.length) { g.font = `${10 * dpr}px sans-serif`; g.textBaseline = "middle"; g.lineWidth = 3 * dpr; g.strokeStyle = "rgba(0,8,16,.85)"; g.strokeText(z[0], p[0] + 6 * dpr, p[1]); g.fillStyle = "#e8fbff"; g.fillText(z[0], p[0] + 6 * dpr, p[1]); }
+      }
+      // 진행 경로: 1 → 2 → … → 최종전
+      const pts = [];
+      for (let n = 0; n < order.length; n++) { const z = r.z.find((e) => e[0] === order[n]); if (z) pts.push({ n: n + 1, nm: order[n], p: at(z[1], z[2], 5) }); }
+      const fin = op && op.g ? { p: at(op.g[0], op.g[1], 5) } : null;
+      if (pts.length) {
+        g.lineWidth = 1.6 * dpr; g.strokeStyle = "rgba(90,255,160,.75)"; g.setLineDash([6 * dpr, 5 * dpr]); g.beginPath();
+        pts.forEach((o, i) => (i ? g.lineTo(o.p[0], o.p[1]) : g.moveTo(o.p[0], o.p[1]))); if (fin) g.lineTo(fin.p[0], fin.p[1]); g.stroke(); g.setLineDash([]);
+      }
+      const lab = [];
+      const badge = (p, txt, col, tc) => { g.fillStyle = col; g.strokeStyle = "rgba(0,12,20,.9)"; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(p[0], p[1], 8.5 * dpr, 0, 7); g.stroke(); g.fill(); g.fillStyle = tc; g.font = `bold ${11 * dpr}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, p[0], p[1] + 0.5 * dpr); g.textAlign = "left"; };
+      for (const o of pts) {
+        badge(o.p, String(o.n), "#5affa0", "#02281a");
+        const fs = 11 * dpr, lw = o.nm.length * fs * 0.95, lx = o.p[0] + 12 * dpr, ly = o.p[1] - fs * 0.5;
+        if (!lab.some((e) => lx < e[0] + e[2] && lx + lw > e[0] && ly < e[1] + fs && ly + fs > e[1])) {
+          lab.push([lx, ly, lw]); g.font = `${fs}px sans-serif`; g.textBaseline = "top"; g.lineWidth = 3 * dpr; g.strokeStyle = "rgba(0,8,16,.9)"; g.strokeText(o.nm, lx, ly); g.fillStyle = "#e8fbff"; g.fillText(o.nm, lx, ly);
         }
       }
-      if (label) { g.fillStyle = "#bff1ff"; g.font = `${12 * dpr}px sans-serif`; g.textBaseline = "top"; g.fillText(label, 10 * dpr, 8 * dpr); }
+      if (fin) badge(fin.p, "★", "#ff6a50", "#2a0600");
     };
     requestAnimationFrame(frame);
   });
@@ -1966,7 +1979,7 @@ function mountRegionHolo(canvas, id, label = "") {
 
 // 메뉴 화면 안의 [data-rgn] 캔버스를 모두 켠다
 function mountRegionHolos(root) {
-  for (const c of root.querySelectorAll("canvas[data-rgn]")) mountRegionHolo(c, c.dataset.rgn, c.dataset.label || "");
+  for (const c of root.querySelectorAll("canvas[data-rgn]")) mountRegionHolo(c, c.dataset.rgn, c.dataset.op || "");
 }
 
   return { mountAll: mountRegionHolos };

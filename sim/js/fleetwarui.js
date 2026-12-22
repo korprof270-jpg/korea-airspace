@@ -77,6 +77,7 @@ const CSS = `
 .fwscr.appr .fwside,.fwscr.appr .fwlab,.fwscr.appr .fwvw,.fwscr.appr .fwdock{opacity:0}
 .fwscr .zlab{position:absolute;left:0;top:0;transform:translate(-999px,0);z-index:1;text-align:center;white-space:nowrap;font-size:12px;font-weight:900;text-shadow:0 0 6px #020611,0 1px 2px #020611;line-height:1.25;pointer-events:none}
 .fwscr .zlab b{display:block;color:var(--c)}
+.fwscr .zn{display:inline-block;min-width:17px;height:17px;line-height:17px;margin-right:5px;border-radius:50%;background:#5affa0;color:#02281a;font-style:normal;font-size:11px;font-weight:900;text-align:center;text-shadow:none}
 .fwscr .zlab .zt{display:block;font-style:normal;font-size:9.5px;font-weight:700;color:#8fb4c8}
 .fwscr .mlab{position:absolute;left:0;top:0;transform:translate(-999px,0);z-index:1;font-size:10px;font-weight:800;color:#b9c6d2;text-shadow:0 0 5px #020611,0 1px 2px #020611;pointer-events:none;white-space:nowrap}
 .fwscr .zlab .cb{display:block;width:62px;height:6px;margin:2px auto 0;border-radius:3px;background:#ff6a50;overflow:hidden;border:1px solid rgba(2,6,17,.85)}
@@ -163,8 +164,8 @@ const T = {
     if (this._ovp !== p || this._ovO !== O) { this._ov.set(p, O); this._ovp = p; this._ovO = O; }
     if (u.sel < 0 || u.sel >= Zd.length) u.sel = this._fwSelDefault(st);
     this._ov.sel = u.sel;
-    const labs = Zd.map((d, i) => `<div class="zlab${d.core ? " core" : ""}" data-z="${i}" style="--c:#fff"><b>${esc(d.name)}</b><i class="zt">${esc(FW.zoneTag(O.p, i))}</i><span class="cb"><u style="width:50%"></u></span><small></small></div>`).join("");
-    const rows = Zd.map((d, i) => `<button class="zrow" data-a="fwzone" data-v="${i}"><b>${esc(d.name)}</b><span class="cb"><u style="width:50%"></u></span></button>`).join("");
+    const labs = Zd.map((d, i) => `<div class="zlab${d.core ? " core" : ""}" data-z="${i}" style="--c:#fff"><b><em class="zn">${i + 1}</em>${esc(d.name)}</b><i class="zt">${esc(FW.zoneTag(O.p, i))}</i><span class="cb"><u style="width:50%"></u></span><small></small></div>`).join("");
+    const rows = Zd.map((d, i) => `<button class="zrow" data-a="fwzone" data-v="${i}"><b><em class="zn">${i + 1}</em>${esc(d.name)}</b><span class="cb"><u style="width:50%"></u></span></button>`).join("");
     const pro = u.pro ? `<div class="hp big in" id="hpPro"><i>작전 개요 · ${D.name}</i><b>${esc(S.why)}</b>${S.pro.map((l) => { const [c, t] = l.split("|"); return `<span>${SPK[c]} · ${esc(t)}</span>`; }).join("")}</div>` : "";
     const tags = `${lives(st)}<span class="tg">정복 <b>${FW.conquered(st)}</b>/7</span><span class="tg tm"><b class="orbt">${clock(O.t)}</b></span><span class="sp"></span>`;
     let ov = "";
