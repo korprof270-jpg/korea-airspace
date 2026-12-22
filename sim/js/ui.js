@@ -1927,26 +1927,40 @@ function mountRegionHolo(canvas, id, opKey = "") {
       last = now;
       const dpr = canvas.width / (canvas.clientWidth || canvas.width), W = canvas.width, H = canvas.height;
       g.clearRect(0, 0, W, H);
-      const yaw = 0.62 + 0.3 * Math.sin((now - t0) / 1000 * 0.35), cy = Math.cos(yaw), sy = Math.sin(yaw), pit = 0.98, cp = Math.cos(pit), sp = Math.sin(pit);
-      const sc = Math.min(W / (S * 3.2), H / (S * 2.3)), vex = S * 0.2, cx = W * 0.64, cyy = H * 0.52;
+      const yaw = 0.62 + 0.3 * Math.sin((now - t0) / 1000 * 0.35), cy = Math.cos(yaw), sy = Math.sin(yaw), pit = 0.86, cp = Math.cos(pit), sp = Math.sin(pit);
+      const sc = Math.min(W / (S * 2.8), H / (S * 2.3)), vex = S * 0.24, cx = W * 0.66, cyy = H * 0.5;
       const proj = (x, y, z, o) => { const xr = x * cy - z * sy, zr = x * sy + z * cy; o[0] = cx + xr * sc; o[1] = cyy + (zr * sp - y * cp) * sc; };
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         proj((i / (N - 1) * 2 - 1) * S, q[j * N + i] * vex, (j / (N - 1) * 2 - 1) * S, tmp); px[j * N + i] = tmp[0]; py[j * N + i] = tmp[1];
       }
-      // 지형 면: 먼 곳부터 칠한다. 높이로 색을, 동서 경사로 음영을 준다
+      // 지형 면: 먼 곳부터 칠한다. 높이로 색을, 경사로 음영을, 먼 곳은 안개처럼 어둡게
       g.lineWidth = 0.6; g.lineJoin = "round";
       for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
-        const a = j * N + i, b = a + 1, c = a + N + 1, e = a + N, h = (q[a] + q[b] + q[c] + q[e]) / 4, sl = (q[a] + q[e] - q[b] - q[c]) * 0.5;
-        const lt = Math.max(0.55, Math.min(1.5, 1 + sl * 5.5));
-        const R = (16 + h * 105) * lt, G = (62 + h * 150) * lt, B = (92 + h * 120) * lt;
+        const a = j * N + i, b = a + 1, c = a + N + 1, e = a + N, h = (q[a] + q[b] + q[c] + q[e]) / 4;
+        const dx = (q[b] + q[c] - q[a] - q[e]) * 0.5, dz = (q[e] + q[c] - q[a] - q[b]) * 0.5;
+        const lt = Math.max(0.5, Math.min(1.55, 0.92 - dx * 6 - dz * 4.2)), fog = 0.62 + 0.38 * (j + i) / (2 * N);
+        const hh = Math.sqrt(h), R = (30 + hh * 120) * lt * fog, G = (92 + hh * 135) * lt * fog, B = (122 + hh * 100) * lt * (0.8 + 0.2 * fog);
         g.fillStyle = g.strokeStyle = `rgb(${Math.min(255, R) | 0},${Math.min(255, G) | 0},${Math.min(255, B) | 0})`;
         g.beginPath(); g.moveTo(px[a], py[a]); g.lineTo(px[b], py[b]); g.lineTo(px[c], py[c]); g.lineTo(px[e], py[e]); g.closePath(); g.fill(); g.stroke();
+      }
+      // 앞쪽 두 옆면 (지형 단면 — 입체 덩어리처럼)
+      const base = -S * 0.12;
+      for (let side = 0; side < 2; side++) for (let t = 0; t < N - 1; t++) {
+        const k0 = side ? (N - 1) * N + t : t * N + (N - 1), k1 = side ? k0 + 1 : k0 + N;
+        const xz = (k) => [((k % N) / (N - 1) * 2 - 1) * S, (Math.floor(k / N) / (N - 1) * 2 - 1) * S];
+        const [x0, z0] = xz(k0), [x1, z1] = xz(k1), bt0 = [0, 0], bt1 = [0, 0];
+        proj(x0, base, z0, bt0); proj(x1, base, z1, bt1);
+        const gr = g.createLinearGradient(0, Math.min(py[k0], py[k1]), 0, Math.max(bt0[1], bt1[1]));
+        gr.addColorStop(0, side ? "rgb(32,96,126)" : "rgb(22,70,98)"); gr.addColorStop(1, "rgb(6,22,40)");
+        g.fillStyle = g.strokeStyle = gr;
+        g.beginPath(); g.moveTo(px[k0], py[k0]); g.lineTo(px[k1], py[k1]); g.lineTo(bt1[0], bt1[1]); g.lineTo(bt0[0], bt0[1]); g.closePath(); g.fill(); g.stroke();
       }
       // 테두리 (바닥 사각형)
       g.lineWidth = Math.max(1, dpr); g.strokeStyle = "rgba(120,220,255,0.7)"; g.beginPath();
       [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].forEach(([a, b], n) => { proj(a * S, 0, b * S, tmp); n ? g.lineTo(tmp[0], tmp[1]) : g.moveTo(tmp[0], tmp[1]); });
       g.stroke();
       const at = (x, z, up) => { proj(x, hAt(x, z) * vex + up, z, tmp); return [tmp[0], tmp[1]]; };
+      const pin = S * 0.1;
       // 번호 없는 구역은 작은 점
       for (const z of r.z) {
         if (num.has(z[0]) && order.length) continue;
@@ -1956,14 +1970,16 @@ function mountRegionHolo(canvas, id, opKey = "") {
       }
       // 진행 경로: 1 → 2 → … → 최종전
       const pts = [];
-      for (let n = 0; n < order.length; n++) { const z = r.z.find((e) => e[0] === order[n]); if (z) pts.push({ n: n + 1, nm: order[n], p: at(z[1], z[2], 5) }); }
-      const fin = op && op.g ? { p: at(op.g[0], op.g[1], 5) } : null;
+      for (let n = 0; n < order.length; n++) { const z = r.z.find((e) => e[0] === order[n]); if (z) pts.push({ n: n + 1, nm: order[n], p: at(z[1], z[2], pin), g0: at(z[1], z[2], 0) }); }
+      const fin = op && op.g ? { p: at(op.g[0], op.g[1], pin), g0: at(op.g[0], op.g[1], 0) } : null;
       if (pts.length) {
         g.lineWidth = 1.6 * dpr; g.strokeStyle = "rgba(90,255,160,.75)"; g.setLineDash([6 * dpr, 5 * dpr]); g.beginPath();
         pts.forEach((o, i) => (i ? g.lineTo(o.p[0], o.p[1]) : g.moveTo(o.p[0], o.p[1]))); if (fin) g.lineTo(fin.p[0], fin.p[1]); g.stroke(); g.setLineDash([]);
       }
+      g.lineWidth = 1.5 * dpr; g.strokeStyle = "rgba(235,255,255,.85)";
+      for (const o of pts.concat(fin ? [fin] : [])) { g.beginPath(); g.moveTo(o.g0[0], o.g0[1]); g.lineTo(o.p[0], o.p[1]); g.stroke(); g.fillStyle = "rgba(0,10,20,.55)"; g.beginPath(); g.ellipse(o.g0[0], o.g0[1], 5 * dpr, 2.2 * dpr, 0, 0, 7); g.fill(); }
       const lab = [];
-      const badge = (p, txt, col, tc) => { g.fillStyle = col; g.strokeStyle = "rgba(0,12,20,.9)"; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(p[0], p[1], 8.5 * dpr, 0, 7); g.stroke(); g.fill(); g.fillStyle = tc; g.font = `bold ${11 * dpr}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, p[0], p[1] + 0.5 * dpr); g.textAlign = "left"; };
+      const badge = (p, txt, col, tc) => { g.fillStyle = col; g.strokeStyle = "rgba(0,12,20,.9)"; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(p[0], p[1], 7.5 * dpr, 0, 7); g.stroke(); g.fill(); g.fillStyle = tc; g.font = `bold ${11 * dpr}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, p[0], p[1] + 0.5 * dpr); g.textAlign = "left"; };
       for (const o of pts) {
         badge(o.p, String(o.n), "#5affa0", "#02281a");
         const fs = 11 * dpr, lw = o.nm.length * fs * 0.95, lx = o.p[0] + 12 * dpr, ly = o.p[1] - fs * 0.5;
