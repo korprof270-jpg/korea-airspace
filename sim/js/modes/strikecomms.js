@@ -36,7 +36,7 @@ const bundle = (n) => (n <= 5 ? "A" : n <= 7 ? "B" : n <= 12 ? "C" : "D");
 
 // 줄: "c|말" = 지휘, "o|말" = 관제·지원. {n} = 구역 이름
 // m[미션-1] = { s: 시작 1~2줄, b: 최종 보스 등장(없으면 pool.boss), e: 미션 성공 }
-import { LINES } from "./strikezones.js";
+import { LINES, ACT2 } from "./strikezones.js";
 export const COMMS = {
   earth: {
     m: [
@@ -115,14 +115,14 @@ export const COMMS = {
       s: { A: ["c|외곽을 또 먹혔다. 되찾는다.", "o|지난번보다 반응이 짙어요."], B: ["c|지하에 또 뭘 숨겼어. 내려간다."], C: ["o|방어선을 새로 쳤어요. 더 두꺼워요."], D: ["c|심장부다. 남은 부품을 다 모아 놨어."] },
       e: { A: ["o|외곽 확보. 저번보다 오래 걸렸네요."], B: ["c|지하 정리 끝. 숨 돌릴 틈 없다."], C: ["c|뚫었다. 두 번은 안 속아."], D: ["o|거의 다 왔어요. 조금만 더요."] },
       x: { A: ["o|노획 명령서가 달라졌어요. 8호예요.", "c|이번엔 부품 대신 병력을 모으네."], B: ["o|지하 조립대가 갱도를 새로 팠어요.", "c|땅속에서 병력까지 키우는 거야."], C: ["o|방어선에 근위 연대가 둘이에요.", "c|예비를 다 풀었다는 소리지."], D: ["o|부품 창고가 가득 찼어요.", "c|한 번에 2호기를 세울 셈이야."] },
-      s15: "c|남은 부품으로 또 세웠어. 다시 눕힌다.", e15: "c|됐다. 이번엔 부품까지 싹 치웠어.",
+      s15: "c|남은 부품으로 또 세웠어. 다시 눕힌다.", e15: "c|됐다. 이번엔 부품까지 싹 치웠어.", s30: "c|달에 한 대가 더 서 있었어. 마저 끝낸다.", e30: "o|시험장 완전 침묵. 정말 해냈어요.",
     },
     hell: {
       m1: "o|남은 부대가 전부 깨어났어요. 전부요.",
       s: { A: ["c|놈들도 마지막이다. 전부 건다는 뜻이야."], B: ["o|지하 반응이 지도 밖까지 이어져요."], C: ["c|여긴 지옥문이다. 그래도 간다."], D: ["o|심장부예요. 화면이 온통 빨개요."] },
       e: { A: ["c|하나 넘었다. 아직 멀어."], B: ["o|지하 확보. ……손이 떨려요."], C: ["c|버텼다. 다들 대단해."], D: ["c|한 걸음 남았다. 살아서 가자."] },
       x: { A: ["o|놈들 전 병력 신호가 켜졌어요.", "c|재건 명령 마지막 줄이야. 다 건다."], B: ["o|갱도가 지도 밖까지 이어져요.", "c|예비 조립대가 숨어 있었군."], C: ["o|근위 연대가 마지막 예비를 깼어요.", "c|뒤는 없어. 서로 마찬가지야."], D: ["o|쓰지 않던 부품까지 나와요.", "c|버려 둔 걸 다 긁어모았어."] },
-      s15: "c|진짜 마지막이다. 다 같이 돌아간다.", e15: "o|전 반응 소멸. ……이제 정말 끝났어요.",
+      s15: "c|진짜 마지막이다. 다 같이 돌아간다.", e15: "o|전 반응 소멸. ……이제 정말 끝났어요.", s30: "c|설계도까지 태운다. 다시는 못 만들게.", e30: "c|달이 조용하군. 다들 고생했다.",
     },
   },
   machine: {
@@ -201,14 +201,14 @@ export const COMMS = {
       s: { A: ["c|예비 라인은 경비가 두껍습니다.", "o|신호가 지난번의 배예요……"], B: ["c|지하 예비 금고입니다. 구조는 같습니다."], C: ["o|근위대 예비 병력이 경계에 깔렸어요."], D: ["c|예비 연산실입니다. 여기도 꺼야 합니다."] },
       e: { A: ["o|외곽 정리됐어요. 휴, 살았다."], B: ["c|금고 확보. 예측보다 손실이 적습니다."], C: ["c|경계 돌파. 기록해 두겠습니다."], D: ["o|거의 다 왔어요. 코어 준비할게요."] },
       x: { A: ["o|예비 공창 호출명이 새로 떠요.", "c|감독관이 예비 라인을 깨웠습니다."], B: ["o|예비 금고에 코어 사본이 있어요.", "c|뺏기면 정지 명령이 막힙니다."], C: ["o|근위대 예비대가 경계에 깔렸어요.", "c|본대보다 늦게 만든 신형입니다."], D: ["o|예비 연산실이 따로 돌아가요.", "c|두 곳을 다 꺼야 끝입니다."] },
-      s15: "c|예비 병기입니다. 지난번보다 완성형입니다.", e15: "o|예비 라인도 정지! 이번엔 진짜죠?",
+      s15: "c|예비 병기입니다. 지난번보다 완성형입니다.", e15: "o|예비 라인도 정지! 이번엔 진짜죠?", s30: "c|감독관의 예비 원본입니다. 이것도 끕니다.", e30: "o|예비 원본 정지! 이제 숨을 곳도 없어요.",
     },
     hell: {
       m1: "c|봉인 구역이 열렸습니다. 최악의 경우입니다.",
       s: { A: ["o|여긴 지도에도 없던 공창이에요."], B: ["c|봉인 금고입니다. 근위대 정예가 지킵니다."], C: ["c|여기부터는 자료가 없습니다. 눈으로 보세요."], D: ["o|원본 설계 라인이에요. 끄면 다시는 못 지어요."] },
       e: { A: ["c|첫 구역 확보. 손실 예측은 접겠습니다."], B: ["o|열렸어요……! 다리에 힘이 풀려요."], C: ["c|돌파. ……대단합니다, 정말로."], D: ["c|마지막 문 앞입니다. 숨을 고르세요."] },
       x: { A: ["o|지도에 없던 라인이 열렸어요.", "c|감독관이 봉인을 스스로 풀었습니다."], B: ["o|봉인 금고 호출명이 에이아 직속이에요.", "c|옛 주인의 마지막 지시입니다."], C: ["o|정예 근위대는 투항도 안 받아요.", "c|그런 명령은 처음부터 없었습니다."], D: ["o|원본 설계 라인이 아직 따뜻해요.", "c|끄면 다시는 못 짓습니다."] },
-      s15: "c|원형기입니다. 이것이 마지막 한 대입니다.", e15: "o|설계 원본 삭제 완료. ……끝났어요, 전부.",
+      s15: "c|원형기입니다. 이것이 마지막 한 대입니다.", e15: "o|설계 원본 삭제 완료. ……끝났어요, 전부.", s30: "c|원본의 원본입니다. 기록째 지웁니다.", e30: "c|기록 삭제 완료. 제국은 이제 자유입니다.",
     },
   },
   ail: {
@@ -287,41 +287,63 @@ export const COMMS = {
       s: { A: ["o|탑이 몇 개 꺼졌어! 다시 세우러 가자!"], B: ["c|뿌리 더 아래요. 울음이 깊소."], C: ["c|무리가 벽을 다시 쌓았소. 더 높게."], D: ["c|한가운데요. 울음이 지난번보다 사납소."] },
       e: { A: ["o|탑 다시 켰어! 이번엔 두 배로 튼튼하게!"], B: ["c|아래가 조용해졌소. 수고했소."], C: ["o|벽 뚫었다! 탑 소리 다시 이어져!"], D: ["c|거의 닿았소. 조금만 더 가시오."] },
       x: { A: ["o|무리가 탑 소리를 따라 몰려와!", "c|탑 노래가 오히려 부르는 모양이오."], B: ["c|뿌리 아래 굳은 노래가 더 깊소.", "o|캐도 캐도 나오네."], C: ["c|무리가 벽을 한 겹 더 쌓았소.", "o|그만큼 외로웠다는 거겠지."], D: ["c|한가운데 울음이 사나워졌소.", "c|그만큼 오래 기다렸소."] },
-      s15: "c|가장 오래된 것이 다시 깨었소.", e15: "o|재웠다! 이번 자장가는 더 길게 틀게!",
+      s15: "c|가장 오래된 것이 다시 깨었소.", e15: "o|재웠다! 이번 자장가는 더 길게 틀게!", s30: "c|첫 둥지가 다시 뒤척이오. 깊이 재우시오.", e30: "o|이번엔 이불까지 덮어 줬어! 푹 자!",
     },
     hell: {
       m1: "c|대답 못 받은 노래가 전부 일어났소.",
       s: { A: ["c|어미별 전체가 우는 것 같소."], B: ["o|여긴 탑 소리도 안 닿아. 붙어 다녀!"], C: ["c|이 벽 너머는 나도 가 본 적 없소."], D: ["o|마지막 탑이야. 이거 세우면 끝!"] },
       e: { A: ["o|하나 재웠어…… 아직 엄청 많다."], B: ["c|밑바닥이 잠들었소. 그대 덕이오."], C: ["c|넘었소. 그대는 이미 우리 편대요."], D: ["c|울음이 잦아드오. 한 고비 남았소."] },
       x: { A: ["c|대답을 못 받은 노래가 다 깼소.", "o|어미별이 통째로 우는 것 같아!"], B: ["o|탑 소리가 여기까진 안 닿아!", "c|그러니 우리가 닿아야 하오."], C: ["c|저 벽 너머는 나도 처음이오.", "c|모르는 노래가 이리 많소."], D: ["o|마지막 탑이야. 끝까지 부탁해!", "c|끝까지 들어 주시오. 그걸로 족하오."] },
-      s15: "c|마지막 울음이오. 끝까지 들어 주시오.", e15: "c|모두 잠들었소. 어미별이 그대를 기억하오.",
+      s15: "c|마지막 울음이오. 끝까지 들어 주시오.", e15: "c|모두 잠들었소. 어미별이 그대를 기억하오.", s30: "c|첫 노래의 마지막 마디요. 닫아 주시오.", e30: "c|노래가 닫혔소. 그대의 이름을 새기겠소.",
     },
   },
 };
 
 // 줄거리(strikezones.js)에 맞춘 단계별 통신: 첫 줄 = 그 장소에서 왜 그걸 하나 · 둘째 줄 = 옛 줄거리 한 줄
 for (const camp of Object.keys(LINES)) COMMS[camp].m.forEach((M, k) => { const L = LINES[camp][k + 1]; if (L && L.length === M.i.length) M.i = M.i.map((old, j) => [L[j], old[0]]); });
+// 2막(미션 16~30): 시작 · 구역 길마다 한 줄 · 끝. 하드·헬도 같은 줄
+for (const c of Object.keys(ACT2)) for (const [, , s, e, , Z] of ACT2[c]) COMMS[c].m.push({ s: [s], e: [e], i: Z.map((z) => [z[2]]) });
 const DEVK = new Set(["destroy", "chain", "hold", "breach", "collapse", "train", "recon", "rescue", "intercept", "escort", "chase"]);
 const asList = (x) => (Array.isArray(x) ? x : x ? [x] : []);
 
 // 미션 시작·끝 줄 (난이도 반영). 일반: 미션 줄 · 하드/헬: 변주 줄(미션 1·15는 전용, 그 밖은 묶음마다)
+// ── 적 우두머리의 말 (글자만 · 음성 없음). menu: 작전 화면 홀로그램에서 미션마다 한 줄 · boss: 최종 보스가 나온 뒤 한 줄 · end: 쓰러질 때 한 줄 ──
+//  2막(16~)은 이름이 바뀐다. face: 우두머리 홀로그램 얼굴 (tools/dev/boss-face.cjs 로 찍음)
+export const FOE = {
+  earth: { n: ["적 지휘체", "오메가 제로"], tint: 0xff6a45, col: "#ff9a78",
+    menu: ["오메가가 꺼져도 명령은 꺼지지 않는다.", "하늘길은 내 것이다. 날아 보아라.", "강철은 멈추지 않는다. 너만 멈춘다.", "세어 보았다. 너희는 너무 적다.", "내 눈은 성층권에 있다. 다 보인다.", "내려와라. 아래는 나의 집이다.", "여기서는 무엇이든 다시 조립된다.", "눈이 너의 흔적을 지울 것이다.", "마을은 비워 두었다. 너를 위해서.", "얼음은 기다린다. 나도 기다린다.", "댐이 무너지면 누구 탓일까.", "성문은 열려 있다. 나갈 문은 없다.", "심장에 가까울수록 피가 많은 법이다.", "달에서 졌다고 들었다. 여기는 다르다.", "나는 너희가 버린 계산의 답이다.",
+      "신호를 쫓는가. 신호도 너를 쫓는다.", "광산은 비었다. 무덤으로는 충분하다.", "바다는 이미 나의 항로다.", "설산의 열차는 늦는 법이 없다.", "활주로를 원하는가. 불태워 주겠다.", "바다 밑에서는 비명도 들리지 않는다.", "깊이 올수록 좋다. 돌아갈 길이 길어진다.", "폐허도 나의 것이다. 두 번 부숴 주지.", "공장은 밤새 너를 위해 일했다.", "둘로 나누어라. 나는 둘 다 가진다.", "에워쌌다. 이번엔 네가 과녁이다.", "우주로 오겠다고? 기꺼이 맞이하지.", "별을 보아라. 내가 마주 보고 있다.", "내일은 없다. 발사도 없다.", "처음이 나였다. 마지막도 나다."],
+    boss: ["너의 비행 기록은 모두 읽었다.", "가까이 와라. 계산이 끝났다.", "작은 날개여. 여기까지다.", "팔은 넷이다. 너는 하나다.", "도망칠 각도는 이미 지웠다."], end: ["계산에…… 없던…… 값……", "명령은…… 다시…… 내려온다……", "너를…… 기록했다……"] },
+  machine: { n: ["감독관", "감독관 원본"], tint: 0xffa03c, col: "#ffc07a",
+    menu: ["규정 위반 기체를 확인했다. 폐기한다.", "출항은 예정대로다. 너는 일정에 없다.", "포로는 자산이다. 돌려주지 않는다.", "보급은 끊기지 않는다. 네가 끊긴다.", "공창은 쉬지 않는다. 나도 쉬지 않는다.", "내부 출입 허가가 없다. 분해한다.", "코어를 꺼내면 제국이 식는다. 알고 있나.", "훔친 것은 반드시 표가 난다.", "감독관은 모든 문을 보고 있다.", "불량품은 늘 스스로 걸어 들어온다.", "관문의 통행료는 너의 기체다.", "수도는 너를 초대한 적이 없다.", "근위대는 질문하지 않는다.", "거신은 이미 출고됐다. 수령하라.", "정지 명령을 거부한다. 영원히.",
+      "사본은 이미 보냈다. 늦었다.", "공창은 네가 껐다고 믿게 두었다.", "새 병력이다. 칠이 마르기도 전이다.", "궤도에는 숨을 곳이 없다. 너에게도.", "코어는 원래 내 것이었다.", "수도 밑에는 내가 먼저 있었다.", "심장을 멈추겠다고? 심장은 여럿이다.", "호위대는 물러난 것이 아니다. 기다렸다.", "발사 시각은 바꾸지 않는다.", "사본을 지워도 나는 줄지 않는다.", "정찰대는 좋은 부품이 되었다.", "근위대의 마지막 줄이다. 넘어 보아라.", "모두 올라간다. 너만 남는다.", "배가 필요한가. 부숴서 나눠 주겠다.", "원본은 하나다. 그래서 완전하다."],
+    boss: ["직접 처리한다. 예외 항목이다.", "너의 성능을 평가하겠다.", "생산 번호를 말하라. 말소한다.", "공정에 없는 움직임이군. 교정한다.", "근무는 네가 멈출 때 끝난다."], end: ["정지…… 명령…… 접수……", "후임을…… 지정…… 하지 않았다……", "생산…… 기록…… 저장……"] },
+  ail: { n: ["깨어난 둥지", "첫 둥지"], tint: 0xb06cff, col: "#d3a8ff",
+    menu: ["우리는 노래였다. 이제는 굶주림이다.", "뿌리마다 우리가 있다. 밟아 보아라.", "물속에서도 우리는 듣는다.", "번개는 우리를 부르는 북소리다.", "섬이 숨을 쉰다. 그것이 우리다.", "어둠에서는 우리가 먼저 노래한다.", "합창당은 우리 목소리로 가득하다.", "조용히 걷는구나. 다 들린다.", "너희 탑의 노래는 너무 작다.", "가지를 꺾어라. 둘이 돋아난다.", "에워싸는가. 우리는 안에서 자란다.", "문을 두드리지 마라. 우리가 나간다.", "한가운데로 오라. 품이 넓다.", "산호도 우리를 따라 부른다.", "가장 오래된 노래를 들려주마.",
+      "불 꺼진 탑이 참 고요하지 않은가.", "모래 밑에서 이름을 부르는 소리가 난다.", "샘은 검어야 맛이 깊다.", "바다가 우리를 토해 낸다. 기쁘게.", "다시 모였다. 너를 기다리며.", "뼈의 길 끝에 우리가 누워 있다.", "무덤은 비지 않았다. 자고 있을 뿐.", "쇠가 나무를 벤다. 우리는 쇠를 먹는다.", "알은 곧 깬다. 자장가는 늦었다.", "물결이 둘로 갈라진다. 너희처럼.", "모래가 너의 날개에 앉는다. 무겁지?", "하늘에도 뿌리는 내린다.", "뿌리를 따라오라. 돌아가지는 못한다.", "바다의 노래는 아직 우리 것이다.", "처음의 울음이 여기 있다. 들어라."],
+    boss: ["우리는 하나다. 너는 혼자다.", "가까이 오라. 함께 부르자.", "네 심장 소리가 박자에 맞는다.", "깨운 것은 너다. 재우지는 못한다.", "작은 별아. 삼켜 주마."], end: ["노래가…… 멀어진다……", "다시…… 자는가…… 우리는……", "고요가…… 따뜻하구나……"] },
+};
+const FOE_RGB = { earth: "255,120,84", machine: "255,170,84", ail: "190,130,255" };
+export const foeName = (camp, n) => FOE[camp] && FOE[camp].n[n > 15 ? 1 : 0];
+export const foeSay = (camp, n) => { const F = FOE[camp]; return F ? { who: foeName(camp, n), text: F.menu[(n - 1) % F.menu.length], tint: F.tint, col: F.col } : null; };
+export const FOE_FACE = "data:image/webp;base64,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";
 export function storyLines(camp, tier, n, ev, si = 0) {
   const C = COMMS[camp]; if (!C) return [];
-  const M = C.m[Math.max(1, Math.min(C.m.length, n | 0)) - 1], T = tier && tier !== "normal" ? C[tier] : null;
+  const RUN_N = C.m.length, M = C.m[Math.max(1, Math.min(C.m.length, n | 0)) - 1], T = tier && tier !== "normal" && (n <= 15 || n === RUN_N) ? C[tier] : null;   // 하드·헬: 1막은 변주 줄, 2막은 같은 이야기 · 마지막 미션만 따로
   if (ev === "start") {
     if (!T) return M.s;
     if (n === 1) return [T.m1];
-    if (n === 15) return [T.s15];
+    if (n === 15) return [T.s15]; if (n === RUN_N) return [T.s30];
     return [T.s[bundle(n)][(n - 1) % T.s[bundle(n)].length]];   // 묶음 줄을 돌려 쓴다 (묶음 첫 미션이 첫 줄)
   }
   if (ev === "clear") {
     if (!T) return asList(M.e);
-    if (n === 15) return [T.e15];
+    if (n === 15) return [T.e15]; if (n === RUN_N) return [T.e30];
     return [T.e[bundle(n)][(n - 1) % T.e[bundle(n)].length]];
   }
   if (ev === "final") return asList(M.b);
   // 구역 사이 이야기 줄 (si 번째 구역으로 가는 길): 일반 = 미션마다 단계별 1~2줄(왜 이 작전인가 · 적의 정체), 하드·헬 = 첫 구역 길에 묶음마다 2줄(적이 다시 모인 사정)
-  if (ev === "beat") { if (!T) return M.i[si - 1] || []; return si === 1 ? T.x[bundle(n)] : []; }
+  if (ev === "beat") { if (!T || n > 15) return M.i[si - 1] || []; return si === 1 ? T.x[bundle(n)] : []; }
   return [];
 }
 
@@ -355,7 +377,8 @@ export class StrikeComms {
     const P = this.C.pool, m = this.m, n = m.op.n, tier = m.tier ? m.tier.id : "normal";
     const cool = (k, sec) => { if (this.clock - (this.last[k] ?? -99) < sec) return true; this.last[k] = this.clock; return false; };
     if (ev === "start") { let ok = false; for (const L of storyLines(this.camp, tier, n, "start")) ok = this.push(L, { ttl: 30, keep: true }) || ok; return ok; }
-    if (ev === "clear") { this.q.length = 0; if (this.cur && this.cur.t < SHOW - FADE_OUT) this.cur.t = SHOW - FADE_OUT; let ok = false; for (const L of storyLines(this.camp, tier, n, "clear")) ok = this.push(L, { ttl: 30, keep: true }) || ok; return ok; }
+    if (ev === "foe") return this.foe(this.camp && FOE[this.camp].boss[n % FOE[this.camp].boss.length], 7);   // 적 우두머리 (최종 보스 등장 뒤)
+    if (ev === "clear") { this.q.length = 0; if (this.cur && this.cur.t < SHOW - FADE_OUT) this.cur.t = SHOW - FADE_OUT; let ok = m.bossDead ? this.foe(FOE[this.camp].end[n % FOE[this.camp].end.length], 5) : false; for (const L of storyLines(this.camp, tier, n, "clear")) ok = this.push(L, { ttl: 30, keep: true }) || ok; return ok; }
     if (ev === "final") { const L = storyLines(this.camp, tier, n, "final"); return this.push(L.length ? L[0] : this._pick(P.boss, true), { ttl: 12, keep: true }); }
     if (ev === "order") {
       const k = o.last ? "last" : DEVK.has(o.type) ? "dev" : o.type, ok = this.push(this._pick(P.order[k] || P.order.fight, true), { n: o.name, ttl: 12 });
@@ -373,6 +396,11 @@ export class StrikeComms {
     if (ev === "life") return cool("life", 20) ? false : this.push(this._pick(o.low ? P.low : P.life, true), { ttl: 8 });
     if (ev === "mid" || ev === "boss") return cool("boss", 8) ? false : this.push(this._pick(P[ev]), { ttl: 8 });
     return false;
+  }
+  // 적 우두머리의 한 줄 (이름·색·얼굴이 다르다)
+  foe(text, ttl) {
+    if (!this.on || !text || this.q.some((x) => x.text === text)) return false;
+    this.q.push({ who: foeName(this.camp, this.m.op.n), text, col: FOE[this.camp].col, foe: true, keep: true, until: this.clock + ttl + 20 }); return true;
   }
   update(dt) {
     const m = this.m;
@@ -400,7 +428,8 @@ export class StrikeComms {
     const key = `${c.who}|${c.text}|${box}`;
     if (this._key !== key) {
       this._key = key;
-      const f = faceCrop(c.who, box);
+      const f = c.foe ? (FOE_FACE ? { url: FOE_FACE, size: "cover", pos: "center" } : null) : faceCrop(c.who, box);
+      el.classList.toggle("foe", !!c.foe); el.style.setProperty("--hc", c.foe ? FOE_RGB[this.camp] : HOLO[this.camp] || HOLO.earth);
       el.querySelector(".hf").style.cssText = f ? `width:${box}px;height:${box}px;background-image:url("${f.url}");background-size:${f.size};background-position:${f.pos}` : `width:${box}px;height:${box}px`;
       el.querySelector(".hn").textContent = c.who; el.querySelector(".hn").style.color = c.col;
       el.querySelector(".ht").textContent = c.text;

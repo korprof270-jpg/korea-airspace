@@ -1,0 +1,13 @@
+// 적 우두머리 통신: 최종 보스가 나온 뒤 한 줄 · 쓰러질 때 한 줄이 실제로 뜨는가 + 그림.  사용: node tools/dev/foe-check.cjs <폴더> <진영:미션> ...
+const { chromium } = require("playwright"); const [, , OUT, ...L] = process.argv;
+(async () => { const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }), p = await b.newPage({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1.5 }), errs = []; let bad = 0; p.on("pageerror", (e) => errs.push(String(e.stack).slice(0, 300)));
+  await p.goto(`http://localhost:${process.env.PORT || 8765}/index.html`); await p.waitForFunction(() => window.__game && window.__game.ui);
+  for (const q of L) { const r = await p.evaluate(async ([c, n]) => { const C = await import("/js/config.js"), R = await import("/js/modes/strikerun.js"), { Session } = await import("/js/session.js"), g = window.__game;
+      for (const k of ["earth", "machine", "ail"]) { C.records["strikeCampOp:" + k] = 15; C.records["strikeAct2:" + k] = 1; } R.saveRun(c, { m: +n, pts: 0, up: {}, lives: 5, cont: 0 }); g.ui.hide(); if (g.session) g.session.dispose();
+      const s = (g.session = new Session(g, (g.lastCfg = { mode: "strike", variant: "strike", camp: c, tier: "normal", run: true, dda: false }))), m = s.mode; g.state = "play"; for (let i = 0; i < 400 && m.state !== "run"; i++) s.update(1 / 30);
+      m.me.invulnerable = true; m.comms.q.length = 0; m.comms.cur = null; m.comms.ev("final"); m.comms.ev("foe"); let sec = 0; const tick = () => { m.comms.update(1 / 30); sec += 1 / 30; };
+      while (sec < 20 && !(m.comms.cur && m.comms.cur.foe && m.comms.cur.t > 1)) tick(); const a = m.comms.cur && m.comms.cur.foe ? `${m.comms.cur.who}: ${m.comms.cur.text}` : null; window.__m = m; return { a, sec: sec.toFixed(1), n: m.op.n }; }, q.split(":"));
+    await p.evaluate(() => { const m = window.__m, u = m.comms.update; m.comms.update = () => {}; window.__u = u; }); await p.waitForTimeout(900); await p.screenshot({ path: `${OUT}/foe-${q.replace(":", "-")}.png` });
+    const e = await p.evaluate(() => { const m = window.__m, el = document.getElementById("holo"), cls = el && el.className, img = el && el.querySelector(".hf").style.backgroundImage.slice(0, 22); m.comms.update = window.__u; m.comms.log.length = 0; m._won(); let t = 0; while (t < m.endT) { m.comms.update(1 / 30); t += 1 / 30; } return { cls, img, end: m.comms.log.map((x) => x.who + ": " + x.text), endT: m.endT }; });
+    const ok = r.a && e.cls === "foe" && /data:image/.test(e.img) && e.end.length >= 2; if (!ok) bad++; console.log(ok ? "✓" : "✗", q, JSON.stringify(r), JSON.stringify(e)); }
+  console.log(`문제 ${bad} · 페이지 오류 ${errs.length} ${errs.join("|")}`); await b.close(); process.exit(bad || errs.length ? 1 : 0); })();

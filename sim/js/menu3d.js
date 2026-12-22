@@ -869,3 +869,75 @@ export class Thumbs {
     if (this.r) { this.r.dispose(); this.r.forceContextLoss(); this.r = null; }
   }
 }
+
+// ── 작전 지역 입체 홀로그램 (돌파 작전 메뉴): 높이 격자를 큰 3D 지형으로 세우고, ★ 자리에 적 우두머리를 홀로그램으로 띄운다 ──
+//  끌면 돌고, 두 손가락·휠로 크기가 바뀐다. 가만두면 천천히 흔들린다. 깜빡임·번쩍임 없음. 캔버스가 화면에서 사라지면 스스로 정리한다
+//  o: { q 높이 0~1 (N×N), N, S 반너비(m), pins [{ n, nm, x, z }], fin [x, z], tint 우두머리 색, labels 이름표를 넣을 요소 }
+export async function mountTerra(canvas, o) {
+  const { buildWarlord } = await import("./warlord.js");
+  const { q, N, S, pins, fin } = o, HS = 0.46, U = 1 / S;   // 장면 단위: 반너비 = 1
+  let r; try { r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); } catch (_) { return false; }
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 2, 0.05, 30), root = new THREE.Group(); scene.add(root);
+  const hAt = (x, z) => { const u = Math.max(0, Math.min(N - 1.001, (x * U + 1) / 2 * (N - 1))), v = Math.max(0, Math.min(N - 1.001, (z * U + 1) / 2 * (N - 1))), i = u | 0, j = v | 0, a = u - i, b = v - j; return ((q[j * N + i] * (1 - a) + q[j * N + i + 1] * a) * (1 - b) + (q[(j + 1) * N + i] * (1 - a) + q[(j + 1) * N + i + 1] * a) * b) * HS; };
+  // 지형: 격자를 2배로 촘촘히. 색은 높이(남색 → 청록 → 흰빛), 등고선과 바닥 눈금은 셰이더로
+  const M = (N - 1) * 2 + 1, pos = new Float32Array(M * M * 3), idx = [];
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k = (j * M + i) * 3, x = i / (M - 1) * 2 - 1, z = j / (M - 1) * 2 - 1; pos[k] = x; pos[k + 1] = hAt(x * S, z * S); pos[k + 2] = z; if (i < M - 1 && j < M - 1) { const a = j * M + i; idx.push(a, a + M, a + 1, a + 1, a + M, a + M + 1); } }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+  root.add(new THREE.Mesh(geo, new THREE.ShaderMaterial({
+    vertexShader: "varying vec3 vP,vN;void main(){vP=position;vN=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+    fragmentShader: `varying vec3 vP,vN;void main(){float h=clamp(vP.y/${HS.toFixed(2)},0.,1.);vec3 n=normalize(vN);float l=.42+.75*max(0.,dot(n,normalize(vec3(-.55,.62,-.42))))+.12*n.y;
+      vec3 c=mix(vec3(.004,.035,.075),vec3(.012,.16,.25),smoothstep(0.,.3,h));c=mix(c,vec3(.3,.72,.85),smoothstep(.25,.95,h));c*=l*l*1.5;
+      float k=vP.y*42.,w=fwidth(k);c+=vec3(.05,.3,.38)*(1.-smoothstep(0.,1.4,abs(fract(k-.5)-.5)/max(w,.0001)))*.42*(1.-smoothstep(.35,.9,w));
+      vec2 g=vP.xz*8.,gw=fwidth(g);vec2 ga=abs(fract(g-.5)-.5)/gw;c+=vec3(.03,.16,.22)*(1.-smoothstep(0.,1.2,min(ga.x,ga.y)))*.3;gl_FragColor=vec4(c,1.);
+      #include <colorspace_fragment>
+      }` })));
+  // 옆면: 아래로 갈수록 사라지는 단면 네 장
+  { const P = [], A = [], base = -0.16; for (let s = 0; s < 4; s++) for (let t = 0; t < M - 1; t++) { const at = (e) => { const v = e / (M - 1) * 2 - 1; return s === 0 ? [v, 1] : s === 1 ? [1, -v] : s === 2 ? [-v, -1] : [-1, v]; }, [x0, z0] = at(t), [x1, z1] = at(t + 1), a = hAt(x0 * S, z0 * S), b = hAt(x1 * S, z1 * S); P.push(x0, a, z0, x0, base, z0, x1, b, z1, x1, b, z1, x0, base, z0, x1, base, z1); A.push(1, 0, 1, 1, 0, 0); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("a", new THREE.Float32BufferAttribute(A, 1));
+    root.add(new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, vertexShader: "attribute float a;varying float v;void main(){v=a;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}", fragmentShader: "varying float v;void main(){gl_FragColor=vec4(mix(vec3(.002,.02,.05),vec3(.02,.2,.3),v*v),.25+.7*v);\n#include <colorspace_fragment>\n}" }))); }
+  // 받침 고리
+  for (const [a, b, al] of [[1.5, 1.512, 0.6], [1.6, 1.604, 0.35]]) { const g = new THREE.Mesh(new THREE.RingGeometry(a, b, 96), new THREE.MeshBasicMaterial({ color: 0x5fdcff, transparent: true, opacity: al, side: THREE.DoubleSide })); g.rotation.x = -Math.PI / 2; g.position.y = -0.16; root.add(g); }
+  // 순서 기둥 + 이어 가는 길
+  const top = (x, z) => new V3(x * U, hAt(x, z) + 0.13, z * U), stops = pins.map((p) => ({ ...p, v: top(p.x, p.z) })); if (fin) stops.push({ n: "★", nm: "", v: top(fin[0], fin[1]), last: true });
+  const lm = new THREE.LineBasicMaterial({ color: 0xdffbff, transparent: true, opacity: 0.8 });
+  for (const p of stops) root.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([p.v.clone().setY(p.v.y - 0.13), p.v]), lm));
+  let curve = null; const beads = [];
+  if (stops.length > 1) {
+    curve = new THREE.CatmullRomCurve3(stops.map((p) => p.v), false, "catmullrom", 0.35);
+    const g = new THREE.TubeGeometry(curve, 90, 0.007, 5), at = g.attributes.position; for (let i = 0; i < at.count; i++) at.setY(i, Math.max(at.getY(i), hAt(at.getX(i) * S, at.getZ(i) * S) + 0.02));   // 산을 뚫지 않게
+    root.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x46f59a })));
+    for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), new THREE.MeshBasicMaterial({ color: 0xd6ffe6 })); beads.push(m); root.add(m); }
+  }
+  // 적 우두머리: 몸을 홀로그램 재질 하나로
+  let boss = null; if (fin) {
+    const W = buildWarlord({ low: true }), g = W.root || W.group || W, tint = new THREE.Color(o.tint || 0xff6a45);
+    const hm = new THREE.ShaderMaterial({ transparent: true, uniforms: { c: { value: tint } }, vertexShader: "varying vec3 n,e;varying float y;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;e=-p.xyz;y=(modelMatrix*vec4(position,1.)).y;gl_Position=projectionMatrix*p;}",
+      fragmentShader: "uniform vec3 c;varying vec3 n,e;varying float y;void main(){vec3 N=normalize(n);float f=pow(1.-abs(dot(N,normalize(e))),1.6),l=.3+.7*max(0.,dot(N,normalize(vec3(-.4,.8,.5))));float s=.86+.14*sin(y*420.);gl_FragColor=vec4((c*(.05+.8*l*l)+mix(c,vec3(1.),.35)*f*.6)*s,.9);\n#include <colorspace_fragment>\n}" });
+    g.traverse((m) => { if (m.isMesh) { m.material = hm; m.castShadow = m.receiveShadow = false; } });
+    const bx = new THREE.Box3().setFromObject(g), sz = bx.getSize(new V3()), k = 0.52 / sz.y; g.scale.multiplyScalar(k); g.position.set(0, -bx.min.y * k, 0);
+    boss = new THREE.Group(); boss.add(g); boss.position.set(fin[0] * U, hAt(fin[0], fin[1]) + 0.05, fin[1] * U); root.add(boss);
+    const d = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.162, 48), new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: 0.7, side: THREE.DoubleSide })); d.rotation.x = -Math.PI / 2; d.position.y = -0.03; boss.add(d);
+  }
+  // 이름표 (또렷하게 읽히도록 HTML)
+  const tags = stops.map((p) => { const e = document.createElement("i"); e.className = p.last ? "tg fin" : "tg"; e.innerHTML = `<b>${p.n}</b>`; if (p.nm) { const s = document.createElement("span"); s.textContent = p.nm; e.appendChild(s); } o.labels && o.labels.appendChild(e); return e; });
+  // 돌리기
+  const yaw0 = fin ? Math.atan2(fin[0], fin[1]) + Math.PI - 0.55 : 0.6; let yaw = yaw0, pit = 0.62, zoom = 1, still = 0, pinch = 0; const pt = new Map();
+  canvas.addEventListener("pointerdown", (e) => { pt.set(e.pointerId, [e.clientX, e.clientY]); try { canvas.setPointerCapture(e.pointerId); } catch (_) { } });
+  canvas.addEventListener("pointermove", (e) => { const a = pt.get(e.pointerId); if (!a) return; still = 4; if (pt.size === 1) { yaw -= (e.clientX - a[0]) * 0.007; pit = Math.max(0.22, Math.min(1.35, pit + (e.clientY - a[1]) * 0.005)); } a[0] = e.clientX; a[1] = e.clientY; if (pt.size === 2) { const [p, w] = [...pt.values()], d = Math.hypot(p[0] - w[0], p[1] - w[1]); if (pinch) zoom = Math.max(0.55, Math.min(1.35, zoom * pinch / d)); pinch = d; } });
+  const up = (e) => { pt.delete(e.pointerId); pinch = 0; }; canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoom = Math.max(0.55, Math.min(1.35, zoom * (1 + e.deltaY * 0.001))); }, { passive: false });
+  let last = 0, w0 = 0, h0 = 0, t = 0; const v = new V3();
+  const frame = (now) => {
+    if (!canvas.isConnected) { scene.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); r.dispose(); r.forceContextLoss(); return; }
+    requestAnimationFrame(frame); if (now - last < 30) return; const dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt;
+    const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+    if (w !== w0 || h !== h0) { w0 = w; h0 = h; r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); r.setSize(w, h, false); cam.aspect = w / h; cam.setViewOffset(w, h, w > h ? -w * 0.06 : 0, w > h ? -h * 0.06 : -h * 0.07, w, h); cam.updateProjectionMatrix(); }
+    if (!pt.size && (still -= dt) < 0) yaw += Math.cos(t * 0.22) * 0.05 * dt;
+    const D = 3.55 * zoom * Math.max(1, 1.6 / cam.aspect); cam.position.set(Math.sin(yaw) * Math.cos(pit) * D, Math.sin(pit) * D + 0.1, Math.cos(yaw) * Math.cos(pit) * D); cam.lookAt(0, 0.08, 0);
+    if (boss) { boss.children[0].position.y += Math.sin(t * 1.3) * 0.0004; boss.rotation.y = yaw + Math.PI + Math.sin(t * 0.5) * 0.18; }
+    beads.forEach((b, i) => { curve.getPointAt((t * 0.05 + i / beads.length) % 1, b.position); b.position.y = Math.max(b.position.y, hAt(b.position.x * S, b.position.z * S) + 0.02); });
+    r.render(scene, cam);
+    const box = [], at = stops.map((p) => { v.copy(p.v).project(cam); return [(v.x + 1) / 2 * w, (1 - v.y) / 2 * h]; }); stops.forEach((p, i) => { const [x, y] = at[i], e = tags[i], tw = (p.nm.length + 3) * 11.5; const hit = at.some((b, j) => j !== i && Math.abs(b[1] - y) < 16 && b[0] > x && b[0] < x + tw) || box.some((b) => Math.abs(b[1] - y) < 17 && x < b[0] + b[2] && x + tw > b[0]) || x + tw > w; box.push([x, y, hit ? 24 : tw]); e.classList.toggle("num", hit); e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; });
+  };
+  requestAnimationFrame(frame); return true;
+}

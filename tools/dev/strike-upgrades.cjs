@@ -35,7 +35,7 @@ const OUT = process.env.SHOT_DIR || ".";
       const pay = [];
       for (let lv = 0; lv < 15; lv++) { const p0 = D.pts, ok = m.wantBuy(k); pay.push(ok ? Math.round(p0 - D.pts) : -1); }
       spent[k] = pay;
-      chk(pay.join(",") === PK.S_COST.join(","), `${k}: 비용 ${pay.join("·")} (합 ${pay.reduce((a, b) => a + b, 0)})`);
+      chk(pay.join(",") === PK.S_COST.slice(0, 15).join(","), `${k}: 비용 ${pay.join("·")} (합 ${pay.reduce((a, b) => a + b, 0)})`);
       chk(m.wantBuy(k) === false && D.up[k] === 15 && m.cost(me, k) === Infinity, `${k}: 15에서 더 못 삼 (MAX)`);
     }
     const st = {

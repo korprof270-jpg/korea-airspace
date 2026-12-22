@@ -41,11 +41,11 @@ import { StrikeComms } from "./strikecomms.js";   // 작전 중 통신 한 줄 (
 const mul32 = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const KINDS = { tank: ["tank", "tank", "lighttank", "heavytank", "missiletank"], robot: ["aa", "sniperbot", "shieldbot", "mortarbot"], ship: ["frigate", "destroyer", "destroyer"] };
 const V3 = THREE.Vector3, _v = new V3();
-const LIVES = RUN_LIVES, LIFE_COST = 500, LIFE_MAX = RUN_LIVES, REVIVE_COST = 200;   // 목숨: 캠페인 진행(미션 1~15) 전체에 7개 — 미션 사이에 채우지 않는다 (strikerun.js)
+const LIVES = RUN_LIVES, LIFE_COST = 1000, LIFE_MAX = RUN_LIVES, REVIVE_COST = 1000;   // 목숨: 캠페인 진행(미션 1~30) 전체에 5개 · 목숨 하나 값은 어디서나(구입·부활·구조) 1000ⓟ — 미션 사이에 채우지 않는다 (strikerun.js)
 const PTS = { drone: 15, unit: 40, mid: 180, boss: 380, final: 900, clear: 180 };
 // 출발 ⓟ는 미션 1에만 (M1_PTS). 미션 2~15는 앞 미션의 ⓟ·업그레이드·목숨을 그대로 이어받는다 (strikerun.js)
 // 돌파 작전 전용 업그레이드: 8종 × 최대 15단계, 5·10·15단계 특수 효과 (strikeperks.js — 단계표·비용·능력치·효과)
-const UP = SUP, UP_KEYS = S_KEYS, UP_MAX = S_MAX, UP_COST = S_COST;
+const UP = SUP, UP_KEYS = S_KEYS, UP_COST = S_COST;
 // 작전 1~15: hp 적 체력 배율 · cnt 적 수 배율 · stages 스테이지 수 · medal 승리 훈장 · diff 적 조준·피해(ui.js STRIKE_DIFF 와 같게)
 //  k: 옛 5단계 기준 세기(1~5) — 임무 시간·방어 목표·중간 보스 고르기처럼 단계에 비례해 커지는 값은 k 로 잰다 (15단계로 늘어도 곡선이 지나치게 가파르지 않게)
 //  t: 옛 8단계 기준 단계(1~8) — "작전 3부터 에이스 2기"처럼 문턱으로 갈리는 값은 t 로 잰다
@@ -66,7 +66,23 @@ export const OPS = [
   { n: 12, name: "경계 요새 공성", diff: "hard", hp: 1.52, cnt: 1.3, stages: 5, medal: 3, k: 4.1, t: 7, last: "siege", boss: "colossus", fin: true, tag: "묶음 결전" },
   { n: 13, name: "심장부 진입", diff: "hard", hp: 1.5, cnt: 1.3, stages: 5, medal: 2, k: 4.2, t: 7, last: "final", boss: "fortress", escort: true, tag: "매우 어려움+" },
   { n: 14, name: "적 본진 강습", diff: "hard", hp: 1.6, cnt: 1.38, stages: 5, medal: 2, k: 4.6, t: 8, last: "final", boss: "colossus", escort: true, tag: "지옥" },
-  { n: 15, name: "최종 병기 저지", diff: "hard", hp: 1.78, cnt: 1.48, stages: 5, medal: 4, k: 5, t: 8, last: "siege", boss: "omega", fin: true, tag: "최종 결전" },
+  { n: 15, name: "최종 병기 저지", diff: "hard", hp: 1.78, cnt: 1.48, stages: 5, medal: 4, k: 5, t: 8, last: "siege", boss: "omega", fin: true, tag: "1막 결전" },
+  // 2막 (V2.49~): 16 에서 살짝 풀렸다가 30 까지 다시 오른다. 업그레이드가 쌓인 뒤라 체력 배율이 1막보다 높다
+  { n: 16, name: "달아난 신호", diff: "hard", hp: 1.5, cnt: 1.24, stages: 4, medal: 2, k: 4.0, t: 7, last: "final", boss: "carrier", escort: true, tag: "2막 시작" },
+  { n: 17, name: "새 집결지 소각", diff: "hard", hp: 1.56, cnt: 1.27, stages: 4, medal: 2, k: 4.1, t: 7, last: "final", boss: "twin", tag: "어려움" },
+  { n: 18, name: "해안 봉쇄", diff: "hard", hp: 1.62, cnt: 1.3, stages: 4, medal: 2, k: 4.2, t: 7, last: "final", boss: "titan", tag: "어려움" },
+  { n: 19, name: "보급 차단", diff: "hard", hp: 1.68, cnt: 1.33, stages: 4, medal: 2, k: 4.3, t: 7, last: "final", boss: "flag", escort: true, tag: "어려움+" },
+  { n: 20, name: "전진 기지 결전", diff: "hard", hp: 1.82, cnt: 1.4, stages: 4, medal: 4, k: 4.5, t: 8, last: "final", boss: "colossus", escort: true, fin: true, tag: "묶음 결전" },
+  { n: 21, name: "깊은 통로", diff: "hard", hp: 1.76, cnt: 1.36, stages: 4, medal: 3, k: 4.4, t: 8, last: "final", boss: "twin", tag: "어려움+" },
+  { n: 22, name: "지하 핵심 공성", diff: "hard", hp: 1.9, cnt: 1.43, stages: 4, medal: 4, k: 4.6, t: 8, last: "siege", fin: true, tag: "묶음 결전" },
+  { n: 23, name: "폐허 탈환", diff: "hard", hp: 1.86, cnt: 1.4, stages: 4, medal: 3, k: 4.6, t: 8, last: "final", boss: "flag", escort: true, tag: "매우 어려움" },
+  { n: 24, name: "공장 지대 강습", diff: "hard", hp: 1.93, cnt: 1.43, stages: 4, medal: 3, k: 4.7, t: 8, last: "final", boss: "titan", escort: true, tag: "매우 어려움" },
+  { n: 25, name: "협공", diff: "hard", hp: 2.0, cnt: 1.46, stages: 4, medal: 3, k: 4.8, t: 8, last: "final", boss: "fortress", escort: true, tag: "매우 어려움" },
+  { n: 26, name: "포위망 돌파", diff: "hard", hp: 2.08, cnt: 1.49, stages: 5, medal: 3, k: 4.8, t: 8, last: "final", boss: "colossus", escort: true, tag: "매우 어려움+" },
+  { n: 27, name: "제2 요새 공성", diff: "hard", hp: 2.22, cnt: 1.55, stages: 5, medal: 5, k: 5, t: 8, last: "siege", boss: "colossus", fin: true, tag: "묶음 결전" },
+  { n: 28, name: "마지막 단서", diff: "hard", hp: 2.18, cnt: 1.52, stages: 5, medal: 4, k: 5, t: 8, last: "final", boss: "fortress", escort: true, tag: "지옥" },
+  { n: 29, name: "최후 방어선", diff: "hard", hp: 2.3, cnt: 1.56, stages: 5, medal: 4, k: 5, t: 8, last: "final", boss: "colossus", escort: true, tag: "지옥" },
+  { n: 30, name: "시원 병기", diff: "hard", hp: 2.5, cnt: 1.62, stages: 5, medal: 8, k: 5, t: 8, last: "siege", boss: "omega0", fin: true, tag: "최종 결전" },
 ];
 export const opCleared = (mapId) => Math.max(0, Math.min(OPS.length, records[`strikeOp:${mapId}`] | 0));   // 옛 기록(작전 5·8까지)도 그대로: 8을 깼으면 9가 열린다
 const MT = {
@@ -139,6 +155,7 @@ const BOSS = {
   flag: { unit: "flagship", hp: 1.6, name: "기함 '폭군'", fname: "부유 병기 '폭군'" },
   colossus: { unit: "titan", scale: 6.9, hp: 1.3, name: "초거대 로봇 '골리앗 Mk.II'" },
   omega: { unit: "titan", scale: 7.3, hp: 1.5, name: "최종 병기 '오메가'" },
+  omega0: { unit: "titan", scale: 7.6, hp: 1.75, name: "시원 병기 '오메가 제로'" },
   surfTitan: { unit: "titan", scale: 2.6, hp: 2.6, name: "지상 출구 수문장 '골리앗'" },   // 높이 약 64m: 광장 하늘 천장(170m) 아래에 다 들어간다   // 실내 맵 묶음 최종전(지상 출구 광장)의 최종 보스
 };
 // 실내 맵 규칙 (def.indoor, 지상 광장 최종전은 빼고): 함선·거대로봇은 나오지 않는다 — 무리의 함선은 드론으로, 항모·거대로봇은 로봇으로
@@ -194,10 +211,11 @@ export class StrikeMode extends CombatMode {
     { const h0 = c.hostile.bind(c); c.hostile = (a, b) => (this.calmOn && (a.calm || (b.calm && a !== c.player)) ? false : h0(a, b)); }
     const me = this.me;
     if (this.co) me.name = this.co.name || "파일럿";
+    this.upMax = this.tier.upMax || S_MAX;   // 업그레이드 상한: 일반 15 · 하드 20 · 헬 25
     me.aos = { pts: M1_PTS, up: Object.fromEntries(UP_KEYS.map((k) => [k, 0])) };
-    if (this.carry) { me.aos.pts = Math.max(0, +this.carry.pts || 0); for (const k of UP_KEYS) me.aos.up[k] = clamp(+(this.carry.up || {})[k] | 0, 0, UP_MAX); }   // 옛 기록(최대 5)도 그대로
+    if (this.carry) { me.aos.pts = Math.max(0, +this.carry.pts || 0); for (const k of UP_KEYS) me.aos.up[k] = clamp(+(this.carry.up || {})[k] | 0, 0, this.upMax); }   // 옛 기록(최대 5)도 그대로
     this.snap = { pts: me.aos.pts, up: { ...me.aos.up }, lives: this.lives, cont: this.cont };   // 미션 시작 때의 상태 (이어하기는 여기로 돌아온다)
-    this.upTable = { UP, KEYS: UP_KEYS, MAX: UP_MAX, MS: S_MS };   // MS: 특수 효과가 붙는 단계 (업그레이드 창이 표시)
+    this.upTable = { UP, KEYS: UP_KEYS, MAX: this.upMax, MS: S_MS.filter((x) => x <= this.upMax) };   // MS: 특수 효과가 붙는 단계 (업그레이드 창이 표시)
     this.L0 = Object.assign({}, c.L); this.lockNeed0 = c.lockNeed;
     this.perks = new StrikePerks(this);
     this._applyStats(true);
@@ -409,7 +427,7 @@ export class StrikeMode extends CombatMode {
 
   // ── ⓟ 업그레이드 (AosShop 이 부른다) ──
   inBase() { return true; }
-  cost(a, key) { const lv = a.aos.up[key]; return lv >= UP_MAX ? Infinity : UP_COST[lv]; }
+  cost(a, key) { const lv = a.aos.up[key]; return lv >= this.upMax ? Infinity : UP_COST[lv]; }
   wantBuy(key) {
     const me = this.me, D = me.aos, c = this.cost(me, key);
     if (!(D.pts >= c)) return false;
@@ -431,7 +449,7 @@ export class StrikeMode extends CombatMode {
     const ak = this.combat._acro(), mh = PLAYER_HP * (1 + (L0.hp || 0)) * (1 + SV.armor(u.armor)) * ak, d = mh - me.maxHp; me._acroK = ak;   // 아크로 보정 포함
     me.maxHp = mh; me.hp = init ? mh : clamp(me.hp + Math.max(0, d), 0, mh);
   }
-  // 500ⓟ → 목숨 +1
+  // 1000ⓟ → 목숨 +1
   buyLife() {
     const D = this.me.aos;
     if (this.lives >= LIFE_MAX) { this.s.hud.toast(`목숨은 최대 ${LIFE_MAX}개까지`, "#ffb02e", 1.2, 18); return false; }
@@ -453,7 +471,7 @@ export class StrikeMode extends CombatMode {
     this.s.hud.toast(`${t.name} 구조 요청 — 곧 다시 출격합니다`, "#8cff4a", 1.6, 22); this.s.game.sound.play("pickup");
     return true;
   }
-  // 목숨이 다했을 때: 내 ⓟ 200으로 스스로 부활 (협동은 관전 중 언제든, 혼자는 10초 안에)
+  // 목숨이 다했을 때: 내 ⓟ 1000으로 스스로 부활 (협동은 관전 중 언제든, 혼자는 10초 안에)
   get canSelfRevive() { return (this.out || this.reviveWait > 0) && this.me.aos.pts >= REVIVE_COST && this.state === "run" && this.endT < 0; }
   selfRevive() {
     if (!this.canSelfRevive) return false;
@@ -1112,7 +1130,7 @@ export class StrikeMode extends CombatMode {
   _bossAnnounce(out, isBoss, final) {
     if (this._sayQ) { this.preBoss = [out, isBoss, final]; return out; }   // 미리 배치 중: 등장 연출(컷신·체력바)은 교전 시작 때
     if (out[0]) {
-      if (this.comms) this.comms.ev(final ? "final" : isBoss ? "boss" : "mid");
+      if (this.comms) { this.comms.ev(final ? "final" : isBoss ? "boss" : "mid"); if (final) this.comms.ev("foe"); }
       if (isBoss) this.bossIntro(out[0], out[0].name, final ? `미션 ${this.op.n} · 최종 보스` : `${this.st.name} · 스테이지 보스`, false);
       else if (!this.ng.online) { const k0 = this.cut; this.bossIntro(out[0], out[0].name, "중간 보스", true); if (this.cut && this.cut !== k0) this.cut.msg = `⚠ 중간 보스 · ${out[0].name}`; }   // 중간 보스: 짧은 등장 컷(약 1초). 온라인 협동은 이름만
       else { out[0].bossBar = { name: out[0].name, mid: true }; this.s.hud.toast(`⚠ 중간 보스 · ${out[0].name}`, "#ff8a3a", 2, 26); this.s.game.sound.play("warn"); }
@@ -1352,7 +1370,7 @@ export class StrikeMode extends CombatMode {
     }
     if (a.stBoss && !this.bossDead) this._won();
   }
-  _won() { this.bossDead = true; this.endT = this.comms && this.comms.on ? 6.6 : 3.5; if (this.comms) this.comms.ev("clear");   // 통신이 켜져 있으면 끝 줄 둘이 다 나올 만큼 (결과 창 전에)
+  _won() { this.bossDead = true; this.endT = this.comms && this.comms.on ? 9.6 : 3.5; if (this.comms) this.comms.ev("clear");   // 통신이 켜져 있으면 끝 줄 둘이 다 나올 만큼 (결과 창 전에)
     this.s.hud.toast(this.st && this.st.type === "siege" && this.st.final ? "요새 함락 — 작전 성공!" : "최종 보스 격파 — 작전 성공!", "#35ff7a", 3, 32); this.s.game.sound.play("bigkill"); }
 
   update(dt) {

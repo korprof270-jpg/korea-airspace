@@ -5,7 +5,8 @@ import {
 } from "./config.js";
 import { MAPS, MAP_LIST, TF_MAP_LIST, RACE_MAP_LIST, TRAIN_MAP_LIST } from "./maps/index.js";
 import { opGroup, groupRegion, strikeMapId } from "./maps/stagevar.js";   // 돌파 작전 미션 묶음 → 지역 맵
-import { loadRun, wipeRun, RUN_DIFF, CAMPS, campOf, campOpen, campMap, campDone, TIERS, tierInfo, tierOpen } from "./modes/strikerun.js";   // 돌파 작전: 캠페인(지구 → 기계제국 → 에일)마다 미션 1→15 진행 저장
+import { foeSay } from "./modes/strikecomms.js";
+import { loadRun, wipeRun, RUN_DIFF, CAMPS, campOf, campOpen, campMap, campDone, OPEN_N, TIERS, tierInfo, tierOpen } from "./modes/strikerun.js";   // 돌파 작전: 캠페인(지구 → 기계제국 → 에일)마다 미션 1→15 진행 저장
 import { FRAMES, CANOPIES, SKINS, LED_MODES, COLOR_PRESETS, skinSwatch } from "./dronemodel.js";
 import { HD, hdSet, hdEmblem } from "./gfx.js";   // 실사 그래픽 (설정 gfxStyle)
 import { VARIANTS } from "./modes/survival.js";
@@ -15,7 +16,7 @@ import { TF_ROLES } from "./modes/teamfight.js";
 const TF_MAPS = new Set(["city", "orbit", "empire", "outpost", "foundry", "spaceport", "ailsea", "ailwood", "ailsky"]);
 const SV_TYPES = {
   tf: { name: "팀 파이트", icon: "⚔️", variant: "tf", size: "전용 맵", pool: TF_MAP_LIST, fit: () => true, desc: "넓은 단일 맵의 팀전. 숨은 적 기지 3곳을 찾아 부수거나 제한 시간 점수로 겨룹니다" },
-  strike: { name: "돌파 작전", icon: "✈️", variant: "strike", size: "보통 크기 이상 맵", fit: (mp) => mp.size >= 230 && mp.size < 460, desc: "캠페인마다 미션 1→15. 목숨 7개" },
+  strike: { name: "돌파 작전", icon: "✈️", variant: "strike", size: "보통 크기 이상 맵", fit: (mp) => mp.size >= 230 && mp.size < 460, desc: "캠페인마다 미션 1→30. 목숨 5개" },
   // 공방전은 메뉴에서 뺐다 (사용자 요청)
   // 기지전(AOS)은 메뉴에서 뺐다 (사용자 요청). 업그레이드 창 등 코드는 레이드가 함께 쓴다
 };
@@ -67,7 +68,23 @@ const STRIKE_OPS = [
   ["경계 요새 공성", "★ 묶음 결전", 5, 3, "경계 최종전 · 불타는 하늘. 요새를 함락하면 '골리앗 Mk.II'가 성문 앞을 막아선다."],
   ["심장부 진입", "매우 어려움+", 5, 2, "심장부 · 폭풍. 도심 한복판으로 진입해 공중 요새 '심판'과 호위 순양함을 떨어뜨린다."],
   ["적 본진 강습", "지옥", 5, 2, "심장부 · 요새 앞. 적 본진 방어를 강습하고 '골리앗 Mk.II'와 호위 순양함을 쓰러뜨린다."],
-  ["최종 병기 저지", "★ 최종 결전", 5, 4, "심장부 최종전. 요새를 함락한 뒤 깨어나는 최종 병기 '오메가'를 저지한다 — 가장 어려운 전투."],
+  ["최종 병기 저지", "★ 1막 결전", 5, 4, "심장부 최종전. 요새를 함락한 뒤 깨어나는 최종 병기 '오메가'를 저지한다."],
+  // 2막 16~30
+  ["달아난 신호", "2막 시작", 4, 2, "외곽. 끝난 줄 알았던 명령이 다시 내려온다. 신호를 쫓는다."],
+  ["새 집결지 소각", "어려움", 4, 2, "외곽. 새로 모인 적의 집결지를 태운다."],
+  ["해안 봉쇄", "어려움", 4, 2, "외곽. 적의 길목을 하나씩 막는다."],
+  ["보급 차단", "어려움+", 4, 2, "외곽. 적 보급선을 끊고 부유 병기 '폭군'을 격파."],
+  ["전진 기지 결전", "★ 묶음 결전", 4, 4, "외곽 최종전. 전진 기지의 '골리앗 Mk.II'를 쓰러뜨린다."],
+  ["깊은 통로", "어려움+", 4, 3, "지하·내부. 더 깊은 통로로 내려간다."],
+  ["지하 핵심 공성", "★ 묶음 결전", 4, 4, "지하·내부 최종전. 지하 핵심을 함락한다."],
+  ["폐허 탈환", "매우 어려움", 4, 3, "경계. 되돌아온 적을 몰아낸다."],
+  ["공장 지대 강습", "매우 어려움", 4, 3, "경계. 다시 켜진 공장을 멈춘다."],
+  ["협공", "매우 어려움", 4, 3, "경계. 양쪽에서 적을 둘로 나눈다."],
+  ["포위망 돌파", "매우 어려움+", 5, 3, "경계. 둘러싼 적을 안에서 뚫는다."],
+  ["제2 요새 공성", "★ 묶음 결전", 5, 5, "경계 최종전. 두 번째 요새를 무너뜨린다."],
+  ["마지막 단서", "지옥", 5, 4, "심장부. 모든 일의 시작점을 찾는다."],
+  ["최후 방어선", "지옥", 5, 4, "심장부. 결전 전날의 총공격을 막는다."],
+  ["시원 병기", "★ 최종 결전", 5, 8, "심장부 최종전. 시원 병기 '오메가 제로'를 끝낸다."],
 ];
 const STRIKE_DIFF = RUN_DIFF;
 const STRIKE_N = STRIKE_OPS.length;
@@ -542,7 +559,7 @@ export class UI {
     }
     const G = HUB[this._group] && HUB[this._group].items ? HUB[this._group] : HUB.game;
     const pic = { strike: "strike", fleetwar: "story-moon", race: "race", survival: "teamfight", mission: "strike" };
-    const dsc = { strike: "진영 셋의 미션 15개를 차례로 돌파", fleetwar: "행성 궤도의 우주 함대전 — 구역을 골라 드론으로 대함대전에 참가" };
+    const dsc = { strike: "진영 셋의 미션 30개를 차례로 돌파", fleetwar: "행성 궤도의 우주 함대전 — 구역을 골라 드론으로 대함대전에 참가" };
     const rows = G.items.map((k, i) => { const m = Object.assign({}, MODE_META[k], SUB[k]);
       return this._hcard("sub", k, { c: m.c, en: m.en, name: m.name, desc: m.desc || dsc[k], pic: pic[k] || k }, i); }).join("");
     return this._lscreen("lm-" + (this._group || "game"), G.c, G.en, G.name, this._list(rows, G.name));
@@ -947,17 +964,18 @@ export class UI {
     const rows = CAMPS.map((c, i) => {
       const ct = this._stier(c.id), open = campOpen(c.id), r = open && loadRun(c.id, ct), dn = Math.min(STRIKE_N, campDone(c.id, ct));
       return this._hcard("sel", c.id, { k: "camp", c: m.c, en: EN[c.id] || c.id.toUpperCase(), name: c.name, pic: "strike-" + c.id, cur: s.camp === c.id, locked: !open,
-        desc: open ? `미션 ${STRIKE_N}개를 차례로 돌파` : `${campOf(c.need).name} 미션 ${STRIKE_N} 완료 시 열립니다`,
+        desc: open ? `미션 ${STRIKE_N}개를 차례로 돌파` : `${campOf(c.need).name} 미션 ${OPEN_N} 완료 시 열립니다`,
         badge: !open ? "" : r ? `${r.m - 1} / ${STRIKE_N} · 목숨 ${r.lives}` : dn >= STRIKE_N ? "완료" : `${dn} / ${STRIKE_N}` }, i);
     }).join("");
-    const head = this._hseg("난이도", TIERS.map((T) => [T.id, T.name, { on: T.id === tier, lock: !tierOpen(s.camp, T.id), title: `${campOf(s.camp).name} ${tierInfo(T.need).name} 미션 15 완료 시` }]), "sel", "tier")
+    const head = this._hseg("난이도", TIERS.map((T) => [T.id, T.name, { on: T.id === tier, lock: !tierOpen(s.camp, T.id), title: `${campOf(s.camp).name} ${tierInfo(T.need).name} 미션 ${OPEN_N} 완료 시` }]), "sel", "tier")
       + this._hseg("인원", [["solo", "혼자", { on: party === "solo" }], ["coop", "협동", { on: party === "coop" }]], "sel", "party");
     const run = loadRun(s.camp, tier);
     if (!run) this._newArm = null;
     // 다음 작전 지역 홀로그램: 지형을 천천히 돌려 보여 주고, 점으로 구역을 표시한다 (아래 RGN · data/strike-terrain.json)
     const op = s.op || 1, rid = strikeMapId(s.map, op), oR = groupRegion(s.map, opGroup(op)), oMap = MAPS[rid], rname = oR ? oR.name : oMap ? oMap.name : "", stg = (STRIKE_OPS[op - 1] || [])[2];
-    const holo = `<div class="rgnbox"><canvas class="rgn" data-rgn="${esc(rid)}" data-op="${esc(campOf(s.camp).id + ":" + op)}"></canvas><div class="rgncap"><b>${esc(this._msLabel(op))}</b><span>${esc(rname)}${stg ? ` · 스테이지 ${stg}개` : ""}</span><small>번호 = 진행 순서 · ★ = 최종전</small></div></div>`;
-    return this._lscreen("lm-strike", m.c, m.en, m.name, this._list(holo + rows, "진영"), { head, foot: this._foot(`${campOf(s.camp).name} · ${tierInfo(tier).name} · ${party === "coop" ? "협동" : "혼자"}`, this._startBtns()) });
+    const foe = foeSay(campOf(s.camp).id, op);
+    const holo = `<div class="rgnbox"><canvas class="rgn" data-rgn="${esc(rid)}" data-op="${esc(campOf(s.camp).id + ":" + op)}" data-tint="${foe ? foe.tint : ""}"></canvas><div class="rgntags" aria-hidden="true"></div><div class="rgncap"><b>${esc(this._msLabel(op))}</b><span>${esc(rname)}${stg ? ` · 스테이지 ${stg}개` : ""}</span></div>${foe ? `<div class="rgnsay" style="--f:${foe.col}"><b>${esc(foe.who)}</b><p>${esc(foe.text)}</p></div>` : ""}</div>`;
+    return this._lscreen("lm-strike", m.c, m.en, m.name, `<div class="stk">${holo}${this._list(rows, "진영")}</div>`, { head, foot: this._foot(`${campOf(s.camp).name} · ${tierInfo(tier).name} · ${party === "coop" ? "협동" : "혼자"}`, this._startBtns()) });
   }
   // 돌파 작전 미션 이름표 · 출격 단추 (저장된 진행이 있으면 이어하기 / 처음부터, 없으면 시작 하나)
   _msLabel(n) { return `미션 ${n} · ${STRIKE_OPS[n - 1][0]}`; }
@@ -1907,6 +1925,15 @@ function mountRegionHolo(canvas, id, opKey = "") {
     const r = d[id];
     const hide = () => { const o = canvas.closest(".rgnbox") || canvas.closest(".opt"); if (o) o.style.display = "none"; };
     if (!r) { hide(); return; }
+    // 입체 지형 (menu3d.js mountTerra). WebGL 을 못 쓰면 아래 평면 그림으로
+    if (canvas.dataset.tint) {
+      const box = canvas.closest(".rgnbox"), op = d._ops && d._ops[opKey], pins = op && op.m === id ? op.o.map((nm, i) => { const z = r.z.find((e) => e[0] === nm); return z && { n: i + 1, nm, x: z[1], z: z[2] }; }).filter(Boolean) : [], q0 = grid(r);
+      import("./menu3d.js").then((M) => M.mountTerra(canvas, { q: q0, N: r._n, S: r.s, pins, fin: op && op.m === id ? op.g : null, tint: +canvas.dataset.tint, labels: box && box.querySelector(".rgntags") })).then((ok) => { if (!ok) flat(d, r, hide); }).catch((e) => { console.warn("입체 지형", e); });
+      return;
+    }
+    flat(d, r, hide);
+  });
+  const flat = (d, r, hide) => {
     { const bw = canvas.clientWidth || 800, bh = canvas.clientHeight || 190, k = Math.min(1.5, 1100 / bw); canvas.width = Math.round(bw * k); canvas.height = Math.round(bh * k); }
     const q = grid(r), N = r._n, S = r.s, g = canvas.getContext("2d"), t0 = performance.now();
     if (!g) { hide(); return; }
@@ -1986,7 +2013,7 @@ function mountRegionHolo(canvas, id, opKey = "") {
       if (fin) badge(fin.p, "★", "#ff6a50", "#2a0600");
     };
     requestAnimationFrame(frame);
-  });
+  };
 }
 
 // 메뉴 화면 안의 [data-rgn] 캔버스를 모두 켠다

@@ -261,7 +261,7 @@ export class BossBrain {
     const tc = (this.m.tier && this.m.tier.combo) || 0;   // 난이도(하드·헬): 패턴 겹치기가 잦아진다 (미션 1~3 에서도 조금)
     if (!this.T) return 0;
     if (n <= 3) return tc * (this.stage ? 0.6 : 0.3);
-    let k = ((n - 3) / 12) * 0.5 + (hard ? 0.12 : 0) + (this.ph === 3 ? 0.18 : this.ph === 2 ? 0.06 : 0) + tc + 0.08 * (this.sub || 0);
+    let k = ((Math.min(n, 18) - 3) / 12) * 0.5 + (hard ? 0.12 : 0) + (this.ph === 3 ? 0.18 : this.ph === 2 ? 0.06 : 0) + tc + 0.08 * (this.sub || 0);
     if (!this.stage) k *= 0.5;
     return Math.min(0.7, k);
   }

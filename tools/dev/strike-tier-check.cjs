@@ -19,7 +19,7 @@ const SH = path.join(__dirname, "shots");
     const T = (window.T = { R: await import("/js/modes/strikerun.js"), C: await import("/js/config.js"), GP: await import("/js/garage.js"), GR: await import("/js/grades.js"), CM: await import("/js/modes/strikecomms.js"), SY: await import("/js/story.js"), THREE: await import("/vendor/three.module.min.js"), out: [] });
     T.chk = (ok, t) => T.out.push([!!ok, t]);
     T.flush = () => T.out.splice(0);
-    T.clear = () => { for (const k of Object.keys(T.C.records)) if (k.startsWith("strike")) delete T.C.records[k]; };
+    T.clear = () => { for (const k of Object.keys(T.C.records)) if (k.startsWith("strike")) delete T.C.records[k]; for (const c of ["earth", "machine", "ail"]) for (const x of ["", ":hard", ":hell"]) T.C.records[`strikeAct2:${c}${x}`] = 1; };   // 15 미션 때 끝낸 진행 잇기(미션 16)는 끈다 — strike-run-check 가 본다
     T.start = (cfg) => { if (g.session) { g.session.dispose(); g.session = null; } const s = (g.session = new Session(g, (g.lastCfg = cfg))); g.state = "play"; for (let i = 0; i < 500 && s.mode.state !== "run"; i++) s.update(1 / 30); return s.mode; };
     T.run = (camp, tier) => T.start({ mode: "strike", variant: "strike", camp, tier, run: true, dda: false });
     T.step = (n = 1) => { const s = g.session; for (let i = 0; i < n; i++) s.update(1 / 30); };
@@ -43,7 +43,7 @@ const SH = path.join(__dirname, "shots");
     chk(cfg.tier === "normal", "잠긴 난이도로 출격 설정 → 일반으로 (runCfg)");
     // 진행은 난이도마다 따로
     R.saveRun("earth", { m: 4, pts: 900, up: { laser: 2 }, lives: 5, cont: 0 }, "hard");
-    R.saveRun("earth", { m: 9, pts: 300, up: {}, lives: 7, cont: 0 });
+    R.saveRun("earth", { m: 9, pts: 300, up: {}, lives: 5, cont: 0 });
     chk(R.loadRun("earth", "hard").m === 4 && R.loadRun("earth").m === 9 && !R.loadRun("earth", "hell"), "진행 저장: 일반 미션 9 · 하드 미션 4 · 헬 없음 (서로 건드리지 않는다)");
     chk(R.runCfg({ mode: "strike", run: true, camp: "earth", tier: "hard" }).op === 4, "하드 출격 → 하드 진행의 미션 4");
     R.wipeRun("earth", "hard");
@@ -55,7 +55,7 @@ const SH = path.join(__dirname, "shots");
     T.clear(); C.records["strikeCamp:machine"] = { v: 1, m: 11, pts: 4321, up: { armor: 7 }, lives: 3, cont: 1 }; C.records["strikeCampOp:machine"] = 10; C.records["strikeCampOp:earth"] = 15;
     const o = R.loadRun("machine");
     chk(o.m === 11 && o.pts === 4321 && o.lives === 3 && o.cont === 1 && o.up.armor === 7, "난이도 이전 세이브(strikeCamp:machine) → 일반 진행으로 그대로 이어진다");
-    chk(JSON.stringify(Object.keys(C.records).filter((k) => /:(hard|hell)$/.test(k))) === "[]", "옮기기는 하드·헬 키를 만들지 않는다");
+    chk(JSON.stringify(Object.keys(C.records).filter((k) => /:(hard|hell)$/.test(k) && !k.startsWith("strikeAct2"))) === "[]", "옮기기는 하드·헬 키를 만들지 않는다");
     return T.flush();
   }));
 
@@ -82,7 +82,7 @@ const SH = path.join(__dirname, "shots");
     const avg = {}; for (const t of ["normal", "hard", "hell"]) { let s = 0; for (let i = 0; i < 8; i++) { const m = T.run("earth", t); s += m.list.filter((a) => a.alive).length; } avg[t] = s / 8; }
     chk(avg.hell > avg.normal && avg.hard >= avg.normal * 0.95, `첫 구역 적 수 평균(8판): ${avg.normal.toFixed(1)} → ${avg.hard.toFixed(1)} → ${avg.hell.toFixed(1)}`);
     chk(n.up === 0 && h.up === TH.elite && x.up === TX.elite && x.up > h.up, `엘리트 비율(적 구성 단계 더하기): 하드 +${h.up} · 헬 +${x.up}`);
-    chk(n.lives === 7 && h.lives === 7 && x.lives === 7, "목숨은 난이도와 무관하게 7개");
+    chk(n.lives === 5 && h.lives === 5 && x.lives === 5, "목숨은 난이도와 무관하게 5개");
     chk(/하드/.test(h.title) && /헬/.test(x.title) && h.rec !== n.rec && x.rec !== h.rec, `제목·기록 키가 난이도마다 따로 (${h.title})`);
     return T.flush();
   }));
@@ -114,8 +114,8 @@ const SH = path.join(__dirname, "shots");
     m = T.run("earth", "normal");
     chk(same(me().up, w1.up) && Math.floor(me().pts) === w2 && m.lives === 5, `앱 재시작 뒤 이어하기: 업그레이드·ⓟ·목숨(5) 그대로`);
     // 목숨 사기: ⓟ와 목숨이 함께 저장 (ⓟ만 줄고 목숨은 사라지는 일 없음)
-    me().pts += 600; m.buyLife(); rec = C.records["strikeCamp:earth"];
-    chk(rec.lives === 6 && rec.pts === Math.floor(me().pts), `목숨 사기: 목숨 ${rec.lives} · ⓟ ${rec.pts} 함께 저장`);
+    me().pts += 1000; m.lives = 3; m.buyLife(); rec = C.records["strikeCamp:earth"];
+    chk(rec.lives === 4 && rec.pts === Math.floor(me().pts), `목숨 사기: 목숨 ${rec.lives} · ⓟ ${rec.pts} 함께 저장`);
     // 다음 미션
     m.wantBuy("missile"); const w3 = { pts: Math.floor(me().pts), up: { ...me().up } };
     T.win(); m = T.run("earth", "normal");
@@ -137,7 +137,7 @@ const SH = path.join(__dirname, "shots");
     // 옛 세이브(미션 시작 상태만 적힌 기록)도 그대로 읽힌다
     T.clear(); C.records["strikeCamp:earth"] = { v: 1, m: 4, pts: 1200, up: { fire: 3 }, lives: 6, cont: 0 };
     m = T.run("earth", "normal");
-    chk(m.op.n === 4 && me().pts === 1200 && me().up.fire === 3 && m.lives === 6, "옛 세이브 형식 그대로 이어진다");
+    chk(m.op.n === 4 && me().pts === 1200 && me().up.fire === 3 && m.lives === 5, "옛 세이브 형식 그대로 이어진다");
     window.__game.session.mode.state = "done"; T.clear();
     C.records["strikeCampOp:earth"] = 15; C.records["strikeCampOp:earth:hard"] = 15;   // 다음 시험(보스 난이도)이 쓰는 해금 상태로 되돌린다
     return T.flush();
@@ -173,7 +173,7 @@ const SH = path.join(__dirname, "shots");
         if (tier !== "normal" && seen.cross && (tier !== "hell" || seen.bloom) && gaps.length >= 4) break;
         if (tier === "normal" && gaps.length >= 5) break;
       }
-      const gap = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0;
+      const gap = gaps.length ? gaps.slice().sort((a, b) => a - b)[gaps.length >> 1] : 0;   // 가운데 값 (멀리 있던 첫 간격 하나가 평균을 흔든다)
       T.gap = T.gap || {}; T.gap[tier] = gap;
       chk(gaps.length >= 3, `${tier}: 2단계 패턴 사이 평균 ${gap.toFixed(2)}초 (배율 ${pat}) · 나온 패턴 ${JSON.stringify(seen)}`);
       if (tier === "hard") chk(seen.cross > 0 && T.gap.hard < T.gap.normal * 0.95, `하드: 십자 포화가 실제로 발동 · 간격 ${T.gap.normal.toFixed(2)} → ${T.gap.hard.toFixed(2)}초`);
@@ -258,7 +258,7 @@ const SH = path.join(__dirname, "shots");
     const ally = new Set(["서하린", "윤채아", "진세라", "유리", "아샤", "모아"]); let n = 0, long = [], bad = [];
     const each = (camp, L) => { for (const x of [].concat(L || [])) { if (typeof x !== "string") continue; n++; const [r, t] = x.split("|"); const who = CM.SPEAKERS[camp][r]; if (!ally.has(who) || !SY.CAST[who]) bad.push(x); if (t.replace("{n}", "").length > 28) long.push(`${t}(${t.length})`); } };
     const walk = (camp, o) => { if (typeof o === "string" || Array.isArray(o) && typeof o[0] === "string") return each(camp, o); if (o && typeof o === "object") for (const v of Object.values(o)) walk(camp, v); };
-    for (const camp of ["earth", "machine", "ail"]) { walk(camp, CM.COMMS[camp]); chk(CM.COMMS[camp].m.length === 15 && CM.COMMS[camp].m.every((m) => m.s.length >= 1 && m.s.length <= 2 && m.e), `${camp}: 15미션 모두 시작 1~2줄 · 끝 1줄`); }
+    for (const camp of ["earth", "machine", "ail"]) { walk(camp, CM.COMMS[camp]); chk(CM.COMMS[camp].m.length === 30 && CM.COMMS[camp].m.every((m) => m.s.length >= 1 && m.s.length <= 2 && m.e), `${camp}: 15미션 모두 시작 1~2줄 · 끝 1줄`); }
     chk(!bad.length, `화자는 모두 아군 스토리 인물 (${n}줄) ${bad.join(" / ")}`);
     chk(!long.length, `한 줄 28자 이하 ${long.join(" / ")}`);
     { // 이야기 줄기: 미션마다 구역 사이 이야기(i)가 단계 수-1 개 (각 1~2줄) · 같은 줄 반복 없음 · 하드/헬 묶음 줄
@@ -276,7 +276,7 @@ const SH = path.join(__dirname, "shots");
     }
     const sp = Object.values(CM.SPEAKERS).map((s) => `${s.c}·${s.o}`);
     chk(new Set(Object.values(CM.SPEAKERS).flatMap((s) => [s.c, s.o])).size === 6, `진영마다 지휘·관제가 다르다: ${sp.join(" / ")}`);
-    for (const camp of ["earth", "machine", "ail"]) for (const t of ["hard", "hell"]) { let ok = true; for (let i = 1; i <= 15; i++) { const s = CM.storyLines(camp, t, i, "start"), e = CM.storyLines(camp, t, i, "clear"); if (s.length !== 1 || e.length !== 1 || !s[0] || !e[0] || s[0] === CM.COMMS[camp].m[i - 1].s[0]) ok = false; } chk(ok, `${camp} ${t}: 15미션 시작·끝 변주 줄`); }
+    for (const camp of ["earth", "machine", "ail"]) for (const t of ["hard", "hell"]) { let ok = true; for (let i = 1; i <= 30; i++) { const s = CM.storyLines(camp, t, i, "start"), e = CM.storyLines(camp, t, i, "clear"); if (s.length !== 1 || e.length !== 1 || !s[0] || !e[0] || (s[0] === CM.COMMS[camp].m[i - 1].s[0]) !== (i > 15 && i < 30)) ok = false; } chk(ok, `${camp} ${t}: 30미션 시작·끝 변주 줄`); }
     // 표시
     const m = T.run("earth", "normal"), cm = m.comms, s = window.__game.session;
     chk(!!cm && !s.cfg.radio, "진영 진행: 통신 줄 사용 · 아래쪽 사령부 무전 패널은 쓰지 않는다");
@@ -350,7 +350,7 @@ const SH = path.join(__dirname, "shots");
     chk(w("hell")[4] > w("hard")[4] && w("hard")[4] > w("normal")[4] && w("hell")[3] > w("normal")[3], `파츠 영웅/전설 확률: 일반 ${pc(w("normal")[3])}/${pc(w("normal")[4])} · 하드 ${pc(w("hard")[3])}/${pc(w("hard")[4])} · 헬 ${pc(w("hell")[3])}/${pc(w("hell")[4])}`);
     chk(lw("hell")[4] > lw("normal")[4], `외형 전설 확률: 일반 ${pc(lw("normal")[4])} · 하드 ${pc(lw("hard")[4])} · 헬 ${pc(lw("hell")[4])}`);
     // 훈장: 미션 5 (기본 2)
-    const medal = (tier) => { R.saveRun("earth", { m: 5, pts: 0, up: {}, lives: 7, cont: 0 }, tier); if (tier !== "normal") C.records[`strikeCampOp:earth${tier === "normal" ? "" : ":" + tier}`] = 14; else C.records["strikeCampOp:earth"] = 15; if (tier === "hell") C.records["strikeCampOp:earth:hard"] = 15; const m0 = GP.medals(); T.run("earth", tier); T.win(); return GP.medals() - m0; };
+    const medal = (tier) => { R.saveRun("earth", { m: 5, pts: 0, up: {}, lives: 5, cont: 0 }, tier); if (tier !== "normal") C.records[`strikeCampOp:earth${tier === "normal" ? "" : ":" + tier}`] = 14; else C.records["strikeCampOp:earth"] = 15; if (tier === "hell") C.records["strikeCampOp:earth:hard"] = 15; const m0 = GP.medals(); T.run("earth", tier); T.win(); return GP.medals() - m0; };
     C.records["strikeCampOp:earth:hell"] = 14;
     const mn = medal("normal"), mh = medal("hard"), mx = medal("hell");
     chk(mn === 2 && mh === 3 && mx === 4, `미션 5 훈장(첫 승리 아님): 일반 ${mn} · 하드 ${mh} · 헬 ${mx}`);
@@ -358,20 +358,20 @@ const SH = path.join(__dirname, "shots");
     const names = [];
     for (const camp of ["earth", "machine", "ail"]) for (const tier of ["hard", "hell"]) {
       const G = GP.STRIKE_GIFTS[`${camp}:${tier}`];
-      C.records[`strikeCampOp:${camp}:hard`] = tier === "hard" ? 14 : 15; if (tier === "hell") C.records[`strikeCampOp:${camp}:hell`] = 14;
-      R.saveRun(camp, { m: 15, pts: 0, up: {}, lives: 7, cont: 0 }, tier);
+      C.records[`strikeCampOp:${camp}:hard`] = tier === "hard" ? 29 : 30; if (tier === "hell") C.records[`strikeCampOp:${camp}:hell`] = 29;
+      R.saveRun(camp, { m: 30, pts: 0, up: {}, lives: 5, cont: 0 }, tier);
       const had = GP.owns(G.kind, G.v), pool0 = [0, 1, 2, 3, 4].flatMap((g) => GP.dropPool(g)).some((x) => x.kind === G.kind && x.v === G.v), buy0 = GP.buy(G.kind, G.v);
       const m = T.run(camp, tier), r = T.win();
       const card = r.reward && (r.reward.drops || []).find((d) => d.gift);
       names.push(`${camp} ${tier}: ${G.kind === "trail" ? "꼬리빛" : "스킨"} 「${G.name}」`);
-      chk(!had && !pool0 && !buy0 && GP.owns(G.kind, G.v) && r.strikeGift && r.strikeGift.v === G.v && card && card.v === G.v && R.campDone(camp, tier) === 15, `${camp} ${tier} 완주 → 전용 ${G.kind} 「${G.name}」 지급 (그 전에는 없음 · 뽑기에 안 나옴 · 살 수 없음) + 보상 카드`);
+      chk(!had && !pool0 && !buy0 && GP.owns(G.kind, G.v) && r.strikeGift && r.strikeGift.v === G.v && card && card.v === G.v && R.campDone(camp, tier) === 30, `${camp} ${tier} 완주 → 전용 ${G.kind} 「${G.name}」 지급 (그 전에는 없음 · 뽑기에 안 나옴 · 살 수 없음) + 보상 카드`);
       if (tier === "hard") chk(R.tierOpen(camp, "hell"), `${camp} 하드 완주 → 헬 열림`);
     }
     // 다시 깨도 중복 지급 없음
-    R.saveRun("earth", { m: 15, pts: 0, up: {}, lives: 7, cont: 0 }, "hell"); T.run("earth", "hell"); const r2 = T.win();
+    R.saveRun("earth", { m: 30, pts: 0, up: {}, lives: 5, cont: 0 }, "hell"); T.run("earth", "hell"); const r2 = T.win();
     chk(!r2.strikeGift, "이미 받은 전용 외형은 다시 주지 않는다");
     // 일반 완주에는 전용 외형 없음
-    R.saveRun("earth", { m: 15, pts: 0, up: {}, lives: 7, cont: 0 }); T.run("earth", "normal"); chk(!T.win().strikeGift, "일반 완주에는 전용 외형이 없다");
+    R.saveRun("earth", { m: 30, pts: 0, up: {}, lives: 5, cont: 0 }); T.run("earth", "normal"); chk(!T.win().strikeGift, "일반 완주에는 전용 외형이 없다");
     T.names = names;
     return T.flush();
   }));
@@ -396,7 +396,7 @@ const SH = path.join(__dirname, "shots");
     tabs[1].click(); tabs = q(".hseg[aria-label=\"난이도\"] button");
     chk(g.ui.sel.tier === "hard" && tabs[1].classList.contains("on"), "하드 탭을 누르면 하드로");
     const sub = q(".lst .hcard")[0].textContent;
-    chk(/2 \/ 15/.test(sub) && /이어하기/.test(g.ui.root.querySelector(".startbar").textContent), `타일·단추가 하드 진행을 보여 준다 (${sub.trim()})`);
+    chk(/2 \/ 30/.test(sub) && /이어하기/.test(g.ui.root.querySelector(".startbar").textContent), `타일·단추가 하드 진행을 보여 준다 (${sub.trim()})`);
     q('.lst .hcard')[1].click();
     chk(g.ui.sel.camp === "machine" && g.ui._stier() === "normal" && q(".hseg[aria-label=\"난이도\"] button")[1].disabled, "기계제국(하드 잠김)을 고르면 일반으로 돌아가고 하드 탭은 자물쇠");
     q('.lst .hcard')[0].click(); q(".hseg[aria-label=\"난이도\"] button")[1].click();
@@ -421,9 +421,9 @@ const SH = path.join(__dirname, "shots");
     const res = await page.evaluate(async ([camp, only]) => {
       const { R, chk } = T, g = window.__game, THREE = await import("/vendor/three.module.min.js"), V3 = THREE.Vector3, out = [];
       T.clear();
-      for (let op = 1; op <= 15; op++) {
+      for (let op = 1; op <= R.RUN_N; op++) {
         if (only.length && !only.includes(op)) continue;
-        R.saveRun(camp, { m: op, pts: 2000, up: {}, lives: 7, cont: 0 });
+        R.saveRun(camp, { m: op, pts: 2000, up: {}, lives: 5, cont: 0 });
         const m = T.run(camp, "normal"), s = m.s, me = m.me, B = s.player.body, w = s.world, col = w.col, bad = [], flow = [];
         const step = (n = 1) => { for (let i = 0; i < n; i++) { me.hp = me.maxHp; s.update(1 / 30); } };
         const tp = (p, up = 0) => { B.pos.set(p.x, p.y + up, p.z); B.vel.set(0, 0, 0); };

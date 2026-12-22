@@ -2,6 +2,8 @@
 //  사용: PORT=8765 node tools/dev/gen-terrain.cjs [맵id ...]    (서버: cd sim && python3 -m http.server 8765)
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path");
+// 미션 순서만 나눠 다시: OPS_ONLY=<진영>:<첫>-<끝> OUT=<파일> node tools/dev/gen-terrain.cjs  → 그 조각만 OUT 에 쓴다 (합치기는 손으로)
+const ONLY = (process.env.OPS_ONLY || "").match(/^(\w+):(\d+)-(\d+)$/);
 const PORT = process.env.PORT || "8765", N = 64;
 (async () => {
   const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
@@ -9,10 +11,10 @@ const PORT = process.env.PORT || "8765", N = 64;
   const errs = []; page.on("pageerror", (e) => errs.push(e.message));
   await page.goto(`http://localhost:${PORT}/index.html`);
   await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
-  const ids = process.argv.slice(2).length ? process.argv.slice(2) : await page.evaluate(async () => {
+  const ids = ONLY ? [] : process.argv.slice(2).length ? process.argv.slice(2) : await page.evaluate(async () => {
     const R = await import("/js/modes/strikerun.js"), S = await import("/js/maps/stagevar.js");
     const set = new Set();
-    for (const c of R.CAMPS) for (let op = 1; op <= 15; op++) set.add(S.strikeMapId(R.campMap(c.id, op), op));
+    for (const c of R.CAMPS) for (let op = 1; op <= R.RUN_N; op++) set.add(S.strikeMapId(R.campMap(c.id, op), op));
     return [...set];
   });
   console.log("맵", ids.length, ids.join(","));
@@ -38,7 +40,7 @@ const PORT = process.env.PORT || "8765", N = 64;
   const ops = {};
   if (!process.argv.slice(2).length) {
     const camps = await page.evaluate(async () => (await import("/js/modes/strikerun.js")).CAMPS.map((c) => c.id));
-    for (const c of camps) for (let op = 1; op <= 15; op++) {
+    for (const c of ONLY ? [ONLY[1]] : camps) for (let op = ONLY ? +ONLY[2] : 1; op <= (ONLY ? +ONLY[3] : 30); op++) {
       try {
         const r = await page.evaluate(async ([c, op]) => {
           const R = await import("/js/modes/strikerun.js"), g = window.__game;
@@ -54,7 +56,7 @@ const PORT = process.env.PORT || "8765", N = 64;
     }
   }
   if (Object.keys(ops).length) out._ops = ops;
-  const f = path.join(__dirname, "../../sim/data/strike-terrain.json");
+  const f = process.env.OUT || path.join(__dirname, "../../sim/data/strike-terrain.json");
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, JSON.stringify(out));
   console.log("저장", f, (fs.statSync(f).size / 1024).toFixed(0) + "KB", "오류", errs.length);

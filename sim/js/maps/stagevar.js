@@ -25,7 +25,7 @@ import { TABLES } from "./stagevar/index.js";
 import { REGION_MAPS } from "./region/index.js";
 import { H, RADIUS, TAG, pal, envFor, Weather, smokeColumns, searchlights, seedHelpers } from "./stagevar-kit.js";
 
-export const STAGE_OPS = 15;   // 돌파 작전 작전 수 (modes/strike.js OPS 와 같게)
+export const STAGE_OPS = 30;   // 돌파 작전 작전 수 (modes/strike.js OPS 와 같게)
 export const BASE_OPS = 8;     // 기본맵 손 표·자동 변형의 단계 수 (maps/stagevar/<맵>.js ops 1~8)
 const SPACE = new Set(["moon", "orbit"]);
 
@@ -39,6 +39,11 @@ export const OP_GROUPS = [
   { tag: "r2", from: 6, to: 7, fin: 7, name: "지하·내부", base: [5, 6], auto: [5, 7], indoor: true },
   { tag: "r3", from: 8, to: 12, fin: 12, name: "경계", base: [3, 4, 5, 6, 7], auto: [4, 5, 6, 7, 8] },
   { tag: null, from: 13, to: 15, fin: 15, name: "심장부", base: [6, 7, 8], auto: [6, 7, 8] },
+  // 2막: 같은 네 묶음을 다른 맵·다른 시간대로 한 번 더 (1막에서 쓴 맵·변형 짝과 겹치지 않게)
+  { tag: "r1", from: 16, to: 20, fin: 20, name: "외곽", base: [3, 4, 3, 5, 8], auto: [5, 7, 3, 6, 8] },
+  { tag: "r2", from: 21, to: 22, fin: 22, name: "지하·내부", base: [7, 8], auto: [5, 7], indoor: true },
+  { tag: "r3", from: 23, to: 27, fin: 27, name: "경계", base: [6, 5, 4, 7, 8], auto: [7, 4, 6, 5, 8] },
+  { tag: null, from: 28, to: 30, fin: 30, name: "심장부", base: [6, 7, 8], auto: [6, 7, 8] },
 ];
 export const opGroup = (op) => { const n = clamp(op | 0 || 1, 1, STAGE_OPS); return OP_GROUPS.find((g) => n >= g.from && n <= g.to); };
 // 지역 맵 id → 기본맵 id (기본맵이면 그대로)
@@ -50,11 +55,29 @@ export function strikeMapId(base, op) {
 }
 // 묶음이 쓰는 지역 맵 (없으면 null) — 메뉴의 묶음 이름표
 export const groupRegion = (base, g) => (g.tag && REGION_MAPS[`${baseOf(base)}_${g.tag}`]) || null;
+// 2막(16~30): 미션 → { 실제 맵: 변형 번호 }. 줄거리의 구역이 적 본진·성문·출발 기지와 겹치지 않는 변형을 골라 둔 것 (tools/dev/plot-check.mjs --pick 이 계산한다)
+export const PICK = {
+  16: { frost: 3, spaceport: 4, ailsky: 3 },
+  17: { canyon_r1: 1, foundry: 6, aildune: 2 },
+  18: { island_r1: 1, outpost: 2, ailwood: 3 },
+  19: { snow: 4, orbit: 3, ailsea: 4 },
+  20: { airbase_r1: 5, vault: 8, ail: 5 },
+  21: { island_r2: 1, empire: 2, aildune: 5 },
+  22: { airbase_r2: 2, foundry: 8, ailsky: 2 },
+  23: { city_r3: 1, outpost: 5, ailwood: 4 },
+  24: { factory: 3, spaceport: 5, ail: 2 },
+  25: { canyon_r3: 1, vault: 2, ailsea: 2 },
+  26: { island_r3: 1, orbit: 2, aildune: 4 },
+  27: { airbase_r3: 5, empire: 7, ailsky: 8 },
+  28: { canyon: 2, foundry: 2, ailwood: 8 },
+  29: { airbase: 2, spaceport: 8, ailsea: 6 },
+  30: { moon: 8, orbit: 8, ail: 6 },
+};
 // (실제 맵 def, 작전) → 변형 번호. region: 지역 맵인지 · v: 기본맵 표/자동 단계(1~8) · local: 묶음 안 순서(1~)
 export function stageVar(def, op) {
   const n = clamp(op | 0 || 1, 1, STAGE_OPS), g = opGroup(n), local = n - g.from + 1, region = !!REGION_MAPS[def.id];
-  const v = (region ? g.auto : g.base)[local - 1] || clamp(n, 1, BASE_OPS);
-  return { n, g, local, region, v };
+  const p = (PICK[n] || {})[def.id], v = (region ? g.auto : g.base)[local - 1] || clamp(n, 1, BASE_OPS);
+  return { n, g, local: (region && p) || local, region, v: p || v };
 }
 
 // 돌파 작전 구역 반경 (strike.js 와 같은 식): 원래 반경 + 150~240m. 바깥이 허공·물인 맵(land)과 궤도 요새는 그대로
