@@ -159,6 +159,7 @@ const COPY = ["name", "side", "alphaTest", "depthWrite", "depthTest", "blending"
 const LINK = ["opacity", "transparent", "visible", "emissiveIntensity"];
 
 function convert(src) {
+  if (src && src.userData && src.userData.keepPbr) return src;   // 실사 재질(함선 등)은 툰으로 바꾸지 않는다
   if (!src || !(src.isMeshStandardMaterial || src.isMeshLambertMaterial || src.isMeshPhongMaterial)) return src;
   let m = CONV.get(src);
   if (m) return m;

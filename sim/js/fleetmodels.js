@@ -4,6 +4,7 @@
 //  · 분사 불꽃 · 항해등 · 점멸등 · 엔진 빛은 한 메시(효과 셰이더): 시간 uniform 으로 깜박이고, 불꽃 띠가 뒤로 흐른다. 엔진 구역(pod)별로 끌 수 있다
 //  · 그을음 자국은 InstancedMesh 하나 (부위가 부서지거나 선체가 상할 때 하나씩 켠다)
 //  · 좌표: 앞 -Z, 위 +Y, 오른쪽 +X. 크기는 축척 1 기준(fleet.js 가 함선마다 scale)
+import { hdActive, hdSky } from "./gfx.js";
 import * as THREE from "../vendor/three.module.min.js";
 import { toonMat } from "./toon.js";
 
@@ -12,8 +13,18 @@ const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new V3(), _p = n
 
 // ── 공유 재질 (Fleet 하나가 만들고 dispose 한다) ──
 export function fleetMats() {
-  const metal = toonMat({ color: 0xffffff, vertexColors: true, spec: 0.55, shine: 80, rim: 0.32 });
-  const matte = toonMat({ color: 0xffffff, vertexColors: true });
+  // 실사 그래픽: 툰 대신 물리 기반 재질 (금속 반사에 우주 배경이 비친다). 켜지 않았으면 예전 툰 재질
+  const hd = hdActive();
+  let metal, matte;
+  if (hd) {
+    metal = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.86, roughness: 0.34, envMapIntensity: 1.25 });
+    matte = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.2, roughness: 0.74, envMapIntensity: 0.55 });
+    metal.userData.keepPbr = matte.userData.keepPbr = true;
+    hdSky("space").then((t) => { if (t) { metal.envMap = t; matte.envMap = t; metal.needsUpdate = matte.needsUpdate = true; } });
+  } else {
+    metal = toonMat({ color: 0xffffff, vertexColors: true, spec: 0.55, shine: 80, rim: 0.32 });
+    matte = toonMat({ color: 0xffffff, vertexColors: true });
+  }
   const glow = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
   const fx = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
