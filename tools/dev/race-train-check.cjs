@@ -103,18 +103,18 @@ async function raceChecks(b, which = "new") {
         const pass = (off) => {
           m.state = "run"; m.next = 0; m.passed = 0; m.lap = 0; m.lapTimes = []; m._states();
           const prev = new THREE.Vector3(), cur = new THREE.Vector3(), tan = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-          const laps = m.laps, total = Ltot * (laps + 1) + 2;
-          let d = Ltot - 10; cv.getPointAt(((d % Ltot) + Ltot) % Ltot / Ltot, prev);
+          const open = !m.loop, laps = m.laps, total = open ? Ltot + 3 : Ltot * (laps + 1) + 2;   // 열린 코스: 출발점에서 끝까지 한 번
+          let d = open ? 0 : Ltot - 10; cv.getPointAt(((d % Ltot) + Ltot) % Ltot / Ltot, prev);
           let gi = 0;
           for (; d < total && m.state === "run"; d += 0.5) {
-            const u = (((d % Ltot) + Ltot) % Ltot) / Ltot;
-            cv.getPointAt(u, cur); cv.getTangentAt(u, tan);
+            const u = open ? Math.min(1, d / Ltot) : (((d % Ltot) + Ltot) % Ltot) / Ltot;
+            cv.getPointAt(u, cur); cv.getTangentAt(u, tan); if (open && d > Ltot) cur.addScaledVector(tan, d - Ltot);
             right.crossVectors(tan, up).normalize();
             const g = m.gates[m.next], mr = g ? (g.type === "square" ? Math.min(g.w, g.h) / 2 : g.r) : 0;
             cur.addScaledVector(right, off[0] * mr).addScaledVector(up, off[1] * mr);
             m.physicsStep(prev, cur); prev.copy(cur);
           }
-          return { state: m.state, passed: m.passed, need: n * laps + 1, lap: m.lap };
+          return { state: m.state, passed: m.passed, need: open ? n : n * laps + 1, lap: m.lap };
         };
         for (const off of (which === "old" ? [] : [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]])) {
           const r = pass(off);

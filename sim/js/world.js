@@ -430,6 +430,7 @@ export class World {
       g.setAttribute("uv", new THREE.Float32BufferAttribute(b.uv, 2));
       g.setIndex(b.idx);
       const fresh = !mc.has(key), mat = fresh ? mc.set(key, this._material(key)).get(key) : mc.get(key);
+      if (fresh && this.def.tune) this.def.tune(mat, key);   // 맵이 정적 재질을 손볼 때 (녹·철판 등)
       const mesh = new THREE.Mesh(g, mat);
       const kind = key.split(":")[0];
       const fxk = kind === "glow" || kind === "pool" || kind === "shaft";
