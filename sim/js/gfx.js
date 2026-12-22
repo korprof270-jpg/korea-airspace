@@ -375,14 +375,15 @@ function skyRot(c, rot) {
   const o = document.createElement("canvas"); o.width = c.width; o.height = c.height; const x = o.getContext("2d"), off = Math.round(((rot / (Math.PI * 2)) % 1) * c.width);
   x.drawImage(c, off, 0); x.drawImage(c, off - c.width, 0); return o;
 }
-const HD_SKY = { space: ["hd-space.jpg", "space", 4096, 2.07], citysky: ["hd-citysky.jpg", "sky", 4096, 0] };   // [파일, 모드, 가로, 돌릴 각도(rad)] — three r160 에는 backgroundRotation 이 없어 그림 자체를 돌려 둔다
+const HD_SKY = { space: ["hd-space.jpg", "space", 4096, 2.07], citysky: ["hd-citysky.jpg", "sky", 4096, 0], day: ["hd-skies.jpg", "sky", 4096, 0, 0], dusk: ["hd-skies.jpg", "sky", 4096, 0, 1] };   // [파일, 모드, 가로, 돌릴 각도(rad)] — three r160 에는 backgroundRotation 이 없어 그림 자체를 돌려 둔다
 export function hdSky(name) {
   if (!hdWants()) return Promise.resolve(null);
   if (HD.tex[name]) return Promise.resolve(HD.tex[name]);
   if (HD.pend[name]) return HD.pend[name];
-  const [f, mode, big, rot] = HD_SKY[name], W = hdCoarse() ? 2048 : big;   // 모바일은 절반
+  const [f, mode, big, rot, half] = HD_SKY[name], W = hdCoarse() ? 2048 : big;   // 모바일은 절반
   return (HD.pend[name] = hdImage(f, 2048).then((img) => {
     if (!img) return null;
+    if (half !== undefined) { const h = img.height / 2, c = document.createElement("canvas"); c.width = img.width; c.height = h; c.getContext("2d").drawImage(img, 0, h * half, img.width, h, 0, 0, img.width, h); img = c; }   // 한 장에 위: 낮 · 아래: 노을
     const t = new THREE.CanvasTexture(skyRot(skyCanvas(img, mode, W), rot)); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     return (HD.tex[name] = t);
   }));
@@ -395,9 +396,17 @@ export function hdEmblem(lv, cls = "") {
 }
 // 비행 장면 하늘 바꾸기: 함대전(fw_*) = 우주, 도시(city · city_r1 · city_r3) = 노을 하늘. 이미 받아 뒀으면 장면을 만들 때 바로, 아니면 받은 뒤 0.6초에 걸쳐 밝아진다 (갑작스런 밝기 변화 없이)
 const HD_BACKDROP = [[/^fw_/, "space", 1], [/^city(_r[13])?$/, "citysky", 0.85]];
+// 그 밖의 야외 맵: 맵의 하늘색을 보고 고른다. 밝은 노을빛 지평선 = 노을 사진, 밝고 푸른 하늘 = 낮 사진. 밤·흐림·우주·외계 하늘은 그대로
+function skyFor(def) {
+  const e = def && def.env, s = e && e.sky; if (!s || def.indoor || e.night || /^(ail|race_alien|moon|orbit|empire)/.test(def.id || "")) return null;
+  const f = (c) => { const n = new THREE.Color(c).getHex(); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; }, h = f(s.horizon ?? 0), t = f(s.top ?? 0);
+  if (h[0] * 0.3 + h[1] * 0.59 + h[2] * 0.11 < 0.6) return null;
+  if (h[0] - h[2] > 0.2) return [null, "dusk", 0.9];
+  return t[2] > 0.6 ? [null, "day", 0.9] : null;
+}
 export function hdBackdrop(world, mapId) {
   if (!hdWants() || !world || !world.scene) return;
-  const row = HD_BACKDROP.find((r) => r[0].test(mapId || "")); if (!row) return;
+  const row = HD_BACKDROP.find((r) => r[0].test(mapId || "")) || skyFor(world.def); if (!row) return;
   const [, name, k] = row, sc = world.scene, set = (t, from) => {
     sc.background = t;
     if (from >= 1) { sc.backgroundIntensity = k; return; }

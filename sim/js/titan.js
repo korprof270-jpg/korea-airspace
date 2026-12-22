@@ -596,6 +596,8 @@ export function makeMech(U, o) {
     if (spd <= 0 || Math.abs(wrap(want - u.yaw)) > 0.7) return 0;
     fwd(_a);
     const nx = g.position.x + _a.x * spd * dt, nz = g.position.z + _a.z * spd * dt, gy = w.h(nx, nz);
+    // 허공이 있는 맵: 발 앞이 땅 끝이면 서서 다른 곳으로 간다 (예전에는 그대로 걸어 나가 떨어졌다)
+    if (w.offLand(nx, nz) || w.offLand(nx + _a.x * 4 * S, nz + _a.z * 4 * S)) { u.stuck += dt; u.edge = true; return 0; }
     if (S >= 1.6 || u.march) {
       if ((u.crushT = (u.crushT || 0) - dt) <= 0) { u.crushT = 0.25; u.blockAhead = FX.crush(_b.set(g.position.x + _a.x * 5 * S, g.position.y, g.position.z + _a.z * 5 * S), 6 * S, 18 * S, 12 + 6 * S, (q, r, h) => rubble(q, r, h)); }
       if (u.blockAhead && !u.march) { u.stuck += dt; return 0; }
@@ -612,6 +614,8 @@ export function makeMech(U, o) {
       const t = u.target, h = u.home, a = Math.random() * 6.283, r = 10 + Math.random() * u.roam;
       const cx = t && Math.random() < 0.6 ? (t.pos.x + h.x) / 2 : h.x, cz = t && Math.random() < 0.6 ? (t.pos.z + h.z) / 2 : h.z;
       u.goal = new V3(clamp(cx + Math.cos(a) * r, -w.size + 15, w.size - 15), 0, clamp(cz + Math.sin(a) * r, -w.size + 15, w.size - 15));
+      if (w.offLand(u.goal.x, u.goal.z)) { const q = w.nearLand(u.goal.x, u.goal.z); if (q) { u.goal.x = q.x; u.goal.z = q.z; } }
+      if (u.edge) { u.edge = false; if (w.nearLand) u.goal.set((u.goal.x + h.x) / 2, 0, (u.goal.z + h.z) / 2); }   // 땅 끝에서 돌아설 때는 본진 쪽으로
       u.stuck = 0; u.goalT = 14;
     }
     return stride(dt, u.goal, spd, u.legsDown === 2 ? 0.25 : 0.5);
@@ -652,12 +656,13 @@ export function makeMech(U, o) {
     }
     const v = stride(dt, goal, spd, 0.5);
     // 너무 큰 것에 막혔으면 옆으로 돌아간다
-    if (u.blockAhead && u.stuck > 1.2 && !m.detour) {
+    if ((u.blockAhead || u.edge) && u.stuck > 1.2 && !m.detour) {
+      u.edge = false;
       const side = (u.side = -(u.side || 1)); fwd(_a);
       m.detour = new V3(g.position.x - _a.z * side * 26 * S + _a.x * 10 * S, 0, g.position.z + _a.x * side * 26 * S + _a.z * 10 * S);
       u.stuck = 0;
     }
-    if (u.stuck > 6) { fwd(_a); g.position.x += _a.x * 4 * S; g.position.z += _a.z * 4 * S; g.position.y = w.h(g.position.x, g.position.z); u.stuck = 0; m.detour = null; }   // 마지막 수단: 밀고 나간다
+    if (u.stuck > 6 && !w.offLand(g.position.x + fwd(_a).x * 4 * S, g.position.z + _a.z * 4 * S)) { g.position.x += _a.x * 4 * S; g.position.z += _a.z * 4 * S; g.position.y = w.h(g.position.x, g.position.z); u.stuck = 0; m.detour = null; }   // 마지막 수단: 밀고 나간다
     return v;
   };
 
@@ -720,6 +725,10 @@ export function makeMech(U, o) {
 
     // ── 이동 ──
     const n = u.legsDown, spd = n === 0 ? speed0 : n === 1 ? speed0 * 0.33 : 0;
+    if ((u.landT = (u.landT || 0) - dt) <= 0) {   // 밀리거나 돌진하다 땅 밖에 섰으면 가까운 땅으로 올려 세운다 (임무가 막히지 않게)
+      u.landT = 0.5;
+      if (w.offLand(g.position.x, g.position.z)) { const q = w.nearLand(g.position.x, g.position.z); if (q) { g.position.set(q.x, w.h(q.x, q.z), q.z); u.stuck = 0; u.goal = null; } }
+    }
     const v = busy || u.cut ? stride(dt, t ? t.pos : _a.copy(g.position).add(fwd(_b)), 0, 0.3) * 0 : u.march ? marchStep(dt, spd) : roam(dt, spd);
     if (u.march && busy) marchStep(0, 0);   // 예상 시간만 갱신
     // 걷기: 다리를 번갈아 내딛고 골반이 출렁인다. 발 디딜 때 땅이 울리고 먼지·균열

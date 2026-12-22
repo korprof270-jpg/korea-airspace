@@ -324,11 +324,12 @@ const DEFS = {
   },
 };
 
-// 구조물의 콘크리트·철판에 실사 표면(img/hd/skin.jpg 아래 줄)을 입힌다. 명암만 얹어 맵의 색은 그대로다
+const PHOTO_AT = { concrete: [0, 512], panel: [512, 512, "#ebedf0"], rock: [0, 1024, "#ecdfd0"], dirt: [512, 1024, "#ebe0cc"] };   // [사진 x, y, 바탕색]
+// 콘크리트·철판·암벽·흙에 실사 표면(img/hd/skin.jpg)을 입힌다. 명암만 얹어 맵의 색은 그대로다
 function dress(t, name, im) {
-  const cv = t.image, g = cv.getContext("2d"), S = cv.width, p = name === "panel";
-  if (p) { g.fillStyle = "#ebedf0"; g.fillRect(0, 0, S, S); }   // 철판은 그린 줄눈 대신 사진의 판 이음을 쓴다
-  g.globalCompositeOperation = "hard-light"; g.drawImage(im, p ? 512 : 0, 512, 512, 512, 0, 0, S, S); g.globalCompositeOperation = "source-over";
+  const cv = t.image, g = cv.getContext("2d"), S = cv.width, [px, py, base] = PHOTO_AT[name];
+  if (base) { g.fillStyle = base; g.fillRect(0, 0, S, S); }   // 그린 무늬 대신 사진의 이음·지층을 쓴다 (콘크리트는 판 줄눈을 남긴다)
+  g.globalCompositeOperation = "hard-light"; g.drawImage(im, px, py, 512, 512, 0, 0, S, S); g.globalCompositeOperation = "source-over";
   t.needsUpdate = true;
 }
 
@@ -339,7 +340,7 @@ export function texSet(name, real = false) {
   if (!cache.has(key)) {
     REALTEX = key !== name;
     try { cache.set(key, DEFS[name]()); } finally { REALTEX = false; }
-    if (name === "concrete" || name === "panel") onPhoto((im) => dress(cache.get(key).map, name, im));
+    if (PHOTO_AT[name]) onPhoto((im) => dress(cache.get(key).map, name, im));
   }
   return cache.get(key);
 }
