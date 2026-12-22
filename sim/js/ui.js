@@ -89,10 +89,9 @@ const MODE_META = {
   ctf: CTF_META,   // 깃발뺏기 (ctfui.js)
 };
 // 타이틀 배경 장면 (sim/img/title): 파일 이름, 아래 작은 표시
-const TITLE_SLIDES = [["1-race", "레이싱 · 석양의 항만"], ["2-combat", "서바이벌 · 네온 아레나"], ["3-freestyle", "프리스타일 · 붉은 협곡"], ["4-story", "스토리 · 달 기지 최종전"],
-  ["5-tracking", "트래킹 · 화산섬"], ["6-vault", "스토리 · 제국 코어 저장고"], ["7-training", "비행훈련 · 8자 비행"], ["8-snow", "프리스타일 · 설국 산장"],
-  ["9-empire", "레이싱 · 기계제국 수도"], ["10-airbase", "레이싱 · 비행기지 격납고"], ["11-ail", "레이싱 · 에일 행성"],
-  ["12-frost", "스토리 · 설원 통신기지"]];
+const TITLE_SLIDES = [["fleet", "함대전 · 전열 교전"], ["orbit", "돌파 작전 · 궤도 요새"], ["7-training", "도심 · 노을 진 밤거리"], ["4-story", "스토리 · 달 기지"],
+  ["11-ail", "레이싱 · 에일 행성"], ["6-vault", "스토리 · 제국 코어 저장고"], ["1-race", "레이싱 · 석양의 항만"], ["9-empire", "레이싱 · 기계제국 수도"],
+  ["5-tracking", "트래킹 · 화산섬"], ["3-freestyle", "프리스타일 · 붉은 협곡"], ["8-snow", "프리스타일 · 설국 산장"], ["2-combat", "서바이벌 · 네온 아레나"]];   // 실사 설정으로 찍은 컷 (tools/dev/title-shots.cjs)
 // 메인 메뉴의 세 갈래와 하위 메뉴 카드 (이미지 = sim/img/title)
 const HUB = {
   practice: { name: "연습 모드", en: "PRACTICE", c: "#ffd24a", img: "7-training", desc: "조작을 익히는 곳", items: ["training", "trick", "free"] },

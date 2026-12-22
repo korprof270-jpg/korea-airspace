@@ -915,4 +915,4 @@ export class Hud {
 }
 
 const SPEED_TAPE = { range: 70, step: 5, major: 20, min: 0, int: true, label: "속도", unit: "km/h", get color() { return HC.gold; } };
-const ALT_TAPE = { range: 28, step: 2, major: 10, min: 0, max: undefined, label: "고도", unit: "m", get color() { return HC.cyan; } };
+const ALT_TAPE = { range: 28, step: 2, major: 10, min: 0, max: undefined, label: "고도", unit: "m", color: "#b9cdd8" };

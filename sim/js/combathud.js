@@ -668,15 +668,15 @@ function drawRadar(c, h, range) {
   g.beginPath(); g.arc(cx, cy, R, 0, 7);
   g.fillStyle = "rgba(10,16,30,0.62)"; g.fill();
   g.lineWidth = 3 * u; g.strokeStyle = INK; g.stroke();
-  g.lineWidth = 1.5 * u; g.strokeStyle = "rgba(120,220,255,0.28)";
+  g.lineWidth = 1.5 * u; g.strokeStyle = "rgba(196,214,224,0.28)";
   g.beginPath(); g.arc(cx, cy, R * 0.5, 0, 7); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
   // 전방 시야 부채꼴 + 회전 스윕
   g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, -Math.PI / 2 - 0.6, -Math.PI / 2 + 0.6); g.closePath();
-  g.fillStyle = "rgba(120,220,255,0.1)"; g.fill();
+  g.fillStyle = "rgba(196,214,224,0.1)"; g.fill();
   const sw = (h.t * 1.8) % (Math.PI * 2);
   g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R - 1.5 * u, sw - 0.5, sw); g.closePath();
-  g.fillStyle = "rgba(120,255,190,0.12)"; g.fill();
-  g.beginPath(); g.arc(cx, cy, R - 1.5 * u, 0, 7); g.lineWidth = 1.5 * u; g.strokeStyle = "rgba(120,220,255,0.55)"; g.stroke();
+  g.fillStyle = "rgba(196,214,224,0.12)"; g.fill();
+  g.beginPath(); g.arc(cx, cy, R - 1.5 * u, 0, 7); g.lineWidth = 1.5 * u; g.strokeStyle = "rgba(196,214,224,0.55)"; g.stroke();
 
   const cs = Math.cos(yaw), sn = Math.sin(yaw), lim = R - 5 * u;
   const dot = (pos, col, size, shape) => {
