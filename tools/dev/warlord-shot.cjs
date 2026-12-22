@@ -1,0 +1,14 @@
+// 보스 로봇 시안 사진: 회색 스튜디오 + 삼각형·그리기 호출 수. 사용: node tools/dev/warlord-shot.cjs <저장 폴더> [각도 ...]
+const { chromium } = require("playwright"); const OUT = process.argv[2] || ".", A = process.argv.slice(3);
+(async () => { const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }); const page = await b.newPage({ viewport: { width: 1000, height: 1000 }, deviceScaleFactor: +(process.env.DPR || 1) }); page.on("pageerror", (e) => console.log("ERR", e.message)); page.on("console", (m) => m.type() === "error" && console.log("C", m.text().slice(0, 300)));
+  await page.goto("http://localhost:8765/index.html"); await page.waitForFunction(() => !!window.__game, null, { timeout: 60000 });
+  await page.evaluate(async (LOW) => { const T = await import("/vendor/three.module.min.js"), { buildWarlord } = await import("/js/warlord.js"), { toonify } = await import("/js/toon.js"), { Session } = await import("/js/session.js"), g = __game; g.frame = () => {}; g.ui.hide();
+    const s = g.session = new Session(g, { mode: "freestyle", map: "airbase" }); g.state = "play"; for (let i = 0; i < 5; i++) s.update(1 / 60); await new Promise((r) => setTimeout(r, 1500));
+    const sc = new T.Scene(); sc.background = new T.Color(0x74777b); const W = buildWarlord({ low: LOW }); toonify(W.root); sc.add(W.root);
+    sc.add(new T.HemisphereLight(0xe8eef6, 0x4a4a4c, 1.9)); const sun = new T.DirectionalLight(0xfff2e0, 2.2); sun.position.set(-18, 40, -26); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 24, bottom: -20, near: 1, far: 120 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sc.add(sun);
+    W.root.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; o.frustumCulled = false; } }); let tri = 0, n = 0; W.root.traverse((o) => { if (o.isMesh) { n++; tri += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } }); console.log = console.log; window.__st = { tri, n };
+    document.querySelectorAll("#hud,#touch,#ui").forEach((e) => (e.style.visibility = "hidden"));
+    window.__shot = (az, el, d) => { const c = new T.PerspectiveCamera(30, 1, 0.5, 400); const t = new T.Vector3(0, 12.6, 0); c.position.set(t.x + Math.sin(az) * Math.cos(el) * d, t.y + Math.sin(el) * d, t.z - Math.cos(az) * Math.cos(el) * d); c.lookAt(t); c.updateMatrixWorld(); g.draw(sc, c, { strength: 0.25, radius: 0.4, threshold: 1 }, 1); }; }, !!process.env.LOW);
+  console.log(await page.evaluate(() => window.__st));
+  for (const a of A.length ? A : ["-0.55,0.2,52", "0,0.08,52", "2.6,0.35,52", "1.4,0.1,52"]) { const [az, el, d] = a.split(",").map(Number); await page.evaluate((v) => window.__shot(...v), [az, el, d]); await page.screenshot({ path: `${OUT}/${process.env.LOW ? "lo" : "wl"}${(A.length ? A : ["-0.55,0.2,52", "0,0.08,52", "2.6,0.35,52", "1.4,0.1,52"]).indexOf(a)}.png` }); }
+  await b.close(); })();
