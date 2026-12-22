@@ -22,7 +22,7 @@ const { chromium } = require("playwright");
           try {
             m.si = si; m.st = m._stageOf(si); m.target = m.st.pos.clone(); m.cur = m.cur || m.home.clone(); m._gatePlan();
             const bar = m.bar; if (!bar) { out.push({ si, none: m.barSkip || "-" }); continue; }
-            const pts = (bar.pts || []).map((p) => ({ x: Math.round(p.x), y: Math.round(p.y), z: Math.round(p.z), h: Math.round(w.h(p.x, p.z)), wet: w.waterY !== undefined && w.h(p.x, p.z) <= w.waterY + 0.6, edge: Math.max(Math.abs(p.x), Math.abs(p.z)) > w.size - 44 }));
+            const pts = (bar.pts || []).map((p) => ({ x: Math.round(p.x), y: Math.round(p.y), z: Math.round(p.z), h: Math.round(w.h(p.x, p.z)), wet: w.waterY !== undefined && w.h(p.x, p.z) <= w.waterY + 0.6, off: w.offLand(p.x, p.z), edge: Math.max(Math.abs(p.x), Math.abs(p.z)) > w.size - 44 }));
             out.push({ si, kind: bar.kind, R: Math.round(bar.R), size: w.size, pts });
           } catch (e) { out.push({ si, err: String(e.message).slice(0, 80) }); }
         }
@@ -31,7 +31,7 @@ const { chromium } = require("playwright");
       for (const r of rows.out) {
         if (r.err) { console.log("✗", key, rows.map, "st", r.si, r.err); bad++; continue; }
         if (r.none) continue;
-        const flagged = r.pts.filter((p) => p.wet || p.edge);
+        const flagged = r.pts.filter((p) => p.wet || p.edge || p.off);
         if (flagged.length) { bad++; console.log("✗", key, rows.map, "stage", r.si, r.kind, "size", r.size, JSON.stringify(flagged)); }
       }
       console.log("·", key, rows.map, rows.out.filter((r) => r.kind).map((r) => r.kind).join(","));

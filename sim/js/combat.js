@@ -215,6 +215,10 @@ export class Combat {
 
   spawnBot(o = {}) {
     const kind = o.kind || "grunt", K = KINDS[kind], team = o.team ?? 1;
+    if (o.pos && this.w.offLand && this.w.offLand(o.pos.x, o.pos.z)) {   // 허공 아래쪽에 나타나지 않게: 가까운 땅 위로
+      const w = this.w, q = w.nearLand(o.pos.x, o.pos.z), gy = q ? w.h(q.x, q.z) : 0;
+      if (q && (o.pos.y < gy + 6 || q.d > 30)) o = Object.assign({}, o, { pos: new THREE.Vector3(q.x, Math.max(o.pos.y, gy + 14), q.z) });   // 땅에서 너무 먼 자리도 끌어온다
+    }
     const col = this.ffa ? [0xff2d3d, 0xffc400, 0xb44cff, 0x35ff7a, 0xff7a1a, 0x21d4fd, 0xff5ad6, 0xffffff, 0x9be15d][this.botN % 9] : TEAM_COLOR[team];
     // 적은 계급을 갖는다: 포인트 색·불빛·고리가 계급 색, 능력치도 계급만큼 오른다 (아군은 계급 없이 흰 고리)
     const enemy = this.ffa || team !== 0, rk = enemy ? rankStats(o.rank !== undefined ? clampRank(o.rank) : rollRank(this.level, kind)) : null;
@@ -1335,6 +1339,17 @@ export class Combat {
     const lim = w.size - 12 - BR;
     if (Math.abs(a.pos.x) > lim) _des.x -= Math.sign(a.pos.x) * (Math.abs(a.pos.x) - lim) * 2;
     if (Math.abs(a.pos.z) > lim) _des.z -= Math.sign(a.pos.z) * (Math.abs(a.pos.z) - lim) * 2;
+    if (w.def && w.def.land && !w.def.indoor) {   // 허공이 있는 맵(궤도·하늘섬): 건너가는 건 되지만 땅보다 아래로 내려가거나 바깥을 떠돌지 않는다
+      if (w.def.land(a.pos.x, a.pos.z)) ai.void = null;
+      else {
+        if (!ai.void || (ai.voidT -= dt) <= 0) { ai.voidT = 0.4; ai.void = w.nearLand(a.pos.x, a.pos.z); }
+        const q = ai.void;
+        if (q) {
+          const low = w.h(q.x, q.z) + 6 + BR - a.pos.y; if (low > 0) _des.y = Math.max(_des.y, Math.min(speed, low * 2));
+          if (q.d > 14) { const dx = q.x - a.pos.x, dz = q.z - a.pos.z, L = Math.hypot(dx, dz) || 1, k = speed * Math.min(2, (q.d - 14) / 14); _des.x += (dx / L) * k; _des.z += (dz / L) * k; ai.roam = null; }
+        }
+      }
+    }
     _b.copy(a.pos).addScaledVector(a.vel, 0.55 + (BR - a.radius) * 0.04);
     if (col.querySphere(_b, BR + 2.2, _hit) && _hit.collider) {
       _des.addScaledVector(_hit.normal, speed * 1.1); _des.y += speed * 0.45;
@@ -1363,10 +1378,6 @@ export class Combat {
     }
     const lim2 = w.size - 2 - BR;   // 맵 경계 밖으로는 나가지 않는다
     a.pos.x = clamp(a.pos.x, -lim2, lim2); a.pos.z = clamp(a.pos.z, -lim2, lim2);
-    if (w.def && w.def.land) {   // 섬·궤도 맵: 땅(허공이 아닌 곳) 밖으로 나가지 않는다 — 마지막으로 땅이던 자리로 되돌리고 중앙 쪽으로 튼다
-      if (w.def.land(a.pos.x, a.pos.z)) (ai.lastLand || (ai.lastLand = new THREE.Vector3())).set(a.pos.x, 0, a.pos.z);
-      else if (ai.lastLand) { a.pos.x = ai.lastLand.x; a.pos.z = ai.lastLand.z; a.vel.x = -a.pos.x * 0.05; a.vel.z = -a.pos.z * 0.05; ai.roam = null; }
-    }
     if (a.pos.y > w.ceiling - BR) { a.pos.y = w.ceiling - BR; if (a.vel.y > 0) a.vel.y = 0; }
 
     // 자세: 표적(또는 진행 방향)을 향하고 가속 방향으로 기운다

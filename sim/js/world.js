@@ -190,6 +190,22 @@ export class World {
   }
 
   h(x, z) { return this.col.height(x, z); }
+  // 허공이 있는 야외 맵(궤도·하늘섬 등, def.land)에서 (x,z) 가 땅 밖인가. 실내 맵은 암반 규칙이 따로 있어 빼 둔다
+  offLand(x, z) { const d = this.def; return !!(d && d.land && !d.indoor && !d.land(x, z)); }
+  // 가장 가까운 땅 (둘레 5m 도 땅인 자리, 200m 안에 없으면 null)
+  nearLand(x, z) {
+    const L = this.def.land.bind(this.def), lim = this.size - 12;
+    for (let r = 6; r <= 200; r += 8) for (let k = 0; k < 16; k++) {
+      const a = k * 0.3927 + r, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      if (Math.abs(px) < lim && Math.abs(pz) < lim && L(px, pz) && L(px + 5, pz) && L(px - 5, pz) && L(px, pz + 5) && L(px, pz - 5)) return { x: px, z: pz, d: r };
+    }
+    return null;
+  }
+  // 비행 유닛 높이의 기준: 허공 위에서는 수백 m 아래 바닥이 아니라 가까운 땅의 높이
+  flyH(x, z) {
+    const h = this.h(x, z); if (!this.offLand(x, z)) return h;
+    const q = this.nearLand(x, z); return q ? Math.max(h, this.h(q.x, q.z)) : h;
+  }
 
   // ── 환경(하늘·조명·안개) ──
   _env(e) {

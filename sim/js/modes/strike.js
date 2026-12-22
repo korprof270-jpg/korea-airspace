@@ -674,7 +674,7 @@ export class StrikeMode extends CombatMode {
   _inAir(p, S) {
     if (this._okSpot(p, S.P)) return null;
     const f = this._inFar(S); if (!f) return null;
-    const w = this.s.world, y0 = p.y - w.h(p.x, p.z), k = this.tight ? 4 : 14;
+    const w = this.s.world, y0 = p.y - w.flyH(p.x, p.z), k = this.tight ? 4 : 14;
     for (let i = 0; i < 6; i++) {   // 둘레에 조금씩 흩어 놓는다 (마지막은 그 자리 그대로)
       const x = f.x + (i < 5 ? (Math.random() - 0.5) * k : 0), z = f.z + (i < 5 ? (Math.random() - 0.5) * k : 0);
       if (w.def.land && !w.def.land(x, z)) continue;
@@ -973,7 +973,7 @@ export class StrikeMode extends CombatMode {
   _space(x, z) { return indoorSpace(this.s.world, x, z); }
   // 실내: 공중 자리 높이를 천장 아래로 (want = 바닥 위 원하는 높이)
   _airY(x, z, want) {
-    const gy = this.s.world.h(x, z);
+    const gy = this.tight ? this.s.world.h(x, z) : this.s.world.flyH(x, z);   // 허공 위에서는 가까운 땅 높이
     if (!this.tight) { const wy = this.s.world.waterY; return (wy !== undefined && gy < wy ? wy : gy) + want; }   // 물 위로만 (물속에 나타나지 않게)
     const sp = this._space(x, z);
     return sp ? sp.floor + Math.max(3, Math.min(want, (sp.ceil - sp.floor) * 0.55)) : gy + want;
@@ -1004,14 +1004,14 @@ export class StrikeMode extends CombatMode {
       const px0 = C.x + this.axis.x * 30 + (i - (n - 1) / 2) * 26, pz0 = C.z + this.axis.z * 30 + rnd(-6, 6), px = px0 + ox, pz = pz0 + oz;
       if (B.unit) {
         const ship = SHIPS.has(B.unit), need = Math.min(6 + (B.scale || 1) * 6, this.st && this.st.surf ? 12 : 99);
-        let g = ship ? new V3(px, this.s.world.h(px, pz), pz) : this._gs(px0, pz0, 50, need).clone();   // 지상 광장은 좁다
+        let g = ship ? new V3(px, this.s.world.flyH(px, pz), pz) : this._gs(px0, pz0, 50, need).clone();   // 지상 광장은 좁다
         if (!ship && moved) g = this.combat.units.groundSpot(px, pz, 24, need, Math.random).clone();
-        if (ship && moved) { this._shipOut(g, S.P); g.y = this.s.world.h(g.x, g.z); }
+        if (ship && moved) { this._shipOut(g, S.P); g.y = this.s.world.flyH(g.x, g.z); }
         if (ship) g.y += 38;
         a = c.units.spawn(B.unit, { pos: g, near: true, home: g.clone(), hp: B.hp * lvl * (this.tier.bossK || 1), scale: B.scale, rank: isBoss ? 14 + this.si : 8 + this.si, name: B.name });
         if (a) this._lift(a.unit.group);
         if (a && ship && moved) this._shipFar(a, S.P);
-      } else { const p = new V3(px, this.s.world.h(px, pz) + 24, pz); a = c.spawnBot({ kind: B.bot, team: 1, pos: p, temp: true, hpScale: B.hp * lvl * (this.tier.bossK || 1), name: B.name, rank: isBoss ? 14 : 9 }); if (a) { a.ai.home = C; if (B.bot === "gunship") { a.model.scale.multiplyScalar(1.35); c.fitBody(a); } } }
+      } else { const p = new V3(px, this.s.world.flyH(px, pz) + 24, pz); a = c.spawnBot({ kind: B.bot, team: 1, pos: p, temp: true, hpScale: B.hp * lvl * (this.tier.bossK || 1), name: B.name, rank: isBoss ? 14 : 9 }); if (a) { a.ai.home = C; if (B.bot === "gunship") { a.model.scale.multiplyScalar(1.35); c.fitBody(a); } } }
       if (!a) continue;
       a.name = B.name + (n > 1 ? ` ${i + 1}` : "");
       if (isBoss) a.isStageBoss = true; else a.isMidBoss = true;
@@ -1023,7 +1023,7 @@ export class StrikeMode extends CombatMode {
       this.brains.push(br);
       out.push(a);
     }
-    if (final && this.op.escort && !this.indoor) { const p = C.clone().addScaledVector(this.axis, 70); p.y = this.s.world.h(p.x, p.z) + 42; this._inAir(p, S); const a = c.units.spawn("cruiser", { pos: p, near: true, hp: 1.2 * lvl, rank: 16, name: "호위 순양함" }); if (a) { a.name = "호위 순양함"; a.isMidBoss = true; this.brains.push(new BossBrain(this, a, "ship", { center: C, extras: this.extras })); out.push(a); } }
+    if (final && this.op.escort && !this.indoor) { const p = C.clone().addScaledVector(this.axis, 70); p.y = this.s.world.flyH(p.x, p.z) + 42; this._inAir(p, S); const a = c.units.spawn("cruiser", { pos: p, near: true, hp: 1.2 * lvl, rank: 16, name: "호위 순양함" }); if (a) { a.name = "호위 순양함"; a.isMidBoss = true; this.brains.push(new BossBrain(this, a, "ship", { center: C, extras: this.extras })); out.push(a); } }
     out.push(...this._escorts(C, isBoss, rnd, lvl));
     this._bossAnnounce(out, isBoss, final);
     return out;
@@ -1131,8 +1131,8 @@ export class StrikeMode extends CombatMode {
         let a = null;
         if (KINDS[kind] || kind === "carrier" || kind === "mech") {
           const type = KINDS[kind] ? (kind === "ship" ? pick(KINDS[kind]) : rolePick(kind, tierOf(this), this.R())) : kind, ship = kind === "ship" || kind === "carrier";
-          let g = ship ? new V3(p.x, this.s.world.h(p.x, p.z) + 36, p.z) : this._gs(p.x, p.z, 30, 6).clone(), sh = null;
-          if (ship) { sh = new V3(C.x, g.y, C.z); this._inAir(sh, S); if (sh.x === C.x && sh.z === C.z) sh = null; else { this._shipOut(sh, S.P); g.set(sh.x, this.s.world.h(sh.x, sh.z) + 36, sh.z); } }   // 함선: 궤도 중심째 바깥에서 (구역으로 천천히 들어온다 — _inbTick)
+          let g = ship ? new V3(p.x, this.s.world.flyH(p.x, p.z) + 36, p.z) : this._gs(p.x, p.z, 30, 6).clone(), sh = null;
+          if (ship) { sh = new V3(C.x, g.y, C.z); this._inAir(sh, S); if (sh.x === C.x && sh.z === C.z) sh = null; else { this._shipOut(sh, S.P); g.set(sh.x, this.s.world.flyH(sh.x, sh.z) + 36, sh.z); } }   // 함선: 궤도 중심째 바깥에서 (구역으로 천천히 들어온다 — _inbTick)
           else g = this._inGround(g, S);
           const gp = S.gp; S.gp = null;
           a = c.units.spawn(type, { pos: g, near: true, home: sh ? sh.clone() : C.clone(), hp: lvl, scale: this._fit(type, 1, g) });

@@ -5,7 +5,7 @@
 //  · 네 모서리 밖(확장): 북동 결정 광산 · 남동 조선 갠트리 · 남서 태양돛 배열 · 북서 화물 고리 — 척추 다리로 이어진 바깥 판 (orbit-outer.js)
 //  · 그 밖은 허공 — 발아래 지구, 하늘 높이 에일 행성, 떠다니는 소행성
 import * as THREE from "../../vendor/three.module.min.js";
-import { Blinkers, lane, arch, ringGate, height, onDeck, HALF, DEG, CYA, VIO2, AMB, ORG, NAVY } from "./orbit-kit.js";
+import { Blinkers, lane, arch, ringGate, height, onDeck, onFloor, HALF, DEG, CYA, VIO2, AMB, ORG, NAVY } from "./orbit-kit.js";
 import { deck, hull, markings, reactor, hangars, docks, radiators, guns, masts, bridges, conduits, REACTOR, HANGARS, HZ, HW, HD, DOCKS, DOCK_X, RAD_X, RAD_Z, GUNS, MASTS, ROAD_R, PAD, shuttle } from "./orbit-base.js";
 import { infestation, asteroids, props } from "./orbit-detail.js";
 import { sky } from "./orbit-sky.js";
@@ -130,6 +130,7 @@ export default {
   spawn: { pos: [0, 0, 100], yaw: 0 },
   thumb: { pos: [-90, 95, -290], look: [20, 0, 60] },
   build,
+  land: onFloor,   // 갑판·바깥 판·다리 위만 땅이다. 그 밖은 허공 — 적·목표를 놓지 않는다
   tracks: TRACKS,
   tracking: [
     { id: "tug", name: "견인 트럭", type: "truck", level: 1, desc: "순환 도로를 따라 네 아치 밑을 지나는 화물 견인 트럭을 따라가세요", duration: 80, color: 0xf07a1e, path: OUTER.filter((_, i) => i % 3 === 0).map(([x, z]) => [x, 0, z, 9]) },

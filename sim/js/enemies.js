@@ -90,6 +90,11 @@ export class Units {
     const base = BASE[type] || type;
     // 거대로봇·거신·공성기·전투함은 가까이 나타나지 않는다(중·원거리에서 등장)
     if (FAR[type] && o.pos && !o.near && this.c.farFrom) { o = Object.assign({}, o, { pos: this.c.farFrom(o.pos.clone(), FAR[type]) }); if (o.home && !o.march) o.home = o.pos; }
+    // 허공이 있는 맵: 지상 유닛은 가까운 땅으로 옮기고, 함선은 땅 높이보다 아래에 놓지 않는다
+    if (o.pos && this.w.offLand(o.pos.x, o.pos.z)) {
+      const w = this.w, q = w.nearLand(o.pos.x, o.pos.z);
+      if (q) { const p = o.pos.clone(), same = o.home === o.pos; if (SHIP[base] || SHIP[type]) p.y = Math.max(p.y, w.h(q.x, q.z) + 30); else p.set(q.x, w.h(q.x, q.z), q.z); o = Object.assign({}, o, { pos: p }); if (same) o.home = p; }
+    }
     // 계급: 포인트 색(o.tc)과 내구도·화력·조준 배율
     const rk = rankStats(o.rank !== undefined ? clampRank(o.rank) : rollRank(this.c.level, base));
     const ail = this.c.s.cfg.faction === "ail";
@@ -124,7 +129,7 @@ export class Units {
     for (let i = 0; i < 60; i++) {
       const a = rnd() * 6.283, r = i ? rnd() * rad * (1 + i / 30) : 0;
       p.set(clamp(x + Math.cos(a) * r, -w.size + 20, w.size - 20), 0, clamp(z + Math.sin(a) * r, -w.size + 20, w.size - 20));
-      if (w.def.land && i < 56 && !w.def.land(p.x, p.z)) continue;   // 섬 맵: 틈 위는 건너뛴다
+      if (w.def.land && (i < 56 || !w.def.indoor) && !w.def.land(p.x, p.z)) continue;   // 섬 맵: 틈 위는 건너뛴다
       p.y = w.h(p.x, p.z);
       if (w.waterY !== undefined && p.y <= w.waterY + 0.6) continue;   // 물속에는 지상 유닛을 놓지 않는다
       let flat = 0;
@@ -143,6 +148,7 @@ export class Units {
       }
     }
     if (fb) return p.copy(fb);
+    if (w.offLand(x, z)) { const q = w.nearLand(x, z); if (q) { x = q.x; z = q.z; } }   // 허공: 가장 가까운 땅으로
     p.set(x, w.h(x, z), z);
     return p;
   }
@@ -198,7 +204,7 @@ export class Units {
     const gy = w.h(nx, nz);
     _a.set(nx + fx * probe, gy + probe * 0.9 + 1, nz + fz * probe);
     w.col.skip = this.tac.boss(u) ? null : u; const hitB = w.col.blocked(_a, probe * 0.45); w.col.skip = null;   // 제 몸체 상자는 무시 (중전차는 제 상자에 걸려 영영 못 움직였다). 보스는 bossbrain 이 옮기므로 예전 그대로
-    if (Math.abs(gy - g.position.y) > probe * 0.25 + 0.4 || hitB) { u.stuck += dt; return 0; }
+    if (Math.abs(gy - g.position.y) > probe * 0.25 + 0.4 || hitB || (w.offLand(nx, nz) && !w.offLand(g.position.x, g.position.z))) { u.stuck += dt; return 0; }
     g.position.set(nx, gy, nz); u.stuck = Math.max(0, u.stuck - dt * 0.5);
     return speed;
   }
@@ -690,9 +696,7 @@ function makeShip(U, o, big, vk) {
       const dy = clamp(wrap(wy - K.yaw), -tr * dt, tr * dt);
       K.yaw += dy; K.v += clamp(wv - K.v, -3 * dt, 4 * dt);
       const lim = w.size - 20;
-      { const nx = clamp(K.x - Math.sin(K.yaw) * K.v * dt, -lim, lim), nz = clamp(K.z - Math.cos(K.yaw) * K.v * dt, -lim, lim);
-        if (w.def.land && !w.def.land(nx, nz) && w.def.land(K.x, K.z)) K.yaw += Math.PI * 0.5 * Math.min(1, dt * 3);   // 땅 끝이면 새로 틀어 돌아온다
-        else { K.x = nx; K.z = nz; } }
+      K.x = clamp(K.x - Math.sin(K.yaw) * K.v * dt, -lim, lim); K.z = clamp(K.z - Math.cos(K.yaw) * K.v * dt, -lim, lim);
       K.bank += (clamp((dy / Math.max(dt, 1e-3)) / tr, -1, 1) * 0.13 - K.bank) * Math.min(1, dt * 1.2);   // 선회하는 쪽으로 천천히 기운다
       px = K.x; pz = K.z; u.yaw = K.yaw; bank = K.bank;
       if ((u.altT = (u.altT || 0) - dt) <= 0) { u.altT = 0.3; const fx = -Math.sin(K.yaw), fz = -Math.cos(K.yaw); u.altWant = Math.max(safeAltAt(px, pz, K.yaw), safeAltAt(px + fx * 18, pz + fz * 18, K.yaw), safeAltAt(px + fx * 36, pz + fz * 36, K.yaw)); }
