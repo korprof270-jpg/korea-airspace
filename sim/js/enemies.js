@@ -126,11 +126,21 @@ export class Units {
       p.set(clamp(x + Math.cos(a) * r, -w.size + 20, w.size - 20), 0, clamp(z + Math.sin(a) * r, -w.size + 20, w.size - 20));
       if (w.def.land && i < 56 && !w.def.land(p.x, p.z)) continue;   // 섬 맵: 틈 위는 건너뛴다
       p.y = w.h(p.x, p.z);
+      if (w.waterY !== undefined && p.y <= w.waterY + 0.6) continue;   // 물속에는 지상 유닛을 놓지 않는다
       let flat = 0;
       for (let k = 0; k < 6; k++) if (Math.abs(w.h(p.x + Math.cos(k * 1.047) * need, p.z + Math.sin(k * 1.047) * need) - p.y) <= 2.2) flat++;
       _a.copy(p); _a.y += need * 0.8 + 1;
       if (flat === 6 && !w.col.blocked(_a, need * 0.7)) return p;
       if (flat > fbN && (!w.def.land || w.def.land(p.x, p.z)) && !w.col.blocked(_a.set(p.x, p.y + 3, p.z), 1.5)) { fbN = flat; fb = p.clone(); }
+    }
+    const wet = (px, pz) => w.waterY !== undefined && w.h(px, pz) <= w.waterY + 0.6;
+    if (fb && !wet(fb.x, fb.z)) return p.copy(fb);
+    if (wet(x, z) || fb) {   // 둘레가 온통 물: 가까운 뭍을 바깥으로 훑어 찾는다 (물속에 놓지 않는다)
+      for (let r = 30; r <= 420; r += 20) for (let k = 0; k < 14; k++) {
+        const a = (k / 14) * 6.283 + r * 0.31, qx = clamp(x + Math.cos(a) * r, -w.size + 20, w.size - 20), qz = clamp(z + Math.sin(a) * r, -w.size + 20, w.size - 20);
+        if ((w.def.land && !w.def.land(qx, qz)) || wet(qx, qz)) continue;
+        p.set(qx, w.h(qx, qz), qz); if (!w.col.blocked(_a.set(qx, p.y + need * 0.8 + 1, qz), need * 0.7)) return p;
+      }
     }
     if (fb) return p.copy(fb);
     p.set(x, w.h(x, z), z);

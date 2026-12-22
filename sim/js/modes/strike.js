@@ -142,7 +142,7 @@ const BOSS = {
   surfTitan: { unit: "titan", scale: 2.6, hp: 2.6, name: "지상 출구 수문장 '골리앗'" },   // 높이 약 64m: 광장 하늘 천장(170m) 아래에 다 들어간다   // 실내 맵 묶음 최종전(지상 출구 광장)의 최종 보스
 };
 // 실내 맵 규칙 (def.indoor, 지상 광장 최종전은 빼고): 함선·거대로봇은 나오지 않는다 — 무리의 함선은 드론으로, 항모·거대로봇은 로봇으로
-const INDOOR_SWAP = { ship: "drone", carrier: "robot", mech: "robot" };
+const INDOOR_SWAP = { ship: "drone", carrier: "robot", mech: "robot", tank: "drone" };   // 실내(좁은 방)에는 전차를 놓지 않는다
 // 유닛 기본 크기(배율 1, m): 높이 · 너비 — 실내에서 방 천장 높이 40% · 좁은 쪽 폭 30% 안에 들게 배율을 줄인다
 const UNIT_DIM = { tank: [4.7, 8.5], lighttank: [3.8, 6.8], heavytank: [6.1, 11.1], missiletank: [4.7, 8.5], aa: [7.7, 4.7], sniperbot: [7.7, 7.8], shieldbot: [7.7, 5.2], mortarbot: [7.7, 4.7] };   // 실측 (배율 1)
 const MIDS = ["gunMid", "sniperK", "msltank", "shieldK", "mortarK", "aceK", "destK"];
@@ -161,7 +161,8 @@ export class StrikeMode extends CombatMode {
     if (this.camp && (this.camp.hp !== 1 || this.camp.cnt !== 1)) this.op = { ...this.op, hp: this.op.hp * this.camp.hp, cnt: this.op.cnt * this.camp.cnt };
     // 난이도(cfg.tier: 일반·하드·헬 — strikerun.js TIERS): 적 체력·수(여기) · 적 피해(start) · 적 구성(tierUp → strikeambush tierOf) · 보스 패턴(bossbrain 이 m.tier 를 읽는다). 목숨·회복은 같다
     this.tier = tierInfo(cfg.tier); this.tierUp = this.tier.elite;
-    if (this.tier.id !== "normal") this.op = { ...this.op, hp: this.op.hp * this.tier.hp, cnt: Math.min(2.5, this.op.cnt * this.tier.cnt) };   // 적 수 배율은 2.1 까지 (보통·낮음 그래픽 성능)
+    this.op = { ...this.op, cnt: this.op.cnt * 1.2 };   // V2.35: 전 난이도 적 수 +20% (더 거센 교전)
+    if (this.tier.id !== "normal") this.op = { ...this.op, hp: this.op.hp * this.tier.hp, cnt: Math.min(2.8, this.op.cnt * this.tier.cnt) };   // 적 수 배율은 2.1 까지 (보통·낮음 그래픽 성능)
     this.duration = 3600; this.title = `${this.tier.id === "normal" ? "" : this.tier.name + " · "}미션 ${this.op.n} · ${this.op.name}`;
     this.cmap = baseOf(session.campaign || session.map.id);   // 작전을 고른 기본맵 (지역 맵에서 날아도 기록·이어 가기는 이 맵 기준)
     this.recKey = (this.camp ? `strike:${this.camp.id}:m${this.op.n}` : `strike:${this.cmap}:op${this.op.n}`) + (this.tier.id === "normal" ? "" : `:${this.tier.id}`);
@@ -187,7 +188,7 @@ export class StrikeMode extends CombatMode {
     const s = this.s, w = s.world, mc = s.map.combat;
     const c = this.initCombat({ baseStats: true, onKill: (a, k) => this._onKill(a, k), onDamage: (a, amt, k) => this._onDmg(a, amt, k), spawnPoint: (a) => this._spawn(a), botGoal: (a) => this._botGoal(a) });
     this.ng.attach(c);
-    if (this.tier.dmg !== 1) c.diff = { ...c.diff, dmg: c.diff.dmg * this.tier.dmg };   // 난이도: 적이 주는 피해
+    { const dk = this.tier.dmg * 1.15; c.diff = { ...c.diff, dmg: c.diff.dmg * dk }; }   // 적이 주는 피해: 난이도 배율 × 1.15 (V2.35)   // 난이도: 적이 주는 피해
     this.comms = this.camp ? new StrikeComms(this) : null;   // 작전 중 통신 (진영 진행일 때만 — 진영 없이 맵만 고른 시험 판은 옛 사령부 무전)
     // 미리 놓인 적(a.calm — 교전 전): 스스로 표적을 잡지 않고 제자리 둘레만 돈다. 윙맨도 먼저 건드리지 않는다. 내 조준·사격은 그대로 (맞히면 교전 시작)
     { const h0 = c.hostile.bind(c); c.hostile = (a, b) => (this.calmOn && (a.calm || (b.calm && a !== c.player)) ? false : h0(a, b)); }
@@ -958,6 +959,14 @@ export class StrikeMode extends CombatMode {
   }
   _rng(extra = 0) { const r = (this.R = mul32((this.seed ^ (this.si * 7919 + this.wave * 104729 + extra * 31337)) >>> 0)); this.rr = (a, b) => a + r() * (b - a); this.rp = (L) => L[Math.floor(r() * L.length)]; }
   _rngS(x) { const r = (this.R = mul32((this.seed ^ Math.imul(x, 2654435761)) >>> 0)); this.rr = (a, b) => a + r() * (b - a); this.rp = (L) => L[Math.floor(r() * L.length)]; }
+  // 전차가 들어서기엔 좁은가: 둘레 10m 고리 여덟 곳 가운데 셋 넘게 막혔거나, 땅이 물이거나 가파르면
+  _narrowAt(p) {
+    const w = this.s.world, g = this._gs(p.x, p.z, 30, 9);
+    if (w.waterY !== undefined && g.y <= w.waterY + 0.6) return true;
+    let b = 0, y = g.y + 4;
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; if (w.col.blocked(new V3(g.x + Math.cos(a) * 10, y, g.z + Math.sin(a) * 10), 3)) b++; }
+    return b >= 3;
+  }
   _gs(x, z, rad, need) { return this.combat.units.groundSpot(x, z, rad, need, this.R || Math.random); }
   // 실내 규칙이 걸리는가: 실내 맵이고 지상 광장 최종전이 아닐 때
   get tight() { return !!this.indoor && !(this.st && this.st.surf); }
@@ -965,7 +974,7 @@ export class StrikeMode extends CombatMode {
   // 실내: 공중 자리 높이를 천장 아래로 (want = 바닥 위 원하는 높이)
   _airY(x, z, want) {
     const gy = this.s.world.h(x, z);
-    if (!this.tight) return gy + want;
+    if (!this.tight) { const wy = this.s.world.waterY; return (wy !== undefined && gy < wy ? wy : gy) + want; }   // 물 위로만 (물속에 나타나지 않게)
     const sp = this._space(x, z);
     return sp ? sp.floor + Math.max(3, Math.min(want, (sp.ceil - sp.floor) * 0.55)) : gy + want;
   }
@@ -1113,10 +1122,12 @@ export class StrikeMode extends CombatMode {
   _group(spec, C, r1 = 25, r2 = 70) {
     const c = this.combat, rnd = this.rr, pick = this.rp, lvl = this.lvl, out = [], S = this._inState(C);   // S: 코앞·눈앞에 나타나지 않게 (_okSpot · _inbound)
     for (let i = 0; i < spec.length; i += 2) {
-      const kind = this.tight && INDOOR_SWAP[spec[i]] ? INDOOR_SWAP[spec[i]] : spec[i], n = spec[i + 1];
+      let kind0 = this.tight && INDOOR_SWAP[spec[i]] ? INDOOR_SWAP[spec[i]] : spec[i], n = spec[i + 1];
       for (let j = 0; j < n; j++) {
         const p = C.clone().addScaledVector(this.axis, rnd(r1, r2)).add(new V3(rnd(-45, 45), 0, rnd(-45, 45)));
         if (this.indoor && this.s.world.def.land && !this.s.world.def.land(p.x, p.z)) { p.x = C.x + rnd(-8, 8); p.z = C.z + rnd(-8, 8); }   // 실내 맵: 암반 속·광장 밖은 고르지 않는다
+        let kind = kind0;
+        if (kind === "tank" && this._narrowAt(p)) kind = "drone";   // 좁은 자리(건물·절벽 사이)에는 전차 대신 드론
         let a = null;
         if (KINDS[kind] || kind === "carrier" || kind === "mech") {
           const type = KINDS[kind] ? (kind === "ship" ? pick(KINDS[kind]) : rolePick(kind, tierOf(this), this.R())) : kind, ship = kind === "ship" || kind === "carrier";
