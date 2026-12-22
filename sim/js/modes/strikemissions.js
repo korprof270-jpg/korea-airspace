@@ -348,8 +348,9 @@ function installGates(P) {
     // 열린 공중 자리 (막히지 않고, 맵 안, 실내 맵은 열린 칸)
     _barOpenAt(x, z, up) {
       const w = this.s.world;
-      if (Math.abs(x) > w.size - 24 || Math.abs(z) > w.size - 24 || (w.def.land && !w.def.land(x, z))) return null;
+      if (Math.abs(x) > w.size - 48 || Math.abs(z) > w.size - 48 || (w.def.land && !w.def.land(x, z))) return null;   // 가장자리에서 48m 안쪽만
       if (this.tight) { const p = new V3(x, this._airY(x, z, 6), z); return w.col.blocked(p, 3.6) ? null : p; }
+      if (w.waterY !== undefined && w.h(x, z) <= w.waterY + 0.6) return null;   // 물 위·맵 밖 바다에는 목표를 두지 않는다 (닿을 수 없다)
       for (const dy of [0, 9, 18, 30]) { const p = new V3(x, w.h(x, z) + up + dy, z); if (!w.col.blocked(p, 3.6)) return p; }   // 숲·탑이 빽빽한 곳은 위로
       return null;
     },
@@ -397,7 +398,7 @@ function installGates(P) {
           const ang = a0 + sg * o; let free = true;
           for (const r of [R + 26, R + 10, R, R - 10, R - 26]) for (const hh of [8, 18, 30]) {
             const q = new V3(C.x + Math.cos(ang) * r, 0, C.z + Math.sin(ang) * r);
-            if (Math.abs(q.x) > w.size - 24 || Math.abs(q.z) > w.size - 24 || (w.def.land && !w.def.land(q.x, q.z))) { free = false; continue; }
+            if (Math.abs(q.x) > w.size - 48 || Math.abs(q.z) > w.size - 48 || (w.def.land && !w.def.land(q.x, q.z)) || (w.waterY !== undefined && w.h(q.x, q.z) <= w.waterY + 0.6)) { free = false; continue; }
             q.y = this.tight ? this._airY(q.x, q.z, 6) + (hh > 18 ? 2 : 0) : w.h(q.x, q.z) + hh;
             if (w.col.blocked(q, 3.8)) free = false;
           }

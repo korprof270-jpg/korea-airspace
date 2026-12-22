@@ -1,6 +1,7 @@
 // 처음 하는 사람용 안내: 환영 → 메인 메뉴 둘러보기(조작법 포함) → 스토리 화면·격납고에 처음 들어갈 때 → 첫 비행 코치
 //  화면 요소 위에 말풍선을 띄우는 코치마크. 언제든 건너뛸 수 있고, 설정 > 조종의 ‘안내 다시 보기’로 처음부터 다시 본다
 //  진행은 localStorage("fpv-tutorial-v1") 에 { done: { welcome, main, story, hangar, flight } } 로 저장 (접근 실패는 무시)
+import { hdWants } from "./gfx.js";
 import { settings, STICK_MODES } from "./config.js";
 
 const KEY = "fpv-tutorial-v1";
@@ -180,7 +181,7 @@ export class Tutorial {
       ...(session.mode && session.mode.combat ? [{ text: "<b>전투</b> — <kbd>Space</kbd> 레이저 · <kbd>F</kbd> 미사일(조준선 근처 자동 락온) · <kbd>E</kbd> 아이템", wait: 7 }] : []),
     ];
     const el = (this.fl = document.createElement("div"));
-    el.className = "tutfly holo";
+    el.className = "tutfly holo" + (hdWants() ? " hdt" : "");
     el.innerHTML = `<div class="tf-t"></div><div class="tf-p"></div><button data-t="off" class="ghost">안내 끄기</button>`;
     el.querySelector("button").addEventListener("click", () => { this.mark("flight"); this.stopFlight(); });
     document.body.appendChild(el);

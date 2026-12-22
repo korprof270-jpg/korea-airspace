@@ -1169,6 +1169,9 @@ body.nocur, body.nocur * { cursor: none !important; }
 .holo .holo-h { color: var(--hc); font-weight: 800; font-size: 12px; letter-spacing: 0.12em; }
 .tutfly.holo { border-width: 1px; box-shadow: 0 0 18px color-mix(in srgb, var(--hc) 35%, transparent), inset 0 0 22px color-mix(in srgb, var(--hc) 14%, transparent); }
 .tutfly.holo.ok { --hc: #6dffa8; }
+/* 실사 설정: 안내 창도 차분한 계기판 톤 (번짐·형광 줄임) */
+.tutfly.holo.hdt { --hc: #b9cdd8; border-color: rgba(185, 205, 216, 0.55); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45); }
+.tutfly.holo.hdt.ok { --hc: #a8d8bc; }
 .tutfly.holo .tf-p { color: color-mix(in srgb, var(--hc) 70%, #9fb3c8); }
 .tutfly.holo button { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .holo, .holo::after { animation: none; } }
