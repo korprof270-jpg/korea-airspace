@@ -374,7 +374,7 @@ export class UI {
     }, 4800);
   }
   // 앱을 열면 시작 영상(실행마다 한 번) → 타이틀(START) → 메인 메뉴. 메뉴 음악은 타이틀부터.
-  // 브라우저가 소리를 막으면 소리 없이 틀고 소리 단추를 보여 준다
+  // 브라우저가 소리를 막으면(누르기 전) 첫 장면에서 재생 단추를 띄우고, 누르면 처음부터 소리와 함께 튼다. 그 뒤에 누르면 건너뛰기
   a_enter() {
     if (this.screen === "intro") return this.a_introskip();
     if (this.screen === "title") this.show("main");
@@ -384,8 +384,7 @@ export class UI {
     const v = (this._introV = document.createElement("video"));
     v.playsInline = true; v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", ""); v.preload = "auto"; v.disablePictureInPicture = true; v.src = "img/title/intro.mp4";
   }
-  s_intro() { return `<div class="screen intro" data-a="introskip" aria-label="시작 영상 — 누르면 건너뛰기"><button class="isnd" data-a="introsnd" aria-label="소리 켜기" hidden>🔇</button></div>`; }
-  a_introsnd() { const v = this._introV, b = this.root.querySelector(".isnd"); if (v) { v.muted = false; try { v.volume = clamp(settings.volume ?? 1, 0, 1); } catch (_) { /* 무시 */ } } if (b) b.hidden = true; }
+  s_intro() { return `<div class="screen intro" data-a="introskip" aria-label="시작 영상 — 누르면 건너뛰기"><span class="iplay" hidden aria-hidden="true"></span></div>`; }
   _introPlay() {
     this._introLoad();
     const v = this._introV, box = this.root.querySelector(".intro");
@@ -393,12 +392,20 @@ export class UI {
     v.muted = !!settings.mute; try { v.volume = clamp(settings.volume ?? 1, 0, 1); } catch (_) { /* iOS 는 기기 음량만 */ }
     v.onended = () => this._introEnd(); v.onerror = () => this._introEnd(true);
     const go = () => { const p = v.play(); return p && p.catch ? p : Promise.resolve(); };
-    go().catch(() => { if (this._introOut) return; v.muted = true; const b = this.root.querySelector(".isnd"); if (b && !settings.mute) b.hidden = false; return go().catch(() => this._introEnd(true)); });   // 소리가 막히면 소리 없이라도
+    this._introGo = go; this._introWait = false;
+    go().catch(() => { if (this._introOut) return; this._introWait = true; const b = this.root.querySelector(".iplay"); if (b) b.hidden = false; try { v.currentTime = 0.05; } catch (_) { /* 첫 장면을 보여 준다 */ } });
     // 한동안 한 장면도 나아가지 않으면(느린 연결) 기다리지 않고 타이틀로
     let last = -1, at = performance.now(); clearInterval(this._introW);
-    this._introW = setInterval(() => { const n = performance.now(); if (document.hidden) { v.pause(); at = n; return; } if (v.paused && !v.ended && !this._introOut && last >= 0) go().catch(() => {}); if (v.currentTime !== last) { last = v.currentTime; at = n; } else if (n - at > (last > 0 ? 5000 : 8000)) this._introEnd(true); }, 250);
+    this._introW = setInterval(() => { const n = performance.now(); if (this._introWait) { at = n; return; } if (document.hidden) { v.pause(); at = n; return; } if (v.paused && !v.ended && !this._introOut && last >= 0) go().catch(() => {}); if (v.currentTime !== last) { last = v.currentTime; at = n; } else if (n - at > (last > 0 ? 5000 : 8000)) this._introEnd(true); }, 250);
   }
-  a_introskip() { if (performance.now() - (this._introT0 || 0) > 350) this._introEnd(); }   
+  a_introskip() {
+    if (this._introWait) {   // 첫 누름: 소리와 함께 처음부터
+      this._introWait = false; this._introT0 = performance.now(); const b = this.root.querySelector(".iplay"), v = this._introV; if (b) b.hidden = true;
+      try { v.currentTime = 0; } catch (_) { /* 무시 */ }
+      this._introGo().catch(() => { if (this._introOut) return; v.muted = true; return this._introGo().catch(() => this._introEnd(true)); }); return;
+    }
+    if (performance.now() - (this._introT0 || 0) > 350) this._introEnd();
+  }
   _introEnd(now) {
     if (this._introOut) return; this._introOut = true;
     clearInterval(this._introW);
