@@ -408,4 +408,18 @@ export function hdBackdrop(world, mapId) {
   if (HD.tex[name]) set(HD.tex[name], 1);
   else hdSky(name).then((t) => { if (t && world.scene === sc) set(t, 0.6); });
 }
+// 실사 톤: 모델 속 툰 재질(MeshToonMaterial)을 물리 기반 재질로 바꾼다 (함대전 전투기 등). 켜 있지 않으면 아무것도 안 한다
+//  광택이 있던 재질(spec)은 금속 느낌, 아닌 것은 무광. 우주 배경이 선체에 비친다
+export function hdPbrify(root) {
+  if (!hdActive() || !root) return root;
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material || Array.isArray(o.material) || !o.material.isMeshToonMaterial) return;
+    const s = o.material, sp = s.toon && s.toon.spec ? s.toon.spec.value.x + s.toon.spec.value.y + s.toon.spec.value.z : 0;
+    const m = new THREE.MeshStandardMaterial({ color: s.color, vertexColors: s.vertexColors, metalness: sp > 0.3 ? 0.8 : 0.2, roughness: sp > 0.3 ? 0.32 : 0.72, envMapIntensity: sp > 0.3 ? 1.2 : 0.5, side: s.side });
+    m.userData.keepPbr = true;
+    hdSky("space").then((t) => { if (t) { m.envMap = t; m.needsUpdate = true; } });
+    s.dispose(); o.material = m;
+  });
+  return root;
+}
 export function hdPreload() { if (hdWants()) { hdSky("space"); hdSky("citysky"); } }

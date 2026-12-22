@@ -10,6 +10,7 @@
 //  · 그리기 비용: 선체는 재질 4개(정점 색)로 합치고, 포탑은 함선마다 InstancedMesh 2개, 불꽃·항해등은 셰이더 하나.
 //    탄·포탄·경고 원·사건은 미리 만든 풀을 돌려 쓰고 매 프레임 새 객체를 만들지 않는다
 //  · 온라인·PvP·AOS·데스매치에는 나오지 않는다
+import { hdPbrify } from "./gfx.js";
 import * as THREE from "../vendor/three.module.min.js";
 import { settings } from "./config.js";
 import { makeEscortCraft } from "./ships.js";
@@ -933,6 +934,7 @@ export class Fleet {
   }
   _launch(cs) {
     const side = cs.side, model = side ? (factionModel(this.enemyStyle, "jet", 0xff2d3d) || makeEscortCraft(0xb03040)) : makeEscortCraft(0x2f6fb0);
+    hdPbrify(model);   // 실사 설정이면 물리 기반 재질로
     model.scale.multiplyScalar(side ? 1 : 1.1);
     this.w.scene.add(model);
     const L = cs.model.userData.launch;   // 격납고 통로(기함) 또는 배 밑에서 나온다

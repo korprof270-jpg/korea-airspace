@@ -6,6 +6,15 @@ import * as THREE from "../vendor/three.module.min.js";
 import * as FW from "./fleetwarcore.js";
 import { planetTexture, ringTexture, ringGeo } from "./fleetwarholo.js";
 import { toonMat } from "./toon.js";
+import { hdActive, hdSky } from "./gfx.js";
+// 함선·전투기 선체 재질: 실사 설정이면 물리 기반 금속 (우주 배경이 비친다), 아니면 툰
+function battleHull() {
+  if (!hdActive()) return toonMat({ color: 0xffffff, vertexColors: true, spec: 0.7, shine: 70, rim: 0.55, rimEdge: 0.5, metal: true, env: 0.85, soft: 0.7, sheen: 0.35, side: THREE.DoubleSide });
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.85, roughness: 0.36, envMapIntensity: 1.3, side: THREE.DoubleSide });
+  m.userData.keepPbr = true;
+  hdSky("space").then((t) => { if (t) { m.envMap = t; m.needsUpdate = true; } });
+  return m;
+}
 
 const V3 = THREE.Vector3, PI = Math.PI;
 const QN = {
@@ -222,7 +231,7 @@ export class SpaceBattle {
     this.sunV = new V3(-0.55, 0.3, -0.75).normalize(); this.t = 0; this.W = 1; this.H = 1; this.B = null; this.me = null;
     if (!host) { this.sun = new THREE.DirectionalLight(0xffffff, 2.8); sc.add(this.sun); sc.add(this.sun.target); this.hemi = new THREE.HemisphereLight(0xbfd4ff, 0x30384c, 1.1); sc.add(this.hemi); }
     this.mats = {
-      hull: toonMat({ color: 0xffffff, vertexColors: true, spec: 0.7, shine: 70, rim: 0.55, rimEdge: 0.5, metal: true, env: 0.85, soft: 0.7, sheen: 0.35, side: THREE.DoubleSide }),
+      hull: battleHull(),
       glow: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false }),
     };
     this.wrecks = new Map(); this.bolts = []; this.pt = [[], []]; this.deb = []; this.later = []; this.shakeT = 0; this.php = 1; this.cam = { x: 0, y: 0, z: 0, v: new V3() };
