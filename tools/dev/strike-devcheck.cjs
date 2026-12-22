@@ -1,13 +1,13 @@
 // 돌파 작전 장치 좌표 검사: 맵마다 돌파 작전을 열어 strikezones.js 의 dev 점이 구조물 속이 아닌지, 땅 위인지, 비행 한계 안인지 본다
 //  + 구역 이웃(비행로 그래프)을 찍는다.  사용: node tools/dev/strike-devcheck.cjs [맵 ...]
 const { chromium } = require("playwright");
-const ALL = ["city", "city_r1", "city_r2", "city_r3", "canyon_r1", "canyon_r2", "canyon_r3", "airbase_r1", "airbase_r2", "airbase_r3", "island_r1", "island_r2", "island_r3", "canyon", "factory", "snow", "island", "moon", "empire", "airbase", "orbit", "outpost", "vault", "foundry", "spaceport", "frost", "ail", "aildune", "ailsea", "ailwood", "ailsky"];
+const ALL = ["city", "city_r1", "city_r2", "city_r3", "canyon_r1", "canyon_r2", "canyon_r3", "airbase_r1", "airbase_r2", "airbase_r3", "island_r1", "island_r2", "island_r3", ...["factory", "snow", "frost", "outpost", "spaceport", "vault", "foundry", "empire", "orbit", "ail", "aildune", "ailwood", "ailsea", "ailsky"].flatMap((b) => [1, 2, 3].map((k) => `${b}_r${k}`)).filter((i) => !["factory_r2", "snow_r2", "frost_r2", "outpost_r2", "spaceport_r2", "orbit_r2", "ail_r2"].includes(i)), "canyon", "factory", "snow", "island", "moon", "empire", "airbase", "orbit", "outpost", "vault", "foundry", "spaceport", "frost", "ail", "aildune", "ailsea", "ailwood", "ailsky"];
 (async () => {
   const maps = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
   const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const page = await b.newPage({ viewport: { width: 640, height: 360 } });
   const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-  await page.goto("http://localhost:8765/index.html");
+  await page.goto(`http://localhost:${process.env.PORT || 8765}/index.html`);
   await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
   let bad = 0;
   for (const id of maps) {

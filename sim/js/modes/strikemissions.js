@@ -98,7 +98,7 @@ export function installMissions(P) {
         this._push(mx.parts);
         // 지키는 포탑(장치 발치) + 적 무리 (실내: 약점마다 지키는 무리 + 보호막)
         const tn = k === "destroy" ? 2 : 1;
-        for (let i = 0; i < tn; i++) { const p = pts[i % pts.length]; const t = c.spawnTurret(p.x + (i ? -14 : 14), p.z + (i ? 10 : -10), 1, { name: "방어 포탑", hp: Math.round(140 * lvl), range: 80 }); this._push([t]); }
+        for (let i = 0; i < tn; i++) { const p = pts[i % pts.length], [tx, tz] = this._dryNear(p.x + (i ? -14 : 14), p.z + (i ? 10 : -10)); const t = c.spawnTurret(tx, tz, 1, { name: "방어 포탑", hp: Math.round(140 * lvl), range: 80, free: false }); this._push([t]); }
         if (tight) this._xPacks(mx.parts); else this._push(this._group(["robot", 1, "drone", this._cnt(3)], C, 0, 45));
         mx.gap = Math.round((d.gap || 30) * (tight ? 1.6 : 1)); mx.left = 0; mx.cur = 0;
       }
@@ -342,6 +342,13 @@ function installGates(P) {
       const via = (sp.v || []).map((n) => Z.findIndex((e) => e.name === n)).filter((i) => i >= 0 && i !== zi);
       const p = this._gs(z.x, z.z, Math.min(z.r || 25, 25), 8).clone();
       return { type, pos: p, name: z.name, zi, goal: zoneGoal(z, type), what: z.what, dev, via: via.length ? via : null, bar: sp.bar || null, evt: sp.evt || null, plot: true };
+    },
+
+    // 포탑 자리: 물속이면 가까운 마른 땅으로 옮긴다 (없으면 그대로)
+    _dryNear(x, z) {
+      const w = this.s.world, wy = w.waterY, q = this.combat.openSpot(x, z); x = q.x; z = q.z; if (wy === undefined || w.h(x, z) > wy + 0.6) return [x, z];
+      for (let r = 6; r <= 72; r += 6) for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r, h = w.h(u, v); if (h > wy + 0.6 && !w.col.solidAt(new V3(u, h + 1.6, v), 1.4)) return [u, v]; }
+      return [x, z];
     },
 
     // ── 장벽 ──

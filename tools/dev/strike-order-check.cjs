@@ -5,7 +5,7 @@ const { chromium } = require("playwright");
   const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const page = await b.newPage({ viewport: { width: 640, height: 360 } });
   const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-  await page.goto("http://localhost:8765/index.html"); await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
+  await page.goto(`http://localhost:${process.env.PORT || 8765}/index.html`); await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
   const cases = [["earth", 1], ["earth", 4], ["earth", 8], ["machine", 11], ["machine", 12], ["machine", 15], ["ail", 14]];
   let bad = 0;
   for (const [c, op] of cases) for (const tier of ["normal", "hard", "hell"]) {

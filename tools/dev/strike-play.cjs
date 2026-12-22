@@ -18,7 +18,7 @@ const OPN = (id, k) => { const m = /_(r\d+)$/.exec(id), [a, b] = GROUPS[(m && m[
   const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const page = await b.newPage({ viewport: { width: 960, height: 540 } });
   const errs = []; page.on("pageerror", (e) => errs.push(e.message + " " + (e.stack || "").split("\n")[1]));
-  await page.goto("http://localhost:8765/index.html");
+  await page.goto(`http://localhost:${process.env.PORT || 8765}/index.html`);
   await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
   await page.evaluate(() => { window.__game.frame = () => {}; window.__game.ui.hide(); });
   let fails = 0;

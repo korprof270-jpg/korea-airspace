@@ -4,6 +4,7 @@
 import * as THREE from "../../vendor/three.module.min.js";
 
 export function lane(w, pts, o = {}) {
+  if (w.noLanes) return;   // 지역 맵에 옮겨 심는 중(region/graft.js): 기본맵의 비행로 표시는 옮기지 않는다
   const color = o.color ?? 0x5ff0ff, step = o.step || 18, half = (o.width || 22) / 2, up = o.up ?? 0.3;
   let carry = 0;
   for (let i = 0; i < pts.length - 1; i++) {

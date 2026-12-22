@@ -15,7 +15,7 @@ if (process.argv.includes("--pick")) {   // 2막 변형 고르기: 구역이 하
     if (n <= 15) { bump(id + "#" + V.stageSpec(D, n).op); continue; }
     let best = null; const g = V.opGroup(n);
     for (let v = reg ? 1 : 2; v <= (reg ? g.to - g.from + 1 : 8); v++) {
-      (V.PICK[n] = V.PICK[n] || {})[id] = v; const sp = V.stageSpec(D, n); if (n === 22 && reg && !sp.surface) continue; if (n !== 22 && sp.surface) continue;
+      (V.PICK[n] = V.PICK[n] || {})[id] = v; const sp = V.stageSpec(D, n); if (n === 22 && reg && D.surface && !sp.surface) continue; if (n !== 22 && sp.surface) continue;
       const k = drop(D, sp, P), s = k.length * 100 + (used[id + "#" + sp.op] || 0) * 10 + (n === g.to ? 8 - v : 0) * 0.5; if (!best || s < best.s) best = { s, v, k, op: sp.op };
     }
     pick[n] = pick[n] || {}; pick[n][id] = best.v; V.PICK[n][id] = best.v; bump(id + "#" + best.op); if (best.k.length) console.log(`! ${c.id}:${n} ${id}: ${best.k.map((e) => e.join("←")).join(", ")}`);

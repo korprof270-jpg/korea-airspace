@@ -57,21 +57,21 @@ export function strikeMapId(base, op) {
 export const groupRegion = (base, g) => (g.tag && REGION_MAPS[`${baseOf(base)}_${g.tag}`]) || null;
 // 2막(16~30): 미션 → { 실제 맵: 변형 번호 }. 줄거리의 구역이 적 본진·성문·출발 기지와 겹치지 않는 변형을 골라 둔 것 (tools/dev/plot-check.mjs --pick 이 계산한다)
 export const PICK = {
-  16: { frost: 3, spaceport: 4, ailsky: 3 },
-  17: { canyon_r1: 1, foundry: 6, aildune: 2 },
-  18: { island_r1: 1, outpost: 2, ailwood: 3 },
-  19: { snow: 4, orbit: 3, ailsea: 4 },
-  20: { airbase_r1: 5, vault: 8, ail: 5 },
-  21: { island_r2: 1, empire: 2, aildune: 5 },
-  22: { airbase_r2: 2, foundry: 8, ailsky: 2 },
-  23: { city_r3: 1, outpost: 5, ailwood: 4 },
-  24: { factory: 3, spaceport: 5, ail: 2 },
-  25: { canyon_r3: 1, vault: 2, ailsea: 2 },
-  26: { island_r3: 1, orbit: 2, aildune: 4 },
-  27: { airbase_r3: 5, empire: 7, ailsky: 8 },
-  28: { canyon: 2, foundry: 2, ailwood: 8 },
-  29: { airbase: 2, spaceport: 8, ailsea: 6 },
-  30: { moon: 8, orbit: 8, ail: 6 },
+  16: { frost_r1: 1, spaceport_r1: 1, ailsky_r1: 1 },
+  17: { canyon_r1: 1, foundry_r1: 1, aildune_r1: 1 },
+  18: { island_r1: 1, outpost_r1: 1, ailwood_r1: 1 },
+  19: { snow_r1: 1, orbit_r1: 1, ailsea_r1: 1 },
+  20: { airbase_r1: 5, vault_r1: 5, ail_r1: 5 },
+  21: { island_r2: 1, empire_r2: 1, aildune_r2: 1 },
+  22: { airbase_r2: 2, foundry_r2: 2, ailsky_r2: 2 },
+  23: { city_r3: 1, outpost_r3: 1, ailwood_r3: 1 },
+  24: { factory_r3: 1, spaceport_r3: 1, ail_r3: 1 },
+  25: { canyon_r3: 1, vault_r3: 1, ailsea_r3: 1 },
+  26: { island_r3: 1, orbit_r3: 1, aildune_r3: 1 },
+  27: { airbase_r3: 5, empire_r3: 5, ailsky_r3: 5 },
+  28: { canyon: 2, foundry: 2, ailwood: 2 },
+  29: { airbase: 2, spaceport: 2, ailsea: 3 },
+  30: { moon: 8, orbit: 8, ail: 7 },
 };
 // (실제 맵 def, 작전) → 변형 번호. region: 지역 맵인지 · v: 기본맵 표/자동 단계(1~8) · local: 묶음 안 순서(1~)
 export function stageVar(def, op) {
@@ -295,8 +295,8 @@ export function autoStage(def, op) {
   if (base === "mist" && op === 4) tod = "mist";
   // 출발: 1단계는 기본 출발 기지, 뒤로 갈수록 기본 출발 방향을 좌우로 돌리며(rot) 맵 안쪽(depth)의 구역에서 — 점점 적진 깊숙이
   const Z = ZONES[def.id] || [], mc = def.combat || { blue: [-150, 150] }, aS = Math.atan2(mc.blue[1], mc.blue[0]), r0 = Math.hypot(mc.blue[0], mc.blue[1]);
-  let start = null;
-  if (op > 1 && Z.length >= 6) {
+  let start = null;   // def.lineStart(regionplan.js 맵): 구역이 출발 기지에서 요새 쪽으로 차례로 놓여 있어 출발 자리를 바꾸지 않는다
+  if (!def.lineStart && op > 1 && Z.length >= 6) {
     const a = aS + A.rot, tx = Math.cos(a) * r0 * A.depth, tz = Math.sin(a) * r0 * A.depth;
     start = Z.slice().sort((p, q) => Math.hypot(p.x - tx, p.z - tz) - Math.hypot(q.x - tx, q.z - tz))[0].name;
   }

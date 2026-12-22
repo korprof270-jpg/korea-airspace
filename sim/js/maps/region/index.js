@@ -13,6 +13,7 @@ import airbaseR3 from "./airbase-r3.js";
 import islandR1 from "./island-r1.js";
 import islandR2 from "./island-r2.js";
 import islandR3 from "./island-r3.js";
+import { GRAFT_MAPS } from "./graft.js";
 
 export const REGION_MAPS = {
   [cityR1.id]: cityR1,
@@ -27,6 +28,7 @@ export const REGION_MAPS = {
   [islandR1.id]: islandR1,
   [islandR2.id]: islandR2,
   [islandR3.id]: islandR3,
+  ...GRAFT_MAPS,   // V2.59: 나머지 14개 기본맵의 지역 맵 34개 (값: modes/regionplan.js)
 };
 // id 로 지역 맵 찾기 (없으면 null)
 export const regionMap = (id) => REGION_MAPS[id] || null;
