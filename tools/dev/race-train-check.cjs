@@ -46,7 +46,9 @@ window.__lib = {
   gatePts(G, THREE, k = 1) {
     const out = [], inner = [], V = (x, y) => new THREE.Vector3(x, y, 0).applyQuaternion(G.q).add(G.pos);
     if (G.type === "ring" || G.type === "hoop") { const R = G.r * k; for (let j = 0; j < 24; j++) { const a = j / 24 * Math.PI * 2; out.push(V(Math.cos(a) * (R + 0.2), Math.sin(a) * (R + 0.2))); if (j % 3 === 0) inner.push(V(Math.cos(a) * R * 0.6, Math.sin(a) * R * 0.6)); } }
-    else if (G.type === "square" || G.type === "flag") { const hw = G.w / 2 * k, hh = G.h / 2 * k; for (let k = 0; k < 8; k++) { const t = k / 8; for (const [x, y] of [[-hw + 2 * hw * t, -hh], [hw, -hh + 2 * hh * t], [hw - 2 * hw * t, hh], [-hw, hh - 2 * hh * t]]) out.push(V(x * 1.04, y * 1.04)); } for (const [x, y] of [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]]) inner.push(V(hw * x, hh * y)); }
+    else if (G.type === "zone") { for (let i = 0; i < 9; i++) for (let j = 0; j < 5; j++) inner.push(V((i / 8 - 0.5) * G.w * 0.95, G.lo + (G.hi - G.lo) * j / 4)); }
+    else if (G.type === "flag") { for (let i = 0; i < 8; i++) for (const s of [-1, 1]) out.push(V(s * G.w / 2, 0.5 + (G.h - 0.5) * i / 7)); }
+    else if (G.type === "square") { const hw = G.w / 2 * k, hh = G.h / 2 * k; for (let k = 0; k < 8; k++) { const t = k / 8; for (const [x, y] of [[-hw + 2 * hw * t, -hh], [hw, -hh + 2 * hh * t], [hw - 2 * hw * t, hh], [-hw, hh - 2 * hh * t]]) out.push(V(x * 1.04, y * 1.04)); } for (const [x, y] of [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]]) inner.push(V(hw * x, hh * y)); }
     else { const R = (G.r || 3) * k; for (let j = 0; j <= 12; j++) { const a = j / 12 * Math.PI; out.push(V(Math.cos(a) * (R + 0.2), Math.sin(a) * (R + 0.2))); } }
     return { out, inner };
   },
@@ -68,7 +70,7 @@ async function raceChecks(b, which = "new") {
         const s = await L.open({ mode: "race", map: id, track: tid, laps: 2, rivals: 5, difficulty: "hard" }, Q);
         const buildMs = Math.round(performance.now() - t0);
         const m = s.mode, w = s.world, col = w.col, n = m.gates.length;
-        out.push(`gates ${n} · line ${m.L.toFixed(0)}m · build ${buildMs}ms`);
+        out.push(`gates ${n} (구간 ${m.gates.filter((g) => g.type === "zone").length} · 1.8배 ${m.gates.filter((g) => g.type !== "zone" && (g.def.k || 1.8) === 1.8).length}) · line ${m.L.toFixed(0)}m · build ${buildMs}ms`);
         const body = s.player.body;
         // 출발 자리
         if (col.blocked(body.pos, 0.7) && body.pos.y - w.h(body.pos.x, body.pos.z) > 0.6 && col.blocked(body.pos, 0.2)) bad.push("출발 자리가 막힘");   // 출발대(기둥 위 발판)에 서 있는 것은 막힘이 아니다
@@ -81,11 +83,11 @@ async function raceChecks(b, which = "new") {
           const { out: ring, inner } = L.gatePts(G, THREE);
           const nb = ring.filter((p) => col.blocked(p, 0.25)).length, ni = inner.filter((p) => col.blocked(p, 0.6)).length;
           if (nb && which === "old") {   // 예전 코스: 1.4배 이전 크기에서도 막혀 있었는지 가른다
-            const g0 = L.gatePts(G, THREE, 1 / 1.4), nb0 = g0.out.filter((p) => col.blocked(p, 0.25)).length;
+            const g0 = L.gatePts(G, THREE, 1 / (G.def.k || 1.4)), nb0 = g0.out.filter((p) => col.blocked(p, 0.25)).length;
             if (nb > nb0 + 1) bad.push(`게이트 ${i + 1}(${G.type}) 1.4배로 새로 막힘 ${nb0}→${nb}/${ring.length}`); else out.push(`(예전부터) 게이트 ${i + 1} 틀 ${nb0}→${nb}`);
           } else if (nb) bad.push(`게이트 ${i + 1}(${G.type}) 틀 ${nb}/${ring.length}곳이 지형·구조물 속`);
-          if (ni) { const ni0 = which === "old" ? L.gatePts(G, THREE, 1 / 1.4).inner.filter((p) => col.blocked(p, 0.6)).length : 0; if (ni > ni0) bad.push(`게이트 ${i + 1} 구멍 안쪽이 막힘 ${ni0}→${ni}`); }
-          const minR = G.type === "square" ? Math.min(G.w, G.h) / 2 : G.r;
+          if (ni) { const ni0 = which === "old" ? L.gatePts(G, THREE, 1 / (G.def.k || 1.4)).inner.filter((p) => col.blocked(p, 0.6)).length : 0; if (ni > ni0) bad.push(`게이트 ${i + 1} 구멍 안쪽이 막힘 ${ni0}→${ni}`); }
+          const minR = G.type === "zone" ? Math.min(G.w / 2, G.hi) : G.type === "flag" ? G.w / 2 : G.type === "square" ? Math.min(G.w, G.h) / 2 : G.r;
           if (minR < 2.6) bad.push(`게이트 ${i + 1} 너무 작음 ${minR.toFixed(2)}`);
         });
         // 레이싱 라인(곡선)이 막히지 않았는가
@@ -110,7 +112,7 @@ async function raceChecks(b, which = "new") {
             const u = open ? Math.min(1, d / Ltot) : (((d % Ltot) + Ltot) % Ltot) / Ltot;
             cv.getPointAt(u, cur); cv.getTangentAt(u, tan); if (open && d > Ltot) cur.addScaledVector(tan, d - Ltot);
             right.crossVectors(tan, up).normalize();
-            const g = m.gates[m.next], mr = g ? (g.type === "square" ? Math.min(g.w, g.h) / 2 : g.r) : 0;
+            const g = m.gates[m.next], mr = g ? (g.type === "zone" ? Math.min(-g.lo, g.hi) : g.type === "flag" ? 3 : g.type === "square" ? Math.min(g.w, g.h) / 2 : g.r) : 0;
             cur.addScaledVector(right, off[0] * mr).addScaledVector(up, off[1] * mr);
             m.physicsStep(prev, cur); prev.copy(cur);
           }

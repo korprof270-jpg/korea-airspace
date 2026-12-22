@@ -90,7 +90,8 @@ export class RaceGuide {
     }
     // 표지 배치
     const g = gate, t = g.type;
-    this.top = t === "square" ? g.h / 2 : t === "flag" ? g.h - Math.min(g.h, 4) * 0.5 : t === "arch" ? g.r * 0.55 : g.r;
+    this.top = t === "zone" ? g.hi : t === "square" ? g.h / 2 : t === "flag" ? g.h - (g.def.cy || Math.min(g.h, 4) * 0.5) : t === "arch" ? g.r * 0.55 : g.r;
+    for (const r of this.rings) r.visible = t !== "zone" && t !== "flag";   // 구간과 깃발에는 둥근 표지를 두지 않는다
     this.rad = t === "square" ? Math.max(g.w, g.h) * 0.56 : t === "flag" ? g.w / 2 : g.r;
     g.center(this.beacon.position);
     this.pillar.position.y = this.top + 3.2;

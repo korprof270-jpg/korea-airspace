@@ -71,7 +71,7 @@ let _wp = new Float32Array(3 * 4096), _remap = new Int32Array(4096);
 // 레이싱 게이트 충돌: 끄면 게이트 틀에 부딪히지 않고 그대로 통과한다
 const GATE_COLLIDE = false;
 // 레이싱 게이트 크기 배율: 틀·통과 판정·안내 표지가 모두 이 값을 따른다 (코스 정의의 w·h·r 은 예전 크기 기준 그대로 둔다)
-export const GATE_SCALE = 1.4;
+export const GATE_SCALE = 1.8;
 
 const _lodV = new THREE.Vector3();
 
@@ -744,8 +744,17 @@ const GATE_COLORS = { idle: 0xff6a12, next: 0x25ff6a, after: 0x1f9bff, done: 0x3
 const GATE_POWER = { idle: 1.7, next: 3.2, after: 2.0, done: 0.12 };
 const _l0 = new THREE.Vector3(), _l1 = new THREE.Vector3();
 
+export const ZONE_D = 12;   // 구간(zone)의 길이(m)
+let _feather = null;
+export function featherG() {   // 깃대 쪽이 x=0, 높이 0~1, 폭 1 인 깃털 깃발
+  if (_feather) return _feather;
+  const h = new THREE.Shape(); h.moveTo(0, 0); h.quadraticCurveTo(0.75, 0.1, 0.85, 0.5); h.quadraticCurveTo(0.95, 0.9, 0.45, 1); h.quadraticCurveTo(0.08, 1, 0, 0.86); h.closePath();
+  return (_feather = new THREE.ShapeGeometry(h, 8));
+}
+
 export class Gate {
-  // def: { t: square|ring|flag|arch|hoop, p:[x,y,z], yaw(도), pitch(도), w, h, r }
+  // def: { t: square|ring|flag|arch|hoop|zone, p:[x,y,z], yaw(도), pitch(도), w, h, r, k(크기 배율), cy(깃발: 통과 중심 높이) }
+  //  zone = 틀 없는 구간: 폭 w, 높이 lo~hi 범위를 지나가면 통과 (모두 실제 미터)
   constructor(def, world, index) {
     this.def = def;
     this.index = index;
@@ -784,7 +793,7 @@ export class Gate {
   }
 
   _build(world) {
-    const d = this.def, V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
+    const d = this.def, K = d.k || GATE_SCALE, V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
     const groundY = world.h(this.pos.x, this.pos.z);
     const legs = (hw, bottom) => {
       // 기울어지지 않은 게이트는 바닥까지 다리를 내린다
@@ -793,7 +802,7 @@ export class Gate {
       if (drop > 0.3 && drop < 30) { this._bar(V(-hw, bottom), V(-hw, bottom - drop), 0.07, false); this._bar(V(hw, bottom), V(hw, bottom - drop), 0.07, false); }
     };
     if (this.type === "square") {
-      const hw = (this.w = (d.w || 3.4) * GATE_SCALE) / 2, hh = (this.h = (d.h || 3.0) * GATE_SCALE) / 2, r = 0.17;
+      const hw = (this.w = (d.w || 3.4) * K) / 2, hh = (this.h = (d.h || 3.0) * K) / 2, r = 0.17;
       this._bar(V(-hw, -hh), V(hw, -hh), r); this._bar(V(-hw, hh), V(hw, hh), r);
       this._bar(V(-hw, -hh), V(-hw, hh), r); this._bar(V(hw, -hh), V(hw, hh), r);
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) { // 모서리 블록
@@ -802,7 +811,7 @@ export class Gate {
       this.veil = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, hh * 2), this.veilMat);
       legs(hw, -hh);
     } else if (this.type === "ring" || this.type === "hoop") {
-      const R = (this.r = (d.r || (this.type === "hoop" ? 5 : 1.9)) * GATE_SCALE);
+      const R = (this.r = (d.r || (this.type === "hoop" ? 5 : 1.9)) * K);
       const hoop = this.type === "hoop";
       const tor = new THREE.Mesh(new THREE.TorusGeometry(R, hoop ? 0.24 : 0.2, 10, 56), this.mat);
       tor.castShadow = !hoop;
@@ -826,17 +835,25 @@ export class Gate {
       }
     } else if (this.type === "flag") {
       // 깃발 두 개 사이를 통과 (p 는 바닥 중앙)
-      const hw = (this.w = (d.w || 5) * GATE_SCALE) / 2; this.h = (d.h || 6) * GATE_SCALE;
+      const hw = (this.w = (d.w || 5) * K) / 2; this.h = (d.h || 6) * K;
       this.mat.side = THREE.DoubleSide;
       for (const sx of [-1, 1]) {
         this._bar(V(sx * hw, 0), V(sx * hw, this.h), 0.06, false);
-        const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.9, this.h * 0.7), this.mat);
-        fl.position.set(sx * (hw + 0.5), this.h * 0.62, 0);
+        const fl = new THREE.Mesh(featherG(), this.mat);   // 바람을 머금은 깃털 깃발
+        fl.scale.set(sx * this.h * 0.2, this.h * 0.82, 1); fl.position.set(sx * hw, this.h * 0.2, 0);
         this.group.add(fl);
       }
+    } else if (this.type === "zone") {
+      // 구간: 앞뒤 모서리 표시와 길이 방향 가는 선만 둔다. 가운데는 완전히 비어 있다
+      const hw = (this.w = d.w) / 2, lo = (this.lo = d.lo), hi = (this.hi = d.hi), D = ZONE_D / 2; this.h = hi - lo;
+      for (const sx of [-1, 1]) for (const [y, sy] of [[lo, 1], [hi, -1]]) {
+        this._bar(V(sx * hw, y, -D), V(sx * hw, y, D), 0.05);
+        for (const z of [-D, D]) { this._bar(V(sx * hw, y, z), V(sx * (hw - 2.2), y, z), 0.13); this._bar(V(sx * hw, y, z), V(sx * hw, y + sy * 1.8, z), 0.13); }
+      }
+      this.veil = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, D * 2).rotateX(-Math.PI / 2).translate(0, lo + 0.05, 0), this.veilMat);
     } else if (this.type === "arch") {
       // 공기 아치: 반원 아래를 통과 (p 는 바닥 중앙)
-      const R = (this.r = (d.r || 3.2) * GATE_SCALE);
+      const R = (this.r = (d.r || 3.2) * K);
       const tor = new THREE.Mesh(new THREE.TorusGeometry(R, 0.45, 10, 32, Math.PI), this.mat);
       tor.castShadow = true;
       this.group.add(tor);
@@ -850,7 +867,7 @@ export class Gate {
       }
     }
     // 진행 방향 표시(쉐브론)
-    if (this.type !== "hoop") {
+    if (this.type !== "hoop" && this.type !== "zone") {
       const ch = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 4), this.mat);
       ch.rotation.x = -Math.PI / 2;
       const top = this.type === "square" ? this.h / 2 + 0.4 : this.type === "ring" ? this.r + 0.35 : this.type === "arch" ? this.r + 0.6 : this.h + 0.3;
@@ -862,7 +879,7 @@ export class Gate {
   // 통과 지점의 중심(월드)
   center(out) {
     out.copy(this.pos);
-    if (this.type === "flag") out.y += Math.min(this.h, 4) * 0.5;
+    if (this.type === "flag") out.y += this.def.cy || Math.min(this.h, 4) * 0.5;
     else if (this.type === "arch") out.y += this.r * 0.45;
     return out;
   }
@@ -877,6 +894,7 @@ export class Gate {
     switch (this.type) {
       case "square": return Math.abs(x) < this.w / 2 && Math.abs(y) < this.h / 2;
       case "ring": case "hoop": return x * x + y * y < this.r * this.r;
+      case "zone": return Math.abs(x) < this.w / 2 && y > this.lo - 0.5 && y < this.hi + 0.5;
       case "flag": return Math.abs(x) < this.w / 2 && y > -0.5 && y < this.h + 4;
       case "arch": return y > -0.5 && x * x + y * y < this.r * this.r;
     }

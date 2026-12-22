@@ -1,13 +1,13 @@
 // 레이싱: 게이트(또는 경로 체크포인트)를 순서대로 통과. AI 라이벌, 랩 타임, 기록 저장
 import * as THREE from "../../vendor/three.module.min.js";
 import { Mode } from "./base.js";
-import { Gate, orientGates, GATE_SCALE } from "../world.js";
+import { Gate, orientGates, GATE_SCALE, ZONE_D } from "../world.js";
 import { buildDrone, botLook } from "../dronemodel.js";
 import { settings, submitRecord, records, fmtTime, clamp } from "../config.js";
 import { RaceGuide } from "./raceguide.js";
 import * as GP from "../garage.js";
 
-const PACE = { easy: 0.42, normal: 0.62, hard: 0.86 }, RACE_PACE = 0.76;   // 레이싱은 난이도를 고르지 않는다: 보통과 어려움 사이로 고정 (이야기 임무만 임무에 정한 값)
+const PACE = { easy: 0.42, normal: 0.62, hard: 0.86 }, RACE_PACE = 0.87;   // 레이싱은 난이도를 고르지 않는다: 보통과 어려움 사이로 고정 (이야기 임무만 임무에 정한 값)
 const NAMES = ["번개", "솔개", "매", "바람", "혜성", "제비", "유성"];
 const LEDS = [0xff3b4a, 0x3f9bff, 0xffc400, 0xb765ff, 0x35ff9a, 0xff7a2a, 0xff5fc0];   // 라이벌의 LED · 궤적 빛깔
 const RIVALS = 7;   // 자유 레이싱: 첫 게이트를 지나면 합류하는 봇 수
@@ -57,6 +57,7 @@ const _m = new THREE.Matrix4(), _x = new THREE.Vector3(), _y = new THREE.Vector3
 const UP = new THREE.Vector3(0, 1, 0);
 const GREEN = "#35ff7a";
 
+// 틀이 벽에 닿는 좁은 자리는 게이트마다 배율(k)을 1.4 까지 낮춘다.
 // 게이트를 1.4배로 키우면서, 예전 코스에서 틀이 벽·구조물에 닿게 된 게이트는 게이트 면 안에서 조금(최대 3 m) 옮겨 비킨다.
 // 틀 위 표본점이 막힌 수가 예전 크기 때보다 늘었을 때만 움직이고, 가장 덜 옮기면서 가장 덜 막히는 자리를 고른다.
 function nudgeGates(defs, w) {
@@ -65,14 +66,19 @@ function nudgeGates(defs, w) {
     const t = d.t || "square", out = [];
     if (t === "ring" || t === "hoop") { const R = (d.r || (t === "hoop" ? 5 : 1.9)) * k + 0.2; for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; out.push([Math.cos(a) * R, Math.sin(a) * R]); } }
     else if (t === "arch") { const R = (d.r || 3.2) * k + 0.2; for (let i = 0; i <= 12; i++) { const a = (i / 12) * Math.PI; out.push([Math.cos(a) * R, Math.sin(a) * R]); } }
+    else if (t === "flag") { const hw = (d.w || 5) * k / 2, h = (d.h || 6) * k; for (let i = 0; i < 8; i++) out.push([-hw, 0.5 + (h - 0.5) * i / 7], [hw, 0.5 + (h - 0.5) * i / 7]); }
     else { const hw = (d.w || (t === "flag" ? 5 : 3.4)) * k / 2 * 1.04, hh = (d.h || (t === "flag" ? 6 : 3.0)) * k / 2 * 1.04; for (let i = 0; i < 8; i++) { const f = i / 8; out.push([-hw + 2 * hw * f, -hh], [hw, -hh + 2 * hh * f], [hw - 2 * hw * f, hh], [-hw, hh - 2 * hh * f]); } }
     return out;
   };
   for (const d of defs) {
+    if (d.t === "zone") continue;
     ea.set((d.pitch || 0) * Math.PI / 180, (d.yaw || 0) * Math.PI / 180, 0, "YXZ"); qa.setFromEuler(ea);
     const rx = new THREE.Vector3(1, 0, 0).applyQuaternion(qa), ry = new THREE.Vector3(0, 1, 0).applyQuaternion(qa);
     const count = (pts, dx, dy) => { let n = 0; for (const [x, y] of pts) { P.set(d.p[0] + rx.x * (x + dx) + ry.x * (y + dy), d.p[1] + rx.y * (x + dx) + ry.y * (y + dy), d.p[2] + rx.z * (x + dx) + ry.z * (y + dy)); if (col.blocked(P, 0.25)) n++; } return n; };
-    const big = local(d, GATE_SCALE), base = count(big, 0, 0);
+    const hole = (k) => { let n = 0; if (d.t === "flag") return 0; for (const [x, y] of local(d, k)) { P.set(d.p[0] + (rx.x * x + ry.x * y) * 0.6, d.p[1] + (rx.y * x + ry.y * y) * 0.6, d.p[2] + (rx.z * x + ry.z * y) * 0.6); if (col.blocked(P, 0.6)) n++; } return n; };
+    const h14 = hole(1.4); d.k = [GATE_SCALE, 1.6].find((k) => count(local(d, k), 0, 0) === 0 && hole(k) <= h14) || 1.4;   // 틀도 구멍 안쪽도 더 막히지 않을 때만 키운다
+    if (d.k > 1.4) continue;
+    const big = local(d, 1.4), base = count(big, 0, 0);
     if (base <= 1) continue;
     const was = count(local(d, 1), 0, 0);
     if (base <= was + 1) continue;
@@ -86,6 +92,31 @@ function nudgeGates(defs, w) {
     }
     if (best) d.p = [+best.x.toFixed(1), +best.y.toFixed(1), +best.z.toFixed(1)];
   }
+}
+
+// 구간(zone): 틀 없이 넓은 범위를 지나가면 통과. 둘레가 트인 게이트 가운데 네 개에 하나꼴로 바꾸고, 자리에 맞는 가장 큰 크기를 고른다
+const ZONES = [[18, 5.5], [15, 4.6], [12, 3.8]];
+function makeZones(defs, w, loop, pick = true) {
+  const col = w.col, P = new THREE.Vector3(), fit = (d) => {
+    const a = (d.yaw || 0) * Math.PI / 180, cx = Math.cos(a), sx = Math.sin(a), agl = d.p[1] - w.h(d.p[0], d.p[2]);
+    for (const [W, up] of ZONES) {
+      const lo = -Math.min(up, Math.max(2.2, agl - 0.8)); let ok = true;
+      for (let i = 0; i <= 6 && ok; i++) for (let j = 0; j <= 4 && ok; j++) for (const z of [-ZONE_D / 2, 0, ZONE_D / 2]) {
+        const x = (i / 6 - 0.5) * W, y = lo + (up - lo) * j / 4;
+        P.set(d.p[0] + x * cx + z * sx, d.p[1] + y, d.p[2] - x * sx + z * cx);
+        if (col.blocked(P, 0.35)) { ok = false; break; }
+      }
+      if (ok) return { w: W, lo, hi: up };
+    }
+    return null;
+  };
+  let last = -9;
+  defs.forEach((d, i) => {
+    const want = d.t === "zone"; if (want) last = i;
+    if (!want && (!pick || i < 2 || i - last < 4 || (!loop && i === defs.length - 1) || d.fx || d.t === "flag" || d.t === "arch" || Math.abs(d.pitch || 0) > 22)) return;
+    const f = fit(d); if (!f && !want) return;
+    Object.assign(d, f || { w: 12, lo: -2.4, hi: 3.8 }, { t: "zone", pitch: 0 }); last = i;
+  });
 }
 
 export class RaceMode extends Mode {
@@ -113,6 +144,7 @@ export class RaceMode extends Mode {
   start() {
     const s = this.s, w = s.world;
     const defs = orientGates(this.track.gates.map((g) => ({ ...g })), this.loop);
+    makeZones(defs, w, this.loop, !this.track.fixed);   // fixed = 게이트 종류를 맵이 다 정해 둔 코스
     nudgeGates(defs, w);
     this.gates = defs.map((d, i) => new Gate(d, w, i));
     const n = this.gates.length;
@@ -269,7 +301,7 @@ export class RaceMode extends Mode {
         const u0 = this._u(b.d + 5), u1 = this._u(b.d + 11);
         this.curve.getTangentAt(u0, _t); this.curve.getTangentAt(u1, _t2);
         const kappa = _t.distanceTo(_t2) / 6;
-        const sk = b.skill * (myD === null ? 1 : 1 - clamp((b.d - myD - 8) / 45, -0.4, 1) * 0.3), vmax = 31 * sk, alat = 30 * sk * sk + 4;   // 앞서면 조금 늦추고 뒤처지면 조금 서두른다
+        const sk = b.skill * (myD === null ? 1 : 1 - clamp((b.d - myD - 8) / 45, -0.4, 1) * 0.24), vmax = 31 * sk, alat = 30 * sk * sk + 4;   // 앞서면 조금 늦추고 뒤처지면 조금 서두른다
         const vt = Math.min(vmax, Math.sqrt(alat / Math.max(kappa, 1e-4)));
         b.v += clamp(vt - b.v, -24 * dt, 13 * b.skill * dt + 2 * dt);
         b.d += b.v * dt;
@@ -284,7 +316,7 @@ export class RaceMode extends Mode {
       let near = 1;
       for (const sg of this.sGate) { const dd = Math.abs(((b.d % this.L) + this.L) % this.L - sg); near = Math.min(near, Math.min(dd, this.L - dd) / 9); }
       const k = clamp(near, 0.12, 1);
-      b.pos.addScaledVector(_x, b.lat * k * 0.5 * GATE_SCALE).addScaledVector(UP, b.up * k * 0.4 * GATE_SCALE);   // 게이트가 커진 만큼 라이벌 간격도 조금 더 넓게
+      b.pos.addScaledVector(_x, b.lat * k * 0.7).addScaledVector(UP, b.up * k * 0.56);   // 게이트가 커진 만큼 라이벌 간격도 조금 더 넓게
       // 내 기체와 겹치지 않게 옆으로 비켜 난다 (가까울수록 많이, 부드럽게)
       _a.copy(b.pos).sub(me); const al = _a.dot(_t); _a.addScaledVector(_t, -al); let pd = _a.length(); if (pd < 0.05) { _a.copy(_x).multiplyScalar(Math.sign(b.lat)); pd = 1; }
       _a.multiplyScalar(Math.max(0, 1.7 - pd) * clamp(1.6 - Math.abs(al) / 5, 0, 1) / pd);
@@ -354,7 +386,7 @@ export class RaceMode extends Mode {
     if (!g || this.state === "done") return null;
     const o = this._ob, n = this.gates.length;
     g.center(o.pos);
-    o.label = `게이트 ${this.next + 1}/${n}`;
+    o.label = `${g.type === "zone" ? "구간" : "게이트"} ${this.next + 1}/${n}`;
     o.pill = !this._cueOff;
     return o;
   }

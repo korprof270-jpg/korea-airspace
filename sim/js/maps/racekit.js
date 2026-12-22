@@ -27,7 +27,7 @@ export function frame(cx, cz, ry = 0) {
 export const glow = (w, x, y, z, sx, sy, sz, c, o = {}) => w.box(x, y, z, sx, sy, sz, c, { mat: "glow", col: false, ao: false, ...o });
 
 // ── 코스 ──
-//  pts: [x, y, z] 또는 { p:[x,y,z], t, w, h, r, pole }  (t: ring|square|arch|flag, 크기는 예전 기준 — 게이트가 1.4배로 키운다)
+//  pts: [x, y, z] 또는 { p:[x,y,z], t, w, h, r, pole }  (t: ring|square|arch|flag|zone, 크기는 예전 기준 — 게이트가 GATE_SCALE 배로 키운다. zone 은 race.js 가 크기를 맞춘다)
 //  진행 방향(yaw)과 기울기(pitch)는 앞뒤 점의 차이로 자동. 받침 기둥은 pole:true 일 때만 (기울기 0 이면 world.js 가 바닥까지 기둥을 세우므로 아주 작은 값을 준다)
 export function course(def, pts, { loop = true, start = null } = {}) {
   const P = pts.map((q) => (Array.isArray(q) ? { p: q } : q));
@@ -39,7 +39,7 @@ export function course(def, pts, { loop = true, start = null } = {}) {
     let pitch = q.pitch ?? clamp(Math.atan2(dy, Math.hypot(dx, dz)) / DEG, -55, 55);
     if (!q.pole && Math.abs(pitch) < 0.01) pitch = 0.01;
     const g = { t: q.t || "ring", p: q.p.map((v) => +v.toFixed(1)), yaw: +yaw.toFixed(1), pitch: +pitch.toFixed(1) };
-    if (g.t === "ring") g.r = q.r ?? 2.0; else if (g.t === "square") { g.w = q.w ?? 3.6; g.h = q.h ?? 3.2; } else if (g.t === "arch") g.r = q.r ?? 3.2; else if (g.t === "flag") { g.w = q.w ?? 5; g.h = q.h ?? 6; }
+    if (g.t === "ring") g.r = q.r ?? 2.0; else if (g.t === "square") { g.w = q.w ?? 3.6; g.h = q.h ?? 3.2; } else if (g.t === "arch") g.r = q.r ?? 3.2; else if (g.t === "flag") { g.w = q.w ?? 5; g.h = q.h ?? 6; if (q.cy) g.cy = q.cy; }
     if (q.fx) g.fx = q.fx;   // 맵이 이 게이트 둘레에 세울 구조물 표시 (Gate 는 무시한다)
     return g;
   });

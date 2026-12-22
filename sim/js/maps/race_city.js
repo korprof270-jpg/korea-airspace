@@ -1,6 +1,8 @@
 // 레이싱 전용 맵: 마천루 협곡 — 해질녘 고층 도심. 바둑판 대로(폭 36 m) 사이의 빌딩 숲, 대로 위를 건너는 스카이브리지
 //  · 코스 1 '중앙 대로' = 대로를 따라 도는 트랙(스카이브리지 밑 · 교차로 U턴), 코스 2 '고층 터널' = 빌딩을 곧장 꿰뚫는 터널 줄(건물 20 채)
 //  · 터널은 코스 곡선을 따라 건물을 깎아 만든다: 건물 칸이 코스 점들을 품으면 그 둘레만 뚫는다(코스 ↔ 맵이 어긋날 수 없다)
+import * as THREE from "../../vendor/three.module.min.js";
+import { featherG } from "../world.js";
 import { fbm, vnoise, glow, course, curveOf, skybridge, beacon, tower } from "./racekit.js";
 import { arenaTerrain } from "./arenakit.js";
 
@@ -188,4 +190,109 @@ export default {
   build,
   nameOnly: true,
   tracks: TRACKS, tracking: [],
+};
+
+// ── 레이싱 서킷: 깃발과 게이트를 세운 전용 경기장 ──
+//  · 바깥 '스피드웨이'는 포장 트랙을 크게 도는 고속 코스, 안쪽 '테크니컬'은 깃발 슬라럼과 높낮이가 이어지는 기술 코스 (서로 겹치지 않는다)
+//  · 깃발(flag)은 p 가 바닥이고 cy 가 지나갈 높이. 구간(zone)은 틀 없이 넓은 범위를 지나가면 된다
+const SQ = (x, y, z, o) => ({ p: [x, y, z], t: "square", pitch: 0, w: 4, h: 3.4, pole: true, ...o });
+const FL = (x, z, cy = 4.6) => ({ p: [x, 0, z], t: "flag", pitch: 0, w: 5.4, h: 5.2, cy });
+const RI = (x, y, z) => ({ p: [x, y, z], t: "ring", pitch: 0, r: 2.3, pole: true });
+const ZO = (x, y, z) => ({ p: [x, y, z], t: "zone", pitch: 0 });
+const SPD = [
+  SQ(-60, 6, 112), FL(-12, 113), ZO(40, 6, 110), SQ(92, 6, 102), RI(136, 8, 76), ZO(152, 9, 32), FL(142, -8, 6), SQ(112, 6, -32), RI(128, 8, -68), SQ(104, 10, -102),
+  SQ(60, 14, -114), SQ(16, 7, -108), FL(-22, -94), FL(-52, -112), FL(-84, -96), RI(-118, 8, -106), ZO(-150, 9, -72), SQ(-152, 8, -32), FL(-126, 0), SQ(-140, 7, 38), RI(-152, 9, 76), ZO(-122, 8, 106),
+];
+const TEC = [
+  SQ(-50, 5, 72), FL(-18, 74), FL(12, 60), FL(42, 74), SQ(74, 6, 64), RI(88, 9, 36), SQ(68, 14, 12), SQ(38, 9, 24), FL(6, 32), SQ(-26, 7, 22),
+  RI(-52, 7, 38), FL(-80, 26, 6), ZO(-90, 7, -2), FL(-70, -26), FL(-42, -12), FL(-14, -32), FL(14, -14), SQ(42, 7, -28), RI(70, 9, -22), SQ(84, 10, -50),
+  ZO(56, 9, -74), SQ(16, 7, -66), FL(-18, -58, 5), SQ(-46, 9, -66), RI(-74, 14, -52), SQ(-72, 18, -10), SQ(-76, 17, 34), RI(-78, 9, 66),
+];
+const startAt = (a, b, back = 22) => { const dx = b.p[0] - a.p[0], dz = b.p[2] - a.p[2], l = Math.hypot(dx, dz); return { pos: [a.p[0] - dx / l * back, 0.3, a.p[2] - dz / l * back], yaw: Math.atan2(-dx, -dz) * 180 / Math.PI }; };
+const KTRACKS = [
+  course({ id: "speedway", name: "스피드웨이", level: 2, laps: 2, desc: "깃발과 게이트를 지나 포장 트랙을 크게 도는 고속 코스" }, SPD, { start: startAt(SPD[0], SPD[1]) }),
+  course({ id: "technical", name: "테크니컬", level: 3, laps: 2, desc: "깃발 슬라럼과 높은 게이트를 잇달아 넘는 기술 코스" }, TEC, { start: startAt(TEC[0], TEC[1]) }),
+];
+for (const t of KTRACKS) t.fixed = true;
+
+// 레이싱 라인을 따라가는 띠: a~b 는 중심에서의 좌우 거리, on(d) 가 참인 곳만
+function ribbon(w, pts, a, b, y, c, on) {
+  const P = [], I = []; let n = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], q = pts[(i + 1) % pts.length];
+    if (!on(i, p)) continue;
+    for (const [o, k] of [[p, a], [p, b], [q, a], [q, b]]) P.push(o.x + o.nx * k, y, o.z + o.nz * k);
+    I.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); n += 4;
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(P.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(new Array(n * 2).fill(0), 2)); g.setIndex(I);
+  w.mesh(g, new THREE.Matrix4(), c, "paint"); g.dispose();
+}
+function buildCircuit(w) {
+  arenaTerrain(w, 200, { c0: 0x8fb868, c1: 0x7a9460, flat: "grass", flatTint: "1.25, 1.3, 1.1", rockTint: "1.0, 1.05, 0.85", hill: 0.9 });
+  const FC = [0xff5a2a, 0xffc21a, 0x2f8cff, 0xe83a5a, 0x35c98a], lines = [];
+  KTRACKS.forEach((t, k) => {
+    const cv = curveOf({ gates: t.gates.map((g) => ({ p: [g.p[0], g.p[1] || g.cy || 0, g.p[2]] })) }), N = Math.round(cv.getLength() / 2.5), pts = [], W = k ? 4.6 : 6.5;
+    for (let i = 0; i < N; i++) { const p = cv.getPointAt(i / N), v = cv.getTangentAt(i / N), l = Math.hypot(v.x, v.z) || 1; pts.push({ x: p.x, y: p.y, z: p.z, nx: -v.z / l, nz: v.x / l, tx: v.x / l, tz: v.z / l }); }
+    lines.push(...pts);
+    pts.forEach((p, i) => { const q = pts[(i + 6) % N], c = p.tx * q.tz - p.tz * q.tx; p.turn = c; });
+    const y = 0.05 + k * 0.02, air = (i, p) => p.y < 12.5 || !k;   // 높이 뜬 구간 아래에는 트랙을 깔지 않는다
+    ribbon(w, pts, W, -W, y, k ? 0x4a4f5a : 0x363a44, air);
+    for (const s of [-1, 1]) {
+      ribbon(w, pts, s > 0 ? W : -W + 0.9, s > 0 ? W - 0.9 : -W, y + 0.02, 0xe8e8ea, (i, p) => air(i, p) && (Math.abs(p.turn) < 0.12 || i % 2 === 0));
+      ribbon(w, pts, s > 0 ? W : -W + 0.9, s > 0 ? W - 0.9 : -W, y + 0.02, 0xd8342c, (i, p) => air(i, p) && Math.abs(p.turn) >= 0.12 && i % 2 === 1);
+    }
+    // 바깥쪽에 줄지어 선 깃발과 타이어 벽(급한 굽이)
+    for (let i = 0; i < N; i += k ? 9 : 7) {
+      const p = pts[i], s = p.turn > 0 ? 1 : -1, o = -s * (W + 3.2), x = p.x + p.nx * o, z = p.z + p.nz * o;
+      if (!air(i, p) || t.gates.some((g) => Math.hypot(g.p[0] - x, g.p[2] - z) < 9)) continue;
+      if (lines.some((q) => Math.hypot(q.x - x, q.z - z) < W + 1.5)) continue;
+      const c = FC[(i / (k ? 9 : 7) | 0) % FC.length], ry = Math.atan2(s * p.nz, -s * p.nx);
+      w.cyl(x, 0, z, 0.07, 6.2, 0x2a2f3a, { col: false });
+      for (const f of [0, 1]) { const g = featherG().clone(); if (f) { g.setIndex([...g.index.array].reverse()); const N = g.attributes.normal; for (let q = 0; q < N.count; q++) N.setZ(q, -N.getZ(q)); } w.mesh(g, new THREE.Matrix4().makeRotationY(ry).scale(new THREE.Vector3(1.5, 5.1, 1)).setPosition(x, 1.1, z), c, "paint"); g.dispose(); }
+      if (Math.abs(p.turn) > 0.35) for (let j = -2; j <= 2; j++) w.cyl(x + p.tx * j * 1.5 - p.nx * s * 2, 0, z + p.tz * j * 1.5 - p.nz * s * 2, 0.75, 1.3, (j + i) % 2 ? 0x24262c : 0xe4e4e6, { mat: "paint" });
+    }
+    // 출발선: 바둑판 무늬
+    const S = t.gates[0], F = (u, v) => [S.p[0] + u * Math.sin(-S.yaw * Math.PI / 180) - v * Math.cos(S.yaw * Math.PI / 180), S.p[2] - u * Math.cos(S.yaw * Math.PI / 180) + v * Math.sin(S.yaw * Math.PI / 180)];
+    for (let a = 0; a < 3; a++) for (let b = 0; b < 8; b++) { const [x, z] = F(a * 1.2 - 1.2, (b - 3.5) * 1.2); w.box(x, 0.1, z, 1.2, 0.04, 1.2, (a + b) % 2 ? 0x16181e : 0xf2f2f4, { mat: "paint", col: false, ao: false, ry: S.yaw }); }
+  });
+  // 출발 아치(바깥 코스 위를 가로지르는 철골)
+  for (const z of [99, 127]) { for (const x of [-62, -58]) w.cyl(x, 0, z, 0.35, 15, 0x3a404c, { mat: "std:metal", rt: 0.35 }); w.box(-60, 0, z, 6, 1.2, 3, 0x8a909a, { mat: "std:concrete", tile: 4 }); }
+  w.box(-60, 15, 113, 4.6, 2.6, 30, 0x20242e, { mat: "std:panel", tile: 4 });
+  for (const s of [-1, 1]) for (let i = 0; i < 9; i++) for (let j = 0; j < 2; j++) w.box(-60 + s * 2.4, 15.3 + j, 113 + (i - 4) * 3, 0.1, 1, 1.5, (i + j) % 2 ? 0xf2f2f4 : 0xff5a2a, { mat: "paint", col: false, ao: false });
+  // 관중석: 바깥 직선 앞과 반대편
+  const stand = (cx, cz, s, L) => {
+    for (let r = 0; r < 7; r++) {
+      const z = cz + s * r * 2.2; w.box(cx, 0, z, L, 1.4 + r * 1.3, 2.2, r % 2 ? 0x8d939e : 0x7a808c, { mat: "std:concrete", tile: 6 });
+      for (let i = 0; i < L / 1.7 - 1; i++) { const n = fbm(i * 3.7 + cx, r * 5.1, 2); if (n > 0.6) continue; w.box(cx - L / 2 + 1.4 + i * 1.7, 1.4 + r * 1.3, z, 0.7, 1.15, 0.6, [0xe85a4a, 0xf0f0f2, 0x3f78d8, 0xf0c040, 0x3a3f4c, 0x4ab080][Math.floor(n * 97) % 6], { mat: "paint", col: false, ao: false }); }
+    }
+    w.box(cx, 16.5, cz + s * 9, L + 4, 0.6, 16, 0xdfe3ea, { mat: "std:panel", tile: 6 });
+    for (let i = 0; i <= 4; i++) w.cyl(cx - L / 2 + i * L / 4, 0, cz + s * 15.5, 0.4, 16.5, 0x50565f, { mat: "std:metal", rt: 0.4 });
+  };
+  stand(10, 136, 1, 74); stand(-20, -140, -1, 62);
+  // 정비동 · 관제탑 · 조명탑
+  for (let i = 0; i < 6; i++) { w.box(-110 + i * -11, 0, 140, 10, 6, 11, 0xb8bec8, { mat: "std:panel", tile: 5 }); w.box(-110 + i * -11, 0, 134.4, 8, 4.4, 0.2, FC[i % 5], { mat: "paint", col: false }); }
+  w.box(78, 0, 146, 10, 20, 10, 0xaab0bc, { mat: "std:concrete", tile: 6 }); w.box(78, 20, 146, 14, 5, 14, 0x40566a, { mat: "glass" }); w.box(78, 25, 146, 15, 0.8, 15, 0x2c313c, {});
+  for (const [x, z] of [[-178, 120], [-178, -120], [178, 120], [178, -120], [0, 168], [0, -172]]) {
+    w.cyl(x, 0, z, 0.9, 34, 0x5a606c, { mat: "std:metal", rt: 0.5 });
+    const ry = Math.atan2(x, z) * 180 / Math.PI; w.box(x, 33, z, 12, 5, 1, 0x2a2f3a, { ry });
+    const a = ry * Math.PI / 180; for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { const u = (i - 1.5) * 2.8; glow(w, x + u * Math.cos(a) - Math.sin(a) * 0.6, 34 + j * 2.2, z - u * Math.sin(a) - Math.cos(a) * 0.6, 1.9, 1.4, 0.2, 0xffe6bc, { ry }); }
+  }
+  // 둘레 나무 띠
+  for (let i = 0; i < 170; i++) { const a = i / 170 * 6.283, r = 1 + fbm(i * 3.3, 4.1, 2) * 0.28, x = Math.cos(a) * 214 * r, z = Math.sin(a) * 196 * r; if (Math.abs(x) < 95 && Math.abs(z) < 178) continue; w.tree(x, z, 1.1 + fbm(i, 9, 2) * 0.9, i % 3 ? "round" : "pine"); }
+}
+export const circuit = {
+  id: "race_circuit", real: "day",
+  name: "레이싱 서킷", desc: "깃발과 게이트가 늘어선 전용 경기장. 바깥은 고속, 안쪽은 기술 코스",
+  size: 300, ceiling: 160, seed: 8308,
+  env: {
+    sky: { top: 0x3a68b4, horizon: 0xffd6a8, bottom: 0xa8a090 }, sunDir: [0.45, 0.7, 0.55], sunColor: 0xffecd0, sun: 2.8,
+    hemi: 1.05, hemiSky: 0xb8c8ec, hemiGround: 0x6a705a, cloud: 0.5, cloudLit: 0xffe8d0, cloudDark: 0x8a90ac,
+    fog: { color: 0xe0ccb8, near: 300, far: 1700 }, exposure: 1.08, glow: 1.4,
+  },
+  spawn: KTRACKS[0].start,
+  thumb: { pos: [-150, 62, 165], look: [0, 0, 20] },
+  build: buildCircuit,
+  nameOnly: true,
+  tracks: KTRACKS, tracking: [],
 };
