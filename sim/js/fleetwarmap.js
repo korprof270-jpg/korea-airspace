@@ -5,7 +5,7 @@
 import * as THREE from "../vendor/three.module.min.js";
 import * as FW from "./fleetwarcore.js";
 import { planetTexture, ringTexture, ringGeo } from "./fleetwarholo.js";
-import { toonMat } from "./toon.js";
+import { toonMat, rustMat } from "./toon.js";
 import { hdActive, hdSky } from "./gfx.js";
 // 함선·전투기 선체 재질: 실사 설정이면 물리 기반 금속 (우주 배경이 비친다), 아니면 툰
 function battleHull() {
@@ -231,7 +231,7 @@ export class SpaceBattle {
     this.sunV = new V3(-0.55, 0.3, -0.75).normalize(); this.t = 0; this.W = 1; this.H = 1; this.B = null; this.me = null;
     if (!host) { this.sun = new THREE.DirectionalLight(0xffffff, 2.8); sc.add(this.sun); sc.add(this.sun.target); this.hemi = new THREE.HemisphereLight(0xbfd4ff, 0x30384c, 1.1); sc.add(this.hemi); }
     this.mats = {
-      hull: battleHull(),
+      hull: rustMat(battleHull(), 1, 0.9, 0.62),
       glow: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false }),
     };
     this.wrecks = new Map(); this.bolts = []; this.pt = [[], []]; this.deb = []; this.later = []; this.shakeT = 0; this.php = 1; this.cam = { x: 0, y: 0, z: 0, v: new V3() };
@@ -575,7 +575,7 @@ export class OrbitView {
     const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(pos, 3)); sg.setAttribute("color", new THREE.BufferAttribute(col, 3));
     this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, fog: false })); sc.add(this.stars);
     this.root = new THREE.Group(); sc.add(this.root);
-    this.hull = toonMat({ color: 0xffffff, vertexColors: true, spec: 0.6, shine: 60, rim: 0.5, rimEdge: 0.5, metal: true, env: 0.8, soft: 0.7, sheen: 0.3, side: THREE.DoubleSide });
+    this.hull = rustMat(toonMat({ color: 0xffffff, vertexColors: true, spec: 0.6, shine: 60, rim: 0.5, rimEdge: 0.5, metal: true, env: 0.8, soft: 0.7, sheen: 0.3, side: THREE.DoubleSide }), 1, 0.9, 0.7);
     this.glowM = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false });
     this.cls = {};
     for (const [k, sc0] of [["cru", 0.3], ["des", 0.2], ["flag", 0.62]]) for (const e of [0, 1]) {

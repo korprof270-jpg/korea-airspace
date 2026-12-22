@@ -3,7 +3,7 @@
 //    → 세션 월드의 장면 안, 축척 FW_K 로 줄인 그룹에 함선 · 포화 · 폭발 · 워프 · 주포 지원이 그려진다 (배경 행성 · 지형은 maps/fwzones.js)
 //  · 나는 FPV 드론: 기체 · 조종 · 무기 · 체력 · 재출격 규칙은 그대로 (우주라 공기 저항만 작다). 가까운 함선에는 충돌 · 피격용 대리 몸체(함선 몸통 · 약점)를 붙인다
 //      - 적 전투기(적 드론) 격추 → B 의 전투기 하나 격추(제공권 단계) · 약점(포탑/엔진/실드 발생기/함교) 파괴 → 함선 능력 저하 · 몸통 피격 → 선체 피해
-//      - 적 대형함이나 요새를 몇 초 조준하면(또는 [주포] 키/버튼) 아군 기함의 주포 지원: 충전(6초) → 굵은 빛줄기. 한 구역 1~3회 · 긴 재충전
+//      - 적 대형함이나 요새를 몇 초 조준하면 아군 기함의 주포 지원: 충전(6초) → 굵은 빛줄기. 한 구역 1~3회 · 긴 재충전
 //  · 단계 진행(2~4단계) · 시간 제한 · 증원 · 분기는 B 가 정한다. 안내는 홀로그램(fleetwarholo.js HoloUI): 작전 하달 패널 → HUD 구석 목표 아이콘 · 점수 배지 · 알림 · 주포 게이지
 //  · 적은 마름모로 표시하지 않는다(combathud.js 가 함대전에서는 끈다): 목표는 꺾쇠(화면 안) · 가장자리 화살표(화면 밖)
 //  · 다른 구역의 전황은 이 시간에도 흐른다(orbitStep). 끝나면 g.ui.fwZoneDone({ res, zi, ratio })
@@ -82,10 +82,26 @@ export class FleetWarMode extends CombatMode {
   }
   _spawnPt(a) {
     const side = a.team === 1 ? 1 : 0, sh = this.B && this._anchor(side);
+    if (a === this.me && this.B) { const n = this._nearPt(); if (n) return n; }
     if (!sh) return { pos: new V3(side ? 600 : -600, MID, rnd(-100, 100)), yaw: side ? PI / 2 : -PI / 2 };
     const L = FW.CL[sh.k].len * K * SZ, pos = simToWorld(sh, new V3());
     pos.x += (side ? -1 : 1) * L * 0.25 + rnd(-6, 6); pos.y += L * 0.22 + 16 + rnd(0, 10); pos.z += rnd(-L * 0.12, L * 0.12);
     return { pos, yaw: side ? PI / 2 : -PI / 2 };
+  }
+  // 내 출격 자리: 지금 단계의 표적(없으면 가장 가까운 적 대형함) 앞 110m — 전장 한복판에서 바로 싸운다. 함선 몸통과 겹치면 옆으로 비킨다
+  _nearPt() {
+    const B = this.B, own = this._anchor(0), foe = this._ships(1, (s) => FW.isCap(s) || s.k === "sta"); if (!own || !foe.length) return null;
+    const P = B.pl && B.pl[B.ph.i], r = P && P.ref ? B.S[B.ref[P.ref]] : null, o = simToWorld(own, new V3()), q = new V3();
+    let t = r && !r.dead && r.side === 1 && r.warp <= 0 ? r : null;
+    if (!t) { let bd = 1e9; for (const s of foe) { const d = simToWorld(s, q).distanceTo(o); if (d < bd) { bd = d; t = s; } } }
+    const T = simToWorld(t, new V3()), dir = o.sub(T); dir.y = 0; const dist = dir.length() || 1; dir.divideScalar(dist);
+    const R = FW.CL[t.k].len * K * SZ * 0.5 + 110, side = new V3(-dir.z, 0, dir.x), pos = new V3();
+    if (dist < R + 60) return null;   // 이미 가깝다: 모함에서 그대로
+    for (let i = 0; i < 9; i++) {
+      pos.copy(T).addScaledVector(dir, R).addScaledVector(side, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 45); pos.y = Math.max(60, T.y + 30);
+      if (!B.S.some((s) => !s.dead && s.warp <= 0 && (FW.isCap(s) || s.k === "sta") && simToWorld(s, q).distanceTo(pos) < FW.CL[s.k].len * K * SZ * 0.5 + 25)) break;
+    }
+    return { pos, yaw: Math.atan2(dir.x, dir.z) };
   }
   _botGoal(a) {
     if (a.ai.target || a.ai.goal) return null;
@@ -210,11 +226,7 @@ export class FleetWarMode extends CombatMode {
   _cannon(dt) {
     const B = this.B, c = this.combat; if (!B.cn || !this.me.alive || this.state !== "run") return;
     let id = -1; const a = c.aim; if (a && a.fwShip && this._bigTarget(a.fwShip)) id = a.fwShip.id; else if (a && a.fwW && this._bigTarget(B.S[a.fwW.id])) id = a.fwW.id; else id = this._viewTarget();
-    const inp = this.s.game.input;
-    if (inp.take("cannon")) {
-      if (id >= 0 && FW.cannonReady(B)) { FW.cannonAim(B, id, 2.3); this.s.hud.toast("주포 지원 요청", "#7fe8ff", 1.2, 18); }
-      else this.s.hud.toast(B.cn.lock ? "주포 잠김 — 재머를 파괴하세요" : B.cn.cred <= 0 ? "주포 충전 점수 부족" : B.cn.cd > 0 ? "주포 재충전 중" : "대형함을 조준하세요", "#9fdcec", 1.3, 16);
-    } else FW.cannonAim(B, id, dt);
+    FW.cannonAim(B, id, dt);   // 버튼 없이: 대형함을 2초쯤 조준하고 있으면 저절로 요청된다
     this.cnId = id;
   }
 

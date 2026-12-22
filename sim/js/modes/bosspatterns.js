@@ -25,13 +25,14 @@ export const PAT_BASE = {
   wall: { name: "방패벽 — 옆이나 뒤로 돌아라!", col: 0x6ad0ff }, grab: { name: "집게 돌진 — 띠 밖으로!", col: 0xff6a3a },
   pods: { name: "꼬투리 포위 — 가운데에서 벗어나라!", col: 0xd080ff }, tdash: { name: "변신 돌진 — 광선 밖으로!", col: 0xff7a30 },
   carpet: { name: "융단 폭격 — 경고 원 밖으로!", col: 0xff6a2a }, ringsaw: { name: "고리 칼날 — 위아래로 비켜라!", col: 0xffd060 },
+  quad: { name: "사지 포화 — 조준선 밖으로!", col: 0xff5a3a }, gyre: { name: "회전 포화 — 광선 사이로 돌아라!", col: 0xff6a3a },
   spiral: { name: "나선 탄막 — 휘는 틈으로 돌아라!", col: 0xff8a5a, kind: "orb" }, meteor: { name: "유성 낙하 — 경고 원 밖으로!", col: 0xff9a3a },
   cross: { name: "십자 포화 — 광선 사이로!", col: 0xff4a6a }, bloom: { name: "탄막 고리 — 틈으로 빠져나가라!", col: 0xff7ad0, kind: "orb" },
 };
 // 패턴마다 쓸 수 있는 차체 (T: 테마 보스만) — bossdefs COMPAT 에 더해진다
-export const PAT_COMPAT = { rail: ["groundT", "shipT", "airT"], tail: ["groundT", "shipT", "airT"], downdraft: ["airT", "shipT"], split: ["groundT"], wall: ["groundT"], grab: ["groundT"], pods: ["groundT", "shipT", "airT"], tdash: ["airT"], carpet: ["airT", "shipT"], ringsaw: ["groundT", "shipT", "airT"] };
+export const PAT_COMPAT = { quad: ["groundT", "shipT", "airT"], gyre: ["groundT", "shipT", "airT"], rail: ["groundT", "shipT", "airT"], tail: ["groundT", "shipT", "airT"], downdraft: ["airT", "shipT"], split: ["groundT"], wall: ["groundT"], grab: ["groundT"], pods: ["groundT", "shipT", "airT"], tdash: ["airT"], carpet: ["airT", "shipT"], ringsaw: ["groundT", "shipT", "airT"] };
 // 이 패턴 동안은 두뇌가 거점 이동을 멈춘다 (패턴이 직접 옮기거나 제자리에서 버틴다)
-export const PAT_HOLD = new Set(["grab", "tdash", "wall", "carpet", "downdraft", "rail", "cross"]);
+export const PAT_HOLD = new Set(["grab", "tdash", "wall", "carpet", "downdraft", "rail", "cross", "gyre"]);
 // 함께 겹쳐 쓸 수 있는 가벼운 패턴 (높은 작전·어려움: 큰 패턴과 동시에) — 보스를 옮기지 않는 것만
 export const OVERLAY = ["rain", "column", "mines", "lob", "ringsaw", "pods", "cloud"];
 
@@ -69,6 +70,68 @@ export const PATTERNS = {
       }
       return true;
     }, end() { fx.release(bm); } };
+  },
+
+  // ── 사지 포화 (최종 보스): 팔이 하나씩 겨눈다. 조준선이 따라오다 멈추고(0.4초) 그 선으로 연발 — 부서진 팔은 쏘지 못한다 ──
+  _p_quad(t, fl) {
+    const T = this.T, M = T && T.M; if (!t || !M || !M.armTip) return;
+    const self = this, fx = this.fx, c = this.c, a = this.a, arms = [0, 1, 3, 2].filter((i) => M.armLive(i)); if (!arms.length) return;
+    const GAP = this.ph === 3 ? 0.5 : 0.75, TRK = 0.9, LOCK = 0.4, N = this.ph === 3 ? 7 : 5, LEN = 200;
+    const L = arms.map((i, n) => ({ i, t0: n * GAP, n: 0, lt: 0, len: LEN, from: new V3(), dir: new V3(), bm: null, done: false }));
+    this.act = { k: "quad", t: 0, step(dt) {
+      let live = false;
+      for (const q of L) {
+        const tt = this.t - q.t0;
+        if (q.done) continue; live = true;
+        if (tt < 0) continue;
+        if (!M.armLive(q.i)) { q.done = true; if (q.bm) fx.release(q.bm); M.aim[q.i] = null; continue; }
+        M.armTip(q.i, q.from);
+        if (!q.bm) { q.dir.copy(t.pos).sub(q.from).normalize(); q.bm = fx.beam(self, q.from, q.dir, LEN, 0.2, fl.col, TRK, 99, 0.45); }
+        if (tt < TRK && t.alive) q.dir.lerp(_d.copy(t.pos).sub(q.from).normalize(), Math.min(1, dt * 6)).normalize();
+        M.aim[q.i] = q.dir;
+        if ((q.lt -= dt) <= 0) { q.lt = 0.12; q.len = self._rayLen(q.from, q.dir, LEN); }
+        fx.setBeam(q.bm, q.from, q.dir, q.len, tt < TRK ? 0.2 : 0.42);
+        while (q.n < N && tt >= TRK + LOCK + q.n * 0.09) {
+          q.n++; _w.copy(q.dir).multiplyScalar(60); _w.x += (Math.random() - 0.5) * 1.6; _w.y += (Math.random() - 0.5) * 1.6; _w.z += (Math.random() - 0.5) * 1.6;
+          c.fireLaser(a, q.from, _w.normalize(), 11, fl.col, 170); M.kick(q.i);
+          if (q.n === 1) { c.fx.muzzle(q.from, q.dir, fl.col, 2.2 * T.S); c.snd.play("elaser", c.volAt(q.from), c.panAt(q.from), 0.55); }
+        }
+        if (q.n >= N && tt > TRK + LOCK + N * 0.09 + 0.15) { q.done = true; fx.release(q.bm); M.aim[q.i] = null; }
+      }
+      return live;
+    }, end() { for (const q of L) if (q.bm && !q.done) fx.release(q.bm); M.aim.fill(null); } };
+  },
+
+  // ── 회전 포화 (최종 보스): 네 팔을 사방으로 벌려 옅은 광선을 뻗고(1.4초) 몸을 통째로 돌린다 — 광선 사이에서 같은 쪽으로 돌거나 높이를 바꿔라 ──
+  _p_gyre(t, fl) {
+    const T = this.T, M = T && T.M; if (!t || !M || !M.armTip) return;
+    const self = this, fx = this.fx, c = this.c, a = this.a, LEN = 160, PRE = 1.4, DUR = this.ph === 3 ? 6 : 5, W = (this.ph === 3 ? 0.62 : 0.48) * (Math.random() < 0.5 ? -1 : 1);
+    const YAW = [0.785, -0.785, 2.356, -2.356], from = new V3(), L = [];
+    const yaw0 = a.unit ? () => a.unit.group.rotation.y : () => T.yaw;
+    const place = (q) => {
+      M.armTip(q.i, from); const an = q.y + YAW[q.i] + M.spinY;
+      const dh = Math.max(10, Math.hypot(t.pos.x - a.pos.x, t.pos.z - a.pos.z)), p = Math.max(-0.7, Math.min(0.5, Math.atan2(self._gyY - from.y, dh)));
+      q.dir.set(-Math.sin(an) * Math.cos(p), Math.sin(p), -Math.cos(an) * Math.cos(p)); M.aim[q.i] = q.dir;
+    };
+    this._gyY = t.pos.y;
+    for (let i = 0; i < 4; i++) if (M.armLive(i)) { const q = { i, y: yaw0(), dir: new V3(), len: LEN, lt: i * 0.03, bm: null }; place(q); q.bm = fx.beam(this, from, q.dir, LEN, 0.25, fl.col, PRE, 99, 0.5); L.push(q); }
+    if (!L.length) return;
+    M.spinning = true; let v = 0;
+    this.act = { k: "gyre", t: 0, step(dt) {
+      const on = this.t >= PRE, out = this.t > PRE + DUR;
+      v += ((on && !out ? W : 0) - v) * Math.min(1, dt * 1.6); M.spinY += v * dt;   // 서서히 돌기 시작하고 서서히 멈춘다
+      if (t.alive) self._gyY += Math.max(-3 * dt, Math.min(3 * dt, t.pos.y - self._gyY));   // 높이는 아주 느리게만 따라온다
+      for (const q of L) {
+        if (!q.bm) continue;
+        if (!M.armLive(q.i)) { fx.release(q.bm); q.bm = null; M.aim[q.i] = null; continue; }
+        q.y = yaw0(); place(q);
+        if ((q.lt -= dt) <= 0) { q.lt = 0.12; q.len = self._rayLen(from, q.dir, LEN); }
+        const g = Math.max(0, Math.min(1, (this.t - PRE) / 0.4)) * (out ? 0 : 1);
+        fx.setBeam(q.bm, from, q.dir, q.len, 0.25 + 0.7 * g);
+        if (on && !out) for (const o of c.actors) { if (!self._ok(o)) continue; if (segDist(o.pos, from, q.dir, q.len) < 1.3 + (o.radius || 1)) self._tick(o, 14, 0.35, o.pos, from); }
+      }
+      return this.t < PRE + DUR + 0.5;
+    }, end() { for (const q of L) if (q.bm) fx.release(q.bm); M.aim.fill(null); M.spinning = false; } };
   },
 
   // ── 꼬리 광선 ──

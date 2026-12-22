@@ -105,14 +105,14 @@ const STORY = {
 const OP_TEXT = [
   "적 선발대가 들어왔다. 외곽 경계선을 뚫고 적 본진 앞까지 정찰하라.",
   "적이 외곽에 보급 시설을 세웠다. 보급선을 흔들고 본진을 지키는 거대 병기를 쓰러뜨려라.",
-  "외곽 간선도로가 적 진격로다. 도로를 따라 돌파하고 항모 '벌집'을 격침하라.",
-  "적 보급이 모이는 물류단지다. 지휘 체계를 끊고 기함 '폭군'을 격침하라.",
+  "외곽 간선도로가 적 진격로다. 도로를 따라 돌파하고 부유 병기 '벌집'을 격파하라.",
+  "적 보급이 모이는 물류단지다. 지휘 체계를 끊고 부유 병기 '폭군'을 격파하라.",
   "외곽 사령부가 드러났다. 외곽의 마지막 거점, 공중 요새 '심판'과 호위 순양함을 떨어뜨려라.",
   "적은 지하로 숨어들었다. 좁은 통로를 낮게 파고들어 '쌍포 거인'을 쓰러뜨려라.",
   "지하 깊은 곳에 적 요새가 있다. 방공 포대 → 실드 발생기 → 요새 핵심 순으로 함락하라.",
   "지하를 빠져나와 도심 경계에 닿았다. 폐허 사이로 잠입해 '골리앗'을 쓰러뜨려라.",
-  "경계의 폐허가 격전지가 됐다. 교전을 뚫고 항모 '벌집'과 호위함을 격침하라.",
-  "경계 방어선이 버틴다. 방어선을 무너뜨리고 기함 '폭군'을 격침하라.",
+  "경계의 폐허가 격전지가 됐다. 교전을 뚫고 부유 병기 '벌집'과 호위함을 격파하라.",
+  "경계 방어선이 버틴다. 방어선을 무너뜨리고 부유 병기 '폭군'을 격파하라.",
   "경계 요새를 포위한다. 외곽 진지를 걷어 내고 공중 요새 '심판'을 떨어뜨려라.",
   "경계 요새 공성전. 요새를 함락하면 '골리앗 Mk.II'가 성문 앞을 막아선다.",
   "드디어 심장부다. 도심 한복판으로 진입해 공중 요새 '심판'을 떨어뜨려라.",
@@ -130,13 +130,13 @@ const BOSS = {
   aceK: { bot: "ace", hp: 4, n: 2, name: "붉은 에이스" },
   gunK: { bot: "gunship", hp: 4.5, name: "강습선 편대장" },
   destK: { unit: "destroyer", hp: 1.6, name: "구축함 '송곳'" },
-  carrier: { unit: "carrier", hp: 1.3, name: "항모 '벌집'" },
+  carrier: { unit: "carrier", hp: 1.3, name: "항모 '벌집'", fname: "부유 병기 '벌집'" },
   shieldK: { unit: "shieldbot", scale: 1.5, hp: 2.5, n: 2, name: "방패 대장" },
   cruiser: { unit: "cruiser", hp: 1.5, name: "순양함 '철벽'" },
   mortarK: { unit: "mortarbot", scale: 1.5, hp: 2.5, n: 2, name: "포격 대장" },
   titan: { unit: "titan", scale: 6.5, hp: 1.1, name: "초거대 로봇 '골리앗'" },
   fortress: { unit: "flagship", hp: 1.4, name: "공중 요새 '심판'" },
-  flag: { unit: "flagship", hp: 1.6, name: "기함 '폭군'" },
+  flag: { unit: "flagship", hp: 1.6, name: "기함 '폭군'", fname: "부유 병기 '폭군'" },
   colossus: { unit: "titan", scale: 6.9, hp: 1.3, name: "초거대 로봇 '골리앗 Mk.II'" },
   omega: { unit: "titan", scale: 7.3, hp: 1.5, name: "최종 병기 '오메가'" },
   surfTitan: { unit: "titan", scale: 2.6, hp: 2.6, name: "지상 출구 수문장 '골리앗'" },   // 높이 약 64m: 광장 하늘 천장(170m) 아래에 다 들어간다   // 실내 맵 묶음 최종전(지상 출구 광장)의 최종 보스
@@ -1013,10 +1013,11 @@ export class StrikeMode extends CombatMode {
         if (a && ship && moved) this._shipFar(a, S.P);
       } else { const p = new V3(px, this.s.world.flyH(px, pz) + 24, pz); a = c.spawnBot({ kind: B.bot, team: 1, pos: p, temp: true, hpScale: B.hp * lvl * (this.tier.bossK || 1), name: B.name, rank: isBoss ? 14 : 9 }); if (a) { a.ai.home = C; if (B.bot === "gunship") { a.model.scale.multiplyScalar(1.35); c.fitBody(a); } } }
       if (!a) continue;
-      a.name = B.name + (n > 1 ? ` ${i + 1}` : "");
+      a.name = ((final && B.fname) || B.name) + (n > 1 ? ` ${i + 1}` : "");
       if (isBoss) a.isStageBoss = true; else a.isMidBoss = true;
       if (a.unit) for (const q of a.unit.parts) { q.noTarget = true; q.bossPart = a; }
       if (final) a.stBoss = true;
+      (a.unit ? a.unit.group : a.model).userData.rust = true;   // 모든 보스·중간 보스: 어둡고 녹슨 외피
       const type = B.unit ? (SHIPS.has(B.unit) ? "ship" : "ground") : "air";
       const br = new BossBrain(this, a, type, { center: C, stage: isBoss, extras: this.extras, R: this.st && this.st.surf ? 30 : undefined });   // 지상: 요새 안뜰 둘레에서
       if (moved && type === "ground") { br.farT = 0; br.farD = Math.hypot(ox, oz) + 30; }
@@ -1037,7 +1038,7 @@ export class StrikeMode extends CombatMode {
   _spawnIndoor(isBoss, final, at) {
     this._rng(); const rnd = this.rr;
     const c = this.combat, w = this.s.world, C = at || this.target, lvl = this.lvl;
-    const dk = indoorPick(this, isBoss || final, this.R), D = BDEFS[dk];
+    const dk = final ? "lord_i" : indoorPick(this, isBoss || final, this.R), D = BDEFS[dk];
     if (D.grid) return this._spawnGrid(dk, isBoss, final, C);
     const hpK = (D.hp || 1) * (final ? 1.35 : 1) * lvl * (this.tier.bossK || 1), px = C.x + this.axis.x * 16, pz = C.z + this.axis.z * 16, P = this._pilots();
     let a = null;

@@ -26,6 +26,7 @@ const STYLE = {
   brawler: "biped", knight: "biped", sniper: "biped",
   crawler: "burrow", borer: "burrow", serpent: "burrow", centipede: "burrow", scorpion: "burrow",
   warden: "descend", gyro: "descend", blimp: "descend", swarm: "descend", hive: "descend",
+  lord: "descend", lordA: "descend",
   raptor: "flyin", heli: "flyin", tilt: "flyin", wing: "flyin", morph: "flyin",
 };
 // 원형별 세부 동작: mv 동작 이름 + 매개변수 (hit 착지 시각 · sq 착지 눌림 · crouch 웅크림 · turn 돌려 세우는 각 · spin 도는 양 · wv 휘는 폭 …)

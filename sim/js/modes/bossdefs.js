@@ -105,6 +105,16 @@ export const DEFS = {
   // 방어망 코어: 벽면 포탑 여럿 + 가운데 코어 (포탑이 살아 있는 동안 코어 무적, 연결선으로 보인다). 모델 없이 strike.js 가 짓는다
   i_grid: { grid: true, type: "grid", indoor: true, noun: "방어망 코어", p1: ["sweep", "mines"], p2: ["fan", "web", "mines", "summon"], p3: ["fan", "web", "column", "mines", "summon"] },
 };
+// ── 최종 보스 (strike.js stBoss): 네 팔 중장갑 로봇 하나로 — 차체 종류별로 떠 있는 방식만 다르다. 크기는 lordSize ──
+{
+  const p = { p1: ["quad", "barrage", "sweep", "rain"], p2: ["gyre", "quad", "barrage", "lob", "sweep", "summon", "wave"], p3: ["gyre", "quad", "rain", "column", "sweep", "barrage", "mines", "summon"], lord: true, noun: "군주" };
+  DEFS.lord_g = { arch: "lord", type: "ground", s: 2.4, ...p, p1: ["quad", "slam", "barrage", "sweep", "rain"] };
+  DEFS.lord_s = { arch: "lordA", type: "ship", s: 1.5, ...p };
+  DEFS.lord_a = { arch: "lordA", type: "air", s: 0.8, ...p };
+  DEFS.lord_i = { arch: "lord", type: "ground", s: 0.6, indoor: true, hp: 6, ...p, p1: ["quad", "sweep", "mines"], p2: ["quad", "gyre", "mines", "lob"], p3: ["gyre", "quad", "web", "column", "mines"] };
+}
+// 원래 차체 크기에 맞춘 배율 (초거대 로봇 배율 6.5 → 키 약 105m, 지상 광장 2.6 → 48m, 쌍포 거인 2.85 → 40m)
+function lordSize(a, s) { const u = a.unit; if (!u) return s; const x = u.group.scale.x; return u.type === "titan" ? Math.min(2.7, 0.35 + x * 0.32) : u.type === "mech" ? 0.32 * x : s; }
 // ── 3차 보스 16종 (bossbodies.js 원형): 실루엣·움직임·부위·패턴이 모두 다르다 ──
 //  tier 복잡도 1~3 (뒤 작전일수록 높은 쪽을 고른다) · fac 진영별 어울림 가중치 · roles mid(중간 보스로도: ms 크기) / stage
 //  form: 형태 변화 단계 → 움직임 (bossparts.js) · 부위·약점은 원형이 정한다
@@ -174,7 +184,7 @@ const _pick = new Map();
 const tierWant = (op) => (op <= 2 ? 1 : op <= 5 ? 1.7 : op <= 9 ? 2.3 : 2.9);
 function candidates(type, role) {
   const out = [];
-  for (const k in DEFS) { const d = DEFS[k]; if (d.indoor || d.grid || d.type !== type) continue; if (role === "stage" ? d.mid : !d.mid) continue; out.push(k); }
+  for (const k in DEFS) { const d = DEFS[k]; if (d.indoor || d.grid || d.lord || d.type !== type) continue; if (role === "stage" ? d.mid : !d.mid) continue; out.push(k); }
   return out;
 }
 export function pickSlot(map, type, role, slot) {
@@ -202,7 +212,7 @@ export function pickSlot(map, type, role, slot) {
 // 이 차체를 테마 보스로 바꿀지 · 무엇으로 바꿀지
 export function chooseDef(mode, a, type) {
   if (a.indoorDef) return a.indoorDef;                               // 실내 맵: strike.js 가 고른 실내 보스 (최종 보스도)
-  if (a.stBoss) return null;                                         // 최종 보스는 원래 모습 (패턴·대사·장갑만 테마)
+  if (a.stBoss) return type === "ground" ? "lord_g" : type === "ship" ? "lord_s" : type === "air" ? "lord_a" : null;   // 최종 보스: 네 팔 중장갑 로봇
   const u = a.unit, big = u ? u.group.scale.x : 1;
   if (/ \d+$/.test(a.name)) return null;                              // 여러 마리 나오는 보스(방패·포격 대장, 붉은 에이스)는 그대로
   if (a.botKind && a.botKind !== "gunship") return null;
@@ -226,7 +236,8 @@ export class ThemedBoss {
     this.type = this.def.type; this.t = Math.random() * 10; this.ph = 1;
     const mo = this.th.motion || {};
     this.float = !!mo.float; this.sea = !!mo.sea;
-    let S = this.def.s;
+    const lord = !!this.def.lord;
+    let S = lord && !this.indoor ? lordSize(a, this.def.s) : this.def.s;
     const Q = this.w.quality || "med";
     this.M = buildBossModel(this.def.arch, this.th.skin, this.th.deco, S, Q);
     // 실내: 그 방의 천장 높이 40% · 좁은 쪽 폭 30% 안에 들게 줄인다 (작아지면 한 번 더 짓는다)
@@ -240,7 +251,7 @@ export class ThemedBoss {
     this.S = S;
     // 이름: "빙결 거신 보행기 '눈사태'" (스테이지 보스는 호출명)
     const call = this.th.calls[Math.floor(hash(m.seed || 0, m.si, defKey) * this.th.calls.length)];
-    this.name = `${this.th.adj} ${this.def.noun}${a.isStageBoss ? ` '${call}'` : ""}`;
+    this.name = lord ? a.name : `${this.th.adj} ${this.def.noun}${a.isStageBoss ? ` '${call}'` : ""}`;
     a.name = this.name;
     this._strip();
     this.unf = this.M.unfold.map((f) => ({ f, k: 0, on: false }));
@@ -274,7 +285,7 @@ export class ThemedBoss {
       this.alt = this.type === "ship" ? Math.max(22, g.position.y - this.w.h(g.position.x, g.position.z)) : 0;
       u.update = (dt) => this.update(dt);
       u.onDeath = () => this._death();
-      u.dying = (dt) => { if (u.deadT < 12 && Math.random() < dt * 4) c.fx.smoke(_v.copy(g.position).setY(g.position.y + M.H * 0.5), 1.4 * this.S, 2.2, 0.1, 1.2 * this.S); };
+      u.dying = (dt) => { if (M.dying) M.dying(dt, g.position.y - this.w.h(g.position.x, g.position.z)); if (u.deadT < 12 && Math.random() < dt * 4) c.fx.smoke(_v.copy(g.position).setY(g.position.y + M.H * 0.5), 1.4 * this.S, 2.2, 0.1, 1.2 * this.S); };
       // 충돌 상자: 새 몸체에 (탄이 맞으면 보스 피해)
       const hit = new THREE.Group(); M.body.add(hit);
       const cols = w.rider(hit, M.boxes.map((b) => [b[0], b[1] - (M.body.position.y || 0), b[2], b[3], b[4], b[5]]), "enemy");
@@ -413,7 +424,8 @@ export class ThemedBoss {
     if ((this.fireT -= dt) > 0) return;
     const c = this.c, a = this.a, d = tgt.pos.distanceTo(a.pos);
     if (d > 170) { this.fireT = 0.6; return; }
-    this.M.muzzle.updateWorldMatrix(true, false); _v.setFromMatrixPosition(this.M.muzzle.matrixWorld);
+    const arm = this.M.armTip ? this.M.nextArm(this.burst) : -1;   // 팔 달린 최종 보스: 팔마다 번갈아 쏜다
+    if (arm >= 0) this.M.armTip(arm, _v); else { this.M.muzzle.updateWorldMatrix(true, false); _v.setFromMatrixPosition(this.M.muzzle.matrixWorld); }
     if (!this.w.col.visible(_v, tgt.pos, 2, a.unit || null) || !seen(c, a, tgt, a.pos, a.unit || null)) { this.fireT = 0.5; return; }   // 공정한 사선: 총구와 몸 가운데(맞는 곳) 모두에서 보여야
     c._lead(_v, tgt, 80, _w).sub(_v).normalize();
     _w.x += (Math.random() - 0.5) * 0.04; _w.y += (Math.random() - 0.5) * 0.04; _w.z += (Math.random() - 0.5) * 0.04;
@@ -421,6 +433,7 @@ export class ThemedBoss {
     c.fireLaser(a, _v, _w.normalize(), this.def.mid ? 9 : 12, col, 80);
     c.fx.muzzle(_v, _w, col, 2.4 * this.S);
     c.snd.play("elaser", c.volAt(_v) * 0.8, c.panAt(_v), 0.7);
+    if (arm >= 0) this.M.kick(arm);
     this.burst++;
     this.fireT = this.burst % 3 ? 0.2 : (this.ph === 3 ? 1.6 : 2.4);
   }

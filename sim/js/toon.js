@@ -191,5 +191,88 @@ export function toonify(root) {
     try { o.material = Array.isArray(o.material) ? o.material.map(convert) : convert(o.material); }
     catch (e) { console.warn("툰 재질 변환 실패", e); }
   });
+  if (root.userData.rust) rustify(root);
+  return root;
+}
+
+// ── 녹슨 외피 (보스·중간 보스·함선·거대로봇) ──────────────────
+//  판을 어둡게 하고 갈색 녹·흘러내린 때·긁힌 자국을 덮는다. 모델 좌표에서 비스듬히 투영하므로 UV 가 없어도 되고 판 이음매도 끊기지 않는다 (텍스처 2번)
+//  발광(기본 재질)·투명 재질은 건드리지 않는다 → 눈·엔진·약점 빛은 그대로 보인다
+let RUST_T = null;
+function rustTex() {
+  if (RUST_T) return RUST_T;
+  const N = 256, cv = document.createElement("canvas"); cv.width = cv.height = N;
+  const g = cv.getContext("2d"), im = g.createImageData(N, N), d = im.data;
+  const h = (x, y, k) => { let v = Math.imul(x + k * 131, 374761393) ^ Math.imul(y + k * 57, 668265263); v = Math.imul(v ^ (v >>> 13), 1274126177); return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
+  const vn = (u, v, fx, fy, k) => {   // 이어지는 값 잡음
+    const x = u * fx, y = v * fy, x0 = Math.floor(x), y0 = Math.floor(y), a = x - x0, b = y - y0, sa = a * a * (3 - 2 * a), sb = b * b * (3 - 2 * b), x1 = (x0 + 1) % fx, y1 = (y0 + 1) % fy;
+    return (h(x0 % fx, y0 % fy, k) * (1 - sa) + h(x1, y0 % fy, k) * sa) * (1 - sb) + (h(x0 % fx, y1, k) * (1 - sa) + h(x1, y1, k) * sa) * sb;
+  };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const u = i / N, v = j / N, o = (j * N + i) * 4;
+    const blot = vn(u, v, 4, 4, 1) * 0.42 + vn(u, v, 9, 9, 2) * 0.27 + vn(u, v, 21, 21, 3) * 0.19 + vn(u, v, 48, 48, 4) * 0.12;
+    const fine = vn(u, v, 32, 32, 5) * 0.4 + vn(u, v, 80, 80, 6) * 0.35 + h(i, j, 7) * 0.25;
+    const run = vn(u, v, 40, 3, 8) * 0.6 + vn(u, v, 90, 6, 9) * 0.4;
+    d[o] = blot * 255; d[o + 1] = fine * 255; d[o + 2] = run * 255; d[o + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  RUST_T = new THREE.CanvasTexture(cv); RUST_T.wrapS = RUST_T.wrapT = THREE.RepeatWrapping; RUST_T.generateMipmaps = true; RUST_T.minFilter = THREE.LinearMipmapLinearFilter;
+  return RUST_T;
+}
+const RUST_FRAG = /* glsl */ `
+  float rustK = 0.0;
+  {
+    vec2 ra = vec2( dot( vRustP, vec3( 0.82, 0.21, 0.53 ) ), dot( vRustP, vec3( -0.24, 0.93, 0.29 ) ) );
+    vec2 rb = vec2( dot( vRustP, vec3( 0.55, -0.31, -0.77 ) ), dot( vRustP, vec3( 0.36, 0.88, -0.31 ) ) );
+    vec3 r1 = texture2D( uRustT, ra * uRust.x ).rgb, r2 = texture2D( uRustT, rb * uRust.x * 3.7 + 0.37 ).rgb;
+    float blot = r1.r * 0.62 + r2.r * 0.38, run = r1.b * 0.5 + r2.b * 0.5;
+    rustK = smoothstep( 0.47, 0.6, blot + ( r2.g - 0.5 ) * 0.22 ) * uRust.y;
+    float lum = dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) );
+    vec3 base = mix( vec3( lum ), diffuseColor.rgb, 0.72 ) * uRust.z;
+    base *= 0.72 + 0.5 * r2.g;                                                                   // 얼룩진 칠
+    base = mix( base, base * vec3( 0.5, 0.42, 0.36 ), smoothstep( 0.5, 0.72, run ) * 0.75 );     // 흘러내린 때
+    vec3 rc = mix( vec3( 0.045, 0.018, 0.008 ), vec3( 0.33, 0.115, 0.034 ), smoothstep( 0.3, 0.75, r2.g * 0.6 + r1.g * 0.4 ) );
+    diffuseColor.rgb = mix( base, rc, rustK * 0.88 );
+  }`;
+const RUSTED = new WeakMap();
+// 재질 하나에 녹을 입힌다 (m 을 직접 고친다). size: 모델 좌표에서 물체 크기(m) · amt 녹 양 0..1 · dark 밝기 배율
+export function rustMat(m, size = 20, amt = 1, dark = 0.62) {
+  if (m.userData.rusted) return m;
+  const prev = m.onBeforeCompile, key0 = m.customProgramCacheKey ? m.customProgramCacheKey.call(m) : "", U = { value: new THREE.Vector4(1 / Math.max(0.5, size * 0.55), amt, dark, 0) };
+  m.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    sh.uniforms.uRustT = { value: rustTex() }; sh.uniforms.uRust = U;
+    sh.vertexShader = "varying vec3 vRustP;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vRustP = position;");
+    sh.fragmentShader = "varying vec3 vRustP; uniform sampler2D uRustT; uniform vec4 uRust;\n" + sh.fragmentShader
+      .replace("#include <color_fragment>", "#include <color_fragment>\n" + RUST_FRAG)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n  roughnessFactor = mix( roughnessFactor, 0.95, rustK );")
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n  metalnessFactor *= 1.0 - 0.85 * rustK;")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance *= mix( 0.8, 0.45, rustK );");
+  };
+  m.customProgramCacheKey = () => key0 + "|rust";
+  m.userData.rusted = true;
+  return m;
+}
+const _rb = new THREE.Box3(), _rv = new THREE.Vector3();
+// root 아래 불투명한 외피 재질을 녹슨 사본으로 바꾼다 (다른 적과 함께 쓰는 원본은 그대로). 색·발광·투명도는 원본과 이어져 피격 표시가 그대로 동작한다
+export function rustify(root, o = {}) {
+  let size = o.size;
+  if (!size) { root.updateWorldMatrix(true, true); _rb.setFromObject(root).getSize(_rv); size = Math.max(_rv.x, _rv.y, _rv.z) / (root.getWorldScale(new THREE.Vector3()).x || 1); if (!isFinite(size) || size <= 0) size = 20; }
+  size = Math.pow(2, Math.round(Math.log2(size) * 2) / 2);   // 크기 단계를 묶어 재질 수를 줄인다
+  const one = (src0) => {
+    const src = convert(src0);
+    if (!src || !(src.isMeshToonMaterial || src.isMeshStandardMaterial) || src.userData.rusted || src.transparent || src.blending === THREE.AdditiveBlending) return src;
+    let L = RUSTED.get(src); if (!L) RUSTED.set(src, (L = new Map()));
+    let m = L.get(size);
+    if (!m) {
+      m = src.clone(); m.defines = Object.assign({}, src.defines); m.toon = src.toon;
+      m.onBeforeCompile = src.onBeforeCompile; m.customProgramCacheKey = src.customProgramCacheKey;
+      m.color = src.color; if (src.emissive) m.emissive = src.emissive;
+      for (const k of LINK) if (k in src) Object.defineProperty(m, k, { get: () => src[k], set: (v) => { src[k] = v; }, configurable: true, enumerable: true });
+      rustMat(m, size, o.amt, o.dark); L.set(size, m);
+    }
+    return m;
+  };
+  root.traverse((q) => { if (q.isMesh && q.material && !q.userData.noRust) q.material = Array.isArray(q.material) ? q.material.map(one) : one(q.material); });
   return root;
 }

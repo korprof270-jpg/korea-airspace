@@ -92,7 +92,7 @@ export class BossBrain {
   // 거점 4곳: 지상 보스는 평평하고 빈 바닥. 실내는 가운데에서 보이고(벽 너머 방이 아니고) 그 몸이 들어갈 공간이 있는 곳만
   _anchors(C, R) {
     const type = this.type, T = this.T, col = this.w.col, out = [];
-    const need = T ? Math.max(8, T.M.R) : 8;
+    const need = T ? Math.max(8, T.M.foot || T.M.R) : 8;
     for (let i = 0; i < 4; i++) {
       const ang = (i / 4) * Math.PI * 2 + 0.4, x = C.x + Math.cos(ang) * R, z = C.z + Math.sin(ang) * R;
       let p = type === "ground" && this.c.units ? this.c.units.groundSpot(x, z, this.indoor ? Math.min(25, R) : 25, this.indoor ? Math.min(need, 5) : need).clone() : new V3(x, this.w.h(x, z), z);
@@ -386,9 +386,11 @@ export class BossBrain {
         this.fireT = 0.07;
         const ang = base + dirS * (-1.1 + (tt - 1) / 2.2 * 2.2), ty = t && t.alive ? t.pos.y : a.pos.y;
         const from = _v.copy(a.pos).setY(a.pos.y + 2), d = _w.set(Math.sin(ang) * 60, ty - from.y, Math.cos(ang) * 60).normalize();
+        const M = T && T.M, arm = M && M.armTip ? M.nextArm(this.n = (this.n || 0) + 1) : -1;
+        if (arm >= 0) { for (let i = 0; i < 4; i++) (M.aim[i] || (M.aim[i] = new V3())).copy(d); M.armTip(arm, from); M.kick(arm); }   // 네 팔이 함께 휩쓴다
         c.fireLaser(a, from, d, 8, fl.col, 170);
         return true;
-      }, end() { fx.release(pre); } };
+      }, end() { fx.release(pre); if (T && T.M.aim) T.M.aim.fill(null); } };
     } else if (k === "slam") {
       const big = T ? 1 + T.S * 1.5 : (a.unit && a.unit.group.scale.x) || 1, p = this._pos().clone(), R = (this.ph >= 2 ? 40 : 32) * Math.min(2.2, Math.max(1, big / 3));   // 초거대 보스는 충격파도 크다
       p.y = this._gy(p) + 0.3;
@@ -885,7 +887,7 @@ export class BossBrain {
     a.invulnerable = true; this._say("shield");
     this.m.s.hud.toast(`${a.name} 실드 전개 — 실드 발생기 3개를 부수세요!`, "#5ab4ff", 2.6, 26);
     const r = (a.radius || 4) * 2.2 + 6;
-    this.bubble = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), new THREE.MeshBasicMaterial({ color: 0x5ab4ff, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    this.bubble = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), new THREE.MeshBasicMaterial({ color: 0x5ab4ff, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     this.w.scene.add(this.bubble);
     for (let i = 0; i < 3; i++) {
       const ang = (i / 3) * Math.PI * 2, x = this.center.x + Math.cos(ang) * 32, z = this.center.z + Math.sin(ang) * 32;
@@ -896,7 +898,7 @@ export class BossBrain {
   }
   _shieldTick() {
     const a = this.a;
-    if (this.bubble) { this.bubble.position.copy(a.pos); this.bubble.material.opacity = 0.15 + 0.05 * Math.sin(this.m.s.time * 2.4); }   // 느린 맥동 (주기 2.6초)
+    if (this.bubble) { this.bubble.position.copy(a.pos); this.bubble.material.opacity = 0.065 + 0.02 * Math.sin(this.m.s.time * 2.4); }   // 느린 맥동 (주기 2.6초)
     if (this.gens.every((g) => !g.alive)) {
       this.gens = []; a.invulnerable = false;
       if (this.bubble) { this.w.scene.remove(this.bubble); this.bubble.geometry.dispose(); this.bubble.material.dispose(); this.bubble = null; }

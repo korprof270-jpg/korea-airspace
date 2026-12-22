@@ -11,6 +11,8 @@
 //  · 앞쪽은 -Z
 import * as THREE from "../../vendor/three.module.min.js";
 import { registerArch, BMK } from "./bossmodels.js";
+import { buildWarlord } from "../warlord.js";
+import { toonify, rustify } from "../toon.js";
 
 const { plate, weakPt, st, put, grp, kitQ, curv, track, sphG, torG, HP } = BMK;
 const V3 = THREE.Vector3, _v = new V3(), _w = new V3(), _u = new V3(), _q = new THREE.Quaternion();
@@ -732,6 +734,86 @@ function morph(M, s) {
   M.top = 2.2 * s; M.R = 6 * s; M.H = 6 * s; M.cy = 0;
   M.boxes = [[0, 0.4 * s, 0, 1.4 * s, 2.0 * s, 1.2 * s]];
 }
+
+// 17. 군주(최종 보스): 떠다니는 중장갑 로봇 (warlord.js) — 팔 넷이 표적을 겨누고 번갈아 반동, 머리가 따라 돌고 치마 장갑이 천천히 흔들린다
+//  지상형은 발밑이 원점(추진기가 땅에 닿을 듯 떠 있다), 공중형은 몸 가운데가 원점. 모델 배율 = s × 2
+function lord(M, s, air) {
+  const k = s * 2, W = buildWarlord({ low: !M.hi }), Y = 14.5;
+  M.plain = true;
+  delete W.root.userData.anim;
+  const body = (M.body = grp(M.root, 0, air ? 0 : (Y + 1) * k, 0));
+  W.root.scale.setScalar(k); W.root.position.y = -Y * k; body.add(W.root);
+  const P = (x, y, z) => [x * k, y * k, z * k];
+  M.muzzle = grp(body, ...P(0, -1.6, -9.2));
+  // 추진 화염 (길이만 천천히 변한다)
+  const fl = grp(W.low, 0, -9.4, 0), cone = new THREE.ConeGeometry(0.62, 4.2, 14, 1, true); cone.rotateX(Math.PI); cone.translate(0, -2.1, 0);
+  const cf = new THREE.Mesh(cone, M.flameM); cf.userData.keep = true; fl.add(cf); M.flames.push({ obj: fl, axis: "y", ph: 0 }); M.fxMesh.push(cf);
+  // 부위: 팔 넷 (부서지면 그 팔이 맡은 공격을 못 쓴다)
+  const SK = [["barrage", "quad", "gyre"], ["sweep", "quad", "gyre"], ["rain", "quad", "gyre"], ["lob", "quad", "gyre"]], NM = ["왼쪽 앞팔", "오른쪽 앞팔", "왼쪽 뒷팔", "오른쪽 뒷팔"];
+  W.arms.forEach((a, i) => { a.y0 = a.sh.rotation.y; a.x0 = a.fore.rotation.x; a.z0 = a.gun.position.z; a.rec = 0; part(M, "arm" + i, NM[i], a.sh, 2.6 * k, 0.05, SK[i], [0, -3.2, -4.2]); });
+  // 떨어지는 장갑판 (2단계) + 그 아래 약점
+  plate(M, body, 3.0 * k, 2.6 * k, 0.4 * k, ...P(0, -5.4, -3.0), 0.12); plate(M, body, 3.4 * k, 2.2 * k, 0.4 * k, ...P(0, 2.2, 6.6));
+  weakPt(M, body, 0.95 * k, ...P(0, -5.6, -2.7), 2); weakPt(M, body, 0.95 * k, ...P(0, 2.2, 6.5), 3);
+  // 동작: 팔마다 겨눌 방향(M.aim[i], 월드 방향)을 공격이 정하고, 없으면 공격 종류에 맞는 자세 → 표적 추적 순으로 움직인다
+  const sk = W.skirts.map((n) => ({ n, x: n.rotation.x })), POSE = {   // [팔 올림, 팔 벌림, 치마 벌림, 몸 기울기]
+    barrage: [0.75, 0.3, 0.15, -0.1], summon: [0.55, 0.6, 0.35, -0.05], rain: [1.0, 0.1, 0.1, -0.12], lob: [0.85, 0.15, 0.1, -0.1], column: [0.95, 0.5, 0.3, -0.08],
+    slam: [-0.35, 0.8, 0.75, 0.06], wave: [-0.35, 0.8, 0.75, 0.06], mines: [-0.3, 0.55, 0.5, 0.04], fan: [0.1, 0.9, 0.35, 0], cross: [0.05, 0.9, 0.3, 0], bloom: [0.4, 0.8, 0.5, -0.05], spiral: [0.3, 0.9, 0.5, 0], meteor: [1.0, 0.4, 0.3, -0.12], web: [0.8, 0.5, 0.3, -0.05], morph: [0.25, 1.0, 0.9, -0.14],
+  }, REST = [0, 0, 0, 0], pose = [0, 0, 0, 0], FIRE = new Set(["barrage", "rain", "lob"]);
+  let open = 0, hy = 0, hp = 0, ax = 0, rt = 0, rn = 0, lean = 0;
+  M.aim = [null, null, null, null]; M.spinY = 0; M.spinning = false;
+  const live = (i) => !!W.arms[i].sh.parent && W.arms[i].sh.parent === W.body;
+  M.armLive = live;
+  M.armTip = (i, out) => { const q = W.arms[i].gun; q.updateWorldMatrix(true, false); return out.set(0, 0, -5).applyMatrix4(q.matrixWorld); };
+  M.nextArm = (n) => { for (let i = 0; i < 4; i++) if (live((n + i) % 4)) return (n + i) % 4; return -1; };
+  M.kick = (i) => { W.arms[i].rec = 1; };
+  M.tick = (dt, T) => {
+    const t = T ? T.t : 0, ph = T ? T.ph : 1, ch = (T && T.chg) || 0, tg = T && T.b ? T.b._target() : null, act = T && T.b ? T.b.act : null, ak = act ? act.k : "";
+    const want = POSE[ak] || REST, pe = Math.min(1, dt * 2.6);
+    for (let i = 0; i < 4; i++) pose[i] += (want[i] - pose[i]) * pe;
+    open += ((ph === 3 ? 0.3 : ph === 2 ? 0.14 : 0) - open) * Math.min(1, dt * 0.9);
+    sk.forEach((q, i) => { q.n.rotation.x = q.x + open + pose[2] * 0.6 + 0.05 * Math.sin(t * 0.9 + i * 0.8); });
+    // 몸: 나아갈 때 앞으로, 쏠 때 뒤로 기운다. 회전 포화가 끝나면 앞을 다시 본다
+    lean += (Math.min(0.12, (T && T.spd ? T.spd : 0) * 0.012) - lean) * pe;
+    if (!M.spinning && M.spinY) { M.spinY = Math.atan2(Math.sin(M.spinY), Math.cos(M.spinY)); M.spinY -= Math.sign(M.spinY) * Math.min(Math.abs(M.spinY), dt * 0.9); }
+    W.root.rotation.set(-lean - pose[3], M.spinY, 0.025 * Math.sin(t * 0.6));
+    let wy = 0, wp = 0;
+    if (tg) { W.root.updateWorldMatrix(true, false); _v.copy(tg.pos); W.root.worldToLocal(_v); _v.y -= Y; const d = Math.hypot(_v.x, _v.z); wy = Math.atan2(-_v.x, -_v.z); if (Math.abs(wy) > 2.2) wy = 0; wp = Math.atan2(_v.y + 3, Math.max(4, d)); }
+    const e = Math.min(1, dt * 2.2);
+    hy += (Math.max(-0.38, Math.min(0.38, wy)) - hy) * e; hp += (Math.max(-0.22, Math.min(0.16, wp)) - hp) * e; ax += (Math.max(-0.6, Math.min(0.75, wp)) - ax) * e;
+    W.head.rotation.set(hp, hy, 0);
+    if (FIRE.has(ak) && act.t > 0.85 && (rt -= dt) <= 0) { rt = 0.16; const k2 = M.nextArm(rn++); if (k2 >= 0) M.kick(k2); }   // 일제 사격: 팔이 차례로 반동
+    W.body.getWorldQuaternion(_q).invert();
+    const ae = Math.min(1, dt * 5);
+    W.arms.forEach((a, i) => {
+      if (!live(i)) return;
+      a.rec = Math.max(0, a.rec - dt * 3);
+      let yy = a.y0 * (1 - 0.3 * ch + pose[1] * 0.9) + hy * 0.8 * (1 - pose[1]) + 0.04 * Math.sin(t * 0.7 + i * 1.6), xx = a.x0 + pose[0] + ax * (1 - Math.min(1, Math.abs(pose[0]))) + 0.05 * Math.sin(t * 0.8 + i * 1.3);
+      if (M.aim[i]) {
+        _u.copy(M.aim[i]).applyQuaternion(_q); yy = Math.atan2(-_u.x, -_u.z); xx = Math.asin(Math.max(-1, Math.min(1, _u.y)));
+        const c = a.y0 > 0 ? 1 : -1; if (yy * c < -0.75) yy = Math.abs(yy) > 2.2 ? yy + c * Math.PI * 2 : -0.75 * c;   // 몸을 뚫고 돌지 않게 바깥쪽으로만
+        yy = c * Math.min(2.7, yy * c);
+      }
+      a.sh.rotation.y += (yy - a.sh.rotation.y) * ae;
+      a.fore.rotation.x += (xx + a.rec * 0.06 - a.fore.rotation.x) * ae;
+      a.gun.position.z = a.z0 + a.rec * 1.0 + 0.3 * ch;
+      a.gun.rotation.z += dt * (M.aim[i] ? 7 : 0.4);   // 3연포: 겨누는 동안 돈다
+    });
+    for (let i = 0; i < 2; i++) { W.turrets[i].rotation.y = hy * 1.6 + 0.12 * Math.sin(t * 0.5 + i * 2); W.turrets[i].rotation.x = pose[0] * 0.25; }
+  };
+  // 격파: 팔이 처지고 몸이 한쪽으로 기울며 떨어져 땅에 주저앉는다 (alt: 떠 있던 높이)
+  let dt0 = 0, y0 = null; M.dying = (dt, alt) => {
+    dt0 += dt; if (y0 === null) y0 = body.position.y;
+    const f = Math.min(1, dt0 / (air ? 2.6 : 1.8)), e = f * f;
+    body.position.y = y0 - e * (air ? Math.max(0, alt - 4 * k) : 8.5 * k); body.rotation.z = 0.32 * e; body.rotation.x = -0.12 * e;
+    W.arms.forEach((a) => { a.fore.rotation.x += (-0.9 - a.fore.rotation.x) * Math.min(1, dt * 1.6); });
+    sk.forEach((q) => { q.n.rotation.x += (-0.05 - q.n.rotation.x) * Math.min(1, dt * 1.6); });
+  };
+  toonify(W.root); rustify(W.root, { size: 22, amt: 1, dark: 0.62 });
+  M.top = 4.5 * k; M.R = 9 * k; M.H = 22 * k; M.cy = air ? 0 : (Y + 1) * k; M.foot = 5 * k;
+  M.boxes = [[0, M.cy + 0.5 * k, 0, 7.6 * k, 3.2 * k, 5.4 * k], [0, M.cy - 6.5 * k, 0.4 * k, 4.2 * k, 3.8 * k, 4 * k]];
+}
+const lordG = (M, s) => lord(M, s, false), lordA = (M, s) => lord(M, s, true);
+registerArch("lord", lordG); registerArch("lordA", lordA);
 
 const BODIES = { serpent, centipede, walker, brawler, sniper, knight, hound, tripod, scorpion, gyro, blimp, swarm, heli, tilt, wing, morph };
 for (const k in BODIES) registerArch(k, BODIES[k]);

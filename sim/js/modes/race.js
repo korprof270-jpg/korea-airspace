@@ -7,7 +7,7 @@ import { settings, submitRecord, records, fmtTime, clamp } from "../config.js";
 import { RaceGuide } from "./raceguide.js";
 import * as GP from "../garage.js";
 
-const PACE = { easy: 0.42, normal: 0.62, hard: 0.86 };
+const PACE = { easy: 0.42, normal: 0.62, hard: 0.86 }, RACE_PACE = 0.76;   // 레이싱은 난이도를 고르지 않는다: 보통과 어려움 사이로 고정 (이야기 임무만 임무에 정한 값)
 const NAMES = ["번개", "솔개", "매", "바람", "혜성", "제비"];
 const DIV = 40;
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _t = new THREE.Vector3(), _t2 = new THREE.Vector3();
@@ -101,7 +101,7 @@ export class RaceMode extends Mode {
 
     // 라이벌
     const count = clamp(this.cfg.rivals ?? 3, 0, 5);
-    const pace = PACE[this.cfg.difficulty || settings.difficulty] || PACE.normal;
+    const pace = this.cfg.story ? PACE[this.cfg.difficulty] || PACE.normal : RACE_PACE;
     for (let i = 0; i < count; i++) {
       const model = buildDrone(botLook("racer", i % 2), 1.8, { halo: [0xff2d3d, 0x2f8cff, 0xffc400, 0xb44cff, 0x35ff7a][i] });
       w.scene.add(model);

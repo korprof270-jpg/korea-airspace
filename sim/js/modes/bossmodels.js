@@ -8,7 +8,7 @@
 //  · 돌려주는 M: { root, body, plates[], weak[{obj, ph}], unfold[{obj, key, from, to, ph}], legs[], wings[], spin[{obj, sp}], turret, muzzle, glowM, weakM, R, H, boxes }
 //  · 앞쪽은 -Z (게임 규칙과 같다)
 import * as THREE from "../../vendor/three.module.min.js";
-import { toonMat } from "../toon.js";
+import { toonMat, rustify } from "../toon.js";
 import { mergeStatic } from "../mergemodel.js";
 import { roundBoxGeo, roundTaperGeo, profileLoft, planLoft, facTex, loftGeo, shellGeo, archGeo, foilGeo, taperTubeGeo, crystalGeo, domeGeo, bellGeo, bladeGeo, arcGeo, FAC } from "./bosskit.js";
 import { chamferBox, cylGeo, sphGeo, latheGeo, skinTex, modelKit, trackRun as track, putMesh as put, grpAt as grp } from "../unitskin.js";
@@ -1070,13 +1070,14 @@ export function buildBossModel(arch, skin, deco, s = 1, q = "med") {
   // 큰 공격 충전 구: 포구에 붙어 예고 동안 서서히 커지고 밝아진다 (lifeTick)
   { const cg = new THREE.Mesh(sphG(0.9 * s, 14), M.chgM); cg.visible = false; cg.userData.keep = true; cg.renderOrder = 4; M.muzzle.add(cg); M.chg = cg; M.fxMesh.push(cg); }
   const host = M.decoP || M.body;
-  if (DECO[deco]) DECO[deco](host, M.m, s, M.top, M.hi ? curv(M, s) : null);
+  if (DECO[deco] && !M.plain) DECO[deco](host, M.m, s, M.top, M.hi ? curv(M, s) : null);
   // 움직이는 노드 = st() 표시가 없는 모든 그룹. 나머지(정적 부품)는 재질별로 합친다
   const anim = []; M.root.traverse((o) => { if (!o.isMesh && !o.userData.st) anim.push(o); });
   M.root.userData.anim = anim;
   mergeStatic(M.root);
   delete M.root.userData.anim;   // 복제(분신)할 때 userData 를 JSON 으로 복사하므로 순환 참조를 남기지 않는다
   weather(M, deco);
+  rustify(M.root, { size: Math.max(M.H, M.R * 2), dark: org ? 0.66 : 0.6 });   // 모든 보스: 어둡고 녹슨 외피 (toon.js)
   M.dmgPh = 1;
   return M;
 }

@@ -6,7 +6,7 @@
 //  · 좌표: 앞 -Z, 위 +Y, 오른쪽 +X. 크기는 축척 1 기준(fleet.js 가 함선마다 scale)
 import { hdActive, hdSky } from "./gfx.js";
 import * as THREE from "../vendor/three.module.min.js";
-import { toonMat } from "./toon.js";
+import { toonMat, rustMat } from "./toon.js";
 
 const V3 = THREE.Vector3, PI = Math.PI;
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new V3(), _p = new V3(), _c = new THREE.Color(), _v = new V3();
@@ -25,6 +25,7 @@ export function fleetMats() {
     metal = toonMat({ color: 0xffffff, vertexColors: true, spec: 0.55, shine: 80, rim: 0.32 });
     matte = toonMat({ color: 0xffffff, vertexColors: true });
   }
+  rustMat(metal, 34, 0.9, 0.6); rustMat(matte, 34, 0.9, 0.62);   // 함대 전체: 어둡고 녹슨 선체
   const glow = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
   const fx = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,

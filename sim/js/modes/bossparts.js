@@ -132,6 +132,7 @@ const ARCH_RIG = {
   gyro: ["shield", "sensor", "battery", "gen"], blimp: ["gen", "shield", "battery", "sensor"], swarm: ["shield", "gen", "sensor", "battery"], heli: ["sensor", "battery", "shield", "gen"],
   tilt: ["gen", "sensor", "shield", "battery"], wing: ["battery", "shield", "sensor", "gen"], morph: ["sensor", "gen", "shield", "battery"],
   // 테마 정의가 없는 원래 보스 (지상·함선·비행·최종)
+  lord: ["shield", "gen", "battery", "sensor"], lordA: ["shield", "gen", "battery", "sensor"],
   ground: ["battery", "gen", "shield", "sensor"], ship: ["shield", "gen", "battery", "sensor"], air: ["sensor", "shield", "battery", "gen"], final: ["shield", "gen", "battery", "sensor"],
 };
 const GUARD = 0.55, EXP_K = 2.5, REARM_HP = 0.7;   // 장치가 전부 살아 있으면 받는 피해 ×0.45 · 코어 노출 중 ×2.5
@@ -183,7 +184,7 @@ export class BossRig {
     this.stats = { style: "", bonus: 0 }; this.done = false; this.dome = null; this.core = null;
     const a = this.a, T = b.T, tier = (b.m.tier && b.m.tier.id) || "normal", mid = !b.stage && !a.stBoss;
     const arch = T ? T.def.arch : a.stBoss ? "final" : b.type, key = T ? T.key : a.name || "", L = ARCH_RIG[arch] || ARCH_RIG.ground;
-    this.fin = arch === "final";   // 최종 보스는 체력이 커서 정면 돌파 부담을 줄인다 (방어 ×0.56 · 회복 절반)
+    this.fin = arch === "final" || !!(T && T.def.lord);   // 최종 보스는 체력이 커서 정면 돌파 부담을 줄인다 (방어 ×0.56 · 회복 절반)
     let n = a.stBoss ? 4 : b.stage ? 3 : 2; if (tier !== "normal") n = Math.min(4, n + 1);
     const rot = mid || !T ? hashS(key) % 4 : 0, roles = [];
     for (let i = 0; i < n; i++) roles.push(L[(i + rot) % L.length]);
@@ -208,7 +209,7 @@ export class BossRig {
       this.devs.push(d);
     });
     if (this.devs.some((d) => d.role === "shield")) {
-      this.dome = new THREE.Mesh(new THREE.SphereGeometry(R * 1.7 + 3.5, 20, 14), new THREE.MeshBasicMaterial({ color: 0x4aa8ff, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      this.dome = new THREE.Mesh(new THREE.SphereGeometry(R * 1.7 + 3.5, 20, 14), new THREE.MeshBasicMaterial({ color: 0x4aa8ff, transparent: true, opacity: 0.04, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
       this.dome.userData.keep = true; this.w.scene.add(this.dome);
     }
     this._hud();
@@ -276,7 +277,7 @@ export class BossRig {
     // 방어막 (장치가 살아 있고 EMP·노출이 아닐 때)
     if (this.dome) {
       const sh = this.devs.some((d) => d.alive && d.role === "shield" && d.k > 0.2) && !(b.empT > 0) && !(this.ex > 0);
-      this.dome.visible = sh; if (sh) { this.dome.position.copy(a.pos); this.dome.material.opacity = 0.1 + 0.035 * Math.sin(this.m.s.time * 2.4); }
+      this.dome.visible = sh; if (sh) { this.dome.position.copy(a.pos); this.dome.material.opacity = 0.04 + 0.012 * Math.sin(this.m.s.time * 2.4); }
     }
     // 방치: 시간이 갈수록 세진다 (장치 하나를 부수면 잠시 풀린다). 발전기는 보스를 회복시킨다
     if (liveN && !(this.ex > 0)) {

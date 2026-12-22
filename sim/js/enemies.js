@@ -75,6 +75,7 @@ const VS = {   // 함선 변형 (big: 큰 선체)
   flagship: { big: true, L: 1.45, hp: 2.6, slots: 7, beam: true, pd: true, armor: 0.45, score: 2500 },
 };
 
+const RUSTY = { mech: 1, titan: 1, frigate: 1, destroyer: 1, cruiser: 1, carrier: 1, flagship: 1 };   // 어둡고 녹슨 외피를 입는 유닛 (거대로봇 · 전투함)
 export class Units {
   constructor(combat) {
     this.c = combat; this.w = combat.w; this.s = combat.s;
@@ -108,6 +109,7 @@ export class Units {
     // 같은 재질 + 같이 움직이는 부품끼리 합쳐 그리기 호출을 줄인다 (움직이는 노드 = 모든 그룹)
     if (u.merge) u.merge();
     else { const L = []; u.group.traverse((q) => { if (!q.isMesh) L.push(q); }); u.group.userData.anim = L; mergeStatic(u.group); }
+    if (RUSTY[type] || RUSTY[base]) u.group.userData.rust = true;   // 거대로봇·전투함: 어둡고 녹슨 외피 (toon.js — 장면에 들어올 때 입힌다)
     u.rk = rk; u.root.rk = rk; for (const p of u.parts) p.rk = rk;
     u.type = type; u.t = Math.random() * 10; u.cool = {};
     this.list.push(u);

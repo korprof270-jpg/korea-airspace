@@ -52,7 +52,17 @@ import svFrontier from "./sv_frontier.js";
 export const TF_MAP_LIST = [svFrontier];
 for (const m of [svFrontier, tfHall, tfPlaza]) MAPS[m.id] = m;
 
-// 레이싱 전용 맵·비행훈련 전용 훈련장 (race-maps.js): 메뉴 목록(MAP_LIST)에는 넣지 않고 레이싱·비행훈련 설정 화면이 이 목록을 쓴다
-import { RACE_MAP_LIST, TRAIN_MAP_LIST } from "./race-maps.js";
+// 레이싱 전용 맵·비행훈련 전용 훈련장 (index.js): 메뉴 목록(MAP_LIST)에는 넣지 않고 레이싱·비행훈련 설정 화면이 이 목록을 쓴다
+import raceCliff from "./race_cliff.js";
+import raceCity from "./race_city.js";
+import raceVolcano from "./race_volcano.js";
+import raceGlacier from "./race_glacier.js";
+import raceAlien from "./race_alien.js";
+import raceIndustrial from "./race_industrial.js";
+import trainField from "./train_field.js";
+import trainTrack from "./train_track.js";
+import trainTower from "./train_tower.js";
+const RACE_MAP_LIST = [raceCliff, raceCity, raceVolcano, raceGlacier, raceAlien, raceIndustrial];
+const TRAIN_MAP_LIST = [trainField, trainTrack, trainTower];
 export { RACE_MAP_LIST, TRAIN_MAP_LIST };
 for (const m of [...RACE_MAP_LIST, ...TRAIN_MAP_LIST]) MAPS[m.id] = m;
