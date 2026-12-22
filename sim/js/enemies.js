@@ -7,6 +7,7 @@ import { rollRank, rankStats, clampRank } from "./ranks.js";
 import { decorateUnit } from "./factions.js";
 import { armorMat, plainArmorMat, glowMat, chamferBox, paint, skinMesh, cylGeo, sphGeo, modelKit, trackRun } from "./unitskin.js";
 import { mergeStatic } from "./mergemodel.js";
+import { easeTurn, decay, rockBody, kickBody, gait, kickWalker } from "./motion.js";   // 관성·출렁임·걸음
 import { makeMech } from "./titan.js";
 import { modelHigh } from "./modeltier.js";
 import { hiTank, hiWalker, hiShip } from "./unitdetail.js";   // 높음 품질 전용 잔 부품
@@ -197,14 +198,17 @@ export class Units {
       u.stuck = 0; u.goalT = 14;
     }
     const want = Math.atan2(-(u.goal.x - g.position.x), -(u.goal.z - g.position.z));
-    u.yaw = turn(u.yaw, want, turnRate * dt);
+    u.yaw = easeTurn(u, "yr", u.yaw, want, turnRate, dt, 4);
     g.rotation.y = u.yaw;
-    if (speed <= 0 || Math.abs(wrap(want - u.yaw)) > 0.9) return 0;
-    const fx = -Math.sin(u.yaw), fz = -Math.cos(u.yaw), nx = g.position.x + fx * speed * dt, nz = g.position.z + fz * speed * dt;
+    const go = speed <= 0 || Math.abs(wrap(want - u.yaw)) > 0.9 ? 0 : speed;
+    speed = u.vs = (u.vs || 0) + clamp(go - (u.vs || 0), -7 * dt, 4 * dt);   // 서서히 출발하고 멈춘다
+    if (Math.abs(speed) < 0.05) { u.mx = u.mz = 0; return 0; }
+    const fx = -Math.sin(u.yaw), fz = -Math.cos(u.yaw); u.mx = fx * speed; u.mz = fz * speed;
+    const nx = g.position.x + fx * speed * dt, nz = g.position.z + fz * speed * dt;
     const gy = w.h(nx, nz);
     _a.set(nx + fx * probe, gy + probe * 0.9 + 1, nz + fz * probe);
     w.col.skip = this.tac.boss(u) ? null : u; const hitB = w.col.blocked(_a, probe * 0.45); w.col.skip = null;   // 제 몸체 상자는 무시 (중전차는 제 상자에 걸려 영영 못 움직였다). 보스는 bossbrain 이 옮기므로 예전 그대로
-    if (Math.abs(gy - g.position.y) > probe * 0.25 + 0.4 || hitB || (w.offLand(nx, nz) && !w.offLand(g.position.x, g.position.z))) { u.stuck += dt; return 0; }
+    if (Math.abs(gy - g.position.y) > probe * 0.25 + 0.4 || hitB || (w.offLand(nx, nz) && !w.offLand(g.position.x, g.position.z))) { u.stuck += dt; u.vs = u.mx = u.mz = 0; return 0; }
     g.position.set(nx, gy, nz); u.stuck = Math.max(0, u.stuck - dt * 0.5);
     return speed;
   }
@@ -315,11 +319,14 @@ function makeTank(U, o, vk = "tank") {
     if (V.front) {   // 정면에서 맞으면 장갑이 대부분 막는다
       const me = U.c.player; if (me) { _a.copy(me.pos).sub(g.position); const f = -Math.sin(u.yaw) * _a.x - Math.cos(u.yaw) * _a.z; u.root.armor = f > _a.length() * 0.5 ? V.front : 1; }
     }
+    rockBody(u, w, dt, 6.4 * S, 4.2 * S);
+    u.rec = decay(u.rec || 0, dt, 4.5); gun.position.z = -1.3 + u.rec * 0.85;   // 주포가 물러났다 제자리로
     u.root.pos.copy(g.position); u.root.pos.y += 1.5 * S;
     const t = u.target;
+    if (!t) { u.ty = easeTurn(u, "tyr", u.ty, Math.sin(u.t * 0.31) * 0.9, 0.5, dt, 2); u.tp += (0.04 - u.tp) * Math.min(1, dt * 1.5); tur.rotation.y = u.ty; gun.rotation.x = u.tp; }   // 순찰: 포탑이 좌우를 살핀다
     if (t) {
       _a.copy(t.pos).sub(u.root.pos);
-      u.ty = turn(u.ty, Math.atan2(-_a.x, -_a.z) - u.yaw, 1.4 * dt); u.tp = clamp(Math.atan2(_a.y, Math.hypot(_a.x, _a.z)), -0.1, 1.0);
+      u.ty = easeTurn(u, "tyr", u.ty, Math.atan2(-_a.x, -_a.z) - u.yaw, 1.4, dt, 12); u.tp += (clamp(Math.atan2(_a.y, Math.hypot(_a.x, _a.z)), -0.1, 1.0) - u.tp) * Math.min(1, dt * 7);
       tur.rotation.y = u.ty; gun.rotation.x = u.tp;
       if (!(u.cool.gun > 0) && Math.abs(wrap(Math.atan2(-_a.x, -_a.z) - u.yaw - u.ty)) < 0.1) {
         gun.updateWorldMatrix(true, false); muzzle.set(0, 0, -4.2).applyMatrix4(gun.matrixWorld);
@@ -332,6 +339,7 @@ function makeTank(U, o, vk = "tank") {
           u.cool.gun = u.burstN > 0 ? 0.22 : (V.cool || 2.6);
           U.laser(u, muzzle, U.aim(muzzle, t, 75, V.burst ? 0.05 : 0.03, _b, u), V.dmg || 20, vk === "heavytank" ? 0xff7a2a : 0xffb84a, vk === "heavytank" ? 60 : 75);
           U.c.fx.flash(muzzle, 0xffd9a0, vk === "heavytank" ? 3.4 : 2.2, 0.15);
+          u.rec = V.burst ? 0.5 : 1; kickBody(u, u.ty, V.burst ? 0.2 : vk === "heavytank" ? 0.6 : 0.5);
         }
       }
     }
@@ -364,10 +372,11 @@ function makeAA(U, o, vk = "aa") {
     B(kn, 0.82, 0.62, 0.24, lite, 0, -0.2, -0.42, -0.15);
     Pi(kn, [0, -0.3, 0.55], [0, -1.5, 0.42], 0.1, steel, metal);
     Sp(kn, 0.3, metal, 0, -1.6, 0.05, 8);
-    T(kn, 1.05, 1.9, 0.7, 1.1, 0.34, dark, 0, -1.76, -0.2);
-    for (const tx of [-0.32, 0.32]) B(kn, 0.3, 0.24, 0.7, steel, tx, -1.8, -1.25);
-    B(kn, 0.44, 0.24, 0.5, steel, 0, -1.8, 0.8);
-    return { th, kn };
+    const ft = grp(kn, 0, -1.6, 0.05);   // 발목: 발바닥이 땅과 나란하게
+    T(ft, 1.05, 1.9, 0.7, 1.1, 0.34, dark, 0, -0.16, -0.25);
+    for (const tx of [-0.32, 0.32]) B(ft, 0.3, 0.24, 0.7, steel, tx, -0.2, -1.3);
+    B(ft, 0.44, 0.24, 0.5, steel, 0, -0.2, 0.75);
+    return { th, kn, ft, sx };
   });
   const top = grp(hip, 0, 0.3, 0);
   C(top, 0.9, 1.0, 0.3, metal, 0, 0.02, 0, 0, 0, 0, 12);
@@ -431,16 +440,18 @@ function makeAA(U, o, vk = "aa") {
       } else if (Math.random() < dt * 8) U.c.fx.ring(sh.p, 0xff5a3a, 11, 0.3);
     }
     if (shieldM) { const me = U.c.player; if (me) { _a.copy(me.pos).sub(u.root.pos); const fw = new V3(0, 0, -1).applyAxisAngle(new V3(0, 1, 0), u.yaw + u.ty); u.root.armor = fw.dot(_a.normalize()) > 0.35 ? 0.15 : 1; } shieldM.material.opacity = 0.25 + 0.12 * Math.sin(u.t * 6); }
-    const v = U.tac.stride(u, dt, 3.2, 1.2, 6, 2.6 * S);
-    u.ph += dt * Math.min(9, v * 1.56);   // 걸음 빠르기는 속도에 맞춘다 (3.2 m/s 에서 예전과 같다)
-    legs.forEach((l, i) => { const a = Math.sin(u.ph + i * Math.PI) * (v > 0 ? 0.5 : 0); l.th.rotation.x = a; l.kn.rotation.x = Math.max(0, -a) * 1.2; });
-    hip.position.y = 3.6 + Math.abs(Math.sin(u.ph)) * 0.12;
+    U.tac.stride(u, dt, 3.2, 1.2, 6, 2.6 * S);
+    gait(u, legs, hip, S * ROBOT_VIS, dt);
+    top.rotation.x = -hip.rotation.x * 0.6; top.rotation.z = -hip.rotation.z * 0.7;   // 상체는 흔들림을 줄여 겨눈다
+    pods.forEach((pd) => { pd.position.z = (pd.rec = decay(pd.rec || 0, dt, 9)) * 0.3; }); rack.position.y = 1.9 - (rack.rec = decay(rack.rec || 0, dt, 5)) * 0.25;
+    if (u.rail) u.rail.position.z = -0.4 + (u.rec = decay(u.rec || 0, dt, 4)) * 0.8;
+    if (u.tube) u.tube.position.y = 1.4 - (u.rec = decay(u.rec || 0, dt, 4)) * 0.45;
     u.root.pos.copy(g.position); u.root.pos.y += 4.4 * S;
     const t = u.target;
-    if (!t) return;
+    if (!t) { u.ty = easeTurn(u, "tyr", u.ty, Math.sin(u.t * 0.43) * 0.8, 0.8, dt, 2); top.rotation.y = u.ty; u.pit = (u.pit || 0) * Math.max(0, 1 - dt * 2); for (const pd of pods) pd.rotation.x = u.pit; return; }   // 순찰: 상체가 둘레를 살핀다
     _a.copy(t.pos).sub(u.root.pos);
     const want = Math.atan2(-_a.x, -_a.z) - u.yaw, pit = clamp(Math.atan2(_a.y, Math.hypot(_a.x, _a.z)), -0.3, 1.35);
-    u.ty = turn(u.ty, want, 2.4 * dt); top.rotation.y = u.ty; for (const pd of pods) pd.rotation.x = pit;
+    u.ty = easeTurn(u, "tyr", u.ty, want, 2.4, dt, 12); top.rotation.y = u.ty; u.pit = (u.pit || 0) + (pit - (u.pit || 0)) * Math.min(1, dt * 8); for (const pd of pods) pd.rotation.x = u.pit;
     if (Math.abs(wrap(want - u.ty)) > 0.12) { if (beamM) beamM.visible = false; return; }
     if (V.snipe) {   // 충전 1.3초(빨간 조준선) → 강한 한 발
       u.rail.updateWorldMatrix(true, false); mz.set(0, 0, -5.8).applyMatrix4(u.rail.matrixWorld);
@@ -448,25 +459,25 @@ function makeAA(U, o, vk = "aa") {
         u.charge = (u.charge || 0) + dt;
         beamM.visible = true; const L = mz.distanceTo(t.pos); beamM.scale.set(1, L, 1); beamM.position.copy(mz).lerp(t.pos, 0.5); beamM.lookAt(t.pos); beamM.rotateX(Math.PI / 2);
         beamM.material.opacity = 0.25 + 0.5 * Math.min(1, u.charge / 1.3);
-        if (u.charge >= 1.3) { u.charge = 0; u.cool.gun = 5; beamM.visible = false; if (!(t.isPlayer && t.dodgeT > 0)) U.laser(u, mz, U.aim(mz, t, 220, 0.012, _b, u), 30, 0xff3040, 220); }
+        if (u.charge >= 1.3) { u.charge = 0; u.cool.gun = 5; beamM.visible = false; u.rec = 1; kickWalker(u, u.ty, 0.9); if (!(t.isPlayer && t.dodgeT > 0)) U.laser(u, mz, U.aim(mz, t, 220, 0.012, _b, u), 30, 0xff3040, 220); }
       } else { u.charge = 0; beamM.visible = false; }
       return;
     }
     if (V.mortar) {   // 목표 발밑에 경고 원 → 1.8초 뒤 낙하
-      if (!(u.cool.gun > 0) && !u.cut) { u.cool.gun = 4.2; const p = t.pos.clone(); p.y = w.h(p.x, p.z) + 1; p.x += (Math.random() - 0.5) * 6; p.z += (Math.random() - 0.5) * 6; shells.push({ p, t: 1.8 }); U.c.fx.ring(p, 0xff5a3a, 11, 0.6); U.c.snd.play("warn", U.c.volAt(p) * 0.5, U.c.panAt(p)); }
+      if (!(u.cool.gun > 0) && !u.cut) { u.cool.gun = 4.2; u.rec = 1; kickWalker(u, u.ty, 0.8); const p = t.pos.clone(); p.y = w.h(p.x, p.z) + 1; p.x += (Math.random() - 0.5) * 6; p.z += (Math.random() - 0.5) * 6; shells.push({ p, t: 1.8 }); U.c.fx.ring(p, 0xff5a3a, 11, 0.6); U.c.snd.play("warn", U.c.volAt(p) * 0.5, U.c.panAt(p)); }
       return;
     }
     if (!(u.cool.gun > 0)) {
       if (u.burst <= 0) u.burst = 6;
       const pd = pods[u.burst % 2]; pd.updateWorldMatrix(true, false); mz.set(0, 0, -3).applyMatrix4(pd.matrixWorld);
-      if (U.clear(mz, t, u)) { U.laser(u, mz, U.aim(mz, t, 110, 0.05, _b, u), 5, 0xff5a3a, 110); u.burst--; u.cool.gun = u.burst > 0 ? 0.1 : 2.2; } else { u.burst = 0; u.cool.gun = 0.6; }
+      if (U.clear(mz, t, u)) { U.laser(u, mz, U.aim(mz, t, 110, 0.05, _b, u), 5, 0xff5a3a, 110); u.burst--; u.cool.gun = u.burst > 0 ? 0.1 : 2.2; pd.rec = 1; kickWalker(u, u.ty, 0.12); } else { u.burst = 0; u.cool.gun = 0.6; }
     }
-    if (!(u.cool.msl > 0) && _a.length() > 28) { u.cool.msl = 7.5; rack.updateWorldMatrix(true, false); mz.set(0, 0.8, 0).applyMatrix4(rack.matrixWorld); if (!u.cut) U.c.fireMissile(u.root, mz, _b.set(0, 1, 0).addScaledVector(_a.normalize(), 0.6).normalize(), t, 26); }
+    if (!(u.cool.msl > 0) && _a.length() > 28) { u.cool.msl = 7.5; rack.rec = 1; rack.updateWorldMatrix(true, false); mz.set(0, 0.8, 0).applyMatrix4(rack.matrixWorld); if (!u.cut) U.c.fireMissile(u.root, mz, _b.set(0, 1, 0).addScaledVector(_a.normalize(), 0.6).normalize(), t, 26); }
   };
   u.onDeath = () => { for (const pd of pods) if (pd.visible) U.chunk(pd, new V3((Math.random() - 0.5) * 8, 8, (Math.random() - 0.5) * 8)); hit.visible = false; if (beamM) { beamM.visible = false; w.scene.remove(beamM); } if (shieldM) shieldM.visible = false; };
   u.dying = (dt) => {   // 무릎이 꺾이며 앞으로 고꾸라진다
     const k = Math.min(1, u.deadT / 0.9), e = k * k;
-    hip.position.y = 3.6 - 2.3 * e; hip.rotation.x = -1.1 * e; for (const l of legs) { l.th.rotation.x = 0.9 * e; l.kn.rotation.x = 1.5 * e; }
+    hip.position.y = 3.6 - 2.3 * e; hip.rotation.x = -1.1 * e; for (const l of legs) { l.th.rotation.x += (0.9 - l.th.rotation.x) * e; l.kn.rotation.x += (-1.5 - l.kn.rotation.x) * e; l.ft.rotation.x *= 1 - e; }
     if (k >= 1 && !u.fell) { u.fell = true; U.boom(_a.copy(g.position).setY(g.position.y + 1.5), 1.6); }
     if (u.deadT < 12 && Math.random() < dt * 4) U.c.fx.smoke(_a.copy(g.position).setY(g.position.y + 1.5), 1.1, 2, 0.1, 0.8);
   };
@@ -693,7 +704,7 @@ function makeShip(U, o, big, vk) {
         const la = u.ang + 16 / u.R, cx = u.home.x + Math.cos(la) * u.R - K.x, cz = u.home.z + Math.sin(la) * u.R - K.z;
         wy = Math.atan2(-cx, -cz); wv = base * clamp(Math.hypot(cx, cz) / 16, u.R < 20 ? 0 : 0.6, 1.8); tr = Math.max(tr, (base / u.R) * 1.6);
       }
-      const dy = clamp(wrap(wy - K.yaw), -tr * dt, tr * dt);
+      const dy = easeTurn(K, "yr", K.yaw, wy, tr, dt, 1.6) - K.yaw;   // 무거운 배: 서서히 꺾이고 서서히 멈춘다
       K.yaw += dy; K.v += clamp(wv - K.v, -3 * dt, 4 * dt);
       const lim = w.size - 20;
       K.x = clamp(K.x - Math.sin(K.yaw) * K.v * dt, -lim, lim); K.z = clamp(K.z - Math.cos(K.yaw) * K.v * dt, -lim, lim);
@@ -725,7 +736,7 @@ function makeShip(U, o, big, vk) {
       // 포탑 기준 좌표로 목표 방향을 구해 돌린다
       inv.copy(tr.tg.matrixWorld).invert(); tw.copy(t.pos).applyMatrix4(inv);
       if (tw.y < -1.5) continue;                                   // 갑판 반대편은 못 쏜다
-      tr.yaw = turn(tr.yaw, Math.atan2(-tw.x, -tw.z), 2.2 * dt); tr.head.rotation.y = tr.yaw;
+      tr.yaw = easeTurn(tr, "yr", tr.yaw, Math.atan2(-tw.x, -tw.z), 2.2, dt, 10); tr.head.rotation.y = tr.yaw;
       tr.gun.rotation.x = clamp(Math.atan2(tw.y - 0.9, Math.hypot(tw.x, tw.z)), -0.05, 1.3);
       if (tr.cool <= 0 && Math.abs(wrap(Math.atan2(-tw.x, -tw.z) - tr.yaw)) < 0.12) {
         tr.gun.updateWorldMatrix(true, false); mz.set(0, 0, -3).applyMatrix4(tr.gun.matrixWorld);

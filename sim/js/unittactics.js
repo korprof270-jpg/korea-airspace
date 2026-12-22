@@ -15,6 +15,7 @@
 //  · 보스(isStageBoss·isMidBoss — bossbrain.js 가 직접 옮긴다)·행진 유닛·플레이어 편 함선·중립 거점 함선(AOS)은 예전 그대로
 import * as THREE from "../vendor/three.module.min.js";
 import { clamp } from "./config.js";
+import { easeTurn } from "./motion.js";
 
 const V3 = THREE.Vector3, _p = new V3(), _q = new V3(), PI = Math.PI;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -202,17 +203,33 @@ export class Tactics {
     if (!T || !T.on || !T.goal || U.c.s.time < T.wT) return U.walk(u, dt, speed, turnRate, reach, probe);
     if (u.goalT > 0) u.goalT -= dt;
     const g = u.group, q = this._aim(u), dx = q.x - g.position.x, dz = q.z - g.position.z, d = Math.hypot(dx, dz);
-    if (d < 1) { if (GROUND[u.type].face || !T.det) u.yaw = turn(u.yaw, Math.atan2(-(T.fx - g.position.x), -(T.fz - g.position.z)), turnRate * dt); g.rotation.y = u.yaw; return 0; }
+    if (d < 1) { if (GROUND[u.type].face || !T.det) u.yaw = easeTurn(u, "yr", u.yaw, Math.atan2(-(T.fx - g.position.x), -(T.fz - g.position.z)), turnRate, dt, 4); g.rotation.y = u.yaw; return this._roll(u, 0, dt, probe); }
     let want = Math.atan2(-dx, -dz), sg = 1;
     if (Math.abs(wrap(want - u.yaw)) > 2.2 && d < 28) { sg = -1; want = wrap(want + PI); }
-    u.yaw = turn(u.yaw, want, turnRate * 1.5 * dt); g.rotation.y = u.yaw;
+    u.yaw = easeTurn(u, "yr", u.yaw, want, turnRate * 1.5, dt, 4); g.rotation.y = u.yaw;
     const df = Math.abs(wrap(want - u.yaw));
-    if (df > 1.3) return 0;
+    if (df > 1.3) return this._roll(u, 0, dt, probe);
     const v = Math.min(speed * T.spdK * (sg < 0 ? 0.6 : 1) * Math.max(0.3, Math.cos(df)), Math.max(1.5, d * 1.5));   // 자리 가까이서는 천천히 (뚝 서지 않게)
     const fx = -Math.sin(u.yaw) * sg, fz = -Math.cos(u.yaw) * sg;
-    if (!this.step(u, fx, fz, v * dt, probe)) { u.stuck = (u.stuck || 0) + dt; if (u.stuck > 0.7) this._detour(u, fx, fz); return 0; }
+    if (this._roll(u, v * sg, dt, probe) < 0) { u.stuck = (u.stuck || 0) + dt; if (u.stuck > 0.7) this._detour(u, fx, fz); return 0; }
     u.stuck = Math.max(0, (u.stuck || 0) - dt * 0.5); if ((T.okT = (T.okT || 0) + dt) > 3) { T.okT = 0; T.dn = 0; }
     return v;
+  }
+  // 전차 굴러가기: 바라는 속도(v, 뒤로는 음수)까지 서서히. 막히면 -1
+  _roll(u, v, dt, probe) {
+    const s = u.vs = (u.vs || 0) + clamp(v - (u.vs || 0), -6 * dt, 6 * dt), sg = s < 0 ? -1 : 1;
+    if (Math.abs(s) < 0.03) return 0;
+    if (!this.step(u, -Math.sin(u.yaw) * sg, -Math.cos(u.yaw) * sg, Math.abs(s) * dt, probe)) { u.vs = 0; return -1; }
+    return Math.abs(s);
+  }
+  // 보행 로봇의 한 걸음: 바라는 속도 벡터까지 서서히. 막히면 -1
+  _tread(u, vx, vz, dt, probe) {
+    let ax = vx - (u.mx || 0), az = vz - (u.mz || 0); const al = Math.hypot(ax, az), am = 9 * dt; if (al > am) { ax *= am / al; az *= am / al; }
+    u.mx = (u.mx || 0) + ax; u.mz = (u.mz || 0) + az;
+    const s = Math.hypot(u.mx, u.mz); u.vs = s;
+    if (s < 0.05) return 0;
+    if (!this.step(u, u.mx / s, u.mz / s, s * dt, probe)) { u.mx = u.mz = u.vs = 0; return -1; }
+    return s;
   }
   // 보행 로봇: 어느 쪽으로든 걷는다(옆걸음·뒷걸음은 조금 느리게). 몸은 걷는 쪽으로 천천히 돈다
   stride(u, dt, speed, turnRate, reach, probe) {
@@ -220,12 +237,12 @@ export class Tactics {
     if (!T || !T.on || !T.goal || U.c.s.time < T.wT) return U.walk(u, dt, speed, turnRate, reach, probe);
     if (u.goalT > 0) u.goalT -= dt;
     const g = u.group, q = this._aim(u), dx = q.x - g.position.x, dz = q.z - g.position.z, d = Math.hypot(dx, dz);
-    if (d < 0.8) { u.yaw = turn(u.yaw, Math.atan2(-(T.fx - g.position.x), -(T.fz - g.position.z)), turnRate * dt); g.rotation.y = u.yaw; return 0; }
+    if (d < 0.8) { u.yaw = easeTurn(u, "yr", u.yaw, Math.atan2(-(T.fx - g.position.x), -(T.fz - g.position.z)), turnRate, dt, 4); g.rotation.y = u.yaw; return this._tread(u, 0, 0, dt, probe); }
     const want = Math.atan2(-dx, -dz);
-    u.yaw = turn(u.yaw, want, turnRate * 1.6 * dt); g.rotation.y = u.yaw;
+    u.yaw = easeTurn(u, "yr", u.yaw, want, turnRate * 1.6, dt, 4); g.rotation.y = u.yaw;
     const df = Math.abs(wrap(want - u.yaw)), v = Math.min(speed * T.spdK * (df < 0.7 ? 1 : df < 1.8 ? 0.72 : 0.55), Math.max(1.2, d * 1.5));
     const fx = dx / d, fz = dz / d;
-    if (!this.step(u, fx, fz, v * dt, probe)) { u.stuck = (u.stuck || 0) + dt; if (u.stuck > 0.6) this._detour(u, fx, fz); return 0; }
+    if (this._tread(u, fx * v, fz * v, dt, probe) < 0) { u.stuck = (u.stuck || 0) + dt; if (u.stuck > 0.6) this._detour(u, fx, fz); return 0; }
     u.stuck = Math.max(0, (u.stuck || 0) - dt * 0.5); if ((T.okT = (T.okT || 0) + dt) > 3) { T.okT = 0; T.dn = 0; }
     return v;
   }

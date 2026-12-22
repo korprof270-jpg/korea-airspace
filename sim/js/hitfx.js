@@ -30,10 +30,10 @@ export class HitFx {
     _c.set(col); n = Math.max(2, Math.round(n * Math.max(0.5, this.fx.density)));
     const sk = Math.pow(this.k, 0.8);
     for (let i = 0; i < n; i++) {
-      const t = R() * 6.283, s = side * (0.45 + R() * 0.55), v = speed * sk * (0.4 + R() * 0.7);
+      const t = R() * 6.283, s = side * (0.45 + R() * 0.55), v = speed * 1.35 * sk * (0.4 + R() * 0.7);   // 크게 하되 바깥으로 멀리 — 적 몸은 가리지 않는다
       _v.copy(_d).multiplyScalar(-back * (0.4 + R() * 0.6)).addScaledVector(_u, Math.cos(t) * s).addScaledVector(_w, Math.sin(t) * s).multiplyScalar(v);
       if (vel) _v.add(vel);
-      this.fx.streak.spawn(_at.x, _at.y, _at.z, _v.x, _v.y, _v.z, _c.r, _c.g, _c.b, life * (0.6 + R() * 0.7), w * 2.7 * this.k * (0.7 + R() * 0.6), 11, 0.06);
+      this.fx.streak.spawn(_at.x, _at.y, _at.z, _v.x, _v.y, _v.z, _c.r, _c.g, _c.b, life * (0.6 + R() * 0.7), w * 4 * this.k * (0.7 + R() * 0.6), 11, 0.075);
     }
   }
 
@@ -45,26 +45,26 @@ export class HitFx {
     this._aim(a, point);
     const k = this.k, big = clamp(amount / 30, 0, 1), vel = a.vel && !a.static ? a.vel : null, vx = vel ? vel.x : 0, vy = vel ? vel.y : 0, vz = vel ? vel.z : 0;
     if (kind === "shield") {
-      this._streaks(11 + big * 6, 0x7fd8ff, 9, 0.35, 1.2, 0.36, 0.022, vel);
-      if (now - (a._hfxR ?? -1) > 0.22) { a._hfxR = now; fx.ring(_at, 0x86dcff, Math.max(1.1 * k, (a.radius || 1) * 1.1), 0.42); }
+      this._streaks(15 + big * 8, 0x7fd8ff, 9, 0.35, 1.2, 0.36, 0.022, vel);
+      if (now - (a._hfxR ?? -1) > 0.22) { a._hfxR = now; fx.ring(_at, 0x86dcff, Math.max(1.8 * k, (a.radius || 1) * 1.6), 0.5); }
     } else if (kind === "armor") {
-      this._streaks(11 + big * 5, 0xe6eef6, 14, 0.6, 1, 0.32, 0.02, vel);
+      this._streaks(15 + big * 7, 0xe6eef6, 14, 0.6, 1, 0.32, 0.02, vel);
     } else {
-      this._streaks(12 + big * 10, 0xffb45a, 11, 0.6, 1.05, 0.44, 0.024, vel);
-      this._streaks(5 + big * 4, 0xffe2b0, 15, 0.35, 1.2, 0.3, 0.017, vel);
+      this._streaks(16 + big * 14, 0xffb45a, 11, 0.6, 1.15, 0.52, 0.024, vel);
+      this._streaks(7 + big * 6, 0xffe2b0, 15, 0.35, 1.3, 0.36, 0.017, vel);
       // 달궈진 자국: 적을 따라가며 천천히 식는다 (주황 → 검붉은색)
-      fx.glow.spawn(_at.x, _at.y, _at.z, vx, vy, vz, 1, 0.5, 0.16, 0.5 + big * 0.25, (0.34 + big * 0.24) * k, 0, 0.3, 0.1, 0.9, 0.8);
+      fx.glow.spawn(_at.x, _at.y, _at.z, vx, vy, vz, 1, 0.5, 0.16, 0.5 + big * 0.25, (0.4 + big * 0.36) * k, 0, 0.3, 0.1, 0.9, 0.8);
       if (now - (a._hfxS ?? -1) > 0.13) {
         a._hfxS = now;
         const t = 0.2 + R() * 0.08;
-        fx.vol.spawnVol(_at.x, _at.y, _at.z, vx * 0.6 - _d.x * 1.5, vy * 0.6 + 0.8, vz * 0.6 - _d.z * 1.5, t, t, t * 1.04, 0.55 + big * 0.4, (0.22 + big * 0.2) * k, -0.5, 1.8, 0.3, 4, 0.08, 0.26);
-        if (big > 0.2 || R() < 0.5) fx.debrisBurst(_at, a.color || 0x6a727e, 2, 6 * Math.sqrt(k), 0.07 * k);
+        fx.vol.spawnVol(_at.x, _at.y, _at.z, vx * 0.6 - _d.x * 1.5, vy * 0.6 + 0.8, vz * 0.6 - _d.z * 1.5, t, t, t * 1.04, 0.65 + big * 0.45, (0.3 + big * 0.32) * k, -0.5, 1.8, 0.3, 4, 0.08, 0.26);
+        if (big > 0.2 || R() < 0.5) fx.debrisBurst(_at, a.color || 0x6a727e, 3 + Math.round(big * 3), 8 * Math.sqrt(k), 0.1 * k);
       }
     }
     this._push(a, amount);
     if (now - this.soundT > 0.06) {
       this.soundT = now;
-      const vol = (0.5 + big * 0.5) * clamp(1.25 - k * 0.14, 0.55, 1);
+      const vol = 0.62 * (0.5 + big * 0.5) * clamp(1.25 - k * 0.14, 0.55, 1);
       this.c.feel.cue(kind === "shield" ? "hitshd" : kind === "armor" ? "hitric" : "hitmet", vol, this.c.panAt ? this.c.panAt(_at) : 0, 0.92 + R() * 0.16);
     }
     if (kind !== "shield") this._stage(a);
@@ -84,10 +84,11 @@ export class HitFx {
     if (st === (a._hfxG | 0) || st === 3) return;
     a._hfxG = st;
     const fx = this.fx, r = Math.max(0.6, Math.min(6, a.radius || 1)), k = Math.min(this.k, 3);
-    this._streaks(16, 0xffa648, 15, 0.5, 1.1, 0.55, 0.028, null);
-    fx.debrisBurst(_at, a.color || 0x6a727e, 5 + st * 2, 8 + r * 1.5, 0.12 * k + r * 0.07);
-    fx.wreckBurst(_at, a.color || 0x6a727e, 1 + st, 6 + r, 0.16 * k + r * 0.12, a.static ? null : a.vel);
-    for (let i = 0; i < 2 + st; i++) fx.flame(_at, 0.3 * k + r * 0.2, 0.55, r * 0.4);
+    this._streaks(26, 0xffa648, 17, 0.5, 1.2, 0.7, 0.032, null);
+    fx.ring(_at, 0xffc88a, r * 2 + 1.6 * this.k, 0.55);
+    fx.debrisBurst(_at, a.color || 0x6a727e, 8 + st * 3, 10 + r * 1.8, 0.17 * k + r * 0.09);
+    fx.wreckBurst(_at, a.color || 0x6a727e, 2 + st, 7 + r, 0.22 * k + r * 0.15, a.static ? null : a.vel);
+    for (let i = 0; i < 2 + st; i++) fx.flame(_at, 0.42 * k + r * 0.26, 0.65, r * 0.5);
     this.c.feel.emit("armorbreak", st, a);
   }
 
@@ -97,11 +98,11 @@ export class HitFx {
     _at.copy(pos); _d.copy(dir); _u.set(_d.y, _d.z, _d.x).cross(_d).normalize(); _w.crossVectors(_d, _u);
     const dist = pos.distanceTo(this.c.s.camera.position);
     this.k = clamp(this._far(pos) / 30, 1, 3.5);
-    this._streaks(direct ? 22 : 12, 0xffc070, 22, -0.8, 0.8, 0.6, 0.03, null);
-    fx.ring(pos, 0xffd9b0, 9 * Math.sqrt(this.k), 0.6);
+    this._streaks(direct ? 34 : 18, 0xffc070, 26, -0.8, 1, 0.75, 0.03, null);
+    fx.ring(pos, 0xffd9b0, 14 * Math.sqrt(this.k), 0.75);
     if (direct) {
-      fx.debrisBurst(pos, direct.color || 0x4a505a, 8, 15, 0.22 * Math.sqrt(this.k));
-      fx.later.push({ t: 0.16, f: ((p) => () => { for (let i = 0; i < 3; i++) fx.flame(p, 1.1, 0.9, 1.6); fx.burst(p, 0xffb060, 8, 10, 0.5, 0.2, 10); })(pos.clone()) });
+      fx.debrisBurst(pos, direct.color || 0x4a505a, 13, 18, 0.3 * Math.sqrt(this.k));
+      fx.later.push({ t: 0.16, f: ((p) => () => { for (let i = 0; i < 4; i++) fx.flame(p, 1.6, 1.0, 2.4); fx.burst(p, 0xffb060, 14, 14, 0.5, 0.2, 10); })(pos.clone()) });
       this.c.feel.emit("mhit", clamp(1.15 - dist / 220, 0.35, 1), direct);
     }
   }
@@ -109,7 +110,7 @@ export class HitFx {
   // 격추: 마지막 한 발이 날아간 쪽으로 파편이 쏟아진다
   kill(a, big) {
     this._aim(a, a.pos);
-    this._streaks(18 + big * 8, 0xffb860, 20 + big * 4, -0.9, 0.55, 0.75, 0.03, null);
-    this._streaks(8, 0xffe4b8, 26, -0.4, 1, 0.45, 0.02, null);
+    this._streaks(40 + big * 14, 0xffb860, 27 + big * 5, -0.8, 1, 1.0, 0.03, null);
+    this._streaks(14, 0xffe4b8, 30, -0.3, 1.2, 0.6, 0.02, null);
   }
 }

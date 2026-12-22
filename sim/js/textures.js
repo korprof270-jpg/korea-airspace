@@ -1,6 +1,7 @@
 // 절차적 텍스처(만화풍): 사진 같은 잡티 대신 굵은 모양(창·이음매·벽돌·판자·지층)과 평면 톤으로 칠한다
 // 음영은 툰 셰이더가 담당하므로 색·발광 맵만 만든다 (외부 이미지 없음)
 import * as THREE from "../vendor/three.module.min.js";
+import { onPhoto } from "./unitskin.js";
 
 const cache = new Map();
 
@@ -323,6 +324,14 @@ const DEFS = {
   },
 };
 
+// 구조물의 콘크리트·철판에 실사 표면(img/hd/skin.jpg 아래 줄)을 입힌다. 명암만 얹어 맵의 색은 그대로다
+function dress(t, name, im) {
+  const cv = t.image, g = cv.getContext("2d"), S = cv.width, p = name === "panel";
+  if (p) { g.fillStyle = "#ebedf0"; g.fillRect(0, 0, S, S); }   // 철판은 그린 줄눈 대신 사진의 판 이음을 쓴다
+  g.globalCompositeOperation = "hard-light"; g.drawImage(im, p ? 512 : 0, 512, 512, 512, 0, 0, S, S); g.globalCompositeOperation = "source-over";
+  t.needsUpdate = true;
+}
+
 // 이름 → { map, emissiveMap?, normalMap(중립), ormMap(중립) } (캐시)
 export function texSet(name, real = false) {
   // real: 반실사 변형(높음 품질) — 번진 줄눈·때·모서리 마모 + 높이 맵(hmap). 보통·낮음은 예전 텍스처 그대로
@@ -330,6 +339,7 @@ export function texSet(name, real = false) {
   if (!cache.has(key)) {
     REALTEX = key !== name;
     try { cache.set(key, DEFS[name]()); } finally { REALTEX = false; }
+    if (name === "concrete" || name === "panel") onPhoto((im) => dress(cache.get(key).map, name, im));
   }
   return cache.get(key);
 }

@@ -17,6 +17,7 @@ import { EnemyGlow } from "./enemyglow.js";
 import { AimAssist } from "./aimassist.js";
 import { HitFeel } from "./hitfeel.js";
 import { HitFx } from "./hitfx.js";
+import { easeTurn, decay } from "./motion.js";
 
 export const ITEMS = {
   repair: { name: "수리 키트", color: 0x35ff7a, instant: true, icon: "✚" },
@@ -927,9 +928,9 @@ export class Combat {
     this.killAt = t;
     if (this.pf("overload") && this.killStreak >= 4 && t >= (this.overCd || 0)) { this.overUntil = t + 5; this.overCd = t + 30; this.s.hud.toast("과부하 사격", "#ffd27a", 1.4, 20); }   // 파일럿 과부하 사격: 4연속 격추 → 5초 연사 +35%
     this.killMark = big >= 4 ? 1.6 : 1.1; this.killName = a.name || "표적"; this.killBig = big;
-    this.fx.explosion(a.pos, big * 0.45 + 0.35);                               // 내 격파는 한 겹 더 크게
-    this.fx.debrisBurst(a.pos, a.color || (a.rk && a.rk.color) || 0x8a93a6, 6 + big * 5, 9 + big * 3, 0.22 + Math.min(1.2, (a.radius || 1) * 0.18));
-    this.fx.ring(a.pos, big >= 4 ? 0xffe0a0 : 0xffd27a, (a.radius || 1) * 3 + 5 * big, 0.55);
+    this.fx.explosion(a.pos, big * 0.7 + 0.95);                               // 내 격파는 한 겹 더 크게
+    this.fx.debrisBurst(a.pos, a.color || (a.rk && a.rk.color) || 0x8a93a6, 10 + big * 7, 12 + big * 4, 0.3 + Math.min(1.6, (a.radius || 1) * 0.24));
+    this.fx.ring(a.pos, big >= 4 ? 0xffe0a0 : 0xffd27a, (a.radius || 1) * 4 + 8 * big, 0.7);
     if (big >= 4) this.s.slowMo(1.1, 0.22, 0.4);
     else if (big >= 2) this.s.slowMo(0.16, 0.08, 0.6);
     else this.s.slowMo(0.075, 0.06, 0.7);
@@ -1289,6 +1290,8 @@ export class Combat {
     if ((ai.think -= dt) <= 0) this._think(a);
     if (ai.retreatT > 0 && (ai.retreatT -= dt) <= 0) { ai.goal = null; ai.think = 0; this.bark(a, "back"); }
     if (K.cloak) this._cloak(a, dt);
+    const nz = ai.nz ?? (ai.nz = Math.random() * 60), tm = this.s.time + nz;   // 기체마다 다른 잔 움직임
+    ai.orbS = (ai.orbS ?? ai.orbit) + clamp(ai.orbit - (ai.orbS ?? ai.orbit), -1.8 * dt, 1.8 * dt);   // 도는 방향을 부드럽게 바꾼다
     if (K.brood) this._brood(a, dt);
     if (a.shieldFx > 0) a.shieldFx -= dt;
     const speed = K.speed * (0.75 + ai.skill * 0.3) * (a.boostT > 0 ? 1.35 : 1);
@@ -1310,7 +1313,7 @@ export class Combat {
       } else {
         _a.multiplyScalar(1 / Math.max(d, 1e-3));
         const R = ai.range + (t.static ? 12 : 0);
-        _c.crossVectors(_a, UP).normalize().multiplyScalar(ai.orbit);
+        _c.crossVectors(_a, UP).normalize().multiplyScalar(ai.orbS);
         const role = ai.role && t === this.player;
         if (role) this._roleSteer(a, t, d, R, speed);
         else if (d > R + 10 || !ai.los) _des.copy(_a).multiplyScalar(speed).addScaledVector(_c, speed * 0.25);
@@ -1334,6 +1337,8 @@ export class Combat {
 
     // 매어 두기(ai.leash): 교전 중에도 이 점 둘레(ai.leashR)를 크게 벗어나지 않는다 — 링 안에서 싸우는 드론 태그용
     if (ai.leash && !ai.goal && t) { _a.copy(ai.leash).sub(a.pos); const dl = _a.length(), lr = (ai.leashR || 14) * 0.6; if (dl > lr) _des.addScaledVector(_a, speed * 1.1 * Math.min(1, (dl - lr) / (lr + 1)) / dl); }
+    // 떠 있는 기체의 잔 흔들림: 완벽히 멈추거나 같은 속도로 돌지 않는다
+    if (!K.boom) { _des.multiplyScalar(0.94 + 0.1 * Math.sin(tm * 0.37)); _des.x += Math.sin(tm * 0.9) * 0.9; _des.y += Math.sin(tm * 1.27) * 0.7; _des.z += Math.cos(tm * 0.71) * 0.9; }
     // 회피 기동: 짧게 옆으로 튄다
     let jk = 1;
     if (ai.jukeT > 0) { ai.jukeT -= dt; _des.addScaledVector(ai.jukeV, speed * 1.15); jk = 1.8; }
@@ -1371,6 +1376,7 @@ export class Combat {
     _a.copy(_des).sub(a.vel);
     const am = K.accel * (0.8 + ai.skill * 0.3) * dt * jk, al = _a.length();
     if (al > am) _a.multiplyScalar(am / al);
+    if (dt > 0) { const av = ai.av || (ai.av = new THREE.Vector3()); av.lerp(_a.multiplyScalar(1 / dt), 1 - Math.exp(-dt * (jk > 1 ? 20 : 9))); _a.copy(av).multiplyScalar(dt); }   // 추력도 관성이 있다: 기울고 나서 움직인다
     a.vel.add(_a);
     // 한 프레임 이동을 몸 반경보다 잘게 나눠 밀어낸다 (빠르거나 큰 기체가 벽·지형을 뚫고 지나가지 않게)
     const stepN = Math.min(6, Math.max(1, Math.ceil(a.vel.length() * dt / (BR * 0.5))));
@@ -1390,11 +1396,11 @@ export class Combat {
     if (_b.x * _b.x + _b.z * _b.z > 0.5) {
       const want = Math.atan2(-_b.x, -_b.z);
       let dy = want - ai.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-      const tr = (K.turn || 4) * dt;
-      ai.yaw += clamp(dy, -tr, tr);
+      ai.yaw = easeTurn(ai, "yr", ai.yaw, want, K.turn || 4, dt, 7);
       ai.yawErr = Math.abs(dy);
     }
-    _y.copy(UP).addScaledVector(_a, 0.5 / Math.max(am, 1e-3) * 0.55).addScaledVector(a.vel, 0.012).normalize();
+    const bk = clamp((ai.yr || 0) * a.vel.length() * 0.007, -0.32, 0.32);   // 도는 쪽으로 기운다
+    _y.copy(UP).addScaledVector(_a, 0.36 / Math.max(am / jk, 1e-3)).addScaledVector(a.vel, 0.013); _y.x -= Math.cos(ai.yaw) * bk; _y.z += Math.sin(ai.yaw) * bk; _y.normalize();
     _z.set(Math.sin(ai.yaw), 0, Math.cos(ai.yaw));
     _x.crossVectors(_y, _z).normalize(); _z.crossVectors(_x, _y);
     _m.makeBasis(_x, _y, _z);
@@ -1582,16 +1588,20 @@ export class Combat {
     }
     const t = ai.target;
     ai.cool -= dt;
-    if (!t || !t.alive) { a.head.rotation.y += dt * 0.4; return; }
+    const rec = ai.rec = decay(ai.rec || 0, dt, 8); a.head.position.x = Math.sin(ai.yaw) * rec * 0.16; a.head.position.z = Math.cos(ai.yaw) * rec * 0.16;   // 쏘면 머리가 살짝 물러난다
+    if (!t || !t.alive) {   // 순찰: 훑다가 잠깐 멈추고 반대로 (항상 같은 속도로 도는 대신)
+      ai.scan = (ai.scan ?? Math.random() * 9) + dt; ai.pitch *= Math.max(0, 1 - dt * 2);
+      ai.yaw += Math.sin(ai.scan * 0.6) * 0.75 * dt; ai.yr = 0; a.head.rotation.set(ai.pitch, ai.yaw, 0, "YXZ"); return;
+    }
     this._lead(a.pos, t, 140, _aim).sub(a.pos);
     const want = Math.atan2(-_aim.x, -_aim.z), wp = Math.atan2(_aim.y, Math.hypot(_aim.x, _aim.z));
     let dy = want - ai.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    ai.yaw += clamp(dy, -2.6 * dt, 2.6 * dt);
-    ai.pitch += clamp(wp - ai.pitch, -2 * dt, 2 * dt);
+    ai.yaw = easeTurn(ai, "yr", ai.yaw, want, 2.6, dt, 14);
+    ai.pitch = easeTurn(ai, "pr", ai.pitch, wp, 2, dt, 14);
     a.head.rotation.set(ai.pitch, ai.yaw, 0, "YXZ");
     if (Math.abs(dy) < 0.12 && ai.cool <= 0) {
       if (ai.burst <= 0) ai.burst = 3;
-      ai.burst--; ai.cool = ai.burst > 0 ? 0.13 : 1.5 - ai.skill * 0.5;
+      ai.burst--; ai.rec = 1; ai.cool = ai.burst > 0 ? 0.13 : 1.5 - ai.skill * 0.5;
       _aim.normalize();
       const spread = 0.015 + (1 - this.diff.aim) * 0.07;
       _aim.x += (Math.random() - 0.5) * spread; _aim.y += (Math.random() - 0.5) * spread; _aim.z += (Math.random() - 0.5) * spread;

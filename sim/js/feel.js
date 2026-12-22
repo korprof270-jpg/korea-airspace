@@ -172,7 +172,7 @@ export class Feel {
       case "hit":                        // 내 공격이 적에게 명중. 연속 명중이면 확인음이 점점 높아진다
         this.hitCombo = this.hitGap > 0 ? Math.min(12, this.hitCombo + 1) : 0;
         this.hitGap = 0.7;
-        if (this.t - this.hitCueT > 0.035) { this.hitCueT = this.t; this.cue("hitc", 0.9, 0, Math.pow(2, this.hitCombo / 16)); }
+        if (this.t - this.hitCueT > 0.035) { this.hitCueT = this.t; this.cue("hitc", 0.55, 0, Math.pow(2, this.hitCombo / 16)); }
         this.flash(WHITE, 0.05 + Math.min(0.03, k / 600), 9, "thin");   // 연사 중 명중마다 번쩍이지 않게 아주 약하게
         // 손맛: 맞힐 때마다 아주 작게 화면이 튄다 (연속 명중일수록 조금 더)
         this.addTrauma(0.018 + Math.min(0.05, k / 500) + this.hitCombo * 0.002);
@@ -181,13 +181,13 @@ export class Feel {
         this.rumble(0.12 + Math.min(0.25, k / 120), 0.3, 40);
         break;
       case "armorbreak":                 // 적 장갑이 떨어져 나감 (체력 2/3 · 1/3). k: 1 | 2
-        this.cue("armorbrk", 0.8 + k * 0.1);
+        this.cue("armorbrk", 0.5 + k * 0.08);
         this.addTrauma(0.07 + k * 0.03);
         this.fovPunch = Math.min(this.fovPunch, -1.5);
         this.rumble(0.4, 0.45, 110);
         break;
       case "mhit":                       // 내 미사일이 직격. k: 거리에 따른 세기 0.35..1
-        this.cue("mthud", 0.6 + 0.4 * k);
+        this.cue("mthud", 0.4 + 0.28 * k);
         this.addTrauma(0.2 * k);
         this.kickRot(0.6 * k * DEG); this.kickPos(0, 0, 0.03 * k);
         this.fovPunch -= 1.6 * k;

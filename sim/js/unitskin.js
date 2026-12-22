@@ -96,9 +96,27 @@ function build() {
   return { map: mk(col, true), normal: mk(nc, false) };
 }
 
+// 실사 장갑판(img/hd/skin.jpg — 왼쪽 위: 명암, 오른쪽 위: 법선, 아래: 콘크리트·철판은 textures.js): 받는 대로 같은 캔버스에 덮어 그린다
+//  명암은 평균 회색이라 부품 색(정점 색)은 그대로 살고 판금·긁힘·녹 자국만 얹힌다. 못 받으면 예전 무늬 그대로
+export const PHOTO = { img: null, wait: [] };
+{
+  const im = new Image(); im.onload = () => { PHOTO.img = im; for (const f of PHOTO.wait.splice(0)) f(im); };
+  im.src = new URL("../img/hd/skin.jpg", import.meta.url).href;
+}
+export const onPhoto = (f) => { if (PHOTO.img) f(PHOTO.img); else PHOTO.wait.push(f); };
+function skinPhoto() {
+  onPhoto((im) => {
+    const g = _tex.map.image.getContext("2d"), n = _tex.normal.image.getContext("2d");
+    g.globalCompositeOperation = "source-over"; g.fillStyle = "#e8ebee"; g.fillRect(0, 0, N, N);
+    g.globalCompositeOperation = "hard-light"; g.drawImage(im, 0, 0, 512, 512, 0, 0, N, N); g.globalCompositeOperation = "source-over";
+    n.drawImage(im, 512, 0, 512, 512, 0, 0, N, N);
+    for (const t of [_tex.map, _tex.normal, ..._rep.values()]) t.needsUpdate = true;
+  });
+}
+
 export function unitTex() {
   if (_tex) return _tex;
-  try { _tex = build(); } catch (e) { console.warn("유닛 외피 텍스처 실패", e); _tex = { map: null, normal: null }; }
+  try { _tex = build(); skinPhoto(); } catch (e) { console.warn("유닛 외피 텍스처 실패", e); _tex = { map: null, normal: null }; }
   return _tex;
 }
 
