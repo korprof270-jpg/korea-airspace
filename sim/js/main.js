@@ -66,7 +66,7 @@ class Game {
     addEventListener("resize", () => this.resize());
     document.addEventListener("visibilitychange", () => { if (document.hidden && this.state === "play") this.pause(); });
     this.resize();
-    this.ui.show("title");
+    this.ui.show("intro");
     requestAnimationFrame((t) => this.frame(t));
   }
 

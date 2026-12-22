@@ -245,6 +245,7 @@ export class UI {
 
   show(name, data) {
     if (name !== "result") GP.claimParts();   // 결과 화면을 떠나면 대기 중이던 보상 파츠를 인벤토리에 반영
+    if (name !== "intro" && this._introV) { this._introOut = false; this.screen = name; this._introEnd(true); }   // 다른 화면이 바로 뜨면 영상을 치운다
     this.screen = name;
     this.data = data;
     this.game.menu.close = name === "hangar";
@@ -253,10 +254,10 @@ export class UI {
     if (sc && this._scroll && this._scroll.name === name) sc.scrollTop = this._scroll.y;
     this._scroll = null;
     this._syncStage();
-    if (name === "title") { this._titleShow(); this._introLoad(); } else clearInterval(this._slideT);
-    // 처음에는 조용히 있다가 메인 메뉴가 뜰 때부터 메뉴 음악을 튼다
+    if (name === "title") this._titleShow(); else clearInterval(this._slideT);
+    // 시작 영상 동안은 조용히 있다가 타이틀이 뜰 때부터 메뉴 음악을 튼다
     const mu = this.game.music;
-    if (name === "intro" || (name === "title" && !this._introDone)) { if (mu) mu.setMood("-"); this._hush = true; } else if (this._hush) { this._hush = false; if (mu) mu.setMood(null); }
+    if (name === "intro") { if (mu) mu.setMood("-"); this._hush = true; } else if (this._hush) { this._hush = false; if (mu) mu.setMood(null); }
     if (name === "intro") this._introPlay();
     if (name === "setup") this.game.thumbs.want("map", [...(this.sel.mode === "race" ? RACE_MAP_LIST : this.sel.mode === "freestyle" ? TRAIN_MAP_LIST : []), ...MAP_LIST, ...TF_MAP_LIST, ...RACE_MAP_LIST, ...TRAIN_MAP_LIST].map((mp) => mp.id));
     if (name === "setup") { try { RGN.mountAll(this.root); } catch (e) { for (const b of this.root.querySelectorAll(".rgnbox")) b.style.display = "none"; } }   // 돌파 작전: 작전 지역 지형 홀로그램
@@ -372,36 +373,37 @@ export class UI {
       load((i + 1) % els.length);
     }, 4800);
   }
-  // START → 시작 영상(이번 실행에서 한 번) → 메인 메뉴. 브라우저는 누르기 전에 소리를 막으므로 START 를 누른 뒤에 튼다
+  // 앱을 열면 시작 영상(실행마다 한 번) → 타이틀(START) → 메인 메뉴. 메뉴 음악은 타이틀부터.
+  // 브라우저가 소리를 막으면 소리 없이 틀고 소리 단추를 보여 준다
   a_enter() {
     if (this.screen === "intro") return this.a_introskip();
-    if (this.screen !== "title") return;
-    if (this._introDone || !this._introV) return this.show("main");
-    this._introDone = true; this.show("intro");
+    if (this.screen === "title") this.show("main");
   }
-  _introLoad() {   // 타이틀이 떠 있는 동안 미리 받는다
-    if (this._introDone || this._introV) return;
+  _introLoad() {
+    for (const f of ["keyart-1280.webp", TITLE_SLIDES[0][0] + ".jpg"]) new Image().src = "img/title/" + f;   // 영상이 도는 동안 타이틀 그림을 받아 둔다
     const v = (this._introV = document.createElement("video"));
     v.playsInline = true; v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", ""); v.preload = "auto"; v.disablePictureInPicture = true; v.src = "img/title/intro.mp4";
   }
-  s_intro() { return `<div class="screen intro" data-a="introskip" aria-label="시작 영상 — 누르면 건너뛰기"></div>`; }
+  s_intro() { return `<div class="screen intro" data-a="introskip" aria-label="시작 영상 — 누르면 건너뛰기"><button class="isnd" data-a="introsnd" aria-label="소리 켜기" hidden>🔇</button></div>`; }
+  a_introsnd() { const v = this._introV, b = this.root.querySelector(".isnd"); if (v) { v.muted = false; try { v.volume = clamp(settings.volume ?? 1, 0, 1); } catch (_) { /* 무시 */ } } if (b) b.hidden = true; }
   _introPlay() {
-    const v = this._introV, box = this.root.querySelector(".intro"); if (!v || !box) return this._introEnd(true);
-    box.appendChild(v); this._introT0 = performance.now(); this._introOut = false;
+    this._introLoad();
+    const v = this._introV, box = this.root.querySelector(".intro");
+    box.prepend(v); this._introT0 = performance.now(); this._introOut = false;
     v.muted = !!settings.mute; try { v.volume = clamp(settings.volume ?? 1, 0, 1); } catch (_) { /* iOS 는 기기 음량만 */ }
     v.onended = () => this._introEnd(); v.onerror = () => this._introEnd(true);
     const go = () => { const p = v.play(); return p && p.catch ? p : Promise.resolve(); };
-    go().catch(() => { if (this._introOut) return; v.muted = true; return go().catch(() => this._introEnd(true)); });   // 소리가 막히면 소리 없이라도
-    // 5초 동안 한 장면도 나아가지 않으면(느린 연결) 기다리지 않고 메뉴로
+    go().catch(() => { if (this._introOut) return; v.muted = true; const b = this.root.querySelector(".isnd"); if (b && !settings.mute) b.hidden = false; return go().catch(() => this._introEnd(true)); });   // 소리가 막히면 소리 없이라도
+    // 한동안 한 장면도 나아가지 않으면(느린 연결) 기다리지 않고 타이틀로
     let last = -1, at = performance.now(); clearInterval(this._introW);
-    this._introW = setInterval(() => { const n = performance.now(); if (document.hidden) { v.pause(); at = n; return; } if (v.paused && !v.ended && !this._introOut && last >= 0) go().catch(() => {}); if (v.currentTime !== last) { last = v.currentTime; at = n; } else if (n - at > 5000) this._introEnd(true); }, 250);
+    this._introW = setInterval(() => { const n = performance.now(); if (document.hidden) { v.pause(); at = n; return; } if (v.paused && !v.ended && !this._introOut && last >= 0) go().catch(() => {}); if (v.currentTime !== last) { last = v.currentTime; at = n; } else if (n - at > (last > 0 ? 5000 : 8000)) this._introEnd(true); }, 250);
   }
-  a_introskip() { if (performance.now() - (this._introT0 || 0) > 350) this._introEnd(); }   // START 를 두 번 누른 것은 건너뛰기로 치지 않는다
+  a_introskip() { if (performance.now() - (this._introT0 || 0) > 350) this._introEnd(); }   
   _introEnd(now) {
     if (this._introOut) return; this._introOut = true;
     clearInterval(this._introW);
     const v = this._introV, box = this.root.querySelector(".intro"); this._introV = null;
-    const fin = () => { if (v) { v.onended = v.onerror = null; v.pause(); v.removeAttribute("src"); v.load(); v.remove(); } if (this.screen === "intro") this.show("main"); };
+    const fin = () => { if (v && !v.muted && v.currentTime > 0) try { this.game.sound._init(); } catch (_) { /* 첫 터치 때 다시 */ } if (v) { v.onended = v.onerror = null; v.pause(); v.removeAttribute("src"); v.load(); v.remove(); } if (this.screen === "intro") this.show("title"); };
     if (now || !box) return fin();
     box.classList.add("out"); const v0 = v ? v.volume : 0; let i = 0;   // 0.35초에 걸쳐 어두워지며 소리도 함께 줄인다
     const t = setInterval(() => { i++; try { v.volume = Math.max(0, v0 * (1 - i / 7)); } catch (_) { /* 무시 */ } if (i >= 7) { clearInterval(t); fin(); } }, 50);
