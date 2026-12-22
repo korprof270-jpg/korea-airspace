@@ -212,7 +212,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   const FWm = await import(path.join(ROOT, "sim/js/fleetwarcore.js")).catch(() => null);
   const brs = await page.evaluate(async () => {
     const FW = await import("./js/fleetwarcore.js"), out = {};
-    const run = (sp, fail) => { const B = FW.makeBattle(sp); B.auto = 1; if (fail) for (const P of B.pl) if (P.tl) P.tl = 1; let n = 0; while (!B.over && n++ < 4000) { FW.step(B, 0.25); FW.autoDrone(B, { dt: 0.25, cannon: false }); B.ev.length = 0; B.pev.length = 0; } return B; };
+    const run = (sp, fail) => { const B = FW.makeBattle(sp); B.auto = 1; if (fail) for (const P of B.pl) if (P.tl) P.tl = 1; let n = 0; while (!B.over && n++ < 4000) { FW.step(B, 0.25); FW.autoDrone(B, { dt: 0.25, cannon: false, focus: !fail }); B.ev.length = 0; B.pev.length = 0; } return B; };
     for (let p = 0; p < 7; p++) { const zs = FW.zonesOf(p); for (let i = 0; i < zs.length; i++) {
       const k = zs[i].scen; if (!["relay", "supply", "beacon", "jammer"].includes(k) || out[k]) continue;
       const st = FW.newState("mid", 5 + p); for (let j = 0; j < p; j++) st.done[j] = 1; FW.enter(st, p); const sp = FW.zoneSpec(st, i);

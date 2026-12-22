@@ -54,10 +54,13 @@ let CRATERS = null;
 const PAINT = [
   // Mercury: 회색 바탕 + 크레이터
   (u, v) => {
-    if (!CRATERS) { CRATERS = []; for (let i = 0; i < 52; i++) CRATERS.push([hsh(i, 1, 5), 0.1 + hsh(i, 2, 5) * 0.8, 0.012 + hsh(i, 3, 5) ** 2 * 0.06]); }
+    if (!CRATERS) { CRATERS = []; for (let i = 0; i < 150 && CRATERS.length < 70; i++) {   // 서로 겹치지 않게 (겹친 고리는 작은 행성 둘이 붙은 것처럼 보인다)
+      const u0 = hsh(i, 1, 5), v0 = 0.12 + hsh(i, 2, 5) * 0.76, r = 0.007 + hsh(i, 3, 5) ** 3 * 0.026, k = 2 * Math.cos((v0 - 0.5) * PI);
+      if (CRATERS.every(([a, b, q]) => Math.hypot(wrapU(u0 - a) * k, v0 - b) > (r + q) * 1.5)) CRATERS.push([u0, v0, r]);
+    } }
     let c = mix(C.me[0], C.me[1], sm(0.25, 0.75, fbm(u, v, 8, 11, 5)));
     const cl = Math.max(0.25, Math.cos((v - 0.5) * PI));
-    for (const [cu, cv, r] of CRATERS) { const d = Math.hypot(wrapU(u - cu) * 2 * cl, v - cv) / r; if (d < 1) c = mix(c, C.me[0], 0.75 - 0.45 * d); else if (d < 1.3) c = mix(c, C.me[2], (1.3 - d) / 0.3 * 0.7); }
+    for (const [cu, cv, r] of CRATERS) { const d = Math.hypot(wrapU(u - cu) * 2 * cl, v - cv) / r; if (d < 1) c = mix(c, C.me[0], 0.5 - 0.3 * d); else if (d < 1.25) c = mix(c, C.me[2], (1.25 - d) / 0.25 * 0.22); }
     return c;
   },
   // Venus: 주황빛 구름 띠가 소용돌이친다

@@ -84,7 +84,7 @@ function loop(x0, x1, z0, z1, v, c = 12) {
 export default {
   id: "palace",
   name: "단풍 고궁",
-  desc: "가을 한낮의 옛 궁궐. 성문 홍예와 회랑, 연못 위 돌기둥 누각, 월문 정원과 석탑, 단풍 든 뒷산과 한옥 골목을 누비는 비행",
+  desc: "가을의 옛 궁궐. 성문과 회랑, 연못 누각, 정원과 석탑, 뒷산과 한옥 골목이 있다",
   size: 230,
   ceiling: 150,
   seed: 1392,

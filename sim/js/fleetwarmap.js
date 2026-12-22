@@ -17,9 +17,9 @@ function battleHull() {
 
 const V3 = THREE.Vector3, PI = Math.PI;
 const QN = {
-  low: { fi: 110, spr: 520, neb: 1024, stars: 900, shots: 140, rock: 130, deb: 60, msl: 80, fxm: 0.5 },
-  med: { fi: 260, spr: 1000, neb: 2048, stars: 1900, shots: 260, rock: 280, deb: 110, msl: 120, fxm: 0.8 },
-  high: { fi: 420, spr: 1600, neb: 2048, stars: 3400, shots: 420, rock: 480, deb: 180, msl: 160, fxm: 1 },
+  low: { fi: 110, spr: 640, neb: 1024, stars: 900, shots: 190, rock: 130, deb: 90, msl: 80, fxm: 0.5 },
+  med: { fi: 260, spr: 1300, neb: 2048, stars: 1900, shots: 340, rock: 280, deb: 170, msl: 120, fxm: 0.8 },
+  high: { fi: 420, spr: 2100, neb: 2048, stars: 3400, shots: 520, rock: 480, deb: 260, msl: 160, fxm: 1 },
 };
 const SIDE = [0x4fd8ff, 0xff5a40];
 const _q2 = new THREE.Quaternion(), _v = new V3(), _v2 = new V3(), _v3 = new V3(), _q = new THREE.Quaternion(), _s = new V3(), _m = new THREE.Matrix4(), _c = new THREE.Color(), _e = new THREE.Euler();
@@ -505,7 +505,13 @@ export class SpaceBattle {
       this.deb.push({ x, y, z, vx: Math.cos(a) * Math.cos(e) * v, vy: Math.sin(e) * v, vz: Math.sin(a) * Math.cos(e) * v, rx: hsh(i, 9) * 6, ry: hsh(i, 10) * 6, sx: (hsh(i, 11) - 0.5) * 3, sy: (hsh(i, 12) - 0.5) * 3, sc: size * (0.3 + hsh(i, 13) * 0.9), t: 0, T: 6 + hsh(i, 14) * 4, hot: hsh(i, 15) < 0.35 ? 1 : 0 });
     }
   }
-  bolt(a, b, col, w, T, len, hit) { if (this.bolts.length >= this.Q.shots) return; this.bolts.push({ a: a.clone(), b: b.clone(), col, w, T, t: 0, len, hit }); }
+  // 큰 함선이 터질 때 옆으로 퍼지는 파편 구름 고리
+  ring(x, y, z, r) {
+    const n = Math.round(18 * this.Q.fxm);
+    for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2, c = Math.cos(a), s = Math.sin(a), v = r * 2.6; this.spr(1, x + c * r * 0.4, y, z + s * r * 0.4, c * v, (i % 3 - 1) * r * 0.1, s * v, 2.6, r * 0.18, r * 0.6, 0x4a3a2e, 0.4, 1.3); if (i % 2) this.spr(0, x + c * r * 0.4, y, z + s * r * 0.4, c * v * 1.15, 0, s * v * 1.15, 1.6, r * 0.12, r * 0.3, 0xff8a40, 0.4, 1.3); }
+  }
+  near(x, y, z, r) { const c = this.host ? this.host.camLocal : this.cam.v, dx = x - c.x, dy = y - c.y, dz = z - c.z; return dx * dx + dy * dy + dz * dz < r * r; }
+  bolt(a, b, col, w, T, len, hit, wait = 0) { if (this.bolts.length >= this.Q.shots) return; this.bolts.push({ a: a.clone(), b: b.clone(), col, w, T, t: -wait, len, hit }); }
   _ev() {
     const B = this.B, L = B.ev, S = B.S; if (!L.length) return;
     for (const e of L) {
@@ -513,19 +519,25 @@ export class SpaceBattle {
         const a = S[e.a]; if (!a || a.dead) continue; const r = a.r, k = (this.t * 9) | 0;
         _v.set(a.x + (hsh(e.a, k) - 0.5) * r * 0.8, a.y + r * 0.08, a.z + (hsh(e.a + 3, k) - 0.5) * r * 0.8); _v2.set(e.x + (Math.random() - 0.5) * 30, e.y + (Math.random() - 0.5) * 30, e.z + (Math.random() - 0.5) * 30);
         this.bolt(_v, _v2, SIDE[e.side], 4.5, clamp(_v.distanceTo(_v2) / 2600, 0.12, 0.7), 110, 1);
+        const cap = e.b !== undefined && S[e.b];
+        if (cap && a.k !== "des" && this.bolts.length < this.Q.shots * 0.6) for (let q = 1; q < (this.Q.fxm > 0.8 ? 4 : 3); q++) {   // 일제 사격: 포탑마다 조금씩 늦게, 표적 선체 여기저기에
+          _v.set(a.x + (Math.random() - 0.5) * r * 1.3, a.y + r * 0.1, a.z + (Math.random() - 0.5) * r * 1.3); _v2.set(e.x + (Math.random() - 0.5) * cap.r * 1.5, e.y + (Math.random() - 0.5) * cap.r * 0.35, e.z + (Math.random() - 0.5) * cap.r * 1.5);
+          this.bolt(_v, _v2, SIDE[e.side], 5.5, clamp(_v.distanceTo(_v2) / 2400, 0.14, 0.7), 130, 2, q * 0.11);
+        }
+        if (e.f !== undefined && Math.random() < 0.3) { const fx = e.x + (Math.random() - 0.5) * 160, fy = e.y + (Math.random() - 0.5) * 110, fz = e.z + (Math.random() - 0.5) * 160; if (!this.near(fx, fy, fz, 130)) { this.spr(0, fx, fy, fz, 0, 0, 0, 0.8, 10, 40, 0xffa050, 0.4); this.spr(1, fx, fy, fz, 0, 0, 0, 2.6, 16, 62, 0x2a2826, 0.45, 1); } }   // 대공 포화: 검은 연기 송이 (내 바로 앞은 비운다)
       } else if (e.t === "fg") {
         const f = B.FI[e.a]; if (!f || f.dead) continue; _v.set(f.x, f.y, f.z); _v2.set(e.x + (Math.random() - 0.5) * 60, e.y + (Math.random() - 0.5) * 40, e.z + (Math.random() - 0.5) * 60);
         this.bolt(_v, _v2, SIDE[e.side], 2.6, clamp(_v.distanceTo(_v2) / 2400, 0.1, 0.4), 70, 1);
-      } else if (e.t === "mhit") this.boom(e.x, e.y, e.z, 60, 0.7);
+      } else if (e.t === "mhit") { this.boom(e.x, e.y, e.z, 95, 0.75); this.debris(e.x, e.y, e.z, 4, 5, 90); }
       else if (e.t === "mboom") this.boom(e.x, e.y, e.z, 34, 0.55);
-      else if (e.t === "fkill") { this.spr(0, e.x, e.y, e.z, 0, 0, 0, 0.7, 8, 36, e.side ? 0xff8a50 : 0x9fe8ff, 0.8); if (this.Q.fxm > 0.6) this.debris(e.x, e.y, e.z, 2, 3, 70); }
+      else if (e.t === "fkill") { this.spr(0, e.x, e.y, e.z, 0, 0, 0, 0.7, 8, 36, e.side ? 0xff8a50 : 0x9fe8ff, 0.8); this.spr(1, e.x, e.y, e.z, 0, -6, 0, 2.2, 10, 44, 0x2a2724, 0.45, 0.8); if (this.Q.fxm > 0.6) this.debris(e.x, e.y, e.z, 4, 3.4, 80); }
       else if (e.t === "msl") { const a = S[e.a]; if (a) this.spr(0, a.x, a.y, a.z, 0, 0, 0, 0.6, a.r * 0.15, a.r * 0.5, 0xffe0a0, 0.55); }
       else if (e.t === "kill") {
-        const s = S[e.id], r = s.r; this.boom(s.x, s.y, s.z, r * 1.6);
+        const s = S[e.id], r = s.r; this.boom(s.x, s.y, s.z, r * 2.2); this.ring(s.x, s.y, s.z, r);
         this.wrecks.set(e.id, { t: 0, rx: (hsh(e.id, 1) - 0.5) * 0.25, ry: (hsh(e.id, 2) - 0.5) * 0.25, rz: (hsh(e.id, 3) - 0.5) * 0.3, sp: s.sp, x: s.x, y: s.y, z: s.z, yaw: s.yaw, pit: s.pit, rol: s.rol, fx: Math.sin(s.yaw) * Math.cos(s.pit), fy: Math.sin(s.pit), fz: Math.cos(s.yaw) * Math.cos(s.pit) });
-        const n = e.k === "sta" ? 9 : e.k === "des" ? 3 : 5;
+        const n = e.k === "sta" ? 14 : e.k === "des" ? 4 : e.k === "cru" ? 7 : 11;
         for (let i = 0; i < n; i++) this.later.push({ t: 0.25 + i * (e.k === "sta" ? 0.35 : 0.22), x: s.x + (hsh(e.id + i, 1) - 0.5) * r * 1.3, y: s.y + (hsh(e.id + i, 2) - 0.5) * r * 0.4, z: s.z + (hsh(e.id + i, 3) - 0.5) * r * 1.3, size: r * (0.5 + 0.5 * hsh(i, e.id)) });
-        this.debris(s.x, s.y, s.z, e.k === "des" ? 8 : 16, r * 0.07, r * 1.1);
+        this.debris(s.x, s.y, s.z, e.k === "des" ? 14 : 30, r * 0.09, r * 1.3);
       } else if (e.t === "warp") { const s = S[e.id]; if (s) this.spr(0, s.x, s.y, s.z, 0, 0, 0, 2.6, s.r * 0.4, s.r * 2.6, e.side ? 0xff8a60 : 0x7fd8ff, 0.7, 0); }
     }
     L.length = 0;
@@ -555,7 +567,7 @@ export class SpaceBattle {
         const w = u / 0.3; sx = L * (1 - w * 0.85) * 0.8; sz = L * (1 + w * 2.2);
       }
       _m.compose(_v.set(x, y, z), _q, _s.set(sx, sx, sz)); const i = hm.n++; hm.im.setMatrixAt(i, _m);
-      hm.im.setColorAt(i, _c.setScalar(wr ? 0.28 : s.me ? 1.15 : 0.95));
+      if (wr) _c.setScalar(0.28); else if (s.side) _c.setScalar(0.95); else _c.setRGB(0.98, 1.16, 1.34); hm.im.setColorAt(i, _c);   // 아군은 푸른 강철빛, 적은 녹슨 빛
       if (hm.gm) { hm.gm.setMatrixAt(i, _m); const th = wr ? (wr.t < 3 ? 0.4 * (1 - wr.t / 3) : 0) : s.k === "sta" ? 1 : clamp(0.55 + Math.max(0, s.thr || 0.6) * 0.6, 0.4, 1.2); hm.gm.setColorAt(i, _c.setScalar(th)); }
       if (!wr && s.k !== "sta" && ne < 240 && s.warp <= 0) { const bk = L * 0.46; E[ne++] = [x - Math.sin(yaw) * Math.cos(pit) * bk, y + Math.sin(pit) * bk, z - Math.cos(yaw) * Math.cos(pit) * bk, L * (0.22 + 0.12 * (s.thr || 0.5)), s.side, s.k === "des" ? 0.55 : 0.8]; }
       if (wr && wr.t < 12 && ((this.t * 60 | 0) + s.id) % 9 === 0) { this.spr(1, x + (Math.random() - 0.5) * L * 0.3, y, z + (Math.random() - 0.5) * L * 0.3, 0, 8, 0, 3.2, L * 0.12, L * 0.5, 0x2a2622, 0.5, 0.6); if (wr.t < 6 && Math.random() < 0.5) this.spr(0, x + (Math.random() - 0.5) * L * 0.3, y, z + (Math.random() - 0.5) * L * 0.2, 0, 0, 0, 0.8, L * 0.1, L * 0.3, 0xff7a30, 0.7); }
@@ -578,14 +590,14 @@ export class SpaceBattle {
       if (hdActive()) { this._seg(this.beamO, nb, a, b, w * 4.2, SIDE[s.side], env * 0.1); this._seg(this.beamI, nb, a, b, w * 0.55, s.side ? 0xfff0e4 : 0xf4fcff, env); }   // 실사: 가는 백열 심 + 옅은 번짐
       else { this._seg(this.beamO, nb, a, b, w * 3.2, SIDE[s.side], env * 0.22); this._seg(this.beamI, nb, a, b, w, s.side ? 0xffe0d0 : 0xe8fcff, env * 0.9); }
       nb++;
-      if (((this.t * 30) | 0) % 2 === 0) { this.spr(0, b.x, b.y, b.z, 0, 0, 0, 0.5, w * 3, w * 7, s.side ? 0xff8040 : 0x80e0ff, 0.6 * env); this.spr(0, a.x, a.y, a.z, 0, 0, 0, 0.4, w * 3, w * 6, SIDE[s.side], 0.5 * env); }
+      if (((this.t * 30) | 0) % 2 === 0) { this.spr(0, b.x, b.y, b.z, 0, 0, 0, 0.5, w * 3, w * 7, s.side ? 0xff8040 : 0x80e0ff, 0.6 * env); this.spr(0, a.x, a.y, a.z, 0, 0, 0, 0.4, w * 3, w * 6, SIDE[s.side], 0.5 * env); if (Math.random() < 0.3) { this.debris(b.x, b.y, b.z, 2, 4, 110); this.spr(1, b.x, b.y, b.z, (Math.random() - 0.5) * 40, 14, (Math.random() - 0.5) * 40, 2.6, w * 3, w * 10, 0x2a2622, 0.42, 0.8); } }
     }
     nb = this._cannon(dt, nb, cp);
     this.beamO.count = this.beamI.count = nb; this.beamO.instanceMatrix.needsUpdate = this.beamI.instanceMatrix.needsUpdate = true; if (nb) this.beamO.instanceColor.needsUpdate = this.beamI.instanceColor.needsUpdate = true;
     // 예광탄
-    for (let i = this.bolts.length - 1; i >= 0; i--) { const b = this.bolts[i]; b.t += dt; if (b.t >= b.T) { if (b.hit) this.spr(0, b.b.x, b.b.y, b.b.z, 0, 0, 0, 0.45, 8, 38, b.col, 0.7); this.bolts.splice(i, 1); } }
+    for (let i = this.bolts.length - 1; i >= 0; i--) { const b = this.bolts[i]; b.t += dt; if (b.t >= b.T) { if (b.hit) this.spr(0, b.b.x, b.b.y, b.b.z, 0, 0, 0, 0.45, 8, 38, b.col, 0.7); if (b.hit === 2 && Math.random() < 0.4) { this.spr(0, b.b.x, b.b.y, b.b.z, 0, 0, 0, 0.9, 16, 58, 0xff9a48, 0.55); this.spr(1, b.b.x, b.b.y, b.b.z, 0, 10, 0, 2.2, 16, 64, 0x2a2622, 0.4, 0.8); if (Math.random() < 0.4) this.debris(b.b.x, b.b.y, b.b.z, 2, 3.5, 80); } this.bolts.splice(i, 1); } }
     let nt = 0;
-    for (const b of this.bolts) { const u = b.t / b.T, d = Math.max(1, b.a.distanceTo(b.b)), t0 = Math.max(0, u * d - b.len) / d; const A = new V3().lerpVectors(b.a, b.b, t0), Z = new V3().lerpVectors(b.a, b.b, u); this._seg(this.boltM, nt, A, Z, Math.max(b.w, Z.distanceTo(cp) * 0.0018), b.col, 1); nt++; }
+    for (const b of this.bolts) { if (b.t < 0) continue; const u = b.t / b.T, d = Math.max(1, b.a.distanceTo(b.b)), t0 = Math.max(0, u * d - b.len) / d; const A = new V3().lerpVectors(b.a, b.b, t0), Z = new V3().lerpVectors(b.a, b.b, u); this._seg(this.boltM, nt, A, Z, Math.max(b.w, Z.distanceTo(cp) * 0.0018), b.col, 1); nt++; }
     this.boltM.count = nt; this.boltM.instanceMatrix.needsUpdate = true; if (nt) this.boltM.instanceColor.needsUpdate = true;
     // 미사일
     let nm = 0;
