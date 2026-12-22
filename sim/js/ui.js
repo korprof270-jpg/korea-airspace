@@ -241,7 +241,7 @@ export class UI {
     this._syncStage();
     if (name === "title") this._titleShow(); else clearInterval(this._slideT);
     if (name === "setup") this.game.thumbs.want("map", [...(this.sel.mode === "race" ? RACE_MAP_LIST : this.sel.mode === "freestyle" ? TRAIN_MAP_LIST : []), ...MAP_LIST, ...TF_MAP_LIST, ...RACE_MAP_LIST, ...TRAIN_MAP_LIST].map((mp) => mp.id));
-    if (name === "setup") RGN.mountAll(this.root);   // 돌파 작전: 작전 지역 지형 홀로그램
+    if (name === "setup") { try { RGN.mountAll(this.root); } catch (e) { for (const b of this.root.querySelectorAll(".rgnbox")) b.style.display = "none"; } }   // 돌파 작전: 작전 지역 지형 홀로그램
     if (name === "hangar") this._wantThumbs();
     if (this.tut) this.tut.onShow(name);
   }
@@ -1912,15 +1912,16 @@ function mountRegionHolo(canvas, id, label = "") {
   loadTerrain().then((d) => {
     const r = d[id];
     if (!r) { const o = canvas.closest(".opt"); if (o) o.style.display = "none"; return; }
+    canvas.width = 960; canvas.height = 360;
     const q = grid(r), S = r.s, g = canvas.getContext("2d"), t0 = performance.now();
+    if (!g) { const o = canvas.closest(".rgnbox"); if (o) o.style.display = "none"; return; }
     let last = 0;
     const frame = (now) => {
       if (!canvas.isConnected) return;
       requestAnimationFrame(frame);
-      if (now - last < 33) return;
+      if (now - last < 40) return;
       last = now;
-      const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.max(2, Math.round(canvas.clientWidth * dpr)), H = Math.max(2, Math.round(canvas.clientHeight * dpr));
-      if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+      const dpr = 1.5, W = 960, H = 360;   // 고정 크기 (화면 크기·배율에 따라 바뀌지 않게 — CSS 가 늘려 맞춘다)
       g.clearRect(0, 0, W, H);
       const yaw = 0.7 + ((now - t0) / 1000) * 0.22, cy = Math.cos(yaw), sy = Math.sin(yaw), pit = 0.95, cp = Math.cos(pit), sp = Math.sin(pit);
       const sc = Math.min(W / (S * 3.4), H / (S * 2.35)), vex = S * 0.26;
@@ -1934,8 +1935,8 @@ function mountRegionHolo(canvas, id, label = "") {
       const line = (a, b, h) => { g.strokeStyle = `rgba(${70 + h * 120 | 0},${190 + h * 50 | 0},255,${0.2 + h * 0.55})`; g.beginPath(); g.moveTo(px[a], py[a]); g.lineTo(px[b], py[b]); g.stroke(); };
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const k = j * N + i;
-        if (i < N - 1) line(k, k + 1, q[k]);
-        if (j < N - 1) line(k, k + N, q[k]);
+        if (j % 2 === 0 && i < N - 1) line(k, k + 1, q[k]);
+        if (i % 2 === 0 && j < N - 1) line(k, k + N, q[k]);
       }
       // 테두리 (바닥 사각형)
       g.strokeStyle = "rgba(120,220,255,0.6)"; g.beginPath();

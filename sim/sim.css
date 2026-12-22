@@ -1307,8 +1307,8 @@ body.nocur, body.nocur * { cursor: none !important; }
   .lm .opt > label { min-width: 0; flex-basis: 100%; }
 }
 /* 돌파 작전: 작전 지역 지형 홀로그램 */
-.rgnbox { flex: 0 0 auto; min-height: 150px; grid-column: 1 / -1; position: relative; border: 1px solid rgba(90,210,255,.35); border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse at 50% 60%, rgba(20,60,90,.55), rgba(5,12,24,.92)); }
+.rgnbox { flex: 0 0 auto; height: 190px; align-self: start; grid-column: 1 / -1; position: relative; border: 1px solid rgba(90,210,255,.35); border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse at 50% 60%, rgba(20,60,90,.55), rgba(5,12,24,.92)); }
 .rgnbox canvas.rgn { display: block; width: 100%; height: 190px; }
 .rgnbox .rgncap { position: absolute; left: 12px; bottom: 8px; display: flex; flex-direction: column; gap: 2px; text-shadow: 0 1px 3px #000; pointer-events: none; }
 .rgnbox .rgncap b { font-size: 15px; color: #fff; } .rgnbox .rgncap span { font-size: 13px; color: #bff1ff; } .rgnbox .rgncap small { font-size: 11px; color: #8fb4c8; }
-@media (max-height: 460px) { .rgnbox canvas.rgn { height: 130px; } .rgnbox { min-height: 130px; } }
+@media (max-height: 460px) { .rgnbox canvas.rgn { height: 130px; } .rgnbox { height: 130px; } }
