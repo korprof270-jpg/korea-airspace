@@ -333,7 +333,7 @@ export function hdLoad() {
 }
 // 모양 모델 한 대 (원본 외형 그룹 g 의 크기·가운데·앞쪽에 맞춰 붙인다). 준비 안 됐으면 null
 const HD_YAW = Math.PI;   // GLB 의 앞쪽이 -Z 가 아니면 여기서 돌린다
-export function hdDroneFor(g) {
+export function hdDroneFor(g, tint = 0) {
   if (!hdActive()) return null;
   g.updateWorldMatrix(true, true);
   const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), pb = new THREE.Box3();
@@ -342,6 +342,7 @@ export function hdDroneFor(g) {
   const ps = pb.getSize(new THREE.Vector3()), pc = pb.getCenter(new THREE.Vector3()), hs = HD.box.getSize(new THREE.Vector3()), hc = HD.box.getCenter(new THREE.Vector3());
   const k = Math.max(ps.x, ps.z) / Math.max(hs.x, hs.z);
   const m = HD.model.clone(); m.frustumCulled = true;
+  if (tint) { m.material = m.material.clone(); m.material.color.set(tint).lerp(new THREE.Color(0xffffff), 0.45); }   // 계급 색을 은은하게 (텍스처는 그대로)
   const w = new THREE.Group(); w.add(m); m.position.copy(hc).multiplyScalar(-1); w.rotation.y = HD_YAW; w.scale.setScalar(k); w.position.copy(pc);
   w.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   w.userData.hd = true; return w;

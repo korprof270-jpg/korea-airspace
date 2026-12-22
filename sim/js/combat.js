@@ -223,7 +223,7 @@ export class Combat {
     // 에일(외계) 진영: 짙은 보라 생체 외피, 촉수형 프레임, 보랏빛 날개 (포인트 색은 계급 색 유지)
     if (enemy && this.s.cfg.faction === "ail") Object.assign(look, { frame: kind === "gunship" || kind === "boss" ? "hexa" : "tri", canopy: "pod", skin: "solid", frameColor: "#1c0d33", propColor: "#c060ff", ledColor: "#e0b0ff", ledMode: "solid" });
     const fm = enemy && this.s.cfg.faction ? factionModel(this.s.cfg.faction, K.base || kind, rk ? rk.color : 0xff2d3d) : null;   // 진영 외형 (기계 병기 / 외계 생명체)
-    const model = fm || (K.model ? K.model(rk ? rk.color : 0xe8f4ff) : buildDrone(look, K.scale, { halo: this.multi ? TEAM_COLOR[team] : rk ? rk.color : 0xe8f4ff }));   // 4팀전: 고리는 팀 색, 포인트는 계급 색
+    const model = fm || (K.model ? K.model(rk ? rk.color : 0xe8f4ff) : buildDrone(look, K.scale, { halo: this.multi ? TEAM_COLOR[team] : rk ? rk.color : 0xe8f4ff, hd: true, hdTint: enemy && rk ? rk.color : 0 }));   // 4팀전: 고리는 팀 색, 포인트는 계급 색
     if (K.base) decorKind(model, kind, K);
     mergeStatic(model);   // 부품을 재질별로 합쳐 그리기 호출을 줄인다 (움직이는 부품은 그대로)
     this.w.scene.add(model);

@@ -880,7 +880,7 @@ export function buildDrone(look, scale = 1, opts = {}) {
   root.userData.anim = [g, ...hubs, ...(partTicks.anim || [])];
   mergeStatic(root);
   // 실사 그래픽: 내 기체(파츠·hd 옵션을 준 호출)는 모양만 GLB 로 바꾼다 — 크기·가운데·앞쪽은 원래 외형에 맞추고, 충돌·물리·tick 은 그대로
-  const hdm = opts.parts || opts.hd ? hdDroneFor(g) : null;
+  const hdm = opts.parts || opts.hd ? hdDroneFor(g, opts.hdTint) : null;   // hdTint: 적 계급 색을 입힌다
   if (hdm) { for (const c of g.children) if (c !== halo) c.visible = false; g.add(hdm); root.userData.hdModel = hdm; }
   root.userData.dispose = () => {
     root.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
