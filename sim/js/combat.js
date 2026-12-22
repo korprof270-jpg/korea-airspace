@@ -1363,6 +1363,10 @@ export class Combat {
     }
     const lim2 = w.size - 2 - BR;   // 맵 경계 밖으로는 나가지 않는다
     a.pos.x = clamp(a.pos.x, -lim2, lim2); a.pos.z = clamp(a.pos.z, -lim2, lim2);
+    if (w.def && w.def.land) {   // 섬·궤도 맵: 땅(허공이 아닌 곳) 밖으로 나가지 않는다 — 마지막으로 땅이던 자리로 되돌리고 중앙 쪽으로 튼다
+      if (w.def.land(a.pos.x, a.pos.z)) (ai.lastLand || (ai.lastLand = new THREE.Vector3())).set(a.pos.x, 0, a.pos.z);
+      else if (ai.lastLand) { a.pos.x = ai.lastLand.x; a.pos.z = ai.lastLand.z; a.vel.x = -a.pos.x * 0.05; a.vel.z = -a.pos.z * 0.05; ai.roam = null; }
+    }
     if (a.pos.y > w.ceiling - BR) { a.pos.y = w.ceiling - BR; if (a.vel.y > 0) a.vel.y = 0; }
 
     // 자세: 표적(또는 진행 방향)을 향하고 가속 방향으로 기운다

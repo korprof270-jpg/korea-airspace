@@ -690,7 +690,9 @@ function makeShip(U, o, big, vk) {
       const dy = clamp(wrap(wy - K.yaw), -tr * dt, tr * dt);
       K.yaw += dy; K.v += clamp(wv - K.v, -3 * dt, 4 * dt);
       const lim = w.size - 20;
-      K.x = clamp(K.x - Math.sin(K.yaw) * K.v * dt, -lim, lim); K.z = clamp(K.z - Math.cos(K.yaw) * K.v * dt, -lim, lim);
+      { const nx = clamp(K.x - Math.sin(K.yaw) * K.v * dt, -lim, lim), nz = clamp(K.z - Math.cos(K.yaw) * K.v * dt, -lim, lim);
+        if (w.def.land && !w.def.land(nx, nz) && w.def.land(K.x, K.z)) K.yaw += Math.PI * 0.5 * Math.min(1, dt * 3);   // 땅 끝이면 새로 틀어 돌아온다
+        else { K.x = nx; K.z = nz; } }
       K.bank += (clamp((dy / Math.max(dt, 1e-3)) / tr, -1, 1) * 0.13 - K.bank) * Math.min(1, dt * 1.2);   // 선회하는 쪽으로 천천히 기운다
       px = K.x; pz = K.z; u.yaw = K.yaw; bank = K.bank;
       if ((u.altT = (u.altT || 0) - dt) <= 0) { u.altT = 0.3; const fx = -Math.sin(K.yaw), fz = -Math.cos(K.yaw); u.altWant = Math.max(safeAltAt(px, pz, K.yaw), safeAltAt(px + fx * 18, pz + fz * 18, K.yaw), safeAltAt(px + fx * 36, pz + fz * 36, K.yaw)); }
