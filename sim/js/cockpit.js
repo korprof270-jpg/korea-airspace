@@ -1,7 +1,6 @@
 // 조종석 효과 (1인칭 FPV 시점 전용): 캐노피 틀과 기둥(기동에 따라 관성으로 쏠린다), 유리 반사광, 속도선·회피 터널,
 // G 포스 시야 흐림, 피격 충격(틀이 튀고 맞은 쪽에서 불티), 가까운 폭발의 열기와 흔들림, 낮은 체력 심장 박동,
 // 미사일 경고등, 지면 접근 경고, 엔진 진동, 고속 바람 줄기. HUD 캔버스 맨 아래층에 그린다
-import { hdWants } from "./gfx.js";
 import { settings, clamp } from "./config.js";
 
 import * as THREE from "../vendor/three.module.min.js";
@@ -152,8 +151,8 @@ export class Cockpit {
     const lamp = (x, col, on, label) => {   // 홀로그램 표시등: 작은 사다리꼴 칩
       const y = top * 0.62, w2 = 9 * u, hh = 3.2 * u;
       g.beginPath(); g.moveTo(x - w2, y - hh); g.lineTo(x + w2, y - hh); g.lineTo(x + w2 - 2.5 * u, y + hh); g.lineTo(x - w2 + 2.5 * u, y + hh); g.closePath();
-      g.fillStyle = on ? col : "rgba(90,200,255,0.10)"; g.fill();
-      g.strokeStyle = on ? col : "rgba(90,200,255,0.35)"; g.lineWidth = 1 * u; g.stroke();
+      g.fillStyle = on ? col : "rgba(196,214,224,0.10)"; g.fill();
+      g.strokeStyle = on ? col : "rgba(196,214,224,0.35)"; g.lineWidth = 1 * u; g.stroke();
       if (on) { g.save(); g.globalAlpha = 0.25; g.lineWidth = 5 * u; g.strokeStyle = col; g.stroke(); g.restore(); }
       if (on && label) h.text(label, x, y + 15 * u, { size: 10, align: "center", color: col, shadow: false });
     };
@@ -190,7 +189,7 @@ export class Cockpit {
     const c = this._ly || (this._ly = document.createElement("canvas"));
     this._lyK = key; c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
     const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-    const C = hdWants() ? "rgba(196,214,224," : "rgba(90,220,255,", top = 30 * u;
+    const C = "rgba(196,214,224,", top = 30 * u;
     const glow = (path, col, w) => { g.strokeStyle = col.replace(/[\d.]+\)$/, "0.18)"); g.lineWidth = w * 4; path(); g.stroke(); g.strokeStyle = col; g.lineWidth = w; path(); g.stroke(); };
     // 가장자리 어둠
     for (const sd of [-1, 1]) {
@@ -233,7 +232,7 @@ export class Cockpit {
     // 육각 무늬 (계기판 안)
     g.save(); path(); g.clip();
     const r = 9 * u, dx = r * 1.732, dyy = r * 1.5;
-    g.strokeStyle = "rgba(90,220,255,0.07)"; g.lineWidth = Math.max(0.6, 0.8 * u); g.beginPath();
+    g.strokeStyle = "rgba(196,214,224,0.07)"; g.lineWidth = Math.max(0.6, 0.8 * u); g.beginPath();
     for (let row = 0, y = cy - r; y < H + r; row++, y += dyy) for (let x = (row % 2) * dx / 2; x < W + dx; x += dx)
       for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r; k ? g.lineTo(px, py) : g.moveTo(px, py); }
     g.stroke(); g.restore();
@@ -242,25 +241,25 @@ export class Cockpit {
     g.strokeStyle = C + "0.3)"; g.lineWidth = 1 * u; g.stroke();
     // 유리: 가장자리 틴트, 구석 육각 격자, 색수차 테
     const gt = g.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.38, W / 2, H * 0.45, Math.hypot(W, H) * 0.6);
-    gt.addColorStop(0, "rgba(60,180,255,0)"); gt.addColorStop(1, "rgba(60,180,255,0.08)");
+    gt.addColorStop(0, "rgba(196,214,224,0)"); gt.addColorStop(1, "rgba(196,214,224,0.08)");
     g.fillStyle = gt; g.fillRect(0, 0, W, H);
     const R = 11 * u, DX = R * 1.732, DY = R * 1.5;
     for (const [cx0, cy0] of [[0, 0], [W, 0], [0, H * 0.8], [W, H * 0.8]]) for (let row = -8; row <= 8; row++) for (let col = -8; col <= 8; col++) {
       const x = cx0 + col * DX + (row % 2) * DX / 2, y = cy0 + row * DY, d = Math.hypot(x - cx0, y - cy0) / (R * 9);
       if (d > 1 || x < -R || x > W + R || y < -R || y > H + R) continue;
-      g.strokeStyle = `rgba(90,220,255,${0.1 * (1 - d)})`; g.beginPath();
+      g.strokeStyle = `rgba(196,214,224,${0.1 * (1 - d)})`; g.beginPath();
       for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3, px = x + Math.cos(a) * R, py = y + Math.sin(a) * R; k ? g.lineTo(px, py) : g.moveTo(px, py); }
       g.closePath(); g.stroke();
     }
     g.lineWidth = 1 * u;
     g.strokeStyle = "rgba(255,80,200,0.12)"; g.strokeRect(5 * u, 5 * u, W - 10 * u, H - 10 * u);
-    g.strokeStyle = "rgba(80,240,255,0.12)"; g.strokeRect(7 * u, 7 * u, W - 14 * u, H - 14 * u);
+    g.strokeStyle = "rgba(196,214,224,0.12)"; g.strokeRect(7 * u, 7 * u, W - 14 * u, H - 14 * u);
     return c;
   }
 
   // 매 프레임 바뀌는 것만: 눈금 호(스로틀), 계기판 빛줄기, PWR 칸, 글자
   _dyn(h, s, W, H, u, thr, kmh, agl, me) {
-    const g = h.g, t = this.t, C = hdWants() ? "rgba(196,214,224," : "rgba(90,220,255,", top = 30 * u, D = this._dy || { cy: H * 0.81, sy: H * 0.88 }, cy = D.cy, sy = D.sy;
+    const g = h.g, t = this.t, C = "rgba(196,214,224,", top = 30 * u, D = this._dy || { cy: H * 0.81, sy: H * 0.88 }, cy = D.cy, sy = D.sy;
     // 눈금 호: 켜진 것·꺼진 것을 각각 한 번에 긋는다
     const n = 31, on = [], off = [];
     for (let i = 0; i < n; i++) { const k = i / (n - 1); (k <= thr ? on : off).push([W * (0.3 + 0.4 * k), top * 0.55 + (top * 1.15) * (1 - Math.pow(2 * k - 1, 2)) * 0.5 + 5 * u, i % 5 === 0]); }
@@ -273,7 +272,7 @@ export class Cockpit {
     // 계기판 위 빛줄기 (계기판 높이만큼만 칠한다)
     if (!(settings.fx && settings.fx.reduceMotion)) {
       const sx = ((t * 0.25) % 1.4 - 0.2) * W, sg = g.createLinearGradient(sx - 60 * u, 0, sx + 60 * u, 0);
-      sg.addColorStop(0, "rgba(120,240,255,0)"); sg.addColorStop(0.5, "rgba(120,240,255,0.07)"); sg.addColorStop(1, "rgba(120,240,255,0)");
+      sg.addColorStop(0, "rgba(196,214,224,0)"); sg.addColorStop(0.5, "rgba(196,214,224,0.07)"); sg.addColorStop(1, "rgba(196,214,224,0)");
       g.fillStyle = sg; g.fillRect(sx - 60 * u, cy, 120 * u, H - cy);
     }
     // PWR 칸
