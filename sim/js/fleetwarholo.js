@@ -386,12 +386,12 @@ export class HoloUI {
   push(e, B) {
     if (e.t === "ph") {
       const tgS = e.ref >= 0 ? B.S[e.ref] : B.tg, k = tgS ? tgS.k : "cru";
-      const P = { kind: "op", pk: e.k, title: e.op, line: e.ln, say: e.say, tl: e.tl, k, ref: e.ref >= 0 ? e.ref : B.tg ? B.tg.id : -1, i: e.i, N: e.N, age: 0, dur: e.i === 0 ? 7.5 : 6, shrink: 0 };
+      const P = { kind: "op", pk: e.k, title: e.op, line: e.ln, say: (e.say || "").replace(/^\w\|/, ""), tl: e.tl, k, ref: e.ref >= 0 ? e.ref : B.tg ? B.tg.id : -1, i: e.i, N: e.N, age: 0, dur: e.i === 0 ? 7.5 : 6, shrink: 0 };
       this.icon = { title: e.op, line: e.ln, tl: e.tl, k, i: e.i, N: e.N, t0: B.t, shown: 0, ref: P.ref, prog: 0 };
       this.q.push(P);
     } else if (e.t === "alert") this.q.push({ kind: "alert", title: e.sd ? "적 신호" : "아군 신호", line: e.txt, big: e.big, sd: e.sd, k: e.big ? "bat" : "cru", age: -(e.delay || 0), dur: 4.2, ref: -1, shrink: 0 });
     else if (e.t === "arrive") this.notes.push({ txt: e.txt, sd: e.sd, age: 0, dur: 3.4, big: e.big || e.giant });
-    else if (e.t === "note") this.notes.push({ txt: e.txt, sd: 0, age: 0, dur: 3.2 });
+    else if (e.t === "note") this.notes.push({ txt: e.txt, sd: e.sd || 0, res: e.res, age: 0, dur: 3.2 });
     else if (e.t === "phdone") { if (this.icon) this.icon.done = e.ok ? 1 : -1; if (e.tl) this.notes.push({ txt: e.ok ? "작전 성공" : "시간 초과", sd: e.ok ? 0 : 1, age: 0, dur: 3.2, res: e.ok ? 1 : -1 }); }
     else if (e.t === "ms") this.badge = { v: e.v, age: 0, from: this.badge ? this.badge.to : (e.v - 25) / 100, to: e.v / 100 };
     else if (e.t === "cn") this.notes.push({ txt: e.st === "charge" ? "주포 충전 시작" : "주포 발사", sd: 0, age: 0, dur: 3 });

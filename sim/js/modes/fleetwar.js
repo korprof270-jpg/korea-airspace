@@ -260,6 +260,7 @@ export class FleetWarMode extends CombatMode {
     super.update(dt);
     b.dragK = 0.4;
     // 전투 sim (30Hz)
+    B.dr.on = this.me.alive ? 1 : 0; B.dr.x = b.pos.x / K; B.dr.z = b.pos.z / K;   // 내가 있는 줄은 조금 더 잘 민다
     this.acc += dt; let n = 0;
     while (this.acc >= 1 / 30 && n++ < 4) { FW.step(B, 1 / 30); this.acc -= 1 / 30; }
     if (n >= 4) this.acc = 0;
@@ -306,10 +307,24 @@ export class FleetWarMode extends CombatMode {
       }
     }
     // 아래: 재출격 · 전력
-    const w = 150 * u, x = L.cx - w / 2, y = L.t + 4 * u;
     h.text(`재출격 ${Math.max(0, this.sortLeft)}`, L.r - 12 * u, L.t + 10 * u, { size: 11, color: "#9fdcec", align: "right", shadow: false, base: "middle" });
-    g.fillStyle = "rgba(255,106,80,0.5)"; g.fillRect(x, y + 2 * u, w, 3 * u); g.fillStyle = "rgba(79,224,255,0.85)"; const ra = FW.ratio_(B, 0), re = FW.ratio_(B, 1); g.fillRect(x, y + 2 * u, w * clamp(ra / Math.max(0.01, ra + re), 0, 1), 3 * u);
+    if (h.lvl !== "off") this._front(h);
     if (this.over) { const k = clamp((this.over.t - 0.5) / 1.2, 0, 1); if (k > 0) { g.fillStyle = `rgba(2,5,12,${0.55 * k})`; g.fillRect(0, 0, h.W, h.H); } }
+  }
+  // 전황도: 왼쪽이 우리, 오른쪽이 적. 줄 셋의 전선이 실제 위치 그대로 움직인다 (밀리는 줄은 주황 테두리 · 점은 나)
+  _front(h) {
+    const g = h.g, u = h.u, L = h.L, B = this.B, w = 128 * u, rh = 11 * u, x = L.r - 12 * u - w, y = L.t + 24 * u, S = this.frS || (this.frS = [0, 0, 0]);
+    g.save();
+    for (let i = 0; i < 3; i++) {
+      const q = B.fr[i]; S[i] += (q.v - S[i]) * 0.06; const yy = y + i * (rh + 5 * u), k = w * (0.5 + S[i] * 0.47), up = q.r > 0.0004 ? 1 : q.r < -0.0004 ? -1 : 0;
+      g.fillStyle = "rgba(214,92,66,0.5)"; g.fillRect(x, yy, w, rh); g.fillStyle = "rgba(110,190,214,0.72)"; g.fillRect(x, yy, k, rh);
+      g.fillStyle = "#f2f6f8"; g.fillRect(x + k - u, yy - u, 2 * u, rh + 2 * u);
+      if (up) h.chevron(x + k + up * 8 * u, yy + rh / 2, up > 0 ? 0 : PI, 4 * u, "#f2f6f8");
+      if (q.v < -0.5) { g.strokeStyle = "#ffb070"; g.lineWidth = 1.5 * u; g.strokeRect(x - u, yy - u, w + 2 * u, rh + 2 * u); }
+      h.text(FW.LANEN[i], x - 5 * u, yy + rh / 2, { size: 10, color: q.me ? "#ffffff" : "#a9c4cf", align: "right", base: "middle", shadow: false });
+    }
+    if (this.me.alive) { const i = FW.laneAt(B.dr.z), px = x + w * clamp(0.5 + B.dr.x / 2500 * 0.47, 0.02, 0.98); g.fillStyle = "#ffe08a"; g.beginPath(); g.arc(px, y + i * (rh + 5 * u) + rh / 2, 3 * u, 0, PI * 2); g.fill(); }
+    g.restore();
   }
   // 화면 가장자리의 방향 화살표 (마름모 아님)
   _edgeArrow(h, p, col, label) {
