@@ -169,7 +169,7 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
 #touch .tbtns.fire { right: calc(env(safe-area-inset-right) + 12px); top: 24%; }
 /* 스킬 버튼: 오른쪽 조종석(아래 계기) 위. 회피는 왼쪽 위, 아이템 두 칸은 아래 양쪽 구석 (길게 눌러 옮길 수 있다 — touchlayout.js) */
 #touch .tbtns.cannon { right: calc(env(safe-area-inset-right) + 12px); top: 40%; }
-#touch .tbtns.cannon button { border-color: #7fe8ff; color: #bff4ff; }
+#touch .tbtns.cannon button { border-color: #b9cdd8; color: #dce7ee; }
 #touch .tbtns.skill { right: calc(env(safe-area-inset-right) + 18px); bottom: calc(env(safe-area-inset-bottom) + 140px); }
 #touch .tbtns.dodge { left: calc(env(safe-area-inset-left) + 168px); top: calc(env(safe-area-inset-top) + 30px); }
 #touch .tbtns.slot.s0 { left: calc(env(safe-area-inset-left) + 14px); bottom: calc(env(safe-area-inset-bottom) + 14px); }
@@ -389,6 +389,9 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
 #touch .tbtns .b-skill i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: currentColor; opacity: 0.36; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55); transition: height 0.25s linear, opacity 0.4s ease; }
 #touch .tbtns .b-skill.rdy { opacity: 1; background: rgba(12, 18, 34, 0.72); box-shadow: 0 0 0 3px currentColor, 0 0 16px 2px currentColor; }
 #touch .tbtns .b-skill.rdy .skic { color: currentColor; }
+/* 회피·스킬 버튼은 회청색 계기판 톤 (아이템 칸은 종류를 알아보게 제 색 그대로) */
+#touch .tbtns .b-skill, #touch .tbtns .b-dodge { color: #b9cdd8 !important; }
+#touch .tbtns .b-skill.rdy, #touch .tbtns .b-round.b-dodge.rdy { box-shadow: 0 0 0 2px currentColor, 0 2px 8px rgba(0, 0, 0, 0.45); }
 #touch .tbtns .b-skill.rdy i { opacity: 0.42; box-shadow: none; }
 #touch .tbtns .b-skill.act { opacity: 0.6; }
 #touch .tbtns .b-skill.act .skic { color: #fff; }
