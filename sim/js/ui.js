@@ -1912,7 +1912,7 @@ function mountRegionHolo(canvas, id, label = "") {
   loadTerrain().then((d) => {
     const r = d[id];
     if (!r) { const o = canvas.closest(".opt"); if (o) o.style.display = "none"; return; }
-    canvas.width = 960; canvas.height = 360;
+    { const bw = canvas.clientWidth || 800, bh = canvas.clientHeight || 190, k = Math.min(1.5, 1100 / bw); canvas.width = Math.round(bw * k); canvas.height = Math.round(bh * k); }
     const q = grid(r), S = r.s, g = canvas.getContext("2d"), t0 = performance.now();
     if (!g) { const o = canvas.closest(".rgnbox"); if (o) o.style.display = "none"; return; }
     let last = 0;
@@ -1921,7 +1921,7 @@ function mountRegionHolo(canvas, id, label = "") {
       requestAnimationFrame(frame);
       if (now - last < 40) return;
       last = now;
-      const dpr = 1.5, W = 960, H = 360;   // 고정 크기 (화면 크기·배율에 따라 바뀌지 않게 — CSS 가 늘려 맞춘다)
+      const dpr = canvas.width / (canvas.clientWidth || canvas.width) , W = canvas.width, H = canvas.height;
       g.clearRect(0, 0, W, H);
       const yaw = 0.7 + ((now - t0) / 1000) * 0.22, cy = Math.cos(yaw), sy = Math.sin(yaw), pit = 0.95, cp = Math.cos(pit), sp = Math.sin(pit);
       const sc = Math.min(W / (S * 3.4), H / (S * 2.35)), vex = S * 0.26;
@@ -1943,6 +1943,7 @@ function mountRegionHolo(canvas, id, label = "") {
       [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].forEach(([a, b], n) => { proj(a * S, 0, b * S, tmp, 0); n ? g.lineTo(tmp[0], tmp[1]) : g.moveTo(tmp[0], tmp[1]); });
       g.stroke();
       // 구역 점
+      const lab = [];
       for (const z of r.z) {
         const gi = Math.max(0, Math.min(N - 1, Math.round((z[1] / S + 1) / 2 * (N - 1)))), gj = Math.max(0, Math.min(N - 1, Math.round((z[2] / S + 1) / 2 * (N - 1))));
         proj(z[1], q[gj * N + gi] * vex + 2, z[2], tmp, 0);
@@ -1950,6 +1951,12 @@ function mountRegionHolo(canvas, id, label = "") {
         g.fillStyle = col; g.strokeStyle = col; g.globalAlpha = 0.85;
         g.beginPath(); g.arc(tmp[0], tmp[1], 3.2 * dpr, 0, 7); g.fill();
         g.globalAlpha = 0.4; g.beginPath(); g.arc(tmp[0], tmp[1], 7 * dpr, 0, 7); g.stroke(); g.globalAlpha = 1;
+        // 구역 이름 (겹치면 건너뜀)
+        const nm = String(z[0] || ""), fs = 11 * dpr, lw = nm.length * fs * 0.95, lx = tmp[0] + 9 * dpr, ly = tmp[1] - fs * 0.5;
+        if (nm && !lab.some((o) => lx < o[0] + o[2] && lx + lw > o[0] && ly < o[1] + fs && ly + fs > o[1])) {
+          lab.push([lx, ly, lw]); g.font = `${fs}px sans-serif`; g.textBaseline = "top";
+          g.lineWidth = 3 * dpr; g.strokeStyle = "rgba(0,8,16,.85)"; g.strokeText(nm, lx, ly); g.fillStyle = "#e8fbff"; g.fillText(nm, lx, ly);
+        }
       }
       if (label) { g.fillStyle = "#bff1ff"; g.font = `${12 * dpr}px sans-serif`; g.textBaseline = "top"; g.fillText(label, 10 * dpr, 8 * dpr); }
     };
