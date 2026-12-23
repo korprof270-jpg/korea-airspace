@@ -16,6 +16,7 @@ import { shieldSkin } from "../shieldskin.js";   // 장갑에 붙는 보호판
 import { seen } from "../fairfire.js";
 import { linesFor, sayLine, clearLines } from "./bosslines.js";
 import { PATTERNS, PAT_BASE, PAT_HOLD, OVERLAY } from "./bosspatterns.js";
+import { BossZones } from "../hitzones.js";   // 몸 부위: 쌓인 피해로 부서지고 움직임·패턴이 바뀐다
 import { BossRig } from "./bossparts.js";   // 보스 장치 (코어 노출) — 장치를 부수면 방어가 풀리고 코어가 드러난다
 
 const V3 = THREE.Vector3, _v = new V3(), _w = new V3(), _u = new V3(), _p = new V3();
@@ -58,6 +59,7 @@ export class BossBrain {
     let dk = null; if (!this.G) try { dk = chooseDef(mode, a, type); } catch (e) { dk = null; }
     this.T = dk ? new ThemedBoss(this, dk) : null;
     this.D = !this.T && !this.G && a.stBoss && a.unit ? new FinalDress(this) : null;
+    this.dis = new Set(); if (!this.G) a.hz = new BossZones(this);
     this.rig = new BossRig(this);   // 장치 2~4개 (원형마다 다르다). 방어망 코어는 연결된 벽면 포탑이 장치 역할
     this.indoor = !!(this.T && this.T.indoor) || !!this.G;
     if (this.T && this.T.indoor) this.th = this.T.th;
@@ -222,7 +224,7 @@ export class BossBrain {
     }
     if (this.D) this.D.update(this.m.s.time);
     if (this.links) this._linkTick();
-    this.rig.update(dt);
+    this.rig.update(dt); if (a.hz) a.hz.tick(dt);
     // 실드 기믹 (스테이지 보스, 체력 50%)
     if (!this.shieldDone && f < 0.5 && !(this.act && this.act.k === "morph")) this._shieldOn();
     if (this.gens.length) this._shieldTick();
@@ -246,14 +248,23 @@ export class BossBrain {
     if (!FREE.has(k) && !this._sees(this._target())) { this.patT = 0.6; return; }   // 공정한 사선: 보이지 않으면 기다린다 (그동안 거점을 옮긴다)
     this.pi++;
     const opN = (this.m.op && this.m.op.n) || 1;
-    this.patT = (ph === 3 ? 3.2 : ph === 2 ? 4.6 : 6.2) * (this.stage ? 1 : 1.25) * this.rig.patK() * (1 - 0.05 * this.rig.st) * (1 - Math.min(0.2, (opN - 1) * 0.015)) * ((this.m.tier && this.m.tier.pat) || 1) * (1 - 0.1 * (this.sub || 0));   // 뒤 작전일수록 조금 잦게 · 난이도(하드·헬): 공격 간격 단축
+    this.patT = (ph === 3 ? 3.2 : ph === 2 ? 4.6 : 6.2) * (this.stage ? 1 : 1.25) * this.rig.patK() * (1 - 0.05 * this.rig.st) * (1 - Math.min(0.2, (opN - 1) * 0.015)) * ((this.m.tier && this.m.tier.pat) || 1) * (1 - 0.1 * (this.sub || 0)) * (this.slowK || 1);   // 뒤 작전일수록 조금 잦게 · 난이도(하드·헬): 공격 간격 단축
     this._start(k);
     this._combo(k);
   }
   // 다음 패턴: 부서진 부위에 묶인 패턴은 건너뛴다 (모두 막히면 기본 사격 휩쓸기)
+  // 부위를 잃으면: lose 패턴을 버리고 gain 가운데 이 차체가 쓸 수 있는 것을 모든 단계에 끼운다 (못 쓰게 된 것만큼 다른 공격으로 바꾼다)
+  adapt(lose, gain) {
+    for (const k of lose) this.dis.add(k);
+    if (this.act && this.dis.has(this.act.k)) this._endAct();
+    if (this.act2 && this.dis.has(this.act2.k)) this._endAct2();
+    const P = this.T && this.T.P, ok = (q) => !this.dis.has(q) && (!P || P.has(q)) && compatible(q, this.type, !!this.T), k = gain.find((q) => ok(q) && !this.seq.includes(q)) || gain.find(ok);
+    if (k) for (const L of this.sets) if (!L.includes(k)) L.splice(Math.min(1, L.length), 0, k);
+  }
+  stagger(t) { if (this.act && this.act.k !== "morph") this._endAct(); this.stagT = Math.max(this.stagT || 0, t); }
   _next() {
     const L = this.seq, P = this.T && this.T.P;
-    for (let i = 0; i < L.length; i++) { const k = L[(this.pi + i) % L.length]; if (!P || P.has(k)) { this.pi += i; return k; } }
+    for (let i = 0; i < L.length; i++) { const k = L[(this.pi + i) % L.length]; if ((!P || P.has(k)) && !this.dis.has(k)) { this.pi += i; return k; } }
     return "sweep";
   }
   // 패턴 겹치기: 작전 4부터, 뒤 작전·어려움·3단계일수록 자주 — 큰 패턴과 함께 가벼운 패턴 하나(보스를 옮기지 않는 것)를 동시에
@@ -269,7 +280,7 @@ export class BossBrain {
   _combo(k) {
     if (this.act2 || !this.act || Math.random() >= this._comboK()) return;
     const all = new Set(this.sets.flat()), P = this.T && this.T.P;
-    const L = OVERLAY.filter((q) => q !== k && all.has(q) && (!P || P.has(q)) && compatible(q, this.type, !!this.T));
+    const L = OVERLAY.filter((q) => q !== k && all.has(q) && (!P || P.has(q)) && !this.dis.has(q) && compatible(q, this.type, !!this.T));
     if (!L.length) return;
     const k2 = L[Math.floor(Math.random() * L.length)], keep = this.act, w0 = this.warn, wt = this.warnT;
     this.act = null;
@@ -309,7 +320,7 @@ export class BossBrain {
     if (this.act && (this.act.k === "charge" || this.act.k === "blink" || this.act.k === "dive" || this.act.k === "morph" || this.act.k === "drop" || this.act.k === "bore" || PAT_HOLD.has(this.act.k))) return;
     if (this.type === "ground" && u) {
       const g = u.group; _v.copy(goal).sub(g.position).setY(0);
-      const big = this.T ? 1 + this.T.S : g.scale.x, L = _v.length(), sp = (u.type === "titan" ? 4 + big * 0.6 : this.T && this.T.float ? 4.2 : 6.5) * (this.T ? this.T.spdK : 1) * dt;   // 초거대일수록 보폭이 크다
+      const big = this.T ? 1 + this.T.S : g.scale.x, L = _v.length(), sp = (u.type === "titan" ? 4 + big * 0.6 : this.T && this.T.float ? 4.2 : 6.5) * (this.T ? this.T.spdK : 1) * (this.mvK || 1) * dt;   // 초거대일수록 보폭이 크다
       if (L > 2) {
         // 한 걸음 앞이 턱(높이 차 3m 넘게)이거나 벽·건물이면 서서 다음 거점으로 (벽·지하 방 위 칸을 뚫고 걷지 않게)
         _v.normalize(); const nx = g.position.x + _v.x * Math.min(sp, L), nz = g.position.z + _v.z * Math.min(sp, L), ny = this.w.h(nx, nz);

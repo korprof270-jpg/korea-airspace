@@ -341,6 +341,9 @@ export class ThemedBoss {
     for (const L of M.legs) { const s = Math.sin(this.gait + L.ph); L.hip.rotation.x = s * 0.32; L.hip.rotation.z = Math.max(0, -s) * 0.05; }
     const by = (M.body.userData.y0 ??= M.body.position.y);
     M.body.position.y = by + Math.abs(Math.sin(this.gait)) * 0.25 * S + Math.sin(this.t * (this.float ? 0.9 : 1.6)) * 0.18 * S * fl + this.lift * 2.2 * S;
+    // 다리를 잃으면 한쪽으로 기울어 절룩인다 · 팔이나 포를 잃으면 남은 쪽으로 쏠린다
+    this.lean = (this.lean || 0) + (((this.limp ? 0.13 * (this.limpS || 1) + Math.sin(this.gait) * 0.05 : 0) + (this.tilt || 0)) - (this.lean || 0)) * Math.min(1, dt * 2);
+    if (this.lean) { M.body.rotation.z = this.lean; if (this.limp) M.body.position.y -= M.H * 0.06; }
     M.root.position.y = -this.sink * M.H * 1.1;
     if (this.float) M.root.position.y += Math.max(0, Math.sin(this.t * 0.7)) * 1.2 * S;   // 저중력: 가끔 둥실 떠올랐다 내려앉는다
     if (M.turret && tgt) this._aimTurret(M.turret, tgt, dt, 1.6);
@@ -370,8 +373,8 @@ export class ThemedBoss {
     if (this.goto) alt = this.goto.y - ground;
     gy = ground + alt + Math.sin(this.t * (this.float ? 0.6 : 1.1)) * (this.float ? 2.6 : 0.9);
     g.position.y += (gy - g.position.y) * (this.goto && this.snap ? 1 : Math.min(1, dt * 2));
-    if (tgt) { const want = Math.atan2(-(tgt.pos.x - g.position.x), -(tgt.pos.z - g.position.z)); this.yaw = turn(this.yaw, want, dt * 0.6); }
-    g.rotation.set(Math.sin(this.t * 0.5) * 0.04, this.yaw, Math.sin(this.t * 0.37) * 0.05);
+    if (tgt) { const want = Math.atan2(-(tgt.pos.x - g.position.x), -(tgt.pos.z - g.position.z)); this.yaw = turn(this.yaw, want, dt * 0.6 * (this.turnK || 1)); }
+    g.rotation.set(Math.sin(this.t * 0.5) * 0.04, this.yaw, Math.sin(this.t * 0.37) * 0.05 + (this.tilt || 0));
     if (this.sea && Math.random() < dt * 2 && alt < 12) this.c.fx.puff(_v.set(g.position.x, ground + 0.5, g.position.z), 0xd0ffff, 2.2 * this.S, 1.2, 4);   // 물보라
     M.root.scale.setScalar(Math.max(0.02, 1 - this.sink));
     a.pos.copy(g.position);
@@ -398,8 +401,8 @@ export class ThemedBoss {
     const floor = this.w.h(a.pos.x, a.pos.z) + 5; if (a.pos.y < floor) a.pos.y = floor;
     a.vel.copy(a.pos).sub(_w).multiplyScalar(1 / Math.max(1e-3, dt));
     const face = this.goto || !tgt ? Math.atan2(-a.vel.x, -a.vel.z) : Math.atan2(-(tgt.pos.x - a.pos.x), -(tgt.pos.z - a.pos.z));
-    const dy = wrap(face - this.yaw); this.yaw += dy * Math.min(1, dt * 2); this.bank += (clampN(-dy * 1.4, -0.6, 0.6) - this.bank) * Math.min(1, dt * 2);
-    _e.set(clampN(a.vel.y * -0.02, -0.4, 0.4), this.yaw, this.bank, "YXZ"); a.model.quaternion.setFromEuler(_e);
+    const dy = wrap(face - this.yaw); this.yaw += dy * Math.min(1, dt * 2 * (this.turnK || 1)); this.bank += (clampN(-dy * 1.4, -0.6, 0.6) - this.bank) * Math.min(1, dt * 2);
+    _e.set(clampN(a.vel.y * -0.02, -0.4, 0.4), this.yaw, this.bank + (this.tilt || 0), "YXZ"); a.model.quaternion.setFromEuler(_e);
     a.model.position.copy(a.pos);
     const fl = Math.sin(this.t * 2.2) * 0.16;   // 날갯짓 (느리게)
     for (const w of M.wings) w.obj.rotation.z = w.x * fl;
@@ -428,7 +431,7 @@ export class ThemedBoss {
     if (arm >= 0) this.M.armTip(arm, _v); else { this.M.muzzle.updateWorldMatrix(true, false); _v.setFromMatrixPosition(this.M.muzzle.matrixWorld); }
     if (!this.w.col.visible(_v, tgt.pos, 2, a.unit || null) || !seen(c, a, tgt, a.pos, a.unit || null)) { this.fireT = 0.5; return; }   // 공정한 사선: 총구와 몸 가운데(맞는 곳) 모두에서 보여야
     c._lead(_v, tgt, 80, _w).sub(_v).normalize();
-    _w.x += (Math.random() - 0.5) * 0.04; _w.y += (Math.random() - 0.5) * 0.04; _w.z += (Math.random() - 0.5) * 0.04;
+    { const q = 0.04 + (this.blur || 0); _w.x += (Math.random() - 0.5) * q; _w.y += (Math.random() - 0.5) * q; _w.z += (Math.random() - 0.5) * q; }   // 조준 장치가 부서지면 흩어진다
     const col = (this.th.fl.sweep && this.th.fl.sweep.col) || this.th.skin.glow;
     c.fireLaser(a, _v, _w.normalize(), this.def.mid ? 9 : 12, col, 80);
     c.fx.muzzle(_v, _w, col, 2.4 * this.S);
@@ -455,7 +458,7 @@ export class ThemedBoss {
   _openWeak(wp) {
     const c = this.c, a = this.a;
     wp.open = true; wp.obj.visible = true; wp.obj.scale.setScalar(0.05); wp.grow = 0;
-    const act = c.addProp(new THREE.Object3D(), { name: `${a.name} 약점`, team: 1, radius: wp.r * this.S * 1.6 + 0.6, hp: WEAK_HP, maxHp: WEAK_HP, static: true, weakOf: a });
+    const act = c.addProp(new THREE.Object3D(), { name: a.name, team: 1, radius: wp.r * this.S * 1.6 + 0.6, hp: WEAK_HP, maxHp: WEAK_HP, static: true, weakOf: a });
     wp.act = act; this.weak.push(wp);
     if (!this.toldWeak) { this.toldWeak = true; this.m.s.hud.toast("약점 노출 — 빛나는 코어를 노려라 (피해 2배 이상)", "#ffe066", 2.4, 22); }
   }
@@ -532,7 +535,7 @@ export class FinalDress {
       _v.set(this.core.x, this.core.y, this.core.z); g.worldToLocal(_v); me.position.copy(_v); me.scale.setScalar(this.core.r / (g.scale.x || 1)); g.add(me);
       if (this.kit) { const cr = this.kit.cradle(1), ha = this.kit.halo(1); me.add(cr, ha); this.mats.push(ha.material); }   // 받침 고리 + 은은한 빛무리
       this.mesh = me; this.mats.push(me.material); this.geo2 = me.geometry;
-      this.weak = c.addProp(new THREE.Object3D(), { name: `${a.name} 핵심`, team: 1, radius: this.core.r * 1.4, hp: WEAK_HP, maxHp: WEAK_HP, static: true, weakOf: a });
+      this.weak = c.addProp(new THREE.Object3D(), { name: a.name, team: 1, radius: this.core.r * 1.4, hp: WEAK_HP, maxHp: WEAK_HP, static: true, weakOf: a });
       this.m = this.b.m; this.m.s.hud.toast("핵심 노출 — 빛나는 코어를 노려라 (피해 2배 이상)", "#ffe066", 2.4, 22);
     }
   }

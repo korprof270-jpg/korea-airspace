@@ -189,7 +189,7 @@ export class Units {
   // 조준: from → 목표 예상 위치. 흩어짐 포함한 발사 방향을 out 에
   aim(from, t, speed, spread, out, u) {
     this.c._lead(from, t, speed, out).sub(from).normalize();
-    spread *= (u ? u.rk.aim : 1) * (1 + (1 - this.c.diff.aim) * 1.5);
+    spread *= (u ? u.rk.aim * (u.aimK || 1) : 1) * (1 + (1 - this.c.diff.aim) * 1.5);
     out.x += (Math.random() - 0.5) * spread; out.y += (Math.random() - 0.5) * spread; out.z += (Math.random() - 0.5) * spread;
     return out.normalize();
   }
@@ -197,6 +197,7 @@ export class Units {
 
   // 지상 이동: 목표점으로 몸을 돌리고 전진. 앞이 막히거나 턱이 높으면 다른 목표를 잡는다
   walk(u, dt, speed, turnRate, reach, probe) {
+    speed *= u.mvK || 1;   // 다리·궤도가 부서진 보스 (hitzones.js)
     const g = u.group, w = this.w;
     if (!u.goal || Math.hypot(u.goal.x - g.position.x, u.goal.z - g.position.z) < reach || u.stuck > 1.6 || (u.goalT -= dt) < 0) {
       const t = u.target, h = u.home;
@@ -238,7 +239,7 @@ export class Units {
     for (const u of this.list) {
       u.t += dt;
       u.cut = !!this.s.mode.cut;
-      for (const k in u.cool) u.cool[k] -= dt;
+      for (const k in u.cool) u.cool[k] -= dt * (u.cdK || 1);
       if (u.tac && u.tac.on && u.tac.fireK !== 1 && u.cool.gun > 0) u.cool.gun -= dt * (u.tac.fireK - 1);   // 엄호 조는 조금 빨리, 다가가는 조는 조금 느리게 쏜다
       if (!u.root.alive && !u.dead) { u.dead = true; u.deadT = 0; for (const p of u.parts) if (p.alive) c.kill(p, null); if (u.onDeath) u.onDeath(); }
       if (u.dead) { u.deadT += dt; if (u.dying) u.dying(dt); continue; }

@@ -109,12 +109,13 @@ export function drawCombatHud(c, h, o = {}) {
   _edgeN = 0;
   _vigT.l = _vigT.r = _vigT.t = _vigT.b = 0;
   if (P.E) { edgeGlow(h); cam.getWorldDirection(_cf); _cf.y = 0; if (_cf.lengthSq() < 1e-6) _cf.set(0, 0, -1); _cf.normalize(); }   // 가장자리 빛은 표식 밑에 깐다 (지난 프레임까지 다듬은 값)
-  const foc = c.aim && c.aim.alive ? c.aim : c.lock;   // 꺾쇠·이름·거리는 조준점에 들어온 적 하나에만 (사용자 요청 "네모난 표적 표시도 조준점에 들어온 것만")
-  for (const a of c.actors) { if (a.noTarget) continue;   // 보스 부위: 사각 표시·이름표 없음
+  const foc0 = c.aim && c.aim.alive ? c.aim : c.lock, foc = foc0 && foc0.weakOf ? foc0.weakOf : foc0;   // 보스 부위를 겨눠도 보스로만 보인다 (부위 이름·표시 없음)
+  // 꺾쇠·이름·거리는 조준점에 들어온 적 하나에만 (사용자 요청 "네모난 표적 표시도 조준점에 들어온 것만")
+  for (const a of c.actors) { if (a.noTarget || a.weakOf) continue;   // 보스 부위: 사각 표시·이름표 없음
     if (!a.alive || a === p || !a.targetable || a.cloaked) continue;   // 은신한 스텔스기는 표시하지 않는다
     const d = a.pos.distanceTo(cam.position);
     const enemy = c.hostile(p, a) || !p.alive && (c.ffa ? !(a.squad && a.squad === p.squad) : a.team !== p.team);
-    const isLock = a === c.lock, isAim = a === c.aim;
+    const isLock = a === c.lock || !!(c.lock && c.lock.weakOf === a), isAim = a === foc && !isLock || a === c.aim;
     if (enemy && a !== foc) { farMark(c, h, a, d, focal, full); continue; }   // 조준·락온 중이 아닌 적: 거리별 표식
     if (!enemy) continue;   // 아군·구조물에는 꺾쇠를 달지 않는다
     const big = a.kind === "core" || a.kind === "turret" || a.botKind === "boss" || a.botKind === "gunship" || a.kind === "prop";
@@ -459,7 +460,7 @@ function damagePops(c, h) {
     if (!_s.front) continue;
     const e = q.t / 0.9, rise = (20 + 34 * e) * u, out = clamp((1 - e) / 0.35, 0, 1);
     const size = (10 + clamp(q.amt / 8, 0, 5)) * (1 + q.bump * 0.2);   // 작게 — 적 위를 덮지 않는다
-    const col = q.kind === "shield" ? "#9fefff" : q.kind === "kill" ? "#ff5a4a" : q.kind === "armor" ? "#c9d3e2" : q.amt >= 20 ? "#ffd24a" : "#ffffff";
+    const col = q.kind === "shield" ? "#9fefff" : q.kind === "kill" ? "#ff5a4a" : q.kind === "armor" ? "#c9d3e2" : q.kind === "weak" ? "#ffb02e" : q.amt >= 20 ? "#ffd24a" : "#ffffff";
     h.fade(out * 0.75);
     h.text(String(Math.max(1, Math.round(q.amt))), _s.x + q.dx * 26 * u * e, _s.y - rise, { size, align: "center", color: col });
   }

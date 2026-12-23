@@ -6,6 +6,7 @@
 //  · 마디(열차·지네)마다 몸 충돌 상자를 붙인다 (탄이 마디에 맞으면 보스 피해)
 //  · 형태 변화(def.form[단계]): spd 걷는 빠르기 · orbit 비행 궤도 빠르기 · float 둥실 떠다니기 · drop 그 부위를 스스로 떼어 던진다
 import * as THREE from "../../vendor/three.module.min.js";
+import { scar } from "../hitzones.js";   // 부서진 자리
 import { shieldSkin } from "../shieldskin.js";   // 장갑에 붙는 보호판
 
 const V3 = THREE.Vector3, _v = new V3(), _w = new V3();
@@ -17,7 +18,7 @@ export class BossParts {
     this.list = []; this.dis = new Set(); this.smk = []; this.aw = []; this.riders = []; this.broke = 0;
     const a = this.a, c = this.c, base = a.maxHp || 1000;
     for (const p of this.M.parts) {
-      const act = c.addProp(new THREE.Object3D(), { name: `${a.name} ${p.name}`, team: 1, radius: p.r + 0.4, hp: WEAK_HP, maxHp: WEAK_HP, static: true, weakOf: a, bossPart: a, part: true });
+      const act = c.addProp(new THREE.Object3D(), { name: a.name, team: 1, radius: p.r + 0.4, hp: WEAK_HP, maxHp: WEAK_HP, static: true, weakOf: a, bossPart: a, part: true });
       this.list.push({ p, act, hp: base * p.hp, max: base * p.hp, alive: true });
     }
     for (const q of this.M.actWeak) {   // wp: weakPt 가 돌려준 구(mesh) — 반지름은 M.weak 목록에서
@@ -54,7 +55,7 @@ export class BossParts {
       const on = ((!!k0 && q.acts.includes(k0)) || this.T.b.empT > 0) && a.alive;   // EMP(맵 기믹) 동안은 모두 열린다
       q.k = Math.max(0, Math.min(1, q.k + dt * (on ? 1.6 : -2.2)));
       const o = q.wp.obj; o.visible = q.k > 0.02; if (o.visible) o.scale.setScalar(0.05 + 0.95 * q.k);
-      if (on && !q.act) q.act = c.addProp(new THREE.Object3D(), { name: `${a.name} 약점`, team: 1, radius: q.wp.r * 1.6 + 0.6, hp: WEAK_HP, maxHp: WEAK_HP, static: true, weakOf: a });
+      if (on && !q.act) q.act = c.addProp(new THREE.Object3D(), { name: a.name, team: 1, radius: q.wp.r * 1.6 + 0.6, hp: WEAK_HP, maxHp: WEAK_HP, static: true, weakOf: a });
       if (q.act) {
         o.getWorldPosition(q.act.pos);
         const lost = WEAK_HP - q.act.hp;
@@ -89,6 +90,11 @@ export class BossParts {
     if (b.act && this.dis.has(b.act.k)) b._endAct();
     if (b.act2 && this.dis.has(b.act2.k)) b._endAct2();
     b.patT = Math.max(b.patT, 1.6);   // 잠깐 휘청인다
+    // 잃은 무기 대신 다른 공격으로 바꾸고, 부위를 잃을 때마다 조금씩 거칠어진다(공격 간격 −6%). 잃은 반대쪽으로 몸이 쏠린다
+    scar(M.body, _v, Math.max(1, L.p.r * 0.55), a.pos);
+    b.adapt([], b.type === "ground" ? ["wave", "lob", "barrage", "mines", "fan"] : ["fan", "mines", "barrage", "sweep"]);
+    b.slowK = (b.slowK || 1) * 0.94;
+    { M.root.updateWorldMatrix(true, false); const x = M.root.worldToLocal(_w.copy(_v)).x; if (Math.abs(x) > 0.5) T.tilt = Math.max(-0.12, Math.min(0.12, (T.tilt || 0) + Math.sign(x) * 0.05)); }
     if (T.chg !== undefined) T.chg = 0;
   }
   // 형태 변화: 단계별 움직임 바꾸기

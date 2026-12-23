@@ -19,6 +19,7 @@ import { AimAssist } from "./aimassist.js";
 import { HitFeel } from "./hitfeel.js";
 import { HitFx } from "./hitfx.js";
 import { easeTurn, decay } from "./motion.js";
+import { zoneOf, zoneMul } from "./hitzones.js";   // 부위별 피해
 
 export const ITEMS = {
   repair: { name: "수리 키트", color: 0x35ff7a, instant: true, icon: "✚" },
@@ -744,6 +745,7 @@ export class Combat {
     if (a.invulnerable && a.alive && a.onBlocked && attacker && attacker.isPlayer) a.onBlocked(attacker);   // 막힌 표적(연쇄 순서 밖 등): 왜 안 맞는지 알려 준다
     if (!a.alive || a.invulnerable || amount <= 0 || this.frozen) return;
     if (this._sk > 0 && attacker && attacker.isPlayer) amount *= this.skillK;   // 스킬 피해 배율 (PvP)
+    const zn = zoneOf(a, attacker, point); if (zn) amount *= zoneMul(zn);   // 맞은 부위에 따라 (hitzones.js)
     if (a.remote) return this._remoteHit(a, amount, attacker, point);           // 다른 사람의 기체·호스트 소유 오브젝트: 맞은 쪽에 보고
     if (a.isPlayer && (a.dodgeT > 0 || this.s.time < (a.spawnGodT || 0))) return;   // 고속 회피 중 · 리스폰 직후 3초는 맞지 않는다
     if (a.armor) amount *= a.armor;
@@ -783,6 +785,7 @@ export class Combat {
     }
     if (amount <= 0) return;
     a.hp -= amount;
+    if (zn && a.hz && a.hp > 0) a.hz.hit(zn, amount, point);   // 보스: 부위에 쌓인 피해
     if (a.hp <= 0 && a.isPlayer && this.pf("grit") && this.s.time >= (this.gritAt || 0)) { this.gritAt = this.s.time + 90; a.hp = Math.max(1, a.maxHp * 0.2); amount = 0; this.s.hud.toast("불굴 — 한 번 버텼다", "#9fe8ff", 1.6, 20); }   // 파일럿 불굴: 쓰러질 피해를 한 번 막는다
     if (a.hp <= 0 && a.isPlayer && this.perk && this.perk.lastStand(a)) amount = Math.max(0, amount - 1);   // 장갑 15: 최후의 버팀 (체력 1)
     a.flash = 0.12;
@@ -796,7 +799,7 @@ export class Combat {
       if (this.hitfeel) { this.hitfeel.onHit(attacker, point, this._hfS || 0, amount); this._hfS = 0; }   // 종류별 피격음·밀림·휘청임·진동 (hitfeel.js)
       else src ? this.snd.playAt("hurt", src, this.s.camera, clamp(amount / 20, 0.3, 1), 1, 0) : this.snd.play("hurt", clamp(amount / 20, 0.3, 1), 0);   // 맞은 방향에서 들리게
       this.feel.emit("hurt", amount, src);
-    } else if (attacker && attacker.isPlayer) { this.hitMark = HIT_T; this.hitKind = "hp"; this.hitAmt = amount; this.feel.emit("hit", amount, a); this._pop(point || a.pos, amount, a.hp - amount <= 0 ? "kill" : (a.armor && a.armor < 0.9) || (a.guardK && a.guardK < 0.9) ? "armor" : "hp"); this._pulse(a); if (!(a.K && a.K.front && a.shieldFx === 0.25)) this.hitfx.hit(a, amount, point, (a.armor && a.armor < 0.9) || (a.guardK && a.guardK < 0.9) ? "armor" : "hp"); }   // 명중 확인음은 feel 이 낸다(연속 명중 시 음 상승)
+    } else if (attacker && attacker.isPlayer) { this.hitMark = HIT_T; this.hitKind = "hp"; this.hitAmt = amount; this.feel.emit("hit", amount, a); this._pop(point || a.pos, amount, a.hp - amount <= 0 ? "kill" : (a.armor && a.armor < 0.9) || (a.guardK && a.guardK < 0.9) ? "armor" : zoneMul(zn) > 1.2 ? "weak" : zoneMul(zn) < 0.9 ? "armor" : "hp"); this._pulse(a); if (!(a.K && a.K.front && a.shieldFx === 0.25)) this.hitfx.hit(a, amount, point, (a.armor && a.armor < 0.9) || (a.guardK && a.guardK < 0.9) ? "armor" : "hp"); }   // 명중 확인음은 feel 이 낸다(연속 명중 시 음 상승)
     if (this.h.onDamage) this.h.onDamage(a, amount, attacker);
     if (a.hp <= 0) this.kill(a, attacker);
   }
