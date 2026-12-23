@@ -114,7 +114,7 @@ function reservoir(w) {
   waterPatch(w, g);
 }
 
-// ── 댐 (마루 46m, 하류 면은 계단): 마루 길·난간·문 기둥, 동쪽 여수로 수문과 물줄기, 갠트리 크레인(사수 장치) ──
+// ── 댐 (마루 46m, 하류 면은 계단): 마루 길·난간·문 기둥, 동쪽 여수로 수문과 물줄기, 대형 크레인(사수 장치) ──
 export const HOISTS = [dP(18, 0), dP(28, 0)];
 function dam(w) {
   const L = 104, at = (a, u) => dP(a, u);
@@ -132,7 +132,7 @@ function dam(w) {
   const wsheet = (u, y0, y1) => fallSheet(w, q(10, u, y0), q(35, u, y0), q(10, u, y1), q(35, u, y1), { nv: 2, tileV: 9 });
   wsheet(5.3, CREST - 10, 26.2); wsheet(17.3, 26, 8.2); wsheet(29.3, 8, -0.5);
   for (const [u0, u1, y] of [[5.3, 17.3, 26.25], [17.3, 29.3, 8.25]]) fallSheet(w, q(10, u0, y), q(35, u0, y), q(10, u1, y), q(35, u1, y), { nv: 1, tileV: 6 });
-  // 갠트리 크레인 (a 14..32): 마루 길을 걸친 문틀 둘 + 거더 + 권양기 집 둘(장치)
+  // 대형 크레인 (a 14..32): 마루 길을 걸친 문틀 둘 + 거더 + 승강기 집 둘(장치)
   for (const a of [14, 32]) for (const s of [-1, 1]) { const [x, z] = at(a, s * 3.8); w.box(x, CREST, z, 0.9, 10, 0.9, 0xe0a020, { ry: DRY, mat: "paint" }); }
   for (const s of [-1, 1]) { const [x, z] = at(23, s * 3.8); w.box(x, CREST + 10, z, 19.5, 1.2, 1.0, 0xe0a020, { ry: DRY, mat: "paint" }); }
   for (const [x, z] of HOISTS) { w.box(x, CREST + 11.2, z, 4.2, 3, 8.6, ENEMY, { ry: DRY, mat: "paint" }); glow(w, x, CREST + 14.3, z, 0.6, 0.6, 0.6, EGLOW); }

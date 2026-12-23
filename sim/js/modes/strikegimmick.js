@@ -23,7 +23,7 @@ const HP1 = 1e6;   // 맞는 구(prop)의 겉 체력 — 실제 체력은 따로
 // 갈래 색 (표식·고리)
 export const GIM_CAT = { fall: 0xffb02e, dev: 0x35d8ff, haz: 0xff5a36, aid: 0x4dff8a };
 // 처음 가까이 갔을 때 한 줄 (갈래마다 — 생존 보조는 종류마다). 기기에 적어 두고 모두 합쳐 세 번까지만 띄운다
-const SAY = { fall: "◆ 쏘면 무너진다", dev: "◆ 제어반을 쏘면 가동", haz: "◆ 위험 지대", repair: "◆ 고리 안에서 수리", smoke: "◆ 연막 — 적이 놓친다" };
+const SAY = { fall: "◆ 쏘면 무너진다", dev: "◆ 스위치를 쏘면 가동", haz: "◆ 위험 지대", repair: "◆ 고리 안에서 수리", smoke: "◆ 연막 — 적이 놓친다" };
 const SAY_MAX = 3, SAY_KEY = "fpv.gimSaid";
 const saidLoad = () => { try { return JSON.parse(localStorage.getItem(SAY_KEY) || "{}") || {}; } catch (e) { return {}; } };
 const saidSave = (o) => { try { localStorage.setItem(SAY_KEY, JSON.stringify(o)); } catch (e) { /* 저장 못 해도 그만 */ } };

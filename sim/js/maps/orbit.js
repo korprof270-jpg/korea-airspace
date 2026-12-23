@@ -2,7 +2,7 @@
 //  · 가운데 북쪽: 반응로 탑(자이로 고리·에너지 구·하늘로 솟는 빛기둥)   · 북: 격납고 세 동(옆문을 꿰는 터널)
 //  · 동: 도킹 관제탑과 갑판 밖으로 뻗은 도킹 암, 정박한 수송선   · 서: 방열판 숲, 갑판 밖 날개 방열판
 //  · 남: 주포대 넷   · 북동: 에일 생체 결정에 감염된 구역   · 둘레: 순환 도로와 네 개의 캣워크 아치, 고리문
-//  · 네 모서리 밖(확장): 북동 결정 광산 · 남동 조선 갠트리 · 남서 태양돛 배열 · 북서 화물 고리 — 척추 다리로 이어진 바깥 판 (orbit-outer.js)
+//  · 네 모서리 밖(확장): 북동 결정 광산 · 남동 호위함 조선대 · 남서 태양돛 배열 · 북서 화물 고리 — 척추 다리로 이어진 바깥 판 (orbit-outer.js)
 //  · 그 밖은 허공 — 발아래 지구, 하늘 높이 에일 행성, 떠다니는 소행성
 import * as THREE from "../../vendor/three.module.min.js";
 import { Blinkers, lane, arch, ringGate, height, onDeck, onFloor, HALF, DEG, CYA, VIO2, AMB, ORG, NAVY } from "./orbit-kit.js";

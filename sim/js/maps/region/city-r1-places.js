@@ -1,12 +1,12 @@
 // 네온 시티 외곽(city_r1) — 구역과 랜드마크: 물류센터·컨테이너 야적장·물류 관제탑·주유소와 모텔 거리·변전소와 송전탑·운하 펌프장·휴게소(출발 기지)
 //  · 좌표는 city-r1.js 의 작전 구역(ZONE)·비행로(LANES) 와 맞춰 두었다. 구역 원 안은 비우고 구조물은 가장자리에
-//  · 작전 장치(strikezones.js DEVS)가 붙는 구조물: 물류센터 하역 갠트리 · 미사일 컨테이너 넷 · 관제탑 레이더·중계함·위성 접시 · 탱크로리 셋 · 변전 제어동·주변압기 · 송전탑 애자 · 요금소(roads) · 분기점 갠트리(roads) · 화물 인입선 본선(roads, 장갑 열차)
+//  · 작전 장치(strikezones.js DEVS)가 붙는 구조물: 물류센터 하역 크레인 · 미사일 컨테이너 넷 · 관제탑 레이더·중계함·위성 접시 · 탱크로리 셋 · 변전 제어동·주변압기 · 송전탑 애자 · 요금소(roads) · 분기점 크레인(roads) · 화물 인입선 본선(roads, 장갑 열차)
 import * as THREE from "../../../vendor/three.module.min.js";
 import { TRS, G, ring, bar, truss, gable, hip, tree, people } from "../city-kit.js";
 import { CX0, CX1, CW_Y, RAIL_Z } from "./city-r1-roads.js";
 import { DEG, MAG, CYA, YEL, GRN, ORG, RED, WARM, WHT, NEON, glow, P, conc, lit, dim, pick, pave, truck, tanker, pylon, wire, bldg, shed, COOL, MID, BOXC, CARS, PAD } from "./city-r1-kit.js";
 
-// ── 물류센터(북서, 구역 중심 -195,-170): 하역장 창고 · 하역 갠트리(화물 운반 장치) · 트레일러 줄 · 자동화 창고 ──
+// ── 물류센터(북서, 구역 중심 -195,-170): 하역장 창고 · 하역 크레인(화물 운반 장치) · 트레일러 줄 · 자동화 창고 ──
 export function logistics(w, K) {
   const r = w.rand;
   pave(w, -195, -200, 112, 150, PAD);
@@ -19,7 +19,7 @@ export function logistics(w, K) {
   for (let i = 0; i < 4; i++) P(w, wx - 30 + i * 20, h + 0.78, wz - 6 + (i % 2) * 8, 6, 1.6, 4, 0x5a616c, { mat: "std:panel", tile: 3 });
   // 하역 중인 트레일러(창고 앞, 구역 원 밖)
   for (const x of [-228, -214, -200, -172]) truck(w, x, -220, 180, pick(w, BOXC));
-  // 하역 갠트리(동쪽 끝): 문틀 둘(z -240 · -208) + 거더 둘, 가운데 트롤리에 컨테이너가 매달려 있다 — 작전 장치(화물 운반)
+  // 하역 크레인(동쪽 끝): 문틀 둘(z -240 · -208) + 거더 둘, 가운데 트롤리에 컨테이너가 매달려 있다 — 작전 장치(화물 운반)
   const gx = -145, Y = 16, GC = 0xe0a02a;
   for (const z of [-240, -208]) {
     for (const x of [gx - 7, gx + 7]) { w.box(x, 0.18, z, 1.1, Y, 1.1, GC, { mat: "paint" }); glow(w, x, 0.4, z, 1.3, 0.4, 1.3, dim(YEL, 0.7)); }
@@ -32,7 +32,7 @@ export function logistics(w, K) {
   glow(w, gx, 8.62, -224, 12, 0.08, 0.3, dim(YEL, 0.7));
   P(w, gx, 0.18, -224, 13, 1.0, 2.6, 0x23262c);                                                                              // 아래 빈 평판차
   K.beacons.push([gx - 7, Y + 1.6, -240, 0.4], [gx + 7, Y + 1.6, -208, 0.4]);
-  w.gap("하역 갠트리 다리 사이", gx, 3.4, -224, 90, 12, 5.4, 380);
+  w.gap("하역 크레인 다리 사이", gx, 3.4, -224, 90, 12, 5.4, 380);
   // 동쪽 가장자리 트레일러 줄(운하 쪽)
   for (let i = 0; i < 5; i++) { if (r() < 0.25) continue; truck(w, -152, -196 + i * 13.5, 0, pick(w, BOXC), { len: 11, lights: false }); }
   // 아군 수송 트럭(화물을 내릴 곳)과 표식
@@ -47,7 +47,7 @@ export function logistics(w, K) {
   K.beacons.push([-300, 33, -205, 0.5], [-300, 33, -265, 0.5]);
 }
 
-// ── 컨테이너 야적장(북, 구역 중심 -30,-205): 북쪽 띠·동쪽 줄·서쪽 더미, 레일 갠트리 크레인, 미사일 컨테이너 넷(연쇄 폭파 장치) ──
+// ── 컨테이너 야적장(북, 구역 중심 -30,-205): 북쪽 띠·동쪽 줄·서쪽 더미, 레일 대형 크레인, 미사일 컨테이너 넷(연쇄 폭파 장치) ──
 export const MISSILE = [[-78, -228], [-45, -253], [-12, -253], [20, -218]];
 export function containerYard(w, K) {
   const r = w.rand, near = (x, z, d = 8) => MISSILE.some(([a, b]) => Math.abs(a - x) < d && Math.abs(b - z) < 3.5);
@@ -74,7 +74,7 @@ export function containerYard(w, K) {
     glow(w, x, 7.99, z, along[0] > 1 ? 1.2 : 0.8, 0.06, along[0] > 1 ? 0.8 : 1.2, dim(RED, 0.9));
     w.pool(x, 0.22, z, 6, RED, 0.25);
   });
-  // 레일 갠트리 크레인(x -30, 북쪽 띠를 가로지른다): 문틀 둘, 높이 26 — 멀리서 보이는 빨강·흰 줄무늬
+  // 레일 대형 크레인(x -30, 북쪽 띠를 가로지른다): 문틀 둘, 높이 26 — 멀리서 보이는 빨강·흰 줄무늬
   const cx = -30, Y = 26, RW = [0xd8442e, 0xe8ecf2];
   for (const x of [cx - 7, cx + 7]) {
     for (const z of [-291, -244]) { w.box(x, 0.18, z, 1.6, Y, 1.6, RW[0], { mat: "paint" }); for (let k = 1; k < 5; k++) P(w, x, k * 5.2, z, 1.7, 0.7, 1.7, RW[1], { mat: "paint" }); }
@@ -85,7 +85,7 @@ export function containerYard(w, K) {
   w.box(cx, Y + 2, -262, 6, 3, 6, 0x30343c, { mat: "paint" }); glow(w, cx, Y + 3, -258.95, 4, 1, 0.1, dim(WARM, 0.7));
   for (const z of [-291, -244]) P(w, -20, 0.2, z, 140, 0.15, 0.6, 0x8a909c, { mat: "metal" });                              // 레일
   K.beacons.push([cx - 7, Y + 3.8, -291, 0.5], [cx + 7, Y + 3.8, -244, 0.5]);
-  w.gap("갠트리 크레인 다리 사이", cx, 12, -244, 90, 12, 22, 420);
+  w.gap("대형 크레인 다리 사이", cx, 12, -244, 90, 12, 22, 420);
   // 조명탑(30m)과 야적장 이름판
   for (const [x, z] of [[-86, -150], [44, -150], [-86, -280], [46, -280]]) { w.pipe(x, 0, z, x, 30, z, 0.32, 0x8a909c); glow(w, x, 29.6, z, 3.6, 0.5, 3.6, dim(WHT, 0.9)); w.pool(x + (x < 0 ? 12 : -12), 0.22, z + (z < -200 ? 12 : -12), 24, WHT, 0.22); K.beacons.push([x, 31, z, 0.45]); }
   w.box(-48, 0.18, -146.5, 0.5, 7, 0.5, 0x596273); w.box(-34, 0.18, -146.5, 0.5, 7, 0.5, 0x596273);
@@ -199,7 +199,7 @@ export function canalBanks(w, K, keep) {
   for (let z = -260; z <= 260; z += 9) if (r() < 0.5) for (const x of [CX0 + 1.5, CX1 - 1.5]) w.cone(x, CW_Y - 0.3, z + r() * 4, 0.8, 1.6, 0x3a5a3a, { col: false, mat: "foliage" });
 }
 
-// ── 변전소(동, 구역 중심 205,35): 울타리 마당 · 주변압기 넷 · 철골 모선 갠트리 · 제어동(사수 장치) ──
+// ── 변전소(동, 구역 중심 205,35): 울타리 마당 · 주변압기 넷 · 철골 모선 크레인 · 제어동(사수 장치) ──
 export function substation(w, K) {
   const x0 = 182, x1 = 262, z0 = 72, z1 = 140, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   P(w, cx, 0, cz, x1 - x0, 0.16, z1 - z0, 0x5a5650, { mat: "std:dirt", tile: 5 });
@@ -221,7 +221,7 @@ export function substation(w, K) {
     for (const e of [-1.6, 0, 1.6]) { w.mesh(G.cyl(6), TRS(x + e * s, 0.16 + 4.6 * s + 0.9, z, 0, 0.22, 1.8, 0.22), 0xc7d4e0, "paint"); glow(w, x + e * s, 0.16 + 4.6 * s + 1.85, z, 0.3, 0.2, 0.3, dim(CYA, 0.7)); }
     w.pool(x, 0.2, z, 5, CYA, 0.2);
   }
-  // 모선 갠트리(철골 문틀 셋, 높이 14)와 모선
+  // 모선 크레인(철골 문틀 셋, 높이 14)와 모선
   for (const z of [108, 132]) {
     for (const x of [196, 228, 256]) truss(w, x, 0.16, z, x, 14, z, 1.0, 0x9aa3b2, { col: true });
     truss(w, 196, 14, z, 256, 14, z, 0.9, 0x9aa3b2, { col: false });
@@ -238,7 +238,7 @@ export function pylons(w, K) {
   const tips = PYL.map(([x, z, ry]) => pylon(w, K, x, z, 48, PYL_ARMS, { ry }));
   const link = (i, j) => { for (let k = 0; k < tips[i].length; k++) wire(w, tips[i][k], tips[j][k], 3.5); };
   link(1, 2); link(2, 3); link(3, 4); link(4, 5); link(5, 6); link(0, 7); link(7, 8); link(8, 9);
-  // 변전소 갠트리로 내려오는 선
+  // 변전소 크레인으로 내려오는 선
   for (const k of [0, 1]) { wire(w, tips[1][k], [256, 12.6, 108], 1.5); wire(w, tips[0][k], [256, 12.6, 132], 1.5); }
   for (const [x, z] of PYL) w.pool(x, 0.2, z, 7, RED, 0.12);
 }

@@ -1,5 +1,5 @@
 // 제국 코어 저장고의 구역들: 북쪽 포로 감시탑과 요새 마당, 서쪽 냉각탑 셋(속이 빈 쌍곡면 껍질, 꼭대기로 뛰어들어 밑 아치로 나온다),
-// 동쪽 배관 미로(두 층 배관과 받침 기둥·저장조·배기탑), 저장고를 도는 화물 모노레일과 코어 화차, 남동 착륙장과 수송정, 남서 코어 적치장과 갠트리 크레인
+// 동쪽 배관 미로(두 층 배관과 받침 기둥·저장조·배기탑), 저장고를 도는 화물 모노레일과 코어 화차, 남동 착륙장과 수송정, 남서 코어 적치장과 대형 크레인
 import * as THREE from "../../vendor/three.module.min.js";
 import {
   M, beam, frame, ring, octa, ball, merged, mat, V3, shell, band, duct, polar, DEG, hash,
@@ -344,14 +344,14 @@ function crate(w, x, y, z, ry, hot = true) {
   else for (const v of [-1.52, 1.52]) F.box(0, 1.3, v, 4.6, 0.3, 0.1, RED, GL);
 }
 
-// ── 코어 적치장(남서): 훔쳐 온 코어 통이 줄지어 쌓인 마당과 갠트리 크레인(움직이는 트롤리), 가운데는 보급 창고 자리 ──
+// ── 코어 적치장(남서): 훔쳐 온 코어 통이 줄지어 쌓인 마당과 대형 크레인(움직이는 트롤리), 가운데는 보급 창고 자리 ──
 export function stockyard(w, K) {
   const { x, z } = DEPOT, r = w.rand;
   flatArc(w, x, 0.04, z, 0, 46, 0x1b1f26, "std:panel", 0, Math.PI * 2, 8);
   flatArc(w, x, 0.06, z, 13, 13.5, CYA2, "glow", 0, Math.PI * 2, 8);
   flatArc(w, x, 0.06, z, 45.4, 46, HAZ, "std", 0, Math.PI * 2, 8);
   w.pool(x, 0.05, z, 30, CYA, 0.3);
-  // 통 더미: 가운데(반경 17)와 갠트리 자리는 비운다
+  // 통 더미: 가운데(반경 17)와 크레인 자리는 비운다
   for (let ix = -3; ix <= 3; ix++) for (let iz = -2; iz <= 2; iz++) {
     const cx = x + ix * 9.5, cz = z + iz * 7.6;
     if (Math.hypot(cx - x, cz - z) < 18 || Math.hypot(cx - x, cz - z) > 38 || r() < 0.12) continue;
@@ -360,7 +360,7 @@ export function stockyard(w, K) {
     w.col.addBox(V3(cx, n * 1.52, cz), ry ? V3(1.6, n * 1.52, 3.3) : V3(3.3, n * 1.52, 1.6));
     if (n === 3) K.blink.add(cx, 9.6, cz, CYA, 0.3, ix + iz);
   }
-  // 갠트리 크레인: 마당 북쪽을 동서로 가로지른다
+  // 대형 크레인: 마당 북쪽을 동서로 가로지른다
   const gz = z - 30, xa = x - 30, xb = x + 22, xm = (xa + xb) / 2, GY = 27;
   for (const gx of [xa, xb]) for (const s of [-1, 1]) {
     beam(w, [gx, 0, gz + s * 5], [gx, GY, gz + s * 1.2], 1.2, BLK2);

@@ -2,7 +2,7 @@
 //  · 난이도는 비용으로만 오른다 (적은 내 업그레이드에 맞춰 세지지 않는다). 1~5 완만 → 6~10 가파르게 → 11~15 더 가파르게
 //  · 능력치는 1~5 단계마다 크게, 6~10 조금, 11~15 더 조금 (10 이후 체감) — 15단계가 지나치게 세지 않게
 //  · 특수 효과는 내 기체에서만 돈다 (협동: 각자 자기 화면에서 계산, 적 피해·격추는 기존 동기화(처치 목록·보스 피해)로 퍼진다. 밀쳐 내기는 각자 화면 연출)
-//  · combat.perk 로 붙는다: combat.js 가 사격·명중·미사일·피해·재출격·부스터·수리 때 이 객체의 훅을 부른다 (없으면 아무 일도 없다)
+//  · combat.perk 로 붙는다: combat.js 가 사격·명중·미사일·피해·재출격·부스터 때 이 객체의 훅을 부른다 (없으면 아무 일도 없다)
 import * as THREE from "../../vendor/three.module.min.js";
 import { clamp } from "../config.js";
 
@@ -20,7 +20,7 @@ export const SV = {
   armor: (l) => tier(l, 0.15, 0.1, 0.06),                 // 최대 체력 +
   shInt: (l) => 22 - tier(l, 2, 0.6, 0.3, 0.2),                // 실드 주기(초)
   shAmt: (l) => Math.round(tier(l, 25, 18, 10)),          // 실드 양
-  regen: (l) => tier(l, 1.5, 1, 0.6),                     // 초당 회복
+  guard: (l) => tier(l, 0.03, 0.02, 0.012, 0.008),        // 받는 피해 - (5단계 15% · 10단계 25% · 15단계 31% · 25단계 39%)
   amp: (l) => 1.5 + tier(l, 0.1, 0.06, 0.04),             // 부스터 피해 배율
   bDur: (l) => tier(l, 1, 0.6, 0.4),                      // 부스터 지속 +초
   gauge: (l) => tier(l, 0.15, 0.1, 0.06),                 // 스킬 충전 +
@@ -33,12 +33,12 @@ export const SUP = {
     ms: [["관통", "레이저가 첫 표적을 꿰뚫고 하나 더 맞힌다(60%) · 광선이 굵어짐"], ["연쇄 번개", "명중 때 20% 확률로 25m 안 다른 적에게 번개(50%)"], ["오버로드", "8발마다 굵은 금빛 광선 — 3배 피해, 모두 관통"], ["오버로드 가속", "8발이 아니라 5발마다 금빛 광선"], ["번개 폭풍", "연쇄 번개 확률 40% · 번개 피해 80%"]] },
   missile: { name: "미사일", icon: "➶", color: "#ff9f43", txt: (l) => `피해 +${pct(SV.mDmg(l))}% · 탑재 +${SV.mCap(l)}`,
     ms: [["분열탄", "터지면 작은 탄두 2발이 둘레 60m 적을 쫓는다(35%)"], ["유도 강화", "선회력 +60% · 비행 +30% · 락온 25% 빨리 · 푸른 꼬리"], ["집중 포화", "락온 발사 때 같은 표적에 2발 더(탄 1발만 · 8초마다)"], ["분열 강화", "분열 탄두 2발 → 4발"], ["연속 포화", "집중 포화가 4초마다"]] },
-  armor: { name: "장갑", icon: "⬢", color: "#5ad1ff", txt: (l) => `체력 +${pct(SV.armor(l))}%`,
-    ms: [["피해 감소", "받는 피해 -12%"], ["충돌 내성", "벽·지면 충돌 피해 절반 — 강한 충돌 최대 체력 20%(기본 40%) · 가벼운 충돌 ×0.5"], ["최후의 버팀", "스테이지마다 1번, 격추될 피해를 체력 1로 버티고 2초 무적"], ["중장갑", "받는 피해 -12% → -25%"], ["불굴", "최후의 버팀이 스테이지마다 2번"]] },
+  armor: { name: "내구도", icon: "⬢", color: "#5ad1ff", txt: (l) => `체력 +${pct(SV.armor(l))}%`,
+    ms: [["완충 골조", "받는 피해 -12%"], ["충돌 내성", "벽·지면 충돌 피해 절반 — 강한 충돌 최대 체력 20%(기본 40%) · 가벼운 충돌 ×0.5"], ["최후의 버팀", "스테이지마다 1번, 격추될 피해를 체력 1로 버티고 2초 무적"], ["겹골조", "받는 피해 -12% → -25%"], ["불굴", "최후의 버팀이 스테이지마다 2번"]] },
   shield: { name: "실드 발생기", icon: "◈", color: "#8aa8ff", txt: (l) => `${f1(SV.shInt(l))}초마다 실드 ${SV.shAmt(l)}`,
     ms: [["실드 반사", "실드가 막은 피해의 35%를 쏜 적에게 되돌림 · 실드가 보랏빛"], ["충전 충격파", "실드가 찰 때 둘레 22m 적을 밀쳐 내고 피해 40"], ["상시 실드", "3초 맞지 않으면 얇은 실드(40)가 늘 다시 찬다"], ["반사 강화", "되돌리는 피해 35% → 65%"], ["두꺼운 막", "상시 실드 40 → 90"]] },
-  regen: { name: "자가 수리", icon: "✚", color: "#8cff4a", txt: (l) => `체력 회복 ${SV.regen(l).toFixed(1)}/초`,
-    ms: [["처치 회복", "적을 처치할 때마다 체력 +4% (보스 +20%)"], ["응급 수리", "체력 40% 아래에서 수리 ×2.5 · 맞고 1.5초 뒤부터"], ["불사 회로", "교전 중에도 수리(50%) · 재출격하면 큰 실드 + 미사일 가득"], ["흡수 회로", "처치 회복 +4% → +8% (보스 +35%)"], ["재생 회로", "교전 중 수리 50% → 100%"]] },
+  regen: { name: "장갑", icon: "⛨", color: "#8cff4a", txt: (l) => `받는 피해 -${pct(SV.guard(l))}%`,   // 자가 수리가 너무 세서 방어력으로 바꿨다 (키는 저장 때문에 그대로 regen)
+    ms: [["경사 장갑", "맞을 때 15% 확률로 피해의 80%를 흘려 낸다"], ["위기 장갑", "체력 40% 아래에서 받는 피해 -25% 더"], ["출격 방호", "재출격하면 큰 실드 + 미사일 가득"], ["경사 강화", "흘려 낼 확률 15% → 25%"], ["위기 강화", "위기 장갑이 체력 60% 아래부터"]] },
   move: { name: "부스터 증폭", icon: "»", color: "#ffe14a", txt: (l) => `부스터 피해 ×${SV.amp(l).toFixed(2)} · 지속 +${f1(SV.bDur(l))}초`,   // 속도 업그레이드는 오히려 어려워서 부스터 피해 증폭으로 바꿨다 (키는 그대로 move)
     ms: [["질주 장갑", "부스터 중 속도 +20% · 받는 피해 -25%"], ["연쇄 질주", "부스터 중 처치하면 지속 +1.5초 (한 번에 최대 +6초)"], ["충격파", "부스터를 켜는 순간 30m 충격파 — 피해 80×증폭 · 밀쳐 냄"], ["돌격 장갑", "부스터 중 받는 피해 -25% → -45%"], ["대충격파", "충격파 반경 45m · 피해 두 배"]] },
   skill: { name: "스킬", icon: "✺", color: "#ffd24a", txt: (l) => `충전 +${pct(SV.gauge(l))}%`,
@@ -164,6 +164,12 @@ export class StrikePerks {
   // ── 받는 피해 ──
   dmgIn(a, amt) {
     if (this.has("armor", 5)) amt *= this.has("armor", 20) ? 0.75 : 0.88;
+    const g = this.up.regen | 0;   // 장갑
+    if (g) {
+      amt *= 1 - SV.guard(g);
+      if (g >= 10 && a.hp < a.maxHp * (g >= 25 ? 0.6 : 0.4)) amt *= 0.75;
+      if (g >= 5 && Math.random() < (g >= 20 ? 0.25 : 0.15)) amt *= 0.2;
+    }
     if (this.has("move", 5) && a.boostT > 0) amt *= this.has("move", 20) ? 0.55 : 0.75;
     return amt;
   }
@@ -181,19 +187,13 @@ export class StrikePerks {
     this.m.s.hud.toast("⬢ 최후의 버팀! 2초 무적", "#ffd24a", 1.8, 24);
     return true;
   }
-  // ── 수리 ── 시간(맞은 뒤 지난 초)에 따른 수리 배율 (0 = 수리 안 함)
-  regenK(p, since) {
-    const low = this.has("regen", 10) && p.hp < p.maxHp * 0.4;
-    if (since > (low ? 1.5 : 4)) return low ? 2.5 : 1;
-    return this.has("regen", 25) ? 1 : this.has("regen", 15) ? 0.5 : 0;
-  }
   onRespawn(a) {
     if (!this.has("regen", 15)) return;
     const c = this.c;
     a.hp = a.maxHp; a.shield = Math.max(a.shield || 0, a.maxHp * 0.5); a.shieldT = Math.max(a.shieldT || 0, 8);
     a.missiles = Math.max(a.missiles, 8 + (c.L.mCap || 0));
     c.fx.ring(a.pos, 0x8cff4a, 8, 0.5);
-    this._toast("✚ 불사 회로 — 실드·미사일 가득", "#8cff4a");
+    this._toast("⛨ 출격 방호 — 실드·미사일 가득", "#8cff4a");
   }
 
   // ── 부스터 ──
@@ -210,8 +210,6 @@ export class StrikePerks {
   onKill(a) {
     const c = this.c, p = c.player;
     if (!p || !p.alive) return;
-    const boss = a.isStageBoss || a.isMidBoss || a.stBoss;
-    if (this.has("regen", 5)) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * (this.has("regen", 20) ? (boss ? 0.35 : 0.08) : boss ? 0.2 : 0.04));
     if (this.has("move", 10) && p.boostT > 0 && this.bExt < 6) { const add = Math.min(1.5, 6 - this.bExt); this.bExt += add; p.boostT += add; c.fx.ring(p.pos, 0xffe14a, 5, 0.3); }
     if (this.has("skill", 5) && c.skill && !c.skill.active) c.skill.gauge = Math.min(c.skill.cap, c.skill.gauge + (this.has("skill", 20) ? 12 : 5));
   }

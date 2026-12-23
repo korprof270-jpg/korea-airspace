@@ -347,10 +347,10 @@ function quayCranes(w, K) {
   });
 }
 
-// ── 컨테이너 야적장과 갠트리 크레인 ──
+// ── 컨테이너 야적장과 대형 크레인 ──
 function yard(w, K) {
   const YG = 0xe0a52a;
-  // 갠트리: 다리 대차·경고 띠, 끝보, 무릎 보강, 투광등, 운전실
+  // 크레인: 다리 대차·경고 띠, 끝보, 무릎 보강, 투광등, 운전실
   for (const x of [24, 136]) {
     deco(w, x, 0, 65, 1.9, 1.1, 31, 0x30343a, { mat: "paint" });
     for (const z of [52, 78]) { w.cyl(x, 1.1, z, 0.72, 2.4, 0xdadada, { col: false, mat: "std:hazard", tile: 1.5, ao: false }); bar(w, [x, 18, z], [x + (x < 80 ? 6 : -6), 24, z], 0.5, YG); }

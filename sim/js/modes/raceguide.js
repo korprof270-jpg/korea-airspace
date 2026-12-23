@@ -1,4 +1,4 @@
-// 레이싱 안내(월드): 다음 게이트까지 레이싱 라인을 따라 흐르는 화살표 + 다음 게이트 표지(빛기둥·화살·파동 고리)
+// 레이싱 안내(월드): 다음 게이트까지 레이싱 라인을 따라 흐르는 화살표 + 다음 게이트 위의 작은 화살(지형 단면을 지나는 지점에는 두지 않는다)
 // 설정 hud.guideLine 으로 켜고 끈다. 만든 것은 dispose() 에서 모두 치운다
 import * as THREE from "../../vendor/three.module.min.js";
 import { settings, clamp } from "../config.js";
@@ -53,27 +53,16 @@ export class RaceGuide {
 
     // 다음 게이트 표지
     const b = (this.beacon = new THREE.Group());
-    this.pillarGeo = new THREE.CylinderGeometry(0.45, 0.45, 1, 10, 1, true);
-    this.pillarGeo.translate(0, 0.5, 0);
-    this.pillarMat = new THREE.MeshBasicMaterial({
-      color: col, transparent: true, opacity: night ? 0.22 : 0.36, depthWrite: false, side: THREE.DoubleSide, fog: false,
-      blending: night ? THREE.AdditiveBlending : THREE.NormalBlending,
-    });
-    this.pillar = new THREE.Mesh(this.pillarGeo, this.pillarMat);
     this.arrowGeo = new THREE.ConeGeometry(0.75, 1.5, 4);
     this.arrowGeo.rotateX(Math.PI);     // 아래를 가리킴
     this.arrow = new THREE.Mesh(this.arrowGeo, this.mat);
     const hull = new THREE.Mesh(this.arrowGeo, this.hullMat);
     hull.scale.setScalar(1.24);
     this.arrow.add(hull);
-    this.ringGeo = new THREE.RingGeometry(0.9, 1, 48);
-    this.rings = [0, 1].map(() => new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({
-      color: col.clone().multiplyScalar(night ? 1.4 : 1), transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, fog: false,
-    })));
-    b.add(this.pillar, this.arrow, ...this.rings);
+    b.add(this.arrow);
     b.visible = false;
     scene.add(b);
-    this.top = 2; this.rad = 2;
+    this.top = 2;
   }
 
   // 다음 게이트와 레이싱 라인 구간[sA, sB]을 정한다 (gate=null 이면 숨김)
@@ -91,12 +80,7 @@ export class RaceGuide {
     // 표지 배치
     const g = gate, t = g.type;
     this.top = t === "zone" ? g.hi : t === "square" ? g.h / 2 : t === "flag" ? g.h - (g.def.cy || Math.min(g.h, 4) * 0.5) : t === "arch" ? g.r * 0.55 : g.r;
-    for (const r of this.rings) r.visible = t !== "zone" && t !== "flag";   // 구간과 깃발에는 둥근 표지를 두지 않는다
-    this.rad = t === "square" ? Math.max(g.w, g.h) * 0.56 : t === "flag" ? g.w / 2 : g.r;
-    g.center(this.beacon.position);
-    this.pillar.position.y = this.top + 3.2;
-    this.pillar.scale.set(1, 70, 1);
-    for (const r of this.rings) r.quaternion.copy(g.q);
+    g.center(this.beacon.position); this.arrow.visible = t !== "zone";
   }
 
   update(dt, time, pos, cam) {
@@ -108,12 +92,6 @@ export class RaceGuide {
     // 표지 애니메이션
     this.arrow.position.y = this.top + 1.9 + Math.sin(time * 4.2) * 0.32;
     this.arrow.rotation.y = time * 2.2;
-    this.pillarMat.opacity = this.world.night ? 0.2 : 0.32;   // 일정한 밝기 (깜박임 없음)
-    for (let i = 0; i < 2; i++) {
-      const k = (time * 0.9 + i * 0.5) % 1, r = this.rings[i];
-      r.scale.setScalar(this.rad * (1 + k * 0.85));
-      r.material.opacity = (1 - k) * 0.7;
-    }
 
     // 플레이어의 진행 위치(가장 가까운 표본)
     const P = this.P, T = this.T, M = this.M, len = this.len, ds = len / M;
@@ -155,7 +133,6 @@ export class RaceGuide {
     const scene = this.world.scene;
     scene.remove(this.inst, this.hull, this.beacon);
     this.inst.dispose(); this.hull.dispose();
-    for (const o of [this.geo, this.hullGeo, this.mat, this.hullMat, this.pillarGeo, this.pillarMat, this.arrowGeo, this.ringGeo]) o.dispose();
-    for (const r of this.rings) r.material.dispose();
+    for (const o of [this.geo, this.hullGeo, this.mat, this.hullMat, this.arrowGeo]) o.dispose();
   }
 }

@@ -241,7 +241,7 @@ function atoll(w, T) {
     hut(w, x + 8, w.h(x + 8, z + 4) + 0.2, z + 4, 4, 3.4, 20, { wall: 0xe9e2d2, roof: 0x9a3a2a, h: 2.4 });
     w.box(x - 7, w.h(x - 7, z + 3), z + 3, 1.2, 1.5, 1.2, WHITE, { mat: "paint" }); w.box(x - 7, w.h(x - 7, z + 3) + 1.5, z + 3, 1.5, 0.12, 1.5, WHITE, { col: false });
     T.KEEP.push([x, z, 5], [x + 8, z + 4, 5], [x - 7, z + 3, 2]); }
-  // 임무 장치: 진주 양식장 — 초호 동쪽 가장자리의 말뚝 작업장(권양기 틀)과 줄지어 뜬 부표
+  // 임무 장치: 진주 양식장 — 초호 동쪽 가장자리의 말뚝 작업장(승강기 틀)과 줄지어 뜬 부표
   { const [x, z] = at(0.35, 37), top = 1.0;
     w.box(x, top - 0.25, z, 10, 0.25, 8, WOOD, WO);
     for (const dx of [-4.4, 0, 4.4]) for (const dz of [-3.4, 3.4]) w.pipe(x + dx, -3.6, z + dz, x + dx, top + (dz > 0 ? 0.9 : 0), z + dz, 0.16, WOOD2, { mat: "std" });

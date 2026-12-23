@@ -292,7 +292,7 @@ function padSites({ w, K, P, S, ok, rover, life }) {
   walker(w, life, [[-37, 84.6], [-41, 86.6], [-45, 86.6]], 3, true);
 }
 
-// ── 발사대: 투광 삼각대, 갠트리 등, 공급 호스, 증기, 통제 벙커, 출입 금지 도색 ──
+// ── 발사대: 투광 삼각대, 크레인 등, 공급 호스, 증기, 통제 벙커, 출입 금지 도색 ──
 function launchSite({ w, K, P, S, ok, rover, life }) {
   const [x0, z0] = LAUNCH, tx = x0 - 15, lh = 62 / 8;
   for (const [x, z] of [[x0 - 19, z0 - 19], [x0 - 19, z0 + 19], [x0 + 16, z0 - 16], [x0 + 16, z0 + 16]]) {
@@ -300,7 +300,7 @@ function launchSite({ w, K, P, S, ok, rover, life }) {
     for (const a of [0, 120, 240]) beam(w, [x + Math.sin(a * DEG) * 1.1, 0.3, z + Math.cos(a * DEG) * 1.1], [x, 3.1, z], 0.12, DK, { col: false });
     F.b(0, 3, 0, 2.2, 1.1, 0.3, DK).b(0, 3.08, 0.17, 2, 0.95, 0.08, WARM, "glow").pool(5, 8, WARM, 0.3);
   }
-  // 갠트리: 층마다 작업등, 중간 경고등, 로켓으로 가는 호스
+  // 크레인: 층마다 작업등, 중간 경고등, 로켓으로 가는 호스
   for (let lv = 1; lv <= 8; lv++) for (const s of [-1, 1]) w.box(tx - 3.75, 0.3 + lv * lh - 0.6, z0 + s * 3.5, 0.3, 0.3, 0.3, lv % 2 ? WARM : CYA, { mat: "glow", col: false });
   for (const lv of [3, 6]) for (const s of [-1, 1]) K.blink.add(tx - 3.9, 0.3 + lv * lh + 0.4, z0 + s * 3.9, RED, 0.3, lv + (s > 0 ? 1 : 0));
   for (const lv of [3, 5, 7]) w.pipe(tx + 3.5, 0.3 + lv * lh - 1.5, z0 + 1.3, x0 - 3.6, 0.3 + lv * lh - 3.4, z0 + 1, 0.12, DK, { col: false });

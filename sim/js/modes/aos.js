@@ -27,6 +27,7 @@
 //  snapshot()/applySnapshot(s): 디버그·저장용 전체 상태(구조물·팀·상자·미니드론·정글·봇·ⓟ). 온라인 경로는 aos-net.js 의 작은 필드들을 쓴다
 //  PvP 규칙: cfg.net 이거나 cfg.pvp 이면 격납고 파츠 능력치 끔(baseStats) · 스킬 피해 60%(skillK). 경기 내 부품·강화는 그대로
 import * as THREE from "../../vendor/three.module.min.js";
+import { shieldSkin } from "../shieldskin.js";
 import { CombatMode } from "./combatmode.js";
 import { TEAM_COLOR, TEAM_CSS, KINDS, PLAYER_HP } from "../combat.js";
 import { submitRecord, records, fmtTime, clamp } from "../config.js";
@@ -94,7 +95,7 @@ export class AosMode extends CombatMode {
     this.why = "";                                        // 끝난 까닭: WIN_WHY 의 키
     this.netNeutrals = [];
     this.teams = AOS_TEAM.map((name, id) => ({ id, name, css: TEAM_CSS[id], score: 0, kills: 0, lost: 0, buffT: 0, core: null, towers: [], defs: [], alarmT: 0, alarmN: 0, intruder: null, pad: new THREE.Vector3(), base: new THREE.Vector3(), bossCallT: 0, callEval: 10 + id * 3, pushT: 0, pushLane: null, pushEval: 90 + id * 7 }));
-    this.towers = []; this.defs = []; this.fields = []; this.heroes = []; this.minions = []; this.camps = []; this.caches = []; this.bubbles = [];
+    this.towers = []; this.defs = []; this.fields = []; this.heroes = []; this.minions = []; this.camps = []; this.caches = [];
     this.boss = null; this.bossT = BOSS_FIRST; this.waveT = FIRST_WAVE; this.wave = 0; this.campT = CAMP_FIRST;
     this.endT = -1; this.winner = -1; this.alerts = {}; this.mapAlerts = []; this.hint = null; this.nid = 1; this.byId = new Map();
     let seen = false; try { seen = !!localStorage.getItem("fpv-aos-rules"); } catch (_) { /* 저장 불가 */ }
@@ -121,8 +122,6 @@ export class AosMode extends CombatMode {
     if (P) { me.team = clamp(P.team || 0, 0, 1); me.name = P.name || "나"; }
     this.ng.attach(c);
     this.net = new AosNet(this);
-    this.bubGeo = new THREE.SphereGeometry(1, 20, 12);
-    this.bubMat = [0, 1].map((t) => new THREE.MeshBasicMaterial({ color: TEAM_COLOR[t], transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
     // 라인 경로(청 → 홍), 기지·패드
     this.paths = {};
     for (const [id, pts] of Object.entries(A.lanes)) this.paths[id] = densify(pts, 45);
@@ -233,16 +232,14 @@ export class AosMode extends CombatMode {
   }
 
   _bubble(a, r) {
-    const m = new THREE.Mesh(this.bubGeo, this.bubMat[a.team]);
-    m.scale.setScalar(r); m.position.copy(a.pos); m.renderOrder = 8;
-    this.s.world.scene.add(m); a.bubble = m; this.bubbles.push(m);
+    a.bubble = shieldSkin(a);
   }
   // 코어 노출: 코어와 기지 방어 포탑의 보호막을 함께 걷는다
   _openCore(t) { this._unshield(t.core); for (const a of t.defs) this._unshield(a); }
   _unshield(a) {
     if (!a.invulnerable) return;
     a.invulnerable = false;
-    if (a.bubble) { this.s.world.scene.remove(a.bubble); a.bubble = null; this.s.fx.ring(a.pos, TEAM_COLOR[a.team], 14, 0.6); }
+    if (a.bubble) { a.bubble.visible = false; a.bubble = null; this.s.fx.ring(a.pos, TEAM_COLOR[a.team], 14, 0.6); }
   }
 
   // ── 침입 감지 장막: 기지 문마다 옅은 장막 + 가로 레이저 줄, 담장 위 레이저 고리. 경보 때 붉게 번쩍인다 ──
@@ -820,7 +817,7 @@ export class AosMode extends CombatMode {
       for (const o of this.heroes) if (o.team === foe.id) this._give(o, PTS.def);
       if (cr) this._give(cr, PTS.towerLast);
       this._score(foe.id, SCORE.def, "방어 포탑");
-      if (a.bubble) { this.s.world.scene.remove(a.bubble); a.bubble = null; }
+      if (a.bubble) { a.bubble.visible = false; a.bubble = null; }
       h.feed(`${foe.name} ▸ ${a.name} 파괴`, foe.css);
       h.toast(a.team === me.team ? "아군 기지 방어 포탑이 무너졌습니다" : `기지 방어 포탑 파괴!  +${PTS.def}ⓟ`, a.team === me.team ? "#ff8a7a" : "#ffd24a", 1.8, 20);
       this.s.game.sound.play(a.team === me.team ? "warn" : "bigkill", 0.7);
@@ -833,7 +830,7 @@ export class AosMode extends CombatMode {
       this._score(foe.id, SCORE.tower, "타워");
       for (const o of this.heroes) if (o.team === foe.id) this._give(o, PTS.tower);
       if (cr) this._give(cr, PTS.towerLast);
-      if (a.bubble) { this.s.world.scene.remove(a.bubble); a.bubble = null; }
+      if (a.bubble) { a.bubble.visible = false; a.bubble = null; }
       h.feed(`${foe.name} ▸ ${a.name} 파괴`, foe.css);
       h.toast(a.team === me.team ? `${a.name}가 무너졌습니다` : `${a.name} 파괴!  +${PTS.tower}ⓟ`, a.team === me.team ? "#ff8a7a" : "#ffd24a", 2, 22);
       this.s.game.sound.play(a.team === me.team ? "warn" : "bigkill");
@@ -1117,12 +1114,10 @@ export class AosMode extends CombatMode {
     const sc = this.s.world.scene;
     if (this.shop) this.shop.dispose();
     this.ng.dispose();
-    for (const m of this.bubbles) sc.remove(m);
     for (const k of this.caches) sc.remove(k.g);
     for (const f of this.fields) { sc.remove(f.g); f.matF.dispose(); f.matL.dispose(); }
     if (this.fieldGeo) this.fieldGeo.forEach((g) => g.dispose());
     for (const sw of this.swarms || []) sw.dispose();
-    if (this.bubGeo) { this.bubGeo.dispose(); this.bubMat.forEach((m) => m.dispose()); }
     if (this.cacheGeo) { this.cacheGeo.dispose(); this.cacheRing.dispose(); this.cacheMat.dispose(); this.cacheMat2.dispose(); }
     super.dispose();
   }

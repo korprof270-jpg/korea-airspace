@@ -117,7 +117,7 @@ function checkpoint(w) {
   for (let i = 0; i < 6; i++) w.box(-70 + i * 3, y, 104 + i * 2, 1.2, 1, 1.2, 0xe0e0d8, { mat: "std:concrete", ry: 45 });
 }
 
-// ── 화물역 (철도 z 40): 승강장, 역사, 화물 창고, 급수탑, 대피선의 화차들, 하역 갠트리 ──
+// ── 화물역 (철도 z 40): 승강장, 역사, 화물 창고, 급수탑, 대피선의 화차들, 하역 크레인 ──
 function station(w) {
   const Y = RAIL_Y;
   w.box(-100, Y, 49, 60, 1.1, 5, CONC, { mat: "std:concrete", tile: 4 }); P(w, -100, Y + 1.1, 46.6, 60, 0.04, 0.3, YEL);
@@ -134,7 +134,7 @@ function station(w) {
   // 대피선(z 24)과 화차 다섯
   rails(w, [[-170, 24], [-50, 24]], { y: Y, tie: 0x4a3828, bed: 0x7a6e5e });
   for (let i = 0; i < 5; i++) { const x = -160 + i * 15, c = [0x8a3a2a, 0x3a5a7a, 0x8a3a2a, 0x5a6a48, 0x6a6a6a][i]; w.box(x, Y + 0.9, 24, 13, 3.6, 3, c, { mat: "std:corrug", tile: 2 }); w.box(x, Y + 0.3, 24, 12, 0.6, 2.4, DARK, { col: false }); }
-  // 하역 갠트리(철도를 걸침, 거더는 높이 13)
+  // 하역 크레인(철도를 걸침, 거더는 높이 13)
   for (const z of [16, 64]) w.box(-128, Y, z, 1, 13, 1, YEL, { mat: "paint" });
   w.box(-128, Y + 13, 40, 1.4, 1.4, 50, YEL, { mat: "paint" }); w.box(-128, Y + 11.4, 30, 2.6, 1.6, 3, DARK, { col: false });
 }

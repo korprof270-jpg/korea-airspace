@@ -1,5 +1,6 @@
 // 대형·지상 적 유닛: 전차, 대공 로봇, 공중 전투함·순양함, 거대로봇 (전투기는 combat.js 의 AI 드론 종류 "jet")
 // 유닛 = 본체 액터(root) + 부위 액터(parts). 부위는 따로 조준·파괴되고, 파괴되면 떨어져 나가거나 주저앉는 등 동작이 바뀐다
+import { shieldSkin } from "./shieldskin.js";
 import { seen } from "./fairfire.js";
 import * as THREE from "../vendor/three.module.min.js";
 import { clamp } from "./config.js";
@@ -413,9 +414,8 @@ function makeAA(U, o, vk = "aa") {
   U.own(hitC, u.root);
   if (V.range) u.range = V.range;
   let shieldM = null;
-  if (V.shield) {   // 방패 로봇: 몸 앞에 육각 에너지 방패
-    shieldM = new THREE.Mesh(new THREE.CircleGeometry(2.6, 6), new THREE.MeshBasicMaterial({ color: 0x5ab4ff, transparent: true, opacity: 0.32, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
-    shieldM.position.set(0, 0.9, -2.2); top.add(shieldM);
+  if (V.shield) {   // 방패 로봇: 몸 앞에 덧댄 보호판 (앞에서 쏘면 거의 안 박힌다)
+    shieldM = { dir: new V3(0, 0, -1), k: null };
   }
   if (V.shield) for (const sx of [-1, 1]) { B(top, 0.2, 0.2, 1.1, metal, sx * 1.0, 0.9, -1.75); B(top, 0.26, 0.26, 0.12, glow(0x5ab4ff, 1.6), sx * 1.0, 0.9, -2.3); }   // 방패 투사기
   if (V.snipe) {   // 저격 로봇: 몸통을 꿰뚫는 긴 레일건 (쌍 레일 + 가속 고리 + 가운데 발광선)
@@ -445,7 +445,8 @@ function makeAA(U, o, vk = "aa") {
         for (const a of U.c.actors) if (a.alive && a.targetable && U.c.hostile(u.root, a)) { const d = a.pos.distanceTo(sh.p); if (d < 11) U.c.damage(a, 26 * (1 - d / 13), u.root, sh.p); }
       } else if (Math.random() < dt * 8) U.c.fx.ring(sh.p, 0xff5a3a, 11, 0.3);
     }
-    if (shieldM) { const me = U.c.player; if (me) { _a.copy(me.pos).sub(u.root.pos); const fw = new V3(0, 0, -1).applyAxisAngle(new V3(0, 1, 0), u.yaw + u.ty); u.root.armor = fw.dot(_a.normalize()) > 0.35 ? 0.15 : 1; } shieldM.material.opacity = 0.25 + 0.12 * Math.sin(u.t * 6); }
+    if (shieldM) { top.updateWorldMatrix(true, false); const e = top.matrixWorld.elements; shieldM.dir.set(-e[8], -e[9], -e[10]).normalize();   // 앞면 보호판: 막는 동안 피해가 없고, 많이 맞으면 깨진다
+      if (!shieldM.k) shieldM.k = shieldSkin(u.root, { root: g, cover: 0.8, dir: shieldM.dir, hp: u.root.maxHp * 0.7 }); }
     U.tac.stride(u, dt, 3.2, 1.2, 6, 2.6 * S);
     gait(u, legs, hip, S * ROBOT_VIS, dt);
     top.rotation.x = -hip.rotation.x * 0.6; top.rotation.z = -hip.rotation.z * 0.7;   // 상체는 흔들림을 줄여 겨눈다
@@ -480,7 +481,7 @@ function makeAA(U, o, vk = "aa") {
     }
     if (!(u.cool.msl > 0) && _a.length() > 28) { u.cool.msl = 7.5; rack.rec = 1; rack.updateWorldMatrix(true, false); mz.set(0, 0.8, 0).applyMatrix4(rack.matrixWorld); if (!u.cut) U.c.fireMissile(u.root, mz, _b.set(0, 1, 0).addScaledVector(_a.normalize(), 0.6).normalize(), t, 26); }
   };
-  u.onDeath = () => { for (const pd of pods) if (pd.visible) U.chunk(pd, new V3((Math.random() - 0.5) * 8, 8, (Math.random() - 0.5) * 8)); hit.visible = false; if (beamM) { beamM.visible = false; w.scene.remove(beamM); } if (shieldM) shieldM.visible = false; };
+  u.onDeath = () => { for (const pd of pods) if (pd.visible) U.chunk(pd, new V3((Math.random() - 0.5) * 8, 8, (Math.random() - 0.5) * 8)); hit.visible = false; if (beamM) { beamM.visible = false; w.scene.remove(beamM); } if (shieldM && shieldM.k) shieldM.k.visible = false; };
   u.dying = (dt) => {   // 무릎이 꺾이며 앞으로 고꾸라진다
     const k = Math.min(1, u.deadT / 0.9), e = k * k;
     hip.position.y = 3.6 - 2.3 * e; hip.rotation.x = -1.1 * e; for (const l of legs) { l.th.rotation.x += (0.9 - l.th.rotation.x) * e; l.kn.rotation.x += (-1.5 - l.kn.rotation.x) * e; l.ft.rotation.x *= 1 - e; }

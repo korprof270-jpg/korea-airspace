@@ -37,7 +37,7 @@ const mk = (K, red, z6, z7) => {
 export const canyon_r2 = mk(
   { enemy: 0x6a2a1e, enemyGlow: 0xff6a2a, emblem: 0xff7a3a, wall: 0x4a3a30, wallTop: 0x2a221c, metal: 0x3a3430, conc: 0x7a6a58, accent: 0xff8a3a, water: 0x1e3a3a },
   { hemiSky: 0xe0b098, fog: { color: 0x2a1a14, near: 120, far: 500 } },
-  { name: "폐광 돌입", wire: ["수직갱 권양장", "화약고", "선광장"], depot: ["광석 적재장", "수정 동굴"], emblem: "선광장",
+  { name: "폐광 돌입", wire: ["수직갱 승강장", "화약고", "선광장"], depot: ["광석 적재장", "수정 동굴"], emblem: "선광장",
     brief: "협곡 메사 밑 옛 광산으로 내려간다. 광부 대피소에서 출발해 갱도와 동굴을 따라 적이 판 굴착 공동까지 뚫고 들어가라. 갱도 유도등이 길이다." },
   { name: "협곡 분지 공성", start: [-150, -4], fire: ["광석 적재장", "화약고", "옛 광부 숙소"],
     brief: "적이 폐광 수직갱 위 협곡 분지에 요새를 세웠다. 종유 동굴에서 출발해 갱도를 돌파하고, 선광장 끝 비상 수직갱으로 올라가 지상 요새를 깨뜨려라." },

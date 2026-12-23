@@ -114,7 +114,7 @@ function damDetail(w, S) {
   for (const u of [-14.5, -10.5, 6.5, 10.5]) F.b(u, 16.95, -15.75, 0.22, 1.7, 38.2, 0xcfc8b6, { rx: -61.2 });
   for (const u of [-16, -12.2, 8.2, 12]) F.b(u, -0.5, -29.5, 2, 3.2, 2.6, CONC, { col: true });
   for (const u of [-19.1, 15.1]) F.b(u, 34.6, -6.4, 1.5, 0.5, 2.2, 0xe0b23a, { mat: "paint" });
-  // 마루 도로: 차선, 난간 기둥머리, 수문 권양기, 차단기, 정비 트럭
+  // 마루 도로: 차선, 난간 기둥머리, 수문 승강기, 차단기, 정비 트럭
   for (let u = -58; u <= 48; u += 6) F.b(u, top + 0.2, -3.6, 2.6, 0.03, 0.22, 0xf2e6b0);
   for (const v of [-7.3, 0.2]) F.b(-5, top + 0.2, v, 112, 0.03, 0.14, 0xf2f0ea);
   for (let u = -61; u <= 51; u += 5.6) for (const v of [-7.8, 3.8]) F.b(u, top + 1.2, v, 0.6, 0.26, 0.62, 0xbdb6a6);
@@ -190,7 +190,7 @@ function campDetail(w, S, x, z, ry, spawn) {
   w.updaters.push((dt, t) => { sock.rotation.y = 0.5 + Math.sin(t * 0.6) * 0.3 + Math.sin(t * 1.7) * 0.08; sock.rotation.z = -0.16 + Math.sin(t * 2.3) * 0.07; });
 }
 
-// ── 광산: 침목·난간, 선광장 창과 굴뚝, 벨트, 권양탑 바퀴, 자재 더미, 급수탑, 울타리 ──
+// ── 광산: 침목·난간, 선광장 창과 굴뚝, 벨트, 승강탑 바퀴, 자재 더미, 급수탑, 울타리 ──
 function mineDetail(w, S) {
   const [MX, MZ] = flat("mine"), y0 = w.h(MX, MZ), F = local(w, MX, MZ, 45, y0), RUST = 0xa4532f, ty = 5.2, v0 = -22;
   let vP = 34;
@@ -209,14 +209,14 @@ function mineDetail(w, S) {
   for (const du of [-2.2, 1]) { F.b(8 + du, 10.5, -25, 1.2, 0.8, 1.2, 0x6d7683); F.b(8 + du, 11.3, -25, 1.5, 0.12, 1.5, DARK); }
   F.b(-5.76, 7.44, -27, 21.2, 0.12, 1.3, 0x22262c, { rz: -24 });
   for (let k = 0; k < 6; k++) { const u = -13.5 + k * 3.1; F.c(u, 7.5 - (u + 6) * 0.445, -27, 0.5, 0.45, k % 2 ? 0x8d8378 : 0xb5673c, { g: T.cone5 }); }
-  // 권양탑 (u=-12, v=16): 돌아가는 바퀴살, 꼭대기 난간, 경광등, 사다리
+  // 승강탑 (u=-12, v=16): 돌아가는 바퀴살, 꼭대기 난간, 경광등, 사다리
   const hu = -12, hv = 16, hh = 21, sp = [];
   for (const wx of [-1.0, 0.6]) { for (let k = 0; k < 3; k++) sp.push([new THREE.BoxGeometry(0.46, 3.5, 0.24), M(wx, 0, 0, 1, 1, 1, k * 60, 0, 0), 0xe0a52a]); sp.push([new THREE.BoxGeometry(0.6, 0.7, 0.7), M(wx, 0, 0), 0x8a4a34]); }
   const wheel = prop(w, sp); wheel.rotation.order = "YXZ"; wheel.rotation.y = 45 * DEG; wheel.position.set(F.X(hu, hv), y0 + hh + 2.4, F.Z(hu, hv));
   w.updaters.push((dt) => { wheel.rotation.x += dt * 1.5; });
   for (const s of [-1, 1]) { F.b(hu, hh + 1.4, hv + s * 2.3, 4.6, 0.08, 0.08, 0xe0b23a, { mat: "paint" }); F.b(hu + s * 2.3, hh + 1.4, hv, 0.08, 0.08, 4.6, 0xe0b23a, { mat: "paint" }); for (const q of [-1, 1]) F.b(hu + s * 2.3, hh + 0.5, hv + q * 2.3, 0.08, 0.95, 0.08, 0xe0b23a, { mat: "paint" }); }
   S.blink.push([...F.P(hu, hh + 4.7, hv), 0.26]); F.b(hu, hh + 0.5, hv, 0.08, 4.1, 0.08, DARK);
-  // 권양기실 (u=-12, v=35, 8×5×7)
+  // 승강기실 (u=-12, v=35, 8×5×7)
   F.b(-14, 0, 31.46, 1.2, 2.2, 0.08, 0x3a3028); F.b(-10.3, 1.9, 31.46, 1.8, 1.0, 0.06, WARM, { mat: "glow" }); F.b(-10.3, 1.78, 31.42, 2.1, 0.12, 0.14, 0x5a3a2c);
   F.c(-9.2, 5, 37, 0.28, 3, DARK); S.smoke.push([F.X(-9.2, 37), y0 + 8.2, F.Z(-9.2, 37), 9, 5, 2, 0.8, 5.5, 0x6f6a66, 3]);
   // 야적장

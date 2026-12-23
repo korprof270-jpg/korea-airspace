@@ -2,6 +2,7 @@
 //  마무리 세 가지: pick 물건 챙기기(곁을 지나가면 집는다 — 머물 필요 없음) · pass 신호기 켜기·사진 찍기(차례로 지나간다) · jam 무전기 부수기(늦으면 증원)
 //  진영 작전(캠페인)에서만. 여럿이 함께하는 판은 마무리 없이 바로 다음으로 (방장·손님 진행이 어긋나지 않게)
 import * as THREE from "../../vendor/three.module.min.js";
+import { shieldSkin } from "../shieldskin.js";   // 장갑에 붙는 보호판
 import { glowMat, modelKit, paint } from "../unitskin.js";
 
 const V3 = THREE.Vector3, HP = Math.PI / 2, GRAB = 17, LIMIT = 80, JAM = 40;
@@ -56,9 +57,8 @@ export function installSteps(P) {
       });
       this._push(mx.pw); mx.tmax += 45;
       for (const a of mx.parts) {
-        const sh = new THREE.Mesh(new THREE.SphereGeometry(4.2, 18, 12), new THREE.MeshBasicMaterial({ color: 0x5ab4ff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-        sh.position.copy(a.pos); w.scene.add(sh); this.gfx.push(sh); a.shM = sh; a.shielded = a.invulnerable = true; a.pack = mx.pw; a.shT = 0;
-        const b0 = a.onBlocked; a.onBlocked = (...q) => { if (!a.shielded) return b0 && b0(...q); const t = this.s.time; if (t < (mx.blkT || 0)) return; mx.blkT = t + 2.5; this.s.hud.toast("전원 장치부터!", "#9fd8ff", 1.4, 22); };
+        a.shM = shieldSkin(a, { hp: a.maxHp * 0.8, brk: () => { a.shielded = a.invulnerable = false; } }); a.shielded = a.invulnerable = true; a.pack = mx.pw; a.shT = 0;
+        const b0 = a.onBlocked; a.onBlocked = (...q) => { if (!a.shielded) return b0 && b0(...q); const t = this.s.time; if (t < (mx.blkT || 0)) return; mx.blkT = t + 2.5; this.s.hud.toast("전원 장치를 부수면 실드가 한 번에 꺼진다", "#9fd8ff", 1.4, 22); };
       }
     },
     _pwLeft() { const L = this.mx && this.mx.pw; return L ? L.filter((a) => a.alive).length : 0; },

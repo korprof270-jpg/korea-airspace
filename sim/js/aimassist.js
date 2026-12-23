@@ -167,21 +167,9 @@ export class AimAssist {
       g.beginPath(); g.arc(_s.x, _s.y, r, 0, Math.PI * 2);
       h.fade(al * 0.6); h.stroke2(col, 1.4 * u);
     }
-    // 자동 조준: 표적 둘레 금색 모서리 꺾쇠 + 조준선 옆 AUTO
+    // 자동 조준: 조준선 옆 AUTO (표적 꺾쇠는 combathud.js 가 하나만 그린다)
     if (this.autoK > 0.01) {
       const t = this.autoT;
-      if (t) {
-        h.project(t.pos, cam, _t);
-        if (_t.front) {
-          const d = Math.max(1, t.pos.distanceTo(cam.position)), px = clamp((t.radius || 1) * 1.3 * h.H / (2 * Math.tan(cam.fov * DEG / 2)) / d, 10 * u * K, 60 * u * K), q = px * 0.45;
-          g.beginPath();
-          for (let i = 0; i < 4; i++) {
-            const sx = i & 1 ? 1 : -1, sy = i & 2 ? 1 : -1, x = _t.x + sx * px, y = _t.y + sy * px;
-            g.moveTo(x - sx * q, y); g.lineTo(x, y); g.lineTo(x, y - sy * q);
-          }
-          h.fade(this.autoK * 0.8); h.stroke2("#ffd24a", 1.6 * u);
-        }
-      }
       _a.copy(pl.aimPos).addScaledVector(pl.aimDir, 80);
       h.project(_a, cam, _s);
       if (_s.front) {

@@ -1,7 +1,7 @@
 // 돌파 작전 · 새 장치 임무 셋 (실내 맵 위주, 구조가 맞으면 바깥 맵에도). StrikeMode 에 메서드로 얹는다 (installIndoor) — strikemissions.js 가 부른다
 //  · 방화문 돌파 breach: 길을 따라 늘어선 방화문 3~4개를 차례로 연다. 문마다 여는 법이 다르다
-//      destroy 제어반 파괴(그 방 적을 다 잡아야 제어반 보호막이 풀린다, 40초가 지나면 저절로) · (예전 hold·guard 정의도 제어반 파괴로 읽는다 — 머물러서 여는 문은 없다)
-//      guard 정의: 문 40m 안에 들어서면 적 증원이 먼저 몰려온다 — 그 뒤 제어반 파괴는 같다
+//      destroy 잠금장치 파괴(그 방 적을 다 잡아야 잠금장치 실드이 풀린다, 40초가 지나면 저절로) · (예전 hold·guard 정의도 잠금장치 파괴로 읽는다 — 머물러서 여는 문은 없다)
+//      guard 정의: 문 40m 안에 들어서면 적 증원이 먼저 몰려온다 — 그 뒤 잠금장치 파괴는 같다
 //      문이 열리면 다음 방에 새 적 무리. 마지막 문이 열려야 안쪽 목표(코어)의 보호막이 풀린다. 문은 진짜 충돌체(위로 올라가며 열림)이고 한번 열리면 닫히지 않는다
 //      갇힘 방지(실내): 닫힌 두 문 사이 구획에 2.5초 넘게 갇히면 앞 문 바깥으로 옮긴다
 //  · 붕괴 터널 탈출 collapse: 깊숙한 표적(pts)을 부수면(1단계 — 실내는 지키는 무리가 살아 있는 동안 보호막) 터널이 무너지기 시작한다(2단계)
@@ -14,6 +14,7 @@
 //  셋 모두 제한 시간(tmax)이 지나면 사령부 지원으로 끝난다(보너스 없음). 협동: 문·전선·열차 상태는 방장이 정해 pg.mx 로 알리고,
 //  임무 도중 생기는 적은 모두 _reinforce 순번(rf)으로 — 순번마다 무엇을 낼지(rk)도 pg.mx 에 실어 팀원 목록 번호가 같게
 import * as THREE from "../../vendor/three.module.min.js";
+import { shieldSkin } from "../shieldskin.js";   // 장갑에 붙는 보호판
 import { seen } from "../fairfire.js";
 import { rolePick, tierOf, cntK } from "./strikeambush.js";
 
@@ -235,9 +236,7 @@ export function installIndoor(P) {
       for (const a of parts) {
         a.pack = this._xGroup(["robot", 1, "drone", this._xCnt(1.4)], a.pos.clone().setY(this._xFloor(a.pos.x, a.pos.z)), 9, a.pos.clone());
         this._push(a.pack);
-        const sh = new THREE.Mesh(new THREE.SphereGeometry(4.2, 18, 12), new THREE.MeshBasicMaterial({ color: 0x5ab4ff, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-        sh.position.copy(a.pos); this.s.world.scene.add(sh); this.gfx.push(sh);
-        a.shM = sh; a.shielded = true; a.invulnerable = true; a.shT = 0;
+        a.shM = shieldSkin(a, { hp: a.maxHp * 0.6, brk: () => { a.shielded = a.invulnerable = false; } }); a.shielded = true; a.invulnerable = true; a.shT = 0;
       }
     },
     _xPackTick(parts, dt, active = () => true) {
@@ -249,7 +248,7 @@ export function installIndoor(P) {
           a.shielded = false; a.invulnerable = false; if (a.shM) a.shM.visible = false;
           this.combat.fx.ring(a.pos, 0x5ab4ff, 9, 0.6);
           if (this.me.alive && a.pos.distanceTo(this.me.pos) < 220) this.s.hud.toast(`${a.name} 보호막 해제`, "#9fd8ff", 1.2, 20);
-        } else if (a.shM) { a.invulnerable = true; a.shM.material.opacity = 0.16 + 0.05 * Math.sin(this.s.time * 3); }
+        } else if (a.shM) { a.invulnerable = true; }
       }
     },
     _xShieldLeft(a) { return a && a.shielded ? a.pack.filter((e) => e.alive).length : 0; },
@@ -317,7 +316,7 @@ export function installIndoor(P) {
       const w = this.s.world, M = MT_X.breach, hpP = Math.round(150 * this.lvl);
       mx.doors = (d.doors || []).map((o, i) => {
         const fx = o.p[0], fz = o.p[1], f = o.y !== undefined ? o.y : this._xFloor(fx, fz), pnl = this._xP(o.panel);
-        const n = new V3(fx - pnl.x, 0, fz - pnl.z); if (o.n) n.set(o.n[0], 0, o.n[1]); n.normalize();   // 지나가는 방향 (제어반 쪽 → 문 너머)
+        const n = new V3(fx - pnl.x, 0, fz - pnl.z); if (o.n) n.set(o.n[0], 0, o.n[1]); n.normalize();   // 지나가는 방향 (잠금장치 쪽 → 문 너머)
         const g = new THREE.Group(); g.position.set(fx, f, fz); yawQ(n); g.quaternion.copy(_q);
         const slab = new THREE.Group(), body = new THREE.Mesh(new THREE.BoxGeometry(o.w + 1, o.h + 0.6, 1.2), lam(0x3c424c, 0x0a0c10));
         slab.add(body);
@@ -332,7 +331,7 @@ export function installIndoor(P) {
         const dr = { i, o, n, f, g, slab, bar, lamp, c, open: 0, st: "shut", how: "destroy", wave: o.how === "guard", prog: 0, p: new V3(fx, f, fz), pnl, room: new V3(o.room[0], 0, o.room[1]), grp: null, actT: 0, on: false };
         dr.room.y = this._xFloor(dr.room.x, dr.room.z);
         this._xPlace(c, _a.set(fx, f + o.h / 2, fz), n);
-        if (dr.how === "destroy") { dr.panel = this._wpActor(pnl, `방화문 ${i + 1} 제어반`, hpP, M.col); dr.panel.wi = i; dr.panel.invulnerable = true; this._push([dr.panel]); dr.panel.core.scale.setScalar(0.7); dr.panel.ring.scale.setScalar(0.7); dr.panel.ring2.scale.setScalar(0.7); }
+        if (dr.how === "destroy") { dr.panel = this._wpActor(pnl, `방화문 ${i + 1} 잠금장치`, hpP, M.col); dr.panel.wi = i; dr.panel.invulnerable = true; this._push([dr.panel]); dr.panel.core.scale.setScalar(0.7); dr.panel.ring.scale.setScalar(0.7); dr.panel.ring2.scale.setScalar(0.7); }
         return dr;
       });
       mx.n = mx.doors.length; mx.di = 0;
@@ -343,13 +342,12 @@ export function installIndoor(P) {
       const cp = this._xP(d.core);
       const core = this.combat.spawnCore(cp.x, cp.z, 1, { name: d.coreN || "방어 코어", hp: Math.round((this.tight ? 1300 : 1100) * this.lvl) });
       core.name = d.coreN || "방어 코어"; core.invulnerable = true; core.xcore = true; mx.core = core; mx.coreP = core.pos.clone();
-      const sh = new THREE.Mesh(new THREE.SphereGeometry(7, 22, 14), new THREE.MeshBasicMaterial({ color: 0x5ab4ff, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-      sh.position.copy(core.pos); w.scene.add(sh); this.gfx.push(sh); mx.coreSh = sh;
+      mx.coreSh = shieldSkin(core);
       this._push([core]);
       // 첫 방 무리 (문 1 앞)
       mx.doors[0].grp = this._xGroup(["robot", 1, "drone", this._xCnt(2)], r0, this.tight ? 8 : 14); this._push(mx.doors[0].grp);
       mx.doors[0].on = true; mx.rfT = 24; mx.trapT = 0;
-      this._say([`${d.n || "방화문"} ${mx.n}개만 열면 안쪽이다.`, "문 옆 제어반을 쏘면 열린다. 방부터 치우고."], 0.3);
+      this._say([`${d.n || "방화문"} ${mx.n}개만 열면 안쪽이다.`, "문 옆 잠금장치를 쏘면 열린다. 방부터 치우고."], 0.3);
     },
     _breachOpen(i) {
       const mx = this.mx, dr = mx.doors[i];
@@ -386,11 +384,10 @@ export function installIndoor(P) {
           const pn = cur.panel, guarded = cur.grp && cur.grp.some((e) => e.alive) && cur.actT < SHIELD_MAX;
           if (pn.alive) { pn.invulnerable = guarded; pn.ring.visible = !guarded; pn.core.scale.setScalar(guarded ? 0.55 : 0.75 + 0.06 * Math.sin(t * 5)); }
           if (this.auth && !pn.alive) this._breachOpen(mx.di);
-          if (cur.wave && this.auth && !cur.go && this._xAnyNear(cur.p, GUARD_R, 60)) { cur.go = true; this._xRf(100); this._say(["문 앞에 놈들이 더 있다. 치우고 제어반."], 0.1); }
+          if (cur.wave && this.auth && !cur.go && this._xAnyNear(cur.p, GUARD_R, 60)) { cur.go = true; this._xRf(100); this._say(["문 앞에 놈들이 더 있다. 치우고 잠금장치."], 0.1); }
         }
         cur.bar.scale.x = cur.panel.alive ? 0.001 : 1;
       }
-      if (mx.coreSh && mx.coreSh.visible) mx.coreSh.material.opacity = 0.14 + 0.05 * Math.sin(t * 3);
       // 갇힘 방지 (실내): 닫힌 두 문 사이 구획에 2.5초 넘게 있으면 앞 문 바깥으로
       if (this.tight && cur && me.alive && !this.out) {
         const nx = D[mx.di + 1], side = _a.copy(me.pos).sub(cur.p).dot(cur.n);
@@ -427,17 +424,17 @@ export function installIndoor(P) {
       const cur = mx.doors[mx.di], rest = Math.max(0, Math.ceil(mx.tmax - mx.t)), tl = rest < 60 && !mx.fb ? ` · 지원까지 ${rest}초` : "";
       if (!cur) return { sub: `방화문 ${mx.n}/${mx.n} 열림 · ${mx.core.name} 파괴${tl}`, bar: 1, hint: mx.core.alive ? `${mx.core.name}을 부숴라` : "" };
       let hint = "", part = 0;
-      if (cur.how === "destroy") { const g = cur.grp ? cur.grp.filter((e) => e.alive).length : 0; hint = cur.panel.invulnerable ? `제어반 보호막 — 이 방의 적 ${g}기를 먼저 (${Math.max(0, Math.ceil(SHIELD_MAX - cur.actT))}초 뒤 저절로)` : `방화문 ${mx.di + 1} 제어반을 부숴라`; }
-      return { sub: `방화문 ${mx.di}/${mx.n} 열림 · 문 ${mx.di + 1}: 제어반 파괴${tl}`, bar: (mx.di + part) / (mx.n + 1), hint };
+      if (cur.how === "destroy") { const g = cur.grp ? cur.grp.filter((e) => e.alive).length : 0; hint = cur.panel.invulnerable ? `잠금장치 실드 — 이 방의 적 ${g}기를 먼저 (${Math.max(0, Math.ceil(SHIELD_MAX - cur.actT))}초 뒤 저절로)` : `방화문 ${mx.di + 1} 잠금장치를 부숴라`; }
+      return { sub: `방화문 ${mx.di}/${mx.n} 열림 · 문 ${mx.di + 1}: 잠금장치 파괴${tl}`, bar: (mx.di + part) / (mx.n + 1), hint };
     },
     _breachObj(o, mx) {
       const cur = mx.doors[mx.di];
       if (!cur) { o.pos = mx.core.pos; o.label = mx.core.name; return o; }
       if (cur.how === "destroy" && cur.panel.invulnerable && cur.grp) {
         let b = null, bd = 1e9; for (const a of cur.grp) if (a.alive) { const q = a.pos.distanceTo(this.me.pos); if (q < bd) { bd = q; b = a; } }
-        if (b) { o.pos = b.pos; o.label = `${b.name} (제어반 보호막)`; o.color = "#ff6a5a"; return o; }
+        if (b) { o.pos = b.pos; o.label = `${b.name} (잠금장치 실드)`; o.color = "#ff6a5a"; return o; }
       }
-      o.pos = cur.pnl; o.label = `방화문 ${mx.di + 1}/${mx.n} · 제어반`;
+      o.pos = cur.pnl; o.label = `방화문 ${mx.di + 1}/${mx.n} · 잠금장치`;
       return o;
     },
 

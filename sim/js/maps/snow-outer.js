@@ -79,7 +79,7 @@ function dam(w, KEEP) {
     F.box(u, 64, 5, 5.2, 0.5, 3.4, 0xd6eef8, nc); F.box(u, 50, 8.6, 5.8, 0.5, 3.6, 0xd6eef8, nc);
   }
   for (const u of [-13.5, -4.5, 4.5, 13.5]) F.box(u, 66, 4.1, 1.5, top - 66, 2.2, CONC_D, co);
-  // 권양기실(마루 위)과 수문을 드는 문형 크레인
+  // 승강기실(마루 위)과 수문을 드는 문형 크레인
   F.box(0, top + 0.6, -0.4, 30, 4.2, 4.4, CREAM, pt);
   F.box(0, top + 4.8, -0.4, 31, 0.5, 5.4, RED, nc); F.box(0, top + 5.3, -0.4, 30.6, 0.4, 5, SNOW, ns);
   for (let u = -12; u <= 12; u += 4) F.box(u, top + 2.2, 1.83, 1.6, 1.4, 0.08, GLASS, nc);
@@ -273,7 +273,7 @@ function glacierBase(w, KEEP) {
   w.pipe(cx + 4.5, py + 6.4, pz, cx + 4.5, py + 11, pz, 0.08, DARK, { col: false }); w.box(cx + 4.5, py + 9.6, pz, 2.2, 0.1, 0.1, DARK, nc);
   // 둥근 격납고(서쪽 가장자리)
   { const dx = cx - 33, dz = cz + 6, dy = w.h(dx, dz); w.sph(dx, dy - 0.6, dz, 8, WHITE, { mat: "paint", sy: 0.82 }); w.box(dx + 7.3, dy - 0.2, dz, 0.9, 3.6, 4.2, ORANGE, pt); w.box(dx, dy + 5.8, dz, 1.2, 0.5, 1.2, STEEL, nc); KEEP.push([dx, dz, 11]); }
-  // 임무 장치: 얼음 시추탑 — 철 구조 탑과 시추관, 권양기실, 뽑아 낸 빙하 코어 받침대
+  // 임무 장치: 얼음 시추탑 — 철 구조 탑과 시추관, 승강기실, 뽑아 낸 빙하 코어 받침대
   { const dx = cx + 27, dz = cz + 23, dy = w.h(dx, dz);
     const t = lattice(w, dx, dz, dy, 24, 3.4, 0.8, 0xc9772f, 4);
     w.box(dx, t, dz, 2.4, 1.1, 2.4, YEL, pt); w.pipe(dx, dy, dz, dx, t, dz, 0.2, 0xd8dde4, { col: false });

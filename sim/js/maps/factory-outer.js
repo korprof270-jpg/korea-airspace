@@ -61,7 +61,7 @@ function dryDock(w) {
   w.box(X, -4, z1 + 0.8, x1 - x0 + 3.2, 4.1, 1.6, CONC, co);
   flat(w, X, z1 + 3, x1 - x0 + 6, 0.5, 0xe0b52a);
   flat(w, X, zc + 4, x1 - x0 + 22, len + 22, 0x9a9da2, { y: 0.018, mat: "std:concrete", tile: 6 });
-  // 도크 수문(구역 고유 장치): 물길 입구를 막는 부유식 문과 양쪽 권양기 집
+  // 도크 수문(구역 고유 장치): 물길 입구를 막는 부유식 문과 양쪽 승강기 집
   w.box(X, -4, QUAY - 1.6, x1 - x0 + 2, 6.6, 3.2, 0x6a3b34, { mat: "std:panel", tile: 4 });
   deco(w, X, 2.6, QUAY - 1.6, x1 - x0 + 2, 0.12, 3.2, 0xdadada, { mat: "std:hazard", tile: 4, ao: false });
   for (const s of [-1.4, 1.4]) bar(w, [x0, 3.7, QUAY - 1.6 + s], [x1, 3.7, QUAY - 1.6 + s], 0.1, YEL);

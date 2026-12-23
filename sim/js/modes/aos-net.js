@@ -168,7 +168,7 @@ export class AosNet {
     if (!Array.isArray(d)) return;
     if (!d[1] && a.alive) {
       m.combat.kill(a, null);
-      if (a.bubble) { m.s.world.scene.remove(a.bubble); a.bubble = null; }
+      if (a.bubble) { a.bubble.visible = false; a.bubble = null; }
       m.s.hud.feed(`${a.name} 파괴`, TEAM_CSS[1 - a.team]);
       m.s.hud.toast(a.team === m.me.team ? `${a.name}가 무너졌습니다` : `${a.name} 파괴!`, a.team === m.me.team ? "#ff8a7a" : "#ffd24a", 2, 22);
     } else if (d[1]) a.hp = Math.max(0, +d[0] || 0);

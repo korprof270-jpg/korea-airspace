@@ -59,6 +59,7 @@ const RESPAWN = 5, RESPAWN_ME = 3;
 const HITBOX = 1.3;       // 내가 쏜 레이저·미사일의 명중 판정 배율 (포탑·코어 등 구조물만, 적 드론은 1배)
 const hb = (o) => (o.kind === "bot" || o.remote ? 1 : HITBOX);        // 격추 후 재출격까지(초)
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3();
+const _pn = new THREE.Vector3();   // 보호판 면 방향
 const _des = new THREE.Vector3(), _aim = new THREE.Vector3();
 const _hit = { depth: 0, normal: new THREE.Vector3(), collider: null };
 const _m = new THREE.Matrix4(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
@@ -706,7 +707,40 @@ export class Combat {
   }
 
   // ── 피해 ──
+  // 보호판(shieldskin.js): 탄을 비스듬히 튕겨 내고 대신 깎인다. 다 깎이면 깨져 본체가 드러난다. true = 막았다
+  _plateHit(a, pl, amount, attacker, point) {
+    const p = _p1.copy(point || a.pos), mine = attacker.isPlayer, fx = this.fx, t = this.s.time;
+    if (!point) p.y += (a.radius || 2) * 0.5;
+    if (mine && this._sk > 0) amount *= this.skillK;
+    // 튕겨 나가는 방향: 들어온 방향을 판의 면(중심에서 바깥)으로 반사
+    _p2.copy(p).sub(attacker.pos).normalize();
+    const n = _pn.copy(p).sub(a.pos); if (n.lengthSq() < 0.01 || n.dot(_p2) > 0) n.copy(_p2).negate(); n.normalize();
+    n.x += (Math.random() - 0.5) * 0.5; n.y += (Math.random() - 0.2) * 0.5; n.z += (Math.random() - 0.5) * 0.5; n.normalize();
+    _p2.addScaledVector(n, -2 * _p2.dot(n)).normalize();
+    if (t >= (pl.fxT || 0)) {   // 연사·확산탄이 몰려도 불꽃이 뭉쳐 눈부시지 않게
+      pl.fxT = t + 0.06;
+      fx.cone(p, _p2, 0xffc27a, 5, 34, 0.16, 0.3, 0.12, 6); fx.cone(p, _p2, 0x9fc4dc, 2, 46, 0.05, 0.34, 0.16, 0);
+      if (mine) { this.hitMark = HIT_T; this.hitKind = "shield"; this.hitAmt = amount; }
+    }
+    if (!pl.max) return true;
+    const k0 = pl.hp / pl.max; pl.hp -= amount;
+    if (this._net && pl.hp < pl.max * 0.05) pl.hp = pl.max * 0.05;   // 협동: 깨지는 것은 장치가 꺼질 때 다 같이
+    const k1 = Math.max(0, pl.hp / pl.max); pl.wear(1 - k1);
+    const sz = clamp((a.bodyR || a.radius || 2) * 0.09, 0.22, 1.1);
+    if (Math.floor(k0 * 14) !== Math.floor(k1 * 14)) fx.debrisBurst(p, 0x59636f, 3, 10, sz);   // 떨어져 나간 판
+    if (pl.hp <= 0) {
+      pl.visible = false; fx.debrisBurst(a.pos, 0x59636f, 16, 16, sz * 1.3); fx.ring(a.pos, 0x5ab4ff, (a.radius || 3) * 2.4, 0.6);
+      this.snd.playAt("explode", a.pos, this.s.camera, 0.7);
+      if (mine) this.s.hud.toast("실드가 깨졌다!", "#9fd8ff", 1.4, 22);
+      if (pl.brk) pl.brk();
+    }
+    return true;
+  }
   damage(a, amount, attacker, point) {
+    if (a.plates && a.alive && amount > 0 && !this.frozen && attacker && attacker !== a) for (const pl of a.plates) {
+      if (!pl.visible || (pl.front && _p1.copy(attacker.pos).sub(a.pos).normalize().dot(pl.front) < 0.3)) continue;
+      this._plateHit(a, pl, amount, attacker, point); return;
+    }
     if (a.invulnerable && a.alive && a.onBlocked && attacker && attacker.isPlayer) a.onBlocked(attacker);   // 막힌 표적(연쇄 순서 밖 등): 왜 안 맞는지 알려 준다
     if (!a.alive || a.invulnerable || amount <= 0 || this.frozen) return;
     if (this._sk > 0 && attacker && attacker.isPlayer) amount *= this.skillK;   // 스킬 피해 배율 (PvP)
@@ -733,7 +767,7 @@ export class Combat {
     if (attacker && attacker.kind !== "player" && a.isPlayer && !this._net && !attacker.remote) amount *= this.diff.dmg;
     if (a.isPlayer && this.L.guard) amount *= Math.max(0.4, 1 + this.L.guard);     // 장갑·실드 부품: 받는 피해 감소
     if (a.isPlayer && this.skill) amount *= this.skill.dmgMul;                    // 오버드라이브: 받는 피해 절반
-    if (a.isPlayer && this.perk) amount = this.perk.dmgIn(a, amount);            // 돌파 작전: 장갑 5 · 부스터 증폭 5 피해 감소
+    if (a.isPlayer && this.perk) amount = this.perk.dmgIn(a, amount);            // 돌파 작전: 내구도 5 · 장갑 · 부스터 증폭 5 피해 감소
     if (this.skill && attacker && attacker.isPlayer && this.skill.active && this.hostile(attacker, a)) this.skill.onHit(a, amount, point);   // 스킬 중 명중 연출
     if (this.skill && attacker && attacker.isPlayer && this.hostile(attacker, a)) this.skill.gain(Math.min(amount, a.hp + (a.shield || 0)) * (a.kind === "core" ? 0.05 : 0.14));   // 스킬 게이지: 준 피해
     const src = attacker && attacker !== a ? attacker.pos : point || null;   // 피해가 온 곳 (효과 방향용)
@@ -948,7 +982,7 @@ export class Combat {
       a.missiles = Math.max(a.missiles, 3 + this.L.mStart); a.shield = 40 + this.L.spawnShield; a.shieldT = 3 + (this.L.spawnShield ? 2 : 0);
       this.s.player.respawn(pos, sp ? sp.yaw || 0 : Math.atan2(pos.x, pos.z));
       a.spawnGodT = this.s.time + SPAWN_GOD; this.s.hud.toast(`리스폰 보호 ${SPAWN_GOD}초`, "#7fe6ff", 1.4, 20);
-      if (this.perk) this.perk.onRespawn(a);   // 자가 수리 15: 불사 회로
+      if (this.perk) this.perk.onRespawn(a);   // 장갑 15: 출격 방호
     } else {
       a.pos.copy(pos); a.vel.set(0, 0, 0); a.missiles = a.K.missiles;
       if (a.model) a.model.visible = true;
@@ -1003,7 +1037,7 @@ export class Combat {
         if (mus && mus.setIntensity) mus.setIntensity(this.frozen ? 0 : clamp(Math.max(this.musicFloor || 0, Math.min(near, 5) * 0.13 + hit + (hpK < 0.35 ? 0.2 : 0) + (boss ? 0.4 : 0)), 0, 1));
       }
       // 재생 (장갑·배터리 단계 효과): 4초 동안 맞지 않으면
-      if (this.L.regen && p.alive && p.hp < p.maxHp) { const since = this.s.time - (p.hurtAt || -99), k = this.perk ? this.perk.regenK(p, since) : since > 4 ? 1 : 0; if (k > 0) p.hp = Math.min(p.maxHp, p.hp + this.L.regen * k * dt); }   // 돌파 작전 자가 수리 10·15: 응급 수리 · 교전 중 수리
+      if (this.L.regen && p.alive && p.hp < p.maxHp) { const since = this.s.time - (p.hurtAt || -99); if (since > 4) p.hp = Math.min(p.maxHp, p.hp + this.L.regen * dt); }   // 정비소 부품 재생: 4초 동안 안 맞았을 때만
       if (p.alive) pl.body.disabled = p.stunT > 0 || pl.crashed;
       this.shieldMesh.visible = p.alive && p.shield > 0;
     }

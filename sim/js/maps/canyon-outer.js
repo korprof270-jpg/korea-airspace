@@ -80,7 +80,7 @@ function pumpStation(w, KEEP) {
     for (let i = 0; i < 3; i++) w.pipe(pts[i][0], pts[i][1], pz + dz, pts[i + 1][0], pts[i + 1][1], pz + dz, 1.25, 0xd8d2c4, { mat: "paint" });
     w.box(tx - 43, w.h(tx - 43, pz + dz) - 1, pz + dz, 2.2, 2.6, 3.2, DARK, { ...co, col: false });
   }
-  // 개폐소(터의 북쪽 끝): 철 구조 갠트리 2틀과 변압기
+  // 개폐소(터의 북쪽 끝): 철 구조 크레인 2틀과 변압기
   for (const gx of [tx - 14, tx + 2]) {
     const gz = tz + 27;
     for (const s of [-1, 1]) beam(w, [gx + s * 6, ty - 0.5, gz], [gx + s * 6, ty + 10, gz], 0.5, STEEL);
@@ -88,7 +88,7 @@ function pumpStation(w, KEEP) {
     for (const s of [-3, 0, 3]) w.box(gx + s, ty + 8.6, gz, 0.3, 1.4, 0.3, 0x7ec4c9, { mat: "paint", col: false });
     w.box(gx, ty - 0.2, gz + 4.5, 5, 3.4, 3, 0x6d7683, { mat: "paint" });
   }
-  w.gap("개폐소 갠트리 아래", tx - 14, ty + 5, tz + 27, 0, 10.5, 8.4, 450);
+  w.gap("개폐소 크레인 아래", tx - 14, ty + 5, tz + 27, 0, 10.5, 8.4, 450);
   // 임무 장치: 양수 펌프 바지선 — 저수지에 떠서 굵은 흡입관을 터까지 끌어 온다
   const bx = tx + 50, bz = tz + 20;
   w.box(bx, RES_Y - 0.9, bz, 11, 2.1, 22, 0x39424e, { mat: "paint" });

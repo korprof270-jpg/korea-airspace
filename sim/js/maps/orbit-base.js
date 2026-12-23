@@ -280,7 +280,7 @@ export function docks(w, K) {
   for (let k = 0; k < 10; k++) w.box(sx - 22.3, ARM_Y + 6, sz - 54 + k * 11, 0.3, 1.4, 6, AMB, { mat: "glow", col: false });
   w.box(sx, ARM_Y + 22, sz - 20, 10, 8, 26, HULL2, { mat: "paint", col: false });
   w.box(sx - 5.2, ARM_Y + 26, sz - 20, 0.3, 1.6, 22, CYA, { mat: "glow", col: false });
-  // 도킹 구역 바닥: 화물 컨테이너 줄과 크레인 갠트리
+  // 도킹 구역 바닥: 화물 컨테이너 줄과 크레인
   const cc = [ORG, NAVY, HULL2, 0x2f6fb0, YEL];
   for (let k = 0; k < 10; k++) w.container(176 + (k % 2) * 3, k >= 5 ? 2.6 : 0, -64 + (k % 5) * 3.2, 90, cc[k % 5], 6);
   for (const zz of [-85, 140]) {
@@ -288,7 +288,7 @@ export function docks(w, K) {
     for (const s of [-1, 1]) beam(w, [236, 0, zz + s * 6], [236, 20, zz + s * 6], 1.2, ORG);
     for (const s of [-1, 1]) beam(w, [186, 20, zz + s * 6], [236, 20, zz + s * 6], 1.4, ORG);
     w.box(205, 17.5, zz, 5, 2.5, 13, DARK, { mat: "paint" });
-    w.gap("크레인 갠트리 아래", 211, 9, zz, 0, 44, 16, 200);
+    w.gap("크레인 아래", 211, 9, zz, 0, 44, 16, 200);
   }
 }
 

@@ -246,7 +246,7 @@ return {
     },
     4: {
       name: "불타는 컨테이너 야적장", tod: "dusk", env: { sky: { horizon: 0xe8703a }, fog: { color: 0x8a5040 } }, weather: { kind: "ash", density: 0.5, dir: 300 }, start: "컨테이너 야적장",
-      brief: "저녁 하늘에 검은 연기가 오른다. 컨테이너 야적장이 불탄다. 갠트리 크레인 사이에서 출발해 사장교와 탱크 단지로 밀어붙여라.",
+      brief: "저녁 하늘에 검은 연기가 오른다. 컨테이너 야적장이 불탄다. 대형 크레인 사이에서 출발해 사장교와 탱크 단지로 밀어붙여라.",
       overlay: [
         { k: "fire", where: "rim", zone: ["컨테이너 야적장", "수로·사장교", "저장 탱크·파이프 랙", "대형 창고"], n: 5 },
         { k: "smoke", where: "front", n: 4, h: 120, r: 9 },

@@ -58,7 +58,7 @@ function iceBasin(w) {
     w.box(x, y + 52, z, 4.5, 3.2, 4.5, WH, { mat: "paint", col: false });
     w.box(x, y + 20, z + 4.2, 6, 1.1, 0.2, CYA, { mat: "glow", col: false }); w.box(x, y + 36, z + 4.2, 6, 1.1, 0.2, CYA, { mat: "glow", col: false });
     beacon(w, x, y + 55, z, 7, CYA, 1.5);
-    // 시추탑 옆 권양기실과 시추관 더미
+    // 시추탑 옆 승강기실과 시추관 더미
     w.box(x - 12, y - 2, z + 2, 7, 6, 8, WH2, { mat: "std:panel", tile: 3 }); w.box(x - 8.45, y + 1, z + 2, 0.1, 1.4, 4, CYA, { mat: "glow", col: false });
     for (let i = 0; i < 4; i++) tube(w, x + 12, y - 0.4 + (i >> 1) * 1.1, z + 3 + (i & 1) * 1.2, 11, 0.5, 0, GREY, { col: i === 3 });
   }

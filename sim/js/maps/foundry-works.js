@@ -186,7 +186,7 @@ export function railway(w, K) {
     tube(sg * 317, sg * 368, true); portal(sg * 316, -sg);
     w.box(sg * 334, 0, RZ, 1, TH, HW * 2, 0x050608, { col: true, ao: false });
   }
-  // 열차: 기관차 + 화차 여섯(거신 부품을 싣고 있다). 서쪽 굴에서 나와 하역 갠트리 밑에 섰다가 동쪽 굴로 들어간다
+  // 열차: 기관차 + 화차 여섯(거신 부품을 싣고 있다). 서쪽 굴에서 나와 하역 크레인 밑에 섰다가 동쪽 굴로 들어간다
   const body = [], glow = [], boxes = [];
   const car = (x0, len, loco) => {
     const xm = x0 + len / 2;

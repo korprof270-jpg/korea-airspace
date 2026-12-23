@@ -208,7 +208,7 @@ function camp(w, x, z, ry, tents = [0xd9772f, 0x3f7fb5]) {
   w.box(x + 10.8, y + 4.8, z - 7, 1.6, 1.0, 0.04, 0xe94f37, { col: false, ao: false });
 }
 
-// ── 광산 (북동 고원): 권양탑, 갱도에서 선광장까지의 트레슬 궤도와 광차, 컨베이어, 광석 더미 ──
+// ── 광산 (북동 고원): 승강탑, 갱도에서 선광장까지의 트레슬 궤도와 광차, 컨베이어, 광석 더미 ──
 function mine(w) {
   const y0 = w.h(MX, MZ), F = frame(w, MX, MZ, 45, y0), RUST = 0xa4532f, STEEL = 0x4a4f58, ty = 5.2;
   // 트레슬 궤도: 선광장(v=-22) → 뷰트 기슭의 갱도 입구
@@ -233,14 +233,14 @@ function mine(w) {
   for (const u of [-2, -10]) F.beam(u, 0, v0 - 5, u, 6.4 - (u + 6) * 0.44, v0 - 5, 0.3, STEEL);
   w.cone(F.X(-17, v0 - 5), y0 - 0.2, F.Z(-17, v0 - 5), 8, 6.5, 0x8d8378, { mat: "std:rock", grad: [0.75, 1.05] });
   w.cone(F.X(24, 28), y0 - 0.2, F.Z(24, 28), 6.5, 5, 0xb5673c, { mat: "std:rock", grad: [0.75, 1.05] });
-  // 권양탑(수갱)과 권양기실
+  // 승강탑(수갱)과 승강기실
   const hu = -12, hv = 16, hh = 21;
   for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) F.beam(hu + a * 3.4, 0, hv + b * 3.4, hu + a * 1.5, hh, hv + b * 1.5, 0.4, 0xb23a2a);
   for (const yy of [7, 14]) for (const [a, b, c, d] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) { const k = 3.4 - yy * 0.09; F.beam(hu + a * k, yy, hv + b * k, hu + c * k, yy, hv + d * k, 0.26, 0xb23a2a, { col: false }); }
   for (const a of [-1.5, 1.5]) F.beam(hu + a, hh, hv, hu + a, 0, hv + 15, 0.36, 0xb23a2a);
   F.box(hu, hh, hv, 4.6, 0.5, 4.6, STEEL);
   for (const a of [-0.8, 0.8]) w.mesh(K.T.col8, M(F.X(hu + a - 0.2, hv), y0 + hh + 2.4, F.Z(hu + a - 0.2, hv), 1.9, 0.4, 1.9, 0, 45, 90), 0x2c3138, "paint");
-  F.gap("권양탑 다리 사이", hu, 5, hv, 0, 6, 9, 450); F.gap("권양탑 다리 사이", hu, 5, hv, 90, 6, 9, 450);
+  F.gap("승강탑 다리 사이", hu, 5, hv, 0, 6, 9, 450); F.gap("승강탑 다리 사이", hu, 5, hv, 90, 6, 9, 450);
   F.box(hu, 0, hv + 19, 8, 5, 7, 0x6d7683, { mat: "std:corrug", tile: 3 });
   F.box(hu, 5, hv + 19, 9, 0.4, 8, 0x5a3a2c, { mat: "std:corrug", tile: 3, rz: -7 });
   F.beam(hu, hh + 2.4, hv, hu, 4.6, hv + 16, 0.07, 0x22262c, { col: false });

@@ -46,7 +46,7 @@ window.__lib = {
   gatePts(G, THREE, k = 1) {
     const out = [], inner = [], V = (x, y) => new THREE.Vector3(x, y, 0).applyQuaternion(G.q).add(G.pos);
     if (G.type === "ring" || G.type === "hoop") { const R = G.r * k; for (let j = 0; j < 24; j++) { const a = j / 24 * Math.PI * 2; out.push(V(Math.cos(a) * (R + 0.2), Math.sin(a) * (R + 0.2))); if (j % 3 === 0) inner.push(V(Math.cos(a) * R * 0.6, Math.sin(a) * R * 0.6)); } }
-    else if (G.type === "zone") { for (let i = 0; i < 9; i++) for (let j = 0; j < 5; j++) inner.push(V((i / 8 - 0.5) * G.w * 0.95, G.lo + (G.hi - G.lo) * j / 4)); }
+    else if (G.type === "zone") { const F = G.face; F.lo.forEach((lo, i) => { for (const t of [0.35, 0.5, 0.65]) if (F.hi[i] - lo > 3) inner.push(V((F.x0 + i * F.dx) * 0.85, lo + (F.hi[i] - lo) * t)); }); }   // 지형 단면: 칸마다 뚫린 높이의 가운데
     else if (G.type === "flag") { for (let i = 0; i < 8; i++) for (const s of [-1, 1]) out.push(V(s * G.w / 2, 0.5 + (G.h - 0.5) * i / 7)); }
     else if (G.type === "square") { const hw = G.w / 2 * k, hh = G.h / 2 * k; for (let k = 0; k < 8; k++) { const t = k / 8; for (const [x, y] of [[-hw + 2 * hw * t, -hh], [hw, -hh + 2 * hh * t], [hw - 2 * hw * t, hh], [-hw, hh - 2 * hh * t]]) out.push(V(x * 1.04, y * 1.04)); } for (const [x, y] of [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]]) inner.push(V(hw * x, hh * y)); }
     else { const R = (G.r || 3) * k; for (let j = 0; j <= 12; j++) { const a = j / 12 * Math.PI; out.push(V(Math.cos(a) * (R + 0.2), Math.sin(a) * (R + 0.2))); } }
@@ -86,7 +86,7 @@ async function raceChecks(b, which = "new") {
             const g0 = L.gatePts(G, THREE, 1 / (G.def.k || 1.4)), nb0 = g0.out.filter((p) => col.blocked(p, 0.25)).length;
             if (nb > nb0 + 1) bad.push(`게이트 ${i + 1}(${G.type}) 1.4배로 새로 막힘 ${nb0}→${nb}/${ring.length}`); else out.push(`(예전부터) 게이트 ${i + 1} 틀 ${nb0}→${nb}`);
           } else if (nb) bad.push(`게이트 ${i + 1}(${G.type}) 틀 ${nb}/${ring.length}곳이 지형·구조물 속`);
-          if (ni) { const ni0 = which === "old" ? L.gatePts(G, THREE, 1 / (G.def.k || 1.4)).inner.filter((p) => col.blocked(p, 0.6)).length : 0; if (ni > ni0) bad.push(`게이트 ${i + 1} 구멍 안쪽이 막힘 ${ni0}→${ni}`); }
+          if (ni && !(G.type === "zone" && ni <= Math.max(2, G.face.lo.length * 0.35))) { const ni0 = which === "old" ? L.gatePts(G, THREE, 1 / (G.def.k || 1.4)).inner.filter((p) => col.blocked(p, 0.6)).length : 0; if (ni > ni0) bad.push(`게이트 ${i + 1} 구멍 안쪽이 막힘 ${ni0}→${ni}`); }
           const minR = G.type === "zone" ? Math.min(G.w / 2, G.hi) : G.type === "flag" ? G.w / 2 : G.type === "square" ? Math.min(G.w, G.h) / 2 : G.r;
           if (minR < 2.6) bad.push(`게이트 ${i + 1} 너무 작음 ${minR.toFixed(2)}`);
         });

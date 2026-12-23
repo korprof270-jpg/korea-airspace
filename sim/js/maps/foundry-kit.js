@@ -30,8 +30,8 @@ export const CH_D = 3.5, LAVA_Y = -2.2;
 export const HALL = { x0: 100, x1: 146, z: -30, w: 26, h: 21 };       // 주조동(수로 위에 걸친 동서 터널)
 export const RAIL = { z: -180, zA: -184.5, zB: -176.5 };                  // 화물 철도(복선): 열차는 북쪽 선로 zA
 export const SPUR = { x: 88, x0: 62, x1: 114, top: 15, half: 9 };     // 철도 터널이 뚫린 눈 둔덕
-export const YARD = { z0: 82, z1: 132, x0: -196, x1: -56, y: 46 };    // 부품 야적장 갠트리 주행로
-export const NGAN = { z0: -202, z1: -158, x0: -176, x1: 16, y: 38 };  // 철도 하역 갠트리 주행로
+export const YARD = { z0: 82, z1: 132, x0: -196, x1: -56, y: 46 };    // 부품 야적장 크레인 주행로
+export const NGAN = { z0: -202, z1: -158, x0: -176, x1: 16, y: 38 };  // 철도 하역 크레인 주행로
 export const PARADE = [0, 125];                // 연병장(거신이 내려서는 자리)
 export const PSTN = { x: -165, z: 15 };        // 발전소
 

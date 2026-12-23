@@ -184,7 +184,7 @@ function sewer(w, K, WY) {
   ring(w, -180, WY + 0.08, -181, 4, 0.25, dim(CYA, 0.6), { col: false, seg: 40, sides: 4 });
   w.box(-180, WY - 0.6, -181, 7, 0.62, 7, 0x061016, { col: false, ry: 45 });
   w.pool(-180, WY + 0.06, -181, 12, CYA, 0.3);
-  // 수문 셋(연쇄 폭파 장치: 권양기 집). 수문 날개는 위로 올려 둔 상태(아래 8m 넘게 비움)
+  // 수문 셋(연쇄 폭파 장치: 승강기 집). 수문 날개는 위로 올려 둔 상태(아래 8m 넘게 비움)
   const gate = (x, z, alongX, span, top) => {
     const h = span / 2;
     for (const s of [-1, 1]) { const px = x + (alongX ? s * h : 0), pz = z + (alongX ? 0 : s * h); w.box(px, 0, pz, 1.4, top, 1.4, 0x5a5e66, { mat: "std:concrete", tile: 3 }); }

@@ -1,9 +1,9 @@
 // 돌파 작전 · 길 안내선 (설정 "길 안내선" settings.hud.pathGuide, 기본 켜짐) — 사용자 피드백 "미션 위치가 실내에서 기둥으로 보니 벽 뚫고 보여서 위치가 어디인지 가늠이 안돼"
-//  · 다음 구역(이동 단계)·임무 목표(교전 중 45m 밖)까지 실제로 갈 수 있는 길을 잡아, 그 길 위에 빛 갈매기 화살표(＞)와 가는 띠를 띄운다
+//  · 다음 구역(이동 단계)·임무 목표(교전 중 45m 밖)까지 실제로 갈 수 있는 길을 잡아, 그 길 위에 빛 갈매기 화살표(＞)만 띄운다 (잇는 선 없음 — 사용자 요청)
 //    - 실내 맵(def.indoor): 2m 격자 길 찾기. 열린 칸(지하 방·터널, def._cave 또는 def.land)만, 기둥·열차 같은 충돌체를 피하고, 벽에서 먼 가운데·주 비행로(LANES) 칸을 더 좋아한다
 //      지상 출구 광장(def.surface)과 층이 다르면 비상 수직구로 오르내린다 (수직 구간은 화살표가 위·아래를 가리킨다)
 //    - 실외 맵: 주 비행로 그래프(strikeroute.js) 길을 지형 위 5m 로
-//    - 화살표는 내 앞 길을 따라 15~150m 에서만 보이고(가까이·멀리서는 서서히), 1.8초에 한 칸씩 앞으로 천천히 흐른다(깜빡임 없음). 보통 깊이 판정 → 벽 너머로 비치지 않는다
+//    - 화살표는 조종석 가운데 바로 앞에서 나와 길에 합쳐지고 150m 앞까지 보인다(가까이는 작게, 멀리서는 서서히), 1.8초에 한 칸씩 앞으로 천천히 흐른다(깜빡임 없음). 보통 깊이 판정 → 벽 너머로 비치지 않는다
 //    - 길에서 40m 넘게 벗어나거나 목표가 옮겨 가면 다시 잡는다
 //  · HUD: 다음 꺾임 안내("← 왼쪽 터널 · 32m", "↑ 수직구로 상승") · 길 따라 남은 거리 · 층 차이("▲ 위층 +24m")
 //  · 목표 표시: 화면 안 목표에 마름모 — 보이면 꽉 찬 마름모, 벽 뒤면 속이 빈 흐린 점선 마름모 + "벽 뒤" (실내는 길 따라 거리)
@@ -14,7 +14,7 @@ import { LANES } from "./strikelanes.js";
 
 const V3 = THREE.Vector3;
 const CS = 2;                     // 길 찾기 격자 칸(m)
-const SHOW0 = 6, SHOW1 = 15, HIDE0 = 120, HIDE1 = 150;   // 화살표: 길 따라 6→15m 에서 나타나고 120→150m 에서 사라진다
+const SHOW0 = 6, SHOW1 = 7.5, HIDE0 = 120, HIDE1 = 150;   // 화살표: 길 따라 6→9m 에서 나타나고 120→150m 에서 사라진다
 const CYCLE = 1.8;                // 화살표가 한 칸 흐르는 시간(초)
 const STRAY = 40;                 // 길에서 이만큼 벗어나면 다시 잡는다(m)
 const MAXN = 44;                  // 화살표 최대 수
@@ -160,8 +160,8 @@ export class StrikeGuide {
     this.ev = [];                    // 꺾임·수직 구간 안내 [{ s, text, up }]
     this.goal = null; this.gp = new V3(); this.gy = 0; this.gr = 0;
     this.sMe = 0; this.left = 0; this.ahead = new V3(); this.recT = 0; this.objT = 0; this.losT = 0; this.losV = true;
-    this._ob = { pos: null };
-    // 화살표: 평평한 갈매기 하나(+z 를 가리킴)를 인스턴스로 · 가는 띠: 매 프레임 다시 채우는 띠
+    this._ob = { pos: null }; this._f0 = new V3(); this._fw = new V3(); this._f1 = new V3(); this._f2 = new V3(); this._f3 = new V3();
+    // 화살표: 평평한 갈매기 하나(+z 를 가리킴)를 인스턴스로
     const sh = new THREE.Shape([[0, 0.62], [1, -0.12], [1, -0.56], [0, 0.18], [-1, -0.56], [-1, -0.12]].map(([x, y]) => new THREE.Vector2(x, y)));
     const geo = new THREE.ShapeGeometry(sh); geo.rotateX(Math.PI / 2);   // 모양의 y(앞) → +z
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, fog: false, side: THREE.DoubleSide, toneMapped: false });
@@ -169,15 +169,7 @@ export class StrikeGuide {
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.setColorAt(0, COL);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; this.mesh.count = 0; this.mesh.userData.keep = true;
-    const RN = 80, rg = new THREE.BufferGeometry();
-    this.rPos = new Float32Array(RN * 2 * 3); this.rCol = new Float32Array(RN * 2 * 3); this.RN = RN;
-    rg.setAttribute("position", new THREE.BufferAttribute(this.rPos, 3).setUsage(THREE.DynamicDrawUsage));
-    rg.setAttribute("color", new THREE.BufferAttribute(this.rCol, 3).setUsage(THREE.DynamicDrawUsage));
-    const idx = []; for (let i = 0; i < RN - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-    rg.setIndex(idx);
-    this.ribbon = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, fog: false, side: THREE.DoubleSide, toneMapped: false }));
-    this.ribbon.frustumCulled = false; this.ribbon.renderOrder = 4; this.ribbon.userData.keep = true;
-    this.w.scene.add(this.mesh, this.ribbon);
+    this.w.scene.add(this.mesh);
     this.size = this.indoor ? 2.1 : 3; this.gap = this.indoor ? 5 : 9;
   }
   get on() { return !(settings.hud && settings.hud.pathGuide === false); }
@@ -253,6 +245,8 @@ export class StrikeGuide {
       this.gy = pts[pts.length - 1].y;
     }
     let P = resample(pts, 2);
+    // 가까운 길목까지 뒤로 갔다가 내 옆을 다시 지나는 되돌이는 잘라낸다: 앞쪽 200m 안에서 나와 가까운 마지막 자리부터 시작
+    if (!nav) { let j = 0; for (let i = 1; i < Math.min(P.length - 2, 100); i++) if (Math.hypot(P[i].x - from.x, P[i].z - from.z) < 16) j = i; if (j > 6) P = [P[0]].concat(P.slice(j + 3)); }
     // 목표 구역 안에서 구조물(요새 등)에 닿으면 거기서 끝낸다 (안내선이 건물 속으로 들어가지 않게)
     { const R = g.zone ? this.m.enterR || 50 : 12, col = w.col; const cut = P.findIndex((p, i) => i > 2 && Math.hypot(p.x - G.x, p.z - G.z) < R && col.blocked(p, 0.5)); if (cut > 2) P = P.slice(0, cut); }
     const Sx = new Float32Array(P.length);
@@ -292,7 +286,7 @@ export class StrikeGuide {
     const g = (this.goal = this._goal(dt));
     this.lvlOn = !!(m.s.hud && m.s.hud.lvl !== "off");
     const show = g && this.on && this.lvlOn;
-    if (!g) { this.P = null; this.mesh.count = 0; this.ribbon.visible = false; return; }
+    if (!g) { this.P = null; this.mesh.count = 0; return; }
     // 길 다시 잡기: 목표가 바뀌었거나 옮겨 갔거나, 길에서 벗어났거나
     this.recT -= dt;
     const moved = !this.P || this.gp.distanceTo(g.p) > (g.zone ? 4 : 25);
@@ -313,46 +307,53 @@ export class StrikeGuide {
     this._draw(show);
   }
 
+  // 화살이 지나는 선: 조종석 가운데 바로 앞(계기판 바로 위)에서 시작해, 보는 쪽으로 나갔다가 J m 앞에서 길에 합쳐진다.
+  //  길이 옆이나 뒤에 있어도 화살은 늘 화면 가운데에서 나와 가야 할 쪽으로 휜다
+  _flow(r, J, out, dir) {
+    if (r >= J) return this._at(this.sMe + r, out, dir);
+    const t = clamp((r - SHOW0) / (J - SHOW0), 0, 1) ** 1.4, u = 1 - t, A = this._f0, B = this._f1, C = this._f2, D = this._f3;
+    out.set(0, 0, 0).addScaledVector(A, u * u * u).addScaledVector(B, 3 * u * u * t).addScaledVector(C, 3 * u * t * t).addScaledVector(D, t * t * t);
+    dir.set(0, 0, 0).addScaledVector(A, -u * u).addScaledVector(B, u * u - 2 * u * t).addScaledVector(C, 2 * u * t - t * t).addScaledVector(D, t * t).normalize();
+    return out;
+  }
   _draw(show) {
     const cam = this.m.s.camera, mesh = this.mesh;
-    if (!show || !cam) { mesh.count = 0; this.ribbon.visible = false; return; }
-    const S = this.S, Lt = S[S.length - 1], s0 = this.sMe, gap = this.gap, sz = this.size;
+    if (!show || !cam) { mesh.count = 0; return; }
+    const S = this.S, Lt = S[S.length - 1], s0 = this.sMe, gap = this.gap * 0.7, sz = this.size;
     const ph = ((this.m.s.time / CYCLE) % 1) * gap;
     let n = 0;
+    const J = Math.min(this.indoor ? 16 : 40, Lt - s0 - 1);
+    if (J < SHOW0 + 2) { mesh.count = 0; return; }   // 다 왔다
+    { const f = cam.getWorldDirection(this._fw), up = _c.set(0, 1, 0).applyQuaternion(cam.quaternion);
+      // 시작점: 계기판 바로 위(시선 27도 아래). 낮게 날면 땅에 묻히지 않게 그만큼 가까이서 작게 시작한다
+      const lk = this._lk = clamp((cam.position.y - this.w.h(cam.position.x, cam.position.z) - 0.25) / 2.7, 0.3, 1), k = J * 0.3;
+      this._f0.copy(cam.position).addScaledVector(f, 5 * lk).addScaledVector(up, -2.6 * lk); this._f1.copy(this._f0).addScaledVector(f, k);
+      this._at(s0 + J, this._f3, _d); this._f2.copy(this._f3).addScaledVector(_d, -k);
+      // 갈 곳이 뒤쪽이면 가까운 옆으로 돌아 나간다 (머리 위로 넘어가지 않게)
+      { const to = _b.subVectors(this._f3, cam.position).setY(0).normalize(), fx = f.x, fz = f.z, q = Math.hypot(fx, fz) || 1, back = clamp(0.3 - (to.x * fx + to.z * fz) / q, 0, 1); if (back > 0) { const sd = (-fz * to.x + fx * to.z) >= 0 ? 1 : -1, w = back * J * 0.75 * sd; this._f1.x += (-fz / q) * w * 0.25; this._f1.z += (fx / q) * w * 0.25; this._f2.x += (-fz / q) * w; this._f2.z += (fx / q) * w; } }
+      for (const p of [this._f0, this._f1, this._f2]) p.y = Math.max(p.y, this.w.h(p.x, p.z) + (p === this._f0 ? 0.2 : 1.2)); }
     for (let s = Math.floor((s0 + SHOW0) / gap) * gap + ph; s < Math.min(Lt - 2, s0 + HIDE1) && n < MAXN; s += gap) {
       const r = s - s0; if (r < SHOW0) continue;
       const k = smooth(SHOW0, SHOW1, r) * (1 - smooth(HIDE0, HIDE1, r)) * smooth(0, 6, Lt - s);
       if (k <= 0.01) continue;
-      this._at(s, _a, _d);
+      this._flow(r, J, _a, _d);
+      if (_d.dot(this._fw) < 0 && _a.distanceTo(cam.position) < 10 && r > J * 0.5) continue;   // 되돌아오는 부분은 내 코앞을 스치지 않게
       this._frame(_a, _d, cam);   // _c = 면의 법선, _e = 옆
-      _m4.makeBasis(_e.multiplyScalar(sz), _c, _b.copy(_d).multiplyScalar(sz)); _m4.setPosition(_a);
+const z = sz * Math.min(1, clamp(_a.distanceTo(cam.position) / 5.6, 0.3, 1) * 0.3 + Math.max(0, _a.distanceTo(cam.position) - SHOW0) / 40);   // 코앞은 작게 — 앞을 가리지 않는다
+      _m4.makeBasis(_e.multiplyScalar(z), _c, _b.copy(_d).multiplyScalar(z)); _m4.setPosition(_a);
       mesh.setMatrixAt(n, _m4);
       mesh.setColorAt(n, _col.copy(COL).multiplyScalar(1.5 * k));
       n++;
     }
     mesh.count = n;
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    // 가는 띠: 길 따라 4~150m
-    const RN = this.RN, pos = this.rPos, colA = this.rCol, a0 = s0 + 3, a1 = Math.min(Lt, s0 + HIDE1), hw = this.indoor ? 0.16 : 0.3;
-    if (a1 - a0 < 4) { this.ribbon.visible = false; return; }
-    for (let i = 0; i < RN; i++) {
-      const s = a0 + ((a1 - a0) * i) / (RN - 1), r = s - s0;
-      this._at(s, _a, _d);
-      this._frame(_a, _d, cam); _b.copy(_e).multiplyScalar(hw);
-      const k = 0.32 * smooth(3, SHOW1, r) * (1 - smooth(HIDE0, HIDE1, r));
-      pos[i * 6] = _a.x - _b.x; pos[i * 6 + 1] = _a.y - _b.y; pos[i * 6 + 2] = _a.z - _b.z;
-      pos[i * 6 + 3] = _a.x + _b.x; pos[i * 6 + 4] = _a.y + _b.y; pos[i * 6 + 5] = _a.z + _b.z;
-      for (let q = 0; q < 2; q++) { colA[i * 6 + q * 3] = COL.r * k; colA[i * 6 + q * 3 + 1] = COL.g * k; colA[i * 6 + q * 3 + 2] = COL.b * k; }
-    }
-    const G = this.ribbon.geometry; G.attributes.position.needsUpdate = true; G.attributes.color.needsUpdate = true;
-    this.ribbon.visible = true;
   }
 
-  // 화살·띠의 면: 길 방향 d 를 축으로, 법선은 '위 + 카메라 쪽 절반' 에서 d 성분을 뺀 것
+  // 화살의 면: 길 방향 d 를 축으로, 법선은 '위 + 카메라 쪽 절반' 에서 d 성분을 뺀 것
   //  → 수평 구간은 바닥에 누운 화살(길을 따라 봐도 옆면만 보이지 않는다), 수직 구간은 카메라를 향해 선 화살
   _frame(p, d, cam) {
     _b.subVectors(cam.position, p).normalize();
-    _c.set(0, 1, 0).addScaledVector(_b, 0.5);
+    _c.set(0, 1, 0).addScaledVector(_b, 1.3);
     _c.addScaledVector(d, -_c.dot(d));
     if (_c.lengthSq() < 1e-5) _c.set(1, 0, 0).addScaledVector(d, -d.x);
     _c.normalize();
@@ -402,8 +403,8 @@ export class StrikeGuide {
   }
 
   dispose() {
-    this.w.scene.remove(this.mesh, this.ribbon);
-    this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.ribbon.geometry.dispose(); this.ribbon.material.dispose();
+    this.w.scene.remove(this.mesh);
+    this.mesh.geometry.dispose(); this.mesh.material.dispose();
   }
 }
 

@@ -102,7 +102,7 @@ return {
 // 궤도 요새 아크라이트 · 돌파 작전 8단계 변형 (기본맵: 별빛 아래 팔각 갑판). 요새는 늘 북동쪽 맵 밖(결정 광산 너머 허공)
 //  우주 맵이라 하늘은 그대로 두고 빛 색·안개·파편으로 단계를 나눈다 (TOD 는 space 일 때 빛 색만 바꾼다)
 //  1 햇빛 쏟아지는 태양돛 배열 침투 → 2 얼음 결정이 떠도는 화물 고리 우회 → 3 지구 그림자 경계의 주포대 교전 → 4 냉각수가 새는 방열판 숲
-//  → 5 일식 속 성벽에 갇힌 격납고 → 6 파편 폭풍이 덮친 조선 갠트리 → 7 붉게 달아오른 도킹 관제탑 공성 → 8 반응로 폭주와 결정 감염 결전
+//  → 5 일식 속 성벽에 갇힌 격납고 → 6 파편 폭풍이 덮친 호위함 조선대 → 7 붉게 달아오른 도킹 관제탑 공성 → 8 반응로 폭주와 결정 감염 결전
 //  구역 이름은 strikezones.js 의 orbit 목록, 빌더는 stagevar-kit.js 의 H (작성법: docs/map-redesign.md "단계별 변형 작성법")
 export const orbit = (() => {
 const HULL = { conc: 0x6a7282, wall: 0x2e3442, wallTop: 0x1c2029, metal: 0x384050, sand: 0x5a6274, olive: 0x3a4250, enemy: 0x6a1030, enemyGlow: 0xff3a5a, emblem: 0xff4a6a, accent: 0xa070ff, burnt: 0x1a1c22, wreck: 0x2a2e36, beam: 0xd0e0ff, rubble: [0x5a6070, 0x464c58, 0x707888, 0x3a3e48], ice: 0xc8e4ff, water: 0x3a6a8a };
@@ -114,7 +114,7 @@ return {
       brief: "남서 태양돛 배열 뒤에서 출발한다. 적이 아크라이트 갑판에 막 올라탔다. 돛 그늘에 숨어 요새 안쪽으로 파고들어라.",
       overlay: [
         { k: "banner", where: "rim", zone: ["격납고 세 동", "도킹 관제탑", "반응로 탑"], n: 4 },
-        { k: "depot", where: "rim", zone: ["셔틀 패드", "조선 갠트리"], n: 2 },
+        { k: "depot", where: "rim", zone: ["셔틀 패드", "호위함 조선대"], n: 2 },
         { k: "barricade", where: "rim", zone: ["도킹 관제탑", "감염 구역"], n: 3 },
       ],
     },
@@ -159,15 +159,15 @@ return {
       overlay: [
         { k: "wall", zone: ["반응로 탑", "도킹 관제탑", "감염 구역"], h: 7, gap: 14 },
         { k: "tower", where: "rim", zone: ["반응로 탑", "도킹 관제탑", "감염 구역", "셔틀 패드"], n: 5 },
-        { k: "flak", where: "rim", zone: ["조선 갠트리", "도킹 관제탑", "결정 광산"], n: 3 },
+        { k: "flak", where: "rim", zone: ["호위함 조선대", "도킹 관제탑", "결정 광산"], n: 3 },
         { k: "banner", where: "rim", zone: ["반응로 탑", "도킹 관제탑", "감염 구역"], n: 5 },
         { k: "barbed", where: "lane", n: 4 },
         { k: "emblem", where: "rim", zone: ["반응로 탑"], n: 1, s: 12 },
       ],
     },
     6: {
-      name: "파편 폭풍 · 조선 갠트리", tod: "storm", env: { sun: 1.6 }, weather: { kind: "debris", density: 1.4, dir: 135, wind: 3 }, start: "조선 갠트리",
-      brief: "부서진 호위함 파편이 폭풍처럼 갑판을 쓸고 지나간다. 조선 갠트리에서 출발해 봉쇄된 도킹 암과 셔틀 패드를 뚫어라.",
+      name: "파편 폭풍 · 호위함 조선대", tod: "storm", env: { sun: 1.6 }, weather: { kind: "debris", density: 1.4, dir: 135, wind: 3 }, start: "호위함 조선대",
+      brief: "부서진 호위함 파편이 폭풍처럼 갑판을 쓸고 지나간다. 호위함 조선대에서 출발해 봉쇄된 도킹 암과 셔틀 패드를 뚫어라.",
       overlay: [
         { k: "searchlight", where: "rim", zone: ["도킹 관제탑", "감염 구역", "셔틀 패드"], n: 4 },
         { k: "bunker", where: "rim", zone: ["도킹 관제탑", "감염 구역", "반응로 탑"], n: 3 },
@@ -318,7 +318,7 @@ return {
       name: "잿빛 낮 · 폐액 처리장 잠입", tod: "overcast", env: { windowGlow: 0.3, hemi: 1.6, hemiSky: 0xb0bcc4, hemiGround: 0x44484e }, weather: null, start: "폐액 처리장",
       brief: "드물게 해가 뜬 잿빛 낮이다. 남서 폐액 처리장 수로를 따라 들어간다. 수비대는 아직 저장고 안쪽에 깃발만 세워 두었다.",
       overlay: [
-        { k: "banner", where: "rim", zone: ["코어 적치장", "냉각탑", "배전 구역"], n: 4 },
+        { k: "banner", where: "rim", zone: ["코어 적치장", "냉각탑", "전력 구역"], n: 4 },
         { k: "depot", where: "rim", zone: ["코어 적치장", "냉각탑"], n: 3 },
         { k: "barricade", where: "rim", zone: ["코어 적치장", "수송정 착륙장"], n: 3 },
       ],
@@ -327,9 +327,9 @@ return {
       name: "새벽 안개 · 코어 적치장", tod: "dawn", env: { fog: { near: 200, far: 1100 }, hemi: 1.5, hemiGround: 0x44484e }, weather: { kind: "mist", density: 0.7, color: 0xb8c8c8 }, start: "코어 적치장",
       brief: "냉각탑 증기가 새벽 안개와 섞여 성 안을 덮었다. 코어 적치장 크레인 아래서 출발해 적치된 코어 상자를 되찾아라.",
       overlay: [
-        { k: "tower", where: "rim", zone: ["냉각탑", "배전 구역", "중계 능선"], n: 3, light: false },
+        { k: "tower", where: "rim", zone: ["냉각탑", "전력 구역", "중계 능선"], n: 3, light: false },
         { k: "depot", where: "rim", zone: ["코어 적치장", "수송정 착륙장", "코어 수송역"], n: 3 },
-        { k: "barricade", where: "rim", zone: ["냉각탑", "코어 사일로 고리", "배전 구역"], n: 4 },
+        { k: "barricade", where: "rim", zone: ["냉각탑", "코어 사일로 고리", "전력 구역"], n: 4 },
         { k: "banner", where: "rim", n: 4 },
       ],
     },
@@ -339,10 +339,10 @@ return {
       overlay: [
         { k: "wreck", where: "lane", n: 5 },
         { k: "crater", where: "scatter", n: 6, r: 6 },
-        { k: "rubble", where: "rim", zone: ["배전 구역", "코어 적치장", "냉각탑"], n: 4 },
+        { k: "rubble", where: "rim", zone: ["전력 구역", "코어 적치장", "냉각탑"], n: 4 },
         { k: "smoke", where: "front", n: 3, h: 100, dark: 0.7 },
         { k: "barbed", where: "rim", zone: ["코어 사일로 고리", "포로 수용 마당"], n: 3 },
-        { k: "flak", where: "rim", zone: ["배전 구역", "중계 능선"], n: 2 },
+        { k: "flak", where: "rim", zone: ["전력 구역", "중계 능선"], n: 2 },
       ],
     },
     4: {
@@ -358,8 +358,8 @@ return {
       ],
     },
     5: {
-      name: "성벽을 두른 저장고의 밤", tod: "base", env: { fog: { color: 0x0a141c } }, weather: { kind: "rain", density: 0.6, dir: 30, color: 0x9ab8c0 }, start: "배전 구역",
-      brief: "밤이다. 수비대가 포로 수용 마당과 배관 미로를 성벽으로 막았다. 배전 구역에서 출발해 붉은 탐조등 사이 성문 틈을 노려라.",
+      name: "성벽을 두른 저장고의 밤", tod: "base", env: { fog: { color: 0x0a141c } }, weather: { kind: "rain", density: 0.6, dir: 30, color: 0x9ab8c0 }, start: "전력 구역",
+      brief: "밤이다. 수비대가 포로 수용 마당과 배관 미로를 성벽으로 막았다. 전력 구역에서 출발해 붉은 탐조등 사이 성문 틈을 노려라.",
       overlay: [
         { k: "wall", zone: ["포로 수용 마당", "배관 미로", "북동 연병장"], h: 8, gap: 14 },
         { k: "tower", where: "rim", zone: ["포로 수용 마당", "배관 미로", "북동 연병장", "코어 사일로 고리"], n: 5 },

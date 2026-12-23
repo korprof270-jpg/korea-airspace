@@ -150,7 +150,7 @@ function port(w, K) {
   w.pool(285, -5.4, 62, 30, CYA, 0.12);
 }
 
-// ── 서: 상류 수문 ── 문 셋(가운데는 높이 들려 있어 통과 가능)·권양기 탑·취수탑·펌프장
+// ── 서: 상류 수문 ── 문 셋(가운데는 높이 들려 있어 통과 가능)·승강기 탑·취수탑·펌프장
 function floodgate(w, K) {
   const X = GATE_X, STEEL = 0x3d6a8a;
   basin(w, -1);
@@ -158,7 +158,7 @@ function floodgate(w, K) {
   const piers = [[23.5, 3], [48, 4], [72, 4], [96.5, 3]];
   for (const [zc, dz] of piers) {
     conc(w, X, -7.6, zc, 7, 26, dz, 0x5a606c);
-    w.box(X, 18.4, zc, 6, 5.2, Math.max(dz, 4) + 1, 0x66758a, { mat: "lit:facadelit", tile: 12, ao: false });               // 권양기 탑
+    w.box(X, 18.4, zc, 6, 5.2, Math.max(dz, 4) + 1, 0x66758a, { mat: "lit:facadelit", tile: 12, ao: false });               // 승강기 탑
     P(w, X, 23.6, zc, 6.6, 0.5, Math.max(dz, 4) + 1.6, 0x343943); glow(w, X, 23.5, zc, 6.7, 0.14, Math.max(dz, 4) + 1.7, CYA);
     for (const e of [-1, 1]) glow(w, X + e * 3.56, -4.5, zc, 0.1, 16, 0.5, dim(CYA, 0.7));
     K.beacons.push([X, 24.8, zc, 0.5]);

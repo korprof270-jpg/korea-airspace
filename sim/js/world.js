@@ -745,7 +745,6 @@ const GATE_COLORS = { idle: 0xff6a12, next: 0x25ff6a, after: 0x1f9bff, done: 0x3
 const GATE_POWER = { idle: 1.7, next: 3.2, after: 2.0, done: 0.12 };
 const _l0 = new THREE.Vector3(), _l1 = new THREE.Vector3();
 
-export const ZONE_D = 12;   // 구간(zone)의 길이(m)
 let _feather = null;
 export function featherG() {   // 깃대 쪽이 x=0, 높이 0~1, 폭 1 인 깃털 깃발
   if (_feather) return _feather;
@@ -755,7 +754,7 @@ export function featherG() {   // 깃대 쪽이 x=0, 높이 0~1, 폭 1 인 깃�
 
 export class Gate {
   // def: { t: square|ring|flag|arch|hoop|zone, p:[x,y,z], yaw(도), pitch(도), w, h, r, k(크기 배율), cy(깃발: 통과 중심 높이) }
-  //  zone = 틀 없는 구간: 폭 w, 높이 lo~hi 범위를 지나가면 통과 (모두 실제 미터)
+  //  zone = 지형 단면(face): 틀 없이 그 자리의 뚫린 면을 지나가면 통과 (race.js terrainFaces 가 잰다)
   constructor(def, world, index) {
     this.def = def;
     this.index = index;
@@ -845,13 +844,20 @@ export class Gate {
         this.group.add(fl);
       }
     } else if (this.type === "zone") {
-      // 구간: 앞뒤 모서리 표시와 길이 방향 가는 선만 둔다. 가운데는 완전히 비어 있다
-      const hw = (this.w = d.w) / 2, lo = (this.lo = d.lo), hi = (this.hi = d.hi), D = ZONE_D / 2; this.h = hi - lo;
-      for (const sx of [-1, 1]) for (const [y, sy] of [[lo, 1], [hi, -1]]) {
-        this._bar(V(sx * hw, y, -D), V(sx * hw, y, D), 0.05);
-        for (const z of [-D, D]) { this._bar(V(sx * hw, y, z), V(sx * (hw - 2.2), y, z), 0.13); this._bar(V(sx * hw, y, z), V(sx * hw, y + sy * 1.8, z), 0.13); }
+      // 지형 단면: 뚫린 모양 그대로의 옅은 면(다음 지점에만)과, 땅·벽·천장에 붙는 얇은 띠. 틀도 부피도 없다
+      const F = (this.face = d.face), n = F.lo.length, mid = Math.round(-F.x0 / F.dx); this.w = (n - 1) * F.dx; this.lo = F.lo[mid]; this.hi = F.hi[mid]; this.h = this.hi - this.lo;
+      const pos = [], cl = [], ix = [], K = 5, ex = (i) => F.x0 + i * F.dx + (i === 0 && F.wl ? -0.6 : i === n - 1 && F.wr ? 0.6 : 0);
+      for (let i = 0; i < n; i++) for (let k = 0; k <= K; k++) {
+        const t = k / K, edge = Math.min(1, (F.wl ? 9 : i) / 3, (F.wr ? 9 : n - 1 - i) / 3), top = F.st[i] ? 0.45 : 0;   // 트인 쪽은 스르르 사라진다
+        pos.push(ex(i), F.lo[i] + (F.hi[i] - F.lo[i]) * t, 0); const v = edge * (top + (1 - top) * (1 - t) ** 1.5); cl.push(v, v, v);
+        if (i < n - 1 && k < K) { const a = i * (K + 1) + k; ix.push(a, a + K + 1, a + 1, a + 1, a + K + 1, a + K + 2); }
       }
-      this.veil = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, D * 2).rotateX(-Math.PI / 2).translate(0, lo + 0.05, 0), this.veilMat);
+      const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(cl, 3)); geo.setIndex(ix);
+      this.veilMat.vertexColors = true; this.veilMat.opacity = world.night ? 0.13 : 0.22;
+      this.veil = new THREE.Mesh(geo, this.veilMat);
+      const seg = (ax, ay, bx, by) => { if (Math.hypot(bx - ax, by - ay) < 4) this._bar(V(ax, ay), V(bx, by), 0.07); };
+      for (let i = 0; i < n - 1; i++) { if (F.sb[i] && F.sb[i + 1]) seg(ex(i), F.lo[i] + 0.1, ex(i + 1), F.lo[i + 1] + 0.1); if (F.st[i] && F.st[i + 1]) seg(ex(i), F.hi[i] - 0.1, ex(i + 1), F.hi[i + 1] - 0.1); }
+      this.group.visible = false;   // 다음 · 그다음 지점일 때만 보인다
     } else if (this.type === "arch") {
       // 공기 아치: 반원 아래를 통과 (p 는 바닥 중앙)
       const R = (this.r = (d.r || 3.2) * K);
@@ -895,7 +901,7 @@ export class Gate {
     switch (this.type) {
       case "square": return Math.abs(x) < this.w / 2 && Math.abs(y) < this.h / 2;
       case "ring": case "hoop": return x * x + y * y < this.r * this.r;
-      case "zone": return Math.abs(x) < this.w / 2 && y > this.lo - 0.5 && y < this.hi + 0.5;
+      case "zone": { const F = this.face, i = Math.round((x - F.x0) / F.dx); if (i < -1 || i > F.lo.length) return false; const k = Math.max(0, Math.min(F.lo.length - 1, i)); return y > F.lo[k] - 1.5 && y < F.hi[k] + 2.5; }
       case "flag": return Math.abs(x) < this.w / 2 && y > -0.5 && y < this.h + 4;
       case "arch": return y > -0.5 && x * x + y * y < this.r * this.r;
     }
@@ -910,6 +916,7 @@ export class Gate {
     // 지나간 게이트는 틀까지 어둡게, 다음 게이트는 빛막을 켠다
     this.mat.color.setHex(s === "done" ? 0x3a4050 : 0x111111);
     if (this.veil) this.veil.visible = s === "next";
+    if (this.face) { this.group.visible = s === "next" || s === "after"; this.mat.emissiveIntensity = this.power = s === "next" ? 1.5 : 0.7; }
   }
 }
 

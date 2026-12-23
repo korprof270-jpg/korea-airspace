@@ -7,8 +7,6 @@ import { buildCitadel } from "./citadel.js";
 
 const V3 = THREE.Vector3;
 export const SITE_NAMES = { radar: "레이더 기지", fuel: "연료 저장소", flak: "방공 진지", armory: "무기고", relay: "통신 중계소", bunker: "지휘 벙커", mine: "채굴 시설", dock: "조선 도크", power: "발전소", fort: "적 본진 요새", citadel: "적 본진 요새" };
-export const CITADEL_R = 58;
-export const CITADEL_TOWERS = Array.from({ length: 6 }, (_, i) => { const a = ((i + 0.5) / 6) * Math.PI * 2; return [Math.cos(a) * (CITADEL_R + 3), Math.sin(a) * (CITADEL_R + 3)]; });   // 탑 자리 (회전 0 기준)
 export const SITE_KEYS = ["radar", "fuel", "flak", "armory", "relay", "bunker", "mine", "dock", "power"];   // 구역 9곳이 모두 다르게
 
 let MATS = null;
@@ -24,7 +22,7 @@ const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 
 // w: world, p: 지면 중심, key: 시설 종류, rot: 회전(라디안). 반환: 정리 함수
 // k: 요새(citadel) 반지름 배율 — 실내 맵의 지상 출구 광장처럼 좁은 곳은 작게 (성벽 둘레·탑 자리만 줄고 높이는 그대로)
 export function buildSite(w, p, key, rot = 0, k = 1, cfg = null) {
-  if (key === "citadel") return buildCitadel(w, p, k, cfg, CITADEL_R, CITADEL_TOWERS);   // 공성전 방어기지 (citadel.js)
+  if (key === "citadel") return buildCitadel(w, p, k, cfg, rot);   // 공성전 방어기지 (citadel.js)
   const M = mats(), g = new THREE.Group(), cols = [];
   g.position.copy(p); g.rotation.y = rot;
   const q = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), rot);

@@ -11,7 +11,7 @@
 //    첫 스테이지도 출발 기지(w.stage.home)에서 날아가서. 협동은 아무나 먼저 발견하면 모두 시작 (방장이 판정)
 //  · 다음 파·증원·보스는 바깥에서 들어온다: 조종사에게서 바깥 150m(실내 80m, 또는 안 보이는 곳) 안에는 나타나지 않고, 구역 건너편·비행로 어귀에서 날아오거나 걸어 들어온다 (_okSpot · _inbound)
 //  · 작전 3 이상 승리 → 훈장(🎖, OPS.medal — 묶음 최종전 5·7·12·15 는 더 많이, 첫 승리 +1): 격납고에서 파츠·스킬 Lv.11~20 강화 (포인트와 함께)
-//  · ⓟ로 8가지 업그레이드(레이저·미사일·장갑·실드 발생기·자가 수리·부스터 증폭·스킬·냉각) 최대 15단계, 5·10·15단계 특수 효과(strikeperks.js), 다음 작전으로 이어 가면 ⓟ·업그레이드 유지 · 목숨 7개(작전 7부터 6개, 500ⓟ로 하나 더) · 1~4인 협동(방장 기준 진행) · 혼자면 AI 윙맨 3기
+//  · ⓟ로 8가지 업그레이드(레이저·미사일·내구도·실드 발생기·장갑·부스터 증폭·스킬·냉각) 최대 15단계, 5·10·15단계 특수 효과(strikeperks.js), 다음 작전으로 이어 가면 ⓟ·업그레이드 유지 · 목숨 7개(작전 7부터 6개, 500ⓟ로 하나 더) · 1~4인 협동(방장 기준 진행) · 혼자면 AI 윙맨 3기
 import * as THREE from "../../vendor/three.module.min.js";
 import { CombatMode } from "./combatmode.js";
 import { drawCombatHud } from "../combathud.js";
@@ -21,8 +21,10 @@ import { registerMode } from "../session.js";
 import { NetGame } from "../netgame.js";
 import { AosShop } from "./aos-hud.js";
 import { BossBrain } from "./bossbrain.js";
+import { shieldSkin } from "../shieldskin.js";   // 장갑에 붙는 보호판
 import { installSteps } from "./strikesteps.js";   // 구역 임무 순서: 전원 끊기 → 본 임무 → 마무리
-import { buildSite, SITE_NAMES, CITADEL_TOWERS } from "./strikesites.js";
+import { buildSite, SITE_NAMES } from "./strikesites.js";
+import { citadelPlan, CITADEL_R } from "./citadel.js";
 import { ZONES, zoneGoal } from "./strikezones.js";
 import { LANES } from "./strikelanes.js";
 import { StrikeRoute } from "./strikeroute.js";
@@ -238,10 +240,14 @@ export class StrikeMode extends CombatMode {
     this.gate = SV ? new V3(SV.gate[0], w.h(SV.gate[0], SV.gate[1]), SV.gate[1]) : this._gs(fin.x - this.axis.x * 125, fin.z - this.axis.z * 125, 30, 10).clone();
     // 실내 맵(def.indoor): 함선·초거대 유닛 없이 방에 맞는 실내 보스. 묶음 최종전(변형 surface)은 지상 출구 광장에서 — 거기서는 큰 보스도 된다
     this.indoor = !!w.def.indoor; this.surfDef = SV && SV.surface && w.def.surface ? w.def.surface : null;
-    this.sgK = this.surfDef ? this.surfDef.siegeK || 0.6 : 1;   // 광장은 좁아서 요새를 작게
-    this.siteGone = [buildSite(w, fin, "citadel", 0, this.sgK, this.s.cfg)];
+    // 요새 크기: 공성전은 반지름 2배(면적 4배), 본진 앞 결전만 하는 작전은 1배(결전장이 성벽 밖 바로 앞이라). 지상 광장은 폭에 맞춰, 출발 자리가 가까운 맵은 그만큼 작게
+    const siege = this.op.last === "siege";
+    this.sgK = this.surfDef ? (siege ? 1.1 : this.surfDef.siegeK || 0.6) : siege ? clamp((this.D0 - 95) / CITADEL_R, 1, 2) : 1;
+    this.sgR = CITADEL_R * this.sgK; this.sgRot = Math.atan2(-this.axis.z, -this.axis.x); this.sgP = citadelPlan(this.sgK, this.sgRot);
+    this.bossAt = siege && !this.surfDef && this.sgR > 80 ? this._gs(fin.x - this.axis.x * (this.sgR + 72), fin.z - this.axis.z * (this.sgR + 72), 30, 10).clone() : this.gate;   // 공성전 뒤 튀어나오는 대장: 성벽 밖
+    this.siteGone = [buildSite(w, fin, "citadel", this.sgRot, this.sgK, this.s.cfg)];
     this.used = [this.home.clone(), fin.clone(), this.gate.clone()];
-    { const Z = ZONES[s.map.id]; this.zones = Z && Z.length >= 4 ? Z.filter((z) => Math.hypot(z.x - fin.x, z.z - fin.z) > 110 && Math.hypot(z.x - this.gate.x, z.z - this.gate.z) > 60 && Math.hypot(z.x - A.x, z.z - A.z) > 50) : null; if (this.zones && this.zones.length < 4) this.zones = null; }
+    { const Z = ZONES[s.map.id]; this.zones = Z && Z.length >= 4 ? Z.filter((z) => Math.hypot(z.x - fin.x, z.z - fin.z) > Math.max(110, this.sgR + 32) && Math.hypot(z.x - this.gate.x, z.z - this.gate.z) > 60 && Math.hypot(z.x - A.x, z.z - A.z) > 50) : null; if (this.zones && this.zones.length < 4) this.zones = null; }
     // 비행로 그래프: 구역 이웃(비행로로 이어진 곳) + 구역 사이 길 (strikeroute.js)
     if (this.zones) this.route = new StrikeRoute(LANES[s.map.id] || [], this.zones);
     this._cands();
@@ -353,7 +359,7 @@ export class StrikeMode extends CombatMode {
     if (si === this.N - 1) {
       const sf = !!this.surfDef, fb = o.boss || (sf ? "surfTitan" : null);   // 지상 출구 광장: 요새를 깨면 큰 보스가 안뜰에 내려선다
       if (sf) return this._surfA(o, fb);   // 실내 맵 묶음 최종전: 1단계 지하(저류조) → 2단계 지상 (_goSurf)
-      if (o.last === "siege") return { type: "siege", pos: this.fin.clone(), name: sf ? "지상 출구 광장 · 요새 공성전" : "적 본진 요새 · 공성전", waves: [{ siege: true }].concat(fb ? [{ boss: fb, final: true, at: this.gate }] : []), final: !fb, last: true, surf: sf };
+      if (o.last === "siege") return { type: "siege", pos: this.fin.clone(), name: sf ? "지상 출구 광장 · 요새 공성전" : "적 본진 요새 · 공성전", waves: [{ siege: true }].concat(fb ? [{ boss: fb, final: true, at: this.bossAt }] : []), final: !fb, last: true, surf: sf };
       return { type: "final", pos: this.gate.clone(), name: sf ? "지상 출구 광장 · 최종 결전" : "적 본진 성문 앞 · 최종 결전", waves: this._fightWaves(si, o.boss), final: true, last: true, surf: sf };
     }
     const opts = this.optsFor === si && this.opts ? this.opts : this._options(si);
@@ -378,7 +384,7 @@ export class StrikeMode extends CombatMode {
   }
   _surfB(a) {
     const fb = a.fb;
-    if (a.kind === "siege") return { type: "siege", pos: this.fin.clone(), name: "지상 출구 광장 · 요새 공성전", waves: [{ siege: true }].concat(fb ? [{ boss: fb, final: true, at: this.gate }] : []), final: !fb, last: true, surf: true, surfB: true };
+    if (a.kind === "siege") return { type: "siege", pos: this.fin.clone(), name: "지상 출구 광장 · 요새 공성전", waves: [{ siege: true }].concat(fb ? [{ boss: fb, final: true, at: this.bossAt }] : []), final: !fb, last: true, surf: true, surfB: true };
     return { type: "final", pos: this.gate.clone(), name: "지상 출구 광장 · 최종 결전", waves: [{ boss: fb, final: true }], final: true, last: true, surf: true, surfB: true };
   }
   // 1단계 확보 → 지하에 남은 적을 치우고 2단계(지상) 준비: 짧은 정비, 수직구로 오르는 길 안내
@@ -410,7 +416,7 @@ export class StrikeMode extends CombatMode {
     const w = this.s.world, inZone = (this.phase === "fight" || this.phase === "rest") && this.target;
     const xs = !a.isPlayer || !this.mx || !this.mx.xk || this.phase !== "fight" ? null : this._xSpawn();   // 붕괴 탈출 중: 전선 앞 중간 지점에서
     if (xs) return xs;
-    const base = inZone && this.sp ? this.sp.pos.clone() : inZone ? this.target.clone().addScaledVector(this.axis, this.st && this.st.type === "siege" ? -110 : -45) : this.cur || this.home;   // sp: 이번 스테이지 출발점
+    const base = inZone && this.sp ? this.sp.pos.clone() : inZone ? this.target.clone().addScaledVector(this.axis, this.st && this.st.type === "siege" ? -(this.sgR + 52) : -45) : this.cur || this.home;   // sp: 이번 스테이지 출발점
     const p = base.clone(); p.y = w.h(p.x, p.z) + (a.isPlayer ? 4 : 12);
     if (!a.isPlayer) { p.x += (Math.random() - 0.5) * 20; p.z += (Math.random() - 0.5) * 20; }
     if (this.st && this.st.surf && inZone) p.y = Math.max(p.y, this.surfDef.y + (a.isPlayer ? 4 : 12));   // 지상 결전: 재출격도 지상에서만
@@ -443,9 +449,9 @@ export class StrikeMode extends CombatMode {
     L.laserDmg = L0.laserDmg + SV.fire(u.fire); L.mDmg = L0.mDmg + SV.mDmg(u.missile); L.mCap = (L0.mCap || 0) + SV.mCap(u.missile); L.mStart = (L0.mStart || 0) + SV.mStart(u.missile);
     L.thrust = L0.thrust || 0; this.combat.boostAmp = SV.amp(u.move); L.boostDur = (L0.boostDur || 0) + SV.bDur(u.move) / 6;   // 부스터: 속도 대신 피해 증폭 (6초 기준)
     L.gauge = (L0.gauge || 0) + SV.gauge(u.skill);   // (예전에는 주석 안에 묻혀 스킬 업그레이드가 듣지 않았다)
-    L.regen = (L0.regen || 0) + SV.regen(u.regen); L.spawnShield = (L0.spawnShield || 0) + (u.shield ? SV.shAmt(u.shield) : 0);
+    L.regen = (L0.regen || 0); L.spawnShield = (L0.spawnShield || 0) + (u.shield ? SV.shAmt(u.shield) : 0);
     L.heat = (L0.heat || 0) - SV.heat(u.cool); L.cool = (L0.cool || 0) + SV.cool(u.cool);
-    L.crash = (L0.crash || 0) - (u.armor >= 10 ? 0.5 : 0);   // 장갑 10: 충돌 내성 — 충돌 피해 절반 (combatmode.onImpact 가 L.crash 를 곱한다: 강한 충돌 40% → 20%)
+    L.crash = (L0.crash || 0) - (u.armor >= 10 ? 0.5 : 0);   // 내구도 10: 충돌 내성 — 충돌 피해 절반 (combatmode.onImpact 가 L.crash 를 곱한다: 강한 충돌 40% → 20%)
     this.combat.lockNeed = (this.lockNeed0 || this.combat.lockNeed) * (u.missile >= 10 ? 0.75 : 1);   // 미사일 10: 락온 빨리
     const ak = this.combat._acro(), mh = PLAYER_HP * (1 + (L0.hp || 0)) * (1 + SV.armor(u.armor)) * ak, d = mh - me.maxHp; me._acroK = ak;   // 아크로 보정 포함
     me.maxHp = mh; me.hp = init ? mh : clamp(me.hp + Math.max(0, d), 0, mh);
@@ -767,7 +773,7 @@ export class StrikeMode extends CombatMode {
   }
   // 스테이지 출발점: 구역 중심에서 비행로를 거슬러 60m(공성 140m) 떨어진 곳, 구역을 바라본다. 막혀 있으면 위로
   _startPos() {
-    const w = this.s.world, to = this.target, st = this.st, W = this.wps || [], D = Math.max(st.type === "siege" ? 140 : 60, this.bar ? this.bar.R + 26 : 0);   // 장벽이 있으면 그 바깥
+    const w = this.s.world, to = this.target, st = this.st, W = this.wps || [], D = Math.max(st.type === "siege" ? this.sgR + 82 : 60, this.bar ? this.bar.R + 26 : 0);   // 장벽이 있으면 그 바깥
     if (st.surf) { const S = this.surfDef, p = new V3(S.sp[0], S.y + 12, S.sp[1]); return { pos: p, yaw: Math.atan2(-(to.x - p.x), -(to.z - p.z)) }; }   // 지상 출구 광장: 수직구 꼭대기 옆
     const pts = [this.wpFrom || this.cur].concat(W.slice(0, -1)).concat([to]);   // 출발 → 꺾은 점들 → 구역
     let p = null, need = D;
@@ -791,7 +797,7 @@ export class StrikeMode extends CombatMode {
   // 구역 진입 반경 (수평 거리, 높이는 상관없음): 장소 반경의 1.2배(최소 45m) · 결전장 80m · 공성 130m
   _enterR() {
     const st = this.st;
-    if (st.type === "siege") return 130;
+    if (st.type === "siege") return this.sgR + 72;
     if (st.type === "final") return 80;
     const z = this.zones && st.zi !== undefined ? this.zones[st.zi] : null;
     return Math.max(45, ((z && z.r) || 30) * 1.2);
@@ -955,7 +961,7 @@ export class StrikeMode extends CombatMode {
       if (a.calmHome) { if (a.ai && !a.unit) { a.ai.home = a.calmHome; a.ai.roam = null; } else if (a.unit && a.unit.home) a.unit.home.copy(a.calmHome); a.calmHome = null; }
     }
     this._evtStart();   // 구역 이벤트 (strikemissions.js)
-    if (this.perks) this.perks.newStage();   // 장갑 15: 최후의 버팀은 스테이지마다 1번
+    if (this.perks) this.perks.newStage();   // 내구도 15: 최후의 버팀은 스테이지마다 1번
     if (this.sub && !this.sub.done) { for (const it of this.sub.items) if (it.a && it.a.alive) this.combat.removeActor(it.a); this.sub.done = true; }
     const T = this.st.type;
     if (this.st.surfB) { this.s.world.def._surf = true; this._surfPurge(new Set(this.list)); }   // 지상 결전: 지하 잔당 정리 (협동 손님도) — 지상에 미리 놓인 적은 빼고
@@ -1238,21 +1244,20 @@ export class StrikeMode extends CombatMode {
   _setupSiege() {
     const c = this.combat, w = this.s.world, C = this.fin, lvl = this.lvl;
     const bat = [];
-    for (let i = 0; i < 8; i++) {
-      const a0 = (i / 8) * Math.PI * 2 + 0.2, r = (i % 2 ? 44 : 78) * this.sgK, x = C.x + Math.cos(a0) * r, z = C.z + Math.sin(a0) * r;
+    for (const [px, pz] of this.sgP.bats) {
+      const [x, z] = this._dryNear(C.x + px, C.z + pz);
       const t = c.spawnTurret(x, z, 1, { name: "방공 포대", hp: Math.round(200 * lvl), range: 120 }); t.bat = true; bat.push(t);
     }
     this._push(bat);
     const gens = [];
-    for (let i = 0; i < 3; i++) { const a0 = (i / 3) * Math.PI * 2 + 0.3, x = C.x + Math.cos(a0) * 26 * Math.max(0.7, this.sgK), z = C.z + Math.sin(a0) * 26 * Math.max(0.7, this.sgK); const g = c.spawnTurret(x, z, 1, { name: "실드 발생기", hp: Math.round(320 * lvl), range: 70 }); g.shieldGen = true; g.gen = true; g.invulnerable = true; gens.push(g); }
+    for (const [px, pz] of this.sgP.gens) { const [x, z] = this._dryNear(C.x + px, C.z + pz); const g = c.spawnTurret(x, z, 1, { name: "실드 발생기", hp: Math.round(320 * lvl), range: 70 }); g.shieldGen = true; g.gen = true; g.invulnerable = true; gens.push(g); }
     this._push(gens);
     const core = c.spawnCore(C.x, C.z, 1, { name: "요새 핵심", hp: Math.round(2400 * lvl) });
     core.invulnerable = true; core.core = true; core.isStageBoss = true; if (this.st && this.st.final) core.stBoss = true;   // 뒤에 최종 보스가 없을 때만 핵심이 마지막 (지상 광장은 보스가 이어진다)
     this._push([core]); this.coreA = core;
-    this._push(this._group(["robot", Math.round(2 * this.op.cnt), "tank", 1, "drone", Math.round(3 * this.op.cnt)], C, -60 * this.sgK, 40 * this.sgK));
-    const mk = (r, col, o) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 16), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); w.scene.add(m); this.gfx.push(m); return m; };
-    this.bubble = mk(19 * Math.max(0.7, this.sgK), 0x5ab4ff, 0.16); this.bubble.position.set(C.x, w.h(C.x, C.z) + 4, C.z);
-    this.genB = gens.map((g) => { const b = mk(4, 0xffb02e, 0.22); b.position.copy(g.pos); return b; });
+    this._push(this._group(["robot", Math.round(2 * this.op.cnt), "tank", 1, "drone", Math.round(3 * this.op.cnt)], C, -0.55 * this.sgR, 0.5 * this.sgR));
+    this.genB = gens.map((g) => shieldSkin(g, { hp: g.maxHp * 0.6, brk: () => { g.invulnerable = false; } }));
+    this.bubble = shieldSkin(core, { hp: core.maxHp * 0.5, brk: () => { for (const g of gens) if (g.alive) c.kill(g, null); if (this.sgPh === 1) this.sgPh = 2; } });   // 실드: 핵심·발전기 장갑에 붙은 보호판
     this.sgPh = 1; this.barT = 5; this.rfN = 0;
     this._redFog();
   }
@@ -1260,23 +1265,22 @@ export class StrikeMode extends CombatMode {
     const L = this.list, me = this.me, c = this.combat, w = this.s.world;
     if (this.sgPh === 1 && !L.some((a) => a.bat && a.alive)) {
       this.sgPh = 2; for (const a of L) if (a.gen) a.invulnerable = false;
-      if (this.genB) { this._dispose(this.genB); this.genB = null; }
+      if (this.genB) { for (const b of this.genB) b.dispose(); this.genB = null; }
       this.s.hud.toast("포대 끝 — 이제 실드 발전기 3대", "#ffb02e", 2.6, 26); this.s.game.sound.play("lap");
       if (this.auth) this._reinforce();
     }
     if (this.sgPh === 2 && !L.some((a) => a.gen && a.alive)) {
       this.sgPh = 3; if (this.coreA) { this.coreA.invulnerable = false; this.coreA.bossBar = { name: "요새 핵심" }; }
-      if (this.bubble) { this.s.world.scene.remove(this.bubble); this.bubble = null; }
+      if (this.bubble) { this.bubble.visible = false; this.bubble = null; }
       this.s.hud.toast("실드가 꺼졌다 — 핵심을 쏴!", "#35ff7a", 2.6, 28); this.s.game.sound.play("bigkill");
       if (this.auth) this._reinforce();
     }
-    if (this.bubble) this.bubble.material.opacity = 0.13 + 0.05 * Math.sin(this.s.time * 4);
     // 요새 포격: 탑에서 내 기체 쪽으로 일제 사격 (곧게 날아오는 미사일)
     if (this.coreA && this.coreA.alive && me.alive && (this.barT -= dt) <= 0) {
       this.barT = Math.max(2.2, 5 - this.op.k * 0.5) * (this.sgPh === 3 ? 0.7 : 1);
       const C = this.fin, n = 2 + (this.sgPh === 3 ? 2 : 0);
       for (let i = 0; i < n; i++) {
-        const [t0, s0] = CITADEL_TOWERS[Math.floor(Math.random() * CITADEL_TOWERS.length)], tx = t0 * this.sgK, tz = s0 * this.sgK, o = new V3(C.x + tx, w.h(C.x + tx, C.z + tz) + 33, C.z + tz);
+        const [t0, s0] = this.sgP.towers[Math.floor(Math.random() * this.sgP.towers.length)], tx = t0, tz = s0, o = new V3(C.x + tx, w.h(C.x + tx, C.z + tz) + 33, C.z + tz);
         if (o.distanceTo(me.pos) > 260 || !this.combat.w.col.visible(o, me.pos, 1.5)) continue;   // 공정한 사선: 탑에서 보이지 않으면 쏘지 않는다
         c.fireMissile(this.coreA, o, _v.copy(me.pos).sub(o).normalize(), me, Math.round(18 * this.lvl));
       }

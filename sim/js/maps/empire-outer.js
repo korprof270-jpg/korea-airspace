@@ -250,7 +250,7 @@ function canal(w, K) {
   }
   K.blink.add(px - 9, 35.6, Z + 8, RED, 0.5, 0);
   w.gap("양수장 아래", px, 1.5, Z, 90, 22, 13, 400); w.gap("송수관 아래", px, 7, -258, 90, 22, 12, 250);
-  // 수문(임무 장치): 둑 위 탑 둘과 권양기 보, 반쯤 들어 올린 문짝(아래 12 m 가 비어 있다)
+  // 수문(임무 장치): 둑 위 탑 둘과 승강기 보, 반쯤 들어 올린 문짝(아래 12 m 가 비어 있다)
   const gx = 96;
   for (const z of [Z - hw - 4.6, Z + hw + 4.6]) { w.box(gx, 0, z, 6, 26, 3.2, BLK, PANEL); glow(w, gx - 3.1, 6, z, 0.12, 16, 0.6, TEAL); }
   w.box(gx, 22, Z, 5, 5, hw * 2 + 6, IRON, PANEL); deco(w, gx, 27, Z, 5.6, 0.5, hw * 2 + 12.6, HAZ, { mat: "std:hazard", tile: 2 });

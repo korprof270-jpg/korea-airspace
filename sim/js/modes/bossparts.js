@@ -6,6 +6,7 @@
 //  · 마디(열차·지네)마다 몸 충돌 상자를 붙인다 (탄이 마디에 맞으면 보스 피해)
 //  · 형태 변화(def.form[단계]): spd 걷는 빠르기 · orbit 비행 궤도 빠르기 · float 둥실 떠다니기 · drop 그 부위를 스스로 떼어 던진다
 import * as THREE from "../../vendor/three.module.min.js";
+import { shieldSkin } from "../shieldskin.js";   // 장갑에 붙는 보호판
 
 const V3 = THREE.Vector3, _v = new V3(), _w = new V3();
 const WEAK_HP = 1e6, WEAK_K = 2.2, PASS = 0.4;
@@ -209,8 +210,7 @@ export class BossRig {
       this.devs.push(d);
     });
     if (this.devs.some((d) => d.role === "shield")) {
-      this.dome = new THREE.Mesh(new THREE.SphereGeometry(R * 1.7 + 3.5, 20, 14), new THREE.MeshBasicMaterial({ color: 0x4aa8ff, transparent: true, opacity: 0.04, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-      this.dome.userData.keep = true; this.w.scene.add(this.dome);
+      this.dome = shieldSkin(this.a, { max: 18, hp: this.a.maxHp * 0.12, brk: () => { for (const d of this.devs) if (d.alive && d.role === "shield") this.breakDev(d); } });
     }
     this._hud();
   }
@@ -277,7 +277,7 @@ export class BossRig {
     // 방어막 (장치가 살아 있고 EMP·노출이 아닐 때)
     if (this.dome) {
       const sh = this.devs.some((d) => d.alive && d.role === "shield" && d.k > 0.2) && !(b.empT > 0) && !(this.ex > 0);
-      this.dome.visible = sh; if (sh) { this.dome.position.copy(a.pos); this.dome.material.opacity = 0.04 + 0.012 * Math.sin(this.m.s.time * 2.4); }
+      this.dome.visible = sh;
     }
     // 방치: 시간이 갈수록 세진다 (장치 하나를 부수면 잠시 풀린다). 발전기는 보스를 회복시킨다
     if (liveN && !(this.ex > 0)) {
@@ -375,7 +375,7 @@ export class BossRig {
       if (d.act && d.act.alive) this.c.removeActor(d.act);
       this.w.scene.remove(d.mesh, d.link); d.mesh.visible = false;
     }
-    if (this.dome) { this.w.scene.remove(this.dome); this.dome.geometry.dispose(); this.dome.material.dispose(); this.dome = null; }
+    if (this.dome) { this.dome.dispose(); this.dome = null; }
     if (this.core) { this.w.scene.remove(this.core); this.core.geometry.dispose(); this.core.material.dispose(); this.core = null; }
     this.a.guardK = 0; this.a.rigHud = null; this.devs = []; this.done = true;
   }

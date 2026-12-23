@@ -1,4 +1,4 @@
-// 기계제국 수도의 공업 구역: 적층 공장 블록(터널), 용광로 구덩이와 쇳물 국자 갠트리, 굴뚝, 조립동과 오가는 갠트리 크레인,
+// 기계제국 수도의 공업 구역: 적층 공장 블록(터널), 용광로 구덩이와 쇳물 국자 크레인, 굴뚝, 조립동과 오가는 대형 크레인,
 // 드론 부품이 흐르는 거대 컨베이어 다리 둘, 케이블 숲, 첨탑에서 뻗는 에너지선 철탑
 import * as THREE from "../../vendor/three.module.min.js";
 import {
@@ -56,7 +56,7 @@ export function hives(w, K) {
   });
 }
 
-// ── 용광로 구덩이: 낮은 경고 턱, 흐르는 쇳물, 위로 번지는 열기, 쇳물을 붓는 국자 갠트리, 불티 ──
+// ── 용광로 구덩이: 낮은 경고 턱, 흐르는 쇳물, 위로 번지는 열기, 쇳물을 붓는 국자 크레인, 불티 ──
 const PIT_RY = [0, 30, -50];
 export function foundry(w, K) {
   const lt = lavaTexture();
@@ -80,7 +80,7 @@ export function foundry(w, K) {
     // 열기: 가산 원통
     const hm = new THREE.Mesh(new THREE.CylinderGeometry(R - 6, R - 3.5, 36, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xff5a14, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     hm.position.set(cx, -PIT_D + 18, cz); hm.renderOrder = 6; w.scene.add(hm);
-    // 국자 갠트리: 양쪽 A자 다리 + 거더, 국자(국자 입에서 쇳물이 떨어진다)
+    // 국자 크레인: 양쪽 A자 다리 + 거더, 국자(국자 입에서 쇳물이 떨어진다)
     const ry = PIT_RY[i] || 0, P = local(cx, cz, ry), U = R + 7, GY = 24;
     for (const su of [-1, 1]) {
       for (const sv of [-1, 1]) { const [ax, az] = P(su * U, sv * 5); const [tx, tz] = P(su * U, 0); beam(w, [ax, 0, az], [tx, GY, tz], 1.3, IRON); }
@@ -105,7 +105,7 @@ export function foundry(w, K) {
     w.pipe(sx, 15.2, sz, ex, -PIT_D + 0.5, ez, 0.75, EMB, { mat: "glow", col: false });
     w.pool(ex, -PIT_D + 0.7, ez, 6, EMB, 0.7);
     w.gap("용광로 구덩이 강하", cx, -3, cz, ry, 2 * (R - 6), 7, 450);
-    w.gap("국자 갠트리 아래", g0x, 12, g0z, ry + 90, 2 * U - 4, 18, 200);
+    w.gap("국자 크레인 아래", g0x, 12, g0z, ry + 90, 2 * U - 4, 18, 200);
   });
   w.updaters.push((dt, t) => lavaMats.forEach((m, i) => {
     m.map.offset.set(t * 0.006 + i * 0.3, Math.sin(t * 0.05 + i) * 0.05);
@@ -138,7 +138,7 @@ export function stack(w, K, x, z, H, r = 3.4) {
   plume(w, x, H + 1.5, z, r * 2.2, 90, 5);
 }
 
-// ── 조립동: 남북으로 트인 긴 건물. 안에는 양쪽으로 로봇 팔과 조립 중인 제국 드론. 위로 갠트리 크레인 둘이 오간다 ──
+// ── 조립동: 남북으로 트인 긴 건물. 안에는 양쪽으로 로봇 팔과 조립 중인 제국 드론. 위로 대형 크레인 둘이 오간다 ──
 export function hall(w, K) {
   const { x, z0, z1, w: W, h: H } = HALL, x0 = x - W / 2, x1 = x + W / 2, L = z1 - z0, zc = (z0 + z1) / 2, T = 1.6, P = { mat: "std:panel", tile: 8 };
   for (const xs of [x0, x1]) {
@@ -184,7 +184,7 @@ export function hall(w, K) {
     w.box(rx, 0.9, zc - 4, 0.5, 0.2, L + 28, GUN, { mat: "metal", col: false });
     for (const ze of [zc - L / 2 - 18, zc + L / 2 + 10]) { w.box(rx, 0, ze, 3, 2.4, 1.6, HAZ, { mat: "std:hazard", tile: 2 }); }
   }
-  // 갠트리 크레인 둘: 각자 반쪽 구간을 오간다
+  // 대형 크레인 둘: 각자 반쪽 구간을 오간다
   const span = CRANE_X[1] - CRANE_X[0], cxm = (CRANE_X[0] + CRANE_X[1]) / 2, Y = CRANE_Y;
   const legs = [];
   for (const s of [-1, 1]) for (const sz of [-1, 1]) legs.push(bx(1.2, Y, 1.2, s * span / 2, Y / 2, sz * 4, IRON));

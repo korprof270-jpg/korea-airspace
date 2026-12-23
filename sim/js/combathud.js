@@ -14,21 +14,19 @@ const PLATE = "rgba(12,18,32,0.7)";
 // 보스 등장 컷신: 위아래 검은 띠, 경고 문구, 비스듬한 이름 카드(옆에서 미끄러져 들어옴), 차오르는 체력바
 // 기체·구조물 표시 거리(m, 보스 제외): 이보다 멀면 화면에 꺾쇠·이름·거리를 그리지 않는다 (레이더·미니맵에는 그대로)
 export const MARK_R = 200;
-// 적 표식(V2.26): 적에게 마름모·삼각 표지를 달지 않는다 — 몸체 둘레 모서리 꺾쇠 + 화면 밖 가장자리 작은 화살표
+// 적 표식(V2.26): 적에게 마름모·삼각 표지를 달지 않는다 — 조준한 적만 꺾쇠 + 화면 밖 가장자리 작은 화살표
 // 깜빡임 금지 — 경계 거리에서는 부드럽게 나타나고 사라진다
 // 강화 표시(settings.hud.enemyMark, 기본 켜짐 — 사용자 피드백 "적의 위치가 잘 보이지 않아"):
-//   화면 안: 가까운 적(~80m 안)은 몸체를 가리지 않게 둘레에 얇은 붉은 모서리 꺾쇠, 먼 적은 더 큰 마름모(먹선 테두리로 눈·하늘 위에서도 또렷)
-//            120m 밖 적과 가장 가까운 3대는 작은 거리 숫자. 보스는 주황·중간 보스는 금색으로 더 크게
+//   화면 안: 조준점에 들어온 적 하나에만 꺾쇠·이름·거리 (나머지는 레이더로 본다)
 //   화면 밖: 가까운 순 10대(600m 안) 가장자리 화살표 — 멀수록 작고 흐리게, 서로 겹치지 않게 가장자리를 따라 비켜 놓는다
 //            60m 안의 화면 밖 적은 그쪽 화면 가장자리에 은은한 붉은 빛(부드럽게 차오르고 빠짐, 맥동 없음)
 //   위협: 나를 노린 미사일·나를 향해 사격 중인 화면 밖 적 쪽으로 화면 가장자리에 붉은 호
 //   끄면 예전 표시(80m 밖 작은 마름모·화살표 6개)로 돌아간다
-const FAR_COL = "#ff4d4d", NEAR_COL = "#ff3a3a", BOSS_COL = "#ff8a1a", MID_COL = "#ffc83a";
+const FAR_COL = "#ff4d4d", BOSS_COL = "#ff8a1a", MID_COL = "#ffc83a";
 const LEG = { E: false, in0: 70, in1: 90, out0: 380, out1: 420, edgeN: 6, edgeR: 420 };     // 예전 표시
 const ENH = { E: true, in0: 200, in1: 230, out0: 560, out1: 620, edgeN: 10, edgeR: 600 };     // 강화 표시
 const EDGE_MAX = 10;                       // 화면 밖 화살표 최대 수(가까운 순)
 const VIG_R = 60;                          // 이 거리 안의 화면 밖 적이 가장자리 빛을 켠다(m)
-const LBL_MAX = 3;                        // 한 화면 거리 숫자 최대 수
 let P = ENH;
 // 표적 표시 배율: 화면이 작아 HUD 단위(u)가 줄어도 표식은 최소 크기를 지키고, 설정(HUD › 표적 표시 크기: 보통 1 · 크게 1.25 · 아주 크게 1.5)만큼 키운다.
 //  강화 표시가 꺼져 있으면 1 (예전 크기 그대로)
@@ -36,9 +34,7 @@ let K = 1;
 const _m = {}, _ep = {};
 const _edge = Array.from({ length: EDGE_MAX }, () => ({ d: 0, ang: 0, x: 0, y: 0 }));
 const _ord = new Int8Array(EDGE_MAX);
-const _lx = new Float32Array(LBL_MAX), _ly = new Float32Array(LBL_MAX);
-const _bx = new Float32Array(32), _by = new Float32Array(32);
-let _bn = 0, _edgeN = 0, _lblN = 0, _near3 = 0, _lastT = -1, _dt = 0;
+let _edgeN = 0, _lastT = -1, _dt = 0;
 const VIG_K = ["l", "r", "t", "b"];
 const _vig = { l: 0, r: 0, t: 0, b: 0 }, _vigT = { l: 0, r: 0, t: 0, b: 0 };
 let _vigG = null, _vigW = 0, _vigH = 0;
@@ -67,16 +63,19 @@ export function drawBossCut(h, k) {
   h.fade(1);
 }
 
+const plateOf = (a) => a.plates && a.plates.find((p) => p.visible && p.max);
+
 // 보스 체력바: 위 가운데 넓게 (살아 있는 보스 모두, 위에서 아래로 쌓는다)
 function bossBars(c, h) {
   const u = h.u, L = h.L, W = h.W;
   let y = Math.max(L.subY + 30 * u, (h.topEndPrev || 0) + 20 * u);   // 위 가운데 목표 판·장치 막대가 있으면 그 아래로 (겹치지 않고 위아래로 나란히)
   for (const a of c.actors) {
     if (!a.alive || !a.bossBar || !a.targetable) continue;
-    const bw = Math.min(460 * u, W * 0.5), x = W / 2 - bw / 2, col = a.bossBar.mid ? "#ffb02e" : "#ff3d4d", k = a.hp / a.maxHp;
+    const bw = Math.min(460 * u, W * 0.5, h.vis("radar") && y < L.radarY + L.radarR + 14 * u ? Math.max(180 * u, (L.radarX - L.radarR - 62 * u - W / 2) * 2) : 1e9), x = W / 2 - bw / 2, col = a.bossBar.mid ? "#ffb02e" : "#ff3d4d", k = a.hp / a.maxHp;
     h.text(`${a.bossBar.mid ? "중간 보스" : "BOSS"} · ${a.name}`, W / 2, y, { size: 14, align: "center", color: col });
     h.plate(x - 6 * u, y + 6 * u, bw + 12 * u, 20 * u, { fill: "rgba(10,14,28,0.92)", accent: col, skew: 0.12 });
     h.segbar(x + 8 * u, y + 10 * u, bw - 14 * u, 12 * u, k, 20, col);
+    { const pl = plateOf(a); if (pl) h.bar(x + 8 * u, y + 5 * u, bw - 14 * u, 3 * u, pl.hp / pl.max, "#9fd8ff"); }
     h.text(`${Math.ceil(k * 100)}%`, x + bw + 14 * u, y + 17 * u, { size: 12, base: "middle", mono: true, color: "#fff" });
     y += 44 * u;
     const R = a.rigHud;   // 보스 장치(modes/bossparts.js): 남은 장치 칸 · 코어 노출 시간 막대
@@ -107,17 +106,17 @@ export function drawCombatHud(c, h, o = {}) {
   P = settings.hud.enemyMark === false ? LEG : ENH;
   K = P.E ? clamp(Math.max(h.u, 0.92) * (settings.hud.markSize || 1.25) / h.u, 1, 2.6) : 1; h.mk = K;
   _dt = _lastT < 0 ? 0 : clamp(s.time - _lastT, 0, 0.1); _lastT = s.time;
-  _edgeN = 0; _lblN = 0; _bn = 0;
+  _edgeN = 0;
   _vigT.l = _vigT.r = _vigT.t = _vigT.b = 0;
-  if (P.E) { edgeGlow(h); nearest3(c, h); cam.getWorldDirection(_cf); _cf.y = 0; if (_cf.lengthSq() < 1e-6) _cf.set(0, 0, -1); _cf.normalize(); }   // 가장자리 빛은 표식 밑에 깐다 (지난 프레임까지 다듬은 값)
+  if (P.E) { edgeGlow(h); cam.getWorldDirection(_cf); _cf.y = 0; if (_cf.lengthSq() < 1e-6) _cf.set(0, 0, -1); _cf.normalize(); }   // 가장자리 빛은 표식 밑에 깐다 (지난 프레임까지 다듬은 값)
+  const foc = c.aim && c.aim.alive ? c.aim : c.lock;   // 꺾쇠·이름·거리는 조준점에 들어온 적 하나에만 (사용자 요청 "네모난 표적 표시도 조준점에 들어온 것만")
   for (const a of c.actors) { if (a.noTarget) continue;   // 보스 부위: 사각 표시·이름표 없음
     if (!a.alive || a === p || !a.targetable || a.cloaked) continue;   // 은신한 스텔스기는 표시하지 않는다
     const d = a.pos.distanceTo(cam.position);
     const enemy = c.hostile(p, a) || !p.alive && (c.ffa ? !(a.squad && a.squad === p.squad) : a.team !== p.team);
     const isLock = a === c.lock, isAim = a === c.aim;
-    if (enemy && !isLock && !isAim) { farMark(c, h, a, d, focal, full); continue; }   // 조준·락온 중이 아닌 적: 거리별 표식
-    if (d > MARK_R && !isLock && !isAim && !a.bossBar && a.botKind !== "boss") continue;   // 화면 표시는 200m 이내만 (조준·락온 중인 표적과 보스는 예외 — 보스는 늘 위치 표시)
-    if (!enemy && !full) continue;
+    if (enemy && a !== foc) { farMark(c, h, a, d, focal, full); continue; }   // 조준·락온 중이 아닌 적: 거리별 표식
+    if (!enemy) continue;   // 아군·구조물에는 꺾쇠를 달지 않는다
     const big = a.kind === "core" || a.kind === "turret" || a.botKind === "boss" || a.botKind === "gunship" || a.kind === "prop";
     if (isLock && enemy) _lockMix = Math.min(1, _lockMix + _dt / 0.4); else if (a === c.aim) _lockMix = Math.max(0, _lockMix - _dt / 0.4);
     const col = enemy ? (isLock ? mixCss(_lockMix) : isAim ? "#ffd24a" : c.multi ? TEAM_CSS[a.team] : "rgba(255,96,96,0.95)") : "rgba(96,174,255,0.9)";
@@ -128,8 +127,8 @@ export function drawCombatHud(c, h, o = {}) {
     const b = h.bracket(a.pos, cam, a.radius * (a.kind === "turret" ? 3 : 1) * (em ? 1.4 : 1.15), col, lab, K, em ? 1.6 : enemy ? 2.6 : 2);   // 조준·락온 표적: 몸체 바깥으로 넓힌 얇은 꺾쇠   // 아군(윙맨) 이름표는 없앴다 — 파란 꺾쇠만
     h.fade(1);
     if (!b) { if (isBoss) h.marker(a.pos, cam, bossCol(a), a.name || "보스", d); continue; }   // 화면 밖 보스: 가장자리에 방향·거리
-    if (isBoss && d > 90) h.text(`${Math.round(d)}m`, b.x, b.y + b.px + 20 * u, { size: 12, align: "center", color: "#ff8a8a" });
     if (enemy || big) h.bar(b.x - b.px, b.y + b.px + 5 * u, b.px * 2, (enemy ? 5 * K : 4) * u, a.hp / a.maxHp, enemy ? "#ff5a5a" : "#5aa9ff");
+    { const pl = plateOf(a); if (pl) h.bar(b.x - b.px, b.y + b.px + 1 * u, b.px * 2, 3 * u, pl.hp / pl.max, "#9fd8ff"); }   // 남은 실드
     if (isLock && enemy) lockRing(h, b, clamp(c.lockT / LOCK_T, 0, 1), s.time);
   }
 
@@ -186,49 +185,8 @@ export function drawCombatHud(c, h, o = {}) {
 
 const bossCol = (a) => (a.bossBar && a.bossBar.mid ? (P.E ? MID_COL : "#ffb02e") : P.E ? BOSS_COL : "#ff3d4d");
 
-// 화면 안에 보이는 적 가운데 가장 가까운 3대의 거리(3번째 거리) — 이 거리 이하인 적은 가까워도 거리 숫자를 붙인다
-function nearest3(c, h) {
-  const p = c.player, cam = c.s.camera;
-  let n1 = 1e9, n2 = 1e9, n3 = 1e9;
-  for (const a of c.actors) {
-    if (a.noTarget || !a.alive || a === p || !a.targetable || a.cloaked || a.radarHide || !c.hostile(p, a)) continue;
-    const d = a.pos.distanceTo(cam.position);
-    if (d >= n3) continue;
-    h.project(a.pos, cam, _m);
-    if (!_m.on) continue;
-    if (d < n1) { n3 = n2; n2 = n1; n1 = d; } else if (d < n2) { n3 = n2; n2 = d; } else n3 = d;
-  }
-  _near3 = n3;
-}
-
-// 작은 거리 숫자 (먹선 글자, 한 화면 LBL_MAX 개까지)
-// 앞서 그린 숫자와 겹치면 겹친 만큼 연하게 — 겹침 정도에 따라 연속으로 변해 켜졌다 꺼졌다 하지 않는다
-function distLabel(h, d, x, y, col) {
-  if (_lblN >= LBL_MAX || settings.hud.distance === false) return;
-  const u = h.u, bw = 38 * u * K, bh = 14 * u * K, a0 = h.g.globalAlpha;
-  let ov = 0;
-  for (let i = 0; i < _lblN; i++) ov = Math.max(ov, Math.max(0, 1 - Math.abs(_lx[i] - x) / bw) * Math.max(0, 1 - Math.abs(_ly[i] - y) / bh));
-  const k = 1 - clamp((ov - 0.15) / 0.45, 0, 1);
-  if (k <= 0) return;
-  _lx[_lblN] = x; _ly[_lblN] = y; _lblN++;
-  h.g.globalAlpha = a0 * k;
-  h.text(`${Math.round(d)}m`, x, y, { size: 12 * K, align: "center", mono: true, color: col });
-  h.g.globalAlpha = a0;
-}
-
-// 가까운 적: 몸체 둘레의 얇은 모서리 꺾쇠 (화면상 크기에 맞춘다 — 몸체를 덮지 않고 바깥을 감싼다)
-function nearBracket(h, x, y, r, col, lw) {
-  const g = h.g, u = h.u, c = Math.min(r * 0.42, 14 * u * K);
-  g.beginPath();
-  for (let i = 0; i < 4; i++) {
-    const sx = i === 0 || i === 3 ? -1 : 1, sy = i < 2 ? -1 : 1;
-    g.moveTo(x + sx * r, y + sy * (r - c)); g.lineTo(x + sx * r, y + sy * r); g.lineTo(x + sx * (r - c), y + sy * r);
-  }
-  h.stroke2(col, lw * u);
-}
-
 // 거리별 적 표식 (조준·락온 중이 아닌 적)
-// 화면 안 적: 모서리 꺾쇠만 (마름모 없음)
+// 화면 안 적: 아무 표시도 하지 않는다 (꺾쇠는 조준점에 들어온 적 하나만)
 // 화면 밖이면 가장자리 화살표 후보로 모은다(가까운 순). 보스는 화면 밖에서 이름·거리 표지를 따로 쓴다
 function farMark(c, h, a, d, focal, full) {
   const g = h.g, u = h.u, cam = c.s.camera;
@@ -253,28 +211,6 @@ function farMark(c, h, a, d, focal, full) {
     _edge[i].d = d; _edge[i].ang = h._dirAngle(_m);
     return;
   }
-  const big = a.kind === "core" || a.kind === "turret" || a.botKind === "gunship" || a.kind === "prop";
-  const rpx = clamp((a.radius * (a.kind === "turret" ? 3 : 1) * 1.15 / Math.max(d, 0.5)) * focal, 2 * u, h.H * 0.4);   // 화면상 반지름
-  const col = boss ? bossCol(a) : FAR_COL;
-  const lbl = P.E && (full || boss) && d <= _near3;
-  // 적 식별은 마름모 없이 몸체 둘레의 모서리 꺾쇠만 쓴다 (사용자 요청: 마름모가 적을 가리고 잘 안 보임)
-  // 먼 적도 꺾쇠가 최소 크기를 지켜 계속 보인다. 가까운 큰 구조물은 얇은 체력바를 함께 단다
-  if (big && a.hp < a.maxHp && d < P.in1) {
-    h.bar(_m.x - rpx, _m.y + rpx + 5 * u, rpx * 2, 3 * u, a.hp / a.maxHp, "#ff5a5a");
-  }
-  if (P.E) {
-    const r = clamp(rpx * 1.3 + 5 * u * K, 13 * u * K, h.H * 0.3);
-    // 무리·보스 부위가 몰려 있으면 앞서 그린 꺾쇠와 겹치는 적은 꺾쇠를 생략한다 (형체가 가려지지 않게)
-    let dup = false;
-    if (!boss) for (let i = 0; i < _bn; i++) { const dx = _bx[i] - _m.x, dy = _by[i] - _m.y; if (dx * dx + dy * dy < r * r * 1.4) { dup = true; break; } }
-    if (!dup) {
-      if (_bn < 32) { _bx[_bn] = _m.x; _by[_bn] = _m.y; _bn++; }
-      h.fade(boss ? 1 : clamp(1.25 - d / 400, 0.5, 0.95));   // 멀수록 연하게
-      nearBracket(h, _m.x, _m.y, r, boss ? col : NEAR_COL, (boss ? 3.0 : 1.9) * K);
-      if (lbl) distLabel(h, d, _m.x, _m.y + r + 15 * u * K, boss ? col : "#ffb0b0");
-    }
-  }
-  h.fade(1);
 }
 
 // 화면 밖 적: 가장자리에 붉은 화살표 (가까울수록 진하고 크게, 글자 없음)

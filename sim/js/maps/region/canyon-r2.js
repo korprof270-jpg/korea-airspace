@@ -2,7 +2,7 @@
 //  협곡 메사 밑으로 백 년 동안 판 옛 광산. 2m 격자 위에 방을 겹쳐 짓는다(city-r2-cave.js 의 Cave) — 방 배치의 뼈대는 네온 시티 지하(city_r2)와 같은 자리
 //  (출발 남서 · 결전장 가운데 · 요새 북동 · 지상 출구 수직구가 결전장 남동 끝) 라서 돌파 작전 요새·결전장·길 안내가 같은 규칙으로 맞는다
 //  · 남서: 광부 대피소(아군 출발, 나무 버팀목·간이 침상·등불)   · 서: 종유 동굴(천연 석회 동굴, 종유석·석순·광맥 시추기 둘)
-//  · 북서: 지하 호수(물에 잠긴 옛 채굴장, 나무 보도·양수 펌프 셋)   · 북: 수직갱 권양장(하늘빛이 떨어지는 수직갱 셋, 권양 드럼 셋)
+//  · 북서: 지하 호수(물에 잠긴 옛 채굴장, 나무 보도·양수 펌프 셋)   · 북: 수직갱 승강장(하늘빛이 떨어지는 수직갱 셋, 승강기 줄 셋)
 //  · 가운데: 선광장(광석 분쇄기·컨베이어·광석 통, 결전장)   · 북동: 적 굴착 공동(요새 자리, 굴착기 머리)   · 동: 화약고(폭약 상자·발전기) + 화약고 갱도 방화문
 //  · 남동: 수정 동굴(빛나는 수정 무리)   · 남: 광석 적재장(광차 선로·나무 적재탑)   · 남서쪽 사이: 옛 광부 숙소(나무 막사)
 //  지상 출구(def.surface): 선광장 남동 끝 비상 수직갱으로 오르면 해 질 녘 협곡 분지 — 작전 7 최종전 2단계(요새 공성·최종 보스)는 그 위에서
@@ -27,7 +27,7 @@ const THEMES = [
   { floor: [0x5a4636, "std:dirt", 8], wall: [0x6e5444, "std:rock", 8], ceil: [0x5e4636, "shell:rock", 9], skirt: 0x3a2a1e },       // 굴착 공동
   { floor: [0x5c5a54, "std:concrete", 4], wall: [0x6a6458, "std:concrete", 6], ceil: [0x4a4842, "shell:concrete", 8], skirt: 0x8a2a1a }, // 화약고
   { floor: [0x6a5440, "std:wood", 2], wall: [0x8a6a48, "std:wood", 2], ceil: [0x4a3a2c, "shell:wood", 4], skirt: 0x4a3a2a },       // 옛 광부 숙소
-  { floor: [0x4c4844, "std:concrete", 6], wall: [0x7a5a44, "std:rock", 8], ceil: [0x5a4a40, "shell:rock", 8] },                      // 수직갱 권양장
+  { floor: [0x4c4844, "std:concrete", 6], wall: [0x7a5a44, "std:rock", 8], ceil: [0x5a4a40, "shell:rock", 8] },                      // 수직갱 승강장
   { floor: [0x6a5038, "std:wood", 2], wall: [0x6a4a3a, "std:rock", 6], ceil: [0x5a3e30, "shell:rock", 8] },                          // 호수 나무 보도
   { floor: [0x2a2622, "std:rock", 6], wall: [0x6a4a3a, "std:rock", 6], ceil: [0x5a3e30, "shell:rock", 8] },                          // 물길 바닥
 ];
@@ -168,7 +168,7 @@ function lake(w, r) {
   glow(w, -146, -1.45, -202, 10, 0.02, 5, dim(0xd8f0ff, 0.4));
 }
 
-// ── 수직갱 권양장: 하늘빛 떨어지는 수직갱 셋, 갱 위 도르래, 권양 드럼 셋(붕괴 장치), 동쪽 점검 통로 ──
+// ── 수직갱 승강장: 하늘빛 떨어지는 수직갱 셋, 갱 위 도르래, 승강기 줄 셋(붕괴 장치), 동쪽 점검 통로 ──
 function hoist(w, r) {
   for (const [x0, x1, z0, z1] of [[-48, -32, -200, -184], [-14, 2, -200, -184], [-30, -14, -152, -136]]) {
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
@@ -177,7 +177,7 @@ function hoist(w, r) {
     w.pipe(cx, 60, z0 + 0.9, cx, 60, z0 + 1.5, 3, IRON, { col: false, mat: "metal" });
     wire(w, [cx, 60, z0 + 1.2], [cx, 20, z0 + 1.4], 0.2);
   }
-  // 권양 드럼 셋(북쪽 벽, 붕괴 장치 바로 뒤): 가로 드럼 + 받침 + 모터
+  // 승강기 줄 셋(북쪽 벽, 붕괴 장치 바로 뒤): 가로 드럼 + 받침 + 모터
   for (const x of [-42, -18, 6]) {
     w.pipe(x - 3.6, 6, -197, x + 3.6, 6, -197, 4, 0x6a5a4a, { mat: "metal", col: false }); w.col.addBox(new THREE.Vector3(x, 6, -197), new THREE.Vector3(3.6, 3.6, 3.6));   // 가로 드럼(충돌은 드럼 안 상자)
     for (const s of [-1, 1]) w.box(x + s * 4.2, 0, -197, 0.9, 6, 4, 0x5a5048, { mat: "std:concrete" });
@@ -346,7 +346,7 @@ function surface(w) {
   // 먼 메사(충돌 없음)와 바깥 바닥
   for (const [x, z, sx, sz] of [[108, -330, 900, 520], [108, 550, 900, 620], [-330, 90, 600, 440], [550, 90, 640, 440]]) w.box(x, Y - 0.6, z, sx, 0.4, sz, 0xa8784a, { col: false, ao: false, mat: "std:dirt", tile: 30 });
   for (let i = 0; i < 18; i++) { const a = (i / 18) * 6.28, d = 420 + r() * 220, x = 108 + Math.cos(a) * d, z = 90 + Math.sin(a) * d, rr = 50 + r() * 70, h = 60 + r() * 90; w.cyl(x, Y - 1, z, rr, h, STRATA[i % 5], { rt: rr * 0.78, col: false, mat: "std:rock", tile: 30 }); }
-  // 권양탑(수직갱 위): 네 다리 + 위 틀 + 도르래 둘(옆으로 비켜 — 수직갱 위는 비운다)
+  // 승강탑(수직갱 위): 네 다리 + 위 틀 + 도르래 둘(옆으로 비켜 — 수직갱 위는 비운다)
   for (const [x, z] of [[hx0 - 2, hz0 - 2], [hx1 + 2, hz0 - 2], [hx0 - 2, hz1 + 2], [hx1 + 2, hz1 + 2]]) beam(w, [x, Y, z], [x + Math.sign(cx - x) * 3, Y + 30, z + Math.sign(cz - z) * 3], 0.6, 0x6a4a2a, { mat: "std:wood" });
   for (const z of [hz0 + 1, hz1 - 1]) w.box(cx, Y + 30, z, hx1 - hx0 - 2, 1, 1, 0x6a4a2a, { col: false, mat: "std:wood" });
   for (const x of [hx0 + 1, hx1 - 1]) { w.box(x, Y + 30, cz, 1, 1, hz1 - hz0 - 2, 0x6a4a2a, { col: false, mat: "std:wood" }); w.pipe(x - 0.25, Y + 33, cz, x + 0.25, Y + 33, cz, 3, IRON, { col: false, mat: "metal" }); }
@@ -385,7 +385,7 @@ const DEF = {
   id: "canyon_r2",
   real: "indoor",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "붉은 협곡 폐광",
-  desc: "메사 밑의 옛 광산. 종유 동굴과 지하 호수, 수직갱 권양장, 선광장, 굴착 공동이 있다",
+  desc: "메사 밑의 옛 광산. 종유 동굴과 지하 호수, 수직갱 승강장, 선광장, 굴착 공동이 있다",
   size: 220,
   bounds: [206, 206, 44],
   ceiling: 170,

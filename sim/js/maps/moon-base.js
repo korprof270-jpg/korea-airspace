@@ -116,7 +116,7 @@ export function pads(w, K) {
   });
 }
 
-// ── 발사대: 로켓과 갠트리 타워 ──
+// ── 발사대: 로켓과 크레인 타워 ──
 export function launch(w, K) {
   const [x0, z0] = LAUNCH, HZ = 0xf0c020;
   w.box(x0, -0.7, z0, 46, 1.0, 46, 0x70747e, { mat: "std:concrete", tile: 6 });
@@ -135,13 +135,13 @@ export function launch(w, K) {
     w.cyl(x0, 7.8, z, 1.7, 24, WH2, { mat: "paint" }); w.cyl(x0, 31.8, z, 1.7, 4.4, ORG, { rt: 0.25, col: false, mat: "paint" }); w.cyl(x0, 7.0, z, 2.0, 1.1, DK, { rt: 1.5, col: false, mat: "metal" });
     w.box(x0, 24, z - s * 2.6, 0.8, 0.6, 2.2, GREY, { col: false });
   }
-  // 갠트리 타워 (z 방향으로 뚫려 있다)
+  // 크레인 타워 (z 방향으로 뚫려 있다)
   const tx = x0 - 15, H = 62, lh = H / 8;
   lattice(w, tx, 0.3, z0, 3.5, H, 8, 0xd9432f, { open: "z", t: 0.55, color2: WH });
-  for (const lv of [2, 5]) w.gap("갠트리 관통", tx, 0.3 + (lv + 0.5) * lh, z0, 0, 6, lh - 1.2, 700);
+  for (const lv of [2, 5]) w.gap("크레인 관통", tx, 0.3 + (lv + 0.5) * lh, z0, 0, 6, lh - 1.2, 700);
   const ax0 = tx + 3.5, ax1 = x0 - 3.5, arms = [0.3 + 3 * lh, 0.3 + 5 * lh, 0.3 + 7 * lh];
   for (const ya of arms) { w.box((ax0 + ax1) / 2, ya - 0.6, z0, ax1 - ax0 + 0.4, 1.2, 1.9, WH2, { mat: "paint" }); w.box((ax0 + ax1) / 2, ya - 0.72, z0, ax1 - ax0 - 1, 0.12, 0.5, CYA, { mat: "glow", col: false }); }
-  for (let i = 0; i < 2; i++) w.gap("갠트리 팔 사이", (ax0 + ax1) / 2, (arms[i] + arms[i + 1]) / 2 - 0.6, z0, 0, ax1 - ax0 - 1.2, arms[i + 1] - arms[i] - 2.2, 600);
+  for (let i = 0; i < 2; i++) w.gap("크레인 팔 사이", (ax0 + ax1) / 2, (arms[i] + arms[i + 1]) / 2 - 0.6, z0, 0, ax1 - ax0 - 1.2, arms[i + 1] - arms[i] - 2.2, 600);
   beam(w, [tx, 0.3 + H, z0], [x0 + 3, 0.3 + H + 3.5, z0], 0.8, 0xd9432f);
   w.pipe(tx, 0.3 + H, z0, tx, 76, z0, 0.16, WH2); K.blink.add(tx, 76.3, z0, RED, 0.5, 0);
   for (const y of [12, 30, 48]) for (const s of [-1, 1]) w.box(tx + 3.9, y, z0 + s * 2.4, 0.3, 1, 1.5, AMB, { mat: "glow", col: false });

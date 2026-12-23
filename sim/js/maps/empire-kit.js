@@ -19,7 +19,7 @@ export const AVE = 10;                         // 방사 대로 반폭 (x = 0, z
 export const PITS = [[62, 62, 20], [175, 72, 20], [95, 180, 18]];   // 용광로 구덩이 [x, z, 반경]
 export const PIT_D = 9;
 export const HALL = { x: 85, z0: -82, z1: -22, w: 28, h: 22 };      // 조립동 (남북으로 긴 터널)
-export const CRANE_X = [65, 105], CRANE_Y = 34;                    // 조립동 위를 오가는 갠트리 크레인 레일
+export const CRANE_X = [65, 105], CRANE_Y = 34;                    // 조립동 위를 오가는 대형 크레인 레일
 export const CONV_A = { z: 110, x0: -222, x1: 222, y: 24 };         // 동서 컨베이어 다리 (남쪽)
 export const CONV_B = { x: -110, z0: -222, z1: -24, y: 30 };        // 남북 컨베이어 다리 (북서)
 export const HIVES = [[-70, 62, 44], [-188, 58, 40], [-82, 196, 40]];  // 적층 공장 블록 [x, z, 한 변]

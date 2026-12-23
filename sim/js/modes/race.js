@@ -1,7 +1,7 @@
 // 레이싱: 게이트(또는 경로 체크포인트)를 순서대로 통과. AI 라이벌, 랩 타임, 기록 저장
 import * as THREE from "../../vendor/three.module.min.js";
 import { Mode } from "./base.js";
-import { Gate, orientGates, GATE_SCALE, ZONE_D } from "../world.js";
+import { Gate, orientGates, GATE_SCALE } from "../world.js";
 import { buildDrone, botLook } from "../dronemodel.js";
 import { settings, submitRecord, records, fmtTime, clamp } from "../config.js";
 import { RaceGuide } from "./raceguide.js";
@@ -94,28 +94,31 @@ function nudgeGates(defs, w) {
   }
 }
 
-// 구간(zone): 틀 없이 넓은 범위를 지나가면 통과. 둘레가 트인 게이트 가운데 네 개에 하나꼴로 바꾸고, 자리에 맞는 가장 큰 크기를 고른다
-const ZONES = [[18, 5.5], [15, 4.6], [12, 3.8]];
-function makeZones(defs, w, loop, pick = true) {
-  const col = w.col, P = new THREE.Vector3(), fit = (d) => {
-    const a = (d.yaw || 0) * Math.PI / 180, cx = Math.cos(a), sx = Math.sin(a), agl = d.p[1] - w.h(d.p[0], d.p[2]);
-    for (const [W, up] of ZONES) {
-      const lo = -Math.min(up, Math.max(2.2, agl - 0.8)); let ok = true;
-      for (let i = 0; i <= 6 && ok; i++) for (let j = 0; j <= 4 && ok; j++) for (const z of [-ZONE_D / 2, 0, ZONE_D / 2]) {
-        const x = (i / 6 - 0.5) * W, y = lo + (up - lo) * j / 4;
-        P.set(d.p[0] + x * cx + z * sx, d.p[1] + y, d.p[2] - x * sx + z * cx);
-        if (col.blocked(P, 0.35)) { ok = false; break; }
-      }
-      if (ok) return { w: W, lo, hi: up };
-    }
-    return null;
-  };
-  let last = -9;
+// 통과 지점(zone): 원이나 네모 틀을 띄우지 않고, 그 자리의 지형 단면을 그대로 지나간다 (골짜기 벽 사이 · 건물 틈 · 다리 밑).
+// 게이트 자리에서 좌우로 벽이 나올 때까지(최대 FW), 칸마다 위아래로 막힐 때까지(위 FU · 아래는 땅까지, 최대 FD) 재어 뚫린 모양을 구한다.
+// 출발선과 깃발·아치, 게이트를 직접 짜 둔 트랙(fixed)의 네모 게이트만 그대로 둔다
+const FW = 14, FU = 9, FD = 26, FS = 1;
+function terrainFaces(defs, w, fixed) {
+  const col = w.col, P = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), X = new THREE.Vector3(), Y = new THREE.Vector3();
   defs.forEach((d, i) => {
-    const want = d.t === "zone"; if (want) last = i;
-    if (!want && (!pick || i < 2 || i - last < 4 || (!loop && i === defs.length - 1) || d.fx || d.t === "flag" || d.t === "arch" || Math.abs(d.pitch || 0) > 22)) return;
-    const f = fit(d); if (!f && !want) return;
-    Object.assign(d, f || { w: 12, lo: -2.4, hi: 3.8 }, { t: "zone", pitch: 0 }); last = i;
+    const t = d.t || "square";
+    if (i === 0 || t === "flag" || t === "arch" || (fixed && t === "square")) return;
+    const steep = Math.abs(d.pitch || 0) > 22; if (!steep) d.pitch = 0;   // 내리꽂는 자리만 기운 면
+    q.setFromEuler(e.set((d.pitch || 0) * Math.PI / 180, (d.yaw || 0) * Math.PI / 180, 0, "YXZ")); X.set(1, 0, 0).applyQuaternion(q); Y.set(0, 1, 0).applyQuaternion(q);
+    const hit = (x, y, r = 0.15) => col.blocked(P.set(d.p[0] + X.x * x + Y.x * y, d.p[1] + X.y * x + Y.y * y, d.p[2] + X.z * x + Y.z * y), r);
+    // 너무 좁은 자리면 같은 면 안에서 조금(최대 3.2 m) 옮겨 가장 트인 곳을 고른다
+    const room = (x, y) => { if (hit(x, y, 0.8)) return -1; let m = 4; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { let k = 0.5; while (k < m && !hit(x + a * k, y + b * k, 0.05)) k += 0.5; m = Math.min(m, k); } return m; };
+    if (room(0, 0) < 3) {
+      let best = room(0, 0), bx = 0, by = 0;
+      for (let x = -3.2; x <= 3.21; x += 0.8) for (let y = -2.4; y <= 3.21; y += 0.8) { const s = room(x, y) - Math.hypot(x, y) * 0.15; if (s > best + 0.2) { best = s; bx = x; by = y; } }
+      if (bx || by) d.p = [d.p[0] + X.x * bx + Y.x * by, d.p[1] + X.y * bx + Y.y * by, d.p[2] + X.z * bx + Y.z * by];
+    }
+    const side = (s) => { let x = 0; while (x < FW && !hit(s * (x + FS), 0)) x += FS; return x; };
+    const run = (x, s, max) => { let y = 0; while (y < max) { if (hit(x, s * (y + 0.5), 0.05)) return [y + 0.4, 1]; y += 0.5; } return [max, 0]; };
+    const L = side(-1), R = side(1), lo = [], hi = [], sb = [], st = [];
+    for (let x = -L; x <= R + 1e-6; x += FS) { const a = run(x, -1, steep ? FU : FD), b = run(x, 1, FU); lo.push(-a[0]); sb.push(a[1]); hi.push(b[0]); st.push(b[1]); }
+    if (lo.length < 3) return;   // 자리가 막혀 있으면 원래 게이트를 둔다
+    Object.assign(d, { t: "zone", face: { x0: -L, dx: FS, lo, hi, sb, st, wl: L < FW, wr: R < FW } });
   });
 }
 
@@ -144,7 +147,7 @@ export class RaceMode extends Mode {
   start() {
     const s = this.s, w = s.world;
     const defs = orientGates(this.track.gates.map((g) => ({ ...g })), this.loop);
-    makeZones(defs, w, this.loop, !this.track.fixed);   // fixed = 게이트 종류를 맵이 다 정해 둔 코스
+    terrainFaces(defs, w, this.track.fixed);
     nudgeGates(defs, w);
     this.gates = defs.map((d, i) => new Gate(d, w, i));
     const n = this.gates.length;
@@ -386,7 +389,7 @@ export class RaceMode extends Mode {
     if (!g || this.state === "done") return null;
     const o = this._ob, n = this.gates.length;
     g.center(o.pos);
-    o.label = `${g.type === "zone" ? "구간" : "게이트"} ${this.next + 1}/${n}`;
+    o.label = `${g.type === "zone" ? "통과 지점" : "게이트"} ${this.next + 1}/${n}`;
     o.pill = !this._cueOff;
     return o;
   }
@@ -450,28 +453,18 @@ export class RaceMode extends Mode {
         const pop = run ? clamp(1 - this.cueT / 0.45, 0, 1) : 0;
         const sc = h.cue(c, s.camera, { color: GREEN, dist: d, pop, force: recent });
         this._cueOff = !sc.on;
-        if (sc.on) this._gateMark(h, sc, recent, pop);
+        if (sc.on) this._gateMark(h, sc);
       } else {
         const sc = h.project(c, s.camera, h._s);
-        if (sc.on) this._gateMark(h, sc, false, 0);
+        if (sc.on) this._gateMark(h, sc);
       }
     }
   }
 
-  // 화면 안의 다음 게이트 표시: 마름모 + (통과 직후) 조여 드는 꺾쇠와 "다음" 표지
-  _gateMark(h, sc, recent, pop) {
-    const g = h.g, u = h.u, r = 9 * u, x = sc.x, y = sc.y;
-    g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath();
-    h.stroke2(GREEN, 2.5 * u);
-    if (!recent) return;
-    const k = clamp(this.cueT / 0.5, 0, 1), R = (20 + (1 - k) * 34 + Math.sin(this.s.time * 8) * 2) * u, c = 8 * u;
-    g.beginPath();
-    for (let i = 0; i < 4; i++) {
-      const sx = i === 0 || i === 3 ? -1 : 1, sy = i < 2 ? -1 : 1;
-      g.moveTo(x + sx * R, y + sy * (R - c)); g.lineTo(x + sx * R, y + sy * R); g.lineTo(x + sx * (R - c), y + sy * R);
-    }
-    h.stroke2(pop > 0.3 ? "#ffffff" : GREEN, 3 * u);
-    h.text("다음", x, y - R - 8 * u, { size: 13, align: "center", color: GREEN });
+  // 화면 안의 다음 통과 지점: 멀 때만 작은 점 하나 (가까우면 지형 위의 면이 보인다)
+  _gateMark(h, sc) {
+    const g = h.g, u = h.u; if (this.gates[this.next].center(_a).distanceTo(this.s.player.body.pos) < 45) return;
+    g.beginPath(); g.arc(sc.x, sc.y, 3.2 * u, 0, Math.PI * 2); h.fill2(GREEN, 2);
   }
 
   dispose() {

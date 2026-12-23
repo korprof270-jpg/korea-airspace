@@ -12,6 +12,7 @@
 import * as THREE from "../../vendor/three.module.min.js";
 import { BossFx } from "./bossfx.js";
 import { chooseDef, ThemedBoss, FinalDress, themeFor, compatible, DEFS, indoorTheme, indoorSpace } from "./bossdefs.js";
+import { shieldSkin } from "../shieldskin.js";   // 장갑에 붙는 보호판
 import { seen } from "../fairfire.js";
 import { linesFor, sayLine, clearLines } from "./bosslines.js";
 import { PATTERNS, PAT_BASE, PAT_HOLD, OVERLAY } from "./bosspatterns.js";
@@ -885,10 +886,8 @@ export class BossBrain {
     this.shieldDone = true;
     const a = this.a, c = this.c;
     a.invulnerable = true; this._say("shield");
-    this.m.s.hud.toast(`${a.name} 실드 전개 — 실드 발생기 3개를 부수세요!`, "#5ab4ff", 2.6, 26);
-    const r = (a.radius || 4) * 2.2 + 6;
-    this.bubble = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), new THREE.MeshBasicMaterial({ color: 0x5ab4ff, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    this.w.scene.add(this.bubble);
+    this.m.s.hud.toast(`${a.name} 실드 전개 — 발생기 3개를 부수거나 쏴서 깨라!`, "#5ab4ff", 2.6, 26);
+    this.bubble = shieldSkin(a, { max: 18, hp: a.maxHp * 0.2, brk: () => { for (const g of this.gens) if (g.alive) c.kill(g, null); } });
     for (let i = 0; i < 3; i++) {
       const ang = (i / 3) * Math.PI * 2, x = this.center.x + Math.cos(ang) * 32, z = this.center.z + Math.sin(ang) * 32;
       const g = c.spawnTurret(x, z, 1, { name: "실드 발생기" });
@@ -898,10 +897,9 @@ export class BossBrain {
   }
   _shieldTick() {
     const a = this.a;
-    if (this.bubble) { this.bubble.position.copy(a.pos); this.bubble.material.opacity = 0.065 + 0.02 * Math.sin(this.m.s.time * 2.4); }   // 느린 맥동 (주기 2.6초)
     if (this.gens.every((g) => !g.alive)) {
       this.gens = []; a.invulnerable = false;
-      if (this.bubble) { this.w.scene.remove(this.bubble); this.bubble.geometry.dispose(); this.bubble.material.dispose(); this.bubble = null; }
+      if (this.bubble) { this.bubble.visible = false; this.bubble = null; }
       this.m.s.hud.toast("실드 해제 — 지금이 기회!", "#35ff7a", 2, 26); this.m.s.game.sound.play("lap");
     }
   }
@@ -928,7 +926,7 @@ export class BossBrain {
     if (this.cleaned) return;
     this.cleaned = true;
     if (!this.a.alive) { this.rig.finish(); this._line("down"); } else clearLines();   // 격파: 방식별 보너스 + 마지막 한 줄 · 판 종료(살아 있는 채 정리): 자막 지우기
-    if (this.bubble) { this.w.scene.remove(this.bubble); this.bubble = null; }
+    if (this.bubble) { this.bubble.visible = false; this.bubble = null; }
     for (const g of this.gens) if (g.alive) this.c.kill(g, null);
     for (const m of this.linkM) this.w.scene.remove(m);
     this.linkM = []; if (this.linkGeo) { this.linkGeo.dispose(); this.linkMat.dispose(); this.linkGeo = null; }
