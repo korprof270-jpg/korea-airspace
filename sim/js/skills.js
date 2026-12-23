@@ -316,6 +316,8 @@ export class SkillSys {
       this.msN.twin = (this.msN.twin || 0) + 1;
     }
     this.snd.play("laser", 0.75, p.side * 0.3, 1.25);
+    // 진동 + 약한 반동: 매 발 뒤로 살짝 밀리고 총구가 조금 들린다. 떨림은 작게 이어지기만 한다 (빛은 없음 — 번쩍이지 않게)
+    { const fl = this.s.feel, D = Math.PI / 180; fl.rumble(0.22, 0.5, 60); fl.kickPos(0, 0, 0.012); fl.kickRot(0.06 * D, (Math.random() - 0.5) * 0.03 * D, p.side * 0.05 * D); fl.trauma = Math.max(fl.trauma, 0.16); }
     if (pl.camMode !== "fpv" && A.k % 3 === 0) this.fx.muzzle(_b, _a, lc, 0.8);   // 조종석 시점에서는 총구 섬광을 그리지 않는다 (연사마다 번쩍임)
   }
 
