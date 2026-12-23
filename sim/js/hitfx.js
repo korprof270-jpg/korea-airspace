@@ -40,7 +40,7 @@ export class HitFx {
   // 명중. kind: hp | armor | shield
   hit(a, amount, point, kind) {
     const now = this.c.s.time, fx = this.fx;
-    if (now - (a._hfxT ?? -1) < 0.045 && amount < 14) return;   // 지속 피해·산탄이 한꺼번에 들어와도 입자가 넘치지 않게
+    if (now - (a._hfxT ?? -1) < (this.c._sk > 0 ? 0.16 : 0.045) && (amount < 14 || this.c._sk > 0)) return;   // 스킬 연사는 더 드물게   // 지속 피해·산탄이 한꺼번에 들어와도 입자가 넘치지 않게
     a._hfxT = now;
     this._aim(a, point);
     const k = this.k, big = clamp(amount / 30, 0, 1), vel = a.vel && !a.static ? a.vel : null, vx = vel ? vel.x : 0, vy = vel ? vel.y : 0, vz = vel ? vel.z : 0;

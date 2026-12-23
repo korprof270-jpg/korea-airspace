@@ -384,7 +384,7 @@ const z = sz * Math.min(1, clamp(_a.distanceTo(cam.position) / 5.6, 0.3, 1) * 0.
       for (const [ox, oy, oz] of [[0, 0, 0], [0, 5, 0], [R, 2, 0], [-R, 2, 0], [0, 2, R], [0, 2, -R]]) { if (!R && ox + oz) continue; if (col.visible(cam.position, _b.set(gp.x + ox, gp.y + oy, gp.z + oz), 1.5)) { this.losV = true; break; } }
     }
     const s = h.project(gp, cam, this._s || (this._s = {}));
-    if (s.on) {
+    if (s.on && (g.zone || (m.bar && m.bar.kind === "vent"))) {   // 임무 표적은 사각 표적(combathud.keyMark)이 맡는다 — 마름모는 갈 곳에만
       // 또렷하게(사용자 요청): 더 큰 마름모·굵은 먹선, 거리 숫자는 크게 흰색 먹선 글자. 벽 뒤면 굵은 점선 (고정 — 깜빡임 없음)
       const r = 9 * u, x = s.x, y = s.y, gg = h.g;
       gg.beginPath(); gg.moveTo(x, y - r * 1.2); gg.lineTo(x + r, y); gg.lineTo(x, y + r * 1.2); gg.lineTo(x - r, y); gg.closePath();

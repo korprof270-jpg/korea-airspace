@@ -141,6 +141,28 @@ export function installSteps(P) {
     },
     _objText() { const K = this.task; if (K && this.phase === "fight") return `${K.label}${K.n > 1 ? ` ${K.items.filter((x) => !x.on).length}/${K.n}` : ""}`; return txt0.call(this); },
 
+    // 사각 표적으로 늘 보여 줄 것 (combathud.js): A 에는 액터, P 에는 액터가 아닌 자리(신호기·챙길 물건·지킬 장치)
+    keyTargets(A, P) {
+      if (this.state !== "run" || this.cut || this.out) return;
+      const K = this.task, mx = this.mx, B = this.bar, G = "#7dffb0";
+      for (const a of this.list) if (a.alive && (a.isStageBoss || a.isMidBoss || a.stBoss) && !(a.core && this.sgPh < 3)) A.push(a);
+      for (const b of this.brains) for (const g of b.gens) if (g.alive) A.push(g);
+      if (B && !B.open) for (const a of B.objs) if (a.alive) A.push(a);
+      if (this.phase !== "fight") return;
+      if (K) { for (const it of K.items) if (it.on) { if (it.a) A.push(it.a); else P.push(it.kp || (it.kp = { pos: it.p, r: 5, name: K.name, col: G })); } return; }
+      if (this.st.type === "infil") for (const a of this.list) if (a.alive && a.node) A.push(a);
+      if (this.st.type === "siege" && this.wave === 1) for (const a of this.list) if (a.alive && (this.sgPh === 1 ? a.bat : this.sgPh === 2 && a.gen)) A.push(a);
+      if (!mx || mx.done) return;
+      if (mx.def) { if (mx.k === "hold") for (const q of mx.pts) P.push(q.kp || (q.kp = { pos: q, r: 4, name: (this.st.dev || {}).n || "지킬 장치", col: "#7fd4ff" })); return; }
+      const L = mx.pw && !mx.pwOff ? mx.pw : mx.k === "chain" ? [mx.parts.find((x) => x.alive)] : (mx.parts || []);
+      for (const a of L) if (a && a.alive) A.push(a);
+      if (mx.xk) {   // 실내 임무(문·코어·열차 등): 지금 목표 자리
+        if (mx.core && mx.core.alive && !mx.core.invulnerable) A.push(mx.core);
+        const o = this._koO || (this._koO = {}); o.pos = null; o.label = ""; const r = this._devObjective(o);
+        if (r && r.pos && !A.some((a) => a.pos.distanceToSquared(r.pos) < 9) && !this.list.some((a) => a.alive && a.pos === r.pos)) { const q = this._koP || (this._koP = { r: 4 }); q.pos = r.pos; q.name = r.label; q.col = r.color || G; P.push(q); }
+      }
+    },
+
     // ── 이번 구역에서 할 일 목록 (왼쪽, 짧은 줄 두세 개) ──
     _stepList() {
       const st = this.st, mx = this.mx, L = [], d = st.dev || {}, rest = this.phase === "rest";

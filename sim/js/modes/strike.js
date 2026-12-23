@@ -1031,7 +1031,7 @@ export class StrikeMode extends CombatMode {
         if (a && ship && moved) this._shipFar(a, S.P);
       } else { const p = new V3(px, this.s.world.flyH(px, pz) + 24, pz); a = c.spawnBot({ kind: B.bot, team: 1, pos: p, temp: true, hpScale: B.hp * lvl * (this.tier.bossK || 1), name: B.name, rank: isBoss ? 14 : 9 }); if (a) { a.ai.home = C; if (B.bot === "gunship") { a.model.scale.multiplyScalar(1.35); c.fitBody(a); } } }
       if (!a) continue;
-      a.name = ((final && B.fname) || B.name) + (n > 1 ? ` ${i + 1}` : "");
+      a.name = (final && B.fname) || B.name; a.multi = n > 1;   // 여러 마리여도 이름에 숫자를 붙이지 않는다
       if (isBoss) a.isStageBoss = true; else a.isMidBoss = true;
       if (a.unit) for (const q of a.unit.parts) { q.noTarget = true; q.bossPart = a; }
       if (final) a.stBoss = true;
@@ -1363,7 +1363,7 @@ export class StrikeMode extends CombatMode {
       const pt = a.stBoss ? PTS.final : a.isStageBoss ? PTS.boss : a.isMidBoss ? PTS.mid : a.unit || a.static ? PTS.unit : PTS.drone;
       me.score += sc; this.kills++; this.perks.onKill(a);
       this._give(pt); h.toast(`${a.name} 격추  +${sc} · +${pt}ⓟ`, "#ffd24a", 1, 18);
-      if (a.isStageBoss || a.isMidBoss) for (let i = 0; i < (a.isStageBoss ? 3 : 1); i++) this.combat.addPickup(a.pos.clone().add(new V3((Math.random() - 0.5) * 12, 2, (Math.random() - 0.5) * 12)).setY(Math.max(a.pos.y, this.s.world.h(a.pos.x, a.pos.z) + 3)));
+      if (a.isStageBoss || a.isMidBoss) for (let i = 0; i < (a.isStageBoss ? 3 : 1); i++) this.combat.addPickup(a.pos.clone().add(new V3((Math.random() - 0.5) * 12, 2, (Math.random() - 0.5) * 12)).setY(Math.max(a.pos.y, this.s.world.h(a.pos.x, a.pos.z) + 3))).life = 1e9;   // 집을 때까지 그 자리에 남는다
       else if (Math.random() < (a.unit || a.static ? 0.5 : 0.18)) this.combat.addPickup(a.pos.clone().setY(Math.max(a.pos.y, this.s.world.h(a.pos.x, a.pos.z) + 3)));
     }
     if (a.stBoss && !this.bossDead) this._won();

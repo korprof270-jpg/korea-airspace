@@ -111,11 +111,14 @@ export function drawCombatHud(c, h, o = {}) {
   if (P.E) { edgeGlow(h); cam.getWorldDirection(_cf); _cf.y = 0; if (_cf.lengthSq() < 1e-6) _cf.set(0, 0, -1); _cf.normalize(); }   // 가장자리 빛은 표식 밑에 깐다 (지난 프레임까지 다듬은 값)
   const foc0 = c.aim && c.aim.alive ? c.aim : c.lock, foc = foc0 && foc0.weakOf ? foc0.weakOf : foc0;   // 보스 부위를 겨눠도 보스로만 보인다 (부위 이름·표시 없음)
   // 꺾쇠·이름·거리는 조준점에 들어온 적 하나에만 (사용자 요청 "네모난 표적 표시도 조준점에 들어온 것만")
+  // 임무의 주인공(보스·중간 보스·부술 장치·신호기)은 조준하지 않아도 사각 표적으로 보인다
+  _key.length = _keyP.length = _keyL.length = 0; if (p.alive && s.mode.keyTargets) s.mode.keyTargets(_key, _keyP);
   for (const a of c.actors) { if (a.noTarget || a.weakOf) continue;   // 보스 부위: 사각 표시·이름표 없음
     if (!a.alive || a === p || !a.targetable || a.cloaked) continue;   // 은신한 스텔스기는 표시하지 않는다
     const d = a.pos.distanceTo(cam.position);
     const enemy = c.hostile(p, a) || !p.alive && (c.ffa ? !(a.squad && a.squad === p.squad) : a.team !== p.team);
     const isLock = a === c.lock || !!(c.lock && c.lock.weakOf === a), isAim = a === foc && !isLock || a === c.aim;
+    if (enemy && a !== foc && _key.includes(a)) keyMark(h, cam, a.pos, a.radius * (a.kind === "turret" ? 3 : 1) * 1.15, d, a.name, KEY_COL, a);
     if (enemy && a !== foc) { farMark(c, h, a, d, focal, full); continue; }   // 조준·락온 중이 아닌 적: 거리별 표식
     if (!enemy) continue;   // 아군·구조물에는 꺾쇠를 달지 않는다
     const big = a.kind === "core" || a.kind === "turret" || a.botKind === "boss" || a.botKind === "gunship" || a.kind === "prop";
@@ -124,7 +127,7 @@ export function drawCombatHud(c, h, o = {}) {
     const isBoss = enemy && (a.bossBar || a.botKind === "boss");
     const em = enemy && (isAim || isLock);   // 조준·락온 중인 표적: 더 굵은 꺾쇠 + 이름·거리 + 머리 위 삼각 표지 (고정 — 깜빡임 없음)
     const lab = enemy && (d < 90 || big || isAim || isLock || a.isPilot) ? (em && settings.hud.distance !== false ? `${a.name} ${Math.round(d)}m` : a.name) : null;
-    if (em) h.fade(0.8);
+    if (em) h.fade(0.42);   // 표적이 비쳐 보이게 옅게
     const b = h.bracket(a.pos, cam, a.radius * (a.kind === "turret" ? 3 : 1) * (em ? 1.4 : 1.15), col, lab, K, em ? 1.6 : enemy ? 2.6 : 2);   // 조준·락온 표적: 몸체 바깥으로 넓힌 얇은 꺾쇠   // 아군(윙맨) 이름표는 없앴다 — 파란 꺾쇠만
     h.fade(1);
     if (!b) { if (isBoss) h.marker(a.pos, cam, bossCol(a), a.name || "보스", d); continue; }   // 화면 밖 보스: 가장자리에 방향·거리
@@ -133,6 +136,7 @@ export function drawCombatHud(c, h, o = {}) {
     if (isLock && enemy) lockRing(h, b, clamp(c.lockT / LOCK_T, 0, 1), s.time);
   }
 
+  for (const q of _keyP) keyMark(h, cam, q.pos, q.r || 4, q.pos.distanceTo(cam.position), q.name, q.col, null);
   if (_edgeN) edgeArrows(h);
   if (P.E) { vigUpdate(); threatArcs(c, h); drawWallThreat(c, h, _dt); }   // 벽 뒤에서 나를 노리는 가까운 적 (wallthreat.js)
 
@@ -179,12 +183,24 @@ export function drawCombatHud(c, h, o = {}) {
 
   if (h.vis("radar") && o.radar !== false) drawRadar(c, h, o.radarRange || (P.E ? radarAuto(s) : 160));   // 기지전은 자체 전장 지도를 그린다
   if (s.game.input.isHeld("score")) drawBoard(c, h);
-  if (c.skill && (c.skill.active || c.skill.flashT > 0 || c.skill.glitchT > 0)) skillScreen(c, h);
+  if (c.skill && (c.skill.active || _skA > 0.01)) skillScreen(c, h);
   if (c.skill && c.skill.banner) skillBanner(c, h);
   g.globalAlpha = h.opacity;
 }
 
 const bossCol = (a) => (a.bossBar && a.bossBar.mid ? (P.E ? MID_COL : "#ffb02e") : P.E ? BOSS_COL : "#ff3d4d");
+
+// 임무 표적: 가는 사각 꺾쇠 + 이름·거리 (고정 밝기). 몸을 덮지 않게 바깥에 두고, 멀어도 알아볼 최소 크기를 지킨다
+const _key = [], _keyP = [], KEY_COL = "#ff6a50", _keyL = [];
+function keyMark(h, cam, pos, r, d, name, col, a) {
+  const u = h.u; h.fade(0.9);
+  const b = h.bracket(pos, cam, Math.max(r, d * 0.03), col, null, 1, 2);
+  if (b && name && !_keyL.some((q) => Math.abs(q[0] - b.x) < 95 * u && Math.abs(q[1] - (b.y - b.px)) < 16 * u)) {   // 몰려 있으면 이름은 하나만
+    _keyL.push([b.x, b.y - b.px]); h.text(`${name} ${Math.round(d)}m`, b.x, b.y - b.px - 7 * u, { size: 12, align: "center", color: "#fff" });
+  }
+  if (b && a && a.hp < a.maxHp) h.bar(b.x - b.px, b.y + b.px + 5 * u, b.px * 2, 3 * u, a.hp / a.maxHp, col);
+  h.fade(1);
+}
 
 // 거리별 적 표식 (조준·락온 중이 아닌 적)
 // 화면 안 적: 아무 표시도 하지 않는다 (꺾쇠는 조준점에 들어온 적 하나만)
@@ -369,7 +385,7 @@ function lockRing(h, b, k, time) {
   // 적 실루엣을 덮지 않는다: 바깥쪽 브래킷의 오른쪽 위 모서리 바깥에 작은 진행 호 하나 + 작은 글자만
   const g = h.g, u = h.u, done = k >= 1, col = mixCss(_lockMix);
   const r = 7 * u, x = b.x + b.px + r + 6 * u, y = b.y - b.px - r * 0.4;
-  h.fade(0.85);
+  h.fade(0.45);
   g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.lineWidth = 1.4 * u; g.strokeStyle = "rgba(255,255,255,0.28)"; g.stroke();
   g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2);
   h.thin(col, 1.8 * u, 0.9);
@@ -389,7 +405,7 @@ function reticle(c, h) {
   // 미래적 조준선: 끊어진 고리(대각 네 호) + 사방 짧은 눈금 + 가운데 점. 모두 고정 밝기
   const R = (aim ? 13 : 12) * u + hit * 3 * u, tk = (aim ? 9 : 7) * u;
   const idle = !aim && !hot && hit <= 0 && !(c.killMark > 0);
-  _retA += ((aim || lockK > 0 ? 0.3 : 0.55) - _retA) * Math.min(1, _dt / 0.3);   // 적이 조준선 아래 겹치면 0.3초에 걸쳐 더 옅게
+  _retA += ((aim || lockK > 0 ? 0.2 : 0.55) - _retA) * Math.min(1, _dt / 0.3);   // 적이 조준선 아래 겹치면 0.3초에 걸쳐 더 옅게
   const ra = hot ? 0.8 : _retA;
   g.save(); g.translate(x, y);
   if (hot) g.rotate(Math.PI / 4);
@@ -408,13 +424,13 @@ function reticle(c, h) {
     const r = 21 * u, rot = t * 2.4;
     g.beginPath();
     for (let i = 0; i < 4; i++) { const a = rot + i * Math.PI / 2; g.moveTo(x + Math.cos(a - 0.3) * r, y + Math.sin(a - 0.3) * r); g.arc(x, y, r, a - 0.3, a + 0.3); }
-    g.save(); h.fade(0.5); h.thin("#ff6a3a", 1.4 * u, 0.9); g.restore(); h.fade(1);
+    g.save(); h.fade(0.2); h.thin("#ff6a3a", 1.4 * u, 0.9); g.restore(); h.fade(1);
   }
   // 락온 진행 호
   if (lockK > 0 && p.missiles > 0) {
     const done = lockK >= 1;
     g.beginPath(); g.arc(x, y, 29 * u, -Math.PI / 2, -Math.PI / 2 + lockK * Math.PI * 2);
-    h.fade(0.55); h.thin(mixCss(_lockMix), 1.5 * u, 0.9); h.fade(1);
+    h.fade(0.24); h.thin(mixCss(_lockMix), 1.5 * u, 0.9); h.fade(1);
   }
   // 명중 표시(×): 맞는 순간 크게 튀었다가 조여든다. 피해가 클수록 크고, 연속 명중일수록 흰색→노랑→주황, 실드는 하늘색
   if (hit > 0 && !(c.killMark > 0.75)) {
@@ -501,36 +517,26 @@ function lockMarks(c, h) {
   for (const o of c.skill.marks) {
     const sp = h.project(o.pos, cam, h._s);
     if (!sp.on) continue;
-    const d = o.pos.distanceTo(cam.position), r = clamp(900 * (o.radius || 1) / Math.max(5, d), 12, 60) * u, rot = t * 2.2;
-    g.save(); g.translate(sp.x, sp.y); g.rotate(rot);
+    const d = o.pos.distanceTo(cam.position), r = clamp(900 * (o.radius || 1) / Math.max(5, d), 12, 60) * u, rot = t * 0.8;
+    h.fade(0.35); g.save(); g.translate(sp.x, sp.y); g.rotate(rot);
     g.beginPath();
     for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; g.moveTo(Math.cos(a - 0.35) * r, Math.sin(a - 0.35) * r); g.arc(0, 0, r, a - 0.35, a + 0.35); }
-    h.stroke2(col, 2.6 * u);
-    g.restore();
-    g.beginPath(); g.arc(sp.x, sp.y, 2.5 * u, 0, 7); h.fill2(col, 1.5);
+    h.thin(col, 1.5 * u, 1);
+    g.restore(); h.fade(1);
   }
 }
-// 스킬 화면 효과: 스킬 색 테두리 빛(맥박), 발동 순간 집중선, 오버드라이브 속도선, EMP 화면 잡음, 락온 표적 수
+// 스킬 화면 효과: 스킬 색 테두리 빛(고정), 오버드라이브 속도선, 락온 표적 수
+let _skA = 0;
 function skillScreen(c, h) {
   const g = h.g, u = h.u, W = h.W, H = h.H, k = c.skill, A = k.active, t = c.s.time, col = skCss(k.def.color);
   const rgbs = `${(k.def.color >> 16) & 255},${(k.def.color >> 8) & 255},${k.def.color & 255}`;
   // 테두리 빛
-  const a = (A ? 0.22 + 0.08 * Math.sin(t * 6) : 0) + k.flashT * 0.45 + (k.hitPulse || 0) * 0.15;
+  _skA += ((A ? 0.13 : 0) - _skA) * Math.min(1, _dt / 0.4);   // 0.4초에 걸쳐 켜지고 꺼지는 고정 밝기 — 맥박·명중 번쩍임 없음
+  const a = _skA;
   if (a > 0.01) {
     const gr = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.max(W, H) * 0.75);
     gr.addColorStop(0, `rgba(${rgbs},0)`); gr.addColorStop(1, `rgba(${rgbs},${Math.min(0.85, a)})`);
     g.fillStyle = gr; g.fillRect(0, 0, W, H);
-  }
-  // 발동 순간 집중선 (화면 가장자리에서 가운데로)
-  if (k.flashT > 0.3) {
-    const n = 56, f = (k.flashT - 0.3) / 0.7;
-    g.save(); g.translate(W / 2, H / 2);
-    for (let i = 0; i < n; i++) {
-      const ang = (i / n) * Math.PI * 2 + Math.sin(i * 12.9) * 0.05, r1 = Math.hypot(W, H) * 0.6, r0 = r1 * (0.35 + 0.35 * Math.abs(Math.sin(i * 7.7 + t * 30)));
-      g.beginPath(); g.moveTo(Math.cos(ang - 0.006) * r1, Math.sin(ang - 0.006) * r1); g.lineTo(Math.cos(ang) * r0, Math.sin(ang) * r0); g.lineTo(Math.cos(ang + 0.006) * r1, Math.sin(ang + 0.006) * r1);
-      g.fillStyle = i % 3 ? `rgba(255,255,255,${0.55 * f})` : `rgba(${rgbs},${0.7 * f})`; g.fill();
-    }
-    g.restore();
   }
   // 오버드라이브: 흐르는 속도선
   if (A && A.id === "overdrive") {
@@ -542,20 +548,9 @@ function skillScreen(c, h) {
     }
     g.restore();
   }
-  // EMP: 화면 잡음 (가로 띠가 밀리고 청록·자홍으로 갈라짐)
-  if (k.glitchT > 0) {
-    const e = k.glitchT / 0.7;
-    for (let i = 0; i < 9; i++) {
-      const y = ((Math.sin(i * 91.7 + t * 40) * 0.5 + 0.5) * H) | 0, hh = (4 + (i % 3) * 8) * u, dx = Math.sin(t * 70 + i) * 30 * u * e;
-      g.fillStyle = `rgba(80,240,255,${0.25 * e})`; g.fillRect(dx, y, W, hh);
-      g.fillStyle = `rgba(255,60,200,${0.18 * e})`; g.fillRect(-dx * 0.7, y + hh * 0.5, W, hh * 0.5);
-    }
-    g.fillStyle = `rgba(255,255,255,${0.05 * e})`;
-    for (let y = 0; y < H; y += 4 * u) g.fillRect(0, y, W, 1);
-  }
   // 락온: 위쪽에 표적 수
   if (A && A.id === "lockon" && k.marks.length) {
-    h.text(`◎ LOCK-ON ×${k.marks.length}`, W / 2, H * 0.2, { size: 18 + Math.sin(t * 12) * 1.5, align: "center", color: col });
+    h.text(`◎ LOCK-ON ×${k.marks.length}`, W / 2, H * 0.2, { size: 18, align: "center", color: col });
   }
   if (A && A.dur) {
     // 남은 시간 원호 (조준선 둘레)

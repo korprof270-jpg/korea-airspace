@@ -410,8 +410,8 @@ export class Combat {
     const g = new THREE.Group();
     const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(ITEMS[type].color).multiplyScalar(2.2) });
     const gem = makeItemModel(type, ITEMS[type].color);   // 둥근 보석 대신 진짜 아이템 모양
-    gem.scale.setScalar(1.15);
-    const ring = new THREE.Mesh(this.ringGeo, mat); ring.rotation.x = Math.PI / 2; ring.position.y = -1.6; ring.scale.setScalar(0.9);   // 바닥에 깔린 얇은 고리 하나만 (회전하는 원 둘은 뺐다)
+    gem.scale.setScalar(1.84);   // 1.6배 (사용자 요청)
+    const ring = new THREE.Mesh(this.ringGeo, mat); ring.rotation.x = Math.PI / 2; ring.position.y = -2.5; ring.scale.setScalar(1.44);   // 바닥에 깔린 얇은 고리 하나만 (회전하는 원 둘은 뺐다)
     const beam = new THREE.Mesh(this.beamGeo, new THREE.MeshBasicMaterial({ color: ITEMS[type].color, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
     beam.visible = false;   // 아이템 빛 기둥도 끈다 (바닥 고리와 화면 표시로 충분)
     const ring2 = ring;
@@ -1132,14 +1132,14 @@ export class Combat {
       if (body && !(victim && bestT <= wall)) {
         const tgt = this._bodyTarget(body);
         if (tgt && this.hostile(s.owner, tgt)) {
-          fx.hitSpark(_b, s.dir, s.color, s.owner.isPlayer ? Math.round(5 * (s.sk || 1)) : 5, true, !s.owner.isPlayer);   // 내 탄의 명중 연출은 hitfx.js
+          if (!s.skl || (s.owner.shotN & 3) === 0) fx.hitSpark(_b, s.dir, s.color, s.owner.isPlayer ? Math.round(5 * (s.sk || 1)) : 5, true, !s.owner.isPlayer);   // 내 탄의 명중 연출은 hitfx.js
           this._sk += s.skl ? 1 : 0; try { this.damage(tgt, s.dmg, s.owner, _b); } finally { this._sk -= s.skl ? 1 : 0; }
           this.shots.splice(i, 1); continue;
         }
       }
       if (victim && (wall < 0 || bestT <= wall)) {
         _b.copy(s.pos).addScaledVector(s.dir, bestT);
-        fx.hitSpark(_b, s.dir, s.color, s.owner.isPlayer ? Math.round(6 * (s.sk || 1)) : 5, victim.radius > 1.5 || s.owner.isPlayer, !s.owner.isPlayer);
+        if (!s.skl || (s.owner.shotN & 3) === 0) fx.hitSpark(_b, s.dir, s.color, s.owner.isPlayer ? Math.round(6 * (s.sk || 1)) : 5, victim.radius > 1.5 || s.owner.isPlayer, !s.owner.isPlayer);
         this._sk += s.skl ? 1 : 0; try { this.damage(victim, s.dmg, s.owner, _b); if (this.perk) this.perk.laserHit(s, victim, _b); } finally { this._sk -= s.skl ? 1 : 0; }
         if (!(s.pierce > 0)) { this.shots.splice(i, 1); continue; }
         s.pierce--; (s.hit || (s.hit = [])).push(victim); s.dmg *= s.pk || 1;   // 돌파 작전 레이저 5·15: 관통 — 맞힌 적을 빼고 계속 날아간다
@@ -1250,9 +1250,8 @@ export class Combat {
       p.gem.rotation.y += dt * 1.1; p.gem.rotation.z = Math.sin(this.s.time * 0.9 + p.pos.x) * 0.12;
       p.gem.position.y = Math.sin(this.s.time * 1.6 + p.pos.z) * 0.3;
       for (const a of this.actors) {
-        if (!a.alive || a.static || (a.kind !== "player" && a.kind !== "bot")) continue;
-        if (a.botKind === "boss" || a.botKind === "kamikaze") continue;
-        if (a.pos.distanceTo(p.pos) < 3.1 + a.radius) {
+        if (!a.isPlayer || !a.alive) continue;   // 아이템은 조종사만 집는다 (적·윙맨·봇은 못 집음)
+        if (a.pos.distanceTo(p.pos) < 4.6 + a.radius) {
           if (!this.canTake(a, p.type)) {
             if (!(this.fullT > this.s.time)) { this.fullT = this.s.time + 2.5; this.s.hud.toast("아이템 칸이 가득 찼습니다 — 먼저 사용하세요", "#ffb02e", 1.4, 18); this.feel.emit("dry"); }
             continue;
@@ -1302,12 +1301,6 @@ export class Combat {
     }
     // 조준당하는 중: 가끔 회피 기동 (락온을 깨려고)
     if (me && me.alive && (this.aim === a || (this.lock === a && this.lockT > 0.25)) && !brave && now > (ai.jukeCD || 0) && Math.random() < 0.25 + 0.25 * Math.min(1, ai.skill)) this._juke(a, me);
-    // 체력이 낮으면 수리 키트를 찾는다 (후퇴 중이면 가까운 것만)
-    if (a.hp < a.maxHp * 0.4 && a.botKind !== "kamikaze" && a.botKind !== "boss") {
-      let bp = null, bd = ai.retreatT > 0 ? 70 : 130;
-      for (const p of this.pickups) if (p.active && p.type === "repair") { const d = p.pos.distanceTo(a.pos); if (d < bd) { bd = d; bp = p; } }
-      if (bp) ai.goal = bp.pos;
-    }
     if (!ai.goal && !best) {
       if (ai.leader && ai.leader.alive) ai.goal = null; // 편대 비행은 _bot 에서 처리
       else if (!ai.roam || ai.roam.distanceTo(a.pos) < 12 || Math.random() < 0.03) ai.roam = ai.home ? this.randomPoint(8, 22, 0, ai.home.x, ai.home.z, 50) : this.randomPoint(8, 26);

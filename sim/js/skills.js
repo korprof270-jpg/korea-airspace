@@ -110,7 +110,6 @@ export class SkillSys {
     this.s.feel.emit("skill", 1, col);
     this.snd.play("skill"); this.snd.play("explode", 0.5, 0, 1.6);
     this._aura(p.pos, col);
-    this._burst(p.pos, col);
     this.flashT = 1;                           // 화면 효과(테두리 빛·집중선) 세기
     GP.ev("skill");
     this.actN = (this.actN || 0) + 1;          // 온라인: 다른 사람 화면에 발동 연출
@@ -124,28 +123,10 @@ export class SkillSys {
     if (this.c.perk) this.c.perk.onSkillEnd(this);   // 돌파 작전 스킬 10: 재충전
   }
 
-  // 발동 순간 기체 둘레: 위로 솟는 빛 기둥, 퍼지는 고리 세 겹, 위로 흩날리는 빛 입자
+  // 발동 순간 기체 둘레: 옅은 고리 하나가 천천히 퍼진다 (조종석을 감싸는 빛 기둥·섬광·빛 입자는 화면이 번쩍여서 뺐다)
   _aura(pos, col) {
-    const fx = this.fx;
-    fx.flash(pos, col, 10, 0.35);
-    fx.ring(pos, col, 14, 0.5); fx.ring(pos, 0xffffff, 8, 0.35);
-    const vk = this.vk, nR = 3 + (this.m3 ? 1 : 0) + (this.m5 ? 1 : 0);   // 레벨이 오르면 고리가 늘고 커진다
-    fx.burst(pos, col, Math.round(46 * vk * vk), 16 * vk, 0.8, 0.35, -4);
-    if (this.m3) fx.burst(pos, this.acc, 30, 22, 0.9, 0.28, -6);
-    const ringG = new THREE.TorusGeometry(1, 0.06, 6, 48);
-    for (let i = 0; i < nR; i++) {
-      const m = new THREE.Mesh(ringG, glowMat(i >= 3 ? this.acc : col, 0.9)); m.rotation.x = Math.PI / 2;
-      this._add(m, 0.7 + i * 0.12, (o, k) => { const e = 1 - (1 - k) * (1 - k); m.position.copy(this.c.player.pos).y += -1.2 + i * 1.2 + e * 2; m.scale.setScalar((2 + e * (9 + i * 4)) * vk); m.material.opacity = 0.9 * (1 - k); }, i === 0 ? [ringG] : []);
-    }
-    const pg = new THREE.CylinderGeometry(1.4, 2.4, 40, 20, 1, true);
-    const pil = new THREE.Mesh(pg, glowMat(col, 0.5, THREE.DoubleSide));
-    this._add(pil, 0.6, (o, k) => { pil.position.copy(this.c.player.pos).y += 14; pil.scale.set((1 + k * 2) * vk, 0.3 + k, (1 + k * 2) * vk); pil.material.opacity = 0.5 * (1 - k); }, [pg]);
-    if (this.m5) {   // Lv.5: 금빛 속기둥 + 수직으로 선 고리 둘
-      const ig = new THREE.CylinderGeometry(0.5, 0.9, 60, 12, 1, true), ip = new THREE.Mesh(ig, glowMat(this.acc, 0.5, THREE.DoubleSide));
-      this._add(ip, 0.8, (o, k) => { ip.position.copy(this.c.player.pos).y += 22; ip.scale.set(1 + k, 0.4 + k, 1 + k); ip.material.opacity = 0.5 * (1 - k); }, [ig]);
-      const vg = new THREE.TorusGeometry(1, 0.05, 6, 48);
-      for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(vg, glowMat(this.acc, 0.9)); m.rotation.y = i * Math.PI / 2; this._add(m, 0.75, (o, k) => { const e = 1 - (1 - k) * (1 - k); m.position.copy(this.c.player.pos); m.rotation.z = k * 2; m.scale.setScalar(3 + e * 14); m.material.opacity = 0.7 * (1 - k); }, i ? [] : [vg]); }
-    }
+    const g = new THREE.TorusGeometry(1, 0.03, 6, 56), m = new THREE.Mesh(g, glowMat(col, 0)); m.rotation.x = Math.PI / 2;
+    this._add(m, 1.1, (o, k) => { const e = 1 - (1 - k) * (1 - k); m.position.copy(this.c.player.pos).y -= 1.4; m.scale.setScalar(4 + e * 14 * this.vk); m.material.opacity = 0.3 * Math.sin(Math.PI * k); }, [g]);
   }
 
   // 기체 둘레 폭발 (Lv.5 마무리 등): 플레이어는 다치지 않는다
@@ -175,30 +156,13 @@ export class SkillSys {
     }
   }
 
-  // 발동 순간 추가 폭발: 바닥을 훑는 충격파 벽 + 나선으로 솟는 빛 입자 + 사방으로 튀는 불꽃 줄기
-  _burst(pos, col) {
-    const fx = this.fx, at = pos.clone();
-    const wg = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true), wall = new THREE.Mesh(wg, glowMat(col, 0.5, THREE.DoubleSide));
-    this._add(wall, 0.65, (o, k) => { const e = 1 - Math.pow(1 - k, 3); wall.position.copy(at); wall.scale.set(3 + e * 34, 5 * (1 - k) + 0.5, 3 + e * 34); wall.material.opacity = 0.5 * (1 - k); }, [wg]);
-    const sg = new THREE.SphereGeometry(1, 20, 14), core = new THREE.Mesh(sg, glowMat(0xffffff, 0.9));
-    this._add(core, 0.3, (o, k) => { core.position.copy(this.c.player.pos); core.scale.setScalar(1.5 + k * 6); core.material.opacity = 0.9 * (1 - k); }, [sg]);
-    for (let i = 0; i < 28; i++) {
-      const a = (i / 28) * Math.PI * 2, r = 2 + (i % 4);
-      _a.set(Math.cos(a) * r, -1 + (i % 7) * 0.6, Math.sin(a) * r).add(at);
-      fx.puff(_a, i % 3 ? col : 0xffffff, 0.5, 0.6 + (i % 5) * 0.08, 0.5);
-    }
-    for (let i = 0; i < 10; i++) { _a.set(Math.random() - 0.5, Math.random() * 0.6, Math.random() - 0.5).normalize(); fx.cone(at, _a, i % 2 ? col : 0xffffff, 10, 22, 0.35, 0.25, 0.3); }
-  }
-
   // 스킬 발동 중 내가 맞힌 적: 스킬마다 다른 명중 연출 (combat.damage 에서 부른다)
   onHit(a, amount, point) {
     const A = this.active;
     if (!A || !a || !a.alive) return;
     const fx = this.fx, col = this.def.color, at = point || a.pos;
-    this.hitPulse = 1;
     if (A.id === "lockon") {
-      fx.spark(at, col, 10); fx.spark(at, 0xffffff, 4);
-      if ((A.hits = (A.hits || 0) + 1) % 4 === 0) { fx.explosion(at, 0.6); fx.ring(at, col, 5, 0.25); this.s.feel.addTrauma(0.05); }
+      if (this.s.time - (A.spkT ?? -1) > 0.12) { A.spkT = this.s.time; fx.spark(at, 0xffa050, 4); }   // 연사: 불똥만 드문드문 (폭발·고리·흰빛이 겹쳐 반짝이지 않게)
     } else if (A.id === "swarm") {
       fx.explosion(at, 1.3 * this.vk); fx.ring(at, col, 9 * this.vk, 0.4); fx.burst(at, 0xffb060, 24, 18, 0.5, 0.35, 6);
       if (this.m3) fx.ring(at, this.acc, 5, 0.3);
@@ -337,11 +301,11 @@ export class SkillSys {
     _x.set(1, 0, 0).applyQuaternion(pl.body.quat);
     _b.copy(pl.aimPos).addScaledVector(_x, p.side * 0.3).addScaledVector(pl.aimDir, 0.6);
     c._lead(_b, t, LASER_SPEED, _a).sub(_b).normalize();
-    const crit = this.op.crit && Math.random() < 0.25;   // 약점 사격 (Lv.10): 25% 피해 ×2, 금빛 광선
-    const lc = crit ? 0xffd24a : heat > 0.55 && A.k % 2 ? 0xfff4e0 : this.m5 && A.k % 3 === 0 ? this.acc : A.col; A.k++;
+    const crit = this.op.crit && Math.random() < 0.25;   // 약점 사격 (Lv.10): 25% 피해 ×2, 세기만 커진다
+    const lc = A.col; A.k++;
     if (crit) this.msN.crit = (this.msN.crit || 0) + 1;
     c.fireLaser(p, _b, _a, this.st.dmg * (1 + L.laserDmg) * (crit ? 2 : 1), lc);
-    const sh = c.shots[c.shots.length - 1], wk = this.op.focus ? 2.1 : 1.3; sh.wk = wk * this.vk * (1 + heat * 0.4) * (crit ? 1.3 : 1); sh.sk = wk * this.vk;
+    const sh = c.shots[c.shots.length - 1], wk = this.op.focus ? 1.5 : 1; sh.wk = wk * this.vk * (1 + heat * 0.4) * (crit ? 1.3 : 1); sh.sk = wk * this.vk;
     if (this.op.twin) {   // 쌍열 사격 (Lv.15): 다음 표적에게 한 줄기 더 (표적이 하나면 같은 적에게 피해 60%)
       const t2 = A.list.length > 1 ? A.list[(A.list.indexOf(t) + 1) % A.list.length] : t, k2 = t2 === t ? 0.6 : 1;
       _c.copy(pl.aimPos).addScaledVector(_x, -p.side * 0.3).addScaledVector(pl.aimDir, 0.6);
@@ -352,10 +316,7 @@ export class SkillSys {
       this.msN.twin = (this.msN.twin || 0) + 1;
     }
     this.snd.play("laser", 0.75, p.side * 0.3, 1.25);
-    this.s.feel.emit("fire", 0.8, p.side);
-    this.s.feel.kickRot(0.0025, (Math.random() - 0.5) * 0.002, p.side * 0.002);
-    if (pl.camMode !== "fpv") this.fx.muzzle(_b, _a, lc, 1.4);
-    else this.fx.flash(_b.addScaledVector(_a, 1.2), lc, 0.9, 0.05);
+    if (pl.camMode !== "fpv" && A.k % 3 === 0) this.fx.muzzle(_b, _a, lc, 0.8);   // 조종석 시점에서는 총구 섬광을 그리지 않는다 (연사마다 번쩍임)
   }
 
   // ── 2. 오버드라이브: 추력·속도 2.5배, 피해 절반, 스치면 충돌 피해 ──

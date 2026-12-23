@@ -156,7 +156,7 @@ export class AimAssist {
       h.project(e.p, cam, _s);
       if (!_s.front) continue;
       h.project(e.a.pos, cam, _t);
-      const auto = e.a === this.autoT, col = auto ? "#ffd24a" : "#7fe6ff", al = e.k * (0.5 + 0.5 * e.m);
+      const auto = e.a === this.autoT, col = auto ? "#ffd24a" : "#7fe6ff", al = e.k * (0.5 + 0.5 * e.m) * 0.5;
       const dx = _s.x - _t.x, dy = _s.y - _t.y, off = Math.hypot(dx, dy), r = (5 + 2.5 * e.m) * u * K;
       if (_t.front && off > r + 4 * u) {   // 표적 → 예상 위치 가는 선
         const k = (r + 1 * u) / off;

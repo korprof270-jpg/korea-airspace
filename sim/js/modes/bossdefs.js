@@ -214,7 +214,7 @@ export function chooseDef(mode, a, type) {
   if (a.indoorDef) return a.indoorDef;                               // 실내 맵: strike.js 가 고른 실내 보스 (최종 보스도)
   if (a.stBoss) return type === "ground" ? "lord_g" : type === "ship" ? "lord_s" : type === "air" ? "lord_a" : null;   // 최종 보스: 네 팔 중장갑 로봇
   const u = a.unit, big = u ? u.group.scale.x : 1;
-  if (/ \d+$/.test(a.name)) return null;                              // 여러 마리 나오는 보스(방패·포격 대장, 붉은 에이스)는 그대로
+  if (a.multi || / \d+$/.test(a.name)) return null;                              // 여러 마리 나오는 보스(방패·포격 대장, 붉은 에이스)는 그대로
   if (a.botKind && a.botKind !== "gunship") return null;
   if (u && u.type === "mech" && a.isMidBoss && big > 2) return null; // 쌍포 거인(결전의 중간 보스)은 그대로
   if (type !== "ground" && type !== "ship" && type !== "air") return null;

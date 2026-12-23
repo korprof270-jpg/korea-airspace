@@ -149,7 +149,8 @@ export class Feel {
         this.addTrauma(0.03 * k);
         this.kickRot(0.2 * k * DEG, 0, (data || 0) * 0.12 * DEG);
         this.kickPos(0, 0, 0.012 * k);
-        this.muzzleA = 1; this.muzzleSide = data || 1; this.muzzleHot = k > 1.2;
+        { const k0 = this.s.mode && this.s.mode.combat && this.s.mode.combat._sk > 0; if (!k0) this.muzzleA = 1; } this.muzzleSide = data || 1;   // 스킬 연사: 총구 빛 없음
+        this.muzzleHot = k > 1.2;
         this.rumble(0, 0.16 * k, 35);
         break;
       case "missile":
@@ -173,7 +174,7 @@ export class Feel {
         this.hitCombo = this.hitGap > 0 ? Math.min(12, this.hitCombo + 1) : 0;
         this.hitGap = 0.7;
         if (this.t - this.hitCueT > 0.035) { this.hitCueT = this.t; this.cue("hitc", 0.55, 0, Math.pow(2, this.hitCombo / 16)); }
-        this.flash(WHITE, 0.05 + Math.min(0.03, k / 600), 9, "thin");   // 연사 중 명중마다 번쩍이지 않게 아주 약하게
+        if (this.s.mode && this.s.mode.combat && this.s.mode.combat._sk > 0) break;   // 스킬 연사: 명중마다 화면을 흔들지 않는다
         // 손맛: 맞힐 때마다 아주 작게 화면이 튄다 (연속 명중일수록 조금 더)
         this.addTrauma(0.018 + Math.min(0.05, k / 500) + this.hitCombo * 0.002);
         this.kickRot((0.1 + Math.min(0.25, k / 120)) * DEG, (Math.random() - 0.5) * 0.12 * DEG, (Math.random() - 0.5) * 0.2 * DEG);
@@ -196,12 +197,11 @@ export class Feel {
       case "kill": {                     // k: 1 드론 · 2 포탑/건십 · 4 코어/보스
         const big = k >= 2;
         this.cue(big ? "bigkill" : "killc");
-        this.flash(GOLD, big ? 0.55 : 0.36, big ? 2 : 3.4);
-        if (k >= 4) this.fullFlash("255,236,190", 0.24, 2.4);
+        const rapid = this.t - (this.killT ?? -9) < 1.5 || !!(this.s.mode && this.s.mode.combat && this.s.mode.combat._sk > 0); this.killT = this.t;
+        if (!rapid) this.flash(GOLD, big ? 0.3 : 0.18, 2);   // 연달아 격추할 때(스킬 연사)는 테두리 빛을 켜지 않는다 — 번쩍임 방지
         this.fovPunch -= big ? 3.4 : 2.0;                        // 순간적으로 조여드는 타격감
         this.addTrauma(big ? 0.38 : 0.2);
         this.kickRot((big ? 1.1 : 0.55) * DEG, 0, (Math.random() < 0.5 ? -1 : 1) * (big ? 0.9 : 0.5) * DEG);
-        this.fullFlash("255,240,200", big ? 0.16 : 0.08, 7);
         this.rumble(big ? 0.85 : 0.45, big ? 0.6 : 0.5, big ? 340 : 140);
         break;
       }
@@ -211,9 +211,7 @@ export class Feel {
         this.addTrauma(0.35);
         this.fovPunch += 6;                                      // 시야가 확 열렸다가 돌아온다
         this.kickRot(-1.2 * DEG, 0, 0);
-        this.flash(col, 0.8, 1.6, "vig");
-        this.flash(WHITE, 0.4, 4, "frame");
-        this.fullFlash(col, 0.18, 3.5);
+        // 화면 번쩍임 없음: 테두리 빛은 combathud.skillScreen 이 천천히 켠다
         this.streakPulse = Math.max(this.streakPulse, 1);
         this.rumble(0.8, 0.7, 380);
         break;
