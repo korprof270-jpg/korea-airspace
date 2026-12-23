@@ -7,6 +7,7 @@ import { buildTurretModel } from "./unitskin.js";
 import { DIFFICULTY, settings, clamp } from "./config.js";
 import { Units, buildJet } from "./enemies.js";
 import { factionModel } from "./factions.js";
+import { foePaint } from "./foepaint.js";
 import { modelHigh } from "./modeltier.js";
 import { hiKindDecor } from "./kinddetail.js";
 import * as GP from "./garage.js";
@@ -226,6 +227,7 @@ export class Combat {
     // 적은 계급을 갖는다: 포인트 색·불빛·고리가 계급 색, 능력치도 계급만큼 오른다 (아군은 계급 없이 흰 고리)
     const enemy = this.ffa || team !== 0, rk = enemy ? rankStats(o.rank !== undefined ? clampRank(o.rank) : rollRank(this.level, kind)) : null;
     const look = botLook(K.base || kind, this.ffa ? 1 : team);
+    if (enemy && !this.ffa) look.frameColor = "#" + foePaint(this.s.cfg, { ace: "heavytank", kamikaze: "lighttank", gunship: "shieldbot" }[K.base || kind]).toString(16).padStart(6, "0");   // 적 드론 동체도 진영 색
     if (rk) { const hex = "#" + rk.color.toString(16).padStart(6, "0"); look.accentColor = hex; look.ledColor = hex; look.propColor = hex; look.tier = rk.tier; }   // 계급 단계가 높을수록 장비가 붙는다 (fighters.js)
     // 에일(외계) 진영: 짙은 보라 생체 외피, 촉수형 프레임, 보랏빛 날개 (포인트 색은 계급 색 유지)
     if (enemy && this.s.cfg.faction === "ail") Object.assign(look, { frame: kind === "gunship" || kind === "boss" ? "hexa" : "tri", canopy: "pod", skin: "solid", frameColor: "#1c0d33", propColor: "#c060ff", ledColor: "#e0b0ff", ledMode: "solid" });
@@ -321,7 +323,7 @@ export class Combat {
   spawnTurret(x, z, team = 1, o = {}) {
     if (o.free !== false && o.y === undefined) { const q = this.openSpot(x, z); x = q.x; z = q.z; }
     const y = o.y ?? this.w.h(x, z), col = TEAM_COLOR[team];   // o.y: 지붕·판 위처럼 지형보다 높은 바닥에 세울 때 (깃발뺏기 가드 포탑)
-    const { g, head } = buildTurretModel(col, mergeStatic);   // 받침 + 도는 머리 (unitskin.js). 재질은 공유, 지오메트리는 포탑마다
+    const { g, head } = buildTurretModel(col, mergeStatic, team === 1 ? foePaint(this.s.cfg, "turret") : undefined);   // 받침 + 도는 머리 (unitskin.js). 재질은 공유, 지오메트리는 포탑마다
     g.position.set(x, y, z); g.scale.setScalar(3);   // 눈에 잘 띄게 모양만 3배 (판정·위치는 그대로)
     this.w.scene.add(g);
     const collider = this.w.col.addCapsule(new THREE.Vector3(x, y + 1, z), new THREE.Vector3(x, y + 2.6, z), 1.3, "turret");
@@ -409,7 +411,7 @@ export class Combat {
     gem.scale.setScalar(1.15);
     const ring = new THREE.Mesh(this.ringGeo, mat); ring.rotation.x = Math.PI / 2; ring.position.y = -1.6; ring.scale.setScalar(0.9);   // 바닥에 깔린 얇은 고리 하나만 (회전하는 원 둘은 뺐다)
     const beam = new THREE.Mesh(this.beamGeo, new THREE.MeshBasicMaterial({ color: ITEMS[type].color, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
-    beam.position.y = 22;
+    beam.visible = false;   // 아이템 빛 기둥도 끈다 (바닥 고리와 화면 표시로 충분)
     const ring2 = ring;
     const halo = new THREE.Mesh(this.haloGeo, beam.material); halo.visible = false;   // 둥근 빛 구는 아이템 모양을 가려서 끈다
     g.add(gem, ring, halo, beam);

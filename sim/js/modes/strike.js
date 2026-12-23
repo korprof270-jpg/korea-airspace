@@ -7,7 +7,7 @@
 //    거점 방어: 몰려오는 적을 막으며 정해진 시간 버티기, 또는 처치 점수 달성 (strikemissions.js 방어 임무) · 마지막: 본진 앞 결전(최종 보스), 작전 7·12·15 는 요새 공성전(포대 → 실드 발생기 → 핵심, 12·15는 그 뒤 최종 보스)
 //  · 스테이지 시작: 순간 이동 없음. 확보(정비·업그레이드) 뒤 사령부 무전 + 빛 기둥 + 화면 화살표(비행로 따라)로 다음 구역을 알리고,
 //    그 순간 구역에 첫 파(적·포탑·임무 장치)를 미리 놓는다 — 멀리서부터 보이고, 교전 전에는 잠잠하다(쏘지 않고 제자리 둘레만 돈다 · _prePlace).
-//    직접 날아가 미리 놓인 적을 교전 거리(놓일 때 거리의 75% — 바깥 90~230m · 실내 45~110m, 보여야 한다) 안에서 발견하거나, 맞히거나, 구역 반경(장소 반경 ×1.2) 안에 들어서는 순간 시작 ("적 발견 — 교전 시작").
+//    직접 날아가 미리 놓인 적을 교전 거리(놓일 때 거리의 75% — 바깥 90~230m · 실내 45~110m, 보여야 한다) 안에서 발견하거나, 맞히거나, 구역 반경(장소 반경 ×1.2) 안에 들어서는 순간 시작 ("들켰다!").
 //    첫 스테이지도 출발 기지(w.stage.home)에서 날아가서. 협동은 아무나 먼저 발견하면 모두 시작 (방장이 판정)
 //  · 다음 파·증원·보스는 바깥에서 들어온다: 조종사에게서 바깥 150m(실내 80m, 또는 안 보이는 곳) 안에는 나타나지 않고, 구역 건너편·비행로 어귀에서 날아오거나 걸어 들어온다 (_okSpot · _inbound)
 //  · 작전 3 이상 승리 → 훈장(🎖, OPS.medal — 묶음 최종전 5·7·12·15 는 더 많이, 첫 승리 +1): 격납고에서 파츠·스킬 Lv.11~20 강화 (포인트와 함께)
@@ -21,6 +21,7 @@ import { registerMode } from "../session.js";
 import { NetGame } from "../netgame.js";
 import { AosShop } from "./aos-hud.js";
 import { BossBrain } from "./bossbrain.js";
+import { installSteps } from "./strikesteps.js";   // 구역 임무 순서: 전원 끊기 → 본 임무 → 마무리
 import { buildSite, SITE_NAMES, CITADEL_TOWERS } from "./strikesites.js";
 import { ZONES, zoneGoal } from "./strikezones.js";
 import { LANES } from "./strikelanes.js";
@@ -238,7 +239,7 @@ export class StrikeMode extends CombatMode {
     // 실내 맵(def.indoor): 함선·초거대 유닛 없이 방에 맞는 실내 보스. 묶음 최종전(변형 surface)은 지상 출구 광장에서 — 거기서는 큰 보스도 된다
     this.indoor = !!w.def.indoor; this.surfDef = SV && SV.surface && w.def.surface ? w.def.surface : null;
     this.sgK = this.surfDef ? this.surfDef.siegeK || 0.6 : 1;   // 광장은 좁아서 요새를 작게
-    this.siteGone = [buildSite(w, fin, "citadel", 0, this.sgK)];
+    this.siteGone = [buildSite(w, fin, "citadel", 0, this.sgK, this.s.cfg)];
     this.used = [this.home.clone(), fin.clone(), this.gate.clone()];
     { const Z = ZONES[s.map.id]; this.zones = Z && Z.length >= 4 ? Z.filter((z) => Math.hypot(z.x - fin.x, z.z - fin.z) > 110 && Math.hypot(z.x - this.gate.x, z.z - this.gate.z) > 60 && Math.hypot(z.x - A.x, z.z - A.z) > 50) : null; if (this.zones && this.zones.length < 4) this.zones = null; }
     // 비행로 그래프: 구역 이웃(비행로로 이어진 곳) + 구역 사이 길 (strikeroute.js)
@@ -882,21 +883,13 @@ export class StrikeMode extends CombatMode {
     this.wpFrom = from.clone();
     this.wpM = null;   // 이동 구간이 없어져 꺾은 점 고리는 띄우지 않는다
   }
-  // 목표 위치 표시: 굵은 빛 기둥(멀리서도 보임) + 위에서 아래로 내리꽂는 큰 화살표
+  // 목표 위치 표시: 구역 둘레 땅에 세운 낮은 표시등 (빛 기둥 없음 — 적을 가리지 않는다). 방향·거리는 화면 표시와 바닥 안내선이 맡는다
   _pillar(to, col, main, list = this.gfx) {
-    const w = this.s.world, R = main ? 11 : 6, H = main ? 320 : 200;
-    const mat = (o) => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false, side: THREE.DoubleSide });   // 지형에 가려도 보이게
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H, 20, 1, true), mat(0.26));
-    beam.position.set(to.x, to.y + H / 2, to.z); beam.renderOrder = 5; w.scene.add(beam); list.push(beam);
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.28, R * 0.28, H, 10, 1, true), mat(0.55));
-    core.position.copy(beam.position); w.scene.add(core); list.push(core);
-    const arrow = new THREE.Group(), am = mat(0.9);
-    const head = new THREE.Mesh(new THREE.ConeGeometry(R * 1.1, R * 1.6, 4), am); head.rotation.x = Math.PI; arrow.add(head);
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(R * 0.45, R * 2, R * 0.45), am); shaft.position.y = R * 1.7; arrow.add(shaft);
-    arrow.position.set(to.x, to.y + (main ? 70 : 50), to.z); arrow.userData.y0 = arrow.position.y; arrow.userData.arrow = true;
-    w.scene.add(arrow); list.push(arrow);
-    if (main) { this.beamM = beam; this.arrowM = arrow; }
-    return arrow;
+    const w = this.s.world, sp = w.def.space ? w.def.space(to.x, to.z) : null, R = Math.min(main ? 30 : 9, sp ? sp.w * 0.32 : 99), n = main ? 20 : 8, P = [];
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, x = to.x + Math.cos(a) * R, z = to.z + Math.sin(a) * R, y = w.h(x, z); if ((w.waterY !== undefined && y <= w.waterY) || (w.def.land && !w.def.land(x, z)) || w.col.solidAt(new V3(x, y + 1.2, z), 0.4)) continue; P.push([x, y, z]); }
+    const m4 = new THREE.Matrix4(), k = main ? 1.5 : 1, add = (geo, mat, dy) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, P.length)); m.count = P.length; P.forEach(([x, y, z], i) => m.setMatrixAt(i, m4.makeTranslation(x, y + dy * k, z))); m.frustumCulled = false; w.scene.add(m); list.push(m); return m; };
+    add(new THREE.CylinderGeometry(0.14 * k, 0.3 * k, 1.5 * k, 6), new THREE.MeshLambertMaterial({ color: 0x2c3138 }), 0.75);
+    return add(new THREE.CylinderGeometry(0.34 * k, 0.34 * k, 0.4 * k, 8), new THREE.MeshBasicMaterial({ color: col, fog: false }), 1.7);
   }
   // 본진 앞 결전장: 붉은 고리·신호탑·붉은 안개
   _arena() {
@@ -914,7 +907,7 @@ export class StrikeMode extends CombatMode {
   }
   _redFog() { const sc = this.s.world.scene; if (!this.fog0 && sc.fog && sc.fog.color) { this.fog0 = sc.fog.color.clone(); sc.fog.color.lerp(new THREE.Color(0x3a0a10), 0.45); } }
   _dispose(list) { for (const m of list) { this.s.world.scene.remove(m); m.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); } list.length = 0; }
-  _clearGfx() { this._barFree(); this._evtOff(); this._dispose(this.gfx); this.beamM = null; this.arrowM = null; this.zoneM = null; this.sent = null; this.bubble = null; if (this.inf) { this.inf.dispose(); this.inf = null; } }
+  _clearGfx() { this._barFree(); this._evtOff(); this._dispose(this.gfx); this.zoneM = null; this.sent = null; this.bubble = null; if (this.inf) { this.inf.dispose(); this.inf = null; } }
 
   // ── 무전: 사령부가 다음 임무를 내린다 (화면 카드 없이, 스토리 무전 패널에 한 줄씩) ──
   // 새 명령이 오면 아직 안 나온 앞 무전은 버린다 (밀려서 늦게 나오지 않게)
@@ -935,6 +928,7 @@ export class StrikeMode extends CombatMode {
     this.s.game.sound.play("radio", 0.5);
   }
   _orders(si) {
+    if (this.comms && this.comms.on) return;   // 진영 작전은 두 대원이 이미 말해 준다 (같은 말을 두 번 하지 않는다)
     const st = this.st, M = MT[st.type];
     // 진영 진행: 사령부 무전 패널(아래 가운데) 대신 통신 한 줄 — 첫 스테이지는 작전 목적(이야기), 그 뒤는 지휘관이 다음 구역을 한 줄로 (strikecomms.js)
     if (this.comms) { if (si === 0 && !st.surfB) this.comms.ev("start"); else this.comms.ev("order", { type: st.type, name: st.name, last: !!(st.last || st.surfA || st.surfB), si }); return; }
@@ -945,7 +939,7 @@ export class StrikeMode extends CombatMode {
     const goal = String(st.goal || M.desc).split(/\.\s*/).filter(Boolean).map((x) => x + ".");
     const SV = this.s.world.stage;   // 단계별 변형: 단계 이름 + 단계 브리핑 (없으면 맵 이야기)
     const intro = si === 0 ? [`미션 ${this.op.n}, ${this.op.name}${SV && SV.name ? ` — ${SV.name}` : ""}.`, (SV && SV.brief) || STORY[this.cmap] || OP_TEXT[this.op.n - 1] || ""] : [];   // 첫 브리핑도 따로 띄우지 않고 무전으로
-    this._say([...intro, `${open} ${M.name} 임무, 목표 ${st.name}. 빛 기둥 구역으로 이동, 적은 이미 자리를 잡았다. 접근해 발견하는 즉시 교전.`, ...goal], si === 0 ? 1.5 : 0.4);
+    this._say([...intro, `${open} ${M.name} 임무, 목표 ${st.name}. 놈들이 먼저 자리를 잡았다. 조심해서 붙어.`, ...goal], si === 0 ? 1.5 : 0.4);
   }
 
   // ── 교전 ──
@@ -954,7 +948,7 @@ export class StrikeMode extends CombatMode {
     if (this.bar) { if (!this.bar.open) this._barOpen(true); else this._barFree(); }   // 장벽이 안 풀렸는데 교전이 시작되면(시험·협동) 곧바로 거둔다
     if (!this.pre) this._prePlace();   // (미리 놓지 못했으면 지금)
     { const pil = [], keep = []; for (const m of this.gfx) (m.userData.pil ? pil : keep).push(m); this._dispose(pil); this.gfx.length = 0; this.gfx.push(...keep); }   // 빛 기둥만 거둔다
-    this.beamM = null; this.arrowM = null;
+   
     this.phase = "fight"; this.pre = false; this.calmOn = false; this.agHit = false;
     for (const a of this.list) {
       a.calm = false; if (a.ai) a.ai.think = 0;
@@ -965,9 +959,9 @@ export class StrikeMode extends CombatMode {
     if (this.sub && !this.sub.done) { for (const it of this.sub.items) if (it.a && it.a.alive) this.combat.removeActor(it.a); this.sub.done = true; }
     const T = this.st.type;
     if (this.st.surfB) { this.s.world.def._surf = true; this._surfPurge(new Set(this.list)); }   // 지상 결전: 지하 잔당 정리 (협동 손님도) — 지상에 미리 놓인 적은 빼고
-    const line = this.st.surfB ? (T === "siege" ? "⚠ 지상 공성전 개시 — 외곽 방공 포대부터 부숴라" : "⚠ 지상 출구 광장 — 최종 결전") : { destroy: `파괴 개시 — ${(this.st.dev && this.st.dev.n) || "약점"}(빛나는 표적)을 모두 부숴라`, chain: `연쇄 폭파 — ${(this.st.dev && this.st.dev.n) || "표적"}을 1번부터 차례로! 다음 표적까지 시간 제한`, hold: `장치 사수 — ${(this.st.dev && this.st.dev.n) || "장치"}을 노리는 적을 막아라. 버티거나 처치 점수를 채워라`, breach: `방화문 돌파 — ${(this.st.dev && this.st.dev.n) || "방화문"}을 차례로 열고 안쪽 목표를 부숴라`, collapse: `붕괴 터널 탈출 — ${(this.st.dev && this.st.dev.n) || "표적"}을 부수고 무너지는 터널을 빠져나와라`, train: `장갑 열차 추격 — ${(this.st.dev && this.st.dev.n) || "장갑 열차"}를 맨 뒤 차량부터 부숴라`, infil: "침투 개시 — 붉은 기둥(레이더 탐지권) 안에서는 낮게! 데이터 노드를 모두 파괴", seize: "거점 방어 — 몰려오는 적을 막아라! 버티거나, 처치 점수를 채워라", fight: `적 발견 — 교전 시작 · ${this.st.name}`, final: "⚠ 적 본진 성문 앞 — 최종 결전", siege: "⚠ 공성전 개시 — 외곽 방공 포대부터 부숴라" }[T];
-    if (T === "fight" && this.st.surfA) this.s.hud.toast("최종전 1단계 — 지하 적 병력을 모두 쓸어내라", MT[T].css, 3, 24);
-    if (T !== "fight") this.s.hud.toast("적 발견 — 교전 시작", "#ff8a3a", 2.2, 24);
+    const line = this.st.surfB ? (T === "siege" ? "⚠ 지상 공성전 개시 — 외곽 방공 포대부터 부숴라" : "⚠ 지상 출구 광장 — 최종 결전") : { destroy: `파괴 개시 — ${(this.st.dev && this.st.dev.n) || "약점"}(빛나는 표적)을 모두 부숴라`, chain: `연쇄 폭파 — ${(this.st.dev && this.st.dev.n) || "표적"}을 1번부터 차례로! 다음 표적까지 시간 제한`, hold: `장치 사수 — ${(this.st.dev && this.st.dev.n) || "장치"}을 노리는 적을 막아라. 버티거나 처치 점수를 채워라`, breach: `방화문 돌파 — ${(this.st.dev && this.st.dev.n) || "방화문"}을 차례로 열고 안쪽 목표를 부숴라`, collapse: `붕괴 터널 탈출 — ${(this.st.dev && this.st.dev.n) || "표적"}을 부수고 무너지는 터널을 빠져나와라`, train: `장갑 열차 추격 — ${(this.st.dev && this.st.dev.n) || "장갑 열차"}를 맨 뒤 차량부터 부숴라`, infil: "침투 개시 — 붉은 기둥(레이더 탐지권) 안에서는 낮게! 데이터 노드를 모두 파괴", seize: "거점 방어 — 몰려오는 적을 막아라! 버티거나, 처치 점수를 채워라", fight: `들켰다! · ${this.st.name}`, final: "⚠ 적 본진 성문 앞 — 최종 결전", siege: "⚠ 공성전 개시 — 외곽 방공 포대부터 부숴라" }[T];
+    if (T === "fight" && this.st.surfA) this.s.hud.toast("지하부터 싹 비우자", MT[T].css, 3, 24);
+    if (T !== "fight") this.s.hud.toast("들켰다!", "#ff8a3a", 2.2, 24);
     this.s.hud.toast(line || `${MT[T].name} 개시`, MT[T].css, 3, 26);
     this.s.game.sound.play("warn");
     if (this.comms && !this.st.surfB) this.comms.ev("enter", { type: T });
@@ -1006,7 +1000,7 @@ export class StrikeMode extends CombatMode {
   get lvl() { return this.op.hp * (1 + Math.max(0, this.si) * 0.06); }
   _lift(g) {
     if (!this._liftAll || !g) return;
-    g.traverse((o) => { if (!o.isMesh || !o.material || Array.isArray(o.material) || !o.material.emissive || o.material.blending === THREE.AdditiveBlending) return; const m = o.material.clone(); m.emissive = (o.material.vertexColors ? new THREE.Color(0x9aa6bc) : o.material.color.clone()).multiplyScalar(0.42).add(new THREE.Color(0x1a2030)); o.material = m; });
+    g.traverse((o) => { if (!o.isMesh || !o.material || Array.isArray(o.material) || !o.material.emissive || o.material.vertexColors || o.material.blending === THREE.AdditiveBlending) return; const m = o.material.clone(); m.emissive = o.material.color.clone().multiplyScalar(0.42).add(new THREE.Color(0x1a2030)); o.material = m; });
   }
 
   _spawnBoss(key, isBoss, final, at) {
@@ -1195,7 +1189,7 @@ export class StrikeMode extends CombatMode {
     const full = T === "infil" && this.alFullAt >= 0 && k >= this.alFullAt;   // 침투: 작은 증원(드론 조금) · 전면 경보(에이스 + 드론 + 지상 로봇, 수·구성은 alertCnt·alertTier 로 더 세게)
     const spec = T === "infil" ? (full ? ["ace", this.op.t >= 3 ? 2 : 1, "drone", cnt(3)].concat(this.tight ? [] : ["robot", 1]) : ["drone", cnt(2)]) : T === "siege" ? (k % 2 ? ["ace", cnt(2), "drone", cnt(2)] : ["robot", cnt(1), "tank", cnt(1), "drone", cnt(3)]) : this.rp([["drone", cnt(3)], ["tank", cnt(1), "drone", cnt(2)], ["robot", cnt(1), "drone", cnt(2)], ["jet", 1, "drone", cnt(2)]]);
     this._push(this._group(spec, far, 40, 90));
-    this.s.hud.toast(T === "infil" ? "⚠ 경보! 적 증원 출격" : "적 증원 접근", "#ff8a3a", 1.4, 22);
+    this.s.hud.toast(T === "infil" ? "경보! 적이 더 온다" : "적이 더 온다", "#ff8a3a", 1.4, 22);
   }
 
   // ── 침투: 레이더 탐지권 + 데이터 노드 ──
@@ -1267,13 +1261,13 @@ export class StrikeMode extends CombatMode {
     if (this.sgPh === 1 && !L.some((a) => a.bat && a.alive)) {
       this.sgPh = 2; for (const a of L) if (a.gen) a.invulnerable = false;
       if (this.genB) { this._dispose(this.genB); this.genB = null; }
-      this.s.hud.toast("외곽 포대 붕괴 — 실드 발생기 3기를 부숴라", "#ffb02e", 2.6, 26); this.s.game.sound.play("lap");
+      this.s.hud.toast("포대 끝 — 이제 실드 발전기 3대", "#ffb02e", 2.6, 26); this.s.game.sound.play("lap");
       if (this.auth) this._reinforce();
     }
     if (this.sgPh === 2 && !L.some((a) => a.gen && a.alive)) {
       this.sgPh = 3; if (this.coreA) { this.coreA.invulnerable = false; this.coreA.bossBar = { name: "요새 핵심" }; }
       if (this.bubble) { this.s.world.scene.remove(this.bubble); this.bubble = null; }
-      this.s.hud.toast("요새 실드 해제 — 요새 핵심을 파괴하라!", "#35ff7a", 2.6, 28); this.s.game.sound.play("bigkill");
+      this.s.hud.toast("실드가 꺼졌다 — 핵심을 쏴!", "#35ff7a", 2.6, 28); this.s.game.sound.play("bigkill");
       if (this.auth) this._reinforce();
     }
     if (this.bubble) this.bubble.material.opacity = 0.13 + 0.05 * Math.sin(this.s.time * 4);
@@ -1371,7 +1365,7 @@ export class StrikeMode extends CombatMode {
     if (a.stBoss && !this.bossDead) this._won();
   }
   _won() { this.bossDead = true; this.endT = this.comms && this.comms.on ? 9.6 : 3.5; if (this.comms) this.comms.ev("clear");   // 통신이 켜져 있으면 끝 줄 둘이 다 나올 만큼 (결과 창 전에)
-    this.s.hud.toast(this.st && this.st.type === "siege" && this.st.final ? "요새 함락 — 작전 성공!" : "최종 보스 격파 — 작전 성공!", "#35ff7a", 3, 32); this.s.game.sound.play("bigkill"); }
+    this.s.hud.toast(this.st && this.st.type === "siege" && this.st.final ? "요새가 무너졌다!" : "대장을 잡았다!", "#35ff7a", 3, 32); this.s.game.sound.play("bigkill"); }
 
   update(dt) {
     super.update(dt);
@@ -1395,13 +1389,12 @@ export class StrikeMode extends CombatMode {
     if (this.endT > 0 && (this.endT -= dt) <= 0) return this._end();
     if (this.endT > 0 || !st) return;
     const t = this.s.time;
-    if (this.beamM) this.beamM.material.opacity = 0.16 + 0.08 * Math.sin(t * 3);
-    for (const m of this.gfx) if (m.userData.arrow) { m.position.y = m.userData.y0 + Math.sin(t * 2.4) * 5; m.rotation.y += dt * 1.2; }
     if (this.phase === "fight") {
       const left = this.list.filter((a) => a.alive).length;
       this.left = left;
       this._evtTick(dt);
-      if (this.mx) this._devTick(dt);
+      if (this.task) this._taskTick(dt);
+      else if (this.mx) this._devTick(dt);
       else if (st.type === "infil") this._infilTick(dt);
       else {
         if (st.type === "siege" && this.wave === 1) this._siegeTick(dt);
@@ -1627,3 +1620,4 @@ installMissions(StrikeMode.prototype);
 installGuide(StrikeMode.prototype);
 installGimmicks(StrikeMode.prototype);
 registerMode("strike", StrikeMode);
+installSteps(StrikeMode.prototype);   // 마지막에: 위 기능들을 감싼다

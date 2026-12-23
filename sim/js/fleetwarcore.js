@@ -69,13 +69,13 @@ export const FPLAN = { assault: "집중 공세", raid: "견제", flank: "우회"
 // ══════════════════════════════════════════════════════════════════════════
 // 행성마다: why 왜 이 행성인가 · pro 브리핑 두 줄(c 지휘 · o 관제) · epi 정복 뒤 한 줄
 export const STORY = [
-  { why: "수성 집속기가 적 손에 있다. 되찾아야 함대 연료선이 열린다.", pro: ["c|연료가 사흘치 남았다. 집속기부터 되찾는다.", "o|재건대가 궤도 전체를 쥐고 있어요."], epi: "집속기를 되찾았다. 함대 연료 보급이 재개된다." },
-  { why: "금성 구름 속 중계 위성이 재건대 명령을 나른다. 지휘망을 끊는다.", pro: ["o|구름 아래 중계 위성이 신호를 키워요.", "c|명령선을 끊는다. 지휘부터 막자."], epi: "중계망이 끊겼다. 적 함대의 지휘가 끊겼다." },
-  { why: "달 뒤편에서 신조함이 나온다. 우리 앞마당의 조선소를 부순다.", pro: ["c|지구 바로 옆이다. 조선소부터 부순다.", "o|달 뒤편 건조대가 열두 개예요."], epi: "건조대를 모두 부쉈다. 새 함선은 더 나오지 않는다." },
-  { why: "화성 위성 광산이 건조 원료를 댄다. 호송로를 끊는다.", pro: ["o|화성 위성 광산에서 원료가 올라가요.", "c|원료가 끊기면 건조도 멈춘다."], epi: "호송로가 막혔다. 재건대의 건조가 멈췄다." },
-  { why: "명령 원본의 발신지가 목성 궤도다. 사령관을 쫓는다.", pro: ["o|명령 원본이 목성 궤도에서 나와요.", "c|대적점 폭풍 쪽에 있다. 추격한다."], epi: "발신 함대를 잡았다. 명령 원본은 해왕성에서 나왔다." },
-  { why: "근위 연대가 토성 고리 뒤에 모였다. 여기가 마지막 방어선이다.", pro: ["c|근위 연대가 고리 뒤에 모였다.", "o|여기를 뚫어야 해왕성으로 가요."], epi: "근위 연대가 흩어졌다. 해왕성 길이 열렸다." },
-  { why: "해왕성 궤도에서 오메가 2호기가 완성되고 있다. 완성되기 전에 부순다.", pro: ["o|오메가 2호기 선체가 해왕성 궤도에 있어요.", "c|완성되기 전에 부순다. 전 함대 투입."], epi: "오메가 2호기를 파괴했다. 재건대의 명령 신호도 멈췄다." },
+  { why: "수성 집속기는 우리 함대의 주유소다. 그걸 뺏겼다.", pro: ["c|기름이 사흘치야. 주유소부터 되찾자.", "o|하늘이 온통 재건대 배예요."], epi: "주유소를 되찾았다. 이제 멀리 갈 수 있다." },
+  { why: "금성 구름 속에 놈들 전화국이 숨어 있다.", pro: ["o|구름 밑에 놈들 전화국이 있어요.", "c|전화선부터 끊자. 서로 말 못 하게."], epi: "전화선이 끊겼다. 놈들은 이제 서로 딴소리를 한다." },
+  { why: "달 뒤편, 우리 집 뒷마당에서 새 배가 나온다.", pro: ["c|뒷마당에 조선소라니. 부수러 가자.", "o|배 만드는 자리가 열두 개예요."], epi: "조선소가 멈췄다. 새 배는 더 안 나온다." },
+  { why: "화성 위성 광산이 놈들 밥줄이다. 실어 나르는 길을 끊자.", pro: ["o|광산에서 쇳덩이를 계속 날라요.", "c|쌀이 떨어지면 밥도 못 짓지."], epi: "길이 막혔다. 놈들 공장도 손을 놨다." },
+  { why: "명령을 내리던 놈이 목성에 있다. 쫓아간다.", pro: ["o|명령이 목성에서 나오고 있어요.", "c|폭풍 뒤에 숨었네. 끌어내자."], epi: "잡고 보니 심부름꾼이었다. 진짜는 해왕성에 있다." },
+  { why: "토성 고리 뒤에 근위 연대가 버티고 있다. 마지막 문지기다.", pro: ["c|고리 뒤에 숨어 봤자 다 보여.", "o|여기만 넘으면 해왕성이에요."], epi: "문지기가 달아났다. 해왕성까지 길이 뚫렸다." },
+  { why: "해왕성에서 오메가 2호기가 거의 다 됐다. 눈뜨기 전에 부순다.", pro: ["o|저게 오메가 2호기예요. 진짜 커요.", "c|눈뜨기 전에 끝내자. 전부 나간다."], epi: "오메가 2호기가 가라앉았다. 이제 아무도 명령하지 않는다." },
 ];
 // 구역: [이름, 지형(fwzones 틀), 시나리오, 한 줄 브리핑]. 맨 앞 = 아군 기지 · 맨 뒤 = 적 핵심
 const ZN = [
@@ -137,65 +137,65 @@ export const zonesOf = (p) => _zc[p] || (_zc[p] = ZN[p].map(([name, k, scen, bri
 const ph = (k, n, o = {}) => Object.assign({ k, n }, o);
 export const SCEN = {
   ambush: { name: "기습과 지원", tg: "cru", ph: () => [
-    ph("air", 60, { say: "c|소수 전대다. 전투기부터 쓸어." }),
-    ph("tur", 4, { say: "o|외곽 포대를 걷어내요. 지원이 올 수 있어요.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 16, tag: "sup", alert: "적 지원 함대 워프 감지" }] }),
-    ph("sur", 45, { op: "지원 함대 대응", say: "c|대함대다! 물러서지 말고 버텨.", on: [{ e: "ally", size: "big", delay: 36, alert: "아군 대함대 도착 예정" }] }),
-    ph("sink", 1, { ref: "tg", say: "c|이제 저 함선을 친다." })] },
+    ph("air", 60, { say: "c|몇 척 안 돼. 전투기부터 치우자." }),
+    ph("tur", 4, { say: "o|포대부터요. 친구들 부를지도 몰라요.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 16, tag: "sup", alert: "적 지원 함대 워프 감지" }] }),
+    ph("sur", 45, { op: "지원 함대 대응", say: "c|떼로 온다! 이 악물고 버텨.", on: [{ e: "ally", size: "big", delay: 36, alert: "아군 대함대 도착 예정" }] }),
+    ph("sink", 1, { ref: "tg", say: "c|자, 이제 저 큰 배다." })] },
   relay: { name: "중계함 차단", tg: "cru", ph: () => [
-    ph("air", 30, { say: "c|중계함 쪽 전투기를 걷어낸다." }),
-    ph("sink", 1, { ref: "relay", tl: 150, op: "중계함 격파", say: "o|중계함이 지원을 불러요. 시간 안에 끊어요.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 142, tag: "sup", alert: "150초 안에 중계 차단" }],
-      ok: [{ e: "cut" }, { e: "say", t: "o|중계 끊었어요. 지원 신호가 사라졌어요." }], no: [{ e: "say", t: "c|늦었다. 대함대가 온다. 버텨." }] }),
-    ph("tur", 4, { say: "o|표적함 방어 포대를 걷어내요." }),
+    ph("air", 30, { say: "c|중계함 앞 날파리부터 치워." }),
+    ph("sink", 1, { ref: "relay", tl: 150, op: "중계함 격파", say: "o|저 배가 전화하고 있어요. 빨리 끊어요!", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 142, tag: "sup", alert: "150초 안에 중계 차단" }],
+      ok: [{ e: "cut" }, { e: "say", t: "o|끊었어요! 아무도 안 와요." }], no: [{ e: "say", t: "c|통화가 끝나 버렸네. 떼로 온다." }] }),
+    ph("tur", 4, { say: "o|큰 배 이빨부터 뽑아요." }),
     ph("sink", 1, { ref: "tg" })] },
   supply: { name: "보급선 차단", tg: "bat", ph: () => [
-    ph("air", 60, { say: "c|보급선 호위기부터 쓸어." }),
-    ph("sink", 1, { ref: "supply", tl: 160, op: "보급 항모 격침", say: "o|적 보급 항모예요. 끊으면 수리가 멈춰요.",
-      ok: [{ e: "noRe" }, { e: "say", t: "o|보급이 끊겼어요. 수리도 재출격도 없어요." }], no: [{ e: "rep" }, { e: "warp", sd: 1, size: "mid", far: 1, delay: 4, alert: "적 보급 증원 도착" }, { e: "say", t: "c|보급이 들어갔다. 적이 수리한다." }] }),
-    ph("gen", 1, { say: "o|표적 전함 등에 푸른 장치가 보여요. 레이저로 맞혀요." }),
+    ph("air", 60, { say: "c|보급선 경호원부터 치워." }),
+    ph("sink", 1, { ref: "supply", tl: 160, op: "보급 항모 격침", say: "o|저 배가 놈들 정비소예요. 부숴요!",
+      ok: [{ e: "noRe" }, { e: "say", t: "o|정비소 문 닫았어요. 이제 못 고쳐요." }], no: [{ e: "rep" }, { e: "warp", sd: 1, size: "mid", far: 1, delay: 4, alert: "적 보급 증원 도착" }, { e: "say", t: "c|늦었어. 놈들 다시 쌩쌩해진다." }] }),
+    ph("gen", 1, { say: "o|등에 파란 거 보여요? 거길 쏴요." }),
     ph("sink", 1, { ref: "tg" })] },
   jammer: { name: "재머 파괴", tg: "bat", ph: () => [
-    ph("air", 60, { say: "c|재머함 주변부터 정리한다." }),
-    ph("sink", 1, { ref: "jam", op: "재머함 격파", say: "o|재머가 주포 지원을 막고 있어요.", ok: [{ e: "cn", v: 1 }, { e: "say", t: "o|재머 꺼졌어요. 기함 주포 지원 가능해요." }] }),
-    ph("eng", 1, { say: "o|표적 전함 후미의 추진 불꽃을 먼저 맞혀요." }),
-    ph("sink", 1, { ref: "tg", say: "c|주포 지원을 요청해. 표적을 지시한다." })] },
+    ph("air", 60, { say: "c|시끄러운 배가 있네. 주변부터 치워." }),
+    ph("sink", 1, { ref: "jam", op: "재머함 격파", say: "o|잡음 때문에 주포를 못 쏴요.", ok: [{ e: "cn", v: 1 }, { e: "say", t: "o|조용해졌어요! 이제 주포 쏠게요." }] }),
+    ph("eng", 1, { say: "o|꽁무니 불꽃부터 꺼요. 못 도망가게." }),
+    ph("sink", 1, { ref: "tg", say: "c|주포 불러. 저놈한테 한 방 먹이자." })] },
   beacon: { name: "비컨 차단", tg: "cru", ph: () => [
-    ph("air", 60, { say: "c|비컨 주변 전투기를 쓸어." }),
-    ph("sink", 1, { ref: "bcn", tl: 150, op: "워프 비컨 파괴", say: "o|비컨이 증원 경로를 열어요. 부숴요.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 142, tag: "sup", alert: "150초 안에 비컨 파괴" }],
-      ok: [{ e: "cut" }, { e: "say", t: "o|비컨 파괴. 증원 경로가 막혔어요." }], no: [{ e: "say", t: "c|경로가 열렸다. 증원이 온다." }] }),
-    ph("gen", 1, { say: "o|표적함 등의 푸른 장치를 맞혀요." }),
+    ph("air", 60, { say: "c|비컨 앞부터 치우자." }),
+    ph("sink", 1, { ref: "bcn", tl: 150, op: "워프 비컨 파괴", say: "o|비컨이 등대처럼 친구들을 불러요.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 142, tag: "sup", alert: "150초 안에 비컨 파괴" }],
+      ok: [{ e: "cut" }, { e: "say", t: "o|등대 꺼졌어요. 이제 길 잃었을걸요." }], no: [{ e: "say", t: "c|길이 났다. 손님 더 온다." }] }),
+    ph("gen", 1, { say: "o|큰 배 등에 파란 거, 거기예요." }),
     ph("sink", 1, { ref: "tg" })] },
   escort: { name: "항모 호위", tg: "cru", ph: () => [
-    ph("esc", 70, { op: "수송 항모 호위", say: "c|항모를 지켜라. 물러서면 안 된다.", ok: [{ e: "ally", size: "mid", delay: 2, alert: "아군 증원 도착" }], on: [{ e: "warp", sd: 1, size: "mid", far: 0, flank: 1, delay: 20, alert: "적 요격대 접근" }] }),
-    ph("air", 40, { say: "o|항모가 증원을 풀어요. 전투기를 막아요." }),
+    ph("esc", 70, { op: "수송 항모 호위", say: "c|저 항모 잃으면 우린 걸어가야 돼.", ok: [{ e: "ally", size: "mid", delay: 2, alert: "아군 증원 도착" }], on: [{ e: "warp", sd: 1, size: "mid", far: 0, flank: 1, delay: 20, alert: "적 요격대 접근" }] }),
+    ph("air", 40, { say: "o|우리 애들 나와요. 길 좀 터 줘요." }),
     ph("sink", 1, { ref: "tg" })] },
   flank: { name: "측면 매복", tg: "bat", ph: () => [
-    ph("air", 60, { say: "c|정면 전대부터 쓸어." }),
-    ph("tur", 4, { say: "o|포대부터 부숴요. 측면도 조심하세요.", on: [{ e: "warp", sd: 1, size: "mid", far: 0, flank: 1, delay: 12, alert: "측면 매복 감지" }] }),
-    ph("gen", 1, { op: "방어막 해제", say: "c|측면을 맞았다. 표적부터 친다." }),
+    ph("air", 60, { say: "c|눈앞에 있는 놈부터." }),
+    ph("tur", 4, { say: "o|포대부터요. 옆이 좀 찜찜해요.", on: [{ e: "warp", sd: 1, size: "mid", far: 0, flank: 1, delay: 12, alert: "측면 매복 감지" }] }),
+    ph("gen", 1, { op: "방어막 해제", say: "c|옆구리 맞았네. 그래도 큰 배부터." }),
     ph("sink", 1, { ref: "tg" })] },
   giant: { name: "거대 기함 출현", tg: "flag", ph: () => [
-    ph("air", 60, { say: "c|기함 호위기부터 쓸어낸다." }),
-    ph("gen", 1, { say: "o|기함 등의 푸른 장치를 맞혀요." }),
-    ph("eng", 1, { say: "c|후미 추진 불꽃을 꺼야 움직이지 못한다.", on: [{ e: "giant", delay: 8, alert: "거대 기함 워프 감지" }] }),
-    ph("sink", 1, { ref: "tg", say: "c|거대 기함이다. 주포 지원을 쓴다." })] },
+    ph("air", 60, { say: "c|기함 경호원부터 떼어 내." }),
+    ph("gen", 1, { say: "o|기함 등에 파란 거, 그게 방패예요." }),
+    ph("eng", 1, { say: "c|꽁무니를 쏴. 다리부터 묶자.", on: [{ e: "giant", delay: 8, alert: "거대 기함 워프 감지" }] }),
+    ph("sink", 1, { ref: "tg", say: "c|산이 하나 왔네. 주포 불러." })] },
   recon: { name: "정찰과 반전", tg: "cru", ph: () => [
-    ph("pts", 3, { op: "신호점 정찰", say: "o|신호점 세 곳을 지나가요. 적 동향을 봐요." }),
-    ph("air", 60, { say: "c|들켰다. 요격기를 쓸어.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 12, alert: "적 대함대 워프 감지" }] }),
-    ph("sink", 1, { ref: "tg", say: "c|물러서지 마. 표적을 친다.", on: [{ e: "ally", size: "big", delay: 20, alert: "아군 대함대 도착 예정" }] })] },
+    ph("pts", 3, { op: "신호점 정찰", say: "o|세 군데만 슥 훑고 와요. 몰래요." }),
+    ph("air", 60, { say: "c|들켰네. 쫓아오는 놈부터 떨궈.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 12, alert: "적 대함대 워프 감지" }] }),
+    ph("sink", 1, { ref: "tg", say: "c|겁먹지 마. 큰 배만 보고 가.", on: [{ e: "ally", size: "big", delay: 20, alert: "아군 대함대 도착 예정" }] })] },
   reversal: { name: "열세 뒤집기", tg: "bat", ph: () => [
-    ph("air", 60, { say: "c|수가 밀린다. 전투기부터 줄인다." }),
-    ph("sur", 50, { op: "아군 도착까지 버티기", say: "o|아군 대함대가 오고 있어요. 버텨요.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 5, alert: "적 대함대 워프 감지" }, { e: "ally", size: "big", delay: 36, alert: "아군 대함대 도착 예정" }] }),
-    ph("sink", 1, { ref: "tg", say: "c|이제 우리가 밀어붙인다." })] },
+    ph("air", 60, { say: "c|쪽수로 밀리네. 머릿수부터 줄이자." }),
+    ph("sur", 50, { op: "아군 도착까지 버티기", say: "o|우리 편 다 오고 있어요. 조금만요!", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 5, alert: "적 대함대 워프 감지" }, { e: "ally", size: "big", delay: 36, alert: "아군 대함대 도착 예정" }] }),
+    ph("sink", 1, { ref: "tg", say: "c|이제 우리 차례다. 밀어." })] },
   hunt: { name: "기함 사냥", tg: "flag", ph: () => [
-    ph("air", 40, { say: "c|적 기함 호위기를 쓸어낸다." }),
-    ph("gen", 1, { say: "o|기함 등의 푸른 장치를 맞혀요." }),
-    ph("eng", 1, { say: "c|후미 추진 불꽃을 꺼서 발을 묶는다." }),
-    ph("sink", 1, { ref: "tg", say: "c|기함을 친다. 주포 지원을 쓴다." })] },
+    ph("air", 40, { say: "c|기함 앞 날파리부터 치워." }),
+    ph("gen", 1, { say: "o|기함 등에 파란 거, 그게 방패예요." }),
+    ph("eng", 1, { say: "c|꽁무니 불꽃을 꺼. 못 도망가게." }),
+    ph("sink", 1, { ref: "tg", say: "c|이제 기함이다. 주포도 아끼지 마." })] },
   siege: { name: "요새 공성", tg: "sta", ph: () => [
-    ph("air", 40, { say: "c|요새 호위기를 쓸어낸다." }),
-    ph("tur", 6, { say: "o|요새 포대를 걷어내요.", on: [{ e: "warp", sd: 1, size: "mid", far: 1, delay: 18, alert: "요새 수비대 워프 감지" }] }),
-    ph("gen", 1, { say: "c|요새 방어막 장치를 깬다." }),
-    ph("sink", 1, { ref: "tg", say: "c|요새를 무너뜨린다. 주포 지원 요청." })] },
+    ph("air", 40, { say: "c|요새 앞 벌떼부터 치우자." }),
+    ph("tur", 6, { say: "o|요새 이빨부터 하나씩 뽑아요.", on: [{ e: "warp", sd: 1, size: "mid", far: 1, delay: 18, alert: "요새 수비대 워프 감지" }] }),
+    ph("gen", 1, { say: "c|방패를 깨자. 파란 장치야." }),
+    ph("sink", 1, { ref: "tg", say: "c|저 덩어리를 무너뜨리자. 주포 불러." })] },
 };
 export const PHT = {
   front: ["전선 돌파", "좌 · 중 · 우 전선을 끝까지 밀어낸다"],
@@ -811,7 +811,7 @@ function initScen(B, sc) {
   const tg = sc.tg === "flag" ? B.S[B.foeFlag] : sc.tg === "sta" ? B.S[B.foeSta] : pick(1, sc.tg) || pick(1, "cru") || pick(1, "bat") || B.S[B.foeFlag];
   used.add(tg.id); B.tg = tg; B.ref.tg = tg.id; tg.tag = "tg";
   const refs = { relay: () => pick(1, "des"), supply: () => pick(1, "car"), jam: () => pick(1, "cru") || pick(1, "des"), bcn: () => pick(1, "des") };
-  const L = (B.pl = sc.ph()); L.push(ph("front", 100, { say: "c|이제 전선을 통째로 민다. 세 줄 모두." }));   // 마지막은 언제나 전선 돌파
+  const L = (B.pl = sc.ph()); L.push(ph("front", 100, { say: "c|다 같이 밀자. 뒤에 아무도 남지 마." }));   // 마지막은 언제나 전선 돌파
   for (const P of L) { if (P.ref && P.ref !== "tg" && B.ref[P.ref] === undefined) { const s = refs[P.ref](); if (s) { B.ref[P.ref] = s.id; s.tag = P.ref; } } }
   for (const P of L) P.v = 0;
   B.sinkIdx = L.findIndex((P) => P.k === "sink" && P.ref === "tg");

@@ -92,7 +92,7 @@ export function installMissions(P) {
           a.onBlocked = () => {
             const t = this.s.time; if (t < (mx.blkT || 0)) return; mx.blkT = t + 2.5;
             const cur = mx.parts.find((x) => x.alive && x.wi === mx.cur);
-            if (cur && cur !== a && !cur.shielded) this.s.hud.toast(`${cur.wi + 1}번 ${d.n || "표적"}부터! 안내선을 따라가라`, MT_DEV.chain.css, 1.6, 22);
+            if (cur && cur !== a && !cur.shielded) this.s.hud.toast(`${cur.wi + 1}번 ${d.n || "표적"}부터! 순서대로`, MT_DEV.chain.css, 1.6, 22);
           };
         }
         this._push(mx.parts);
@@ -131,11 +131,11 @@ export function installMissions(P) {
           const curA = mx.parts.find((a) => a.alive && a.wi === cur);
           if (cur > 0 && cur < mx.n && mx.left > 0 && !(curA && curA.shielded) && (mx.left -= dt) <= 0) {
             mx.broke++; mx.left = mx.gap;
-            this.s.hud.toast("연쇄가 끊겼다 — 적 증원! 계속 터뜨려라", "#ff8a3a", 1.8, 22); this.s.game.sound.play("warn");
+            this.s.hud.toast("늦었다, 적이 더 온다! 계속 터뜨려", "#ff8a3a", 1.8, 22); this.s.game.sound.play("warn");
             if (this.auth) this._reinforce();
           }
         }
-        if (late && !mx.fb && this.auth && alive.length) { mx.fb = true; this._say([mx.k === "chain" ? "시간이 없다. 지원 폭격으로 남은 표적을 날린다." : "지원 폭격 투하. 남은 약점을 정리한다."]); for (const a of alive) { a.invulnerable = false; this.combat.kill(a, null); } }
+        if (late && !mx.fb && this.auth && alive.length) { mx.fb = true; this._say([mx.k === "chain" ? "더는 못 기다려. 나머지는 폭격기가 맡는다." : "폭격기 왔다. 나머지는 맡기고 빠져."]); for (const a of alive) { a.invulnerable = false; this.combat.kill(a, null); } }
         if (this.auth && !alive.length) this._devDone();
         return;
       }
@@ -147,8 +147,8 @@ export function installMissions(P) {
       for (const p of this._devPts()) this.combat.fx.ring(p, 0x5aff7a, 20, 0.9);
       if (mx.def) {
         this.combat.fx.ring(this.target, 0x5aff7a, 26, 1);
-        this._say([mx.win === "score" ? "적 공세를 꺾었다. 남은 놈들은 물러난다." : mx.k === "hold" ? "가동 완료. 끝까지 버텨 냈다." : "버텨 냈다. 반격이 끊겼다.", d.fx || "거점 확보. 이곳은 이제 우리 것이다."], 0.2);
-      } else if (d.fx) this._say([d.fx], 0.2);
+        this._say([mx.win === "score" ? "놈들이 꽁무니를 뺀다." : mx.k === "hold" ? "켜졌다! 잘 버텼어." : "버텼다! 더는 안 온다.", "여긴 이제 우리 땅이다."], 0.2);
+      } else if (d.fx && !(this.comms && this.comms.on)) this._say([d.fx], 0.2);
       this._cleared();
     },
     // 확보 보너스 (_cleared 가 부른다)
@@ -226,7 +226,7 @@ export function installMissions(P) {
       this.rfN = 0; this.cp = 0;
       // (방어 구역 고리·진행 기둥은 없다 — 적을 쓰러뜨려 점수를 채우거나 시간을 버티면 된다)
       this._defPush(this._group(k === "hold" ? ["tank", 1, "drone", this._cnt(3)] : ["tank", 1, "robot", 1, "drone", this._cnt(3)], C, 10, 50));
-      this._say([k === "hold" ? `${d.n || "장치"} 사수. 몰려오는 적을 막아라 — ${mx.T}초를 버티면 된다.` : `적 반격이 온다. ${mx.T}초를 버텨라.`, `적을 처치해 점수 ${mx.need}점을 채우면 더 빨리 끝난다.`], 0.3);
+      this._say([k === "hold" ? `${d.n || "장치"} 쪽으로 몰려온다. ${mx.T}초만 막아 줘.` : `놈들이 되찾으러 온다. ${mx.T}초만 버텨.`, `많이 잡으면 더 빨리 끝나.`], 0.3);
     },
     // 이번 임무 적: 구역(target)을 home 으로 삼아 몰려오게
     _defPush(L) {
@@ -247,7 +247,7 @@ export function installMissions(P) {
       const spec = this.rp(pool), a0 = this.rr(0, Math.PI * 2), r = mx.SL + this.rr(35, 60), lim = w.size - 40;
       const ctr = new V3(Math.max(-lim, Math.min(lim, C.x + Math.cos(a0) * r)), C.y, Math.max(-lim, Math.min(lim, C.z + Math.sin(a0) * r)));
       this._defPush(this._group(spec, ctr, -8, 8));
-      this.s.hud.toast("적 증원 접근 — 구역을 지켜라", "#ff8a3a", 1.4, 22);
+      this.s.hud.toast("적이 더 온다!", "#ff8a3a", 1.4, 22);
     },
     // 처치 점수 (적 종류별)
     _defW(a) {
@@ -260,8 +260,8 @@ export function installMissions(P) {
     // 진행 무전 (방장·팀원 모두 제 화면에서)
     _defMarks() {
       const mx = this.mx;
-      if (!mx.half && mx.hold >= mx.T / 2) { mx.half = true; this._say([mx.k === "hold" ? "가동 절반. 조금만 더 버텨라." : "절반 버텼다. 조금만 더."], 0.2); }
-      if (!mx.last && mx.T - mx.hold <= 15 && mx.score < mx.need) { mx.last = true; this.s.hud.toast("15초만 더 버텨라!", MT_DEV.hold.css, 1.6, 24); }
+      if (!mx.half && mx.hold >= mx.T / 2) { mx.half = true; this._say([mx.k === "hold" ? "반쯤 켜졌다. 조금만 더." : "반은 왔다. 조금만 더."], 0.2); }
+      if (!mx.last && mx.T - mx.hold <= 15 && mx.score < mx.need) { mx.last = true; this.s.hud.toast("15초만 더!", MT_DEV.hold.css, 1.6, 24); }
     },
     _defTick(dt) {
       const mx = this.mx, me = this.me, C = this.target, t = this.s.time;
@@ -479,7 +479,7 @@ function installGates(P) {
       b.guards = G;
       this._push(objs.concat(G));
       if (this.comms) this.comms.ev("gate", { kind: b.kind, last: b.last && b.kind === "shield" });
-      else this._say([`${b.nm}가 ${this.st.name}를 감쌌다.`, b.kind === "vent" ? "벽 둘레의 출입구로 들어가라." : b.kind === "hack" ? `${b.on}을 부숴라. 둘레를 포탑이 지킨다.` : `${b.on}을 모두 부숴라.`]);
+      else this._say([`${b.nm}가 ${this.st.name}를 감쌌다.`, b.kind === "vent" ? "옆에 문이 하나 있다. 그리로 들어가." : b.kind === "hack" ? `${b.on}부터 부숴. 포탑 조심하고.` : `${b.on}만 다 부수면 열린다.`]);
       this.s.hud.toast(`${b.nm} — ${b.kind === "vent" ? "출입구로 기동" : `${b.on} ${objs.length}기 파괴`}`, b.css, 2.6, 24);
     },
     gateBlocked() { return !!this.bar && !this.bar.open; },

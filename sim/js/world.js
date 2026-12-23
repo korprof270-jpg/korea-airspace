@@ -648,6 +648,7 @@ export class World {
     this.disposables.push(g, mat);
     this.col.setTerrain((x, z) => hf.at(x, z));
     this.heightField = hf;
+    this.groundAt = (x, z) => new THREE.Color(colorFn(x, hf.at(x, z), z, 0));   // 그 자리의 땅 색 (방어기지 흙 둑 등)
   }
 
   water(y, color = 0x1f5f7a) {

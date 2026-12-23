@@ -144,7 +144,7 @@ export class RaidMode extends CombatMode {
     g.traverse((o) => {
       if (!o.isMesh || !o.material) return;
       const one = (m) => {
-        if (!m || !m.emissive || m.blending === THREE.AdditiveBlending) return m;
+        if (!m || !m.emissive || m.vertexColors || m.blending === THREE.AdditiveBlending) return m;   // 도장 외피는 제 색으로 이미 밝다
         let c = done.get(m);
         if (!c) {
           c = m.clone();

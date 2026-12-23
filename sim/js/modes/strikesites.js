@@ -3,6 +3,7 @@
 //  같은 재질끼리 합쳐(mergeStatic) 그리기 호출을 줄이고, 큰 덩어리에는 충돌 상자를 단다
 import * as THREE from "../../vendor/three.module.min.js";
 import { mergeStatic } from "../mergemodel.js";
+import { buildCitadel } from "./citadel.js";
 
 const V3 = THREE.Vector3;
 export const SITE_NAMES = { radar: "레이더 기지", fuel: "연료 저장소", flak: "방공 진지", armory: "무기고", relay: "통신 중계소", bunker: "지휘 벙커", mine: "채굴 시설", dock: "조선 도크", power: "발전소", fort: "적 본진 요새", citadel: "적 본진 요새" };
@@ -22,7 +23,8 @@ const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 
 
 // w: world, p: 지면 중심, key: 시설 종류, rot: 회전(라디안). 반환: 정리 함수
 // k: 요새(citadel) 반지름 배율 — 실내 맵의 지상 출구 광장처럼 좁은 곳은 작게 (성벽 둘레·탑 자리만 줄고 높이는 그대로)
-export function buildSite(w, p, key, rot = 0, k = 1) {
+export function buildSite(w, p, key, rot = 0, k = 1, cfg = null) {
+  if (key === "citadel") return buildCitadel(w, p, k, cfg, CITADEL_R, CITADEL_TOWERS);   // 공성전 방어기지 (citadel.js)
   const M = mats(), g = new THREE.Group(), cols = [];
   g.position.copy(p); g.rotation.y = rot;
   const q = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), rot);
@@ -72,20 +74,6 @@ export function buildSite(w, p, key, rot = 0, k = 1) {
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, x = Math.cos(a) * 34, z = Math.sin(a) * 34; if (i === 2) continue; const wl = add(BOX, M.wall, x, 5, z, 24, 10, 3); wl.rotation.y = -a + Math.PI / 2; cols.push(w.col.addBox(new V3(x, 5, z).applyQuaternion(q).add(p), new V3(12, 5, 1.5), new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), rot - a + Math.PI / 2))); }
     for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.39, x = Math.cos(a) * 36, z = Math.sin(a) * 36; C(M.dark, x, 0, z, 4, 18); lamp(x, 19, z); }
     B(M.dark, 0, 0, 0, 14, 12, 14); B(M.wall, 0, 12, 0, 8, 8, 8); lamp(0, 21, 0);
-  } else if (key === "citadel") {
-    // 공성전 요새: 반지름 58m 성벽(문 3곳) · 탑 6기 · 가운데 핵심을 둘러싼 실드 기둥 4개
-    const R = CITADEL_R * k, SL = 29 * k;
-    for (let i = 0; i < 12; i++) {
-      if (i % 4 === 0) continue;   // 문
-      const a = ((i + 0.5) / 12) * Math.PI * 2, x = Math.cos(a) * R, z = Math.sin(a) * R, qa = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), rot - a + Math.PI / 2);
-      const wl = add(BOX, M.wall, x, 2, z, SL, 20, 4, false);   // 비탈에서도 뜨지 않게 아래로 길게 wl.rotation.y = -a + Math.PI / 2;
-      const cr = add(BOX, M.dark, x, 12.6, z, SL, 1.2, 4.6, false); cr.rotation.y = -a + Math.PI / 2;
-      cols.push(w.col.addBox(new V3(x, 2, z).applyQuaternion(q).add(p), new V3(SL / 2, 10, 2), qa));
-    }
-    for (const [x0, z0] of CITADEL_TOWERS) { const x = x0 * k, z = z0 * k; C(M.dark, x, -10, z, 5, 40); C(M.wall, x, 30, z, 6.2, 2.4, false); lamp(x, 33.5, z); }
-    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.785, x = Math.cos(a) * 15 * Math.max(0.7, k), z = Math.sin(a) * 15 * Math.max(0.7, k); C(M.steel, x, 0, z, 1.2, 18); add(SPH, M.glow, x, 18, z, 1.6, 1.6, 1.6, false); }
-    C(M.wall, 0, 0, 0, 9, 1.4, false);
-    for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.5, x = Math.cos(a) * (R + 22 * k), z = Math.sin(a) * (R + 22 * k); B(M.olive, x, 0, z, 9, 4, 7); }
   }
   g.userData.anim = [];
   mergeStatic(g);

@@ -5,7 +5,8 @@ import * as THREE from "../vendor/three.module.min.js";
 import { clamp } from "./config.js";
 import { rollRank, rankStats, clampRank } from "./ranks.js";
 import { decorateUnit } from "./factions.js";
-import { armorMat, plainArmorMat, glowMat, chamferBox, paint, skinMesh, cylGeo, sphGeo, modelKit, trackRun } from "./unitskin.js";
+import { foePaint } from "./foepaint.js";
+import { FOE_SELF, armorMat, plainArmorMat, glowMat, chamferBox, paint, skinMesh, cylGeo, sphGeo, modelKit, trackRun } from "./unitskin.js";
 import { mergeStatic } from "./mergemodel.js";
 import { easeTurn, decay, rockBody, kickBody, gait, kickWalker } from "./motion.js";   // 관성·출렁임·걸음
 import { makeMech } from "./titan.js";
@@ -17,8 +18,11 @@ const V3 = THREE.Vector3;
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _q = new THREE.Quaternion();
 const UP = new V3(0, 1, 0);
 // 외피: 칠({ mat, vc }) — 흰 바탕 금속 재질 하나에 부품 색을 정점에 굽는다 (unitskin.js). 마디마다 "외피 1 + 발광 1"회만 그린다
-const lam = (c) => paint(c);
+const lam = (c) => paint(c, 0.3, 0, FOE_SELF);
 const glow = (c, k = 2.2) => glowMat(c, k);
+// 적 몸통색(진영·종류별 — foepaint.js). mix: 회색 쇠 부품에 몸통색을 섞는 비율
+const foe = (U, o, type, base) => ((o.team ?? 1) === 0 ? base : foePaint(U.c.s.cfg, type));
+const lamMix = (c, tint, k) => lam(new THREE.Color(c).lerp(new THREE.Color(tint), k));
 const K1 = modelKit(1), HP = Math.PI / 2;
 function box(p, w, h, d, m, x = 0, y = 0, z = 0) { const me = skinMesh(chamferBox(w, h, d), m); me.position.set(x, y, z); me.castShadow = true; p.add(me); return me; }
 function cyl(p, r1, r2, h, m, x = 0, y = 0, z = 0, seg = 10) { const me = skinMesh(cylGeo(r1, r2, h, seg), m); me.position.set(x, y, z); me.castShadow = true; p.add(me); return me; }
@@ -265,12 +269,12 @@ export class Units {
 
 // ── 전차 ──────────────────────────────────────────────────
 function makeTank(U, o, vk = "tank") {
-  const V = VT[vk] || {}, S = (o.scale || 1) * (V.S || 1), w = U.w, g = new THREE.Group(), body = lam(V.color || 0x4a5a3a), dark = lam(0x23272f), red = glow(o.tc);
+  const V = VT[vk] || {}, S = (o.scale || 1) * (V.S || 1), w = U.w, g = new THREE.Group(), BC = foe(U, o, vk, V.color || 0x4a5a3a), body = lam(BC), dark = lam(0x23272f), red = glow(o.tc);
   const p = U.groundSpot(o.pos ? o.pos.x : 0, o.pos ? o.pos.z : 0, 30, 5 * S);
   g.position.copy(p); g.scale.setScalar(S * ROBOT_VIS); w.scene.add(g);
   // ── 모델: 궤도(알약 꼴 띠·보기륜·기동륜) + 경사 전면 장갑 차체 + 쐐기 포탑 + 방열 덮개·제퇴기 달린 주포 ──
   const { B, C, T, P, L, R } = K1;
-  const steel = lam(0x7c8592), rub = lam(0x15181e), lite = lam(new THREE.Color(V.color || 0x4a5a3a).lerp(new THREE.Color(0xc8ccc0), 0.3)), hz = lam(0xd9a21c), lamp = glow(0xfff0c0, 2), eye = glow(o.tc, 2.2);
+  const steel = lamMix(0x5c636e, BC, 0.3), rub = lam(0x15181e), lite = lamMix(BC, 0xfff0d8, 0.25), hz = lam(0xd9a21c), lamp = glow(0xfff0c0, 2), eye = glow(o.tc, 2.2);
   const TM = { rub, steel, dark, trim: steel, body };
   for (const x of [-1, 1]) {
     trackRun(K1, TM, g, x * 1.75, 0.8, 6.2, 1.1, 0, 6, x);
@@ -313,7 +317,7 @@ function makeTank(U, o, vk = "tank") {
     for (const x of [-1, 1]) B(LA, 0.2, 0.5, 1.0, steel, x * 1.05, -0.3, 0.2);
     u.launcher = LA;
   }
-  if (V.front) { const pl = lam(0x6a707a); T(g, 3.9, 0.5, 3.7, 0.3, 1.35, pl, 0, 1.2, -3.12); for (const x of [-1, 0, 1]) B(g, 0.9, 0.5, 0.14, steel, x * 1.15, 1.25, -3.4); T(tur, 2.8, 0.4, 2.4, 0.26, 1.0, pl, 0, 0.55, -1.62, -0.3); for (const x of [-1, 1]) B(tur, 0.3, 0.9, 2.4, pl, x * 1.42, 0.5, 0.1, 0, 0, x * 0.34); }   // 중전차: 앞·옆 증가장갑
+  if (V.front) { const pl = lamMix(0x4a4e56, BC, 0.5); T(g, 3.9, 0.5, 3.7, 0.3, 1.35, pl, 0, 1.2, -3.12); for (const x of [-1, 0, 1]) B(g, 0.9, 0.5, 0.14, steel, x * 1.15, 1.25, -3.4); T(tur, 2.8, 0.4, 2.4, 0.26, 1.0, pl, 0, 0.55, -1.62, -0.3); for (const x of [-1, 1]) B(tur, 0.3, 0.9, 2.4, pl, x * 1.42, 0.5, 0.1, 0, 0, x * 0.34); }   // 중전차: 앞·옆 증가장갑
   if (vk === "lighttank") { B(tur, 0.5, 0.3, 0.8, dark, 0.55, 1.0, -0.6); K1.gun(tur, 0.07, 1.6, rub, 0.55, 1.0, -0.9); C(tur, 0.5, 0.5, 0.1, steel, 0.2, 1.35, 0.9, 0.5, 0, 0, 10); }   // 경전차: 동축 기관포 + 레이더 접시
   const muzzle = new V3();
   u.update = (dt) => {
@@ -353,12 +357,12 @@ function makeTank(U, o, vk = "tank") {
 
 // ── 대공 로봇 (두 발 보행) ─────────────────────────────────
 function makeAA(U, o, vk = "aa") {
-  const V = VR[vk] || {}, S = o.scale || 1, w = U.w, g = new THREE.Group(), body = lam(V.color || 0x55607a), dark = lam(0x22262e), eye = glow(o.tc);
+  const V = VR[vk] || {}, S = o.scale || 1, w = U.w, g = new THREE.Group(), BC = foe(U, o, vk, V.color || 0x55607a), body = lam(BC), dark = lam(0x22262e), eye = glow(o.tc);
   const p = U.groundSpot(o.pos ? o.pos.x : 0, o.pos ? o.pos.z : 0, 30, 4 * S);
   g.position.copy(p); g.scale.setScalar(S * ROBOT_VIS); w.scene.add(g);
   // ── 모델: 골반 축 → 허벅지(겉 장갑·유압 실린더) → 무릎 축 → 정강이 → 발 / 쐐기꼴 몸통(눈 = 가는 발광 틈) + 어깨 축 + 포 포드 + 미사일 함 ──
   const { B, C, T, P, L, R, Sp, Pi } = K1;
-  const steel = lam(0x3a404c), metal = lam(0x8a93a3), rub = lam(0x15181e), hz = lam(0xd9a21c), lite = lam(new THREE.Color(V.color || 0x55607a).lerp(new THREE.Color(0xd0d6e2), 0.32));
+  const steel = lam(0x3a404c), metal = lamMix(0x6a717d, BC, 0.35), rub = lam(0x15181e), hz = lam(0xd9a21c), lite = lamMix(BC, 0xfff0d8, 0.25);
   const hip = grp(g, 0, 3.6, 0);
   C(hip, 0.34, 0.34, 2.5, metal, 0, 0, 0, 0, 0, HP, 12);
   T(hip, 1.3, 1.3, 1.9, 1.7, 0.9, dark, 0, -0.3, 0); B(hip, 0.9, 0.55, 0.3, body, 0, -0.35, -0.82, 0.2);
@@ -640,7 +644,7 @@ function shipKind(g, vk, Lh, Wd, Ht, hullM, dark, trim, u) {
 
 function makeShip(U, o, big, vk) {
   const V = VS[vk || (big ? "cruiser" : "frigate")] || {};
-  const w = U.w, g = new THREE.Group(), hullM = lam({ flagship: 0x4c2f3c, carrier: 0x6b6d58, destroyer: 0x8190a6, cruiser: 0x35506e }[vk || (big ? "cruiser" : "")] || 0x556178), dark = lam(0x262c39), trim = glow(o.tc, 1.8), eng = glow(vk === "destroyer" ? 0xffb040 : 0x5ad8ff, 2.6);
+  const w = U.w, g = new THREE.Group(), hullM = lam(foe(U, o, vk || (big ? "cruiser" : "frigate"), { flagship: 0x4c2f3c, carrier: 0x6b6d58, destroyer: 0x8190a6, cruiser: 0x35506e }[vk || (big ? "cruiser" : "")] || 0x556178)), dark = lam(0x262c39), trim = glow(o.tc, 1.8), eng = glow(vk === "destroyer" ? 0xffb040 : 0x5ad8ff, 2.6);
   const kL = V.L || 1, WK = { destroyer: 0.78, carrier: 1.5, flagship: 1.22 }[vk] || 1, HK = { destroyer: 0.9, carrier: 0.85, flagship: 1.15 }[vk] || 1;   // 급마다 폭·높이 비율이 다르다 (날렵한 구축함 · 넓고 납작한 항모 · 두툼한 기함)
   const Lh = (big ? 46 : 28) * kL, Wd = (big ? 9 : 6.5) * Math.sqrt(kL) * WK, Ht = (big ? 5 : 4) * Math.sqrt(kL) * HK;
   const home = o.home || o.pos || new V3(0, 0, 0), alt = Math.max(w.h(home.x, home.z) + (big ? 46 : 36), (o.pos ? o.pos.y : 0));

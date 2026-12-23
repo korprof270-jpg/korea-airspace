@@ -75,7 +75,7 @@ export function installOps(P) {
           mx.shown = mx.vi; this.s.hud.toast(`${VISIT[k].nm} ${mx.vi}/${mx.n} 파괴`, MT_OPS[k].css, 1.5, 22);
         }
         if (this.auth && (mx.rfT -= dt) <= 0) { mx.rfT = 26; this._xRf(0); }
-        if (this.auth && mx.vi >= mx.n) { this._say([k === "recon" ? "표적을 모두 부쉈다. 지원 포격이 쓸어 간다." : "구속 장치가 풀렸다. 포로를 구조선이 데려간다."], 0.2); this._devDone(); return; }
+        if (this.auth && mx.vi >= mx.n) { this._say([k === "recon" ? "다 찍었다. 이제 포격이 떨어진다." : "다 풀렸다. 구조선이 데리러 온다."], 0.2); this._devDone(); return; }
       } else if (k === "escort") {
         const O = mx.orb;
         let near = false;
@@ -90,24 +90,24 @@ export function installOps(P) {
         if (!this.tight) q.y = this.s.world.h(q.x, q.z) + 12;
         O.position.copy(q); O.rotation.y += dt * 0.8; O.userData.s.material.opacity = near ? 0.28 : 0.12;
         if (this.auth && (mx.rfT -= dt) <= 0) { mx.rfT = 30; this._xRf(0); }
-        if (this.auth && mx.s >= mx.L - 0.5 && !near) { this._say(["수송대가 목적지에 닿았다."], 0.2); this._devDone(); return; }
+        if (this.auth && mx.s >= mx.L - 0.5 && !near) { this._say(["수송대 도착! 한 대도 안 놓쳤다."], 0.2); this._devDone(); return; }
       } else {
         const left = mx.grp.filter((a) => a.alive).length;
         mx.left = left;
         if (this.auth && k === "chase" ? (mx.vip && !mx.vip.alive) : this.auth && left === 0) { this._devDone(); return; }
         if (this.auth && (mx.rfT -= dt) <= 0) { mx.rfT = 30; this._xRf(0); }
       }
-      if (this.auth && mx.t > mx.tmax && !mx.fb) { mx.fb = true; this._say(["사령부 지원이 도착했다. 상황 종료."], 0.2); this._devDone(); }
+      if (this.auth && mx.t > mx.tmax && !mx.fb) { mx.fb = true; this._say(["지원군 왔다. 나머지는 맡겨."], 0.2); this._devDone(); }
     },
     _oWave(code) {
       const mx = this.mx, cnt = (n) => this._xCnt(n), C = mx.k === "escort" && code >= 41 ? mx.orb.position.clone().lerp(mx.to, 0.15) : mx.C;
       if (code === 41 || code === 42) {
         C.y = this.tight ? this._airY(C.x, C.z, 8) : this.s.world.h(C.x, C.z);
         this._push(this._xGroup(["robot", 1, "drone", cnt(3)], C, 20, mx.orb.position.clone()));
-        this.s.hud.toast("수송대 앞에 매복 — 쓸어내라", "#ff8a3a", 1.5, 22); return;
+        this.s.hud.toast("수송대 앞에 매복!", "#ff8a3a", 1.5, 22); return;
       }
       this._push(this._xGroup(["drone", cnt(2)], mx.C, this.tight ? 8 : 16));
-      this.s.hud.toast("적 증원 접근", "#ff8a3a", 1.4, 22);
+      this.s.hud.toast("적이 더 온다!", "#ff8a3a", 1.4, 22);
     },
     _oHud(mx) {
       const k = mx.k, rest = Math.max(0, Math.ceil(mx.tmax - mx.t)), tl = rest < 60 && !mx.fb ? ` · 지원까지 ${rest}초` : "";
@@ -286,7 +286,7 @@ export function installIndoor(P) {
         }
         const C = mx.di < D.length ? mx.roomC(mx.di) : mx.coreP;   // 0: 지금 방 둘레로 증원 / 100: 개방 사수 증원
         this._push(this._xGroup(code === 100 ? ["drone", cnt(2), "robot", 1] : ["drone", cnt(2)], C, this.tight ? 9 : 16));
-        this.s.hud.toast(code === 100 ? "적이 문 앞으로 몰려온다 — 버텨라" : "적 증원 접근", "#ff8a3a", 1.4, 22);
+        this.s.hud.toast(code === 100 ? "문 앞으로 몰려온다!" : "적이 더 온다!", "#ff8a3a", 1.4, 22);
         return;
       }
       if (mx.k === "collapse") {
@@ -298,7 +298,7 @@ export function installIndoor(P) {
         }
         const C = mx.ph === 2 ? plAt(mx.pl, Math.min(mx.pl.L, mx.fs + 70), new V3()) : this.target;
         this._push(this._xGroup(["drone", cnt(2)], C, this.tight ? 8 : 16));
-        this.s.hud.toast("적 증원 접근", "#ff8a3a", 1.4, 22);
+        this.s.hud.toast("적이 더 온다!", "#ff8a3a", 1.4, 22);
         return;
       }
       // train: 31 = 종점 수비대 (포탑 둘 + 로봇 + 드론), 0 = 열차 호위 드론
@@ -309,7 +309,7 @@ export function installIndoor(P) {
         return;
       }
       this._push(this._xGroup(["drone", cnt(2)], mx.home, this.tight ? 6 : 14, mx.home));
-      this.s.hud.toast("열차 호위 드론 접근", "#ff8a3a", 1.4, 22);
+      this.s.hud.toast("열차 호위 드론이 붙었다", "#ff8a3a", 1.4, 22);
     },
 
     // ───────── 방화문 돌파 ─────────
@@ -349,7 +349,7 @@ export function installIndoor(P) {
       // 첫 방 무리 (문 1 앞)
       mx.doors[0].grp = this._xGroup(["robot", 1, "drone", this._xCnt(2)], r0, this.tight ? 8 : 14); this._push(mx.doors[0].grp);
       mx.doors[0].on = true; mx.rfT = 24; mx.trapT = 0;
-      this._say([`${d.n || "방화문"} ${mx.n}개가 길을 막았다. 하나씩 열고 들어가라.`, "문마다 여는 법이 다르다. 문마다 제어반을 부숴야 열린다. 방을 지키는 적부터 쓸어라."], 0.3);
+      this._say([`${d.n || "방화문"} ${mx.n}개만 열면 안쪽이다.`, "문 옆 제어반을 쏘면 열린다. 방부터 치우고."], 0.3);
     },
     _breachOpen(i) {
       const mx = this.mx, dr = mx.doors[i];
@@ -360,8 +360,8 @@ export function installIndoor(P) {
       mx.di = Math.max(mx.di, i + 1);
       this.s.game.sound.play("lap"); this.combat.fx.ring(dr.p.clone().setY(dr.f + 3), 0x5ac8ff, dr.o.w * 0.7, 0.8);
       const last = i === mx.n - 1;
-      this.s.hud.toast(last ? `방화문 ${i + 1}/${mx.n} 열림 — 안쪽 ${mx.core.name}을 부숴라!` : `방화문 ${i + 1}/${mx.n} 열림 — 다음 방을 쓸어라`, MT_X.breach.css, 2, 24);
-      if (last) { mx.core.invulnerable = false; mx.core.bossBar = { name: mx.core.name, mid: true }; if (mx.coreSh) mx.coreSh.visible = false; this._say(["마지막 문이 열렸다. 코어 보호막이 내려갔다, 부숴라."], 0.2); }
+      this.s.hud.toast(last ? `방화문 ${i + 1}/${mx.n} 열림 — 안쪽 ${mx.core.name}!` : `방화문 ${i + 1}/${mx.n} 열림`, MT_X.breach.css, 2, 24);
+      if (last) { mx.core.invulnerable = false; mx.core.bossBar = { name: mx.core.name, mid: true }; if (mx.coreSh) mx.coreSh.visible = false; this._say(["마지막 문까지 열렸다. 코어를 쏴!"], 0.2); }
       else { const nx = mx.doors[i + 1]; nx.on = true; nx.actT = 0; }
       this._xRf(i + 1);
     },
@@ -386,7 +386,7 @@ export function installIndoor(P) {
           const pn = cur.panel, guarded = cur.grp && cur.grp.some((e) => e.alive) && cur.actT < SHIELD_MAX;
           if (pn.alive) { pn.invulnerable = guarded; pn.ring.visible = !guarded; pn.core.scale.setScalar(guarded ? 0.55 : 0.75 + 0.06 * Math.sin(t * 5)); }
           if (this.auth && !pn.alive) this._breachOpen(mx.di);
-          if (cur.wave && this.auth && !cur.go && this._xAnyNear(cur.p, GUARD_R, 60)) { cur.go = true; this._xRf(100); this._say(["문 앞에 적 증원이다. 쓸어내고 제어반을 쳐라."], 0.1); }
+          if (cur.wave && this.auth && !cur.go && this._xAnyNear(cur.p, GUARD_R, 60)) { cur.go = true; this._xRf(100); this._say(["문 앞에 놈들이 더 있다. 치우고 제어반."], 0.1); }
         }
         cur.bar.scale.x = cur.panel.alive ? 0.001 : 1;
       }
@@ -410,7 +410,7 @@ export function installIndoor(P) {
       }
       if (this.auth && (mx.rfT -= dt) <= 0) { mx.rfT = 24; this._xRf(0); }
       if (mx.t > mx.tmax && !mx.fb && this.auth) {
-        mx.fb = true; this._say(["시간이 없다. 공병대가 문을 날리고 지원 폭격으로 코어를 친다."]);
+        mx.fb = true; this._say(["늦었다. 문은 공병대가 날려 버린다."]);
         for (let i = mx.di; i < mx.n; i++) this._breachOpen(i);
         if (mx.core.alive) { mx.core.invulnerable = false; this.combat.kill(mx.core, null); }
       }
@@ -472,7 +472,7 @@ export function installIndoor(P) {
         this._push([a]);
         return a;
       });
-      this._say([`${d.n || "표적"}을 부수면 이 구간이 무너진다.`, `부수는 즉시 ${d.exitN || "출구"} 쪽으로 빠져나와라. 붕괴보다 빨리.`], 0.3);
+      this._say([`${d.n || "표적"}을 부수면 천장이 내려앉는다.`, `부수자마자 ${d.exitN || "출구"} 쪽으로 튀어.`], 0.3);
     },
     _collapseStart(mx) {
       const w = this.s.world, d = this.st.dev || {};
@@ -495,8 +495,8 @@ export function installIndoor(P) {
       this._pillar(mx.exit.clone().setY(mx.exit.y - (d.ry || 7)), 0x5aff7a, false);
       mx.cpM = mx.cpS.map((s) => this._orb(plAt(mx.pl, s, new V3()), 0x5aff7a, this.tight ? 6 : 10));
       this.s.game.sound.play("rumble"); this.s.game.sound.play("warn");
-      this.s.hud.toast("⚠ 터널이 무너진다 — 출구로!", MT_X.collapse.css, 2.6, 28);
-      this._say([`붕괴가 시작됐다. ${d.exitN || "출구"}까지 쉬지 말고 날아라.`, "잔해 벽은 부숴서 뚫어라. 붕괴에 잡히면 크게 다친다."], 0.1);
+      this.s.hud.toast("⚠ 무너진다 — 출구로!", MT_X.collapse.css, 2.6, 28);
+      this._say([`천장 내려앉는다! ${d.exitN || "출구"}까지 뒤돌아보지 마.`, "막히면 쏴서 뚫어."], 0.1);
       if (this.auth) { this._xRf(21); this._xRf(22); }
     },
     _collapseTick(dt, mx) {
@@ -506,7 +506,7 @@ export function installIndoor(P) {
         if (this.tight) this._xPackTick(mx.parts, dt, (a) => a.pos.distanceTo(me.pos) < 90);
         if (this.auth && (mx.rfT -= dt) <= 0) { mx.rfT = 20; this._xRf(0); }
         if (!mx.parts.some((a) => a.alive)) this._collapseStart(mx);
-        else if (mx.t > mx.tmax && !mx.fb && this.auth) { mx.fb = true; this._say(["시간이 없다. 구조대가 다른 길로 데리러 간다. 구역을 비워라."]); this._devDone(); }
+        else if (mx.t > mx.tmax && !mx.fb && this.auth) { mx.fb = true; this._say(["구조대가 다른 길로 데리러 간다. 거기 있어."]); this._devDone(); }
         return;
       }
       // 전선 (방장이 움직이고, 팀원은 받은 값으로 따라간다)
@@ -548,7 +548,7 @@ export function installIndoor(P) {
       if (this.auth && (mx.rfT -= dt) <= 0) { mx.rfT = 22; this._xRf(0); }
       // 출구: 누구든 닿으면 확보
       if (this.auth && this._xAnyNear(mx.exit, FRONT.exitR, 16)) this._devDone();
-      else if (mx.t > mx.tmax && !mx.fb && this.auth) { mx.fb = true; this._say(["구조대가 출구 쪽 잔해를 걷어 냈다. 모두 빠져나왔다."]); this._devDone(); }
+      else if (mx.t > mx.tmax && !mx.fb && this.auth) { mx.fb = true; this._say(["구조대가 길을 텄다. 다 나왔다."]); this._devDone(); }
     },
     _collapseCaught(mx) {
       const me = this.me, B = this.s.player.body;
@@ -559,7 +559,7 @@ export function installIndoor(P) {
       const p = plAt(mx.pl, s, new V3());
       B.pos.copy(p); B.vel.set(0, 0, 0);
       this.s.game.sound.play("hurt");
-      this.s.hud.toast(mx.cpi >= 0 && s === mx.cpS[mx.cpi] ? "붕괴에 휩쓸렸다! 마지막 중간 지점으로" : "붕괴에 휩쓸렸다! 잔해 너머로 겨우 빠져나왔다", "#ff8a5a", 2, 24);
+      this.s.hud.toast(mx.cpi >= 0 && s === mx.cpS[mx.cpi] ? "휩쓸렸다! 중간 지점부터 다시" : "휩쓸렸다! 겨우 빠져나왔다", "#ff8a5a", 2, 24);
     },
     // 격추되면 다시 나오는 자리 (strike.js _spawn): 2단계면 전선 앞 중간 지점
     _xSpawn() {
@@ -639,7 +639,7 @@ export function installIndoor(P) {
       // 호위
       this._push(this._xGroup(["drone", this._xCnt(2)], mx.home, this.tight ? 6 : 14, mx.home));
       mx.rfT = 18;
-      this._say([`${d.n || "장갑 열차"}가 출발한다. 종점에 닿기 전에 멈춰라.`, "맨 뒤 차량부터 장갑이 열린다. 하나씩 끊어 내고 기관차를 부숴라."], 0.3);
+      this._say([`${d.n || "장갑 열차"}가 떠난다. 종점 전에 세워.`, "꼬리부터 한 칸씩 떼면 기관차가 남는다."], 0.3);
     },
     _trainPose(mx, dt) {
       for (const a of mx.cars) {
@@ -660,8 +660,8 @@ export function installIndoor(P) {
         mx.s = Math.min(mx.sEnd, mx.s + mx.v * dt);
         if (mx.s >= mx.sEnd && mx.cars.some((a) => a.alive)) {
           mx.end = true; mx.v = 0;
-          this._say(["열차가 종점에 섰다. 수비대가 붙는다. 남은 차량을 마저 부숴라."], 0.1);
-          this.s.hud.toast("열차가 종점에 섰다 — 남은 차량을 마저 부숴라", MT_X.train.css, 2.4, 24);
+          this._say(["종점에 서 버렸다. 남은 칸이라도 부숴."], 0.1);
+          this.s.hud.toast("열차가 섰다 — 남은 칸을 부숴", MT_X.train.css, 2.4, 24);
           this._xRf(31);
         }
       } else if (!this.auth && !mx.end) mx.s = Math.min(mx.sEnd, mx.s + mx.v * dt);
@@ -677,7 +677,7 @@ export function installIndoor(P) {
       // 포탑 화차 · 기관차 사격: 보이는 표적만 (fairfire)
       for (const a of alive) if (a.tur && (a.head || mx.end || alive.length <= 2)) this._trainGun(a, dt, mx);
       if (this.auth && (mx.rfT -= dt) <= 0) { mx.rfT = 18; this._xRf(0); }
-      if (mx.t > mx.tmax && !mx.fb && this.auth && alive.length) { mx.fb = true; this._say(["지원 폭격 투하. 남은 차량을 날린다."]); for (const a of alive) { a.invulnerable = false; c.kill(a, null); } }
+      if (mx.t > mx.tmax && !mx.fb && this.auth && alive.length) { mx.fb = true; this._say(["폭격기 왔다. 남은 칸은 맡겨."]); for (const a of alive) { a.invulnerable = false; c.kill(a, null); } }
       if (this.auth && !alive.length) this._devDone();
     },
     _trainGun(a, dt, mx) {

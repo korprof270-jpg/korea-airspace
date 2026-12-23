@@ -150,23 +150,25 @@ export function armorMat(c, rep = 0.3, fresh = false) {
 //  → 유닛 한 대의 움직이는 마디마다 "외피 한 덩어리 + 발광 한 덩어리"만 그린다
 //  lift: 늘 켜진 아주 약한 자체 밝기(emissive, 0~1 은 아니고 색 값). 해 질 녘·밤에 그림자 쪽이 새까맣게 묻히지 않게 (포탑). 깜박임 없음
 const _pm = new Map();
-export function paintMat(rep = 0.3, lift = 0) {
-  const key = rep + "|" + lift;
+//  self: 칠 색 그대로 조금 스스로 밝다(0~1). 붉은 별빛·밤에도 도장색이 회색·검정으로 죽지 않게 (적 유닛·포탑). 깜박임 없음
+export function paintMat(rep = 0.3, lift = 0, self = 0) {
+  const key = rep + "|" + lift + "|" + self;
   let m = _pm.get(key);
   if (m) return m;
   const T0 = unitTex();
   m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.6, vertexColors: true, emissive: lift || 0x000000 });
   if (T0.map) { m.map = repTex(T0.map, rep); m.normalMap = repTex(T0.normal, rep); m.normalScale = new THREE.Vector2(0.8, 0.8); }
   m.userData.toon = { spec: 0.65, shine: 56, metal: true, rim: 0.32, rimColor: 0xd0dcf0, env: 1.0, soft: 0.6, sheen: 0.26, envEdge: 0.11 };
+  if (self) Object.assign(m.userData.toon, { env: 0.45, sheen: 0.12, spec: 0.45, rim: 0.2, key: "self" + self, extend: (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * ${self.toFixed(3)};`); } });
   m.dispose = () => {}; m.userData.shared = true; _pm.set(key, m);
   return m;
 }
 // 칠: { mat, vc } — 모델 도구(box·cyl 등)가 재질 대신 받아 mesh.userData.vc 에 색을 적는다. 색별로 공유
 const _paint = new Map();
-export function paint(c, rep = 0.3, lift = 0) {
-  const col = new THREE.Color(c), key = col.getHex() + "|" + rep + "|" + lift;
+export function paint(c, rep = 0.3, lift = 0, self = 0) {
+  const col = new THREE.Color(c), key = col.getHex() + "|" + rep + "|" + lift + "|" + self;
   let p = _paint.get(key);
-  if (!p) _paint.set(key, (p = { mat: paintMat(rep, lift), vc: col }));
+  if (!p) _paint.set(key, (p = { mat: paintMat(rep, lift, self), vc: col }));
   return p;
 }
 // 도구용: 재질 또는 칠을 받아 메시를 만든다
@@ -353,10 +355,12 @@ export function trackRun(k, m, p, x, w, len, h, cz, n, sx) {
 //  해 질 녘·밤에도 읽히게(사용자 피드백 "포탑이 너무 어둡다"): 칠을 한 톤 밝게 + 외피에 아주 약한 자체 밝기(LIFT) +
 //  팀 색 고리를 굵게 · 기단 띠 · 포신 뿌리 띠 · 조준 센서 렌즈를 키운 발광 포인트 몇 개 (모두 늘 켜짐, 등불처럼 번지지 않게 작게)
 const TURRET_LIFT = 0x222a38;
-export function buildTurretModel(color, mergeStatic) {
+export const FOE_SELF = 0.9;
+export function buildTurretModel(color, mergeStatic, tint) {   // tint: 적 포탑 몸통색 (없으면 회색)
   const g = new THREE.Group(), K = modelKit(1), { B, C, T, L, R } = K;
-  const P = (c) => paint(c, 0.3, TURRET_LIFT);
-  const body = P(0xa6b0c2), dark = P(0x6a7488), steel = P(0xa2abbb), rub = P(0x2a2e36), hz = P(0xe3ad2a), gl = glowMat(color, 2.2);
+  const P = (c) => (tint === undefined ? paint(c, 0.3, TURRET_LIFT) : paint(c, 0.3, 0, FOE_SELF));
+  const TC = (c, k) => P(tint === undefined ? c : new THREE.Color(c).lerp(new THREE.Color(tint), k));
+  const body = TC(0xa6b0c2, 0.92), dark = TC(0x6a7488, 0.4), steel = TC(0xa2abbb, 0.25), rub = P(0x2a2e36), hz = P(0xe3ad2a), gl = glowMat(color, 2.2);
   L(g, [[1.95, 0], [1.95, 0.28], [1.6, 0.5], [1.3, 0.55]], dark, 0, 0, 0, 0, 0, 0, 8, true, true);
   L(g, [[1.3, 0.5], [1.02, 1.5], [1.2, 1.76], [1.36, 1.86], [1.36, 2.08], [1.0, 2.2], [0.01, 2.2]], body, 0, 0, 0, 0, 0, 0, 8, true, true);
   for (let i = 0; i < 4; i++) {

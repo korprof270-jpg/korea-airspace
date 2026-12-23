@@ -7,8 +7,7 @@
 //    - 길에서 40m 넘게 벗어나거나 목표가 옮겨 가면 다시 잡는다
 //  · HUD: 다음 꺾임 안내("← 왼쪽 터널 · 32m", "↑ 수직구로 상승") · 길 따라 남은 거리 · 층 차이("▲ 위층 +24m")
 //  · 목표 표시: 화면 안 목표에 마름모 — 보이면 꽉 찬 마름모, 벽 뒤면 속이 빈 흐린 점선 마름모 + "벽 뒤" (실내는 길 따라 거리)
-//  · 실내 맵의 빛 기둥: 방 높이만큼만, 보통 깊이 판정(벽·천장 너머로 비치지 않게) — _pillar 를 감싸 고친다
-//  strike.js 는 installGuide(StrikeMode.prototype) 한 줄로 붙인다 (update·hud·hudObjective·dispose·_pillar 를 감싼다)
+//  strike.js 는 installGuide(StrikeMode.prototype) 한 줄로 붙인다 (update·hud·hudObjective·dispose 를 감싼다)
 import * as THREE from "../../vendor/three.module.min.js";
 import { clamp, settings } from "../config.js";
 import { LANES } from "./strikelanes.js";
@@ -408,23 +407,8 @@ export class StrikeGuide {
   }
 }
 
-// 실내 맵 빛 기둥: 방 높이만큼, 보통 깊이 판정 (벽·천장 너머로 비치지 않게)
-function fixPillar(mode, to, list, n0) {
-  const w = mode.s.world, def = w.def;
-  const sp = def.space ? def.space(to.x, to.z) : null;
-  const H0 = n0.main ? 320 : 200;
-  const f = sp ? sp.floor : to.y, roomH = sp ? Math.min(sp.ceil - sp.floor, sp.sky ? 160 : 999) : 40;
-  const kr = sp ? clamp(sp.w / 40, 0.35, 1) : 0.6;
-  for (let i = n0.i; i < list.length; i++) {
-    const o = list[i];
-    o.traverse((q) => { if (q.material) { q.material.depthTest = true; q.material.needsUpdate = true; } });
-    if (o.userData.arrow) { const k = clamp(roomH / 50, 0.3, 1); o.scale.setScalar(k); o.position.y = o.userData.y0 = f + roomH * 0.62; }
-    else if (o.geometry && o.geometry.type === "CylinderGeometry") { o.scale.set(kr, roomH / H0, kr); o.position.y = f + roomH / 2; }
-  }
-}
-
 export function installGuide(P) {
-  const up = P.update, hud = P.hud, dis = P.dispose, hob = P.hudObjective, pil = P._pillar;
+  const up = P.update, hud = P.hud, dis = P.dispose, hob = P.hudObjective;
   P.update = function (dt) {
     up.call(this, dt);
     if (this.state === "done" || !this.s || !this.s.world) return;
@@ -454,9 +438,4 @@ export function installGuide(P) {
     return r;
   };
   P.dispose = function () { if (this.guide) { this.guide.dispose(); this.guide = null; } dis.call(this); };
-  P._pillar = function (to, col, main, list = this.gfx) {
-    const i = list.length, a = pil.call(this, to, col, main, list);
-    if (this.s.world.def.indoor) fixPillar(this, to, list, { i, main });
-    return a;
-  };
 }
