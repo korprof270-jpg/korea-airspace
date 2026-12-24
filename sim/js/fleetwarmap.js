@@ -1033,22 +1033,89 @@ export class OrbitView {
   dispose() { this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); this.hull.dispose(); }
 }
 // ── 배치 판: 전장을 줄 셋 × 열 셋의 홀로그램 판으로 내려다본다 ── 출격 전에는 전대를 칸에 놓고, 지휘만 할 때는 이 판에서 전투가 그대로 이어진다
-const BK = 1 / 500, BSH = 2.8, BROW = [[560, 1130], [1150, 1780], [1800, 2680]], BLZ = [-1700, 0, 1700], BPT = 700, BBOLT = 90, BBOOM = 40, BKS = ["flag", "bat", "cru", "des", "car", "sta"];
-const TILE_FS = `varying vec2 vU; uniform vec3 col; uniform float a; uniform vec2 sz; void main(){ vec2 e = min(vU, 1.0 - vU) * sz; float d = min(e.x, e.y), ln = 1.0 - smoothstep(0.02, 0.06, d), gl = exp(-d * 2.6); gl_FragColor = vec4(col * (ln * 0.75 + gl * 0.22 + 0.10) * a, 1.0); }`;
+const BK = 1 / 500, BSH = 3.3, BPT = 700, BBOLT = 90, BBOOM = 40, BKS = ["flag", "bat", "cru", "des", "car", "sta"];
 const HSHIP_VS = `varying vec3 vN; varying vec3 vV; varying vec3 vC; varying vec3 vT; varying float vY;
   void main(){ mat4 im = modelMatrix * instanceMatrix; vec4 w = im * vec4(position, 1.0); vN = normalize(mat3(im) * normal); vV = normalize(cameraPosition - w.xyz); vC = color; vT = instanceColor; vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const HSHIP_FS = `varying vec3 vN; varying vec3 vV; varying vec3 vC; varying vec3 vT; varying float vY;
   void main(){ vec3 n = normalize(vN); float f = 1.0 - abs(dot(n, vV)), l = 0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(-0.3, 0.85, 0.45)))); float s = 0.94 + 0.06 * sin(vY * 90.0);
     gl_FragColor = vec4((vC * l * 1.7 + vT * (0.2 + 0.8 * f * f)) * s, 1.0); }`;
+// ── 전장의 땅 ── 행성마다 다른 3D 지형 조각 위에 육각 구역 45칸을 덧그린다. 높이 · 색은 여기서 한 번만 셈하고(같은 전장이면 다시 만들지 않는다) 구역의 빛깔만 매 프레임 바꾼다
+const HGS = FW.FF.HEXS * BK, HN_ = FW.FF.HEXN, HXY = FW.FF.HX.map((h) => [h.x * BK, h.z * BK]);
+const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, lp = (a, b, t) => a + (b - a) * t;
+const vn2 = (x, y, s) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), h = (p, q) => hsh(p + s * 57, q - s * 31); return lp(lp(h(i, j), h(i + 1, j), a), lp(h(i, j + 1), h(i + 1, j + 1), a), b); };
+const fb2 = (x, y, s, o = 4) => { let a = 0.5, r = 0; for (let i = 0; i < o; i++) { r += a * vn2(x, y, s + i); x = x * 2.03 + 3.1; y = y * 2.03 + 1.7; a *= 0.5; } return r / (1 - a * 2 + 1e-9) * 1; };
+const rg2 = (x, y, s, o = 4) => { let a = 0.5, r = 0; for (let i = 0; i < o; i++) { const n = 1 - Math.abs(vn2(x, y, s + i) * 2 - 1); r += a * n * n; x = x * 2.1 + 5.3; y = y * 2.1 + 2.9; a *= 0.5; } return r; };
+// 행성의 색: 낮은 곳 · 중간 · 높은 곳 · 빛나는 틈
+const GCOL = [[0x3a342f, 0x7d736a, 0xc9bfb2, 0xffb060], [0x4a1d0a, 0xa8622a, 0xe8b468, 0xff5a18], [0x0d3a66, 0x3f6b35, 0xe6ecee, 0xffd890], [0x4a1a10, 0xa84a26, 0xe0a070, 0xff9a50], [0x6a3a24, 0xc08a5c, 0xf0dcc0, 0xff8a50], [0x5a4a34, 0xb89c6c, 0xf2e6c8, 0xbfe8ff], [0x0c2358, 0x2f6cb8, 0xd4f0ff, 0x58d8ff]].map((a) => a.map((c) => new THREE.Color(c)));
+class Ground {
+  constructor(p, terr, seed) {
+    this.p = p; this.terr = terr; this.seed = seed & 255; this.group = new THREE.Group(); const T = FW.FF.TERR[p]; this.look = terr.map((k) => (k ? T[k - 1].look : ""));
+    this.cr = []; for (let i = 0; i < (p === 0 ? 46 : p === 3 ? 12 : 0); i++) this.cr.push([hsh(i, seed) * 15 - 7.5, hsh(i, seed + 7) * 10 - 5, 0.12 + hsh(i, seed + 3) ** 3 * 0.75]);
+    this._mesh(); this._props();
+  }
+  // 높이 (판의 위치 x, z → 높이). e 에는 빛나는 틈의 세기를 담는다
+  h(x, z) {
+    const p = this.p, s = this.seed; let hi = 0, pit = 0, dh = 9, ci = 0; for (let i = 0; i < HN_; i++) { const L = this.look[i]; if (L !== "high" && L !== "pit") continue; const d = Math.hypot(x - HXY[i][0], z - HXY[i][1]); if (d > 1.35) continue; const w = 1 - ss(0.15, 1.3, d); if (L === "high") { if (w > hi) { hi = w; dh = d; ci = i; } } else pit = Math.max(pit, w); }
+    let y; this.e = 0;
+    if (p === 0) { y = fb2(x * 0.7, z * 0.7, s) * 0.35; for (const [a, b, r] of this.cr) { const d = Math.hypot(x - a, z - b) / r; if (d < 1.5) y += r * (d < 1 ? -0.34 * (1 - d * d) + 0.12 * d ** 6 : 0.12 * (1 - ss(1, 1.5, d))); } y += hi * (0.25 + 0.75 * ss(0.35, 0.5, fb2(x * 1.1, z * 1.1, s + 4))) - pit * 0.55; }
+    else if (p === 1) { const r = rg2(x * 0.55, z * 0.55, s, 4); y = fb2(x * 0.6, z * 0.6, s) * 0.45; this.e = ss(0.62, 0.8, r) * (0.25 + pit); y -= ss(0.55, 0.85, r) * 0.12 + pit * 0.35; }
+    else if (p === 2) { y = (fb2(x * 0.42, z * 0.42, s, 5) - 0.47) * 1.5 + hi * (0.3 + 0.9 * rg2(x * 1.3, z * 1.3, s)) - pit * 0.6; if (y < 0) y = Math.max(-0.02, y * 0.04); }
+    else if (p === 3) { y = fb2(x * 0.5, z * 0.5, s) * 0.8; const c = rg2(x * 0.32 + 2, z * 0.5, s + 9, 3); y -= ss(0.58, 0.74, c) * 0.4 + pit * 0.75 * ss(0.3, 0.6, rg2(x * 0.7, z * 0.7, s + 2) + pit * 0.4); y = lp(y, Math.round(y * 9) / 9, 0.72); for (const [a, b, r] of this.cr) { const d = Math.hypot(x - a, z - b) / (r * 0.7); if (d < 1) y -= r * 0.2 * (1 - d * d); } }
+    else if (p === 4) { const w = fb2(x * 0.35, z * 0.8, s, 4); y = (Math.sin(z * 2.3 + w * 5) * 0.5 + 0.5) * 0.18 + fb2(x * 1.1, z * 2.2, s + 3) * 0.28 + hi * (0.35 + 0.8 * fb2(x * 1.7, z * 1.7, s + 5)) - pit * 0.5; }
+    else if (p === 5) { const d = Math.hypot(x + 3, z + 17); y = (vn2(d * 6.5, 0.5, s) * 0.16 + vn2(d * 17, 3.5, s) * 0.07) + fb2(x * 0.7, z * 0.7, s) * 0.12 + hi * (0.35 + 0.7 * fb2(x * 1.5, z * 1.5, s + 5)) - pit * 0.5 - (vn2(d * 1.7, 9.5, s) > 0.74 ? 0.16 : 0); }
+    else { const r = rg2(x * 0.9, z * 0.9, s); y = r * 0.42 + hi * (0.2 + 1.15 * r * r + 0.3 * vn2(x * 5, z * 5, s)) - pit * 0.6; this.e = ss(0.12, 0.02, r) * 0.4; }
+    if ((p === 1 || p === 3) && hi > 0) { const k = clamp(1 - dh / 1.05, 0, 1); y += k ** 1.5 * 1.15 * (0.85 + 0.3 * vn2(x * 4, z * 4, s + ci)); if (dh < 0.24) { y -= (0.24 - dh) * 2.4; this.e = p === 1 ? ss(0.22, 0.08, dh) : 0; } }
+    return y;
+  }
+  col(x, z, y, sl, o) {
+    const p = this.p, C = GCOL[p], s = this.seed, n = vn2(x * 6, z * 6, s + 8) * 0.18; let t = clamp(y * 0.75 + 0.18 + n, 0, 1), k = 1;
+    if (p === 2) { if (y <= 0.001) { o.copy(C[0]).multiplyScalar(0.75 + vn2(x * 1.5, z * 1.5, s) * 0.6); return o; } t = clamp(0.42 + y * 0.55 + n * 0.6, 0.42, 1); if (sl > 0.5 && y > 0.25) k = 0.75; }
+    else if (p === 4 || p === 5) { const d = p === 5 ? Math.hypot(x + 3, z + 17) * 3.1 : z * 1.9 + fb2(x * 0.35, z * 0.8, s, 4) * 5; t = clamp(vn2(d, 1.5, s) * 0.8 + vn2(d * 3.1, 4.5, s) * 0.3 + y * 0.25 - 0.05, 0, 1); }
+    else if (p === 3) t = clamp(t + (vn2(0.5, y * 14, s) - 0.5) * 0.3, 0, 1);
+    return o.copy(t < 0.5 ? C[0] : C[1]).lerp(t < 0.5 ? C[1] : C[2], t < 0.5 ? t * 2 : t * 2 - 1).multiplyScalar(k * (0.86 + n));
+  }
+  _mesh() {
+    const N = 11, P = [], NM = [], CO = [], HD = [], IX = [], c = new THREE.Color(), G = GCOL[this.p][3], e = 0.045, A = HGS * Math.sqrt(3) / 2;
+    const cn = Array.from({ length: 6 }, (_, i) => [Math.cos(i * PI / 3) * HGS, Math.sin(i * PI / 3) * HGS]);
+    const put = (x, z, id, ed, down) => {
+      const y = down ? -1.5 : this.h(x, z), g = down ? 0 : this.e; let nx = 0, ny = 1, nz = 0; if (!down) { nx = (this.h(x - e, z) - this.h(x + e, z)) / (2 * e); nz = (this.h(x, z - e) - this.h(x, z + e)) / (2 * e); const l = Math.hypot(nx, 1, nz); nx /= l; ny = 1 / l; nz /= l; this.col(x, z, y, 1 - ny, c); if (this.p === 2 && y > 0.01 && y < 0.3 && vn2(x * 1.3, z * 1.3, this.seed + 21) > 0.62 && hsh((x * 90) | 0, (z * 90) | 0) > 0.8) c.lerp(G, 0.7).multiplyScalar(1.25); c.r += G.r * g * 1.3; c.g += G.g * g * 1.3; c.b += G.b * g * 1.3; } else c.setRGB(0.01, 0.02, 0.035);
+      P.push(x, y, z); NM.push(nx, ny, nz); CO.push(c.r, c.g, c.b); HD.push(id, ed); return P.length / 3 - 1;
+    };
+    for (let i = 0; i < HN_; i++) {
+      const [cx, cz] = HXY[i];
+      for (let q = 0; q < 6; q++) {
+        const a = cn[q], b = cn[(q + 1) % 6], id = []; for (let r = 0; r <= N; r++) for (let k = 0; k <= r; k++) { const u = r / N, v = r ? k / r : 0; id.push(put(cx + (a[0] + (b[0] - a[0]) * v) * u, cz + (a[1] + (b[1] - a[1]) * v) * u, i, A * (1 - u))); }
+        const at = (r, k) => id[r * (r + 1) / 2 + k]; for (let r = 0; r < N; r++) for (let k = 0; k <= r; k++) { IX.push(at(r, k), at(r + 1, k + 1), at(r + 1, k)); if (k < r) IX.push(at(r, k), at(r, k + 1), at(r + 1, k + 1)); }
+        const mx = cx + (a[0] + b[0]), mz = cz + (a[1] + b[1]); if (HXY.some((h) => Math.hypot(h[0] - mx, h[1] - mz) < 0.2)) continue;   // 이웃이 없는 변: 흙벽을 세운다
+        let l0 = -1, d0 = -1; for (let k = 0; k <= N; k++) { const x = cx + a[0] + (b[0] - a[0]) * k / N, z = cz + a[1] + (b[1] - a[1]) * k / N, t = put(x, z, i, 9), d = put(x, z, i, 9, 1); const L = Math.hypot(mx - cx, mz - cz); for (const w of [t, d]) { NM[w * 3] = (mx - cx) / L; NM[w * 3 + 1] = 0; NM[w * 3 + 2] = (mz - cz) / L; } for (let j = 0; j < 3; j++) CO[t * 3 + j] *= 0.55; if (k) IX.push(l0, t, d0, t, d, d0); l0 = t; d0 = d; }
+      }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(NM, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(CO, 3)); g.setAttribute("hd", new THREE.Float32BufferAttribute(HD, 2)); g.setIndex(IX);
+    this.hx = Array.from({ length: HN_ }, () => new THREE.Vector4(0.6, 0.8, 0.9, 0.2));
+    const m = (this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { hx: { value: this.hx } }, vertexShader: "attribute vec3 color; attribute vec2 hd; varying vec3 vC; varying vec3 vN; varying vec2 vH; varying vec3 vP; void main(){ vC = color; vN = normal; vH = hd; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: `uniform vec4 hx[${HN_}]; varying vec3 vC; varying vec3 vN; varying vec2 vH; varying vec3 vP; void main(){ vec3 n = normalize(vN); float d = max(0.0, dot(n, normalize(vec3(-0.62, 0.55, 0.42)))), r = max(0.0, dot(n, normalize(vec3(0.8, 0.25, -0.5)))); vec3 c = vC * (0.12 + d * 0.8) + vec3(0.10, 0.2, 0.3) * r * 0.35; vec4 h = hx[int(vH.x + 0.5)]; float w = fwidth(vH.y), l = 1.0 - smoothstep(0.018, 0.024 + w * 1.5, vH.y), g = exp(-vH.y * 5.5) * step(vH.y, 5.0); c = mix(c, h.rgb, clamp(l * (0.25 + h.a * 0.7) + (g * 0.5 + 0.1 * step(vH.y, 5.0)) * max(0.0, h.a - 0.22), 0.0, 0.92)); gl_FragColor = vec4(c, 1.0); }` })));
+    this.group.add(m);
+  }
+  _props() {
+    const R = [], W = [], V = [], s = this.seed; this.look.forEach((L, i) => { const [cx, cz] = HXY[i], n = L === "rock" ? 11 : L === "wreck" ? 4 : L === "veil" ? 20 : 0; for (let j = 0; j < n; j++) { const a = hsh(i * 31 + j, s) * PI * 2, d = Math.sqrt(hsh(i * 17 + j, s + 5)) * 0.8, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, q = hsh(i * 7 + j, s + 9); (L === "rock" ? R : L === "wreck" ? W : V).push([x, z, q, a]); } });
+    const add_ = (im, f, L) => { L.forEach((q, i) => { f(q, i); im.setMatrixAt(i, _m); }); im.frustumCulled = false; this.group.add(im); return im; };
+    if (R.length) { const g = new THREE.IcosahedronGeometry(1, 1), A = g.attributes.position; for (let i = 0; i < A.count; i++) { const k = 0.72 + 0.5 * vn2(A.getX(i) * 1.7 + 5, A.getY(i) * 1.7 + A.getZ(i) * 2.3 + 5, 3); A.setXYZ(i, A.getX(i) * k * 1.2, A.getY(i) * k * 0.8, A.getZ(i) * k); } g.computeVertexNormals(); const c = GCOL[this.p][1].clone().lerp(new THREE.Color(this.p > 4 ? 0xe4f4ff : 0x9a9088), 0.55); this.rk = R; this.rkM = add_(new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: c, flatShading: true }), R.length), () => _m.identity(), R); }
+    if (W.length) add_(new THREE.InstancedMesh(hullGeo("cru", 0, 0).hull, new THREE.MeshLambertMaterial({ color: 0x9c8672, side: THREE.DoubleSide, flatShading: true }), W.length), ([x, z, q, a]) => { const l = 0.7 + q * 0.6; _m.compose(_v.set(x, this.h(x, z) + 0.1, z), _q.setFromEuler(_e.set(0.3 + q, a, 0.5 - q * 1.4)), _s.set(l, l, l)); }, W);
+    if (V.length) {
+      const g = new THREE.InstancedBufferGeometry(), b = new THREE.PlaneGeometry(1, 1); g.index = b.index; g.setAttribute("position", b.attributes.position); g.setAttribute("uv", b.attributes.uv); const O = new Float32Array(V.length * 4); V.forEach(([x, z, q], i) => O.set([x, this.h(x, z) + 0.1 + q * 0.3, z, 0.55 + q * 0.75], i * 4)); g.setAttribute("o", new THREE.InstancedBufferAttribute(O, 4)); g.instanceCount = V.length;
+      const c = [0xffd8a0, 0xd8b43c, 0xf4f8fc, 0xc87848, 0xf4dcc0, 0xe4f2ff, 0x7cc4ff][this.p]; this.vl = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, c: { value: new THREE.Color(c) } }, vertexShader: "attribute vec4 o; uniform float t; varying vec2 vU; varying float vS; void main(){ vU = uv; vS = fract(o.w * 7.3) * 6.28; vec4 p = modelViewMatrix * vec4(o.xyz + vec3(sin(t * 0.13 + vS), 0.0, cos(t * 0.11 + vS)) * 0.12, 1.0); p.xy += position.xy * o.w * vec2(1.25, 0.7); gl_Position = projectionMatrix * p; }", fragmentShader: "uniform vec3 c; varying vec2 vU; varying float vS; void main(){ vec2 q = vU * 2.0 - 1.0; float a = atan(q.y, q.x), r = length(q) * (1.0 + 0.16 * sin(a * 3.0 + vS) + 0.1 * sin(a * 7.0 - vS * 2.0)); float k = 1.0 - smoothstep(0.15, 1.0, r); gl_FragColor = vec4(c * (0.62 + 0.38 * vU.y), k * k * 0.34); }" })); this.vl.frustumCulled = false; this.vl.renderOrder = 2; this.group.add(this.vl);
+    }
+  }
+  update(t) {
+    if (this.vl) this.vl.material.uniforms.t.value = t;
+    if (this.rkM) { this.rk.forEach(([x, z, q, a], i) => { const l = 0.05 + q * q * 0.17; _m.compose(_v.set(x, 0.28 + ((q * 7.7) % 1) * 0.5 + Math.sin(t * 0.4 + a * 3) * 0.03, z), _q.setFromEuler(_e.set(t * 0.07 * (q - 0.5) + a, t * 0.09 + a, 0)), _s.set(l, l, l)); this.rkM.setMatrixAt(i, _m); }); this.rkM.instanceMatrix.needsUpdate = true; }
+  }
+  dispose() { this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); }); }
+}
 export class BoardView {
   constructor() {
     const sc = (this.scene = new THREE.Scene()); sc.background = new THREE.Color(0x02060d); this.camera = new THREE.PerspectiveCamera(40, 2, 0.1, 120); this.W = this.H = 1; this.t = 0; this.yaw = 0; this.yawT = 0; this.zoom = 1; this.B = null; this.bolts = []; this.booms = []; this.vis = [];
-    const pl = new THREE.PlaneGeometry(1, 1); pl.rotateX(-PI / 2); this.tiles = [[], []];
-    for (const sd of [0, 1]) for (let c = 0; c < 9; c++) {
-      const R = BROW[(c / 3) | 0], w = (R[1] - R[0]) * BK - 0.06, d = 1640 * BK - 0.06, m = new THREE.Mesh(pl, new THREE.ShaderMaterial(add({ uniforms: { col: { value: new THREE.Color(SIDE[sd]) }, a: { value: 0.4 }, sz: { value: new THREE.Vector2(w, d) } }, vertexShader: "varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: TILE_FS })));
-      m.scale.set(w, 1, d); sc.add(m); this.tiles[sd].push(m);
-    }
-    this.front = BLZ.map((z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1640 * BK), new THREE.MeshBasicMaterial(add({ color: 0xcfe8f4, opacity: 0.55 }))); m.position.z = z * BK; sc.add(m); return m; });
+    this.lift = 0.95; this.gr = null; this.px = this.pz = this.pxT = this.pzT = 0; const sun = new THREE.DirectionalLight(0xfff0dc, 2.4); sun.position.set(-6, 5.5, 4); sc.add(sun, new THREE.AmbientLight(0x6a86a0, 0.9));
     const hm = (this.mat = new THREE.ShaderMaterial({ vertexColors: true, side: THREE.DoubleSide, vertexShader: HSHIP_VS, fragmentShader: HSHIP_FS })); this.cls = {};
     for (const k of BKS) for (const e of [0, 1]) { const g = hullGeo(k, e, 0), n = k === "sta" ? 1 : 60, im = new THREE.InstancedMesh(g.hull, hm, n); im.setColorAt(0, _c.set(0)); im.count = 0; im.frustumCulled = false; sc.add(im); if (g.glow) g.glow.dispose(); this.cls[k + e] = { im, n: 0, cap: n }; }
     const bx = new THREE.BoxGeometry(1, 1, 1), mk = (g, n, ro) => { const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial(add({ color: 0xffffff })), n); m.count = 0; m.frustumCulled = false; m.renderOrder = ro; m.setColorAt(0, _c.set(0)); sc.add(m); return m; };
@@ -1057,43 +1124,45 @@ export class BoardView {
     const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(BPT * 3), 3)); pg.setAttribute("color", new THREE.BufferAttribute(new Float32Array(BPT * 3), 3));
     this.pts = new THREE.Points(pg, new THREE.PointsMaterial(add({ size: 2.4, sizeAttenuation: false, vertexColors: true }))); this.pts.frustumCulled = false; sc.add(this.pts); this.hit = new THREE.Raycaster(); this.v2 = new THREE.Vector2();
   }
-  set(B) { this.B = B; this.bolts.length = 0; this.booms.length = 0; this.vis = []; }
-  _p(x, y, z, o) { return o.set(x * BK, y * BK * 0.5 + 0.6, z * BK); }
-  drag(dx) { this.yawT = clamp(this.yawT - dx * 0.004, -0.8, 0.8); }
-  zoomBy(k) { this.zoom = clamp(this.zoom * k, 0.6, 1.15); }
+  set(B) { this.B = B; const k = `${B.p}|${B.spec.seed}`; if (this.grK !== k) { this.grK = k; if (this.gr) { this.scene.remove(this.gr.group); this.gr.dispose(); } this.gr = new Ground(B.p, B.terr, B.spec.seed); this.scene.add(this.gr.group); } this.bolts.length = 0; this.booms.length = 0; this.vis = []; }
+  _p(x, y, z, o) { return o.set(x * BK, y * BK * 0.5 + this.lift, z * BK); }
+  // 멀리서는 돌려 보고, 당겨 보면 끌어서 옮긴다
+  drag(dx, dy) { if (this.zoom > 0.86) { this.yawT = clamp(this.yawT - dx * 0.004, -0.8, 0.8); return; } const k = 14 * this.zoom / Math.max(200, this.H), c = Math.cos(this.yaw), s = Math.sin(this.yaw), a = -dx * k, b = -dy * k * 1.3; this.pxT = clamp(this.pxT + a * c + b * s, -6, 6); this.pzT = clamp(this.pzT - a * s + b * c, -4, 4); }
+  zoomBy(k) { this.zoom = clamp(this.zoom * k, 0.36, 1.1); if (this.zoom > 0.86) this.pxT = this.pzT = 0; }
   _scr(v, o) { v.project(this.camera); o.x = (v.x * 0.5 + 0.5) * this.W; o.y = (0.5 - v.y * 0.5) * this.H; o.on = v.z < 1; return o; }
   // 전대의 화면 자리 (이름표용)
   at(f, o) { const p = FW.fleetPos(this.B, f, this._fp || (this._fp = { x: 0, y: 0, z: 0 })); if (!p.n) { o.on = false; return o; } const L = FW.fleetLead(this.B, f); if (!L || L.warp > 0) { o.on = false; return o; } this._p(p.x, p.y, p.z, _v); _v.y += 0.5; return this._scr(_v, o); }
   shipAt(s, o) { this._p(s.x, s.y, s.z, _v); _v.y += 0.35; return this._scr(_v, o); }
-  // 눌린 곳: { s: 함선, f: 전대, c: 우리 칸 }
+  // 눌린 곳: { s: 함선, f: 전대, c: 구역 }
   pick(px, py) {
     const o = { x: 0, y: 0 }, B = this.B, R = Math.max(22, this.H * 0.045); let s = null, bd = R * R;
     for (const e of B.S) { if (e.dead || e.warp > 0 || e.k === "sta") continue; this._p(e.x, e.y, e.z, _v); this._scr(_v, o); const d = (o.x - px) ** 2 + (o.y - py) ** 2; if (d < bd) { bd = d; s = e; } }
-    this.v2.set(px / this.W * 2 - 1, 1 - py / this.H * 2); this.hit.setFromCamera(this.v2, this.camera); const h = this.hit.intersectObjects(this.tiles[0], false)[0];
-    return { s, f: s && s.fl >= 0 ? B.F[s.fl] : null, c: h ? this.tiles[0].indexOf(h.object) : -1 };
+this.v2.set(px / this.W * 2 - 1, 1 - py / this.H * 2); this.hit.setFromCamera(this.v2, this.camera); const Y = this.hit.ray, k = (0.2 - Y.origin.y) / Y.direction.y, x = (Y.origin.x + Y.direction.x * k) / BK, z = (Y.origin.z + Y.direction.z * k) / BK, c = FW.FF.hexAt(x, z);
+    return { s, f: s && s.fl >= 0 ? B.F[s.fl] : null, c: k > 0 && Math.hypot(FW.FF.HX[c].x - x, FW.FF.HX[c].z - z) < 560 ? c : -1 };
   }
   _seg(a, b, w, col, k) { const n = this.nb; if (n >= BBOLT + 60) return; this.nb = n + 1; _v3.subVectors(b, a); const l = Math.max(0.01, _v3.length()); _q.setFromUnitVectors(ZAX, _v3.divideScalar(l)); _m.compose(_v2.lerpVectors(a, b, 0.5), _q, _s.set(w, w, l)); this.beamM.setMatrixAt(n, _m); this.beamM.setColorAt(n, _c.set(col).multiplyScalar(k)); }
-  // o: { sel 고른 전대 번호, fit 칸마다 맞는 정도(고른 전대가 있을 때), tag 목표 함선 번호 }
+  // 구역의 가운데가 화면 어디인가
+  hexScr(c, o) { return this._scr(_v.set(HXY[c][0], 0.2, HXY[c][1]), o); }
+  // o: { sel 고른 전대 번호, fit 구역마다 맞는 정도(고른 전대가 있을 때), max 갈 수 있는 구역 수, hx 살펴보는 구역, tag 목표 함선 번호 }
   update(dt, rect, W, H, o = {}) {
     this.W = W; this.H = H; this.t += dt; const c = this.camera, tn = Math.tan(c.fov * PI / 360), B = this.B; c.aspect = W / H; if (!B) return;
-    this.yaw += (this.yawT - this.yaw) * Math.min(1, dt * 5); const d = Math.max((4.9 * H) / (rect.h * tn), (6.5 * H) / (rect.w * tn)) * this.zoom;
-    c.setViewOffset(W, H, W / 2 - (rect.x + rect.w / 2), H / 2 - (rect.y + rect.h / 2), W, H); c.position.set(Math.sin(this.yaw) * d * 0.66, d * 0.75, Math.cos(this.yaw) * d * 0.66); c.lookAt(0, 0.1, 0.55); c.updateMatrixWorld(true);
-    const e = Math.min(1, dt * 4);
-    for (const sd of [0, 1]) for (let i = 0; i < 9; i++) {
-      const m = this.tiles[sd][i], R = BROW[(i / 3) | 0], ln = i % 3, u = m.material.uniforms, on = !sd && o.sel >= 0, ft = on && o.fit ? o.fit[i] : 1, cur = on && B.F[o.sel] && B.F[o.sel].cell === i;
-      m.position.set((FW.laneX(B, ln) + (sd ? 1 : -1) * (R[0] + R[1]) / 2) * BK, 0, BLZ[ln] * BK); u.a.value += ((sd ? 0.32 : cur ? 1.5 : on ? 0.85 : 0.42) - u.a.value) * e; u.col.value.lerp(_c.set(sd ? SIDE[1] : on ? (ft >= 1.02 ? 0x62e8a0 : ft >= 0.92 ? 0x4fd8ff : 0xd8a050) : SIDE[0]), e);
-    }
-    this.front.forEach((m, i) => { m.position.x = FW.laneX(B, i) * BK; });
+    this.yaw += (this.yawT - this.yaw) * Math.min(1, dt * 5); this.px += (this.pxT - this.px) * Math.min(1, dt * 6); this.pz += (this.pzT - this.pz) * Math.min(1, dt * 6); const d = Math.max((4.85 * H) / (rect.h * tn), (7.7 * H) / (rect.w * tn)) * this.zoom;
+    // 세로로 긴 화면에서는 더 위에서 내려다본다
+    c.setViewOffset(W, H, W / 2 - (rect.x + rect.w / 2), H / 2 - (rect.y + rect.h / 2), W, H); const up = lp(0.69, 0.87, clamp((rect.h / rect.w - 0.65) / 0.45, 0, 1)), bk = Math.sqrt(1 - up * up); c.position.set(this.px + Math.sin(this.yaw) * d * bk, d * up, this.pz + Math.cos(this.yaw) * d * bk); c.lookAt(this.px, 0.1, this.pz + 0.35); c.updateMatrixWorld(true);
+    const e = Math.min(1, dt * 4), my = o.sel >= 0 && B.F[o.sel] && !B.F[o.sel].side ? B.F[o.sel] : null, G = this.gr; G.update(this.t);
+    // 구역의 빛깔: 평소에는 주인 없는 옅은 금, 전대가 서 있으면 그 편의 색, 전대를 고르면 갈 만한 곳
+    const own = this._own || (this._own = new Uint8Array(HN_)); own.fill(0); for (const f of B.F) { const L = FW.fleetAlive(B, f) && FW.fleetLead(B, f); if (L && !(L.warp > 0)) own[FW.FF.hexAt(L.x, L.z)] |= f.side ? 2 : 1; }
+    for (let i = 0; i < HN_; i++) { const q = G.hx[i], w = own[i], can = my && i < (o.max || HN_), ft = can && o.fit ? o.fit[i] : 1; let a = w ? 0.62 : 0.2, col = w === 3 ? 0xffa040 : w ? SIDE[w - 1] : 0x9cc4d4; if (can && !(w & 2)) { col = ft >= 1.08 ? 0x62e8a0 : ft >= 0.93 ? 0x58c8f0 : 0xd89a50; a = ft >= 1.08 ? 0.75 : 0.45; } if (my && my.cell === i || o.hx === i) { col = 0xffffff; a = 1; } _c.set(col); q.x += (_c.r - q.x) * e; q.y += (_c.g - q.y) * e; q.z += (_c.b - q.z) * e; q.w += (a - q.w) * e; }
     for (const k in this.cls) this.cls[k].n = 0;
-    let nr = 0; const ring = (x, z, r, col, k) => { if (nr >= 40) return; _q.identity(); _m.compose(_v2.set(x * BK, 0.03, z * BK), _q, _s.set(r, 1, r)); this.ringM.setMatrixAt(nr, _m); this.ringM.setColorAt(nr, _c.set(col).multiplyScalar(k)); this.stem.setMatrixAt(nr, ZERO); return nr++; };
+    let nr = 0; const ring = (x, z, r, col, k) => { if (nr >= 40) return; _q.identity(); _m.compose(_v2.set(x * BK, G.h(x * BK, z * BK) + 0.05, z * BK), _q, _s.set(r, 1, r)); this.ringM.setMatrixAt(nr, _m); this.ringM.setColorAt(nr, _c.set(col).multiplyScalar(k)); this.stem.setMatrixAt(nr, ZERO); return nr++; };
     for (const s of B.S) {
       const v = this.vis[s.id] === undefined ? (this.vis[s.id] = s.warp > 0 ? 0 : 1) : (this.vis[s.id] = clamp(this.vis[s.id] + (s.dead || s.warp > 0 ? -dt / 0.8 : dt / 0.8), 0, 1)); if (v <= 0) continue;
       const q = this.cls[s.k + s.side]; if (!q || q.n >= q.cap) continue; const L = FW.CL[s.k].len * BK * (s.k === "sta" ? 1.6 : BSH) * v;
-      _m.compose(this._p(s.k === "sta" ? clamp(s.x, -2900, 2900) : s.x, s.y, s.z, _v), _q.setFromEuler(_e.set(-s.pit, s.yaw, s.rol || 0, "YXZ")), _s.set(L, L, L)); q.im.setMatrixAt(q.n, _m);
+      _m.compose(this._p(s.k === "sta" ? clamp(s.x, -3850, 3850) : s.x, s.y, s.z, _v), _q.setFromEuler(_e.set(-s.pit, s.yaw, s.rol || 0, "YXZ")), _s.set(L, L, L)); q.im.setMatrixAt(q.n, _m);
       const hp = 0.45 + 0.55 * clamp(s.hp / s.hpM, 0, 1), foc = B.cmd && B.focus === s.id, sel = o.sel >= 0 && s.fl === o.sel; q.im.setColorAt(q.n++, _c.set(foc ? 0xffc040 : SIDE[s.side]).multiplyScalar((sel ? 1.5 : 1) * hp));
       if (foc) ring(s.x, s.z, 0.62, 0xffc040, 0.9); else if (o.tag === s.id && !s.dead) ring(s.x, s.z, 0.62, 0xffffff, 0.6);
     }
-    for (const f of B.F) { const L = FW.fleetLead(B, f); if (!L || L.warp > 0) continue; const i = ring(L.x, L.z, f.id === o.sel ? 0.5 : 0.34, SIDE[f.side], f.id === o.sel ? 1 : 0.4); if (i === undefined) continue; const y = this._p(L.x, L.y, L.z, _v).y; _m.compose(_v2.set(_v.x, y / 2, _v.z), _q.identity(), _s.set(0.014, y, 0.014)); this.stem.setMatrixAt(i, _m); this.stem.setColorAt(i, _c.set(SIDE[f.side]).multiplyScalar(0.35)); }
+    for (const f of B.F) { const L = FW.fleetLead(B, f); if (!L || L.warp > 0) continue; const i = ring(L.x, L.z, f.id === o.sel ? 0.5 : 0.34, SIDE[f.side], f.id === o.sel ? 1 : 0.4); if (i === undefined) continue; const y = this._p(L.x, L.y, L.z, _v).y; const g0 = G.h(_v.x, _v.z), hh = Math.max(0.05, y - g0); _m.compose(_v2.set(_v.x, g0 + hh / 2, _v.z), _q.identity(), _s.set(0.014, hh, 0.014)); this.stem.setMatrixAt(i, _m); this.stem.setColorAt(i, _c.set(SIDE[f.side]).multiplyScalar(0.35)); }
     this.ringM.count = nr; this.stem.count = nr;
     for (const k in this.cls) { const q = this.cls[k]; q.im.count = q.n; q.im.instanceMatrix.needsUpdate = true; if (q.n) q.im.instanceColor.needsUpdate = true; }
     // 전투기 · 미사일
@@ -1104,6 +1173,8 @@ export class BoardView {
       if (ev.t === "tr" && ev.b !== undefined && this.bolts.length < BBOLT && Math.random() < 0.4) { const a = B.S[ev.a]; if (a) this.bolts.push({ a: this._p(a.x, a.y, a.z, new V3()), b: this._p(ev.x, ev.y, ev.z, new V3()), t: 0, c: SIDE[ev.side] }); }
       else if (ev.t === "kill" && this.booms.length < BBOOM) this.booms.push({ p: this._p(ev.x, ev.y, ev.z, new V3()), t: 0, s: FW.CL[ev.k].len * BK * 1.5 }); else if (ev.t === "mhit" && this.booms.length < BBOOM && Math.random() < 0.4) this.booms.push({ p: this._p(ev.x, ev.y, ev.z, new V3()), t: 0, s: 0.09 });
     } B.ev.length = 0; this.nb = 0;
+    // 옮겨 가는 전대: 갈 곳까지 점선
+    for (const f of B.F) { if (!(f.cell >= 0) || f.ret || !FW.fleetAlive(B, f)) continue; const L = FW.fleetLead(B, f), H = FW.FF.HX[f.cell]; if (L.warp > 0 || Math.hypot(L.x - H.x, L.z - H.z) < 420) continue; const a = this._p(L.x, L.y, L.z, new V3()), b = new V3(H.x * BK, 0.35, H.z * BK), n = Math.min(10, Math.ceil(a.distanceTo(b) / 0.32)); for (let i = 0; i < n; i++) this._seg(new V3().lerpVectors(a, b, (i + 0.25) / n), new V3().lerpVectors(a, b, (i + 0.75) / n), 0.02, SIDE[f.side], f.side ? 0.4 : 0.8); }
     for (let i = this.bolts.length - 1; i >= 0; i--) { const b = this.bolts[i]; b.t += dt / 0.45; if (b.t >= 1) { this.bolts.splice(i, 1); continue; } this._seg(new V3().lerpVectors(b.a, b.b, Math.max(0, b.t - 0.2)), new V3().lerpVectors(b.a, b.b, b.t), 0.014, b.c, 0.8); }
     for (const s of B.S) if (!s.dead) { s._bv = clamp((s._bv || 0) + (s.bT > 0 ? dt : -dt) / 0.3, 0, 1); if (s._bv > 0 && s.bx !== undefined) this._seg(this._p(s.x, s.y, s.z, new V3()), this._p(s.bx, s.by, s.bz, new V3()), 0.012 + FW.CL[s.k].len * 0.00012, SIDE[s.side], 0.75 * s._bv); }
     const cn = B.cn; if (cn && cn.st === "fire" && cn.dx !== undefined) { const a = B.S[cn.from], k = Math.min(1, cn.t / 0.5) * Math.min(1, Math.max(0, cn.dur - cn.t) / 0.5); if (a) this._seg(this._p(a.x, a.y, a.z, new V3()), this._p(a.x + cn.dx * cn.len, a.y + cn.dy * cn.len, a.z + cn.dz * cn.len, new V3()), 0.12 * k + 0.01, 0xa8ecff, 0.9 * k); }
@@ -1117,8 +1188,7 @@ export class BoardView {
 // ── 함대 소개 홀로그램: 이름난 함대가 고유 대형으로 선 모습 (전투에 나가는 배와 자리 그대로) ── 고유 대형의 덕을 크게 보는 배는 더 밝고, 훈련이 덜 된 함대는 줄이 흔들린다
 export class FleetView extends BoardView {
   constructor() {
-    super(); this.camera.fov = 36; this.yaw = this.yawT = -0.6; this.fid = "";
-    for (const L of this.tiles) for (const m of L) m.visible = false; for (const m of this.front) m.visible = false;
+    super(); this.lift = 0.6; this.camera.fov = 36; this.yaw = this.yawT = -0.6; this.fid = "";
     const pts = [], R = 5.2; for (let r = 1; r <= 4; r++) for (let i = 0; i < 72; i++) for (const k of [i, i + 1]) { const a = k / 72 * PI * 2; pts.push(Math.cos(a) * R * r / 4, 0, Math.sin(a) * R * r / 4); }
     for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; pts.push(Math.cos(a) * R / 4, 0, Math.sin(a) * R / 4, Math.cos(a) * R, 0, Math.sin(a) * R); }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3)); this.grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial(add({ color: 0x4fd8ff, opacity: 0.16 }))); this.scene.add(this.grid);

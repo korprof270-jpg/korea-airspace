@@ -16,7 +16,7 @@ for (const p of PL) {
     FW.enter(st, p); st.orb.flt = process.env.FLT || FW.FF.FLEETS[(R() * 6) | 0].id; const FM = ["atk", "def", "str", "sig"];
     const zs = FW.zonesOf(p);
     for (let i = 0; i < zs.length; i++) {
-      { const spec0 = FW.zoneSpec(st, i), f = process.env.FORM || (process.env.BAD ? FW.FF.BEATS[spec0.foe.form] : process.env.SMART ? FM.find((k) => FW.FF.BEATS[k] === spec0.foe.form) : FM[(R() * 4) | 0]); st.dep = { form: f, cells: (FW.FF.CELLS[FW.FF.BASEFORM(f, FW.FF.fleetById(st.orb.flt))]).slice() }; }   // 대형: FORM=atk 고정 · SMART=1 상성을 맞춘다 · BAD=1 불리한 상성만 · 없으면 아무거나
+      { const spec0 = FW.zoneSpec(st, i), f = process.env.FORM || (process.env.BAD ? FW.FF.BEATS[spec0.foe.form] : process.env.SMART ? FM.find((k) => FW.FF.BEATS[k] === spec0.foe.form) : FM[(R() * 4) | 0]); st.dep = { h: 1, form: f, cells: (FW.FF.CELLS[FW.FF.BASEFORM(f, FW.FF.fleetById(st.orb.flt))]).slice() }; }   // 대형: FORM=atk 고정 · SMART=1 상성을 맞춘다 · BAD=1 불리한 상성만 · 없으면 아무거나
       const B = FW.runZone({ ...FW.zoneSpec(st, i), cmd: process.env.CMD ? 1 : 0 }, { passive: PASSIVE || !!process.env.CMD, cmd: process.env.CMD | 0 });
       const o = FW.zoneOutcome(B), k = zs[i].scen || "-";
       by[k] = by[k] || { n: 0, w: 0, t: 0, cn: 0 }; by[k].n++; by[k].t += o.t; if (o.win) by[k].w++; by[k].cn += (B.cn && B.cn.used) || 0;

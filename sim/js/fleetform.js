@@ -1,10 +1,11 @@
 // 함대전의 대형 · 이름난 함대 · 훈련도 (화면 없음. fleetwarcore.js 가 전투에 얹고 fleetwarui.js 가 배치 판에 보여 준다)
-//  · 판: 줄 셋(좌 · 중앙 · 우) × 열 셋(전열 · 중열 · 후열) = 칸 0~8 (열 * 3 + 줄). 전대 하나가 한 칸
+//  · 판: 주인 없는 육각 구역 45칸(가로 9 × 세로 5, 번호 = 가로 * 5 + 세로). 전대 하나가 한 칸. 우리는 왼쪽 세 줄, 적은 오른쪽 세 줄에서 시작해 어디로든 옮긴다
+//  · 열(전열 · 중열 · 후열)은 가장 가까운 적까지의 거리로 정해진다. 구역마다 지형이 있고 행성마다 다르다
 //  · 대형: 쐐기(공격) · 방패벽(방어) · 초승달(전략) · 함대 고유 대형. 공격 > 전략 > 방어 > 공격 순으로 유리하다
 //  · 보정은 함선마다 다르다: 대형의 덕을 보는 몫(SHARE) × 선 자리가 맞는 정도(FIT) × 대형을 지금 얼마나 잘 지키는가(결속)
 //  · 훈련도 q(0~1): 높으면 제자리를 칼같이 지키고 함께 돌고 함께 쏜다. 낮으면 줄이 비뚤고, 지휘함을 잃으면 한동안 흩어진다
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-export const ROWN = ["전열", "중열", "후열"], LANES = ["좌", "중앙", "우"];
+export const ROWN = ["전열", "중열", "후열"];
 // g 화력 · d 방어 · v 속도
 export const FORM = {
   atk: { n: "쐐기", ty: "공격", ic: "▲", g: 0.24, d: -0.08, v: 0.12, tip: "한 점을 뚫는다. 대신 맞으면 아프다" },
@@ -62,22 +63,47 @@ export function fsOf(st) { const f = st.fs && typeof st.fs === "object" ? st.fs 
 export function statOf(st, id) { const F = fleetById(id); if (!F) return null; const u = fsOf(st).up[id] || {}, o = { id }; for (const [k] of STATS) o[k] = F[k] + (u[k] || 0); return o; }
 export function upFleet(st, id, k) { const f = fsOf(st), u = f.up[id] || (f.up[id] = {}); if (f.pt < 1 || !fleetById(id) || !STATS.some((q) => q[0] === k) || (u[k] || 0) >= UPMAX) return false; u[k] = (u[k] || 0) + 1; f.pt--; return true; }
 
+// ── 육각 구역 ── 한 변 500, 이웃 사이 866
+export const HC = 9, HR = 5, HEXN = HC * HR, HEXS = 500, HEXD = 866;
+export const HX = Array.from({ length: HEXN }, (_, i) => { const c = (i / HR) | 0, r = i % HR; return { c, r, x: (c - 4) * 750, z: (r - 2) * HEXD + (c % 2 ? 216.5 : -216.5) }; });
+export function hexAt(x, z) { let b = -1, bd = 1e12; for (let i = 0; i < HEXN; i++) { const d = (HX[i].x - x) ** 2 + (HX[i].z - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; }
+export const hexDist = (a, b) => Math.hypot(HX[a].x - HX[b].x, HX[a].z - HX[b].z);
+const toHex = (sd, c) => { const r = (c / 3) | 0; return (sd ? 6 + r : 2 - r) * HR + (c % 3) * 2; };   // 대형의 기본 자리(열 * 3 + 줄) → 시작 구역
+// ── 지형 ── look: rock 떠 있는 바위 · veil 구름 · high 높은 봉우리 · pit 깊은 골짜기 · wreck 잔해. g 화력 · d 방어 · v 속도 · h 1초에 고쳐지는 몫(음수면 닳는다)
+const T = (n, look, g, d, v, h = 0) => ({ n, look, g, d, v, h });
+export const TERR = [
+  [T("운석 구덩이", "pit", 0, 0.2, -0.1), T("절벽", "high", 0.16, 0, 0), T("돌무더기", "rock", 0, 0.24, -0.25), T("태양풍 길목", "veil", 0.22, -0.12, 0.1)],
+  [T("화산", "high", 0.18, 0, 0), T("산성 구름", "veil", 0, 0.28, 0, -0.0016), T("용암 골", "pit", 0.22, -0.12, 0), T("돌무더기", "rock", 0, 0.24, -0.25)],
+  [T("산맥", "high", 0.14, 0.05, 0), T("구름바다", "veil", -0.04, 0.22, 0), T("위성 잔해", "wreck", 0, 0.05, -0.1, 0.0035), T("바다", "pit", 0, 0, 0.25)],
+  [T("큰 화산", "high", 0.18, 0, 0), T("협곡", "pit", -0.04, 0.26, -0.1), T("먼지구름", "veil", -0.06, 0.26, 0), T("돌무더기", "rock", 0, 0.24, -0.25)],
+  [T("구름 봉우리", "high", 0.16, 0, 0), T("폭풍의 눈", "pit", 0.26, 0, -0.35), T("가스 띠", "veil", 0, 0.1, 0.3), T("잡힌 소행성", "rock", 0, 0.24, -0.25)],
+  [T("고리 얼음", "rock", 0, 0.26, -0.25), T("얼음 안개", "veil", -0.04, 0.24, 0), T("구름 봉우리", "high", 0.16, 0, 0), T("버려진 조선소", "wreck", 0, 0.05, -0.1, 0.0035)],
+  [T("얼음 절벽", "high", 0.16, 0.04, 0), T("돌풍 길", "veil", 0.04, 0, 0.4), T("검은 소용돌이", "pit", 0.26, 0, -0.35), T("얼음덩이", "rock", 0, 0.24, -0.25)],
+];
+// 구역 45칸의 지형 번호 (0 = 트인 하늘, 1~4 = TERR). 같은 지형이 두세 칸씩 뭉친다
+export function terrOf(p, seed) {
+  let s = (seed ^ 0x51f15e) | 0; const r = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const o = new Array(HEXN).fill(0); for (let n = 0; n < 9; n++) { const k = 1 + (n % 4), a = 5 + ((r() * (HEXN - 10)) | 0); if (o[a]) { if (r() < 0.8) n--; continue; } o[a] = k; const nb = []; for (let i = 0; i < HEXN; i++) if (!o[i] && hexDist(i, a) < 900) nb.push(i); for (let j = 0, m = 1 + ((r() * 2) | 0); j < m && nb.length; j++) o[nb.splice((r() * nb.length) | 0, 1)[0]] = k; }
+  return o;
+}
+
 // ── 배치 ── 전대 순서: 기함 · 전함 · 순양 · 항모 · 지원 · (지원군)
-export const CELLS = { atk: [4, 1, 0, 8, 7, 5], def: [4, 0, 2, 7, 6, 1], str: [4, 3, 2, 6, 7, 0] };
+const CELL9 = { atk: [4, 1, 0, 8, 7, 5], def: [4, 0, 2, 7, 6, 1], str: [4, 3, 2, 6, 7, 0] };
+export const CELLS = Object.fromEntries(Object.entries(CELL9).map(([k, v]) => [k, v.map((c) => toHex(0, c))]));   // 우리가 시작하는 구역
 export const BASEFORM = (form, fl) => (form === "sig" ? (fl && fl.sig ? fl.sig.form : "str") : FORM[form] ? form : "def");
 export function depOf(d) {   // 저장된 배치를 바로잡는다 (칸이 겹치면 기본 자리로)
   const form = d && (d.form === "sig" || FORM[d.form]) ? d.form : "def", c = d && Array.isArray(d.cells) ? d.cells.slice(0, 6).map((v) => v | 0) : [];
-  const ok = c.length === 6 && c.every((v) => v >= 0 && v < 9) && new Set(c).size === 6; return { form, cells: ok ? c : CELLS[form] ? CELLS[form].slice() : CELLS.str.slice() };
+  const ok = d && d.h && c.length === 6 && c.every((v) => v >= 0 && v < 3 * HR) && new Set(c).size === 6; return { h: 1, form, cells: ok ? c : CELLS[form] ? CELLS[form].slice() : CELLS.str.slice() };
 }
 // 적의 배치: 훈련도가 낮으면 자리를 잘못 세우고, 높으면 우리가 지난번에 쓴 대형을 받아치는 대형으로 나온다
 export function foeDeploy(p, core, diff, seed, last) {
   let s = seed | 0; const r = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const F = core ? FOES[p] : null, dq = { easy: -0.15, normal: -0.05, mid: 0, hard: 0.12 }[diff] || 0, q = clamp(F ? drillOf(F.t) + dq : 0.28 + 0.065 * p + dq + r() * 0.08, 0.15, 1);
   const K = ["atk", "def", "str"], ct = K.find((k) => BEATS[k] === last), pref = FOES[p].best;
-  const form = ct && r() < q * q * 0.8 ? ct : r() < 0.55 ? pref : K[(r() * 3) | 0], cells = CELLS[form].slice();
+  const form = ct && r() < q * q * 0.8 ? ct : r() < 0.55 ? pref : K[(r() * 3) | 0], cells = CELL9[form].slice();
   const bad = Math.round((1 - q) * 2.6 * r()); for (let i = 0; i < bad; i++) { const a = 1 + ((r() * 4) | 0), b = 1 + ((r() * 4) | 0);[cells[a], cells[b]] = [cells[b], cells[a]]; }
   if (r() < 0.5) for (let i = 0; i < 6; i++) { const c = cells[i]; cells[i] = c - (c % 3) + 2 - (c % 3); }   // 좌우 뒤집기
-  return { form, cells, q, st: F ? { a: F.a, d: F.d, s: F.s, t: F.t } : null, n: F ? F.n : "", say: F ? F.say : "" };
+  return { form, cells: cells.map((c) => toHex(1, c)), q, st: F ? { a: F.a, d: F.d, s: F.s, t: F.t } : null, n: F ? F.n : "", say: F ? F.say : "" };
 }
 
 // ── 대형의 모양: 함대 안의 자리 [옆, 위, 앞] 를 바꾼다 ──
