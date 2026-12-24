@@ -98,7 +98,7 @@ export class AimAssist {
   steer(d, tmp) {
     const pl = this.c.s.player, t = this.focus;
     if (t) {
-      this.c._lead(pl.aimPos, t, LASER_SPEED, tmp).sub(pl.aimPos).normalize();
+      this.c._lead(pl.aimPos, t, LASER_SPEED * (this.c.wide ? this.c.wide.v : 1), tmp).sub(pl.aimPos).normalize();
       d.lerp(tmp, t === this.autoT ? 1 : this.P.pull).normalize();
     }
     return this.auto ? AUTO_DMG : 1;
@@ -144,7 +144,7 @@ export class AimAssist {
       e.k = clamp(e.k + (e.want ? dt * 6 : -dt * 4), 0, 1);
       e.m = clamp(e.m + (e.main && e.want ? dt * 6 : -dt * 6), 0, 1);
       if (e.k <= 0 && !e.want) { e.a = null; continue; }
-      this.c._lead(pl.aimPos, e.a, LASER_SPEED, e.p);
+      this.c._lead(pl.aimPos, e.a, LASER_SPEED * (this.c.wide ? this.c.wide.v : 1), e.p);
     }
   }
 

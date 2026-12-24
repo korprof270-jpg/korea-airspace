@@ -853,7 +853,7 @@ export class Gate {
         if (i < n - 1 && k < K) { const a = i * (K + 1) + k; ix.push(a, a + K + 1, a + 1, a + 1, a + K + 1, a + K + 2); }
       }
       const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(cl, 3)); geo.setIndex(ix);
-      this.veilMat.vertexColors = true; this.veilMat.opacity = world.night ? 0.13 : 0.22;
+      this.veilMat.vertexColors = true; this.veilMat.opacity = (world.night ? 0.13 : 0.22) * (n > 34 ? 0.5 : 1);   // 넓은 지점은 더 옅게
       this.veil = new THREE.Mesh(geo, this.veilMat);
       const seg = (ax, ay, bx, by) => { if (Math.hypot(bx - ax, by - ay) < 4) this._bar(V(ax, ay), V(bx, by), 0.07); };
       for (let i = 0; i < n - 1; i++) { if (F.sb[i] && F.sb[i + 1]) seg(ex(i), F.lo[i] + 0.1, ex(i + 1), F.lo[i + 1] + 0.1); if (F.st[i] && F.st[i + 1]) seg(ex(i), F.hi[i] - 0.1, ex(i + 1), F.hi[i + 1] - 0.1); }

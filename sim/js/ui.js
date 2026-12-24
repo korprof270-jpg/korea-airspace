@@ -3,7 +3,7 @@ import {
   settings, save, records, resetSettings, fmtTime, DRONE_CLASSES, RATE_PRESETS, FLIGHT_MODES, FLIGHT_MODE_INFO, STICK_MODES, DIFFICULTY,
   HUD_DENSITY, HUD_DENSITY_NAMES, HUD_ITEMS, HUD_PRESETS, applyHudPreset, QUALITY_NAMES, VERSION,
 } from "./config.js";
-import { MAPS, MAP_LIST, TF_MAP_LIST, RACE_MAP_LIST, TRAIN_MAP_LIST } from "./maps/index.js";
+import { MAPS, MAP_LIST, TF_MAP_LIST, RACE_MAP_LIST, RACE_MAPS, TRAIN_MAP_LIST } from "./maps/index.js";
 import { opGroup, groupRegion, strikeMapId } from "./maps/stagevar.js";   // 돌파 작전 미션 묶음 → 지역 맵
 import { foeSay } from "./modes/strikecomms.js";
 import { loadRun, wipeRun, RUN_DIFF, CAMPS, campOf, campOpen, campMap, campDone, OPEN_N, TIERS, tierInfo, tierOpen } from "./modes/strikerun.js";   // 돌파 작전: 캠페인(지구 → 기계제국 → 에일)마다 미션 1→15 진행 저장
@@ -93,7 +93,7 @@ const MODE_META = {
   training: { name: "비행훈련", en: "TRAINING", icon: "🎓", c: "#ffd24a", desc: "ACRO 비행을 단계별로 배웁니다.",
     long: "스틱을 놓아도 수평으로 돌아오지 않는 ACRO(수동) 모드를 처음부터 배웁니다. 과목마다 주어진 과제를 순서대로 해내면 다음 과목이 열립니다.", tags: ["3개 과정 · 17개 과목", "과제별 요령 안내", "ACRO 전용"] },
   race: { name: "레이싱", en: "RACE", icon: "🏁", c: "#ff5a1f", desc: "게이트를 통과하며 기록을 다툽니다.",
-    long: "네온 게이트와 공중 링을 순서대로 통과하세요. 통과할 때마다 다음 게이트로 가는 길이 화면과 공중에 표시됩니다.", tags: [`코스 ${[...RACE_MAP_LIST, ...MAP_LIST].reduce((a, m) => a + (m.tracks ? m.tracks.length : 0), 0)}개`, "AI 라이벌 최대 5기", "랩·구간 기록"] },
+    long: "맵 전체를 도는 코스를 라이벌 7기와 겨룹니다. 화살표가 기체 아래에서 코스를 따라 이어집니다.", tags: [`코스 ${RACE_MAPS.reduce((a, m) => a + m.courses.length, 0)}개`, "라이벌 7기", "랩 기록"] },
   tracking: { name: "트래킹", en: "TRACK", icon: "🎥", c: "#21d4fd", desc: "움직이는 피사체를 따라가며 촬영합니다.",
     long: "달리는 차, 강을 내려가는 보트, 곡예 드론을 화면 가운데에 담아 끝까지 따라가면 추적 점수가 오릅니다.", tags: ["피사체 17종", "프레이밍 점수", "시네 비행 연습"] },
   freestyle: { name: "프리스타일", en: "FREESTYLE", icon: "🌀", c: "#b44cff", desc: "묘기를 이어 콤보 점수를 쌓습니다.",
@@ -187,7 +187,7 @@ export class UI {
     this.root = document.getElementById("ui");
     this.screen = null;
     this.tab = "control";
-    const d = { mode: "race", map: MAP_LIST[0].id, track: null, laps: 3, rivals: 3, subject: null, fs: "timed", variant: "dm", bots: 5, time: 180, mission: MISSIONS[0].id, team: 0 };
+    const d = { mode: "race", map: MAP_LIST[0].id, track: null, laps: 2, rivals: 3, subject: null, fs: "timed", variant: "dm", bots: 5, time: 180, mission: MISSIONS[0].id, team: 0 };
     this.sel = Object.assign(d, settings.last || {});
     if (this.sel.mode === "tag" || this.sel.mode === "maze") this.sel.mode = "race";   // 메뉴에서 뺀 드론 태그·미로찾기가 저장돼 있으면 기본 모드로
     if (this.sel.mode === "tracking" || (this.sel.mode === "freestyle" && this.sel.fs !== "free")) this.sel.mode = "race";   // 숨긴 모드가 저장돼 있으면 레이싱으로
@@ -921,23 +921,24 @@ export class UI {
       if (s.variant === "strike") { if (!campOpen(s.camp)) s.camp = CAMPS[0].id; s.camp = campOf(s.camp).id; s.tier = this._stier(); s.op = (loadRun(s.camp, s.tier) || { m: 1 }).m; s.map = campMap(s.camp, s.op); return this.s_strikeMenu(); }
     }
     if (!svT && TF_MAP_LIST.includes(MAPS[s.map])) s.map = MAP_LIST[0].id;   // 팀 파이트 전용 맵은 팀 파이트에서만 (서바이벌을 보고 레이싱으로 오면 코스가 없는 맵이라 화면이 깨졌다)
+    if (s.mode === "race" && !RACE_MAPS.includes(MAPS[s.map])) s.map = RACE_MAPS[0].id;
     if (s.mode !== "race" && RACE_MAP_LIST.includes(MAPS[s.map])) s.map = MAP_LIST[0].id;   // 레이싱 전용 맵은 레이싱에서만
     if (s.mode !== "freestyle" && TRAIN_MAP_LIST.includes(MAPS[s.map])) s.map = MAP_LIST[0].id;   // 훈련장은 프리스타일(자유 비행)에서만
     const map = MAPS[s.map];
     // ① 맵 (모든 모드 공통)
-    const maps = (svT && svT.pool || (s.mode === "race" ? [...RACE_MAP_LIST, ...MAP_LIST] : s.mode === "freestyle" ? [...TRAIN_MAP_LIST, ...MAP_LIST] : MAP_LIST)).filter((mp) => !svT || (mp.combat && svT.fit(mp)))
+    const maps = (svT && svT.pool || (s.mode === "race" ? RACE_MAPS : s.mode === "freestyle" ? [...TRAIN_MAP_LIST, ...MAP_LIST] : MAP_LIST)).filter((mp) => !svT || (mp.combat && svT.fit(mp)))
       .map((mp, i) => this._prow("map", mp.id, s.map === mp.id, { c: m.c, en: "MAP", name: mp.name, desc: mp.nameOnly ? "" : mp.desc, thumb: mp.id }, i)).join("");
     let step2 = "", t2 = "", p2 = "", opts = "";
     if (s.mode === "race") {
-      if (!map.tracks.find((t) => t.id === s.track)) s.track = map.tracks[0].id;
-      const tr = map.tracks.find((t) => t.id === s.track), loop = tr.loop !== false;
+      const crs = map.courses || map.tracks; if (!crs.find((t) => t.id === s.track)) s.track = crs[0].id; if (s.laps > 3) s.laps = 3;
+      const tr = crs.find((t) => t.id === s.track), loop = tr.loop !== false;
       t2 = "코스 선택"; p2 = tr.name;
-      step2 = map.tracks.map((t, i) => {
+      step2 = crs.map((t, i) => {
         const best = records[`race:${map.id}:${t.id}:${t.loop === false ? 1 : s.laps}`];
-        return this._prow("track", t.id, s.track === t.id, { c: m.c, en: `${"★".repeat(t.level)} · ${t.loop === false ? "구간 주행" : `게이트 ${t.gates.length}개`}`, name: t.name, desc: t.race ? "" : t.desc, badge: best ? "최고 " + fmtTime(best) : "",
-          route: this._route(t.gates.map((g) => [g.p[0], g.p[2]]), t.loop !== false) }, i);
+        return this._prow("track", t.id, s.track === t.id, { c: m.c, en: `${"★".repeat(t.level)} · ${t.len ? `한 바퀴 ${(t.len / 1000).toFixed(1)}km` : t.loop === false ? "구간 주행" : `게이트 ${t.gates.length}개`}`, name: t.name, desc: t.race ? "" : t.desc || "", badge: best ? "최고 " + fmtTime(best) : "",
+          route: this._route((t.path || t.gates.map((g) => g.p)).map((q) => [q[0], q[2]]), t.loop !== false) }, i);
       }).join("");
-      if (loop) opts += `<div class="opt"><label>랩 수</label>${this.seg("laps", [[1, "1"], [2, "2"], [3, "3"], [5, "5"]], s.laps)}</div>`;
+      if (loop) opts += `<div class="opt"><label>랩 수</label>${this.seg("laps", [[1, "1"], [2, "2"], [3, "3"]], s.laps)}</div>`;
     } else if (s.mode === "tracking") {
       if (!map.tracking.find((t) => t.id === s.subject)) s.subject = map.tracking[0].id;
       t2 = "피사체 선택"; p2 = map.tracking.find((t) => t.id === s.subject).name;

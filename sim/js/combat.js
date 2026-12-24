@@ -245,7 +245,7 @@ export class Combat {
       ai: {
         think: Math.random() * 0.3, target: null, los: false, goal: null, roam: null, orbit: Math.random() < 0.5 ? 1 : -1, altOff: Math.random() * 6 - 1,
         yaw: 0, burst: 0, cool: Math.random() * 1.5, skill, focus: o.focus || null, leader: o.leader || null, slot: o.slot || 0, home: o.home || null,
-        range: K.range * (0.85 + Math.random() * 0.3), lastHit: null, lastHitT: 0, stuck: 0, mcool: 3 + Math.random() * 5,
+        range: K.range * (0.85 + Math.random() * 0.3) * (this.wide ? this.wide.bot : 1), lastHit: null, lastHitT: 0, stuck: 0, mcool: 3 + Math.random() * 5,
       },
     });
     this.botN++;
@@ -521,8 +521,9 @@ export class Combat {
 
   // ── 무기 ──
   fireLaser(a, origin, dir, dmg, color, speed = LASER_SPEED) {
+    const W = this.wide;                          // 넓은 전장(함대전): 탄이 더 빠르고 더 멀리 간다
     a.shotN = (a.shotN || 0) + 1;                // 온라인: 사격 연출을 다른 사람에게 알리는 횟수
-    this.shots.push({ pos: origin.clone(), dir: dir.clone(), speed, life: 0.85, dmg, owner: a, color, skl: this._sk > 0 });
+    this.shots.push({ pos: origin.clone(), dir: dir.clone(), speed: W ? speed * W.v : speed, life: W ? 0.85 * W.life : 0.85, dmg, owner: a, color, skl: this._sk > 0 });
   }
 
   fireMissile(a, origin, dir, target, dmg = 55, quiet = false) {
@@ -670,7 +671,7 @@ export class Combat {
     const dir = new THREE.Vector3();
     if (sx) dir.addScaledVector(_b, sx); if (up) dir.y += 1; if (!sx && !up) dir.copy(_d);
     dir.normalize();
-    b.vel.addScaledVector(dir, DODGE.push);
+    b.vel.addScaledVector(dir, DODGE.push); p.dodgeF = !sx && !up; p.dodgeSeq = (p.dodgeSeq || 0) + 1;
     // 나를 노리던 가까운 미사일은 표적을 잃는다
     for (const m of this.missiles) if (m.target === p) { m.target = null; m.lost = 1; m.dodged = p; }
     this.snd.play("whoosh", 1); this.snd.play("boost", 0.6);
@@ -987,7 +988,7 @@ export class Combat {
       a.spawnGodT = this.s.time + SPAWN_GOD; this.s.hud.toast(`리스폰 보호 ${SPAWN_GOD}초`, "#7fe6ff", 1.4, 20);
       if (this.perk) this.perk.onRespawn(a);   // 장갑 15: 출격 방호
     } else {
-      a.pos.copy(pos); a.vel.set(0, 0, 0); a.missiles = a.K.missiles;
+      a.pos.copy(pos); a.vel.set(0, 0, 0); if (sp && sp.out) a.vel.set(sp.out[0] * 22, 2, sp.out[1] * 22); a.missiles = a.K.missiles;
       if (a.model) a.model.visible = true;
       a.ai.target = null; a.ai.role = null; a.ai.retreatT = 0; a.ai.spotted = false; a.ai.mq = null; a.ai.wob = 0; a.rearDmg = 0; a.boomed = false;
     }
@@ -1274,7 +1275,7 @@ export class Combat {
     for (const o of this.actors) {
       if (!this.hostile(a, o) || !o.targetable) continue;
       let d = a.pos.distanceTo(o.pos);
-      if (d > 260 && o.kind !== ai.focus) continue;
+      if (d > (this.wide ? 460 : 260) && o.kind !== ai.focus) continue;
       if (ai.focus && (o.kind === ai.focus || o.tag === ai.focus)) d *= 0.35;
       if (o === ai.lastHit) d *= 0.5;
       if (o.flagship) d *= 4;   // 하늘 높이 뜬 기함(fleet.js)은 가까운 다른 표적이 없을 때만 노린다
@@ -1454,11 +1455,11 @@ export class Combat {
     if (K.snipe) { this._snipe(a, t, dt); return; }
     if (t && !K.boom && ai.los && !ai.goal) {
       const d = a.pos.distanceTo(t.pos);
-      if (d < K.range * 3.2 && (ai.yawErr || 0) < 0.45) {
+      if (d < K.range * 3.2 * (this.wide ? this.wide.bot : 1) && (ai.yawErr || 0) < 0.45) {
         if (ai.burst <= 0 && ai.cool <= 0) { ai.burst = 3 + ((Math.random() * 4) | 0); ai.cool = 0; }
         if (ai.burst > 0 && ai.cool <= 0) {
           ai.burst--; ai.cool = ai.burst > 0 ? 1 / K.rate : 0.9 + Math.random() * 1.2 - ai.skill * 0.4;
-          this._lead(a.pos, t, 150, _aim).sub(a.pos).normalize();
+          this._lead(a.pos, t, this.wide ? 92 * this.wide.v : 150, _aim).sub(a.pos).normalize();
           const spread = (0.012 + (1 - this.diff.aim) * 0.075) * (a.rk ? a.rk.aim : 1);
           _aim.x += (Math.random() - 0.5) * spread; _aim.y += (Math.random() - 0.5) * spread; _aim.z += (Math.random() - 0.5) * spread;
           _aim.normalize();

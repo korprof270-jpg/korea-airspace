@@ -66,3 +66,8 @@ const RACE_MAP_LIST = [raceCircuit, raceWarship, raceCliff, raceCity, raceVolcan
 const TRAIN_MAP_LIST = [trainField, trainTrack, trainTower];
 export { RACE_MAP_LIST, TRAIN_MAP_LIST };
 for (const m of [...RACE_MAP_LIST, ...TRAIN_MAP_LIST]) MAPS[m.id] = m;
+// 자유 레이싱은 맵 전체를 도는 큰 코스만 쓴다 (예전 짧은 코스 tracks 는 이야기 임무용)
+import { RACE_LONG } from "./racelong.js";
+for (const [id, c] of Object.entries(RACE_LONG)) if (MAPS[id]) MAPS[id].courses = c;
+MAPS.race_warship.courses = MAPS.race_warship.tracks.slice().reverse();   // 적 기함은 선체를 뚫고 지나는 짜인 코스 그대로
+export const RACE_MAPS = [...RACE_MAP_LIST, ...MAP_LIST].filter((m) => m.courses);

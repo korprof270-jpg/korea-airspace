@@ -300,7 +300,7 @@ export class SkillSys {
     p.side = -(p.side || 1);
     _x.set(1, 0, 0).applyQuaternion(pl.body.quat);
     _b.copy(pl.aimPos).addScaledVector(_x, p.side * 0.3).addScaledVector(pl.aimDir, 0.6);
-    c._lead(_b, t, LASER_SPEED, _a).sub(_b).normalize();
+    c._lead(_b, t, LASER_SPEED * (c.wide ? c.wide.v : 1), _a).sub(_b).normalize();
     const crit = this.op.crit && Math.random() < 0.25;   // 약점 사격 (Lv.10): 25% 피해 ×2, 세기만 커진다
     const lc = A.col; A.k++;
     if (crit) this.msN.crit = (this.msN.crit || 0) + 1;
@@ -309,7 +309,7 @@ export class SkillSys {
     if (this.op.twin) {   // 쌍열 사격 (Lv.15): 다음 표적에게 한 줄기 더 (표적이 하나면 같은 적에게 피해 60%)
       const t2 = A.list.length > 1 ? A.list[(A.list.indexOf(t) + 1) % A.list.length] : t, k2 = t2 === t ? 0.6 : 1;
       _c.copy(pl.aimPos).addScaledVector(_x, -p.side * 0.3).addScaledVector(pl.aimDir, 0.6);
-      c._lead(_c, t2, LASER_SPEED, _x).sub(_c).normalize();
+      c._lead(_c, t2, LASER_SPEED * (c.wide ? c.wide.v : 1), _x).sub(_c).normalize();
       c.fireLaser(p, _c, _x, this.st.dmg * (1 + L.laserDmg) * k2, A.col);
       const s2 = c.shots[c.shots.length - 1]; s2.wk = wk * this.vk * 0.8; s2.sk = wk * this.vk * 0.8;
       if (t2 !== t) A.last.set(t2, this.s.time);

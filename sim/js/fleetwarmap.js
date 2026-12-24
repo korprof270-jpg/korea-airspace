@@ -17,8 +17,8 @@ function battleHull() {
 
 const V3 = THREE.Vector3, PI = Math.PI;
 const QN = {
-  low: { fi: 110, spr: 640, neb: 1024, stars: 900, shots: 190, rock: 130, deb: 90, msl: 80, fxm: 0.5 },
-  med: { fi: 260, spr: 1300, neb: 2048, stars: 1900, shots: 340, rock: 280, deb: 170, msl: 120, fxm: 0.8 },
+  low: { fi: 180, spr: 640, neb: 1024, stars: 900, shots: 190, rock: 130, deb: 90, msl: 80, fxm: 0.5 },
+  med: { fi: 380, spr: 1300, neb: 2048, stars: 1900, shots: 340, rock: 280, deb: 170, msl: 120, fxm: 0.8 },
   high: { fi: 420, spr: 2100, neb: 2048, stars: 3400, shots: 520, rock: 480, deb: 260, msl: 160, fxm: 1 },
 };
 const SIDE = [0x4fd8ff, 0xff5a40];

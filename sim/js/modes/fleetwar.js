@@ -21,9 +21,11 @@ const V3 = THREE.Vector3, PI = Math.PI;
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, front: false, on: false };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
-const TIER = { low: { prox: 7, bot: [3, 3] }, med: { prox: 10, bot: [5, 5] }, high: { prox: 12, bot: [7, 7] } };
+const TIER = { low: { prox: 7, bot: [4, 5] }, med: { prox: 10, bot: [6, 8] }, high: { prox: 12, bot: [8, 11] } };
 const SZ = 2.5;   // 함선을 그리는 크기 배율 (시뮬 길이 × 축척 × SZ)
 const HULL_K = 14;
+const WIDE = { v: 1.7, life: 1.45, sense: 2.4, bot: 1.8 };   // 사거리: 탄속 · 탄 수명 · 내 조준/락온 거리 · 드론 교전 거리 배율 (레이저 약 145 → 355 m)
+const BST = { spd: 78, acc: 95, dash: 1.7 };   // 부스터: 목표 속도(m/s) · 가속 · 앞으로 돌진할 때 이어지는 시간(초)
 // 부위 충돌 볼륨: 적 함선 모델(fleetwarmap.js shipGeo 의 e=1)의 엔진 · 포탑 · 발생기 · 함교 자리 (선체 좌표, 길이 단위). 이름표 · 표지 없음 — 레이저가 이 구에 닿을 때만 피해
 const WPOS = {
   flag: { eng: [[-0.07, 0, -0.455], [0, 0, -0.455], [0.07, 0, -0.455]], tur: [[0.07, 0.056, 0.1], [-0.07, 0.056, 0.1], [0.07, 0.056, -0.05], [-0.07, 0.056, -0.05], [0.07, 0.056, 0.25], [-0.07, 0.056, 0.25]], gen: [[0, 0.1, -0.28]], brg: [[0, 0.09, -0.2]] },
@@ -57,14 +59,14 @@ export class FleetWarMode extends CombatMode {
     this.T = TIER[q] || TIER.med; this.q = q;
     s.slowMo = () => {};   // 함대전: 슬로모션 없음
     const c = this.initCombat({ onKill: (a, k) => this._onKill(a, k), onDamage: (a, amt, k) => this._onDamage(a, amt, k), spawnPoint: (a) => this._spawnPt(a), botGoal: (a) => this._botGoal(a) });
-    c.barkNext = Infinity;
+    c.barkNext = Infinity; c.wide = WIDE; c.aimRange *= WIDE.sense; c.lockRange *= WIDE.sense;
     const st = FW.load(); this.st = st && st.orb && st.orb.p === fw.p ? st : null;
     this.B = FW.makeBattle(fw.spec || { p: fw.p, zi: 0, seed: 7, diff: this.cfg.difficulty || "mid", scen: "ambush", a: 6, e: 6 });
     const B = this.B; B.wantEv = true; B.auto = 1;
     const root = (this.root = new THREE.Group()); root.scale.setScalar(K); root.position.set(0, MID, 0); s.world.scene.add(root);
     this.host = { root, camera: s.camera, K, sz: SZ, camLocal: new V3() };
     this.sb = new SpaceBattle(s.game.renderer, q, this.host); this.sb.bind(B);
-    s.player.body.dragK = 0.4;
+    s.player.body.dragK = 0.3;
     // 보이지 않는 포대(함포 사격의 주인) · 약점 표지 재료
     this.flakA = c.addProp(new THREE.Object3D(), { name: "", noTarget: true, team: 1, radius: 1, hp: 1e6, maxHp: 1e6, static: true, targetable: false, noTarget: true, invulnerable: true });
     const sp = this._spawnPt(this.me); this.placePlayer(sp.pos, sp.yaw);
@@ -85,9 +87,29 @@ export class FleetWarMode extends CombatMode {
     if (a === this.me && this.B) { const n = this._nearPt(); if (n) return n; }
     if (!side && a !== this.me && this.me && this.me.alive && this.state) { const p = this.me.pos, y = this.s.player.body.yaw || 0, k = (this.wingN = ((this.wingN || 0) + 1) % 6), sx = (k % 2 ? 1 : -1) * (14 + k * 5), bk = -6 - k * 5; return { pos: new V3(p.x + Math.cos(y) * sx - Math.sin(y) * bk, Math.max(60, p.y + 3 + (k % 3) * 4), p.z - Math.sin(y) * sx - Math.cos(y) * bk), yaw: y }; }   // 편대 드론은 내 양옆에서 함께 나간다
     if (!sh) return { pos: new V3(side ? 600 : -600, MID, rnd(-100, 100)), yaw: side ? PI / 2 : -PI / 2 };
+    const out = this.B && a !== this.me && this._deck(side); if (out) return out;
     const L = FW.CL[sh.k].len * K * SZ, pos = simToWorld(sh, new V3());
     pos.x += (side ? -1 : 1) * L * 0.25 + rnd(-6, 6); pos.y += L * 0.22 + 16 + rnd(0, 10); pos.z += rnd(-L * 0.12, L * 0.12);
     return { pos, yaw: side ? PI / 2 : -PI / 2 };
+  }
+  // 출격 자리: 내 둘레의 그쪽 함선 가운데 하나의 옆구리 (전장 저편이 아니라 눈앞의 함선에서 나온다)
+  _deck(side) {
+    const me = this.s.player.body.pos, L = [], q = _c; if (!this.state || !this.me) return null;
+    for (const s of this._ships(side, (s) => FW.isCap(s))) { const d = simToWorld(s, q).distanceTo(me); if (d < 620) L.push([d + (s.k === "car" ? -160 : 0) + Math.random() * 220, s]); }
+    if (!L.length) return null; L.sort((x, y) => x[0] - y[0]); const s = L[0][1], n = (s.fwDk = (s.fwDk || 0) + 1), len = FW.CL[s.k].len * K * SZ, sd = n % 2 ? 1 : -1;
+    const pos = simToWorld(s, new V3()), rx = Math.cos(s.yaw), rz = -Math.sin(s.yaw), w = len * 0.17 + 6; pos.x += rx * sd * w + Math.sin(s.yaw) * len * 0.12; pos.z += rz * sd * w + Math.cos(s.yaw) * len * 0.12; pos.y = Math.max(50, pos.y + (n % 3 - 1) * 5);
+    if (this.s.world.col.blocked(pos, 3)) return null;
+    this._launchFx(pos, rx * sd, rz * sd); return { pos, yaw: Math.atan2(-rx * sd, -rz * sd), out: [rx * sd, rz * sd] };
+  }
+  // 발진 불꽃: 갑판에서 바깥으로 짧게 뿜는 분사
+  _launchFx(p, x, z) { const fx = this.s.fx; if (p.distanceTo(this.s.camera.position) > 420) return; for (let i = 0; i < 4; i++) fx.puff(_a.set(p.x - x * i * 1.6, p.y, p.z - z * i * 1.6), 0xffb070, 0.9 - i * 0.12, 1.6, 0.5); this.combat.snd.playAt("whoosh", p, this.s.camera, 0.35, 1, 260); }
+  // 부스터: 앞으로 돌진하거나 부스터 아이템을 쓰면 보는 쪽으로 힘껏 밀어 준다
+  _boost(dt) {
+    const p = this.me, b = this.s.player.body; if (!p.alive || this.state !== "run") { this.bst = 0; return; }
+    if (p.dodgeSeq !== this.dsq) { this.dsq = p.dodgeSeq; if (p.dodgeSeq && p.dodgeF) this.bst = BST.dash; }
+    const on = this.bst > 0 || p.boostT > 0; this.bst = Math.max(0, (this.bst || 0) - dt); this.bsK = clamp((this.bsK || 0) + (on ? dt / 0.25 : -dt / 0.4), 0, 1); if (!on) return;
+    const d = this.s.player.aimDir, v = b.vel.dot(d); if (v < BST.spd) b.vel.addScaledVector(d, Math.min(BST.spd - v, BST.acc * this.bsK * dt));
+    b.vel.addScaledVector(_a.copy(b.vel).addScaledVector(d, -b.vel.dot(d)), -Math.min(0.9, 2.2 * dt));   // 옆으로 흐르는 속도는 줄여 보는 쪽으로 곧게 나간다
   }
   // 자리가 비었는가: 둘레 30m 와 표적 쪽 눈앞(정면 · 위 · 아래)을 바위 · 난파선이 막지 않는다
   _clear(p, dir) {
@@ -246,7 +268,7 @@ export class FleetWarMode extends CombatMode {
     const me = this.me; if (!me.alive || this.over || (this.flakT -= dt) > 0) return;
     this.flakT = rnd(0.45, 0.8) / this.dk;
     let best = null, bd = 1e9; const mp = this.s.camera.position;
-    for (const [, P] of this.prox) { const s = P.s; if (s.side !== 1 || s.dead || s.warp > 0 || s.tuk < 0.2) continue; const d = P.node.position.distanceTo(me.pos) - FW.CL[s.k].len * K * SZ * 0.4; if (d < 230 && d < bd) { bd = d; best = P; } }
+    for (const [, P] of this.prox) { const s = P.s; if (s.side !== 1 || s.dead || s.warp > 0 || s.tuk < 0.2) continue; const d = P.node.position.distanceTo(me.pos) - FW.CL[s.k].len * K * SZ * 0.4; if (d < 340 && d < bd) { bd = d; best = P; } }
     if (!best) return;
     const sp = me.vel.length(), hit = clamp(0.5 - sp / 55 + (bd < 40 ? 0.1 : 0), 0.06, 0.5) * best.s.tuk;
     for (let i = 0; i < 2; i++) {
@@ -269,7 +291,7 @@ export class FleetWarMode extends CombatMode {
     const s = this.s, B = this.B, b = s.player.body;
     if (this.state === "countdown") { this.count = 99; if ((this.cd -= dt) <= 0) this.state = "run"; }
     super.update(dt);
-    b.dragK = 0.4;
+    b.dragK = 0.3; this._boost(dt);
     // 전투 sim (30Hz)
     B.dr.on = this.me.alive ? 1 : 0; B.dr.x = b.pos.x / K; B.dr.z = b.pos.z / K;   // 내가 있는 줄은 조금 더 잘 민다
     this.acc += dt; let n = 0;
@@ -298,6 +320,10 @@ export class FleetWarMode extends CombatMode {
     // 울림: 가까운 폭발 · 격침 · 주포가 화면과 손에 전해진다 (거리에 따라 부드럽게 줄어든다)
     const cam = this.s.camera.position, fe = this.s.feel; let tr = 0, rs = 0;
     for (const e of B.ev) {
+      if (e.t === "launch") {   // 가까운 함선에서 전투기가 줄지어 튀어나온다
+        const f = B.FI[e.id]; if (f && (this.lfN = (this.lfN || 0) + 1) % 2) { _a.set(f.x * K, MID + f.y * K, f.z * K); const c = B.S[e.c], x = f.x - c.x, z = f.z - c.z, l = Math.hypot(x, z) || 1; this._launchFx(_a, x / l, z / l); }
+        continue;
+      }
       let k = 0, r = 0;
       if (e.t === "kill") { k = e.k === "des" ? 0.34 : e.k === "cru" ? 0.5 : 0.75; r = e.k === "des" ? 260 : 520; } else if (e.t === "mhit") { k = 0.16; r = 170; } else if (e.t === "fkill") { k = 0.08; r = 70; }
       else if (e.t === "beam") { const q = B.S[e.id]; if (q) { simToWorld(q, _a); const d = _a.distanceTo(cam), u = clamp(1 - d / 300, 0, 1); tr = Math.max(tr, 0.24 * u); rs = Math.max(rs, 0.4 * u); if (this.time > (this.bmS || 0) && d < 700) { this.bmS = this.time + 0.7; this.combat.snd.playAt("farboom", _a, this.s.camera, 0.5, 1.5, 900); } } continue; }

@@ -33,11 +33,11 @@ export const ARENA = { x: 5600, y: 1500, z: 3600 };
 //  len 길이 · hp 선체 · sh 보호막 · v 최고 속도 · tr 최대 선회(rad/초) · lag 선회가 붙는 데 걸리는 시간(클수록 무겁다) · pw 전력 값
 //  bm 주포(레이저: dmg 한 번 · rng 사거리 · chg 충전 초 · dur 쏘는 초) · tu 부포탑(dmg 한 발 · rng · cd 간격 · n 포탑 수) · ms 미사일(n 발 · dmg · cd · rng)
 export const CL = {
-  flag: { name: "기함", len: 250, hp: 2200, sh: 1500, v: 64, tr: 0.2, lag: 1.1, pw: 10, bm: { dmg: 560, rng: 2300, chg: 6, dur: 1.6 }, tu: { dmg: 12, rng: 1000, cd: 0.5, n: 6 }, ms: { n: 6, dmg: 70, cd: 12, rng: 2500 }, hang: 14 },
-  bat: { name: "전함", len: 190, hp: 1500, sh: 900, v: 76, tr: 0.26, lag: 0.9, pw: 6, bm: { dmg: 360, rng: 2000, chg: 7, dur: 1.4 }, tu: { dmg: 10, rng: 900, cd: 0.55, n: 4 }, ms: { n: 4, dmg: 60, cd: 13, rng: 2200 }, hang: 10 },
-  cru: { name: "순양함", len: 130, hp: 720, sh: 400, v: 108, tr: 0.4, lag: 0.7, pw: 3, bm: { dmg: 150, rng: 1700, chg: 6, dur: 1.2 }, tu: { dmg: 8, rng: 800, cd: 0.5, n: 3 }, ms: { n: 3, dmg: 50, cd: 12, rng: 1900 }, hang: 5 },
-  des: { name: "구축함", len: 86, hp: 280, sh: 150, v: 150, tr: 0.7, lag: 0.45, pw: 1.2, bm: null, tu: { dmg: 6, rng: 700, cd: 0.45, n: 2 }, ms: { n: 3, dmg: 45, cd: 10, rng: 1600 } },
-  car: { name: "항모", len: 170, hp: 1000, sh: 560, v: 64, tr: 0.22, lag: 1.0, pw: 4, bm: null, tu: { dmg: 6, rng: 760, cd: 0.6, n: 3 }, ms: null, hang: 36 },
+  flag: { name: "기함", len: 250, hp: 2200, sh: 1500, v: 64, tr: 0.2, lag: 1.1, pw: 10, bm: { dmg: 560, rng: 2300, chg: 6, dur: 1.6 }, tu: { dmg: 12, rng: 1000, cd: 0.5, n: 6 }, ms: { n: 6, dmg: 70, cd: 12, rng: 2500 }, hang: 20 },
+  bat: { name: "전함", len: 190, hp: 1500, sh: 900, v: 76, tr: 0.26, lag: 0.9, pw: 6, bm: { dmg: 360, rng: 2000, chg: 7, dur: 1.4 }, tu: { dmg: 10, rng: 900, cd: 0.55, n: 4 }, ms: { n: 4, dmg: 60, cd: 13, rng: 2200 }, hang: 14 },
+  cru: { name: "순양함", len: 130, hp: 720, sh: 400, v: 108, tr: 0.4, lag: 0.7, pw: 3, bm: { dmg: 150, rng: 1700, chg: 6, dur: 1.2 }, tu: { dmg: 8, rng: 800, cd: 0.5, n: 3 }, ms: { n: 3, dmg: 50, cd: 12, rng: 1900 }, hang: 8 },
+  des: { name: "구축함", len: 86, hp: 280, sh: 150, v: 150, tr: 0.7, lag: 0.45, pw: 1.2, bm: null, tu: { dmg: 6, rng: 700, cd: 0.45, n: 2 }, ms: { n: 3, dmg: 45, cd: 10, rng: 1600 }, hang: 3 },
+  car: { name: "항모", len: 170, hp: 1000, sh: 560, v: 64, tr: 0.22, lag: 1.0, pw: 4, bm: null, tu: { dmg: 6, rng: 760, cd: 0.6, n: 3 }, ms: null, hang: 44 },
   sta: { name: "정거장", len: 360, hp: 7000, sh: 4000, v: 0, tr: 0, lag: 1, pw: 0, bm: { dmg: 380, rng: 2300, chg: 8, dur: 1.5 }, tu: { dmg: 10, rng: 1000, cd: 0.4, n: 8 }, ms: { n: 6, dmg: 60, cd: 11, rng: 2400 }, hang: 24 },
   fi: { name: "전투기", len: 16, hp: 32, sh: 0, v: 430, tr: 2.6, lag: 0.12, pw: 0.08 },
 };
@@ -601,11 +601,13 @@ function fighterStep(B, f, dt) {
     else if (S && !S.dead && f.mode === 0) { const dx = S.x - f.x, dy = S.y - f.y, dz = S.z - f.z, d = Math.hypot(dx, dy, dz); if (d < FI_RNG + S.r * 0.4 && (dx * _f.x + dy * _f.y + dz * _f.z) / d > 0.9) { hurt(B, S, FI_DMG * FI_VS_CAP * bonus * 1.6, null); if ((B.sk++ & 3) === 0) ev(B, { t: "fg", a: f.id, b: S.id, x: S.x, y: S.y, z: S.z, side: sd }); } }
   }
 }
+const FI_MAX = [80, 190], FI_RE = 1.6;   // 한편이 한꺼번에 띄우는 전투기 수(우리 · 적) · 적 격납고가 채워지는 빠르기
 function launch(B, c, n) {
-  for (let i = 0; i < n; i++) {
+  let on = 0; for (const f of B.FI) if (!f.dead && f.side === c.side) on++;
+  for (let i = 0; i < n && on < FI_MAX[c.side] && c.fh > 0; i++, on++) {
     let slot = B.FI.length; if (slot > 160) { const q = B.fiN || 0; for (let j = 0; j < B.FI.length; j++) { const k = (q + j) % B.FI.length, o = B.FI[k]; if (o.dead && B.t - o.dT > 4) { slot = k; B.fiN = k + 1; break; } } }   // 떨어진 지 오래된 자리를 다시 쓴다
     fwd(c, _f); const a = rnd(B) * 6.28, f = { id: slot, side: c.side, k: "fi", home: c.id, x: c.x + _f.x * c.r * 0.5 + Math.cos(a) * c.r * 0.3, y: c.y + (rnd(B) - 0.5) * 40, z: c.z + _f.z * c.r * 0.5 + Math.sin(a) * c.r * 0.3, yaw: c.yaw, pit: 0, rol: 0, sp: 250, yr: 0, pr: 0, hp: CL.fi.hp, dead: 0, tT: rnd(B) * 0.5, tf: -1, tc: -1, cd: rnd(B) * 0.2, mode: 0, bk: 0, off: [rnd(B) - 0.5, rnd(B) - 0.5, rnd(B) - 0.5], ph: rnd(B) * 6.28, vx: 0, vy: 0, vz: 0, bx: 0, by: 0, bz: 0 };
-    B.FI[slot] = f; c.fi++; c.fh--; ev(B, { t: "launch", id: f.id, side: c.side });
+    B.FI[slot] = f; c.fi++; c.fh--; ev(B, { t: "launch", id: f.id, side: c.side, c: c.id });
   }
 }
 // ── 증원 ──
@@ -748,7 +750,7 @@ export function step(B, dt) {
     if (s.side && B.rep && s.hp < s.hpM) s.hp = Math.min(s.hpM, s.hp + s.hpM * 0.004 * dt);
     if (C.hang) {
       if (s.fh > 0 && s.fi < C.hang && (s.lcd -= dt) <= 0 && (s.fc[0] && s.fc[0].d < 3200 || s.ff.length || B.t < 2)) { s.lcd = 0.5; launch(B, s, 2); }
-      if (s.fh + s.fi < C.hang && !(s.side && B.noRe) && (s.rcd -= dt) <= 0) { s.rcd = 3.5; s.fh++; }
+      if (s.fh + s.fi < C.hang && !(s.side && B.noRe) && (s.rcd -= dt) <= 0) { s.rcd = (s.k === "car" ? 1.6 : 2.6) / (s.side ? FI_RE : 1); s.fh++; }
     }
   }
   for (const f of B.FI) if (!f.dead) fighterStep(B, f, dt);

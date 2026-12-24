@@ -97,8 +97,9 @@ function nudgeGates(defs, w) {
 // 통과 지점(zone): 원이나 네모 틀을 띄우지 않고, 그 자리의 지형 단면을 그대로 지나간다 (골짜기 벽 사이 · 건물 틈 · 다리 밑).
 // 게이트 자리에서 좌우로 벽이 나올 때까지(최대 FW), 칸마다 위아래로 막힐 때까지(위 FU · 아래는 땅까지, 최대 FD) 재어 뚫린 모양을 구한다.
 // 출발선과 깃발·아치, 게이트를 직접 짜 둔 트랙(fixed)의 네모 게이트만 그대로 둔다
-const FW = 14, FU = 9, FD = 26, FS = 1;
-function terrainFaces(defs, w, fixed) {
+const FS = 1;
+function terrainFaces(defs, w, fixed, long) {
+  const FW = long ? 24 : 14, FU = long ? 16 : 9, FD = long ? 40 : 26;   // 맵 전체를 도는 코스는 통과 폭도 넓다
   const col = w.col, P = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), X = new THREE.Vector3(), Y = new THREE.Vector3();
   defs.forEach((d, i) => {
     const t = d.t || "square";
@@ -125,7 +126,7 @@ function terrainFaces(defs, w, fixed) {
 export class RaceMode extends Mode {
   constructor(session, cfg) {
     super(session, cfg);
-    this.track = session.map.tracks.find((t) => t.id === cfg.track) || session.map.tracks[0];
+    const map = session.map; this.track = [...(map.courses || []), ...map.tracks].find((t) => t.id === cfg.track) || (map.courses || map.tracks)[0];
     this.loop = this.track.loop !== false;
     this.laps = this.loop ? (cfg.laps || this.track.laps || 3) : 1;
     this.title = `레이싱 · ${this.track.name}`;
@@ -146,8 +147,9 @@ export class RaceMode extends Mode {
 
   start() {
     const s = this.s, w = s.world;
-    const defs = orientGates(this.track.gates.map((g) => ({ ...g })), this.loop);
-    terrainFaces(defs, w, this.track.fixed);
+    const path = this.track.path, defs = this.track.gates.map((g) => ({ ...g }));
+    if (path) for (const d of defs) { const m = path.length, a = path[(d.i + m - 1) % m], b = path[(d.i + 1) % m]; d.p = d.p || path[d.i]; d.yaw = Math.atan2(-(b[0] - a[0]), -(b[2] - a[2])) * 180 / Math.PI; }
+    orientGates(defs, this.loop); terrainFaces(defs, w, this.track.fixed, !!path);
     nudgeGates(defs, w);
     this.gates = defs.map((d, i) => new Gate(d, w, i));
     const n = this.gates.length;
@@ -165,14 +167,14 @@ export class RaceMode extends Mode {
     this.placePlayer(pos, yaw);
 
     // 레이싱 라인(봇 경로)
-    const pts = this.gates.map((g) => g.center(new THREE.Vector3()));
+    const pts = path ? path.map((q) => new THREE.Vector3(...q)) : this.gates.map((g) => g.center(new THREE.Vector3()));
     if (!this.loop) pts.unshift(pos.clone().add(new THREE.Vector3(0, 1.5, 0)));
     this.curve = new THREE.CatmullRomCurve3(pts, this.loop, "centripetal");
-    const segs = this.loop ? n : n; // 열린 경로: 점 n+1개 → 구간 n개
+    const segs = path ? pts.length : n; // 열린 경로: 점 n+1개 → 구간 n개
     this.curve.arcLengthDivisions = segs * DIV;
     const lens = this.curve.getLengths(segs * DIV);
     this.L = lens[lens.length - 1];
-    this.sGate = this.gates.map((_, i) => lens[(this.loop ? i : i + 1) * DIV]);
+    this.sGate = this.gates.map((_, i) => lens[(path ? defs[i].i : this.loop ? i : i + 1) * DIV]);
     // 타임어택 제한 시간: 직접 주거나(limit), 코스 길이에 대한 배율(limitK, 1 = 평균 10m/s)로
     this.tlim = this.cfg.limit || (this.cfg.limitK ? Math.round((this.L * this.laps) / 10 * this.cfg.limitK + 5) : 0);
 
@@ -244,7 +246,18 @@ export class RaceMode extends Mode {
   physicsStep(p0, p1) {
     if (this.state !== "run") return;
     const g = this.gates[this.next];
-    if (!g || !g.crossed(p0, p1)) return;
+    if (!g) return;
+    const n = this.gates.length, near = (q) => { const a = q.center(_a), f = q.fwd, d0 = (p0.x - a.x) * f.x + (p0.y - a.y) * f.y + (p0.z - a.z) * f.z, d1 = (p1.x - a.x) * f.x + (p1.y - a.y) * f.y + (p1.z - a.z) * f.z; return d0 < 0 && d1 >= 0 && a.distanceToSquared(p1) < 900; };
+    const hit = (q) => q.crossed(p0, p1) || (!!this.track.path && near(q));   // 긴 코스는 지점 둘레 30 m 안으로만 지나도 인정
+    if (!hit(g)) {
+      // 한 지점을 비껴 지나 그다음 지점을 통과하면 둘 다 인정 (출발선은 건너뛸 수 없다)
+      const g2 = this.track.path && this.passed && this.next && this.gates[(this.next + 1) % n]; if (!g2 || !hit(g2)) return;
+      this.passed++; this.next = (this.next + 1) % n; return this._pass(g2);
+    }
+    this._pass(g);
+  }
+
+  _pass(g) {
     const s = this.s, n = this.gates.length;
     this.passed++;
     this.lastGate = g;
@@ -428,6 +441,8 @@ export class RaceMode extends Mode {
       if (this.lapTimes.length) h.text(`직전 랩 ${fmtTime(this.lapTimes[this.lapTimes.length - 1])}`, x + pw - 12 * u, y + 59 * u, { size: 11, align: "right", base: "middle", color: "#b4c2d4", shadow: false });
     }
 
+    if (full && this.loop) this._map(h, x, y + ph + 8 * u, 118 * u);
+
     // 오른쪽 위: 순위
     if (this.bots.length && this.joined) {
       const my = this.playerProgress();
@@ -436,10 +451,8 @@ export class RaceMode extends Mode {
       h.plate(rx, ry, rw, rh, { accent: first ? "#ffd24a" : "#8fa0b8", side: "right", skew: 0.16 });
       h.text(`${rank}`, rx + 50 * u, ry + 25 * u, { size: 34, align: "right", base: "middle", color: first ? "#ffd24a" : "#fff", shadow: false });
       h.text(`/ ${this.bots.length + 1}위`, rx + 56 * u, ry + 29 * u, { size: 14, base: "middle", color: "#b4c2d4", shadow: false });
-      if (full) for (const b of this.bots) {
-        const d = b.pos.distanceTo(s.camera.position);
-        if (d < 120) h.bracket(b.pos, s.camera, 0.7, "rgba(255,184,107,0.9)", b.name);
-      }
+      // 이름은 바로 앞 라이벌 하나만 (여럿이 겹쳐 길을 가리지 않게)
+      if (full) { let nb = null, nd = 90; for (const b of this.bots) { const d = b.pos.distanceTo(s.camera.position); if (b.count > my && d < nd) { nd = d; nb = b; } } if (nb) h.bracket(nb.pos, s.camera, 0.7, "rgba(255,184,107,0.9)", nb.name); }
     }
 
     // 다음 게이트 안내
@@ -459,6 +472,20 @@ export class RaceMode extends Mode {
         if (sc.on) this._gateMark(h, sc);
       }
     }
+  }
+
+  // 코스 지도: 지나온 길은 초록, 남은 길은 흰색 · 나(세모) · 라이벌(점) · 출발선
+  _map(h, x, y, sz) {
+    const g = h.g, u = h.u, P = this._mp || (this._mp = this.track.path || Array.from({ length: 120 }, (_, i) => this.curve.getPointAt(i / 120).toArray())); let M = this._mm;
+    if (!M) { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const q of P) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); c = Math.min(c, q[2]); d = Math.max(d, q[2]); } M = this._mm = { cx: (a + b) / 2, cz: (c + d) / 2, r: Math.max(b - a, d - c) / 2 }; }
+    const k = (sz / 2 - 9 * u) / M.r, X = (v) => x + sz / 2 + (v - M.cx) * k, Y = (v) => y + sz / 2 + (v - M.cz) * k;
+    h.plate(x, y, sz, sz, { accent: "#8fa0b8", skew: 0 });
+    const m = P.length, cur = this.guide && this.passed ? Math.round(this._u(this.guide.s || 0) * m) : 0;
+    const run = (a, b, col, lw) => { g.beginPath(); for (let i = a; i <= b; i++) { const q = P[i % m]; i === a ? g.moveTo(X(q[0]), Y(q[2])) : g.lineTo(X(q[0]), Y(q[2])); } g.strokeStyle = col; g.lineWidth = lw; g.lineJoin = "round"; g.stroke(); };
+    run(0, m, "rgba(6,10,16,0.9)", 5 * u); run(cur, m, "rgba(232,238,246,0.85)", 2.2 * u); if (cur > 0) run(0, cur, GREEN, 2.2 * u);
+    const p0 = P[0], p1 = P[1], a0 = Math.atan2(p1[2] - p0[2], p1[0] - p0[0]) + Math.PI / 2; g.beginPath(); g.moveTo(X(p0[0]) - Math.cos(a0) * 5 * u, Y(p0[2]) - Math.sin(a0) * 5 * u); g.lineTo(X(p0[0]) + Math.cos(a0) * 5 * u, Y(p0[2]) + Math.sin(a0) * 5 * u); g.strokeStyle = "#ff8a1e"; g.lineWidth = 2.6 * u; g.stroke();
+    if (this.joined) this.bots.forEach((b, i) => { g.beginPath(); g.arc(X(b.pos.x), Y(b.pos.z), 2.2 * u, 0, Math.PI * 2); g.fillStyle = "#" + LEDS[i].toString(16).padStart(6, "0"); g.fill(); });
+    const p = this.s.player.body.pos, f = this.s.camera.getWorldDirection(_b), a = Math.atan2(f.z, f.x), r = 6 * u, mx = X(p.x), my = Y(p.z); g.beginPath(); g.moveTo(mx + Math.cos(a) * r, my + Math.sin(a) * r); g.lineTo(mx + Math.cos(a + 2.5) * r, my + Math.sin(a + 2.5) * r); g.lineTo(mx + Math.cos(a - 2.5) * r, my + Math.sin(a - 2.5) * r); g.closePath(); h.fill2("#ffffff", 2);
   }
 
   // 화면 안의 다음 통과 지점: 멀 때만 작은 점 하나 (가까우면 지형 위의 면이 보인다)
