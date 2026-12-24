@@ -66,7 +66,8 @@ export class FleetWarMode extends CombatMode {
     const c = this.initCombat({ onKill: (a, k) => this._onKill(a, k), onDamage: (a, amt, k, p) => this._onDamage(a, amt, k, p), spawnPoint: (a) => this._spawnPt(a), botGoal: (a) => this._botGoal(a) });
     c.barkNext = Infinity; c.wide = WIDE; c.aimRange *= WIDE.sense; c.lockRange *= WIDE.sense;
     const st = FW.load(); this.st = st && st.orb && st.orb.p === fw.p ? st : null;
-    this.B = FW.makeBattle(fw.spec || { p: fw.p, zi: 0, seed: 7, diff: this.cfg.difficulty || "mid", scen: "ambush", a: 6, e: 6 }); this._rocks();
+    const jB = fw.B; fw.B = null;   // 지휘하던 전투에 중간 참전: 그 전투를 그대로 잇는다
+    this.B = jB || FW.makeBattle(fw.spec || { p: fw.p, zi: 0, seed: 7, diff: this.cfg.difficulty || "mid", scen: "ambush", a: 6, e: 6 }); this._rocks();
     const B = this.B; B.wantEv = true; B.auto = 1; this.sortLeft += B.up.re; this.hp0 = this.me.maxHp; this.me.maxHp *= B.up.mh; this.me.hp = this.me.maxHp;
     const root = (this.root = new THREE.Group()); root.scale.setScalar(K); root.position.set(0, MID, 0); s.world.scene.add(root);
     this.host = { root, camera: s.camera, K, sz: SZ, camLocal: new V3() };
@@ -343,7 +344,6 @@ export class FleetWarMode extends CombatMode {
     g.ui.fwZoneDone(rep);
   }
   // 전장 지도에서 포인트를 썼다: 드론 강화는 내 기체에 바로 반영한다
-  onUpg(k) { if (k !== "me") return; const a = this.me, m0 = a.maxHp; a.maxHp = this.hp0 * this.B.up.mh; a.hp = Math.min(a.maxHp, a.hp + a.maxHp - m0 + a.maxHp * 0.3); if (FW.fleetOf(this.st).lv.me % 2 === 0) this.sortLeft++; }
   abort() { if (this.left) return; if (!this.over) this.over = { res: "abort", t: 9 }; this._leave(); }
   forceEnd(res = "win") { this._end(res); if (this.over) this.over.t = 9; }
 

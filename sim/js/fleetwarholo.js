@@ -9,6 +9,7 @@
 //  · 깜빡임 없음: 주사선은 고정 무늬, 빛은 일정. 움직임은 느린 자전 · 항로를 흐르는 점 · 부드러운 번짐뿐
 import * as THREE from "../vendor/three.module.min.js";
 import * as FW from "./fleetwarcore.js";
+import * as FH from "./fleethero.js";
 
 const V3 = THREE.Vector3, PI = Math.PI;
 export const HOLO_BLOOM = { strength: 0.36, radius: 0.6, threshold: 0.72, ink: false, look: { ao: 0, scatter: 0, shafts: 0 } };
@@ -399,6 +400,7 @@ export class HoloUI {
       this.icon = { title: e.op, line: e.ln, tl: e.tl, k, i: e.i, N: e.N, t0: B.t, shown: 0, ref: P.ref, prog: 0 };
       this.q.push(P);
     } else if (e.t === "alert") this.q.push({ kind: "alert", title: e.sd ? "적 신호" : "아군 신호", line: e.txt, big: e.big, sd: e.sd, k: e.big ? "bat" : "cru", age: -(e.delay || 0), dur: 4.2, ref: -1, shrink: 0 });
+    else if (e.t === "hero") { const H = FH.heroById(e.id); this.q.push({ kind: "hero", h: H, title: e.sd ? "적 영웅 합류" : "아군 영웅 합류", line: H.n, sub: `${FH.FAC[H.fac].n} · ${H.fl}`, sk: H.sk.n, tip: H.sk.tip, sd: e.sd, k: e.k, age: 0, dur: 5.5, ref: -1, shrink: 0 }); }
     else if (e.t === "arrive") this.notes.push({ txt: e.txt, sd: e.sd, age: 0, dur: 3.4, big: e.big || e.giant });
     else if (e.t === "note") this.notes.push({ txt: e.txt, sd: e.sd || 0, res: e.res, age: 0, dur: 3.2 });
     else if (e.t === "phdone") { if (this.icon) this.icon.done = e.ok ? 1 : -1; if (e.tl) this.notes.push({ txt: e.ok ? "작전 성공" : "시간 초과", sd: e.ok ? 0 : 1, age: 0, dur: 3.2, res: e.ok ? 1 : -1 }); }
@@ -427,16 +429,20 @@ export class HoloUI {
     g.save();
     const P = this.pan;
     if (P && P.age >= 0) {
-      const big = P.kind === "op", W0 = (big ? 310 : 230) * u, H0 = (big ? 128 : 78) * u, X0 = L.l + 8 * u, Y0 = L.t + 6 * u;
+      const big = P.kind === "op", hr = P.kind === "hero", W0 = (big ? 310 : hr ? 372 : 230) * u, H0 = (big ? 128 : hr ? 100 : 78) * u, X0 = L.l + 8 * u, Y0 = L.t + 6 * u;
       const ex = sstep(P.age / 0.5), sh = sstep((P.age - P.dur) / 0.7);
       let x = X0, y = Y0, w = W0, hh = H0 * ex, a = Math.min(1, P.age / 0.4) * 0.92;
       if (sh > 0) { const ic = this._iconRect(h), k = sh; x = X0 + (ic.x - X0) * k; y = Y0 + (ic.y - Y0) * k; w = W0 + (ic.w - W0) * k; hh = H0 + (ic.h - H0) * k; a = 0.92 * (1 - k * 0.6); }
-      const tint = P.kind === "alert" && P.sd ? HRED : col;
+      const tint = P.kind !== "op" && P.sd ? HRED : col;
       this._box(g, x, y, w, hh, a, tint, u);
       if (ex > 0.7 || sh > 0) {
         g.save(); g.beginPath(); g.rect(x, y, w, hh); g.clip(); g.globalAlpha *= a * (1 - sh);
         const ct = sstep((P.age - 0.3) / 0.4);
         g.globalAlpha *= ct;
+        if (hr) {
+          const fs = 84 * u; if (FH.drawFace(g, P.h, x + 8 * u, y + 8 * u, fs)) { g.strokeStyle = tint; g.lineWidth = u; g.strokeRect(x + 8 * u, y + 8 * u, fs, fs); }
+          const tx = x + 102 * u; h.text(P.title, tx, y + 18 * u, { size: 11, color: tint, shadow: false }); h.text(P.line, tx, y + 39 * u, { size: 18, color: "#eaffff", shadow: false }); h.text(P.sub, tx, y + 56 * u, { size: 11.5, color: "#bfe9f5", shadow: false }); h.text(P.sk, tx, y + 74 * u, { size: 12.5, color: "#ffe08a", shadow: false }); h.text(P.tip, tx, y + 90 * u, { size: 10.5, color: "#d5eef6", shadow: false });
+        } else {
         h.text(P.kind === "op" ? `작전 ${P.i + 1}/${P.N}` : P.title, x + 10 * u, y + 15 * u, { size: 10, color: tint, shadow: false, mono: true });
         h.text(P.kind === "op" ? P.title : P.line, x + 10 * u, y + (P.kind === "op" ? 34 : 38) * u, { size: P.kind === "op" ? 17 : 14, color: "#eaffff", shadow: false });
         if (P.kind === "op") { h.text(P.line, x + 10 * u, y + 54 * u, { size: 12, color: tint, shadow: false }); if (P.say) h.text(P.say, x + 10 * u, y + 72 * u, { size: 11, color: "#bfe9f5", shadow: false }); if (P.tl) h.text(`제한 ${Math.round(P.tl)}초`, x + 10 * u, y + 90 * u, { size: 11, color: HWARN, shadow: false, mono: true }); }
@@ -444,6 +450,7 @@ export class HoloUI {
         const wx = x + w - (big ? 74 : 44) * u, wy = y + (big ? 56 : 40) * u, sz = (big ? 46 : 30) * u;
         drawWire(g, wireModel(P.k), wx, wy, sz, this.t * 0.7, 0.42, tint, 0.9, 1.1 * u, wireMarks(P.k, P.pk));
         if (big && ctx) this._radar(g, x + w - 112 * u, y + hh - 34 * u, 24 * u, ctx, P.ref, u);
+        }
         g.restore();
       }
       // 주사선: 펼쳐지는 동안 위에서 아래로 한 번 훑는다
