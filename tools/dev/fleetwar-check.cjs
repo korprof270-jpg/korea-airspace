@@ -63,6 +63,9 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
 
   // ── 2) 행성 → 궤도 구역 선택
   await page.evaluate(() => window.__game.ui.a_fwp(0));
+  await page.waitForFunction(() => !!document.querySelector(".fwfl"), null, LONG); await wait(1200); await shot("2-fleet");
+  L = await layout(); chk(!L.hs && !L.out && !L.blink, `함대 고르기 배치 (넘침 ${L.out} · 무한 반복 ${L.blink})`);
+  await page.evaluate(() => window.__game.ui.a_fwflok());   // 이름난 함대를 골라야 궤도로 들어간다
   await page.waitForFunction(() => !!document.querySelector(".fwor"), null, LONG);
   await wait(3500);
   const Z = await page.evaluate(() => ({ labs: document.querySelectorAll(".fwor .zl, .fwor [data-a=fwzone]").length, pro: !!document.querySelector("#hpPro"), brief: (document.querySelector("#hpBrief") || {}).textContent || "", list: document.querySelectorAll("[data-a=fwzone]").length }));
@@ -90,7 +93,6 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   const o1 = await IN("const s = FW.load(); return { n: s.orb.Z.length, own: s.orb.Z.map((z) => z.own).join(''), home: s.orb.Z.findIndex((z) => z.home) }");
   chk(o1.n === Z.list, `전황: 구역 ${o1.n} · 점유 ${o1.own}`);
   // 궤도 전황은 자동으로 흐른다
-  await page.evaluate(() => { const u = window.__game.ui; if (document.querySelector(".flt")) u.a_fwflok(); });   // 이름난 함대를 골라야 전황이 흐른다
   const a0 = await IN("const s = FW.load(); return s.orb.t || 0"); await wait(2500);
   const a1 = await IN("const s = FW.load(); return s.orb.t || 0"); chk(a1 > a0, "궤도 전황이 자동으로 흐른다");
 

@@ -297,6 +297,7 @@ export class Sound {
   cue(name, vol = 1, pan = 0, pitch = 1) { this._synth(name, vol, pan, pitch); }
 
   _synth(name, vol, pan, p, cut = 0) {
+    if (!Number.isFinite(vol + pan + p + cut)) return;   // 깨진 값이 들어오면 소리만 건너뛴다 (예외가 나면 그 프레임이 통째로 멈춘다)
     // 컨텍스트가 멈춰 있는 동안 쌓인 소리가 한꺼번에 터지지 않게 건너뛴다 (메뉴 클릭음만 예외)
     if (!this.ok || vol <= 0.02 || settings.mute || (this.ctx.state !== "running" && !UI_NOW.has(name))) return;
     const voice = VOICE.has(name);

@@ -1114,4 +1114,35 @@ export class BoardView {
   }
   dispose() { this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); }); }
 }
+// ── 함대 소개 홀로그램: 이름난 함대가 고유 대형으로 선 모습 (전투에 나가는 배와 자리 그대로) ── 고유 대형의 덕을 크게 보는 배는 더 밝고, 훈련이 덜 된 함대는 줄이 흔들린다
+export class FleetView extends BoardView {
+  constructor() {
+    super(); this.camera.fov = 36; this.yaw = this.yawT = -0.6; this.fid = "";
+    for (const L of this.tiles) for (const m of L) m.visible = false; for (const m of this.front) m.visible = false;
+    const pts = [], R = 5.2; for (let r = 1; r <= 4; r++) for (let i = 0; i < 72; i++) for (const k of [i, i + 1]) { const a = k / 72 * PI * 2; pts.push(Math.cos(a) * R * r / 4, 0, Math.sin(a) * R * r / 4); }
+    for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; pts.push(Math.cos(a) * R / 4, 0, Math.sin(a) * R / 4, Math.cos(a) * R, 0, Math.sin(a) * R); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3)); this.grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial(add({ color: 0x4fd8ff, opacity: 0.16 }))); this.scene.add(this.grid);
+  }
+  // S: 능력치(statOf) · F: 함대
+  show(F, S) {
+    if (this.fid !== F.id) { this.fid = F.id; this.t0 = this.t; this.B = FW.makeBattle({ p: 0, zi: 0, seed: 7, diff: "mid", scen: "ambush", a: 4, e: 4, k: "open", up: {}, flt: S, dep: { form: "sig" } }); this.L = this.B.S.filter((s) => !s.side && s.k !== "sta"); let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const s of this.L) { a = Math.min(a, s.x); b = Math.max(b, s.x); c = Math.min(c, s.z); d = Math.max(d, s.z); } this.cx = (a + b) / 2; this.cz = (c + d) / 2; }
+    this.F = F; this.q = FW.FF.drillOf(S.t);
+  }
+  update(dt, rect, W, H) {
+    this.W = W; this.H = H; this.t += dt; const c = this.camera, tn = Math.tan(c.fov * PI / 360), F = this.F; c.aspect = W / H; if (!F) return;
+    this.yawT += dt * 0.08; this.yaw += (this.yawT - this.yaw) * Math.min(1, dt * 5); const d = Math.max((3.5 * H) / (rect.h * tn), (4.7 * H) / (rect.w * tn)) * this.zoom;
+    c.setViewOffset(W, H, W / 2 - (rect.x + rect.w / 2), H / 2 - (rect.y + rect.h / 2), W, H); c.position.set(Math.sin(this.yaw) * d * 0.84, d * 0.55, Math.cos(this.yaw) * d * 0.84); c.lookAt(0, 0.35, 0); c.updateMatrixWorld(true);
+    for (const k in this.cls) this.cls[k].n = 0; let n = 0; const P = this.pts.geometry.attributes.position, C = this.pts.geometry.attributes.color, sh = F.sig.sh || {}, u = Math.min(1, (this.t - this.t0) / 0.9), e = u * u * (3 - 2 * u), wb = (1 - this.q) * 320, hg = F.hang || 1; _c.set(F.c); const r = _c.r, g = _c.g, b = _c.b;
+    this.L.forEach((s, i) => {
+      const q = this.cls[s.k + "0"], lead = this.B.F[s.fl].lead === s.id ? 0.2 : 1, x = s.x - this.cx + Math.sin(this.t * 0.6 + s.id * 2.1) * wb * lead, z = s.z - this.cz + Math.cos(this.t * 0.5 + s.id * 3.7) * wb * lead, L = FW.CL[s.k].len * BK * 3.2 * (0.35 + 0.65 * e), hot = (sh[s.rl] || sh[s.k] || 1) > 1.1;
+      this._p(x * e, s.y * e + Math.sin(this.t * 0.7 + s.id) * 20, z * e, _v); _m.compose(_v, _q.setFromEuler(_e.set(0, s.yaw + Math.sin(this.t * 0.4 + s.id * 1.9) * (1 - this.q) * 0.35, 0, "YXZ")), _s.set(L, L, L)); if (q.n < q.cap) { q.im.setMatrixAt(q.n, _m); q.im.setColorAt(q.n++, _c.setRGB(r, g, b).multiplyScalar(hot ? 1.5 : 0.6)); }
+      if (i < 40) { const y = _v.y; _m.compose(_v2.set(_v.x, 0.02, _v.z), _q.identity(), _s.set(L * 0.35, 1, L * 0.35)); this.ringM.setMatrixAt(i, _m); this.ringM.setColorAt(i, _c.setRGB(r, g, b).multiplyScalar(hot ? 0.5 : 0.22)); _m.compose(_v2.set(_v.x, y / 2, _v.z), _q, _s.set(0.01, y, 0.01)); this.stem.setMatrixAt(i, _m); this.stem.setColorAt(i, _c.setRGB(r, g, b).multiplyScalar(0.22)); }
+      const nf = s.k === "car" ? Math.round(16 * hg * hg) : s.k === "flag" ? 8 : 0; for (let j = 0; j < nf && n < BPT; j++) { const a = this.t * (0.5 + hsh(j, 3) * 0.3) + hsh(j, s.id) * PI * 2, R = 0.5 + hsh(j, 5) * 0.7; P.setXYZ(n, _v.x + Math.cos(a) * R * e, _v.y + (hsh(j, 7) - 0.3) * 0.7, _v.z + Math.sin(a) * R * e); C.setXYZ(n++, 0.5 + r * 0.5, 0.5 + g * 0.5, 0.5 + b * 0.5); }
+    });
+    const nr = Math.min(40, this.L.length); for (const m of [this.ringM, this.stem]) { m.count = nr; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
+    for (const k in this.cls) { const q = this.cls[k]; q.im.count = q.n; q.im.instanceMatrix.needsUpdate = true; if (q.n) q.im.instanceColor.needsUpdate = true; }
+    this.pts.geometry.setDrawRange(0, n); P.needsUpdate = C.needsUpdate = true;
+  }
+  drag(dx) { this.yawT -= dx * 0.008; }
+}
 const _v4 = new V3();
