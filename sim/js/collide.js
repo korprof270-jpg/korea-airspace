@@ -55,6 +55,12 @@ export class CollisionWorld {
       Math.min(a.x, b.x) - r, Math.min(a.z, b.z) - r, Math.max(a.x, b.x) + r, Math.max(a.z, b.z) + r);
   }
 
+  // 타원체: 중심 c, 반지름 r(x, y, z), 회전 q — 납작하거나 길쭉한 바위 · 나무 덩어리가 보이는 모양 그대로 막히게
+  addEllipsoid(c, r, q, tag) {
+    const quat = q ? q.clone() : new THREE.Quaternion(), R = Math.max(r.x, r.y, r.z);
+    return this._insert({ type: 3, c: c.clone(), h: r.clone(), q: quat, qi: quat.clone().invert(), tag }, c.x - R, c.z - R, c.x + R, c.z + R);
+  }
+
   // 점 p 에서 콜라이더 표면까지의 부호 있는 거리. 법선은 _n 에 기록
   _dist(c, p) {
     if (c.type === 1) {
@@ -73,6 +79,12 @@ export class CollisionWorld {
     }
     _l.copy(p).sub(c.c).applyQuaternion(c.qi);
     const h = c.h;
+    if (c.type === 3) {
+      const x = _l.x / h.x, y = _l.y / h.y, z = _l.z / h.z, k0 = Math.sqrt(x * x + y * y + z * z);
+      if (k0 < 1e-4) { _n.set(0, 1, 0); return -Math.min(h.x, h.y, h.z); }
+      _n.set(x / h.x, y / h.y, z / h.z); const k1 = _n.length(); _n.multiplyScalar(1 / k1).applyQuaternion(c.q);
+      return k0 * (k0 - 1) / k1;
+    }
     const dx = Math.abs(_l.x) - h.x, dy = Math.abs(_l.y) - h.y, dz = Math.abs(_l.z) - h.z;
     let d;
     if (dx <= 0 && dy <= 0 && dz <= 0) {

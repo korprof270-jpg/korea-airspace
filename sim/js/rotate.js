@@ -12,6 +12,23 @@ export function toGame(x, y, out) {
   return out;
 }
 
+// 스타일도 돌린 뒤의 크기로: 화면 크기 조건(max-width·max-height 등)과 vw·vh 는 브라우저가 돌리기 전 크기로 재므로 가로세로를 맞바꿔 준다
+// (안 그러면 세로로 든 폰에서 폰용 작은 배치 대신 큰 화면용 배치가 나온다)
+let css = null;
+const flip = (t) => t.replace(/(min|max)-aspect-ratio:\s*(\d+)\s*\/\s*(\d+)/g, (_, a, x, y) => `${a === "min" ? "max" : "min"}-aspect-ratio: ${y}/${x}`).replace(/(min|max)-(width|height)/g, (_, a, b) => `${a}-${b === "width" ? "height" : "width"}`).replace(/orientation:\s*(portrait|landscape)/g, (_, o) => `orientation: ${o === "portrait" ? "landscape" : "portrait"}`);
+const units = (t) => t.replace(/(\d)v([wh])\b/g, (_, d, u) => `${d}v${u === "w" ? "h" : "w"}`);
+function scan(rules) {
+  for (const r of rules) {
+    if (r.media && /width|height|orientation|aspect/.test(r.media.mediaText)) css.push({ m: r.media, a: r.media.mediaText, b: flip(r.media.mediaText) });
+    if (r.style) for (let i = 0; i < r.style.length; i++) { const k = r.style[i], v = r.style.getPropertyValue(k); if (/\dv[wh]\b/.test(v)) css.push({ s: r.style, k, a: v, b: units(v), p: r.style.getPropertyPriority(k) }); }
+    if (r.cssRules && r.cssRules.length) scan(r.cssRules);
+  }
+}
+function styles(on) {
+  if (!css) { if (!on) return; css = []; for (const sh of document.styleSheets) { try { scan(sh.cssRules); } catch (_) { /* 읽을 수 없는 시트는 그대로 */ } } }
+  for (const c of css) { const v = on ? c.b : c.a; if (c.m) c.m.mediaText = v; else c.s.setProperty(c.k, v, c.p); }
+}
+
 function apply() {
   const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   const want = coarse && realH() > realW() * 1.05;
@@ -21,7 +38,7 @@ function apply() {
   } else if (rotated) {
     for (const k of ["position", "top", "left", "width", "height", "transformOrigin", "transform"]) b.style[k] = "";
   }
-  if (want !== rotated) { rotated = want; b.classList.toggle("rot", want); }
+  if (want !== rotated) { rotated = want; b.classList.toggle("rot", want); styles(want); }
 }
 
 // 게임 코드가 쓰는 innerWidth/innerHeight 를 돌린 뒤의 크기로 보이게 한다

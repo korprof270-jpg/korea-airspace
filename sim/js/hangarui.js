@@ -3,6 +3,7 @@
 import { settings, save, DRONE_CLASSES } from "./config.js";
 import { FRAMES, CANOPIES, SKINS, LED_MODES, COLOR_PRESETS } from "./dronemodel.js";
 import * as GP from "./garage.js";
+import { faceCrop } from "./portraits.js";
 import { story } from "./story.js";
 import { hdEmblem } from "./gfx.js";   // 실사: 파일럿 등급 휘장
 import * as SY from "./story.js";
@@ -478,11 +479,16 @@ const H = {
         <button class="pl-b" data-a="hgpa" data-v="${id}.-1" ${n <= 0 ? "disabled" : ""} aria-label="${S.name} 내리기">−</button><b class="pl-n">${n}</b><button class="pl-b" data-a="hgpa" data-v="${id}.1" ${free <= 0 || n >= MAX ? "disabled" : ""} aria-label="${S.name} 올리기">＋</button></div>`; }).join("");
     const sk = GP.PILOT_SKILLS.map((k) => { const on = lv >= k.lv, S = k.skill ? GP.SKILLS[k.skill] : null;
       return `<div class="pl-sk ${on ? "on" : "lk"}"><span class="lv">Lv.${k.lv}</span><span class="tx"><b>${esc(k.name)}</b><small>${esc(k.tx)}</small></span>${k.kind === "skill" ? (on ? `<button class="small" data-a="hgcat" data-v="skill">${GP.skillEquipped() === k.skill ? "장착 중" : GP.skillOwns(k.skill) ? "장착하러" : "스킬 탭"}</button>` : `<i class="st">🔒</i>`) : `<i class="st">${on ? "✔ 적용" : "🔒"}</i>`}</div>`; }).join("");
-    return { title: "파일럿", sub: `능력치 포인트 <b>${free}</b> · 대전에서는 능력치가 꺼집니다`, list: `${bar}<h5 class="hg-sh">능력치 <small>최대 ${MAX}단계</small></h5>${rows}
+    const cur = GP.pilotChar(), C = GP.PCHARS[cur];
+    const face = (c, b) => { const f = c.who ? faceCrop(c.who, b) : null; return f ? `<i class="pf" style="width:${b}px;height:${b}px;background:#16202e url(${f.url}) ${f.pos}/${f.size} no-repeat"></i>` : `<i class="pf" style="width:${b}px;height:${b}px"><svg viewBox="0 0 48 48"><path d="M10 44c1-8 6-12 14-12s13 4 14 12z" fill="#4a5a70"/><path d="M11 23C11 12 17 6 24 6s13 6 13 17c0 7-5 12-13 12s-13-5-13-12z" fill="#8a9bb2"/><path d="M14 20c3-3 17-3 20 0 1 6-3 10-10 10s-11-4-10-10z" fill="#17263a"/><path d="M17 21c4-2 8-2 11-1" stroke="#7fc8e8" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M23 6h2v9h-2z" fill="#c9d4e2"/></svg></i>`; };
+    const who = `<h5 class="hg-sh">캐릭터</h5><div class="pc-l">${Object.entries(GP.PCHARS).map(([id, c]) => `<button data-a="hgpc" data-v="${id}" class="${id === cur ? "on" : ""}" aria-pressed="${id === cur}">${face(c, 52)}<b>${esc(c.name.replace(" 파일럿", ""))}</b></button>`).join("")}</div>
+      <div class="pc-c">${face(C, 72)}<div><b>${esc(C.name)}</b><small>${esc(C.role)}</small><p><em>${esc(C.tn)}</em> ${esc(C.tx)}</p><div class="pc-s">${GP.PSTAT_IDS.map((k) => { const v = C.st[k] || 0; return `<span class="${v < 0 ? "m" : v > 3 ? "p" : ""}">${GP.PSTATS[k].name} ${v > 0 ? "+" : ""}${v}</span>`; }).join("")}</div></div></div>`;
+    return { title: "파일럿", sub: `능력치 포인트 <b>${free}</b> · 대전에서는 능력치가 꺼집니다`, list: `${who}${bar}<h5 class="hg-sh">능력치 <small>최대 ${MAX}단계</small></h5>${rows}
       <div class="pl-rs"><button class="ghost small" data-a="hgpr" ${GP.pilotSpent() ? "" : "disabled"}>능력치 초기화</button></div>
       <h5 class="hg-sh">스킬 · 패시브</h5>${sk}` };
   },
   a_hgpa(v) { const [id, d] = String(v).split("."); if (GP.pilotAlloc(id, +d || 0)) this.game.sound.play("click"); this.redraw(); },
+  a_hgpc(v) { const l = this.root.querySelector(".pc-l"), x = l ? l.scrollLeft : 0; if (GP.pilotPick(v)) this.game.sound.play("confirm"); this.redraw(); const n = this.root.querySelector(".pc-l"); if (n) n.scrollLeft = x; },
   a_hgpr() { if (GP.pilotReset()) this._gnote("능력치를 초기화했습니다"); this.redraw(); },
   // ── 퀘스트 · 업적 · 최근 보상 ──
   _hgQuest() {

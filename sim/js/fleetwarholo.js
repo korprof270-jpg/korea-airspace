@@ -445,7 +445,7 @@ export class HoloUI {
     // 작은 목표 아이콘
     if (this.icon && (this.icon.shown || (P && P.kind !== "op"))) this._icon(h, B, u);
     // 알림
-    let ny = L.t + 8 * u;
+    let ny = L.t + 8 * u + this._boss(h, B, u);
     for (const n of this.notes) {
       const k = sstep(n.age / 0.5) * sstep((n.dur - n.age) / 0.6), w = 250 * u, x = L.cx - w / 2, y = ny + 36 * u;
       g.save(); g.globalAlpha *= k * 0.95; this._box(g, x, y, w, 26 * u, 1, n.sd ? HRED : n.res ? (n.res > 0 ? "#9fffb0" : HWARN) : col, u);
@@ -454,6 +454,15 @@ export class HoloUI {
     if (this.badge) this._badge(h, u);
     if (B.cn) this._cannon(h, B, u);
     g.restore();
+  }
+  // 적 주함: 이름 · 체력 · 지금 부리는 재주와 끊는 법. 반환 = 알림을 내려 놓을 높이
+  _boss(h, B, u) {
+    const bs = B.bs, s = bs && bs.id >= 0 ? B.S[bs.id] : null; if (!s || s.dead || s.warp > 0) return 0;
+    const g = h.g, w = Math.min(280 * u, (h.L.r - h.L.l) * 0.34), x = h.L.cx - w / 2, y = h.L.t + 46 * u, wx = B.wx && B.wx.on ? B.wx : null, c = bs.cur || (wx && { t: wx.t, T: FW.WX[B.p].D }), G = bs.cur ? FW.GMK[bs.cur.k] : wx && FW.WX[B.p]; this.bK = this.bK === undefined ? bs.hp : this.bK + (bs.hp - this.bK) * 0.12; this.gK = (this.gK || 0) + ((G ? 1 : 0) - (this.gK || 0)) * 0.08;
+    g.save(); g.globalAlpha *= 0.92; h.text(bs.name, h.L.cx, y - 6 * u, { size: 11, color: "#ffc4b4", align: "center" });
+    g.fillStyle = "rgba(20,6,8,0.6)"; g.fillRect(x, y, w, 7 * u); g.fillStyle = "#e0523c"; g.fillRect(x, y, w * clampH(this.bK, 0, 1), 7 * u); g.fillStyle = "rgba(8,3,4,0.9)"; for (const q of [1 / 3, 2 / 3]) g.fillRect(x + w * q - u, y, 2 * u, 7 * u);
+    if (G) this.gL = `${G.n} · ${G.tip}`; if (this.gK > 0.03 && this.gL) { g.globalAlpha *= this.gK; h.text(this.gL, h.L.cx, y + 21 * u, { size: 12, color: "#ffe2a8", align: "center" }); if (c) { g.fillStyle = "rgba(255,226,168,0.75)"; g.fillRect(h.L.cx - w * 0.3 * (1 - c.t / c.T), y + 27 * u, w * 0.6 * (1 - c.t / c.T), 2 * u); } }
+    g.restore(); return (this.gK > 0.03 ? 46 : 22) * u;
   }
   _iconRect(h) { const u = h.u; return { x: h.L.l + 8 * u, y: h.L.t + 6 * u, w: 200 * u, h: 44 * u }; }
   _icon(h, B, u) {

@@ -116,6 +116,7 @@ function graft(w, base, G) {
     if (c.dyn || !c.type && !c.h) continue;
     const x = c.type === 2 ? c.a.x + c.ab.x / 2 : c.c.x, z = c.type === 2 ? c.a.z + c.ab.z / 2 : c.c.z, W = win(x, z); if (!W) continue;
     if (c.type === 0) { if (Math.max(c.h.x, c.h.z) > 75) continue; w.col.addBox(V.copy(c.c).applyMatrix4(W.m), c.h, Q.copy(W.q).multiply(c.q), c.tag); }
+    else if (c.type === 3) w.col.addEllipsoid(V.copy(c.c).applyMatrix4(W.m), c.h, Q.copy(W.q).multiply(c.q), c.tag);
     else if (c.type === 1) w.col.addSphere(V.copy(c.c).applyMatrix4(W.m), c.r, c.tag);
     else w.col.addCapsule(V.copy(c.a).applyMatrix4(W.m).clone(), V2.copy(c.a).add(c.ab).applyMatrix4(W.m).clone(), c.r, c.tag);
   }
@@ -146,7 +147,7 @@ export function local(w, x, z, ry, y = w.h(x, z)) {
   const P = Object.create(w), c = Math.cos(ry * D2), s = Math.sin(ry * D2), m = new THREE.Matrix4().makeRotationY(ry * D2).setPosition(x, y, z), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry * D2);
   const T = (p) => p.clone().applyMatrix4(m);
   P.box = Object.getPrototypeOf(w).box; P.lamp = Object.getPrototypeOf(w).lamp; P.gaps = [];
-  P.col = { addBox: (a, h, r, tag) => w.col.addBox(T(a), h, r ? q.clone().multiply(r) : q, tag), addSphere: (a, r, tag) => w.col.addSphere(T(a), r, tag), addCapsule: (a, b, r, tag) => w.col.addCapsule(T(a), T(b), r, tag), height: (px, pz) => w.h(x + px * c + pz * s, z - px * s + pz * c) - y };
+  P.col = { addBox: (a, h, r, tag) => w.col.addBox(T(a), h, r ? q.clone().multiply(r) : q, tag), addSphere: (a, r, tag) => w.col.addSphere(T(a), r, tag), addEllipsoid: (a, r, rq, tag) => w.col.addEllipsoid(T(a), r, rq ? q.clone().multiply(rq) : q.clone(), tag), addCapsule: (a, b, r, tag) => w.col.addCapsule(T(a), T(b), r, tag), height: (px, pz) => w.h(x + px * c + pz * s, z - px * s + pz * c) - y };
   P._add = (key, geo, mm, color, uvs, grad) => w._add(key, geo, _gm.multiplyMatrices(m, mm), color, uvs, grad);
   P.L = { x, z, y, ry };
   return P;

@@ -263,7 +263,7 @@ export function sink(w) {
   return {
     rand: w.rand, parts,
     mesh(g, m, c, mat = "std") { (parts[mat] || (parts[mat] = [])).push([g, m.clone(), c]); },
-    col: { addCapsule: none, addSphere: none, addBox: none }, pool: none, shaft: none, gap: none,
+    col: { addCapsule: none, addSphere: none, addBox: none, addEllipsoid: none }, pool: none, shaft: none, gap: none,
     group() {
       const grp = new THREE.Group();
       for (const k of Object.keys(parts)) { const me = new THREE.Mesh(merged(parts[k]), w.material(k)); me.frustumCulled = false; me.castShadow = false; grp.add(me); w.disposables.push(me.geometry, me.material); }

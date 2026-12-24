@@ -221,7 +221,7 @@ function farMark(c, h, a, d, focal, full) {
     }
     if (d > P.edgeR) return;
     // 가까운 순으로 edgeN 개만 남긴다 (고정 칸에 삽입 — 프레임마다 할당 없음)
-    const N = P.edgeN;
+    const N = c && c.wide ? 4 : P.edgeN;   // 함대전은 사방이 적이라 가까운 넷만
     let i = _edgeN < N ? _edgeN++ : N;
     if (i === N) { if (d >= _edge[N - 1].d) return; i = N - 1; }
     while (i > 0 && _edge[i - 1].d > d) { _edge[i].d = _edge[i - 1].d; _edge[i].ang = _edge[i - 1].ang; i--; }

@@ -5,7 +5,8 @@ import {
 } from "./config.js";
 import { MAPS, MAP_LIST, TF_MAP_LIST, RACE_MAP_LIST, RACE_MAPS, TRAIN_MAP_LIST } from "./maps/index.js";
 import { opGroup, groupRegion, strikeMapId } from "./maps/stagevar.js";   // 돌파 작전 미션 묶음 → 지역 맵
-import { foeSay } from "./modes/strikecomms.js";
+import { foeSay, SPEAKERS } from "./modes/strikecomms.js";
+import { BRIEF } from "./modes/strikezones.js";
 import { loadRun, wipeRun, RUN_DIFF, CAMPS, campOf, campOpen, campMap, campDone, OPEN_N, TIERS, tierInfo, tierOpen } from "./modes/strikerun.js";   // 돌파 작전: 캠페인(지구 → 기계제국 → 에일)마다 미션 1→15 진행 저장
 import { FRAMES, CANOPIES, SKINS, LED_MODES, COLOR_PRESETS, skinSwatch } from "./dronemodel.js";
 import { HD, hdSet, hdEmblem } from "./gfx.js";   // 실사 그래픽 (설정 gfxStyle)
@@ -1016,8 +1017,8 @@ export class UI {
     if (!run) this._newArm = null;
     // 다음 작전 지역 홀로그램: 지형을 천천히 돌려 보여 주고, 점으로 구역을 표시한다 (아래 RGN · data/strike-terrain.json)
     const op = s.op || 1, rid = strikeMapId(s.map, op), oR = groupRegion(s.map, opGroup(op)), oMap = MAPS[rid], rname = oR ? oR.name : oMap ? oMap.name : "", stg = (STRIKE_OPS[op - 1] || [])[2];
-    const foe = foeSay(campOf(s.camp).id, op);
-    const holo = `<div class="rgnbox"><canvas class="rgn" data-rgn="${esc(rid)}" data-op="${esc(campOf(s.camp).id + ":" + op)}" data-tint="${foe ? foe.tint : ""}"></canvas><div class="rgntags" aria-hidden="true"></div><div class="rgncap"><b>${esc(this._msLabel(op))}</b><span>${esc(rname)}${stg ? ` · 스테이지 ${stg}개` : ""}</span></div>${foe ? `<div class="rgnsay" style="--f:${foe.col}"><b>${esc(foe.who)}</b><p>${esc(foe.text)}</p></div>` : ""}</div>`;
+    const cid = campOf(s.camp).id, foe = foeSay(cid, op), brief = (BRIEF[cid] || [])[op - 1], w0 = SPEAKERS[cid].c, who = w0 === GP.PCHARS[GP.pilotChar()].who ? "강 교관" : w0;
+    const holo = `<div class="rgnbox"><canvas class="rgn" data-rgn="${esc(rid)}" data-op="${esc(campOf(s.camp).id + ":" + op)}" data-tint="${foe ? foe.tint : ""}"></canvas><div class="rgntags" aria-hidden="true"></div><div class="rgncap"><b>${esc(this._msLabel(op))}</b><span>${esc(rname)}${stg ? ` · 스테이지 ${stg}개` : ""}</span></div>${brief ? `<div class="rgnsay" style="--f:#8fd8f0"><b>브리핑 · ${esc(who)}</b><p>${esc(brief)}</p></div>` : ""}</div>`;
     return this._lscreen("lm-strike", m.c, m.en, m.name, `<div class="stk">${holo}${this._list(rows, "진영")}</div>`, { head, foot: this._foot(`${campOf(s.camp).name} · ${tierInfo(tier).name} · ${party === "coop" ? "협동" : "혼자"}`, this._startBtns()) });
   }
   // 돌파 작전 미션 이름표 · 출격 단추 (저장된 진행이 있으면 이어하기 / 처음부터, 없으면 시작 하나)
@@ -1762,7 +1763,7 @@ export class UI {
     const ch = { throttle: "스로틀(상승/하강)", yaw: "요(좌우 회전)", pitch: "피치(전진/후진)", roll: "롤(좌우 이동)" };
     return `<div class="screen dim"><div class="wrap">
       <div class="head"><button class="back" data-a="back">← 뒤로</button><h2>🎮 조작법</h2><button class="ghost" data-a="tutreplay" style="margin-left:auto">📘 안내 다시 보기</button></div>
-      <div class="panel"><table class="keys">
+      <div class="panel">${this.game.touchWanted() ? `<table class="keys">${[["왼쪽 스틱", `위아래 <b>${ch[m.ly]}</b> · 좌우 <b>${ch[m.lx]}</b>`], ["오른쪽 스틱", `위아래 <b>${ch[m.ry]}</b> · 좌우 <b>${ch[m.rx]}</b>`], ["레이저 · 미사일", "적을 조준점에 두면 저절로 나간다"], ["◎ 스킬", "테두리가 켜지면 쓸 수 있다"], ["≫ 회피", "두 번까지 이어서 쓴다. 잠깐 무적"], ["아래 양쪽 둥근 칸", "주운 아이템. 누르면 쓴다"], ["버튼 옮기기", "버튼을 길게 누른 채 끌어다 놓는다"], ["리셋", "마지막 지점에서 다시"]].map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}</table><p class="muted">키보드를 연결했다면</p>` : ""}<table class="keys">
         <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>왼쪽 스틱 세로 — <b>${ch[m.ly]}</b> <span class="muted">(MODE ${settings.stickMode})</span></td></tr>
         <tr><td><kbd>A</kbd> <kbd>D</kbd></td><td>왼쪽 스틱 가로 — <b>${ch[m.lx]}</b></td></tr>
         <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>오른쪽 스틱 세로 — <b>${ch[m.ry]}</b></td></tr>
@@ -1786,7 +1787,7 @@ export class UI {
         ${this._padHelp()}<br>
         <b>RC 조종기</b>: USB 조이스틱 모드로 연결 → 설정 &gt; 입력장치에서 축을 지정하고, 스로틀이 고정식이면 “스로틀 중앙 = 호버”를 끄세요.<br>
         <b>모바일</b>: 화면 왼쪽/오른쪽을 누르면 가상 스틱이 나타납니다. 계기 표시·시점·비행 모드는 설정에서 바꿉니다.<br>
-        <b>게이트 안내</b>: 레이싱에서는 다음 게이트까지 초록 화살표가 흐르고 게이트 위에 빛기둥이 섭니다. 게이트가 화면 밖이면 중앙의 큰 화살표가 방향과 거리를 알려 줍니다.<br>
+        <b>게이트 안내</b>: 레이싱에서는 내 기체 아래에서 다음 지점까지 화살표가 이어집니다. 게이트가 화면 밖이면 중앙의 큰 화살표가 방향과 거리를 알려 줍니다.<br>
         <b>처음이라면</b>: 기본(GPS) 모드 + 3인칭 시점으로 시작해 보세요. 익숙해지면 ACRO + 1인칭이 가장 자유롭습니다.</p></div>
     </div></div>`;
   }
@@ -1969,7 +1970,7 @@ function mountRegionHolo(canvas, id, opKey = "") {
     // 입체 지형 (menu3d.js mountTerra). WebGL 을 못 쓰면 아래 평면 그림으로
     if (canvas.dataset.tint) {
       const box = canvas.closest(".rgnbox"), op = d._ops && d._ops[opKey], pins = op && op.m === id ? op.o.map((nm, i) => { const z = r.z.find((e) => e[0] === nm); return z && { n: i + 1, nm, x: z[1], z: z[2] }; }).filter(Boolean) : [], q0 = grid(r);
-      import("./menu3d.js").then((M) => M.mountTerra(canvas, { q: q0, N: r._n, S: r.s, pins, fin: op && op.m === id ? op.g : null, tint: +canvas.dataset.tint, labels: box && box.querySelector(".rgntags") })).then((ok) => { if (!ok) flat(d, r, hide); }).catch((e) => { console.warn("입체 지형", e); });
+      import("./menu3d.js").then((M) => M.mountTerra(canvas, { q: q0, N: r._n, S: r.s, pins, fin: op && op.m === id ? op.g : null, tint: +canvas.dataset.tint, boss: opKey.split(":"), map: id, labels: box && box.querySelector(".rgntags") })).then((ok) => { if (!ok) flat(d, r, hide); }).catch((e) => { console.warn("입체 지형", e); });
       return;
     }
     flat(d, r, hide);

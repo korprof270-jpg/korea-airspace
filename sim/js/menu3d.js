@@ -874,7 +874,12 @@ export class Thumbs {
 //  끌면 돌고, 두 손가락·휠로 크기가 바뀐다. 가만두면 천천히 흔들린다. 깜빡임·번쩍임 없음. 캔버스가 화면에서 사라지면 스스로 정리한다
 //  o: { q 높이 0~1 (N×N), N, S 반너비(m), pins [{ n, nm, x, z }], fin [x, z], tint 우두머리 색, labels 이름표를 넣을 요소 }
 export async function mountTerra(canvas, o) {
-  const { buildWarlord } = await import("./warlord.js");
+  // 이 미션의 최종 보스 모형 (없으면 네 팔 거신)
+  let bm = null, bname = ""; if (o.fin && o.boss) try {
+    const D = await import("./modes/bossdefs.js"), X = await import("./modes/bossmodels.js"), pk = D.finalPick(o.boss[0], +o.boss[1], o.map), key = pk ? pk.key : "lord_g", th = D.themeFor(o.map);
+    bm = X.buildBossModel(D.DEFS[key].arch, th.skin, th.deco, 1, "low").root; bname = (pk && pk.name) || `${th.adj} ${D.DEFS[key].noun || "거신"}`;
+  } catch (e) { console.warn("보스 홀로그램", e); }
+  const { buildWarlord } = bm ? {} : await import("./warlord.js");
   const { q, N, S, pins, fin } = o, HS = 0.46, U = 1 / S;   // 장면 단위: 반너비 = 1
   let r; try { r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); } catch (_) { return false; }
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 2, 0.05, 30), root = new THREE.Group(); scene.add(root);
@@ -898,7 +903,7 @@ export async function mountTerra(canvas, o) {
   // 받침 고리
   for (const [a, b, al] of [[1.5, 1.512, 0.6], [1.6, 1.604, 0.35]]) { const g = new THREE.Mesh(new THREE.RingGeometry(a, b, 96), new THREE.MeshBasicMaterial({ color: 0x5fdcff, transparent: true, opacity: al, side: THREE.DoubleSide })); g.rotation.x = -Math.PI / 2; g.position.y = -0.16; root.add(g); }
   // 순서 기둥 + 이어 가는 길
-  const top = (x, z) => new V3(x * U, hAt(x, z) + 0.13, z * U), stops = pins.map((p) => ({ ...p, v: top(p.x, p.z) })); if (fin) stops.push({ n: "★", nm: "", v: top(fin[0], fin[1]), last: true });
+  const top = (x, z) => new V3(x * U, hAt(x, z) + 0.13, z * U), stops = pins.map((p) => ({ ...p, v: top(p.x, p.z) })); if (fin) stops.push({ n: "★", nm: bname, v: top(fin[0], fin[1]), last: true });
   const lm = new THREE.LineBasicMaterial({ color: 0xdffbff, transparent: true, opacity: 0.8 });
   for (const p of stops) root.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([p.v.clone().setY(p.v.y - 0.13), p.v]), lm));
   let curve = null; const beads = [];
@@ -910,18 +915,18 @@ export async function mountTerra(canvas, o) {
   }
   // 적 우두머리: 몸을 홀로그램 재질 하나로
   let boss = null; if (fin) {
-    const W = buildWarlord({ low: true }), g = W.root || W.group || W, tint = new THREE.Color(o.tint || 0xff6a45);
+    const W = bm || buildWarlord({ low: true }), g = W.root || W.group || W, tint = new THREE.Color(o.tint || 0xff6a45);
     const hm = new THREE.ShaderMaterial({ transparent: true, uniforms: { c: { value: tint } }, vertexShader: "varying vec3 n,e;varying float y;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;e=-p.xyz;y=(modelMatrix*vec4(position,1.)).y;gl_Position=projectionMatrix*p;}",
       fragmentShader: "uniform vec3 c;varying vec3 n,e;varying float y;void main(){vec3 N=normalize(n);float f=pow(1.-abs(dot(N,normalize(e))),1.6),l=.3+.7*max(0.,dot(N,normalize(vec3(-.4,.8,.5))));float s=.86+.14*sin(y*420.);gl_FragColor=vec4((c*(.05+.8*l*l)+mix(c,vec3(1.),.35)*f*.6)*s,.9);\n#include <colorspace_fragment>\n}" });
-    g.traverse((m) => { if (m.isMesh) { m.material = hm; m.castShadow = m.receiveShadow = false; } });
-    const bx = new THREE.Box3().setFromObject(g), sz = bx.getSize(new V3()), k = 0.52 / sz.y; g.scale.multiplyScalar(k); g.position.set(0, -bx.min.y * k, 0);
+    const drop = []; g.traverse((m) => { if (m.isSprite || m.isPoints || m.isLine || m.isMesh && [].concat(m.material).some((q) => q && (q.blending === THREE.AdditiveBlending || q.visible === false || q.transparent && q.opacity < 0.5))) drop.push(m); else if (m.isMesh) { m.material = hm; m.castShadow = m.receiveShadow = false; } }); for (const m of drop) m.removeFromParent();
+    g.updateMatrixWorld(true); const bx = new THREE.Box3().setFromObject(g, true), sz = bx.getSize(new V3()), ct = bx.getCenter(new V3()), k = Math.min(1.1 / Math.max(sz.x, sz.z), 0.85 / sz.y); g.scale.multiplyScalar(k); g.position.set(-ct.x * k, -bx.min.y * k + (sz.y < sz.z * 0.5 ? 0.12 : 0), -ct.z * k);
     boss = new THREE.Group(); boss.add(g); boss.position.set(fin[0] * U, hAt(fin[0], fin[1]) + 0.05, fin[1] * U); root.add(boss);
     const d = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.162, 48), new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: 0.7, side: THREE.DoubleSide })); d.rotation.x = -Math.PI / 2; d.position.y = -0.03; boss.add(d);
   }
   // 이름표 (또렷하게 읽히도록 HTML)
   const tags = stops.map((p) => { const e = document.createElement("i"); e.className = p.last ? "tg fin" : "tg"; e.innerHTML = `<b>${p.n}</b>`; if (p.nm) { const s = document.createElement("span"); s.textContent = p.nm; e.appendChild(s); } o.labels && o.labels.appendChild(e); return e; });
   // 돌리기
-  const yaw0 = fin ? Math.atan2(fin[0], fin[1]) + Math.PI - 0.55 : 0.6; let yaw = yaw0, pit = 0.62, zoom = 1, still = 0, pinch = 0; const pt = new Map();
+  const yaw0 = fin ? Math.atan2(fin[0], fin[1]) - 1.85 : 0.6; let yaw = yaw0, pit = 0.5, zoom = 1, still = 0, pinch = 0; const pt = new Map();
   canvas.addEventListener("pointerdown", (e) => { pt.set(e.pointerId, [e.clientX, e.clientY]); try { canvas.setPointerCapture(e.pointerId); } catch (_) { } });
   canvas.addEventListener("pointermove", (e) => { const a = pt.get(e.pointerId); if (!a) return; still = 4; if (pt.size === 1) { yaw -= (e.clientX - a[0]) * 0.007; pit = Math.max(0.22, Math.min(1.35, pit + (e.clientY - a[1]) * 0.005)); } a[0] = e.clientX; a[1] = e.clientY; if (pt.size === 2) { const [p, w] = [...pt.values()], d = Math.hypot(p[0] - w[0], p[1] - w[1]); if (pinch) zoom = Math.max(0.55, Math.min(1.35, zoom * pinch / d)); pinch = d; } });
   const up = (e) => { pt.delete(e.pointerId); pinch = 0; }; canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
@@ -931,9 +936,9 @@ export async function mountTerra(canvas, o) {
     if (!canvas.isConnected) { scene.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); r.dispose(); r.forceContextLoss(); return; }
     requestAnimationFrame(frame); if (now - last < 30) return; const dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt;
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
-    if (w !== w0 || h !== h0) { w0 = w; h0 = h; r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); r.setSize(w, h, false); cam.aspect = w / h; cam.setViewOffset(w, h, w > h ? -w * 0.06 : 0, w > h ? -h * 0.06 : -h * 0.07, w, h); cam.updateProjectionMatrix(); }
+    if (w !== w0 || h !== h0) { w0 = w; h0 = h; r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); r.setSize(w, h, false); cam.aspect = w / h; cam.setViewOffset(w, h, w > h ? -w * 0.02 : 0, w > h ? h * 0.1 : h * 0.04, w, h); cam.updateProjectionMatrix(); }
     if (!pt.size && (still -= dt) < 0) yaw += Math.cos(t * 0.22) * 0.05 * dt;
-    const D = 3.55 * zoom * Math.max(1, 1.6 / cam.aspect); cam.position.set(Math.sin(yaw) * Math.cos(pit) * D, Math.sin(pit) * D + 0.1, Math.cos(yaw) * Math.cos(pit) * D); cam.lookAt(0, 0.08, 0);
+    const D = 3.55 * zoom * Math.max(1, 1.6 / cam.aspect); cam.position.set(Math.sin(yaw) * Math.cos(pit) * D, Math.sin(pit) * D + 0.1, Math.cos(yaw) * Math.cos(pit) * D); cam.lookAt(0, 0.3, 0);
     if (boss) { boss.children[0].position.y += Math.sin(t * 1.3) * 0.0004; boss.rotation.y = yaw + Math.PI + Math.sin(t * 0.5) * 0.18; }
     beads.forEach((b, i) => { curve.getPointAt((t * 0.05 + i / beads.length) % 1, b.position); b.position.y = Math.max(b.position.y, hAt(b.position.x * S, b.position.z * S) + 0.02); });
     r.render(scene, cam);

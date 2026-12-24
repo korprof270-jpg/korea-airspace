@@ -4,13 +4,14 @@
 // 화살표는 설정 hud.guideLine 으로 켜고 끈다. 만든 것은 dispose() 에서 모두 치운다
 import * as THREE from "../../vendor/three.module.min.js";
 import { settings, clamp } from "../config.js";
+import { gateTheme, gateClock } from "../world.js";
 
 const MAXN = 44, SPACING = 4;   // 화살표 수 · 간격(m) → 약 175 m 앞까지
 const FLOW = 7;                   // 흐르는 속도(m/s)
 const DROP = 1.5;                 // 레이싱 라인보다 낮춰 위에서 내려다보이게 한다
 const JOIN = 34;                  // 기체 밑에서 라인으로 붙는 거리(m)
 const STEP = 3;                   // 라인 표본 간격(m)
-const GREEN = new THREE.Color(0x25ff6a), ORANGE = new THREE.Color(0xff9a2e);
+const GREEN = new THREE.Color(0x25ff6a), ORANGE = new THREE.Color(0xff6a1e);
 
 const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _t = new THREE.Vector3(), _o = new THREE.Vector3();
 const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -43,7 +44,7 @@ export class RaceGuide {
   constructor(mode) {
     this.mode = mode; this.world = mode.s.world;
     const scene = this.world.scene, night = !!this.world.night, w = this.world;
-    this.gate = null; this.junk = [];
+    this.gate = null; this.junk = []; GREEN.setHex(gateTheme(w).c);   // 길 화살표도 맵 빛깔을 따른다
 
     // 레이싱 라인 표본: 자리 · 굽은 정도
     const L = mode.L, N = (this.N = Math.max(8, Math.round(L / STEP))); this.ds = L / N;
@@ -56,7 +57,7 @@ export class RaceGuide {
 
     this.geo = chevronGeo(0); this.hullGeo = chevronGeo(0.07);
     this.mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 1, 1).multiplyScalar(night ? 1.15 : 1), fog: false });
-    this.hullMat = new THREE.MeshBasicMaterial({ color: 0x04120a, side: THREE.BackSide, fog: false });
+    this.hullMat = new THREE.MeshBasicMaterial({ color: 0x14100a, side: THREE.BackSide, fog: false });
     this.inst = new THREE.InstancedMesh(this.geo, this.mat, MAXN);
     this.hull = new THREE.InstancedMesh(this.hullGeo, this.hullMat, MAXN);
     for (let i = 0; i < MAXN; i++) this.inst.setColorAt(i, GREEN);
@@ -120,6 +121,7 @@ export class RaceGuide {
   }
 
   update(dt, time, pos, cam) {
+    gateClock(dt);
     const g = this.gate; if (!g) return;
     let s0 = this.find(pos);
     const on = settings.hud.guideLine !== false && this.mode.state !== "done";
@@ -134,7 +136,7 @@ export class RaceGuide {
       const d = 3.2 + f + i * SPACING; if (s0 + d > end - 1) break;
       line(d, _p); line(d + 2.5, _q); _t.subVectors(_q, _p); if (_t.lengthSq() < 1e-4) continue; _t.normalize();
       const dc = _p.distanceTo(cam.position);
-      const sc = clamp((d - 2) / 4, 0, 1) * clamp((MAXN * SPACING - d) / 30, 0, 1) * clamp(0.95 + dc / 60, 0.95, 2.8); if (sc < 0.02) continue;
+      const sc = clamp((d - 2) / 4, 0, 1) * clamp((MAXN * SPACING - d) / 30, 0, 1) * clamp(0.95 + dc / 60, 0.95, 2.8) * clamp((dc - 2.4) / 3, 0, 1); if (sc < 0.02) continue;
       // 바닥에 눕혀 놓은 듯한 화살표를 카메라 쪽으로 조금만 세운다 (멀리서도 모양이 읽힌다)
       _z.copy(_t).negate(); _y.copy(cam.position).sub(_p).normalize().multiplyScalar(0.55).add(UP); _y.addScaledVector(_t, -_y.dot(_t)); if (_y.lengthSq() < 0.01) _y.set(1, 0, 0); _y.normalize();
       _x.crossVectors(_y, _z);

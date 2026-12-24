@@ -123,6 +123,7 @@ export class Combat {
     this.glow = new EnemyGlow(this);   // 적 윤곽선 빛 (붉은 테두리)
     this.pFair = GP.pilotFair(session.cfg);                  // 파일럿 능력치·패시브: 온라인·PvP 에서는 끈다
     this.pf = (id) => this.pFair && GP.pilotHas(id);
+    this.pc = this.pFair ? GP.pilotChar() : "";                // 파일럿 캐릭터 특성 (대전에서는 끈다)
     this.L = handlers.baseStats ? GP.baseLoadout() : GP.loadout(null, null, { pilot: this.pFair });   // 격납고 파츠·효과 (PvP: 파츠 능력치 미적용, 외형 효과만)
     this.skillK = handlers.skillK ?? 1;         // 스킬이 주는 피해 배율 (PvP 0.6)
     this._sk = 0;                                // > 0: 지금 스킬이 피해를 주는 중 (스킬 탄·미사일은 skl 표시로 이어 받는다)
@@ -584,7 +585,7 @@ export class Combat {
     const wantFire = inp.isHeld("fire") || (auto && !!this.aim && (p.heat < 0.8 || hot));
     if (wantFire && p.fireT <= 0 && (!p.overheated || hot)) {
       const hotShot = p.overheated;
-      p.fireT = 0.105 / Math.max(0.4, 1 + this.L.rate + (this.s.time < (this.overUntil || 0) ? 0.35 : 0)) / this._acro() * (hotShot ? 2 : 1);   // 레이저 포 부품: 연사 속도
+      p.fireT = 0.105 / Math.max(0.4, 1 + this.L.rate + (this.s.time < (this.overUntil || 0) ? 0.35 : 0) + this._pcRate()) / this._acro() * (hotShot ? 2 : 1);   // 레이저 포 부품: 연사 속도
       _d.copy(pl.aimDir);
       // 조준 보정: 조준선 근처의 적에게는 예상 위치로 끌어당김 (세기·자동 조준은 aimassist.js, '약' = 예전 그대로)
       const aimK = AA.steer(_d, _a);
@@ -769,6 +770,7 @@ export class Combat {
     if (attacker && attacker.isPlayer && this.missiles && amount > 0 && this._mHit) { GP.ev("missileHit"); this._mHit = false; }
     if (attacker && attacker.kind !== "player" && a.isPlayer && !this._net && !attacker.remote) amount *= this.diff.dmg;
     if (a.isPlayer && this.L.guard) amount *= Math.max(0.4, 1 + this.L.guard);     // 장갑·실드 부품: 받는 피해 감소
+    if (a.isPlayer && this.pc === "bau" && a.hp < a.maxHp * 0.5) amount *= 0.8;   // 바우: 곰 가죽
     if (a.isPlayer && this.skill) amount *= this.skill.dmgMul;                    // 오버드라이브: 받는 피해 절반
     if (a.isPlayer && this.perk) amount = this.perk.dmgIn(a, amount);            // 돌파 작전: 내구도 5 · 장갑 · 부스터 증폭 5 피해 감소
     if (this.skill && attacker && attacker.isPlayer && this.skill.active && this.hostile(attacker, a)) this.skill.onHit(a, amount, point);   // 스킬 중 명중 연출
@@ -801,7 +803,7 @@ export class Combat {
       else src ? this.snd.playAt("hurt", src, this.s.camera, clamp(amount / 20, 0.3, 1), 1, 0) : this.snd.play("hurt", clamp(amount / 20, 0.3, 1), 0);   // 맞은 방향에서 들리게
       this.feel.emit("hurt", amount, src);
     } else if (attacker && attacker.isPlayer) { this.hitMark = HIT_T; this.hitKind = "hp"; this.hitAmt = amount; this.feel.emit("hit", amount, a); this._pop(point || a.pos, amount, a.hp - amount <= 0 ? "kill" : (a.armor && a.armor < 0.9) || (a.guardK && a.guardK < 0.9) ? "armor" : zoneMul(zn) > 1.2 ? "weak" : zoneMul(zn) < 0.9 ? "armor" : "hp"); this._pulse(a); if (!(a.K && a.K.front && a.shieldFx === 0.25)) this.hitfx.hit(a, amount, point, (a.armor && a.armor < 0.9) || (a.guardK && a.guardK < 0.9) ? "armor" : "hp"); }   // 명중 확인음은 feel 이 낸다(연속 명중 시 음 상승)
-    if (this.h.onDamage) this.h.onDamage(a, amount, attacker);
+    if (this.h.onDamage) this.h.onDamage(a, amount, attacker, point);
     if (a.hp <= 0) this.kill(a, attacker);
   }
 
@@ -962,8 +964,9 @@ export class Combat {
   }
 
   // 내가 격파: 큰 폭발·잔해, 짧은 히트스톱(보스는 슬로모션), 조준선 격파 표시와 연속 격파
+  _pcRate() { const d = this.s.time - this.killAt; return this.pc === "doyun" ? (d < 2 ? 0.15 : 0) : this.pc === "luka" ? (d < 4 ? Math.min(5, this.killStreak) * 0.06 : 0) : 0; }   // 차도윤 · 루카: 격추 뒤 연사
   _myKill(a, big) {
-    const t = this.s.time;
+    const t = this.s.time; if (this.pc === "hanbyul") { const q = this.player; if (q && q.alive) q.hp = Math.min(q.maxHp, q.hp + q.maxHp * 0.04); }   // 한별: 응급 처치
     this.killStreak = t - this.killAt < 4 ? this.killStreak + 1 : 1;
     this.killAt = t;
     if (this.pf("overload") && this.killStreak >= 4 && t >= (this.overCd || 0)) { this.overUntil = t + 5; this.overCd = t + 30; this.s.hud.toast("과부하 사격", "#ffd27a", 1.4, 20); }   // 파일럿 과부하 사격: 4연속 격추 → 5초 연사 +35%

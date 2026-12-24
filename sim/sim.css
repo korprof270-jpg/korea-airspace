@@ -168,8 +168,8 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
 #touch .tbtns.top { top: calc(env(safe-area-inset-top) + 8px); right: calc(env(safe-area-inset-right) + 10px); flex-direction: row; }
 #touch .tbtns.fire { right: calc(env(safe-area-inset-right) + 12px); top: 24%; }
 /* 스킬 버튼: 오른쪽 조종석(아래 계기) 위. 회피는 왼쪽 위, 아이템 두 칸은 아래 양쪽 구석 (길게 눌러 옮길 수 있다 — touchlayout.js) */
-#touch .tbtns.skill { right: calc(env(safe-area-inset-right) + 18px); bottom: calc(env(safe-area-inset-bottom) + 140px); }
-#touch .tbtns.dodge { left: calc(env(safe-area-inset-left) + 168px); top: calc(env(safe-area-inset-top) + 30px); }
+#touch .tbtns.skill { right: calc(env(safe-area-inset-right) + 16px); bottom: calc(env(safe-area-inset-bottom) + 88px); }
+#touch .tbtns.dodge { left: calc(env(safe-area-inset-left) + 16px); bottom: calc(env(safe-area-inset-bottom) + 88px); }
 #touch .tbtns.slot.s0 { left: calc(env(safe-area-inset-left) + 14px); bottom: calc(env(safe-area-inset-bottom) + 14px); }
 #touch .tbtns.slot.s1 { right: calc(env(safe-area-inset-right) + 14px); bottom: calc(env(safe-area-inset-bottom) + 14px); }
 #touch .tbtns[data-move].custom { right: auto; bottom: auto; transform: translate(-50%, -50%); }
@@ -1346,3 +1346,22 @@ body.nocur, body.nocur * { cursor: none !important; }
 @media (max-aspect-ratio: 1/1) { .lm .stk { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(260px, 1.5fr) auto; } }
 #holo.foe .ht { color: #fff; }
 @media (max-aspect-ratio: 1/1) { .lm .stk .hcards.wide.lst .hcard { height: 74px; } }
+
+/* ── 일반 폰(가로 높이 500px 아래): 목록은 두 줄로, 머리줄은 붙박이로, 누르는 곳은 40px 이상 ── */
+@media (max-height: 500px) and (min-width: 640px) {
+  .lm .hcards.wide.lst, .lm .lscroll .hcards.wide { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .lm .stk .hcards.wide.lst { grid-template-columns: minmax(0, 1fr); }
+  .hcards.wide.lst .hcard .hno, .lm .lscroll .hcard .hno { display: none; }
+  .hcards.wide.lst .hcard .htx, .lm .lscroll .hcard .htx { width: 78%; padding-left: 16px; }
+  .hcards.wide.lst .hcard .htx b, .lm .lscroll .hcard .htx b { font-size: 17px; }
+  .hcard .hbadge { font-size: 11px; }
+}
+@media (max-height: 500px) {
+  .wrap { padding-top: 0; }
+  .wrap > .head { position: sticky; top: 0; z-index: 6; margin: 0 -20px 8px; padding: calc(env(safe-area-inset-top) + 8px) 20px 8px; background: #0b1020; }
+  .wrap > .head .back { min-height: 40px; }
+  .opt > label { min-width: 118px; } .opt .hint { margin-left: 130px; }
+  .seg button { padding: 10px 13px; }
+  .opt input[type="range"] { height: 32px; }
+  .opt select { min-height: 38px; }
+}

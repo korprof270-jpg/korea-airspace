@@ -417,7 +417,7 @@ export class RaceMode extends Mode {
 
     // 왼쪽 위: 랩 · 게이트 진행 · 최고 기록
     const gi = this.loop ? (this.passed ? ((this.passed - 1) % n) + 1 : 0) : this.passed;
-    const pw = 184 * u, ph = (full ? 70 : 36) * u, x = L.l, y = L.t;
+    const pw = (this.loop ? 184 : 204) * u, ph = (full ? 70 : 36) * u, x = L.l, y = L.t;
     h.plate(x, y, pw, ph, { accent: "#ff5a1f", skew: full ? 0.1 : 0.2 });
     h.text(this.loop ? "랩" : "구간", x + 20 * u, y + 20 * u, { size: 12, base: "middle", color: "#b4c2d4", shadow: false });
     h.text(this.loop ? `${Math.min(this.lap + 1, this.laps)}/${this.laps}` : "주행", x + (this.loop ? 44 : 52) * u, y + 19 * u, { size: this.loop ? 24 : 18, base: "middle", mono: this.loop, shadow: false });

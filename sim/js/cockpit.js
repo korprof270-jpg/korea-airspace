@@ -286,8 +286,8 @@ export class Cockpit {
     h.text("PWR", x0 - 8 * u, cy + 11.5 * u, { size: 8, align: "right", base: "middle", color: C + "0.75)", shadow: false });
     h.text(`${Math.round(thr * 100)}%`, W * 0.59 + 8 * u, cy + 11.5 * u, { size: 8, base: "middle", mono: true, color: C + "0.85)", shadow: false });
     const hp = me ? me.hp / me.maxHp : 1, st = hp < 0.35 ? ["HULL CRIT", "#ff5a5a"] : agl < 6 ? ["ALT LOW", "#ffb02e"] : ["SYS NOMINAL", "rgba(110,255,210,0.85)"];
-    h.text(`${st[0]}${Math.floor(t * 2) % 2 ? "_" : " "}`, W * 0.16, sy + 10 * u, { size: 9, base: "middle", mono: true, color: st[1], shadow: false });
-    h.text(`SPD ${String(Math.round(kmh)).padStart(3, "0")}  ALT ${String(Math.round(agl)).padStart(3, "0")}`, W * 0.84, sy + 10 * u, { size: 9, align: "right", base: "middle", mono: true, color: C + "0.75)", shadow: false });
+    h.text(`${st[0]}`, W * 0.16, sy + 10 * u, { size: 9, base: "middle", mono: true, color: st[1], shadow: false });
+    if (!h.L.touch) h.text(`SPD ${String(Math.round(kmh)).padStart(3, "0")}  ALT ${String(Math.round(agl)).padStart(3, "0")}`, W * 0.84, sy + 10 * u, { size: 9, align: "right", base: "middle", mono: true, color: C + "0.75)", shadow: false });
   }
 
   // 불티 하나 (풀에서 꺼내 쓴다, 최대 90개). ember=1 이면 천천히 떨어지는 불씨

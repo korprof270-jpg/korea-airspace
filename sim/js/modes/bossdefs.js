@@ -184,7 +184,7 @@ const _pick = new Map();
 const tierWant = (op) => (op <= 2 ? 1 : op <= 5 ? 1.7 : op <= 9 ? 2.3 : 2.9);
 function candidates(type, role) {
   const out = [];
-  for (const k in DEFS) { const d = DEFS[k]; if (d.indoor || d.grid || d.lord || d.type !== type) continue; if (role === "stage" ? d.mid : !d.mid) continue; out.push(k); }
+  for (const k in DEFS) { const d = DEFS[k]; if (d.indoor || d.grid || d.lord || d.fin || d.type !== type) continue; if (role === "stage" ? d.mid : !d.mid) continue; out.push(k); }
   return out;
 }
 export function pickSlot(map, type, role, slot) {
@@ -209,9 +209,24 @@ export function pickSlot(map, type, role, slot) {
   _pick.set(key, r);
   return r;
 }
+// ── 진영 미션의 최종 보스: 미션마다 다른 몸 (묶음 결전은 네 팔 로봇 그대로) ──
+//  FBOX: 크기 1일 때 가장 긴 변(m) — 큰 차체는 78m · 쌍포 거인 자리는 44m 가 되게 배율을 맞춘다. 함선 차체에는 비행 원형도 떠 있는 보스로 쓴다(f_*)
+const FBOX = { n_hound: 15, n_scorpion: 14, b_forge: 15, n_brawler: 12, n_sniper: 19, n_centipede: 33, n_tripod: 27, n_knight: 20, b_colossus: 15, n_walker: 31, n_serpent: 39, n_gyro: 20, b_hive: 18, n_blimp: 28, n_swarm: 18, b_halo: 18, f_manta: 19, f_heli: 18, f_tilt: 21, f_wing: 26, f_morph: 14 };
+for (const [k, b] of [["f_manta", "b_manta"], ["f_heli", "n_heli"], ["f_tilt", "n_tilt"], ["f_wing", "n_wing"], ["f_morph", "n_morph"]]) { const d = DEFS[b], q = (L) => { const r = L.filter((p) => compatible(p, "ship", true)); return r.length > 1 ? r : [...r, "barrage", "fan"]; }; DEFS[k] = { ...d, type: "ship", fin: true, roles: [], p1: q(d.p1), p2: q(d.p2), p3: q(d.p3) }; }
+const FGND = ["n_brawler", "n_hound", "n_scorpion", "b_forge", "n_tripod", "n_sniper", "n_centipede", "n_knight", "b_colossus", "n_walker", "n_serpent"], FSHP = ["f_heli", "b_halo", "f_tilt", "n_gyro", "f_manta", "b_hive", "f_morph", "n_swarm", "f_wing", "n_blimp"];
+const FBIG = new Set([5, 7, 12, 15, 20, 22, 27, 30]), FOFF = { earth: 0, machine: 4, ail: 7 };
+const F_GN = [1, 2, 6, 8, 14, 17, 18, 21, 24, 26, 29], F_SN = [3, 4, 9, 10, 11, 13, 16, 19, 23, 25, 28];   // strike.js OPS 의 차체(지상 · 함선)와 같게
+export function finalPick(camp, n, map) {
+  if (FBIG.has(n)) return { key: F_BIGSHIP.has(n) ? "lord_s" : "lord_g", name: "" };
+  const g = F_GN.indexOf(n), L = g >= 0 ? FGND : FSHP, i = g >= 0 ? g : F_SN.indexOf(n); if (i < 0) return null;
+  const key = L[(i + (FOFF[camp] || 0)) % L.length], th = themeFor(map);
+  return { key, name: `${th.adj} ${DEFS[key].noun} '${th.calls[n % th.calls.length]}'` };
+}
+const F_BIGSHIP = new Set([5]);
 // 이 차체를 테마 보스로 바꿀지 · 무엇으로 바꿀지
 export function chooseDef(mode, a, type) {
   if (a.indoorDef) return a.indoorDef;                               // 실내 맵: strike.js 가 고른 실내 보스 (최종 보스도)
+  if (a.stBoss && a.finDef && DEFS[a.finDef].type === type) return a.finDef;
   if (a.stBoss) return type === "ground" ? "lord_g" : type === "ship" ? "lord_s" : type === "air" ? "lord_a" : null;   // 최종 보스: 네 팔 중장갑 로봇
   const u = a.unit, big = u ? u.group.scale.x : 1;
   if (a.multi || / \d+$/.test(a.name)) return null;                              // 여러 마리 나오는 보스(방패·포격 대장, 붉은 에이스)는 그대로
@@ -237,7 +252,7 @@ export class ThemedBoss {
     const mo = this.th.motion || {};
     this.float = !!mo.float; this.sea = !!mo.sea;
     const lord = !!this.def.lord;
-    let S = lord && !this.indoor ? lordSize(a, this.def.s) : this.def.s;
+    let S = lord && !this.indoor ? lordSize(a, this.def.s) : a.stBoss && a.finDef === defKey ? (a.unit && a.unit.type === "mech" ? 44 : 78) / FBOX[defKey] : this.def.s;
     const Q = this.w.quality || "med";
     this.M = buildBossModel(this.def.arch, this.th.skin, this.th.deco, S, Q);
     // 실내: 그 방의 천장 높이 40% · 좁은 쪽 폭 30% 안에 들게 줄인다 (작아지면 한 번 더 짓는다)
@@ -251,7 +266,7 @@ export class ThemedBoss {
     this.S = S;
     // 이름: "빙결 거신 보행기 '눈사태'" (스테이지 보스는 호출명)
     const call = this.th.calls[Math.floor(hash(m.seed || 0, m.si, defKey) * this.th.calls.length)];
-    this.name = lord ? a.name : `${this.th.adj} ${this.def.noun}${a.isStageBoss ? ` '${call}'` : ""}`;
+    this.name = lord || a.finDef === defKey ? a.name : `${this.th.adj} ${this.def.noun}${a.isStageBoss ? ` '${call}'` : ""}`;
     a.name = this.name;
     this._strip();
     this.unf = this.M.unfold.map((f) => ({ f, k: 0, on: false }));

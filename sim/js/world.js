@@ -9,9 +9,11 @@ import { surfOf, surfaceExtend, bindWorld, setWet, neonMatReal, shaftMatReal } f
 import { realEnv, bindReal, facadeExtend } from "./realfx.js";
 import { kitBegin, kitFinish } from "./maps/real-kit.js";
 import { archRecord, cityArch } from "./maps/city-arch.js";
+import { colFix } from "./colfix.js";
 
 const DEG = Math.PI / 180;
 const _m = new THREE.Matrix4();
+const _q2 = new THREE.Quaternion();
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _p = new THREE.Vector3();
@@ -128,6 +130,7 @@ export class World {
     }
     // 맵 전체 젖음(gfx.js): env.wet, 없으면 젖은 아스팔트를 깐 밤 맵(네온 도시)은 비 갠 뒤처럼 위를 향한 면마다 웅덩이·반사
     this.setWet(Math.max(this.wet || 0, this.env.wet ?? (this.night && this._usesWet ? 0.55 : 0)));   // 빌드 중에 정한 값(비 오는 단계)이 있으면 그보다 낮추지 않는다
+    colFix(this);
     this._finalize();
     if (this.real) this._realSoften();
     this._lodInit();
@@ -164,7 +167,7 @@ export class World {
       // 비스듬히 보이는 바닥·벽 무늬가 뭉개지지 않게 이방성 필터
       const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
       for (const m of mats) for (const k of ["map", "normalMap", "roughnessMap", "emissiveMap"]) { const t = m[k]; if (t && !texSeen.has(t) && maxAniso > 1) { texSeen.add(t); t.anisotropy = maxAniso; t.needsUpdate = true; } }
-      if (!o.isMesh || o.userData.lod === false || !o.visible) return;
+      if (!o.isMesh || o.userData.lod === false || !o.visible || (o.geometry && o.geometry.isInstancedBufferGeometry)) return;   // 셰이더로 흩어 놓은 구름은 원점의 작은 판으로 잘못 재므로 뺀다
       let sph;
       if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); sph = o.boundingSphere; }
       else { const g = o.geometry; if (!g) return; if (!g.boundingSphere) g.computeBoundingSphere(); sph = g.boundingSphere; }
@@ -518,8 +521,13 @@ export class World {
     this._add(mat, cylG(Math.round(rt * 100) / 100), _m, color, tile ? [(r * 6.28) / tile, h / tile] : null, fx || o.ao === false || h < 0.6 ? null : [0.74, 1.03]);
     if (o.col !== false) {
       const rr = Math.max(r, o.rt ?? r);
-      if (h > rr * 2) this.col.addCapsule(new THREE.Vector3(x, y + rr, z), new THREE.Vector3(x, y + h - rr, z), rr, o.tag);
-      else this.col.addBox(_p.set(x, y + h / 2, z), _s.set(rr * 0.8, h / 2, rr * 0.8), null, o.tag);
+      const r1 = o.rt ?? r, tp = Math.abs(r1 - r) > rr * 0.3 && rr > 0.8 ? 3 : 1;   // 위아래 굵기가 다르면 층층이 나눠 보이는 굵기대로 막는다
+      if (tp === 1 && h > rr * 2) this.col.addCapsule(new THREE.Vector3(x, y + rr, z), new THREE.Vector3(x, y + h - rr, z), rr, o.tag);
+      else for (let i = 0; i < tp; i++) {
+        const q = tp === 1 ? rr : r + (r1 - r) * (i + 0.5) / tp, hh = h / tp / 2; if (q < 0.15) continue; _p.set(x, y + hh * (2 * i + 1), z);
+        if (q < 1.2) this.col.addBox(_p, _s.set(q * 0.8, hh, q * 0.8), null, o.tag);
+        else for (let k = 0; k < 4; k++) this.col.addBox(_p, _s.set(q * 0.92, hh, q * 0.38), _q2.setFromAxisAngle(Y, k * Math.PI / 4), o.tag);   // 굵은 원통은 여덟모꼴로
+      }
     }
   }
 
@@ -554,7 +562,7 @@ export class World {
     _e.set(0, (o.ry ?? this.rand() * 360) * DEG, 0);
     _m.compose(_p.set(x, y, z), _q.setFromEuler(_e), _s.set(rx, ry, rz));
     this._add(o.mat || "leaf", blobG(o.k ?? ((this.rand() * 3) | 0)), _m, color, o.mat && o.mat.includes(":") ? [rx / 3, ry / 3] : null, o.grad || [0.5, 1.12]);
-    if (o.col !== false) this.col.addSphere(_p.set(x, y, z), Math.min(rx, ry, rz) * 0.9, o.tag);   // blobG 를 처음 만들 때 _p 를 쓰므로 다시 넣는다
+    if (o.col !== false) { if (Math.max(rx, ry, rz) < Math.min(rx, ry, rz) * 1.15) this.col.addSphere(_p.set(x, y, z), Math.min(rx, ry, rz) * 0.92, o.tag); else this.col.addEllipsoid(_p.set(x, y, z), _s.set(rx * 0.92, ry * 0.92, rz * 0.92), _q2.setFromEuler(_e), o.tag); }   // blobG 를 처음 만들 때 _p 를 쓰므로 다시 넣는다
   }
 
   // 임의 지오메트리를 정적 배치에 추가
@@ -743,6 +751,27 @@ export class World {
 
 // ── 게이트 ─────────────────────────────────────────────────
 const GATE_COLORS = { idle: 0xff6a12, next: 0x25ff6a, after: 0x1f9bff, done: 0x3a3f48 };
+// 레이싱 지점의 빛: 맵 바탕에 맞춘 색 · 무늬 (kind 0 안개 결 · 1 물보라 · 2 불티 · 3 도시 빛줄 · 4 홀씨 · 5 격자빛)
+//  c 다음 지점 · a 그다음 지점. 바탕과 섞이되 묻히지 않는 밝기로 고른다
+const THEME = [
+  [/^(canyon|aildune|outpost|dune|desert)/, { c: 0xffc46a, a: 0xb98a5a, k: 0 }], [/^(snow|frost|ice|glacier)/, { c: 0xbfeaff, a: 0x7fa6d8, k: 0 }], [/^(island|cliff|ailsea|sea|beach)/, { c: 0x8ff0e6, a: 0x4f9fc4, k: 1 }],
+  [/^(foundry|volcano|vault|lava)/, { c: 0xff9a4a, a: 0xb0604a, k: 2 }], [/^(city|circuit|stadium|factory|industrial|spaceport|airbase|harbor)/, { c: 0xffdf9a, a: 0x86a8d8, k: 3 }], [/^(ailwood|ail|ailsky|alien|forest|green)/, { c: 0xd9a8ff, a: 0x7f86d8, k: 4 }],
+  [/^(moon|orbit|empire|space|warship)/, { c: 0xa9d4ff, a: 0x7a84b8, k: 5 }],
+];
+export function gateTheme(world) {
+  if (world._gth) return world._gth; const id = String((world.def && world.def.id) || "").replace(/^race_/, ""); let t = (THEME.find((q) => q[0].test(id)) || [0, null])[1]; if (!t) t = world.night ? { c: 0xffdf9a, a: 0x86a8d8, k: 3 } : { c: 0xffe2a6, a: 0x8fb0d0, k: 0 };
+  return (world._gth = t);
+}
+const VEIL_FS = [
+  "float a = n2(vec2(p.x*.22+uT*.10, p.y*.55)) * .6 + n2(vec2(p.x*.5-uT*.06, p.y*1.1+3.)) * .4; a = .35 + 1.05*a;",
+  "float a = n2(vec2(p.x*.35, p.y*.5-uT*.35)); a = .35 + a*.6 + .7*smoothstep(.72,.9,n2(vec2(p.x*1.6, p.y*1.6-uT*.7)));",
+  "float a = .35 + .55*n2(vec2(p.x*.3, p.y*.4-uT*.25)) + 1.1*smoothstep(.78,.92,n2(vec2(p.x*1.9+uT*.1, p.y*1.9-uT*.8)));",
+  "float r = p.y*.55 - .02*p.x; float a = .4 + .8*smoothstep(.62,1.,1.-abs(fract(r-uT*.05)-.5)*2.) * (.55+.45*n2(vec2(p.x*.16+floor(r-uT*.05)*7.,1.)));",
+  "float a = .4 + .5*n2(vec2(p.x*.25+uT*.05, p.y*.3)) + .9*smoothstep(.76,.9,n2(vec2(p.x*1.5+uT*.12, p.y*1.5-uT*.22)));",
+  "vec2 g = abs(fract(p*.36)-.5); float a = .38 + .75*smoothstep(.42,.5,max(g.x,g.y)) + .25*n2(p*.2+uT*.05);",
+];
+const _vt = { value: 0 };   // 모든 지점이 함께 쓰는 시계 (천천히 흐른다 · 깜박임 없음)
+export const gateClock = (dt) => { _vt.value += dt; };
 const GATE_POWER = { idle: 1.7, next: 3.2, after: 2.0, done: 0.12 };
 const _l0 = new THREE.Vector3(), _l1 = new THREE.Vector3();
 
@@ -769,9 +798,11 @@ export class Gate {
     this.group.position.copy(this.pos);
     this.group.quaternion.copy(this.q);
     // 발광 막대(상태 색) + 어두운 틀 + 다음 게이트에만 켜지는 옅은 빛막
-    this.mat = toonMat({ color: 0x111111, emissive: GATE_COLORS.idle, emissiveIntensity: GATE_POWER.idle });
+    this.mat = toonMat({ color: 0x111111, emissive: GATE_COLORS.idle, emissiveIntensity: GATE_POWER.idle }); const th = (this.th = gateTheme(world));
     this.frameMat = toonMat({ color: 0x2a2f3c, spec: 0.5, shine: 50 });
-    this.veilMat = new THREE.MeshBasicMaterial({ color: GATE_COLORS.next, transparent: true, opacity: 0.06, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    this.veilMat = new THREE.MeshBasicMaterial({ color: th.c, transparent: true, opacity: 0.06, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    this.veilMat.customProgramCacheKey = () => "gv" + th.k; this.veilMat.onBeforeCompile = (sh) => { sh.uniforms.uT = _vt; sh.vertexShader = "varying vec2 vGp;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vGp = position.xy;");
+      sh.fragmentShader = "varying vec2 vGp; uniform float uT; float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }\n" + sh.fragmentShader.replace("#include <opaque_fragment>", `vec2 p = vGp; ${VEIL_FS[th.k]}\n#ifdef USE_COLOR\n diffuseColor.rgb = diffuse; a *= vColor.r;\n#endif\n diffuseColor.a *= a; outgoingLight = diffuseColor.rgb;\n#include <opaque_fragment>`); };
     this.veil = null;
     this.state = "idle";
     this.world = world;
@@ -854,7 +885,7 @@ export class Gate {
         if (i < n - 1 && k < K) { const a = i * (K + 1) + k; ix.push(a, a + K + 1, a + 1, a + 1, a + K + 1, a + K + 2); }
       }
       const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(cl, 3)); geo.setIndex(ix);
-      this.veilMat.vertexColors = true; this.veilMat.opacity = (world.night ? 0.13 : 0.22) * (n > 34 ? 0.5 : 1);   // 넓은 지점은 더 옅게
+      this.veilMat.vertexColors = true; this.veilMat.opacity = (world.night ? 0.2 : 0.36) * (n > 34 ? 0.72 : 1); if (!world.night) this.veilMat.blending = THREE.NormalBlending;   // 넓은 지점은 더 옅게
       this.veil = new THREE.Mesh(geo, this.veilMat);
       const seg = (ax, ay, bx, by) => { if (Math.hypot(bx - ax, by - ay) < 4) this._bar(V(ax, ay), V(bx, by), 0.07); };
       for (let i = 0; i < n - 1; i++) { if (F.sb[i] && F.sb[i + 1]) seg(ex(i), F.lo[i] + 0.1, ex(i + 1), F.lo[i + 1] + 0.1); if (F.st[i] && F.st[i + 1]) seg(ex(i), F.hi[i] - 0.1, ex(i + 1), F.hi[i + 1] - 0.1); }
@@ -912,7 +943,7 @@ export class Gate {
   setState(s) {
     if (this.state === s) return;
     this.state = s;
-    this.mat.emissive.setHex(GATE_COLORS[s]);
+    this.mat.emissive.setHex(s === "next" ? this.th.c : s === "after" ? this.th.a : GATE_COLORS[s]);
     this.mat.emissiveIntensity = this.power = GATE_POWER[s];
     // 지나간 게이트는 틀까지 어둡게, 다음 게이트는 빛막을 켠다
     this.mat.color.setHex(s === "done" ? 0x3a4050 : 0x111111);

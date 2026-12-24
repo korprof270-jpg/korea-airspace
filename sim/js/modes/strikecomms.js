@@ -22,6 +22,7 @@
 import { settings } from "../config.js";
 import { CAST } from "../story.js";
 import { faceCrop } from "../portraits.js";
+import { PCHARS, pilotChar } from "../garage.js";
 
 const FONT = `"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif`;   // hud.js 와 같은 글꼴 (폭 재기용)
 export const SHOW = 2.8, FADE_IN = 0.3, FADE_OUT = 0.45, GAP = 0.25, QMAX = 4;
@@ -362,7 +363,7 @@ export class StrikeComms {
   // 한 줄 넣기. o: { ttl 기다릴 수 있는 시간(초, 넘으면 버린다), front 맨 앞에, n 구역 이름 }
   push(line, o = {}) {
     if (!this.on || !line) return false;
-    const i = line.indexOf("|"), role = i > 0 ? line.slice(0, i) : "o", who = (SPEAKERS[this.camp] || {})[role] || role;
+    const i = line.indexOf("|"), role = i > 0 ? line.slice(0, i) : "o", who0 = (SPEAKERS[this.camp] || {})[role] || role, who = who0 === PCHARS[pilotChar()].who ? "강 교관" : who0;   // 내가 고른 인물이면 교관이 대신 말한다
     const nm = o.n || "다음 구역", cc = nm.charCodeAt(nm.length - 1) - 0xac00, bt = cc >= 0 && cc < 11172 ? cc % 28 : 1, J = { 으로: bt && bt !== 8 ? "으로" : "로", 을: bt ? "을" : "를", 이에요: bt ? "이에요" : "예요", 이래요: bt ? "이래요" : "래요", 이라는데: bt ? "이라는데" : "라는데" };
     const text = (i > 0 ? line.slice(i + 1) : line).replace(/\{n\}(으로|을|이에요|이래요|이라는데)?/, (_, j) => nm + (j ? J[j] : ""));   // 이름 끝소리에 맞는 조사
     if ((this.cur && this.cur.text === text) || this.q.some((x) => x.text === text)) return false;

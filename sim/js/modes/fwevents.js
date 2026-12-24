@@ -10,7 +10,7 @@ import { IN } from "../maps/fwinner.js";
 const V3 = THREE.Vector3, _a = new V3(), _b = new V3(), _c = new V3(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), _p = { x: 0, y: 0, on: false };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), HALFW = 0.12;
 const CANN = { first: 45, gap: 85, chg: 34, max: 3, hp: 460 }, BOARD = { first: 25, gap: 60, max: 2, core: 620, esc: 24 };
-const SZ = 2.5;
+const SZ = 5;
 
 export class FwEvents {
   constructor(m) {

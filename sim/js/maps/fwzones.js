@@ -9,6 +9,9 @@ import { MAPS } from "./index.js";
 import { modelHigh } from "../modeltier.js";
 import { planetTexture, ringTexture, ringGeo } from "../fleetwarholo.js";
 import { PLANETS } from "../fleetwarcore.js";
+import { hullGeo, cutZ } from "../fleetwarmap.js";
+import { shipBoxes } from "../shipwreck.js";
+import { toonMat, rustMat } from "../toon.js";
 
 const V3 = THREE.Vector3, PI = Math.PI;
 export const FW_MID = 320, FW_SIZE = 1150, FW_TOP = 700, FW_K = 0.2;   // 함대전 구역 전장: 한 변 ±1150 (전투 sim 의 ±5600 을 FW_K 배로 줄여 얹는다)
@@ -118,7 +121,7 @@ function rockMesh(w, list, lo) {
   const o = new THREE.Object3D(), c = new THREE.Color();
   for (let k = 0; k < 6; k++) {   // 큰 덩이만 촘촘하게, 작은 것은 가볍게
     const big = k > 2, L = list.filter((q, i) => i % 3 === k % 3 && (q[3] > 48) === big); if (!L.length) continue; const g = rockGeo(k % 3 + 3, big ? (lo ? 9 : 16) : (lo ? 4 : 6)), im = new THREE.InstancedMesh(g, m, L.length);
-    L.forEach(([x, y, z, a, b, d, col, e], i) => { o.position.set(x, y, z); o.rotation.set(e * 6.3, e * 17.1, e * 9.7); o.scale.set(a, b, d); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.set(col)); });
+    L.forEach(([x, y, z, a, b, d, col, e], i) => { o.position.set(x, y, z); o.rotation.set(e * 6.3, e * 17.1, e * 9.7); o.scale.set(a, b, d); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.set(col)); L[i].im = im; L[i].ix = i; });
     im.frustumCulled = false; im.userData.toonDone = true; w.scene.add(im); w.disposables.push(g, im);
   }
   w.disposables.push(m);
@@ -133,14 +136,17 @@ function puffs(w, list, color, alpha) {
   g.setAttribute("off", new THREE.InstancedBufferAttribute(o, 4)); g.setAttribute("shade", new THREE.InstancedBufferAttribute(sh, 1));
   g.instanceCount = list.length;
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { col: { value: new THREE.Color(color) }, al: { value: alpha } },
-    vertexShader: `attribute vec4 off; attribute float shade; varying vec2 vU; varying float vK; varying float vS;
-      void main(){ vU = position.xy; vec4 mv = viewMatrix * vec4(off.xyz, 1.0); float d = -mv.z; vK = smoothstep(off.w * 0.5, off.w * 2.2, d) * (1.0 - smoothstep(1800.0, 3000.0, d)); vS = shade; mv.xy += position.xy * off.w; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform vec3 col; uniform float al; varying vec2 vU; varying float vK; varying float vS;
-      void main(){ float r = dot(vU, vU); float a = (1.0 - smoothstep(0.0, 1.0, r)); a *= a; gl_FragColor = vec4(col * vS * (0.75 + 0.35 * (vU.y * 0.5 + 0.5)), a * al * vK);
+    vertexShader: `attribute vec4 off; attribute float shade; varying vec2 vU; varying float vK; varying float vS; varying vec2 vO;
+      void main(){ vU = position.xy; vO = off.xz * 0.013 + off.y * 0.007; vec4 mv = viewMatrix * vec4(off.xyz, 1.0); float d = -mv.z; vK = smoothstep(off.w * 0.5, off.w * 2.2, d) * (1.0 - smoothstep(1800.0, 3000.0, d)); vS = shade; mv.xy += position.xy * off.w; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 col; uniform float al; varying vec2 vU; varying float vK; varying float vS; varying vec2 vO;
+      float h2(vec2 p){ p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+      float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+      void main(){ float r = length(vU); if (r > 1.0) discard; vec2 q = vU * vec2(1.7, 2.6) + vO + 40.0; float n = n2(q) * 0.62 + n2(q * 2.7 + 9.0) * 0.38;
+      float a = smoothstep(0.0, 0.75, (1.0 - r) * 1.15 - (1.0 - n) * 0.62 + 0.06) * (1.0 - smoothstep(0.7, 1.0, r)); gl_FragColor = vec4(col * vS * (0.5 + 0.35 * (vU.y * 0.5 + 0.5) + 0.4 * n), a * al * vK);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` }));
-  m.frustumCulled = false; m.renderOrder = 2; w.scene.add(m);
+  m.frustumCulled = false; m.renderOrder = 2; w.scene.add(m); (w.fwPuff || (w.fwPuff = [])).push({ u: m.material.uniforms.al, a: alpha });
   w.disposables.push({ dispose() { g.dispose(); m.material.dispose(); } });
 }
 
@@ -154,10 +160,21 @@ function scaled(w) {
   W.pipe = (x1, y1, z1, x2, y2, z2, r, col, o) => w.pipe(x1 * SC, Y(y1), z1 * SC, x2 * SC, Y(y2), z2 * SC, r * SC, col, o);
   return W;
 }
+// 난파선: 실제 함선 모형을 두 동강 내어 어둡게 식은 채로 띄운다. L 은 길이(지형 틀 단위)
+function hulk(w, k, e, x, y, z, L, r, rot) {
+  const key = k + e, C = w._hulk || (w._hulk = {}); if (!C.m) { C.m = rustMat(toonMat({ color: 0x8b8780, vertexColors: true, spec: 0.4, shine: 40, rim: 0.35, rimEdge: 0.5, metal: true, env: 0.5, soft: 0.7, sheen: 0.2, side: THREE.DoubleSide }), 1.2, 1, 0.5); w.disposables.push(C.m); }
+  if (!C[key]) { const g = hullGeo(k, e, w.quality === "low" ? 0 : 1).hull; C[key] = k === "sta" ? [g] : [cutZ(g, 1, 0), cutZ(g, -1, 0)]; w.disposables.push(...C[key], g); }
+  const S = L * SC, q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(...(rot || [(r() - 0.5) * 0.9, r() * 6.3, (r() - 0.5) * 1.6]))), M = FW_MID;
+  C[key].forEach((g, i) => {
+    const m = new THREE.Mesh(g, C.m), q = q0.clone(); if (k !== "sta") q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((i ? -1 : 1) * (0.12 + r() * 0.2), (r() - 0.5) * 0.5, (r() - 0.5) * 0.7)));
+    m.position.set(x * SC, M + (y - M) * SC, z * SC).add(new V3(0, (i ? -1 : 1) * 0.05 * S, (k === "sta" ? 0 : i ? -0.16 : 0.16) * S).applyQuaternion(q0)); m.quaternion.copy(q); m.scale.setScalar(S); m.userData.toonDone = true; w.scene.add(m);
+    for (const b of shipBoxes(`hk${key}${i}`, g)) { const c = new V3(b[0], b[1], b[2]).multiplyScalar(S).applyQuaternion(q).add(m.position); w.col.addBox(c, new V3(b[3], b[4], b[5]).multiplyScalar(S), q); }
+  });
+}
 function build(w0, p, k, v) {
   const w = scaled(w0), V = VIS[p], T = TPL[k] || "open", r = w.rand, lo = w.quality === "low", M = FW_MID;
-  const RK = [], _p = new V3();
-  const rock = (x, y, z, s, c) => { const a = s * (0.8 + r() * 0.5) * SC, b = s * (0.65 + r() * 0.4) * SC, d = s * (0.8 + r() * 0.5) * SC, X = x * SC, Y = M + (y - M) * SC, Z = z * SC; RK.push([X, Y, Z, a, b, d, c ?? V.rock[(r() * 3) | 0], r()]); w0.col.addSphere(_p.set(X, Y, Z), Math.min(a, b, d) * 0.92); };
+  const RK = [], _p = new V3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+  const rock = (x, y, z, s, c) => { const a = s * (0.8 + r() * 0.5) * SC, b = s * (0.65 + r() * 0.4) * SC, d = s * (0.8 + r() * 0.5) * SC, X = x * SC, Y = M + (y - M) * SC, Z = z * SC; const q = [X, Y, Z, a, b, d, c ?? V.rock[(r() * 3) | 0], r()]; RK.push(q); _q.setFromEuler(_e.set(q[7] * 6.3, q[7] * 17.1, q[7] * 9.7)); q.col = w0.col.addEllipsoid(_p.set(X, Y, Z), new V3(a, b, d).multiplyScalar(0.9), _q); };
   // 가운데 띠(양쪽 함대 사이)에 덩이를 뿌린다. 함대가 서는 자리(x ±240 언저리)는 비운다
   const scatter = (n, s0, s1, xr, yr, c) => { for (let i = 0; i < n; i++) { const x = (r() * 2 - 1) * xr, z = (r() * 2 - 1) * 520, y = M + (r() * 2 - 1) * yr; if (Math.abs(Math.abs(x) - 250) < 70 && Math.abs(z) < 200) continue; rock(x, y, z, s0 + r() * r() * (s1 - s0), c); } };
   w.col.setTerrain(() => 0);
@@ -168,40 +185,31 @@ function build(w0, p, k, v) {
     for (let i = 0; i < 5; i++) rock((i - 2) * 62 + (r() - 0.5) * 40, M + (r() * 2 - 1) * 150, (r() * 2 - 1) * 420, 46 + r() * 34, c[i % 3]);   // 숨을 만한 큰 덩이
     for (let i = 0; i < (lo ? 16 : 30); i++) rock((r() * 2 - 1) * 620, M + (r() * 2 - 1) * 260, (r() < 0.5 ? -1 : 1) * (540 + r() * 160), 10 + r() * 30, c[i % 3]);   // 가장자리 띠
     if (k === "mine") for (let i = 0; i < 14; i++) { const x = (r() * 2 - 1) * 150, y = M + (r() * 2 - 1) * 150, z = (r() * 2 - 1) * 460; w.sph(x, y, z, 3.2, 0x2a2e36, { mat: "std:panel" }); w.sph(x, y, z, 3.5, 0xff5a3a, { mat: "glow", col: false, sy: 0.16 }); for (const d of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) w.pipe(x - d[0] * 5, y - d[1] * 5, z - d[2] * 5, x + d[0] * 5, y + d[1] * 5, z + d[2] * 5, 0.35, 0x3a3f4a, { col: false }); }
-    if (k === "debris") for (let i = 0; i < 16; i++) w.box((r() * 2 - 1) * 180, M + (r() * 2 - 1) * 170, (r() * 2 - 1) * 480, 6 + r() * 22, 1 + r() * 3, 4 + r() * 12, [0x4a505c, 0x3a3f4a, 0x5a6270][i % 3], { rx: r() * 80 - 40, ry: r() * 360, rz: r() * 60 - 30, mat: "std:panel" });
+    if (k === "debris") for (let i = 0; i < (lo ? 4 : 7); i++) hulk(w0, ["cru", "bat", "des", "car"][i % 4], i % 2, (r() * 2 - 1) * 330, M + (i % 2 ? 1 : -1) * (110 + r() * 60), (i - 3) * 130, 80 + r() * 60, r);
     puffs(w, Array.from({ length: lo ? 10 : 18 }, () => [(r() * 2 - 1) * 500, M + (r() * 2 - 1) * 200, (r() * 2 - 1) * 600, 90 + r() * 120]), dark ? 0x1a1c26 : ice ? 0x9fb6d0 : V.tint, 0.16);
   } else if (T === "cloud") {
-    const c = { acid: 0xb8a23c, heat: 0xc8683a, storm: 0x5a6688, glare: 0xd8c8a0, dust: 0xa87850 }[k] ?? V.tint;
+    const c = { acid: 0x8f8550, heat: 0xa0644a, storm: 0x565f78, glare: 0xb8ac92, dust: 0x96755a }[k] ?? V.tint;
     const L = [];
     for (let i = 0; i < (lo ? 34 : 64); i++) { const band = i % 3; L.push([(r() * 2 - 1) * 620, M + [-150, 20, 170][band] + (r() * 2 - 1) * 46, (r() * 2 - 1) * 680, 80 + r() * 150]); }   // 세 층으로 깔린 구름
     for (let i = 0; i < (lo ? 8 : 14); i++) L.push([(r() * 2 - 1) * 200, M + (r() * 2 - 1) * 170, (r() * 2 - 1) * 480, 40 + r() * 50]);
-    puffs(w, L, c, k === "storm" ? 0.5 : 0.4);
+    puffs(w, L, c, 0.42);
     scatter(lo ? 8 : 14, 8, 30, 160, 170, undefined);
     if (k === "storm" || k === "dust") for (let i = 0; i < 6; i++) { const x = (r() * 2 - 1) * 150, z = (r() * 2 - 1) * 440, y0 = M - 190 + r() * 60, h = 180 + r() * 160; for (let j = 0; j < 5; j++) rock(x + (r() - 0.5) * 16, y0 + (j + 0.5) * h / 5, z + (r() - 0.5) * 16, 13 + r() * 9); }   // 구름을 뚫고 선 기둥
   } else if (T === "open" || T === "lane") {
-    scatter(lo ? 6 : 10, 6, 20, 150, 170, undefined);
-    // 난파선 조각: 꺾인 선체 판과 뼈대
-    for (let i = 0; i < 4; i++) {
-      const x = (i - 1.5) * 70 + (r() - 0.5) * 30, y = M + (r() * 2 - 1) * 140, z = (r() * 2 - 1) * 400, ry = r() * 360, L = 50 + r() * 50;
-      w.box(x, y, z, 12 + r() * 8, 9 + r() * 6, L, 0x3e444f, { ry, rx: r() * 24 - 12, rz: r() * 30 - 15, mat: "std:panel", tile: 8 });
-      w.box(x + 6, y + 8, z + 4, 5, 5, L * 0.5, 0x545c6a, { ry: ry + 8, rz: 20, mat: "std:panel", tile: 6 });
-      for (let j = 0; j < 3; j++) w.pipe(x - 14, y + j * 4, z - L * 0.3 + j * 12, x + 16, y + 6 + j * 3, z - L * 0.2 + j * 14, 0.6, 0x2c3038, { col: false });
-    }
-    if (T === "lane") for (let i = -6; i <= 6; i++) for (const sx of [-1, 1]) { const x = sx * 46, y = M + 30 + Math.sin(i * 0.5) * 12, z = i * 76; w.box(x, y, z, 2.2, 5, 2.2, 0x3a4250, { mat: "std:panel", tile: 2 }); w.sph(x, y + 6.4, z, 1.5, sx < 0 ? 0x6fe0ff : 0xffc860, { mat: "glow", col: false }); }   // 항로 표지 (늘 켜진 등)
-    puffs(w, Array.from({ length: lo ? 8 : 14 }, () => [(r() * 2 - 1) * 600, M + (r() * 2 - 1) * 240, (r() * 2 - 1) * 640, 120 + r() * 160]), V.tint, 0.1);
+    scatter(lo ? 8 : 14, 6, 22, 170, 180, undefined);
+    // 오래된 난파선: 전열에서 벗어난 위아래 · 옆에 떠 있다
+    const n = lo ? 3 : 5; for (let i = 0; i < n; i++) { const up = i % 2 ? 1 : -1; hulk(w0, ["bat", "cru", "car", "des", "cru"][(i + v) % 5], i % 2, (i - (n - 1) / 2) * 120 + (r() - 0.5) * 50, M + up * (120 + r() * 50), (i % 3 - 1) * 300 + (r() - 0.5) * 120, 95 + r() * 60, r); }
+    if (T === "lane") for (let i = -5; i <= 5; i++) for (const sx of [-1, 1]) { const x = sx * 300, y = M - 120 + Math.sin(i * 0.5) * 12, z = i * 90; w.cyl(x, y, z, 1.6, 11, 0x3a4250, { mat: "std:panel", tile: 2 }); w.cyl(x, y + 5, z, 3.4, 1.2, 0x4a5464, { mat: "std:panel" }); w.sph(x, y + 8.6, z, 1.3, sx < 0 ? 0x6fe0ff : 0xffc860, { mat: "glow", col: false }); }   // 항로 표지 (늘 켜진 등)
+    puffs(w, Array.from({ length: lo ? 8 : 14 }, () => [(r() * 2 - 1) * 600, M + (r() * 2 - 1) * 240, (r() * 2 - 1) * 640, 150 + r() * 180]), V.tint, 0.13);
   } else {
-    // 거점: 가운데의 버려진 정거장 뼈대 — 고리 · 축 · 격납 블록 · 접시 안테나
-    const y = M - 20, st = 0x5a6474, dk = 0x343a46, gl = k === "well" || k === "magnet" ? 0xb070ff : 0x6fe0ff;
-    w.cyl(0, y - 70, 0, 9, 180, st, { mat: "std:panel", tile: 8 });
-    w.cyl(0, y + 110, 0, 4, 60, dk, { mat: "std:panel" }); w.sph(0, y + 174, 0, 3, gl, { mat: "glow", col: false });
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * PI * 2, b = ((i + 1) / 12) * PI * 2, R = 96; w.pipe(Math.cos(a) * R, y + 20, Math.sin(a) * R, Math.cos(b) * R, y + 20, Math.sin(b) * R, 4.5, st, { mat: "std:panel" }); if (i % 3 === 0) w.pipe(0, y + 20, 0, Math.cos(a) * R, y + 20, Math.sin(a) * R, 2.2, dk); if (i % 2) w.sph(Math.cos(a) * R, y + 26, Math.sin(a) * R, 1.6, gl, { mat: "glow", col: false }); }
-    for (let i = 0; i < 4; i++) { const a = i * PI / 2 + 0.4; w.box(Math.cos(a) * 44, y - 30 - i * 14, Math.sin(a) * 44, 30, 16, 22, [0x48505e, 0x586272][i % 2], { ry: -a * 57.3, mat: "std:panel", tile: 6 }); }
-    w.cyl(0, y - 96, 0, 26, 5, dk, { rt: 4, mat: "std:panel" });
-    for (const sz of [-1, 1]) { w.box(0, y - 44, sz * 150, 14, 10, 150, 0x3c424e, { mat: "std:panel", tile: 8 }); w.box(0, y - 34, sz * 220, 46, 3, 40, 0x4c5462, { mat: "std:panel", tile: 6 }); }   // 양쪽 계류 팔
-    scatter(lo ? 6 : 10, 6, 22, 170, 180, undefined);
-    puffs(w, Array.from({ length: lo ? 8 : 12 }, () => [(r() * 2 - 1) * 600, M + (r() * 2 - 1) * 240, (r() * 2 - 1) * 640, 120 + r() * 160]), V.tint, 0.1);
+    // 거점: 전열 아래에 버려진 정거장이 가로누워 있다. 떨어져 나간 조각과 계류하던 배가 둘레에 흩어진다
+    const sd = v % 2 ? 1 : -1; hulk(w0, "sta", 0, sd * 40, M - 185, sd * 60, 330, r, [0.12, 0.7 + v, 0.1]);
+    hulk(w0, "cru", 0, sd * 190, M - 150, -sd * 250, 100, r); hulk(w0, "des", 1, -sd * 170, M - 130, sd * 330, 80, r); if (!lo) hulk(w0, "car", 0, -sd * 260, M + 170, -sd * 380, 130, r);
+    scatter(lo ? 8 : 14, 6, 24, 190, 190, undefined);
+    puffs(w, Array.from({ length: lo ? 8 : 12 }, () => [(r() * 2 - 1) * 600, M + (r() * 2 - 1) * 240, (r() * 2 - 1) * 640, 120 + r() * 160]), V.tint, 0.12);
   }
-  if (RK.length) rockMesh(w0, RK, lo); w0.bloom.ink = false;   // 검은 외곽선을 끄고 빛과 그늘로만 구분한다
+  if (RK.length) rockMesh(w0, RK, lo); w0.fwRocks = RK; w0.fwPuff = w.fwPuff || [];   // 함선이 부딪히면 움직인다 (modes/fleetwar.js)
+  w0.bloom.ink = false;   // 검은 외곽선을 끄고 빛과 그늘로만 구분한다
   backdrop(w0, p, v, T === "cloud" ? 0.8 : T === "post" ? 1.1 : 1);
 }
 

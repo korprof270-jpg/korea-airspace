@@ -777,6 +777,20 @@ export const PILOT_SKILLS = [
   { id: "ace",      lv: 18, kind: "pas", name: "에이스",         tx: "시작 스킬 게이지 +20 · 충전 +6%", L: { gaugeStart: 20, gauge: 0.06 } },
 ];
 let xpOn = true;
+// ── 파일럿 캐릭터: 누구로 날지 고른다 (레벨 · 능력치는 함께 쓴다) ──
+//  st: 타고난 능력치(1 = 찍은 능력치 두 단계 몫 · 음수 = 약점) · L: 늘 붙는 특성 효과 · tr: 전투 중 특성(combat.js 의 pc) · tx: 특성 설명
+export const PCHARS = {
+  base:   { who: "",       name: "기본 파일럿", role: "이름 없는 신입",            st: { aim: 2, agi: 2, tough: 2, focus: 2, rec: 2 },   tn: "빨리 배운다", tx: "경험치 +20%" },
+  harin:  { who: "서하린", name: "서하린", role: "편대장 · 콜사인 은빛",      st: { aim: 5, agi: 2, tough: -1, focus: 3, rec: 0 },  tn: "급소 읽기",   tx: "치명타 확률 +6%", L: { crit: 0.06 } },
+  doyun:  { who: "차도윤", name: "차도윤", role: "라이벌 · 최신예기 백야",    st: { aim: 2, agi: 6, tough: -2, focus: 2, rec: 0 },  tn: "멈추지 않는다", tx: "격추하면 2초간 연사 +15% · 부스트 +10%", L: { boost: 0.1 } },
+  bau:    { who: "바우",   name: "바우",   role: "중장갑 담당 · 콜사인 곰",   st: { aim: 0, agi: -2, tough: 7, focus: 0, rec: 3 },  tn: "곰 가죽",     tx: "내구도가 절반 아래면 받는 피해 −20%" },
+  yuri:   { who: "유리",   name: "유리",   role: "전자전 · 편대 막내",        st: { aim: 0, agi: 3, tough: -2, focus: 7, rec: 0 },  tn: "먼저 잡는 눈", tx: "락온 −15% · 조준 거리 +10%", L: { lock: -0.15, range: 0.1 } },
+  hanbyul:{ who: "한별",   name: "한별",   role: "구조 드론 의무관",          st: { aim: -1, agi: 1, tough: 3, focus: 0, rec: 6 },  tn: "응급 처치",   tx: "격추할 때마다 내구도 4% 회복" },
+  luka:   { who: "루카",   name: "루카",   role: "청동 편대 에이스",          st: { aim: 4, agi: 4, tough: -1, focus: 0, rec: 1 },  tn: "기세",        tx: "연속 격추마다 연사 +6% (최대 +30%)" },
+  kang:   { who: "강 교관", name: "강 교관", role: "휴마 연합 비행단 교관",   st: { aim: 3, agi: -1, tough: 2, focus: 4, rec: 1 },  tn: "노련함",      tx: "과열 −12% · 시작 스킬 게이지 +25", L: { heat: -0.12, gaugeStart: 25 } },
+};
+export const pilotChar = () => (PCHARS[S().pl.ch] ? S().pl.ch : "base");
+export function pilotPick(id) { if (!PCHARS[id] || pilotChar() === id) return false; S().pl.ch = id; changed(); return true; }
 // 한 판을 시작할 때: 연습 모드는 경험치가 없다
 export function pilotBegin(cfg) { xpOn = !(cfg && (cfg.mode === "training" || cfg.mode === "freestyle" || cfg.training)); }
 // 대전(온라인·PvP)이 아니면 능력치를 쓴다
@@ -793,6 +807,7 @@ function pilotFix(s) {
   const a = s.pl.acct;
   if (!(o(a) && typeof a.name === "string" && /^[0-9a-f]+$/.test(a.id || "") && /^[0-9a-f]{64}$/.test(a.h || ""))) delete s.pl.acct;
   if (typeof s.pl.last !== "string") delete s.pl.last;
+  if (!Object.hasOwn(PCHARS, s.pl.ch)) delete s.pl.ch;
 }
 export const pilotLv = () => lvOfXp(S().pl.xp);
 export function pilotXp() {
@@ -801,7 +816,7 @@ export function pilotXp() {
 }
 function pilotXpAdd(n) {
   if (!xpOn || !(n > 0)) return;
-  const p = S().pl, lv0 = lvOfXp(p.xp);
+  const p = S().pl, lv0 = lvOfXp(p.xp); if (pilotChar() === "base") n *= 1.2;
   if (!gain.lv0) gain.lv0 = lv0;
   const before = p.xp; p.xp = Math.min(PXP_CUM[PILOT_MAX - 1], p.xp + n); gain.xp += p.xp - before;
   const lv1 = lvOfXp(p.xp);
@@ -828,7 +843,8 @@ export const skillOpen = (id) => skillOwns(id) || pilotLv() >= skillReq(id);
 // 능력치·패시브가 주는 효과 합 (미리보기용으로도)
 export function pilotEffect() {
   const e = {};
-  for (const id of PSTAT_IDS) { const n = pilotStat(id); if (n) for (const [k, v] of Object.entries(PSTATS[id].per)) e[k] = (e[k] || 0) + v * n; }
+  const C = PCHARS[pilotChar()]; for (const id of PSTAT_IDS) { const n = pilotStat(id) + (C.st[id] || 0) * 2; if (n) for (const [k, v] of Object.entries(PSTATS[id].per)) e[k] = (e[k] || 0) + v * n; }
+  if (C.L) for (const [key, v] of Object.entries(C.L)) e[key] = (e[key] || 0) + v;
   for (const k of PILOT_SKILLS) if (k.L && pilotLv() >= k.lv) for (const [key, v] of Object.entries(k.L)) e[key] = (e[key] || 0) + v;
   return e;
 }
@@ -837,7 +853,7 @@ function applyPilot(L) {
   for (const [k, v] of Object.entries(e)) {
     const cap = PILOT_CAP[k], cur = L[k] || 0;
     if (cap === undefined) { L[k] = cur + v; continue; }
-    const nv = cur + v;
+    const nv = cur + v; if (cap < 0 ? v > 0 : v < 0) { L[k] = nv; continue; }   // 약점은 그대로 깎는다
     L[k] = cap < 0 ? Math.min(cur, Math.max(nv, cap)) : Math.max(cur, Math.min(nv, cap));   // 이미 상한을 넘은 값은 그대로, 파일럿이 더해 넘기지는 않는다
   }
 }
@@ -881,7 +897,7 @@ function pilotPack() {
     if ((s.sk[id] || 1) > 1) sk[id] = skillLv(id);
     if (Array.isArray(s.skf[id])) skf[id] = skillBr(id);
   }
-  return { xp: Math.round(s.pl.xp * 10) / 10, pt: { ...s.pl.pt }, eq: skillEquipped(), own, sk, skf };
+  return { xp: Math.round(s.pl.xp * 10) / 10, pt: { ...s.pl.pt }, ch: pilotChar(), eq: skillEquipped(), own, sk, skf };
 }
 // 받은 진행을 검사해 적용 (손상·조작된 값은 범위로 깎는다)
 function pilotApply(p) {
@@ -889,6 +905,7 @@ function pilotApply(p) {
   if (!p || typeof p !== "object") return false;
   s.pl.xp = num(p.xp, 0, PXP_CUM[PILOT_MAX - 1]);
   s.pl.pt = {}; if (p.pt && typeof p.pt === "object") for (const id of PSTAT_IDS) s.pl.pt[id] = Math.floor(num(p.pt[id], 0, PSTAT_MAX));
+  if (typeof p.ch === "string" && PCHARS[p.ch]) s.pl.ch = p.ch;
   if (Array.isArray(p.own)) for (const id of p.own) if (typeof id === "string" && SKILLS[id] && SKILLS[id].price > 0) s.owned[`skill:${id}`] = 1;
   if (p.sk && typeof p.sk === "object") for (const id of Object.keys(SKILLS)) { const n = Math.floor(num(p.sk[id], 1, SKILL_MAX)); if (n > (s.sk[id] || 1)) { s.sk[id] = n; if (Array.isArray(p.skf && p.skf[id])) s.skf[id] = SKILL_FORK_LV.map((_, i) => (p.skf[id][i] === 1 ? 1 : 0)); } }
   if (typeof p.eq === "string" && SKILLS[p.eq] && skillOwns(p.eq)) s.eq.skill = p.eq;

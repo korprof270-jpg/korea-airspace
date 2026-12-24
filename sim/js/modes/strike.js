@@ -36,7 +36,7 @@ import { StrikeAmbush, rolePick, tierOf, cntK } from "./strikeambush.js";   // �
 import * as GP from "../garage.js";
 import { SUP, S_KEYS, S_MAX, S_COST, S_MS, SV, StrikePerks } from "./strikeperks.js";
 import { baseOf } from "../maps/stagevar.js";
-import { indoorPick, indoorSpace, indoorTheme, themeFor, DEFS as BDEFS } from "./bossdefs.js";
+import { finalPick, indoorPick, indoorSpace, indoorTheme, themeFor, DEFS as BDEFS } from "./bossdefs.js";
 import { lineOpen } from "../fairfire.js";
 import { loadRun, markLives, markWallet, wipeCount, clearRun, failRun, campOf, tierInfo, RUN_LIVES, M1_PTS } from "./strikerun.js";   // 캠페인(진영)마다 미션 1→15 진행 저장 · 난이도 단계(일반·하드·헬)
 import { StrikeComms } from "./strikecomms.js";   // 작전 중 통신 한 줄 (진영마다 지휘·관제 인물이 이야기를 잇는다)
@@ -1034,7 +1034,7 @@ export class StrikeMode extends CombatMode {
       a.name = (final && B.fname) || B.name; a.multi = n > 1;   // 여러 마리여도 이름에 숫자를 붙이지 않는다
       if (isBoss) a.isStageBoss = true; else a.isMidBoss = true;
       if (a.unit) for (const q of a.unit.parts) { q.noTarget = true; q.bossPart = a; }
-      if (final) a.stBoss = true;
+      if (final) { a.stBoss = true; const F = this.camp && finalPick(this.camp.id, this.op.n, this.s.map.id); if (F && F.name) { a.finDef = F.key; a.name = F.name; } }   // 미션마다 다른 최종 보스 (작전 화면 홀로그램과 같다)
       (a.unit ? a.unit.group : a.model).userData.rust = true;   // 모든 보스·중간 보스: 어둡고 녹슨 외피
       const type = B.unit ? (SHIPS.has(B.unit) ? "ship" : "ground") : "air";
       const br = new BossBrain(this, a, type, { center: C, stage: isBoss, extras: this.extras, R: this.st && this.st.surf ? 30 : undefined });   // 지상: 요새 안뜰 둘레에서

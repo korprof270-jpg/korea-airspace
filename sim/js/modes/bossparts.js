@@ -191,7 +191,7 @@ export class BossRig {
     this.stats = { style: "", bonus: 0 }; this.done = false; this.dome = null; this.core = null;
     const a = this.a, T = b.T, tier = (b.m.tier && b.m.tier.id) || "normal", mid = !b.stage && !a.stBoss;
     const arch = T ? T.def.arch : a.stBoss ? "final" : b.type, key = T ? T.key : a.name || "", L = ARCH_RIG[arch] || ARCH_RIG.ground;
-    this.fin = arch === "final" || !!(T && T.def.lord);   // 최종 보스는 체력이 커서 정면 돌파 부담을 줄인다 (방어 ×0.56 · 회복 절반)
+    this.fin = arch === "final" || !!(T && T.def.lord) || !!a.stBoss;   // 최종 보스는 체력이 커서 정면 돌파 부담을 줄인다 (방어 ×0.56 · 회복 절반)
     let n = a.stBoss ? 4 : b.stage ? 3 : 2; if (tier !== "normal") n = Math.min(4, n + 1);
     const rot = mid || !T ? hashS(key) % 4 : 0, roles = [];
     for (let i = 0; i < n; i++) roles.push(L[(i + rot) % L.length]);

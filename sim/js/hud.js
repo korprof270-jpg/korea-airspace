@@ -589,7 +589,7 @@ export class Hud {
     const x = L.l + (this.vis("battery") ? 108 * u : 0), y = L.t - L.batH - (L.batH ? 0 : 0), w = 70 * u, h = 16 * u;
     this.plate(x, y, w, h, { fill: MODE_COLOR[pl.flightMode] || MODE_COLOR.LOITER, skew: 0.3, lw: 2 });
     this.text(info.label, x + w / 2, y + h / 2 + 0.5 * u, { size: 11, align: "center", base: "middle", shadow: false });
-    if (this.lvl === "full") this.text(`MODE ${settings.stickMode} · ${CAM_SHORT[pl.camMode] || ""}`, x + w + 8 * u, y + h / 2 + 0.5 * u, { size: 10, base: "middle", color: HC.dim });
+    if (this.lvl === "full" && !L.touch) this.text(`MODE ${settings.stickMode} · ${CAM_SHORT[pl.camMode] || ""}`, x + w + 8 * u, y + h / 2 + 0.5 * u, { size: 10, base: "middle", color: HC.dim });
   }
 
   // 나침반 띠 + 목표 방위: 바탕 판 없이 가는 눈금과 동서남북 글자만, 반투명 (밝은 하늘 위에서도 읽히게 옅은 그림자)
