@@ -288,7 +288,8 @@ const SHIPS = {
 Object.assign(SHIPS, shipParts({ engines, turret, greeble, tower, vls }));   // 새 외관이 위의 같은 이름을 덮어쓴다
 export const shipHull = () => {
   const m = rustMat(plateMat(battleHull()), 1, 0.62, 0.8), prev = m.onBeforeCompile, key = m.customProgramCacheKey.call(m);
-  m.onBeforeCompile = function (sh, r) { prev.call(this, sh, r); sh.fragmentShader = sh.fragmentShader.replaceAll("uRust.y", "( uRust.y * ( vColor.b > vColor.r * 1.02 ? 0.22 : 1.0 ) )"); };   // 푸른 기가 도는 아군 도장은 녹이 덜 슨다
+  m.onBeforeCompile = function (sh, r) { prev.call(this, sh, r); sh.fragmentShader = sh.fragmentShader.replaceAll("uRust.y", "( uRust.y * ( vColor.b > vColor.r * 1.02 ? 0.1 : 0.8 ) )")
+    .replace("base *= 0.72 + 0.5 * r2.g;", "float cl = vColor.b > vColor.r * 1.02 ? 1.0 : 0.35; base *= mix( 0.72 + 0.5 * r2.g, 1.12, cl * 0.85 );").replace("run ) * 0.75 )", "run ) * 0.75 * ( 1.0 - cl * 0.85 ) )"); };   // 푸른 기가 도는 아군 도장은 녹이 덜 슨다
   m.customProgramCacheKey = () => key + "|side"; return m;
 };
 // k 뒤에 모양 글자를 붙일 수 있다 (bat|b)
@@ -304,15 +305,15 @@ const PLATE = /* glsl */ `
     if ( plV > 0.74 ) { vec2 g2 = g * vec2( 2.0, 2.0 ); f = fract( g2 ); vec2 i2 = floor( g2 ); plV = fract( sin( dot( i2, vec2( 39.35, 11.135 ) ) ) * 24634.634 ); g = g2; }
     vec2 e = min( f, 1.0 - f ) / max( abs( fw / vec2( 0.075 + 0.11 * rh, 0.031 ) ), vec2( 1e-5 ) ); float far = clamp( 0.0032 / px, 0.0, 1.0 );
     float seam = ( 1.0 - smoothstep( 0.3, 1.1, min( e.x, e.y ) ) ) * far;
-    diffuseColor.rgb *= ( 1.0 - 0.42 * seam ) * mix( 1.0, 0.86 + 0.28 * plV, 0.35 + 0.65 * far );
+    diffuseColor.rgb *= ( 1.0 - 0.42 * seam ) * mix( 1.0, 0.91 + 0.18 * plV, 0.35 + 0.65 * far );
     // 판 모서리의 깎인 면 · 판마다 조금씩 다른 기울기 · 환기 격자 · 잔 이음새 · 흘러내린 때 (법선은 아래 PLATE_N 이 기울인다)
-    plFar = far; plPu = pu; vec2 bv = smoothstep( vec2( 0.13, 0.2 ), vec2( 0.03, 0.05 ), min( f, 1.0 - f ) ) * sign( f - 0.5 ); plB = bv * 0.55 + ( vec2( fract( plV * 7.31 ), fract( plV * 13.7 ) ) - 0.5 ) * 0.3;
+    plFar = far; plPu = pu; vec2 bv = smoothstep( vec2( 0.13, 0.2 ), vec2( 0.03, 0.05 ), min( f, 1.0 - f ) ) * sign( f - 0.5 ); plB = bv * 0.55 + ( vec2( fract( plV * 7.31 ), fract( plV * 13.7 ) ) - 0.5 ) * 0.2;
     float nr = clamp( 0.0011 / px - 0.25, 0.0, 1.0 ); vec2 g4 = fract( g * vec2( 3.0, 4.0 ) + plV * 5.0 ), e4 = min( g4, 1.0 - g4 ); float hp = fract( plV * 91.7 );
     if ( hp > 0.55 ) diffuseColor.rgb *= 1.0 - 0.3 * nr * ( 1.0 - smoothstep( 0.03, 0.09, min( e4.x, e4.y ) ) );
     if ( hp < 0.16 ) { vec2 c = abs( f - 0.5 ); plVent = step( c.x, 0.36 ) * step( c.y, 0.3 ); float sl = abs( fract( f.x * 9.0 ) - 0.5 ); diffuseColor.rgb *= 1.0 - plVent * ( 0.3 + 0.35 * nr * smoothstep( 0.32, 0.18, sl ) ); plB += vec2( ( fract( f.x * 9.0 ) - 0.5 ) * 1.2 * nr, 0.0 ) * plVent; }
-    else if ( hp > 0.93 ) diffuseColor.rgb *= mix( 1.0, 1.32, far );
+    else if ( hp > 0.93 ) diffuseColor.rgb *= mix( 1.0, 1.18, far );
     else if ( hp > 0.88 && vColor.r >= vColor.b ) diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 1.35, 0.72, 0.5 ), far * 0.8 );
-    float dr = fract( sin( floor( pu.x / 0.0042 ) * 91.3 + id.y * 17.0 ) * 4371.3 ); diffuseColor.rgb *= 1.0 - 0.3 * nr * step( 0.72, dr ) * smoothstep( 0.0, 1.0, f.y ) * step( 0.5, an.x );
+    float dr = fract( sin( floor( pu.x / 0.0042 ) * 91.3 + id.y * 17.0 ) * 4371.3 ); diffuseColor.rgb *= 1.0 - 0.12 * nr * step( 0.72, dr ) * smoothstep( 0.0, 1.0, f.y ) * step( 0.5, an.x );
     vec2 w = pu / vec2( 0.0062, 0.0115 ), wi = floor( w ), wf = abs( fract( w ) - 0.5 ); float wr = fract( sin( dot( wi, vec2( 7.13, 157.31 ) ) ) * 9631.17 ), wl = fract( sin( wi.y * 41.7 + floor( wi.x / 9.0 ) * 17.3 ) * 731.3 );
     plWin = step( 0.74, wl ) * step( 0.35, wr ) * step( 0.6, an.x ) * ( 1.0 - smoothstep( 0.2, 0.3, wf.x ) ) * ( 1.0 - smoothstep( 0.1, 0.16, wf.y ) ) * clamp( 0.0024 / px - 0.35, 0.0, 1.0 );
   }`;

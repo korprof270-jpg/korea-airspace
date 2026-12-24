@@ -353,7 +353,15 @@ function hdImage(name, max) {
 }
 // 하늘 전천구(등장방형) 만들기: 그림을 한 변 180° 로 펴고 거울로 이어 360° 를 채운다. band 위·아래는 가장자리 색으로 번지게
 //  mode "space": 그림이 적도 둘레 / "sky": 그림 아래끝이 지평선 바로 아래
+// 우주 사진 왼쪽 아래의 고리 행성을 오른쪽 성운을 뒤집어 덮는다 (맵에 진짜 행성이 있어 둘로 보이고, 이음매에서 고리가 꺾였다)
+function noPlanet(img) {
+  const w = img.width, h = img.height, mk = () => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }, a = mk(), b = mk(), x = a.getContext("2d"), y = b.getContext("2d");
+  y.translate(w, 0); y.scale(-1, 1); y.drawImage(img, w / 2, 0, w / 2, h, w / 2, 0, w / 2, h); y.setTransform(1, 0, 0, 1, 0, 0);
+  const g = y.createLinearGradient(0, h * 0.36, 0, h * 0.5); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "#000"); y.globalCompositeOperation = "destination-in"; y.fillStyle = g; y.fillRect(0, 0, w, h);
+  x.drawImage(img, 0, 0); x.drawImage(b, 0, 0); return a;
+}
 function skyCanvas(img, mode, W) {
+  if (mode === "space") img = noPlanet(img);
   const H = W / 2, c = document.createElement("canvas"); c.width = W; c.height = H;
   const x = c.getContext("2d"), hw = W / 2, hh = hw * (img.height / img.width);
   const y0 = mode === "sky" ? H / 2 + H * 0.03 - hh : (H - hh) / 2;
