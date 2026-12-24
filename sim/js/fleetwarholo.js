@@ -381,10 +381,16 @@ export function drawWire(g, model, cx, cy, size, yaw, pit, color, alpha, lw = 1.
   }
   g.restore();
 }
+const KNAME = { des: "구축함", cru: "순양함", bat: "전함", car: "항모", flag: "기함", sta: "요새" }, josa = (n) => ((n.charCodeAt(n.length - 1) - 0xac00) % 28 ? "을" : "를");
 const HCOL = "#7fe8ff", HWARN = "#ffb070", HRED = "#ff8a78";
 export class HoloUI {
   constructor() { this.reset(); }
   reset() { this.pan = null; this.q = []; this.icon = null; this.notes = []; this.badge = null; this.t = 0; this.tg = null; }
+  // 격침: 가운데 위에 배 모양이 두 동강 나며 이름이 뜬다. 내가 잡은 배는 크게, 아군이 잡은 배는 한 줄로
+  kill(e) {
+    const n = KNAME[e.k] || "함선"; if (e.side === 1 && e.my) { this.kq = this.kq || []; if (this.kq.length < 3) this.kq.push({ k: e.k, n, bp: e.bp, age: 0 }); return; }
+    if (this.notes.length < 3) this.notes.push({ txt: e.side ? `아군이 ${n}${josa(n)} 격침` : `아군 ${n} 침몰`, sd: e.side ? 0 : 1, age: 0, dur: 2.4 });
+  }
   // B.pev 의 사건 하나를 받는다. B: 전투(함선 정보 조회용)
   push(e, B) {
     if (e.t === "ph") {
@@ -405,6 +411,7 @@ export class HoloUI {
     const P = this.pan;
     if (P) { P.age += dt; if (P.age > P.dur + 0.7) { this.pan = null; if (P.kind === "op" && this.icon) this.icon.shown = 1; } }
     for (let i = this.notes.length - 1; i >= 0; i--) { this.notes[i].age += dt; if (this.notes[i].age > this.notes[i].dur) this.notes.splice(i, 1); }
+    if (this.kq && this.kq.length) { const q = this.kq[0]; q.age += dt; if (q.age > (this.kq.length > 1 ? 1.5 : 2.8)) this.kq.shift(); }
     if (this.badge) { this.badge.age += dt; if (this.badge.age > 4.4) this.badge = null; }
   }
   _box(g, x, y, w, h, a, col, u) {
@@ -451,6 +458,7 @@ export class HoloUI {
       g.save(); g.globalAlpha *= k * 0.95; this._box(g, x, y, w, 26 * u, 1, n.sd ? HRED : n.res ? (n.res > 0 ? "#9fffb0" : HWARN) : col, u);
       h.text(n.txt, L.cx, y + 14 * u, { size: n.big ? 15 : 13, color: n.sd ? "#ffd0c8" : "#eaffff", shadow: false, align: "center", base: "middle" }); g.restore(); ny += 32 * u;
     }
+    if (this.kq && this.kq.length) this._kill(h, this.kq[0], u);
     if (this.badge) this._badge(h, u);
     if (B.cn) this._cannon(h, B, u);
     g.restore();
@@ -464,16 +472,27 @@ export class HoloUI {
     if (G) this.gL = `${G.n} · ${G.tip}`; if (this.gK > 0.03 && this.gL) { g.globalAlpha *= this.gK; h.text(this.gL, h.L.cx, y + 21 * u, { size: 12, color: "#ffe2a8", align: "center" }); if (c) { g.fillStyle = "rgba(255,226,168,0.75)"; g.fillRect(h.L.cx - w * 0.3 * (1 - c.t / c.T), y + 27 * u, w * 0.6 * (1 - c.t / c.T), 2 * u); } }
     g.restore(); return (this.gK > 0.03 ? 46 : 22) * u;
   }
-  _iconRect(h) { const u = h.u; return { x: h.L.l + 8 * u, y: h.L.t + 6 * u, w: 200 * u, h: 44 * u }; }
+  _kill(h, q, u) {
+    const g = h.g, a = sstep(q.age / 0.3) * sstep((2.8 - q.age) / 0.7), w = 268 * u, hh = 58 * u, x = h.L.cx - w / 2, y = h.H * 0.27 - hh / 2, sp = sstep((q.age - 0.25) / 1.3), M = wireModel(q.k), cx = x + 52 * u, cy = y + hh / 2, sz = 26 * u;
+    g.save(); g.globalAlpha *= a; this._box(g, x, y, w, hh, 0.95, "#ffd88a", u);
+    for (const s of [-1, 1]) { g.save(); g.beginPath(); g.rect(s < 0 ? x : cx + sp * 9 * u, y, s < 0 ? cx - x - sp * 9 * u : w, hh); g.clip(); g.translate(s * sp * 9 * u, sp * 5 * u * (s < 0 ? 1 : -0.4)); g.translate(cx, cy); g.rotate(s * sp * 0.22); g.translate(-cx, -cy); drawWire(g, M, cx, cy, sz, PI / 2, 0.35, "#ff8a78", 1 - sp * 0.55, 1.3 * u); g.restore(); }
+    h.text(`${q.n} 격침`, x + 104 * u, y + 24 * u, { size: 20, color: "#fff2d6", shadow: false }); h.text(`전투 포인트 +${Math.round(q.bp)}`, x + 104 * u, y + 44 * u, { size: 12, color: "#ffd88a", shadow: false }); g.restore();
+  }
+  _iconRect(h) { const u = h.u; return { x: h.L.l + 8 * u, y: h.L.t + 6 * u, w: 226 * u, h: 92 * u }; }
   _icon(h, B, u) {
     const I = this.icon, r = this._iconRect(h), g = h.g, P = this.pan; if (P && P.kind === "op") return;
-    const k = I.shown ? 1 : 0.7; g.save(); g.globalAlpha *= k;
-    this._box(g, r.x, r.y, r.w, r.h, 0.8, I.done < 0 ? HWARN : HCOL, u);
-    drawWire(g, wireModel(I.k), r.x + 22 * u, r.y + 22 * u, 14 * u, 0.9, 0.42, HCOL, 0.85, 1 * u);
-    h.text(`${I.i + 1}/${I.N}  ${I.title}`, r.x + 44 * u, r.y + 14 * u, { size: 11, color: "#eaffff", shadow: false });
-    h.text(I.line, r.x + 44 * u, r.y + 28 * u, { size: 10, color: "#9fdcec", shadow: false });
-    const prog = this.icProg = (this.icProg === undefined || this.icI !== I.i ? 0 : this.icProg) + ((B.pl && B.pl[I.i] ? clampH(B.pl[I.i].v / Math.max(1, B.pl[I.i].n), 0, 1) : 0) - (this.icProg || 0)) * 0.1; this.icI = I.i;
-    g.fillStyle = "rgba(127,232,255,0.18)"; g.fillRect(r.x + 44 * u, r.y + 35 * u, r.w - 54 * u, 3 * u); g.fillStyle = HCOL; g.fillRect(r.x + 44 * u, r.y + 35 * u, (r.w - 54 * u) * prog, 3 * u);
+    const k = I.shown ? 1 : 0.7, PL = B.pl || []; g.save(); g.globalAlpha *= k;
+    // 홀로그램 임무판: 위로 퍼지는 빛 받침 위에 지금 임무, 그 아래로 다음 임무들
+    const gr = g.createLinearGradient(0, r.y + r.h, 0, r.y); gr.addColorStop(0, "rgba(127,232,255,0.2)"); gr.addColorStop(1, "rgba(127,232,255,0.02)"); g.fillStyle = gr; g.beginPath(); g.moveTo(r.x + 22 * u, r.y + r.h); g.lineTo(r.x + r.w - 22 * u, r.y + r.h); g.lineTo(r.x + r.w, r.y); g.lineTo(r.x, r.y); g.fill();
+    this._box(g, r.x, r.y, r.w, r.h, 0.7, I.done < 0 ? HWARN : HCOL, u);
+    drawWire(g, wireModel(I.k), r.x + 28 * u, r.y + 28 * u, 18 * u, this.t * 0.5, 0.42, HCOL, 0.85, 1.1 * u);
+    h.text(I.title, r.x + 58 * u, r.y + 18 * u, { size: 14, color: "#eaffff", shadow: false });
+    h.text(I.line, r.x + 58 * u, r.y + 33 * u, { size: 11, color: "#9fdcec", shadow: false });
+    const prog = this.icProg = (this.icProg === undefined || this.icI !== I.i ? 0 : this.icProg) + ((PL[I.i] ? clampH(PL[I.i].v / Math.max(1, PL[I.i].n), 0, 1) : 0) - (this.icProg || 0)) * 0.1; this.icI = I.i;
+    g.fillStyle = "rgba(127,232,255,0.18)"; g.fillRect(r.x + 58 * u, r.y + 41 * u, r.w - 70 * u, 4 * u); g.fillStyle = HCOL; g.fillRect(r.x + 58 * u, r.y + 41 * u, (r.w - 70 * u) * prog, 4 * u);
+    for (let q = 0; q < I.N; q++) { g.fillStyle = q < I.i ? (PL[q] && PL[q].res === false ? HWARN : HCOL) : q === I.i ? "#eaffff" : "rgba(127,232,255,0.25)"; g.fillRect(r.x + 10 * u + q * 7 * u, r.y + 50 * u, 5 * u, 3 * u); }
+    for (let q = 1; q < 3; q++) { const N = PL[I.i + q]; if (N) h.text(`${I.i + q + 1}. ${N.op || (this.pht && this.pht[N.k] ? this.pht[N.k][0] : "")}`, r.x + 12 * u, r.y + (52 + q * 15) * u, { size: 11, color: q === 1 ? "#a9d8e6" : "#7fa9b8", shadow: false }); }
+    if (this.bp >= 0) { h.text("포인트", r.x + r.w - 40 * u, r.y + 84 * u, { size: 10, color: "#d9c08a", align: "right", shadow: false }); h.text(`${Math.floor(this.bp)}`, r.x + r.w - 10 * u, r.y + 84 * u, { size: 15, color: "#ffd88a", align: "right", shadow: false, mono: true }); }
     if (I.tl && B.ph) {
       const left = clampH(1 - (B.t - B.pl[I.i].t0) / I.tl, 0, 1), sm = this.tlS === undefined || this.tlI !== I.i ? 1 : this.tlS; this.tlS = sm + (left - sm) * 0.15; this.tlI = I.i;
       const y = r.y + r.h + 4 * u, w = r.w; g.fillStyle = "rgba(255,176,112,0.16)"; g.fillRect(r.x, y, w, 4 * u); g.fillStyle = left > 0.3 ? HCOL : HWARN; g.fillRect(r.x, y, w * this.tlS, 4 * u);

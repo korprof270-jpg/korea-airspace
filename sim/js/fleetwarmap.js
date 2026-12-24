@@ -679,6 +679,26 @@ export class SpaceBattle {
       this.deb.push({ x, y, z, vx: Math.cos(a) * Math.cos(e) * v, vy: Math.sin(e) * v, vz: Math.sin(a) * Math.cos(e) * v, rx: hsh(i, 9) * 6, ry: hsh(i, 10) * 6, sx: (hsh(i, 11) - 0.5) * 3, sy: (hsh(i, 12) - 0.5) * 3, sc: size * (0.3 + hsh(i, 13) * 0.9), t: 0, T: 6 + hsh(i, 14) * 4, hot: hsh(i, 15) < 0.35 ? 1 : 0 });
     }
   }
+  // 사방으로 뻗어 나가는 불똥 줄기
+  burst(x, y, z, r, n) {
+    n = Math.round(n * this.Q.fxm); const k = (this.t * 53) | 0;
+    for (let i = 0; i < n; i++) { const a = hsh(i, k) * PI * 2, u = hsh(i + 5, k) * 2 - 1, q = Math.sqrt(1 - u * u), v = r * (3 + hsh(i + 9, k) * 4); for (let j = 0; j < 3; j++) { const w = v * (1 - j * 0.13); this.spr(0, x, y, z, Math.cos(a) * q * w, u * w, Math.sin(a) * q * w, 1.3 + hsh(i, 7) * 0.8, r * (0.16 - j * 0.03), r * 0.05, j ? 0xff8a3a : 0xffd9a0, 0.85 - j * 0.2, 1.5); } }
+  }
+  // 큰 폭발: 하얀 속불 → 여러 갈래 불덩이 → 퍼지는 물결 고리 → 검은 연기. 밝기는 0.3초에 걸쳐 오른다
+  blast(x, y, z, r, big = 0) {
+    const q = this.Q.fxm, k = (this.t * 91) | 0, H = (i, j) => hsh(i + j * 31, k) - 0.5;
+    this.spr(0, x, y, z, 0, 0, 0, 2.8, r * 1.6, r * 5.2, 0xffe6bc, 1); this.spr(0, x, y, z, 0, 0, 0, 4.2, r * 2.2, r * 8.5, 0xe0602a, 0.6);
+    for (let i = 0, n = Math.round((big ? 9 : 5) * q) + 1; i < n; i++) { const a = H(i, 1) * 2, b = H(i, 2) * 1.2, c = H(i, 3) * 2; this.spr(0, x + a * r * 0.7, y + b * r * 0.7, z + c * r * 0.7, a * r * 1.3, b * r * 1.3, c * r * 1.3, 2.8 + hsh(i, 5), r * 1.3, r * 3.8, i % 3 ? 0xff8a36 : 0xffc070, 0.85, 1); }
+    const n = Math.round((big ? 40 : 18) * q), tx = H(1, 9), tz = H(2, 9); for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2, c = Math.cos(a), s = Math.sin(a), v = r * 5.2; this.spr(0, x, y, z, c * v, (c * tx + s * tz) * v * 0.8, s * v, 2.3, r * 0.42, r * 0.16, 0xffcf96, 0.95, 0.9); }
+    for (let i = 0, m = Math.round((big ? 10 : 4) * q); i < m; i++) { const a = H(i, 6) * 2, b = H(i, 7), c = H(i, 8) * 2; this.spr(1, x, y, z, a * r * 1.6, b * r * 1.6, c * r * 1.6, 6, r * 1.1, r * 4.4, 0x26221e, 0.38, 1); }
+    this.burst(x, y, z, r * (big ? 1.4 : 1.2), big ? 22 : 8);
+  }
+  // 전투기 격추: 불덩이가 부풀고 불똥과 조각이 튄다. 바로 코앞이면 눈을 가리지 않게 줄인다
+  fboom(x, y, z, k = 1) {
+    const c = this.host ? this.host.camLocal : this.cam.v, d = Math.hypot(x - c.x, y - c.y, z - c.z); if (this.host && d > 4200) { this.spr(0, x, y, z, 0, 0, 0, 0.9, 14, 60, 0xff8a50, 0.8); return; }
+    const S = Math.min(130 * k, d * 0.3); if (!this.host) { this.boom(x, y, z, S * 0.6); this.debris(x, y, z, 4, 4, 80); return; }
+    this.blast(x, y, z, S * 0.55); this.debris(x, y, z, 9, S * 0.07, S * 1.6); this.later.push({ t: 0.28, x: x + (Math.random() - 0.5) * S * 0.5, y: y - S * 0.12, z: z + (Math.random() - 0.5) * S * 0.5, size: S * 0.6 });
+  }
   // 큰 함선이 터질 때 옆으로 퍼지는 파편 구름 고리
   ring(x, y, z, r) {
     const n = Math.round(18 * this.Q.fxm);
@@ -704,10 +724,11 @@ export class SpaceBattle {
         this.bolt(_v, _v2, SIDE[e.side], 2.6, clamp(_v.distanceTo(_v2) / 2400, 0.1, 0.4), 70, 1);
       } else if (e.t === "mhit") { const t = S[e.id]; if (t && t.sh > 0) this.shieldAt(t, e.x, e.y, e.z, e.x * 2 - t.x, e.y * 2 - t.y, e.z * 2 - t.z, 1.25); this.boom(e.x, e.y, e.z, 95, 0.75); this.debris(e.x, e.y, e.z, 4, 5, 90); }
       else if (e.t === "mboom") this.boom(e.x, e.y, e.z, 34, 0.55);
-      else if (e.t === "fkill") { this.spr(0, e.x, e.y, e.z, 0, 0, 0, 0.7, 8, 36, e.side ? 0xff8a50 : 0x9fe8ff, 0.8); this.spr(1, e.x, e.y, e.z, 0, -6, 0, 2.2, 10, 44, 0x2a2724, 0.45, 0.8); if (this.Q.fxm > 0.6) this.debris(e.x, e.y, e.z, 4, 3.4, 80); }
+      else if (e.t === "fkill") this.fboom(e.x, e.y, e.z);
       else if (e.t === "msl") { const a = S[e.a]; if (a) this.spr(0, a.x, a.y, a.z, 0, 0, 0, 0.6, a.r * 0.15, a.r * 0.5, 0xffe0a0, 0.55); }
       else if (e.t === "kill") {
-        const s = S[e.id], r = s.r * (this.host ? (this.host.sz || 1) / 2.5 : 1); this.boom(s.x, s.y, s.z, r * 2.2); this.ring(s.x, s.y, s.z, r);
+        const s = S[e.id], r = s.r * (this.host ? (this.host.sz || 1) / 2.5 : 1); if (this.host) this.blast(s.x, s.y, s.z, r * 1.5, 1); else this.boom(s.x, s.y, s.z, r * 2.2); this.ring(s.x, s.y, s.z, r * (this.host ? 1.6 : 1));
+        if (this.host && this.near(s.x, s.y, s.z, 5200)) { this.debris(s.x, s.y, s.z, e.k === "des" ? 10 : 22, r * 0.13, r * 0.8); this.later.push({ t: 0.5, x: s.x + s.r * 0.3, y: s.y + s.r * 0.1, z: s.z, size: r * 3 }, { t: 1.1, x: s.x - s.r * 0.35, y: s.y, z: s.z, size: r * 3.6 }); }
         this.wrecks.set(e.id, { t: 0, rx: (hsh(e.id, 1) - 0.5) * 0.25, ry: (hsh(e.id, 2) - 0.5) * 0.25, rz: (hsh(e.id, 3) - 0.5) * 0.3, sp: s.sp, x: s.x, y: s.y, z: s.z, yaw: s.yaw, pit: s.pit, rol: s.rol, fx: Math.sin(s.yaw) * Math.cos(s.pit), fy: Math.sin(s.pit), fz: Math.cos(s.yaw) * Math.cos(s.pit) });
         const n = e.k === "sta" ? 14 : e.k === "des" ? 4 : e.k === "cru" ? 7 : 11;
         for (let i = 0; i < n; i++) this.later.push({ t: 0.25 + i * (e.k === "sta" ? 0.35 : 0.22), x: s.x + (hsh(e.id + i, 1) - 0.5) * r * 1.3, y: s.y + (hsh(e.id + i, 2) - 0.5) * r * 0.4, z: s.z + (hsh(e.id + i, 3) - 0.5) * r * 1.3, size: r * (0.5 + 0.5 * hsh(i, e.id)) });
@@ -719,7 +740,7 @@ export class SpaceBattle {
         if (s && !s.dead) { const L = this._len(s), q = _v.set(e.x - s.x, e.y - s.y, e.z - s.z).applyQuaternion(_q3.copy(this._rot(s)).invert()).multiplyScalar(1 / L); if (Math.abs(q.z) < 0.48 && this.near(e.x, e.y, e.z, 3200)) this.partBreak(s, "pl", clamp(q.x, -0.1, 0.1), clamp(q.y, -0.06, 0.06), q.z); s.lm = s.lm || { r: 0, p: 0, vr: 0, vp: 0 }; s.lm.vr += Math.sign(q.x || 1) * 0.12 * e.k; }
         if (this.onRock) this.onRock(e);
       } else if (e.t === "mod") { const s = S[e.id]; if (s && !s.dead) { const p = this.modSpot(s); this.partBreak(s, "mod", p[0], p[1], p[2]); }
-      } else if (e.t === "warp") { const s = S[e.id]; if (s) this.spr(0, s.x, s.y, s.z, 0, 0, 0, 2.6, s.r * 0.4, s.r * 2.6, e.side ? 0xff8a60 : 0x7fd8ff, 0.7, 0); }
+      } else if (e.t === "warp") { const s = S[e.id]; if (s && s.gone) for (let q = 0; q < 12; q++) this.spr(0, s.x + Math.sin(s.yaw) * q * s.r * 0.5, s.y, s.z + Math.cos(s.yaw) * q * s.r * 0.5, 0, 0, 0, 1 + q * 0.06, s.r * 0.35, s.r * 0.12, e.side ? 0xff8a60 : 0x7fd8ff, 0.55); if (s && !e.in) this.spr(0, s.x, s.y, s.z, 0, 0, 0, 2.6, s.r * 0.4, s.r * 2.6, e.side ? 0xff8a60 : 0x7fd8ff, 0.7, 0); }
     }
     L.length = 0;
   }
@@ -743,10 +764,19 @@ export class SpaceBattle {
       if (s.k === "sta") rol = this.t * 0.05; else if (!wr) { this._limp(s, dt); rol += s.lr || 0; pit += s.lp || 0; }
       _q.setFromEuler(_e.set(-pit, yaw, rol, "YXZ")); let sx = L * kt, sz = L * kt;
       if (s.warp > 0) {
-        if (!s.wt) s.wt = s.fwarp || Math.max(2.6, s.warp); const u = clamp(s.warp / s.wt, 0, 1), a0 = hsh(s.id, 77) * PI * 2, off = (s.wt > 3 ? 2600 : 600) * u * u;
-        if (this.tmp.length < 260) this.tmp.push([x + Math.cos(a0) * off, y + (hsh(s.id, 78) - 0.5) * off * 0.3, z + Math.sin(a0) * off, L * (0.25 + 0.9 * (1 - u)) + 24, s.side, 0.35 + 0.65 * (1 - u), s.side ? 0xff9a70 : 0x9fe4ff]);
-        if (u > 0.3) continue;
-        const w = u / 0.3; sx = L * (1 - w * 0.85) * 0.8; sz = L * (1 + w * 2.2);
+        if (!s.wt) s.wt = s.fwarp || Math.max(2.6, s.warp); const u = clamp(s.warp / s.wt, 0, 1), fx = Math.sin(yaw), fz = Math.cos(yaw), IN = 0.9, col = s.side ? 0xff9a70 : 0x9fe4ff;
+        if (s.warp > IN) {   // 도착할 자리의 공간이 먼저 갈라지고, 둘레의 먼지가 빨려 든다
+          const g0 = 1 - (s.warp - IN) / Math.max(0.3, s.wt - IN); if (this.tmp.length < 240) for (let q = -3; q <= 3; q++) { const o = q * L * 0.17 * (0.3 + 0.7 * g0); this.tmp.push([x - fx * o, y, z - fz * o, L * (0.05 + 0.13 * g0) * (1 - Math.abs(q) * 0.16), s.side, 0.5 * g0 * (1 - Math.abs(q) * 0.18), col]); }
+          if (this.near(x, y, z, 6500) && ((this.t * 30 | 0) + s.id) % 4 === 0) { const a = Math.random() * PI * 2, R = L * (0.7 + Math.random() * 0.5), cx = Math.cos(a) * R, cy = Math.sin(a) * R; this.spr(0, x + cx * fz, y + cy, z - cx * fx, -cx * fz * 1.1, -cy * 1.1, cx * fx * 1.1, 0.85, L * 0.03, L * 0.012, col, 0.7, 0.2); }
+          continue;
+        }
+        const w = s.warp / IN, D = L * 0.6 + 3000 * w * w * w; x -= fx * (D - L * 0.6); z -= fz * (D - L * 0.6); sx = L * (1 - w * 0.6); sz = L * (1 + w * 3.4);   // 뒤에서 길게 늘어진 채 튀어나와 멈춘다
+        if (this.tmp.length < 230) for (let q = 1; q <= 9; q++) { const o = L * 0.5 + q * (L * 0.16 + 230 * (1 - Math.abs(w - 0.5))); this.tmp.push([x - fx * o, y, z - fz * o, L * 0.2 * (1 - q * 0.075), s.side, 0.6 * (1 - q / 10) * Math.min(1, (1 - w) * 4), col]); }
+        s.wIn = 1;
+      } else if (s.wIn) {   // 도착: 잔광이 꼬리로 남고, 앞쪽으로 물결이 퍼진다
+        s.wIn = 0; const fx = Math.sin(yaw), fz = Math.cos(yaw), col = s.side ? 0xff9a70 : 0x9fe4ff, n = Math.round(16 * this.Q.fxm);
+        for (let q = 0; q < n; q++) { const a = (q / n) * PI * 2, cx = Math.cos(a), cy = Math.sin(a), v = L * 1.3; this.spr(0, x + cx * fz * L * 0.12, y + cy * L * 0.12, z - cx * fx * L * 0.12, cx * fz * v, cy * v, -cx * fx * v, 1.5, L * 0.07, L * 0.03, col, 0.6, 1.6); }
+        for (let q = 1; q < 9; q++) this.spr(0, x - fx * (L * 0.4 + q * L * 0.22), y, z - fz * (L * 0.4 + q * L * 0.22), 0, 0, 0, 1.9 - q * 0.1, L * 0.16, L * 0.05, col, 0.5 * (1 - q / 10));
       }
       _m.compose(_v.set(x, y, z), _q, _s.set(sx, sx, sz)); const i = hm.n++; hm.im.setMatrixAt(i, _m); hm.dm.setX(i, s.dmg ? holeRow(s.id) : 0); if (s.dmg && s.warp <= 0) this._scars(s, x, y, z, L * kt, dt, cd); if (!wr && s.rl && s.warp <= 0) this._mod(s, x, y, z, L);
       if (wr) _c.setScalar(0.28); else if (s.side) _c.setScalar(0.95); else _c.setRGB(0.98, 1.16, 1.34); hm.im.setColorAt(i, _c);   // 아군은 푸른 강철빛, 적은 녹슨 빛

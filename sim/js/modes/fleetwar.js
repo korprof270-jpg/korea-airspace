@@ -56,7 +56,7 @@ export class FleetWarMode extends CombatMode {
     this.cd = 1.8; this.count = 99; this._lastBeep = 0;   // 항모에서 발진: 숫자 · 신호음 · GO 없이 (cd 가 지나면 직접 시작)
     this.dk = { easy: 0.8, normal: 1, mid: 1.1, hard: 1.25 }[cfg.difficulty] || 1;
     this.sortLeft = SORTIES[cfg.difficulty] || 4; this.over = null; this.prox = new Map(); this.acc = 0; this.flakT = 2; this.proxT = 0; this.own = [];
-    this.holo = new HoloUI(); this.cnMsg = 0; this.sndN = 0; this.saveT = 0;
+    this.holo = new HoloUI(); this.holo.pht = FW.PHT; this.cnMsg = 0; this.sndN = 0; this.saveT = 0;
   }
 
   start() {
@@ -67,7 +67,7 @@ export class FleetWarMode extends CombatMode {
     c.barkNext = Infinity; c.wide = WIDE; c.aimRange *= WIDE.sense; c.lockRange *= WIDE.sense;
     const st = FW.load(); this.st = st && st.orb && st.orb.p === fw.p ? st : null;
     this.B = FW.makeBattle(fw.spec || { p: fw.p, zi: 0, seed: 7, diff: this.cfg.difficulty || "mid", scen: "ambush", a: 6, e: 6 }); this._rocks();
-    const B = this.B; B.wantEv = true; B.auto = 1; this.sortLeft += B.up.re; this.me.maxHp *= B.up.mh; this.me.hp = this.me.maxHp;
+    const B = this.B; B.wantEv = true; B.auto = 1; this.sortLeft += B.up.re; this.hp0 = this.me.maxHp; this.me.maxHp *= B.up.mh; this.me.hp = this.me.maxHp;
     const root = (this.root = new THREE.Group()); root.scale.setScalar(K); root.position.set(0, MID, 0); s.world.scene.add(root);
     this.host = { root, camera: s.camera, K, sz: SZ, camLocal: new V3() };
     this.sb = new SpaceBattle(s.game.renderer, q, this.host); this.sb.bind(B);
@@ -323,7 +323,7 @@ export class FleetWarMode extends CombatMode {
       return;
     }
     if (a.kind === "bot" && !a.fwShip) {   // 드론(전투기) 격추 → B 의 전투기 하나
-      const side = a.team === 1 ? 1 : 0; FW.fighterDown(B, side, (a.pos.x) / K, (a.pos.y - MID) / K, a.pos.z / K);
+      const side = a.team === 1 ? 1 : 0; FW.fighterDown(B, side, (a.pos.x) / K, (a.pos.y - MID) / K, a.pos.z / K); this.sb.fboom(a.pos.x / K, (a.pos.y - MID) / K, a.pos.z / K, a.team === 1 ? 1.25 : 0.9);
     }
   }
   _end(res) {
@@ -339,8 +339,11 @@ export class FleetWarMode extends CombatMode {
     if (g.session !== this.s) return;
     const deaths = this.me ? this.me.deaths || 0 : 0;
     const rep = { res, zi: this.fw.zi, B, deaths, ratio: clamp(FW.ratio_(B, 0), 0.2, 1), out: FW.zoneOutcome(B) };
+    if (this.st) { if (B.bp) { FW.fleetOf(this.st).bp += B.bp; B.bp = 0; } FW.store(this.st); }
     g.ui.fwZoneDone(rep);
   }
+  // 전장 지도에서 포인트를 썼다: 드론 강화는 내 기체에 바로 반영한다
+  onUpg(k) { if (k !== "me") return; const a = this.me, m0 = a.maxHp; a.maxHp = this.hp0 * this.B.up.mh; a.hp = Math.min(a.maxHp, a.hp + a.maxHp - m0 + a.maxHp * 0.3); if (FW.fleetOf(this.st).lv.me % 2 === 0) this.sortLeft++; }
   abort() { if (this.left) return; if (!this.over) this.over = { res: "abort", t: 9 }; this._leave(); }
   forceEnd(res = "win") { this._end(res); if (this.over) this.over.t = 9; }
 
@@ -432,7 +435,8 @@ export class FleetWarMode extends CombatMode {
     if ((this.proxT -= dt) <= 0) { this.proxT = 0.25; this._syncProxies(); }
     for (const [, P] of this.prox) this._place(P);
     this._fighters(dt);
-    this.holo.update(dt); this.big.update(dt);
+    if (this.wpA) { const w = this.wpA, s = B.S[w.id]; if (!w.on && s && s.warp <= 0) { w.on = 1; simToWorld(s, _a); const d = _a.distanceTo(this.s.camera.position); this.combat.snd.playAt("farboom", _a, this.s.camera, 0.8, 1.6, 1600); if (d < 700 && this.s.feel) { this.s.feel.addTrauma(0.3 * (1 - d / 700)); this.s.feel.rumble(0.4, 0.3, 200); } } if ((w.t -= dt) <= 0) this.wpA = null; }
+    this.holo.bp = this.st ? FW.fleetOf(this.st).bp : -1; this.holo.update(dt); this.big.update(dt);
     if (!this.big.inside) this._space(dt, b);
     if (this.over) { if ((this.over.t += dt) > 3 && !this.left) setTimeout(() => this._leave(), 0); return; }
     if (this.state === "run") { if (!this.big.inside) { this._cannon(dt); this._flak(dt); } this._smoke(dt); }
@@ -448,6 +452,14 @@ export class FleetWarMode extends CombatMode {
   // 아군 함선에 부딪히면 튕기기만 하고 다치지 않는다
   onImpact(v, hard) { const c = this.s.player.body.impactC; if (c && c.owner && c.owner.team === 0) return; super.onImpact(v, hard); }
   _events(B) {
+    // 격침 알림 · 전투 포인트 · 증원 워프
+    if (B.bp > 0 && this.st) { FW.fleetOf(this.st).bp += B.bp; B.bp = 0; }
+    for (const e of B.ev) {
+      if (e.t === "kill") {
+        if (e.side === 1 || e.k !== "des") this.holo.kill(e);
+        if (e.my && this.me.alive) { this.s.game.sound.play("bigkill"); const f = this.s.feel; if (f) { f.addTrauma(e.k === "des" ? 0.35 : 0.55); f.rumble(0.9, 0.7, e.k === "des" ? 260 : 480); } }
+      } else if (e.t === "warp" && e.in) { const w = this.wpA; if (!w || w.sd !== e.side || w.t < 5) { this.wpA = { sd: e.side, id: e.id, t: 7, on: 0 }; this.combat.snd.playAt("whoosh", simToWorld(B.S[e.id], _a), this.s.camera, 0.9, 0.5, 1600); } }
+    }
     // 소리: 큰 함선이 가라앉을 때 (렌더러가 B.ev 를 비우기 전에 훑는다)
     this.sndN = 0;
     if (this.me.alive) for (const e of B.ev) if (e.t === "rock") { _a.set(e.x * K, MID + e.y * K, e.z * K); const d = _a.distanceTo(this.s.camera.position); if (d < 700 && this.time > (this.rkS || 0)) { this.rkS = this.time + 0.4; this.combat.snd.playAt("farboom", _a, this.s.camera, 0.55, 0.7, 700); if (d < 160 && this.s.feel) this.s.feel.addTrauma(0.25 * (1 - d / 160)); } }
@@ -482,6 +494,9 @@ export class FleetWarMode extends CombatMode {
     // 목표: 꺾쇠(화면 안) · 가장자리 화살표(화면 밖) — 마름모 없음
     const P = B.pl && B.pl[B.ph.i], me = this.me;
     this.big.hud(h);
+    if (this.wpA && !this.big.inside && me.alive && !this.over && h.lvl !== "off") {   // 증원이 튀어나오는 자리를 잠깐 가리킨다
+      const w = this.wpA, s = B.S[w.id], col = w.sd ? "#ff9a80" : "#8fe0ff"; if (s && !s.dead) { simToWorld(s, _a); const pr = h.project(_a, cam, _p); g.save(); g.globalAlpha = clamp(w.t / 1.2, 0, 1) * clamp((7 - w.t) / 0.5, 0, 1) * 0.95; if (pr.on) h.text(`${w.sd ? "적" : "아군"} 증원 ${Math.round(_a.distanceTo(cam.position))}m`, _p.x, _p.y - 34 * u, { size: 13, color: col, align: "center" }); else this._edgeArrow(h, _p, col, w.sd ? "적 증원" : "아군 증원"); g.restore(); }
+    }
     if (P && !this.big.inside && !this.big.fade && me.alive && !this.over && h.lvl !== "off") {
       let t = P.ref ? B.S[B.ref[P.ref]] : B.tg; if (P.k === "gen" || P.k === "eng" || P.k === "tur") t = B.tg;
       if (t && !t.dead && t.warp <= 0) {

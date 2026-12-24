@@ -7,7 +7,7 @@ globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem
 const FW = await import("../../sim/js/fleetwarcore.js");
 const N = +process.argv[2] || 3, DIFF = process.argv[3] || "mid", PASSIVE = process.argv[4] === "1";
 let seed = 12345; const R = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-let tot = 0, wins = 0; const left = [0, 0]; const by = {};
+let tot = 0, wins = 0, bpS = 0; const left = [0, 0]; const by = {};
 const PL = process.argv[5] ? process.argv[5].split("").map(Number) : [0, 1, 2, 3, 4, 5, 6];   // 행성 번호만 골라 나눠 돌리기 (예: 03)
 for (const p of PL) {
   const row = [];
@@ -20,11 +20,11 @@ for (const p of PL) {
       const B = FW.runZone({ ...FW.zoneSpec(st, i), cmd: process.env.CMD ? 1 : 0 }, { passive: PASSIVE || !!process.env.CMD, cmd: process.env.CMD | 0 });
       const o = FW.zoneOutcome(B), k = zs[i].scen || "-";
       by[k] = by[k] || { n: 0, w: 0, t: 0, cn: 0 }; by[k].n++; by[k].t += o.t; if (o.win) by[k].w++; by[k].cn += (B.cn && B.cn.used) || 0;
-      if (!process.env.NOCARD) { const q = FW.drawCards(st, 1); if (q) FW.takeCard(st, (R() * q.length) | 0); }   // 한 판마다 보강 카드 한 장 (그 행성에서만 쌓인다)
+      if (!process.env.NOCARD) { const fl = FW.fleetOf(st); fl.bp += B.bp || 0; bpS += B.bp || 0; const ks = Object.keys(FW.UPG); while (ks.length) { const k = ks[(R() * ks.length) | 0]; if (!FW.buyUp(st, k)) ks.splice(ks.indexOf(k), 1); } }   // 모은 전투 포인트를 아무 데나 쓴다
       tot++; left[0] += Math.min(1.2, FW.power(B, 0) / B.pw0[0]); left[1] += Math.min(1.2, FW.power(B, 1) / B.pw0[1]); if (o.win) wins++; row.push(o.win ? "W" : "L" + o.why[0]);
     }
   }
   console.log(`행성 ${p}`, row.join(" "));
 }
-console.log(`\n${DIFF}${PASSIVE ? " · 드론 없음" : ""}: ${wins}/${tot} 승 · 남은 전력 아군 ${(left[0] / tot).toFixed(2)} 적 ${(left[1] / tot).toFixed(2)}`);
+console.log(`판당 전투 포인트 ${(bpS / tot).toFixed(1)}`); console.log(`\n${DIFF}${PASSIVE ? " · 드론 없음" : ""}: ${wins}/${tot} 승 · 남은 전력 아군 ${(left[0] / tot).toFixed(2)} 적 ${(left[1] / tot).toFixed(2)}`);
 for (const [k, v] of Object.entries(by)) console.log(k.padEnd(9), `${v.w}/${v.n}`, `평균 ${Math.round(v.t / v.n)}s`, `주포 ${v.cn}`);
