@@ -483,7 +483,7 @@ export class HoloUI {
     const g = h.g, a = sstep(q.age / 0.3) * sstep((2.8 - q.age) / 0.7), w = 268 * u, hh = 58 * u, x = h.L.cx - w / 2, y = h.H * 0.27 - hh / 2, sp = sstep((q.age - 0.25) / 1.3), M = wireModel(q.k), cx = x + 52 * u, cy = y + hh / 2, sz = 26 * u;
     g.save(); g.globalAlpha *= a; this._box(g, x, y, w, hh, 0.95, "#ffd88a", u);
     for (const s of [-1, 1]) { g.save(); g.beginPath(); g.rect(s < 0 ? x : cx + sp * 9 * u, y, s < 0 ? cx - x - sp * 9 * u : w, hh); g.clip(); g.translate(s * sp * 9 * u, sp * 5 * u * (s < 0 ? 1 : -0.4)); g.translate(cx, cy); g.rotate(s * sp * 0.22); g.translate(-cx, -cy); drawWire(g, M, cx, cy, sz, PI / 2, 0.35, "#ff8a78", 1 - sp * 0.55, 1.3 * u); g.restore(); }
-    h.text(`${q.n} 격침`, x + 104 * u, y + 24 * u, { size: 20, color: "#fff2d6", shadow: false }); h.text(`전투 포인트 +${Math.round(q.bp)}`, x + 104 * u, y + 44 * u, { size: 12, color: "#ffd88a", shadow: false }); g.restore();
+    h.text(`${q.n} 격침`, x + 104 * u, y + 24 * u, { size: 20, color: "#fff2d6", shadow: false }); h.text(`전투 포인트 +${Math.round(q.bp * 10) / 10}`, x + 104 * u, y + 44 * u, { size: 12, color: "#ffd88a", shadow: false }); g.restore();
   }
   _iconRect(h) { const u = h.u; return { x: h.L.l + 8 * u, y: h.L.t + 6 * u, w: 226 * u, h: 92 * u }; }
   _icon(h, B, u) {

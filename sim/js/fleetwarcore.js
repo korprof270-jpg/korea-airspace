@@ -360,7 +360,7 @@ export const ACT = {
   sh: { n: "보호막 충전", d: "모든 배의 보호막을 채운다", c: 8, s: 4, cd: 40 },
   join: { n: "중간 참전", d: "드론을 타고 전장에 들어간다", c: 10, s: 0, cd: 0 },
 };
-export const BPV = { des: 1, cru: 2, car: 3, bat: 3, flag: 6, sta: 6 }, BPM = 4;
+export const BPV = { des: 1, cru: 2, car: 3, bat: 3, flag: 6, sta: 6 }, BPM = 4, BPK = 1 / 3;   // BPK: 얻는 포인트 전체의 배율
 // 행성마다 다른 환경: 전투 도중 되풀이해 찾아온다. n 이름 · d 한 줄 · tip 하는 법 · cn/cd 그 행성에서만 나오는 카드 · T0 첫 시각 · C 간격 · D 길이
 export const WX = [
   { n: "태양 폭발", d: "때때로 모든 배의 방패가 벗겨진다", tip: "방패가 없다. 지금 쏴라", cn: "그늘막", cd: "태양 폭발에도 우리 방패는 멀쩡하다", say: "o|태양이 터져요! 다들 방패 날아가요.", T0: 38, C: 72, D: 14 },
@@ -672,7 +672,7 @@ function hurt(B, e, dmg, src) {
 }
 function kill(B, e, src) {
   if (!e.side && B.up && B.up.last && !e.lv && isCap(e)) { e.lv = 1; e.hp = e.hpM * 0.18; return; }   // 끝까지 버틴다: 한 척에 한 번
-  const my = !B.cmd && e.side === 1 && (src && (src.me || src.mfi) || (e.myD || 0) > e.hpM * 0.25) ? 1 : 0, bp = e.side === 1 ? (BPV[e.k] || 0) * (my ? 1 : B.cmd ? 0.17 : 0.18) : 0; B.bp = (B.bp || 0) + bp;
+  const my = !B.cmd && e.side === 1 && (src && (src.me || src.mfi) || (e.myD || 0) > e.hpM * 0.25) ? 1 : 0, bp = e.side === 1 ? (BPV[e.k] || 0) * (my ? 1 : B.cmd ? 0.17 : 0.18) * BPK : 0; B.bp = (B.bp || 0) + bp;
   e.dead = 1; e.hp = 0; e.bT = 0; ev(B, { t: "kill", id: e.id, k: e.k, side: e.side, x: e.x, y: e.y, z: e.z, my, bp });
   if (!isCap(e) && e.k !== "sta") return;
   if (B.fr && e.k !== "sta") { const L = B.fr[laneAt(e.z)]; L.b += (e.side ? 0.09 : -0.08) * Math.sqrt(CL[e.k].pw); }
@@ -991,7 +991,7 @@ function heroTick(B, dt) {
   if (!B.hq) return; while (B.hq.length && B.t >= B.hq[0].t) heroCome(B, B.hq.shift());
   for (const f of B.F) {
     if (!f.hero || f.hdn) continue; const h = FH.heroById(f.hero), T = B.S[f.hl];
-    if (T.dead) { f.hdn = 1; f.hero0 = f.hero; f.hero = null; if (T.gone) continue; if (f.side) B.bp = (B.bp || 0) + 3; B.pev.push({ t: "note", txt: f.side ? `적 영웅 ${h.n} 격퇴 · 전투 포인트 +3` : `아군 영웅 ${h.n} 퇴함`, sd: f.side ? 0 : 1, res: f.side ? 1 : 0 }); continue; }
+    if (T.dead) { f.hdn = 1; f.hero0 = f.hero; f.hero = null; if (T.gone) continue; if (f.side) B.bp = (B.bp || 0) + 3 * BPK; B.pev.push({ t: "note", txt: f.side ? `적 영웅 ${h.n} 격퇴 · 전투 포인트 +1` : `아군 영웅 ${h.n} 퇴함`, sd: f.side ? 0 : 1, res: f.side ? 1 : 0 }); continue; }
     if (B.t < f.skT) continue; const L = heroOn(B, f); if (!L || !heroSkill(B, f, L, h)) { f.skT = B.t + 3; continue; }
     f.skT = B.t + h.sk.cd; B.pev.push({ t: "note", txt: `${h.n} · ${h.sk.n}`, sd: f.side });
   }
@@ -1422,7 +1422,7 @@ function scenTick(B, dt) {
   if (P.k === "esc") { const c = B.S[B.esc]; if (!c || c.dead) { B.over = { win: false, why: "esc" }; return; } }
   if (!done) return;
   for (const e of (failed ? P.no : P.ok) || []) fx(B, e);
-  P.res = !failed; if (!failed) B.bp = (B.bp || 0) + BPM; for (const L of B.fr) L.v = clamp(L.v + (failed ? -0.1 : 0.06), -0.99, 0.99);
+  P.res = !failed; if (!failed) B.bp = (B.bp || 0) + BPM * BPK; for (const L of B.fr) L.v = clamp(L.v + (failed ? -0.1 : 0.06), -0.99, 0.99);
   B.pev.push({ t: "phdone", i: B.ph.i, ok: !failed, tl: P.tl || 0 });
   B.br[P.ref || P.k] = failed ? 0 : 1;
   if (B.ph.i + 1 >= B.pl.length) { B.over = { win: true, why: "plot" }; B.ph.i = B.pl.length; return; }
@@ -1550,7 +1550,7 @@ export function zoneOutcome(B) {
 export { ratio as ratio_ };
 
 // ── 지휘만 할 때 ── 드론 대신 함대가 임무를 해 나간다: 집중 표적 가까이에 우리 함선이 있으면 부위를 하나씩 부수고, 신호점도 함대가 지난다
-const CMDK = 1.2;
+const CMDK = 1.29;
 export function setFocus(B, id) { const s = B.S[id]; B.focus = s && !s.dead && s.side === 1 && s.id !== B.focus ? id : -1; return B.focus; }
 function helmTick(B, dt) {
   const t = B.focus >= 0 ? B.S[B.focus] : null; if (t && t.dead) B.focus = -1;
