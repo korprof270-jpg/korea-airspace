@@ -56,7 +56,7 @@ export class BossBrain {
     this.G = o.def && DEFS[o.def] && DEFS[o.def].grid ? DEFS[o.def] : null;   // 방어망 코어 (모델 없음: 코어 + 연결된 벽면 포탑)
     this.links = o.links || null; this.linkM = [];
     // 체력: 단계마다 변신하며 오래 버틴다. 첫 작전과 업그레이드 없이는 버거운 뒤쪽·상위 난이도는 덜 불린다
-    { const n = (mode.op && mode.op.n) || 1, tr = (mode.tier && mode.tier.id) || "normal", k = 1 + ((this.stage ? (a.stBoss ? 0.95 : 0.75) : 0.9) * (n <= 2 ? 0.6 : n > 20 ? 0.75 : 1) * (tr === "hell" ? 0.45 : tr === "hard" ? 0.5 : 1)); a.maxHp = Math.round(Math.max(a.maxHp * k, this.stage && o.def === undefined ? 14000 * (mode.lvl || 1) * ((mode.tier && mode.tier.bossK) || 1) : 0)); a.hp = a.maxHp; }
+    { const n = (mode.op && mode.op.n) || 1, tr = (mode.tier && mode.tier.id) || "normal", k = 1 + (0.5 * (n <= 2 ? 0.6 : n > 20 ? 0.75 : 1) * (tr === "hell" ? 0.45 : tr === "hard" ? 0.5 : 1)); a.maxHp = Math.round(a.maxHp * k); a.hp = a.maxHp; }
     // 테마 보스로 갈아입기 (일반·중간 보스) · 최종 보스는 테마 장갑만
     let dk = null; if (!this.G) try { dk = chooseDef(mode, a, type); } catch (e) { dk = null; }
     this.T = dk ? new ThemedBoss(this, dk) : null;
