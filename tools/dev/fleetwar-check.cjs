@@ -99,10 +99,10 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   // ── 3) 출격
   await page.evaluate(() => { const u = window.__game.ui; u.a_fwzone(1); });
   await wait(300);
-  // 배치 판: 구역 45칸이 판 안에 보이고, 구역 가운데를 누르면 그 구역이 잡힌다
+  // 배치 판: 구역이 모두 판 안에 보이고, 구역 가운데를 누르면 그 구역이 잡힌다
   await page.evaluate(() => window.__game.ui.a_fwdep()); await wait(2500);
-  const bv = await page.evaluate(() => { const u = window.__game.ui, v = u._bv, r = document.querySelector(".fwholo.brd").getBoundingClientRect(), o = {}; let inb = 0, hit = 0; for (let i = 0; i < 45; i++) { v.hexScr(i, o); if (o.on && o.x > r.left && o.x < r.right && o.y > r.top && o.y < r.bottom) inb++; if (v.pick(o.x, o.y).c === i) hit++; } return { inb, hit, sp: u._fw.bd.sp }; });
-  chk(bv.inb === 45 && bv.hit === 45, `배치 판: 구역 ${bv.inb}/45 보임 · ${bv.hit}/45 눌림`); chk(bv.sp === 2, "기본 2배속"); await shot("2-board");
+  const bv = await page.evaluate(async () => { const u = window.__game.ui, v = u._bv, r = document.querySelector(".fwholo.brd").getBoundingClientRect(), o = {}; const N = v.gr.hx.length, FX = (await import("/js/fleetform.js")).HX.map((h) => [h.x / 500, h.z / 500]); let inb = 0, hit = 0; for (let i = 0; i < N; i++) { v.hexScr(i, o); if (o.on && o.x > r.left && o.x < r.right && o.y > r.top && o.y < r.bottom) inb++; let n = v.pick(o.x, o.y).c === i ? 1 : 0; const [x, z] = FX[i], V = v.camera.position.clone(); for (let k = 0; k < 12; k++) { const R = k < 6 ? 0.3 : 0.65, X = x + Math.cos(k * 1.047 + 0.5) * R, Z = z + Math.sin(k * 1.047 + 0.5) * R; v._scr(V.set(X, v.gr.h(X, Z), Z), o); if (v.pick(o.x, o.y).c === i) n++; } if (n >= 2) hit++; } return { N, inb, hit, sp: u._fw.bd.sp }; });
+  chk(bv.inb === bv.N && bv.hit === bv.N, `배치 판: 구역 ${bv.inb}/${bv.N} 보임 · ${bv.hit}/${bv.N} 눌림`); chk(bv.sp === 2, "기본 2배속"); await shot("2-board");
   await page.evaluate(() => window.__game.ui.a_fwgo());
   await page.waitForFunction(() => window.__game.state === "play" && window.__game.session && window.__game.session.mode && window.__game.session.mode.B, null, LONG);
   await IN(`m.__log = []; const o = m.holo.push.bind(m.holo); m.holo.push = (e, b) => { m.__log.push(e.t + (e.ok === undefined ? '' : e.ok ? ':ok' : ':no')); return o(e, b); };

@@ -1,5 +1,5 @@
 // 함대전의 대형 · 이름난 함대 · 훈련도 (화면 없음. fleetwarcore.js 가 전투에 얹고 fleetwarui.js 가 배치 판에 보여 준다)
-//  · 판: 주인 없는 육각 구역 45칸(가로 9 × 세로 5, 번호 = 가로 * 5 + 세로). 전대 하나가 한 칸. 우리는 왼쪽 세 줄, 적은 오른쪽 세 줄에서 시작해 어디로든 옮긴다
+//  · 판: 주인 없는 육각 구역 91칸(가로 13 × 세로 7, 번호 = 가로 * 7 + 세로). 전대 하나가 한 칸. 우리는 왼쪽 네 줄, 적은 오른쪽 네 줄에서 시작해 어디로든 옮긴다
 //  · 열(전열 · 중열 · 후열)은 가장 가까운 적까지의 거리로 정해진다. 구역마다 지형이 있고 행성마다 다르다
 //  · 대형: 쐐기(공격) · 방패벽(방어) · 초승달(전략) · 함대 고유 대형. 공격 > 전략 > 방어 > 공격 순으로 유리하다
 //  · 보정은 함선마다 다르다: 대형의 덕을 보는 몫(SHARE) × 선 자리가 맞는 정도(FIT) × 대형을 지금 얼마나 잘 지키는가(결속)
@@ -8,9 +8,9 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const ROWN = ["전열", "중열", "후열"];
 // g 화력 · d 방어 · v 속도
 export const FORM = {
-  atk: { n: "쐐기", ty: "공격", ic: "▲", g: 0.24, d: -0.08, v: 0.12, tip: "한 점을 뚫는다. 대신 맞으면 아프다" },
-  def: { n: "방패벽", ty: "방어", ic: "■", g: -0.06, d: 0.3, v: -0.12, tip: "촘촘히 막고 버틴다. 작은 배는 덕을 덜 본다" },
-  str: { n: "초승달", ty: "전략", ic: "☾", g: 0.13, d: 0.12, v: 0.05, tip: "양옆으로 감싸 쏜다. 큰 배는 돌기 버겁다" },
+  atk: { n: "쐐기", ty: "공격", ic: "▲", g: 0.24, d: -0.08, v: 0.12, tip: "화력과 속도가 오른다. 측면과 후방이 약하다" },
+  def: { n: "방패벽", ty: "방어", ic: "■", g: -0.06, d: 0.3, v: -0.12, tip: "정면 방어가 크게 오른다. 느려지고 후방이 매우 약하다" },
+  str: { n: "초승달", ty: "전략", ic: "☾", g: 0.13, d: 0.12, v: 0.05, tip: "측면 공격에 강하고 약점이 적다. 큰 배는 효과를 덜 받는다" },
 };
 export const BEATS = { atk: "str", str: "def", def: "atk" };
 // 대형의 덕을 보는 몫: 방어력이 낮은 배는 방패벽에 서도 효과가 작고, 굼뜬 배는 초승달을 못 따라간다
@@ -35,24 +35,24 @@ export const EDGE = [0.4, 1, 1.75];   // 상성이 불리 · 비김 · 유리할
 
 // ── 이름난 함대 ── a 공격 · d 방어 · s 기동 · t 훈련 (1~10). sig 고유 대형(바탕 대형에 덧붙는 값)
 export const FLEETS = [
-  { id: "wolf", n: "이리떼 함대", c: "#ff9a5a", a: 8, d: 3, s: 8, t: 6, best: "atk", say: "먼저 물고 본다. 구축함이 유난히 사납다", sig: { n: "이리떼", form: "atk", g: 0.08, v: 0.1, sh: { des: 1.5, cru: 1.15 }, tip: "구축함과 순양함이 앞다퉈 달려든다" } },
-  { id: "rock", n: "너럭바위 함대", c: "#8fb0c8", a: 4, d: 9, s: 3, t: 6, best: "def", say: "느리지만 한 번도 줄이 뚫린 적이 없다", sig: { n: "통바위", form: "def", d: 0.12, g: 0.02, sh: { bat: 1.15, shd: 1.2, des: 1.6 }, tip: "작은 배까지 큰 배 그늘에 들인다" } },
-  { id: "pole", n: "북극성 함대", c: "#8fe8ff", a: 6, d: 6, s: 5, t: 10, best: "all", say: "백 척이 한 척처럼 움직인다", sig: { n: "한 몸", form: "str", g: 0.05, d: 0.06, sh: { bat: 1.7, flag: 1.4 }, tip: "전함까지 칼같이 돌아 함께 쏜다" } },
-  { id: "hawk", n: "매눈 함대", c: "#ffe08a", a: 7, d: 4, s: 4, t: 7, best: "str", say: "멀리서 먼저 맞힌다. 붙으면 약하다", rng: 1.12, sig: { n: "먼눈", form: "str", g: 0.12, d: -0.05, sh: { bat: 1.6 }, tip: "포가 멀리 나가고 더 세게 맞는다" } },
-  { id: "hive", n: "벌집 함대", c: "#ffc861", a: 5, d: 5, s: 6, t: 5, best: "str", say: "전투기가 끝없이 나온다", hang: 1.45, sig: { n: "벌집", form: "def", g: 0.1, d: -0.06, sh: { car: 2.2, aa: 1.4 }, tip: "항모를 둘러싸고 전투기를 쏟아 낸다" } },
-  { id: "fog", n: "밤안개 함대", c: "#b79cff", a: 6, d: 3, s: 9, t: 8, best: "str", say: "어느새 옆에 와 있다", dodge: 0.1, sig: { n: "옆구리", form: "atk", d: 0.14, v: 0.16, sh: { cru: 1.2 }, tip: "빠르게 옆을 찌르고 덜 맞는다" } },
+  { id: "wolf", n: "이리떼 함대", c: "#ff9a5a", a: 8, d: 3, s: 8, t: 6, best: "atk", say: "공격력과 기동력이 높아 선제공격에 유리하다. 방어는 약하다", sig: { n: "이리떼", form: "atk", g: 0.08, v: 0.1, sh: { des: 1.5, cru: 1.15 }, tip: "구축함과 순양함의 화력이 크게 오른다" } },
+  { id: "rock", n: "너럭바위 함대", c: "#8fb0c8", a: 4, d: 9, s: 3, t: 6, best: "def", say: "방어력이 가장 높아 버티는 싸움에 유리하다. 이동은 느리다", sig: { n: "통바위", form: "def", d: 0.12, g: 0.02, sh: { bat: 1.15, shd: 1.2, des: 1.6 }, tip: "구축함 같은 작은 배도 방어 효과를 크게 받는다" } },
+  { id: "pole", n: "북극성 함대", c: "#8fe8ff", a: 6, d: 6, s: 5, t: 10, best: "all", say: "훈련도가 가장 높아 대형을 빨리 바꾸고 잘 흐트러지지 않는다", sig: { n: "한 몸", form: "str", g: 0.05, d: 0.06, sh: { bat: 1.7, flag: 1.4 }, tip: "움직임이 둔한 전함과 기함도 대형 효과를 크게 받는다" } },
+  { id: "hawk", n: "매눈 함대", c: "#ffe08a", a: 7, d: 4, s: 4, t: 7, best: "str", say: "사거리가 길어 원거리 포격에 유리하다. 근접전에는 약하다", rng: 1.12, sig: { n: "먼눈", form: "str", g: 0.12, d: -0.05, sh: { bat: 1.6 }, tip: "전함의 포격 화력이 크게 오르고 방어는 조금 내려간다" } },
+  { id: "hive", n: "벌집 함대", c: "#ffc861", a: 5, d: 5, s: 6, t: 5, best: "str", say: "전투기를 45% 더 띄워 제공권 장악에 유리하다", hang: 1.45, sig: { n: "벌집", form: "def", g: 0.1, d: -0.06, sh: { car: 2.2, aa: 1.4 }, tip: "항모와 방공함의 효과가 크게 오른다" } },
+  { id: "fog", n: "밤안개 함대", c: "#b79cff", a: 6, d: 3, s: 9, t: 8, best: "str", say: "빠른 기동력으로 기습과 측면 공격에 유리하다. 방어는 약하다", dodge: 0.1, sig: { n: "옆구리", form: "atk", d: 0.14, v: 0.16, sh: { cru: 1.2 }, tip: "이동 속도가 크게 오르고 쐐기의 방어 약점이 줄어든다" } },
 ];
 export const STATS = [["a", "공격"], ["d", "방어"], ["s", "기동"], ["t", "훈련"]];
 export const UPMAX = 4;   // 능력치마다 올릴 수 있는 횟수
 // 행성마다 핵심 구역을 지키는 적의 이름난 함대
 export const FOES = [
-  { n: "불씨 돌격대", a: 6, d: 3, s: 8, t: 4, best: "atk", say: "빠르기만 하다. 줄은 엉성하다" },
-  { n: "독버섯 전단", a: 6, d: 5, s: 3, t: 5, best: "def", say: "느릿느릿 막아서서 미사일을 쏜다" },
-  { n: "까마귀 항모단", a: 5, d: 5, s: 6, t: 6, best: "str", say: "전투기로 양옆을 갉아먹는다" },
-  { n: "붉은뿔 기동대", a: 7, d: 4, s: 7, t: 6, best: "atk", say: "들이받는 게 특기다" },
-  { n: "먹구름 주력", a: 6, d: 7, s: 3, t: 7, best: "def", say: "전함을 벽처럼 세운다" },
-  { n: "은고리 친위대", a: 5, d: 7, s: 5, t: 8, best: "def", say: "방패함이 빈틈없이 돌아간다" },
-  { n: "서릿발 정예", a: 7, d: 6, s: 7, t: 9, best: "str", say: "우리가 쓴 대형을 보고 맞춰 나온다" },
+  { n: "불씨 돌격대", a: 6, d: 3, s: 8, t: 4, best: "atk", say: "기동력이 높다. 훈련도와 방어가 낮다" },
+  { n: "독버섯 전단", a: 6, d: 5, s: 3, t: 5, best: "def", say: "방어와 미사일 공격 위주다. 이동이 느리다" },
+  { n: "까마귀 항모단", a: 5, d: 5, s: 6, t: 6, best: "str", say: "항모가 많아 전투기 공격이 강하다" },
+  { n: "붉은뿔 기동대", a: 7, d: 4, s: 7, t: 6, best: "atk", say: "충각함으로 돌격한다. 방어가 약하다" },
+  { n: "먹구름 주력", a: 6, d: 7, s: 3, t: 7, best: "def", say: "전함이 많아 방어와 화력이 높다. 이동이 느리다" },
+  { n: "은고리 친위대", a: 5, d: 7, s: 5, t: 8, best: "def", say: "방패함이 많아 방어가 높고 훈련도도 높다" },
+  { n: "서릿발 정예", a: 7, d: 6, s: 7, t: 9, best: "str", say: "모든 능력이 높고 우리 대형에 유리한 대형으로 맞선다" },
 ];
 export const fleetById = (id) => FLEETS.find((f) => f.id === id) || null;
 export const drillOf = (t) => clamp(0.2 + t * 0.08, 0.2, 1);
@@ -64,11 +64,16 @@ export function statOf(st, id) { const F = fleetById(id); if (!F) return null; c
 export function upFleet(st, id, k) { const f = fsOf(st), u = f.up[id] || (f.up[id] = {}); if (f.pt < 1 || !fleetById(id) || !STATS.some((q) => q[0] === k) || (u[k] || 0) >= UPMAX) return false; u[k] = (u[k] || 0) + 1; f.pt--; return true; }
 
 // ── 육각 구역 ── 한 변 500, 이웃 사이 866
-export const HC = 9, HR = 5, HEXN = HC * HR, HEXS = 500, HEXD = 866;
-export const HX = Array.from({ length: HEXN }, (_, i) => { const c = (i / HR) | 0, r = i % HR; return { c, r, x: (c - 4) * 750, z: (r - 2) * HEXD + (c % 2 ? 216.5 : -216.5) }; });
+export const HC = 13, HR = 7, HEXN = HC * HR, HEXS = 500, HEXD = 866;
+export const HX = Array.from({ length: HEXN }, (_, i) => { const c = (i / HR) | 0, r = i % HR; return { c, r, x: (c - (HC - 1) / 2) * 750, z: (r - (HR - 1) / 2) * HEXD + (c % 2 ? 216.5 : -216.5) }; });
 export function hexAt(x, z) { let b = -1, bd = 1e12; for (let i = 0; i < HEXN; i++) { const d = (HX[i].x - x) ** 2 + (HX[i].z - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; }
 export const hexDist = (a, b) => Math.hypot(HX[a].x - HX[b].x, HX[a].z - HX[b].z);
-const toHex = (sd, c) => { const r = (c / 3) | 0; return (sd ? 6 + r : 2 - r) * HR + (c % 3) * 2; };   // 대형의 기본 자리(열 * 3 + 줄) → 시작 구역
+const toHex = (sd, c) => { const r = (c / 3) | 0; return (sd ? HC - 4 + r : 3 - r) * HR + 1 + (c % 3) * 2; };   // 대형의 기본 자리(열 * 3 + 줄) → 시작 구역
+export const HOMEN = 4 * HR;   // 배치할 수 있는 구역 수 (왼쪽 네 줄)
+export const homeRow = (sd, c) => (sd ? [0, 1, 2, 2][clamp(HX[c].c - HC + 4, 0, 3)] : [2, 2, 1, 0][clamp(HX[c].c, 0, 3)]);
+// ── 바라보는 방향 ── 맞는 피해의 배율 [정면, 측면, 후방]. 방패벽은 앞이 단단한 대신 뒤가 무르고, 초승달은 고르게 버틴다
+export const FACE = { atk: [0.95, 1.3, 1.5], def: [0.76, 1.18, 1.7], str: [1, 1.12, 1.35] };
+export const sideOf = (yaw, dx, dz) => { let a = Math.atan2(dx, dz) - yaw; a = Math.abs(a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI); return a < 1.15 ? 0 : a < 2.2 ? 1 : 2; };
 // ── 지형 ── look: rock 떠 있는 바위 · veil 구름 · high 높은 봉우리 · pit 깊은 골짜기 · wreck 잔해. g 화력 · d 방어 · v 속도 · h 1초에 고쳐지는 몫(음수면 닳는다)
 const T = (n, look, g, d, v, h = 0) => ({ n, look, g, d, v, h });
 export const TERR = [
@@ -80,10 +85,10 @@ export const TERR = [
   [T("고리 얼음", "rock", 0, 0.26, -0.25), T("얼음 안개", "veil", -0.04, 0.24, 0), T("구름 봉우리", "high", 0.16, 0, 0), T("버려진 조선소", "wreck", 0, 0.05, -0.1, 0.0035)],
   [T("얼음 절벽", "high", 0.16, 0.04, 0), T("돌풍 길", "veil", 0.04, 0, 0.4), T("검은 소용돌이", "pit", 0.26, 0, -0.35), T("얼음덩이", "rock", 0, 0.24, -0.25)],
 ];
-// 구역 45칸의 지형 번호 (0 = 트인 하늘, 1~4 = TERR). 같은 지형이 두세 칸씩 뭉친다
+// 구역마다 지형 번호 (0 = 트인 하늘, 1~4 = TERR). 같은 지형이 두세 칸씩 뭉친다
 export function terrOf(p, seed) {
   let s = (seed ^ 0x51f15e) | 0; const r = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const o = new Array(HEXN).fill(0); for (let n = 0; n < 9; n++) { const k = 1 + (n % 4), a = 5 + ((r() * (HEXN - 10)) | 0); if (o[a]) { if (r() < 0.8) n--; continue; } o[a] = k; const nb = []; for (let i = 0; i < HEXN; i++) if (!o[i] && hexDist(i, a) < 900) nb.push(i); for (let j = 0, m = 1 + ((r() * 2) | 0); j < m && nb.length; j++) o[nb.splice((r() * nb.length) | 0, 1)[0]] = k; }
+  const o = new Array(HEXN).fill(0); for (let n = 0; n < 17; n++) { const k = 1 + (n % 4), a = HR + ((r() * (HEXN - 2 * HR)) | 0); if (o[a]) { if (r() < 0.8) n--; continue; } o[a] = k; const nb = []; for (let i = 0; i < HEXN; i++) if (!o[i] && hexDist(i, a) < 900) nb.push(i); for (let j = 0, m = 1 + ((r() * 2) | 0); j < m && nb.length; j++) o[nb.splice((r() * nb.length) | 0, 1)[0]] = k; }
   return o;
 }
 
@@ -93,7 +98,7 @@ export const CELLS = Object.fromEntries(Object.entries(CELL9).map(([k, v]) => [k
 export const BASEFORM = (form, fl) => (form === "sig" ? (fl && fl.sig ? fl.sig.form : "str") : FORM[form] ? form : "def");
 export function depOf(d) {   // 저장된 배치를 바로잡는다 (칸이 겹치면 기본 자리로)
   const form = d && (d.form === "sig" || FORM[d.form]) ? d.form : "def", c = d && Array.isArray(d.cells) ? d.cells.slice(0, 6).map((v) => v | 0) : [];
-  const ok = d && d.h && c.length === 6 && c.every((v) => v >= 0 && v < 3 * HR) && new Set(c).size === 6; return { h: 1, form, cells: ok ? c : CELLS[form] ? CELLS[form].slice() : CELLS.str.slice() };
+  const ok = d && d.h === 2 && c.length === 6 && c.every((v) => v >= 0 && v < HOMEN) && new Set(c).size === 6; return { h: 2, form, cells: ok ? c : CELLS[form] ? CELLS[form].slice() : CELLS.str.slice() };
 }
 // 적의 배치: 훈련도가 낮으면 자리를 잘못 세우고, 높으면 우리가 지난번에 쓴 대형을 받아치는 대형으로 나온다
 export function foeDeploy(p, core, diff, seed, last) {

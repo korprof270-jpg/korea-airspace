@@ -471,9 +471,9 @@ const scaleTpl = (B, tpl, m) => { const out = []; tpl.forEach((k, i) => { if (!i
 // 전대를 판의 칸(열 * 3 + 줄)에 세운다. now 면 그 자리에 바로 놓고, 아니면 날아가서 선다
 export function setCell(B, f, c, now) {
   const H = FF.HX[c]; f.cell = c; f.ly = (f.side ? 90 : -70) + ((f.id * 5) % 3 - 1) * 90; const sg = f.side ? -1 : 1, flag = B.S[f.lead].k === "flag";
-  if (B.hex) { f.ln = laneAt(H.z); f.lb = f.lo = 0; f.hxT = B.t + 9; if (now) place(B, f, H.x, f.ly, H.z, f.side ? -PI / 2 : PI / 2); else { f.mvT = B.t; if (f.ord && f.ord.src !== "me") f.ord = { k: "line", src: "ai", t: B.t }; ev(B, { t: "ord", f: f.id }); } return; }
+  if (B.hex) { const L = fleetLead(B, f); f.mvD = now || !L ? 0 : Math.hypot(L.x - H.x, L.z - H.z); f.ln = laneAt(H.z); f.lb = f.lo = 0; f.hxT = B.t + 9; if (now) place(B, f, H.x, f.ly, H.z, f.side ? -PI / 2 : PI / 2); else { f.mvT = B.t; if (f.ord && f.ord.src !== "me") f.ord = { k: "line", src: "ai", t: B.t }; ev(B, { t: "ord", f: f.id }); } return; }
   // 직접 참전: 시작한 구역이 전열 · 중열 · 후열과 맡을 줄이 된다
-  f.row = clamp(f.side ? H.c - 6 : 2 - H.c, 0, 2); f.ln = [0, 0, 1, 2, 2][H.r]; f.lb = FF.ROWB[f.row]; f.lo = clamp(H.z - LZ[f.ln], -400, 400) + ((f.id * 7) % 5 - 2) * 40;
+  f.row = FF.homeRow(f.side, c); f.ln = [0, 0, 1, 1, 1, 2, 2][H.r]; f.lb = FF.ROWB[f.row]; f.lo = clamp(H.z - LZ[f.ln], -400, 400) + ((f.id * 7) % 5 - 2) * 40;
   if (now) place(B, f, -sg * (flag ? FF.FLAGB[f.row] : GAP + f.lb), f.ly, LZ[f.ln] + f.lo, f.side ? -PI / 2 : PI / 2);
   else { f.mvT = B.t; if (f.ord && f.ord.src !== "me") f.ord = { k: "line", src: "ai", t: B.t }; ev(B, { t: "ord", f: f.id }); }
 }
@@ -495,39 +495,51 @@ export function formTick(B, dt) {
   if ((B.fxT -= dt) > 0) return; B.fxT = 0.5; { const w = (F) => (B.t < F.re ? 0.4 : 1); B.adv = FF.edgeOf(B.fm[0].form, B.fm[1].form); B.adv *= w(B.fm[B.adv > 0 ? 0 : 1]); } const E = [FF.EDGE[FF.edgeOf(B.fm[0].form, B.fm[1].form) + 1], FF.EDGE[FF.edgeOf(B.fm[1].form, B.fm[0].form) + 1]];
   for (const f of B.F) {
     const F = B.fm[f.side]; const L0 = f.lead, L = fleetLead(B, f); if (!L) continue;
-    const T = B.hex ? terrAt(B, L.x, L.z) : null; if (B.hex) f.row = rowOf(B, f, L.x, L.z);
+    const T = B.hex ? terrAt(B, L.x, L.z) : null; let tg = 1, td = 1; if (B.hex) { f.row = rowOf(B, f, L.x, L.z); if (B.cmd) { tacOf(B, f, L); if (B.t < (f.chg || 0)) tg *= 1.35; if (f.mv) { tg *= 0.85; td *= 1.1; } td *= f.iso ? 1.15 : 1 - 0.06 * Math.min(2, f.pal); } }
     if (L.id !== L0) { f.shk = B.t + (1 - F.q) * 30; if (F.q < 0.7) B.pev.push({ t: "note", txt: `${f.side ? "적" : "아군"} ${f.name} · 지휘함을 잃고 흩어진다`, sd: f.side }); formSlots(B, f); }
     f.coh = cohOf(B, f); const st = F.st;
     for (const id of f.ships) {
       const s = B.S[id]; if (s.dead) continue; const x = FF.shipFx(s.k, s.rl, f.row || 0, F.form, F.sig), m = (v) => (v > 0 ? v * f.coh * E[f.side] : v);
       s.fa = (1 + m(x.g)) * x.f * x.rg * (st ? 1 + (st.a - 5) * 0.035 : 1); s.fd = 1 / ((1 + m(x.d)) * x.f * x.rd * (st ? 1 + (st.d - 5) * 0.045 : 1) * (F.F && F.F.dodge ? 1 + F.F.dodge : 1)); s.fv = (1 + x.v * f.coh) * (st ? 1 + (st.s - 5) * 0.035 : 1);
       if (T) { s.fa *= 1 + T.g; s.fd /= 1 + T.d; s.fv *= 1 + T.v; if (T.h > 0 ? s.hp < s.hpM * 0.9 : s.hp > s.hpM * 0.25) s.hp += s.hpM * T.h * 0.5; }
+      s.fa *= tg; s.fd *= td;
     }
   }
 }
 // ── 육각 구역 (지휘만 할 때) ── 주인 없는 판 위에서 두 함대가 구역을 옮겨 다니며 싸운다
 export const terrAt = (B, x, z) => { const k = B.terr[FF.hexAt(x, z)]; return k ? FF.TERR[B.p][k - 1] : null; };
 export const terrHex = (B, c) => (B.terr[c] ? FF.TERR[B.p][B.terr[c] - 1] : null);
-function rowOf(B, f, x, z) { if (!B.cmd) { const c = FF.HX[FF.hexAt(x, z)].c; return clamp(f.side ? c - 6 : 2 - c, 0, 2); }   // 배치 중에는 시작한 줄로 본다
+function rowOf(B, f, x, z) { if (!B.cmd) return FF.homeRow(f.side, FF.hexAt(x, z));   // 배치 중에는 시작한 줄로 본다
   let d = 1e9; for (const q of B.F) { if (q.side === f.side || !fleetAlive(B, q)) continue; const L = fleetLead(B, q); if (L && !(L.warp > 0)) d = Math.min(d, Math.hypot(L.x - x, L.z - z)); } return d < 2050 ? 0 : d < 2950 ? 1 : 2; }
+// 전대의 처지: mv 이동 중 · chg 돌격(쐐기로 달려와 붙은 직후) · iso 고립 · pal 곁의 아군 전대 수 · exp 1 측면 / 2 후방을 내줬다
+function tacOf(B, f, L) {
+  const H = f.cell >= 0 ? FF.HX[f.cell] : null, was = f.mv; f.mv = H && Math.hypot(L.x - H.x, L.z - H.z) > 520 ? 1 : 0; f.pal = 0; f.exp = 0; let near = 1e9, pd = 1e9;
+  for (const q of B.F) { if (q === f || q.ret || !fleetAlive(B, q)) continue; const l = fleetLead(B, q); if (!l || l.warp > 0) continue; const dx = l.x - L.x, dz = l.z - L.z, d = Math.hypot(dx, dz); if (q.side === f.side) { pd = Math.min(pd, d); if (d < 1350) f.pal++; } else { near = Math.min(near, d); if (d < 2300) f.exp = Math.max(f.exp, FF.sideOf(L.yaw, dx, dz)); } }
+  f.iso = pd > 2300 && near < 2600 ? 1 : 0; if (was && (!f.mv || near < 1500) && f.mvD > 1300 && B.fm[f.side].form === "atk" && near < 2100) { f.chg = B.t + 10; f.mvD = 0; ev(B, { t: "chg", f: f.id }); }
+}
+// 구역까지 가는 데 걸리는 시간(초): 이끄는 배의 빠르기와 지나는 지형
+export function hexEta(B, f, c) { const L = fleetLead(B, f), H = FF.HX[c]; if (!L) return 0; const d = Math.hypot(H.x - L.x, H.z - L.z), n = Math.max(1, Math.ceil(d / 400)), F = B.fm[f.side]; let t = 0; for (let i = 0; i < n; i++) { const k = (i + 0.5) / n, T = terrAt(B, L.x + (H.x - L.x) * k, L.z + (H.z - L.z) * k); t += d / n / (CL[L.k].v * 0.85 * (f.eng ? 1 : CRZ) * Math.max(0.3, (1 + FF.FORM[F.form].v * (f.coh || 0.8)) * (F.st ? 1 + (F.st.s - 5) * 0.035 : 1) * (1 + (T ? T.v : 0)))); } return t; }
+const CRZ = 1.7;   // 싸우지 않고 옮길 때의 순항 배율
 // 전대가 구역 c 에 섰을 때 얼마나 어울리는가 (자리 맞음 × 지형)
 export function hexFit(B, f, c) { const H = FF.HX[c], T = terrHex(B, c), r = f.row; f.row = rowOf(B, f, H.x, H.z); const x = fleetFx(B, f).fit; f.row = r; return x * (T ? 1 + (T.g + T.d) * 0.5 + T.h * 30 : 1); }
 const hexFree = (B, sd, c, f) => !B.F.some((q) => q !== f && q.side === sd && q.cell === c && !q.ret && fleetAlive(B, q));
 const backF = (B, f) => { const L = fleetLead(B, f); return L && (L.k === "car" || f.name === FNAME[4]); };
 // 다음에 설 구역: 표적까지 알맞은 거리 + 좋은 지형. step 은 한 번에 옮기는 칸 수
 export function hexPick(B, f, t, step, noise) {
-  const L = fleetLead(B, f), F = B.fm[f.side], c0 = f.cell >= 0 ? f.cell : FF.hexAt(L.x, L.z), want = backF(B, f) ? 2500 : L.k === "flag" ? 2150 : F.form === "def" ? 1750 : 1450; let b = c0, bs = -1e9;
+  const L = fleetLead(B, f), F = B.fm[f.side], c0 = f.cell >= 0 ? f.cell : FF.hexAt(L.x, L.z), fq = F.q, ps = []; for (const q of B.F) if (q !== f && q.side === f.side && !q.ret && fleetAlive(B, q)) { const l = fleetLead(B, q); if (l) ps.push(l); }
+  const want = backF(B, f) ? 2500 : L.k === "flag" ? 2150 : F.form === "def" ? 1750 : 1450; let b = c0, bs = -1e9;
   for (let c = 0; c < FF.HEXN; c++) {
     if (FF.hexDist(c, c0) > step * FF.HEXD + 60 || !hexFree(B, f.side, c, f)) continue; const H = FF.HX[c], T = terrHex(B, c), d = Math.hypot(H.x - t.x, H.z - t.z);
     let near = 1e9; for (const q of B.F) if (q.side !== f.side && fleetAlive(B, q)) { const l = fleetLead(B, q); if (l) near = Math.min(near, Math.hypot(l.x - H.x, l.z - H.z)); }
-    const s = -Math.abs(d - want) / 420 + (T ? (T.g + T.d) * 3.2 + T.h * 120 : 0) - (near < 800 ? 1.2 : 0) + (F.form === "str" && !backF(B, f) ? Math.abs(H.z - t.z) / 2400 : 0) + (c === c0 ? 0.35 : 0) + rnd(B) * noise; if (s > bs) { bs = s; b = c; }
+    let pd = 1e9; for (const l of ps) pd = Math.min(pd, Math.hypot(l.x - H.x, l.z - H.z)); const fk = d < 2600 && !backF(B, f) ? [0, 0.9, 1.5][FF.sideOf(t.yaw, H.x - t.x, H.z - t.z)] * fq : 0;   // 훈련된 함대일수록 옆과 뒤를 노리고 서로 떨어지지 않는다
+    const s = fk - (pd > 2200 ? 0.9 * fq : 0) - Math.abs(d - want) / 420 + (T ? (T.g + T.d) * 3.2 + T.h * 120 : 0) - (near < 800 ? 1.2 : 0) + (F.form === "str" && !backF(B, f) ? Math.abs(H.z - t.z) / 2400 : 0) + (c === c0 ? 0.35 : 0) + rnd(B) * noise; if (s > bs) { bs = s; b = c; }
   }
   return b;
 }
 function hexTick(B, dt) {
   if ((B.hxT = (B.hxT || 0) - dt) > 0) return; B.hxT = 1;
-  for (const f of B.F) {   // 증원처럼 자리가 없는 전대는 가까운 빈 구역에 선다
-    if (f.ret || !fleetAlive(B, f)) continue; const L = fleetLead(B, f); if (f.cell === undefined) { let b = 0, bd = 1e12; for (let c = 0; c < FF.HEXN; c++) { const d = (FF.HX[c].x - L.x) ** 2 + (FF.HX[c].z - L.z) ** 2; if (d < bd && hexFree(B, f.side, c, f)) { bd = d; b = c; } } setCell(B, f, b, false); }
+  for (const f of B.F) {   // 증원처럼 자리가 없는 전대는 가까운 빈 구역을 맡는다. 아직 워프 중이면 그 자리로 바로 나온다
+    if (f.ret || !fleetAlive(B, f)) continue; const L = fleetLead(B, f); if (f.cell === undefined) { let b = 0, bd = 1e12; for (let c = 0; c < FF.HEXN; c++) { const d = (FF.HX[c].x - L.x) ** 2 + (FF.HX[c].z - L.z) ** 2; if (d < bd && hexFree(B, f.side, c, f)) { bd = d; b = c; } } setCell(B, f, b, L.warp > 0.3); }
     if (!f.side || B.t < 5 || B.t < (f.hxT || 0) || f.ord && f.ord.k !== "line") continue;
     const F = B.fm[1], q = F.q, me = B.F.filter((o) => !o.side && fleetAlive(B, o)); if (!me.length) return;
     if (L.k === "flag" && B.t < (F.form === "atk" ? 60 : 130)) continue;   // 적 기함은 처음에 뒤에서 지켜본다
@@ -551,7 +563,7 @@ export function makeBattle(spec) {
   B.terr = FF.terrOf(p, (spec.seed ^ Math.imul(spec.zi + 1, 0x9e3779b1)) | 0);
   const sc = SCEN[spec.scen] || SCEN.ambush;
   const mA = clamp(0.5 + spec.a / 8, 0.55, 1.6), mE = clamp(0.5 + spec.e / 8, 0.55, 1.7) * K.n * FOE_K[p];
-  for (const sd of [0, 1]) { const s = mkShip(B, sd, "sta", -1, STA[sd][0], 0, STA[sd][2], sd ? -PI / 2 : PI / 2); if (sd && sc.tg !== "sta") { s.hp *= 0.55; s.hpM *= 0.55; s.sh *= 0.55; s.shM *= 0.55; } s.sp = 0; B[sd ? "foeSta" : "mySta"] = s.id; }
+  for (const sd of [0, 1]) { const s = mkShip(B, sd, "sta", -1, STA[sd][0], 0, STA[sd][2], sd ? -PI / 2 : PI / 2); if (sd && sc.tg !== "sta") { s.hp *= 0.55; s.hpM *= 0.55; s.sh *= 0.55; s.shM *= 0.55; } s.sp = 0; if (B.hex) s.x *= 1.14; B[sd ? "foeSta" : "mySta"] = s.id; }
   // 대형과 이름난 함대: B.fm[편] = { form 바탕 대형, sig 고유 대형, q 훈련도, st 능력치 }
   const dA = FF.depOf(spec.dep), dE = spec.foe || FF.foeDeploy(p, !!spec.core, spec.diff, B.seed, ""), FL = FF.fleetById(spec.flt && spec.flt.id);
   B.fm = [{ form: FF.BASEFORM(dA.form, FL), sig: dA.form === "sig" && FL ? FL.sig : null, q: spec.flt ? FF.drillOf(spec.flt.t) : 0.6, st: spec.flt || null, F: FL, cells: dA.cells, re: 0 }, { form: dE.form, sig: null, q: dE.q, st: dE.st, F: null, cells: dE.cells, re: 0 }]; B.fxT = 0;
@@ -611,7 +623,8 @@ function hurt(B, e, dmg, src) {
   if (!e.side && B.gm) dmg *= B.gm.dmg; else if (e.side && B.up) dmg *= B.up.gun;
   if (!(src && src.me)) dmg *= wxAim(B, e.side ? 0 : 1);
   if (!B.cmd && B.adv && e.k !== "sta") dmg *= 1 + (e.side ? 1 : -1) * B.adv * (src && src.me && e.side ? ADVK * 0.6 : ADVK);   // 직접 참전: 대형 상성이 포화의 무게를 가른다 (드론의 공격에도)
-  if (B.cmd && e.side && e.k !== "sta") dmg *= e.id === B.focus ? CMDK * 1.9 : CMDK;   // 지휘만 할 때: 직접 지휘를 받는 함대가 더 잘 싸우고, 집중 표적에 포화가 모인다
+  if (B.cmd && e.side && e.k !== "sta") dmg *= e.id === B.focus ? CMDK * 2 : CMDK;   // 지휘만 할 때: 직접 지휘를 받는 함대가 더 잘 싸우고, 집중 표적에 포화가 모인다
+  if (B.cmd && src && src.yaw !== undefined && src.x !== undefined && e.k !== "sta") { const i = FF.sideOf(e.yaw, src.x - e.x, src.z - e.z); dmg *= FF.FACE[B.fm[e.side].form][i] * (i && B.fm[1 - e.side].form === "str" ? 1.15 : 1); }   // 정면 · 측면 · 후방
   if (e.cov < 1) dmg *= e.cov;   // 방패함이 감싸 주는 배
   if (e.me && B.fr && !B.fr.some((L) => L.st === -1)) dmg *= [0.45, 0.25, 0.2][B.F[0].row || 0];   // 우리 기함은 전선이 버티는 동안 뒤에서 보호받는다
   if (src && src.me && isCap(e)) B.mdmg += dmg;
@@ -718,6 +731,7 @@ function fleetStep(B, f, dt) {
   }
   const d = Math.hypot(g.x - L.x, g.y - L.y, g.z - L.z), V = CL[L.k].v;
   let vw = V * 0.85;
+  if (B.hex && !f.eng) vw *= CRZ;
   if (g.mv === 0) vw = 0; else if (d < g.stand) vw = f.eng ? V * 0.12 : V * clamp(d / Math.max(g.stand, 200), 0, 0.5) * 0.6; else if (d < g.stand + 500) vw = V * (0.3 + 0.55 * (d - g.stand) / 500);
   if (g.mv === 0 && L.fc[0]) { const t = B.S[L.fc[0].id]; steer(L, t.x, t.y, t.z, 0, dt, K); L.sp *= 1 - dt * 0.8; }
   else if (d < g.stand && g.atk) { const t = g.tgt || (L.fc[0] && B.S[L.fc[0].id]); if (t) steer(L, t.x, t.y, t.z, vw, dt, K); else steer(L, g.x, g.y, g.z, vw, dt, K); }
@@ -732,7 +746,7 @@ function followStep(B, s, dt, K) {
   const cs = Math.cos(L.yaw), sn = Math.sin(L.yaw), lx = s.slot[0] - L.slot[0], lz = s.slot[2] - L.slot[2]; let tx = L.x + lx * cs + lz * sn, tz = L.z - lx * sn + lz * cs, ty = L.y + s.slot[1] - L.slot[1];
   const q = B.fm[s.side].q, wb = (1 - q) * (B.t < (f.shk || 0) || B.t < B.fm[s.side].re ? 520 : 260); K *= 0.65 + 0.6 * q; tx += Math.sin(B.t * 0.31 + s.id * 2.1) * wb; ty += Math.sin(B.t * 0.23 + s.id * 1.3) * wb * 0.4; tz += Math.cos(B.t * 0.27 + s.id * 3.7) * wb;   // 훈련이 덜 되면 줄이 비뚤다
   const d = Math.hypot(tx - s.x, ty - s.y, tz - s.z), V = CL[s.k].v;
-  const vw = clamp(L.sp + d * 0.35, 0, V * 1.1);
+  const vw = clamp(L.sp + d * 0.35, 0, V * (B.hex && !f.eng ? 1.9 : 1.1));
   if (d < 90 && L.sp < 12) { const t = s.fc[0] ? B.S[s.fc[0].id] : null; if (t && t.k !== "sta" && s.fc[0].d < 1500) { steer(s, t.x, t.y, t.z, 0, dt, K); s.sp *= 1 - dt; return; } }
   steer(s, d < 60 ? s.x + Math.sin(L.yaw) * 200 : tx, d < 60 ? s.y : ty, d < 60 ? s.z + Math.cos(L.yaw) * 200 : tz, vw, dt, K);
 }
@@ -880,7 +894,7 @@ function answerForm(B) { if (!B.ansT || B.t < B.ansT) return; B.ansT = 0; const 
 function reinforce(B, sd, w) {   // 맡을 줄을 먼저 고르고, 그 전선 바로 뒤로 워프해 온다
   const sg = sd ? -1 : 1, f = mkFleet(B, sd, w.tpl, w.name || "증원 함대", HOME[sd][0], 0, 0, sd ? -PI / 2 : PI / 2, 1);
   f.ln = lanePick(B, f); f.lo = (rnd(B) - 0.5) * 900; f.ly = (rnd(B) - 0.5) * 420; f.lb = rnd(B) * 260;
-  if (B.hex) { let c = 0, bs = 1e9; for (let i = 0; i < 15; i++) { const h = sd ? FF.HEXN - 1 - i : i, s = Math.abs(FF.HX[h].z - LZ[f.ln]) + ((i / 5) | 0) * 300; if (s < bs && hexFree(B, sd, h, f)) { bs = s; c = h; } } setCell(B, f, c, true); for (const id of f.ships) B.S[id].x -= sg * 700; }
+  if (B.hex) { let c = 0, bs = 1e9; for (let i = 0; i < FF.HOMEN; i++) { const h = sd ? FF.HEXN - 1 - i : i, s = Math.abs(FF.HX[h].z - LZ[f.ln]) + ((i / FF.HR) | 0) * -260; if (s < bs && hexFree(B, sd, h, f)) { bs = s; c = h; } } setCell(B, f, c, true); }
   else place(B, f, clamp(laneX(B, f.ln) - sg * (1500 + rnd(B) * 500), -5000, 5000), f.ly, LZ[f.ln] + f.lo, sd ? -PI / 2 : PI / 2);
   f.mine = sd === 0 ? 1 : 0;
   for (const id of f.ships) { if (!sd) buff(B, B.S[id]); ev(B, { t: "warp", id, side: sd }); }
@@ -1172,11 +1186,11 @@ function spawnWave(B, sd, size, o = {}) {
 export function zoneArrive(B, sd, n, from) { spawnWave(B, sd, n >= 5 ? "big" : "mid", { flank: sd && rnd(B) < 0.25 }); B.pev.push({ t: "arrive", sd, txt: `${sd ? "적" : "아군"} 증원 · ${from}에서 도착`, big: n >= 5 }); }
 export function zoneLeave(B, sd, to) {   // 함대 하나가 뒤로 빠져 워프로 떠난다. 임무 표적 · 기함 · 지원 전대는 남는다
   const L = B.F.filter((f) => f.side === sd && f.id !== 0 && !f.ret && f.name !== FNAME[4] && fleetAlive(B, f) && f.ships.every((id) => { const s = B.S[id]; return s.dead || !s.tag && s.id !== B.foeFlag && s !== B.tg && s.warp <= 0; })); if (L.length < 3) return false;
-  L.sort((a, b) => fleetHp(B, a) - fleetHp(B, b)); const f = L[0], p = fleetPos(B, f, _g); f.ret = B.t; f.ord = { k: "move", x: clamp(p.x + (sd ? 2600 : -2600), -5200, 5200), y: p.y, z: p.z, src: "ai", t: B.t };
+  L.sort((a, b) => fleetHp(B, a) - fleetHp(B, b)); const f = L[0], p = fleetPos(B, f, _g); f.ret = B.t; f.ord = { k: "move", x: clamp(p.x + (sd ? 1 : -1) * (B.hex ? 800 : 2600), -5200, 5200), y: p.y, z: p.z, src: "ai", t: B.t };
   B.pev.push({ t: "note", txt: `${sd ? "적" : "아군"} 함대 퇴각 · ${to}`, sd: sd ? 0 : 1 }); return true;
 }
 function retreatTick(B) {
-  for (const f of B.F) { if (!f.ret || f.out || B.t - f.ret < 13) continue; f.out = 1; for (const id of f.ships) { const s = B.S[id]; if (s.dead) continue; s.dead = 1; s.gone = 1; s.bT = 0; ev(B, { t: "warp", id, side: f.side }); } }
+  for (const f of B.F) { if (!f.ret || f.out || B.t - f.ret < (B.hex ? 6 : 13)) continue; f.out = 1; for (const id of f.ships) { const s = B.S[id]; if (s.dead) continue; s.dead = 1; s.gone = 1; s.bT = 0; ev(B, { t: "warp", id, side: f.side }); } }
 }
 // ══ 적 주함: 두목 ══
 //  주함은 다른 배보다 훨씬 튼튼하고, 시간이 지나거나 체력이 2/3 · 1/3 으로 깎일 때마다 재주를 부린다. 재주는 행성마다 다르고, 모두 끊는 방법이 있다
@@ -1211,7 +1225,7 @@ function gmStart(B, k, b) {
   else if (k === "heal") { c.ids = foeRole(B, "rep").map((s) => s.id); if (!c.ids.length) c.ids = callNear(B, ["cru:rep", "des"], "수리 전대", b, 500, 600).ships.slice(0, 1); }
   else if (k === "rams") { const f = callNear(B, ["des:ram", "des:ram", "des:ram", "des:ram"].slice(0, 3 + (B.p > 4 ? 1 : 0)), "돌격 전대", b, -500, 0); c.ids = f.ships.slice(); }
   else if (k === "swarm") { let n = 0; for (const s of B.S) if (n < 34 && !s.dead && s.side === 1 && s.warp <= 0 && (s === b || s.k === "car")) { const q = s === b ? 18 : 8; launch(B, s, q); n += q; } B.raid[1] = { id: B.me.id, end: B.t + 26 }; }
-  else if (k === "blink") { const f = B.F[b.fl], sg = rnd(B) < 0.5 ? 1 : -1; c.back = f.ord; for (const id of f.ships) { const s = B.S[id]; if (s.dead) continue; ev(B, { t: "warp", id, side: 1 }); s.x = -1500 + s.slot[2] * 0.6; s.z = sg * 1900 + s.slot[0] * 0.8; s.y = b.y + s.slot[1]; s.yaw = sg > 0 ? PI * 0.8 : PI * 0.2; s.warp = 4 + (id & 3) * 0.4; s.fwarp = s.warp; s.sp = 0; } }
+  else if (k === "blink") { const f = B.F[b.fl], sg = rnd(B) < 0.5 ? 1 : -1; c.back = f.ord; if (B.hex) f.cell = undefined; for (const id of f.ships) { const s = B.S[id]; if (s.dead) continue; ev(B, { t: "warp", id, side: 1 }); s.x = -1500 + s.slot[2] * 0.6; s.z = sg * 1900 + s.slot[0] * 0.8; s.y = b.y + s.slot[1]; s.yaw = sg > 0 ? PI * 0.8 : PI * 0.2; s.warp = 4 + (id & 3) * 0.4; s.fwarp = s.warp; s.sp = 0; } }
 }
 function gmStop(B, c, broke) { B.gm.dmg = 1; for (const s of B.S) { if (s.vb) s.vb = 0; if (s.hid > 1) s.hid = 0; } if (broke) { B.gmk = (B.gmk || 0) + 1; B.pev.push({ t: "note", txt: `${GMK[c.k].n} 저지`, sd: 0, res: 1 }); for (const L of B.fr) L.b += 0.12; } B.bs.cur = null; B.bs.next = B.t + Math.max(16, (B.spec.core ? 26 : 38) - B.p * 1.2) / B.K.agg; }
 function bossTick(B, dt) {
@@ -1385,12 +1399,30 @@ export function cannonAim(B, id, dt) {
   c.mark += dt;
   if (c.mark >= 2.2) { const from = cannonSrc(B); c.st = "charge"; c.t = 0; c.dur = 6 - (c.fast || 0) * 0.5; c.tgt = id; c.from = from.id; c.cred--; c.used++; c.mark = 0; ev(B, { t: "cn", st: "charge", id }); B.pev.push({ t: "cn", st: "charge" }); }
 }
+// 지휘만 할 때: 배가 아니라 자리를 겨눈다. 떨어진 곳을 중심으로 범위 안의 적이 모두 휩쓸린다
+export const BLASTR = 1000;
+export function cannonAt(B, x, z) { const c = B.cn; if (!cannonReady(B)) return false; const from = cannonSrc(B); c.st = "charge"; c.t = 0; c.dur = 4.5 - (c.fast || 0) * 0.5; c.pt = { x, y: 0, z }; c.hit = 0; c.tgt = -1; c.from = from.id; c.cred--; c.used++; ev(B, { t: "cn", st: "charge", id: -1 }); B.pev.push({ t: "cn", st: "charge" }); return true; }
+function blastAt(B, x, z) {
+  ev(B, { t: "blast", x, y: 0, z, r: BLASTR });
+  for (const e of B.S) {
+    if (e.dead || !e.side || e.warp > 0) continue; const d = Math.hypot(e.x - x, e.z - z) - e.r * 0.5; if (d > BLASTR) continue; const k = 1 - 0.65 * clamp(d / BLASTR, 0, 1) ** 2, per = (e.hpM + e.shM) * (CNK[e.k] || 1) * 0.9 * k, a = Math.min(e.sh, per), floor = e === B.tg && B.ph.i < B.sinkIdx ? e.hpM * 0.1 : 0;
+    e.sh -= a; e.shT = 0; e.hp = Math.max(floor, e.hp - (per - a)); if (e.hp <= 0) kill(B, e, B.me);
+  }
+  for (const f of B.FI) if (!f.dead && f.side && Math.hypot(f.x - x, f.z - z) < BLASTR) hurtFi(B, f, 1e4);
+  for (const f of B.F) if (f.side && fleetAlive(B, f)) { const L = fleetLead(B, f); if (L && Math.hypot(L.x - x, L.z - z) < BLASTR) f.shk = B.t + 14; }   // 휩쓸린 전대는 한동안 줄이 흩어진다
+}
 const CNK = { flag: 0.5, sta: 0.4, bat: 0.6, car: 0.65, cru: 0.9 };   // 기함 주포 한 발이 깎는 몫: 큰 함선은 한 발로 가라앉지 않는다
 function cannonTick(B, dt) {
   const c = B.cn; if (!c) return;
   if (c.cd > 0) c.cd -= dt;
   if (c.st === "idle") return;
   const from = B.S[c.from], tg = B.S[c.tgt];
+  if (c.pt) {
+    if (!from || from.dead) { if (c.st === "charge") c.cred++; c.pt = null; c.st = "idle"; c.cd = 10; return; } c.t += dt;
+    if (c.st === "charge") { if (c.t >= c.dur) { c.st = "fire"; c.t = 0; c.dur = 2.2; B.pev.push({ t: "cn", st: "fire" }); } }
+    else { const dx = c.pt.x - from.x, dy = c.pt.y - from.y, dz = c.pt.z - from.z, d = Math.hypot(dx, dy, dz) || 1; c.dx = dx / d; c.dy = dy / d; c.dz = dz / d; c.len = d; if (!c.hit && c.t > 0.6) { c.hit = 1; blastAt(B, c.pt.x, c.pt.z); } if (c.t >= c.dur) { c.st = "idle"; c.cd = 45; c.pt = null; } }
+    return;
+  }
   if (!from || from.dead || !tg || tg.dead) { if (c.st === "charge" && (!from || from.dead)) { c.cred++; } c.st = "idle"; c.cd = 10; c.tgt = -1; return; }
   c.t += dt;
   if (c.st === "charge" && c.t >= c.dur) { c.st = "fire"; c.t = 0; c.dur = 2.4; B.pev.push({ t: "cn", st: "fire" }); ev(B, { t: "cn", st: "fire", id: c.tgt }); }
@@ -1420,7 +1452,7 @@ export function zoneOutcome(B) {
 export { ratio as ratio_ };
 
 // ── 지휘만 할 때 ── 드론 대신 함대가 임무를 해 나간다: 집중 표적 가까이에 우리 함선이 있으면 부위를 하나씩 부수고, 신호점도 함대가 지난다
-const CMDK = 1.28;
+const CMDK = 1.4;
 export function setFocus(B, id) { const s = B.S[id]; B.focus = s && !s.dead && s.side === 1 && s.id !== B.focus ? id : -1; return B.focus; }
 function helmTick(B, dt) {
   const t = B.focus >= 0 ? B.S[B.focus] : null; if (t && t.dead) B.focus = -1;
@@ -1436,7 +1468,7 @@ export function autoCmd(B, dt) {
   const P = B.pl && B.pl[B.ph.i], rf = P && P.ref && B.S[B.ref[P.ref]], ok = (s) => s && !s.dead && !(s.warp > 0), nr = B.S.filter((s) => ok(s) && s.side === 1 && isCap(s)).sort((a, b) => dist(a, B.me) - dist(b, B.me))[0], t = ok(rf) ? rf : ok(B.tg) && P && (P.k === "gen" || P.k === "eng") ? B.tg : nr;
   if (t && B.focus !== t.id) setFocus(B, t.id);
   if (t && B.hex) for (const f of B.F) if (!f.side && !f.ret && fleetAlive(B, f) && B.t > (f.hxT || 0)) { const L = fleetLead(B, f); let u = t, bd = dist(t, L) > 2600 ? 1e9 : 0; if (bd) for (const e of B.S) if (e.side && isCap(e) && !e.dead && !(e.warp > 0) && dist(e, B.me) < bd) { bd = dist(e, B.me); u = e; } const c = hexPick(B, f, u, 1.1, 0.1); if (c !== f.cell) setCell(B, f, c, false); }
-  if (B.cn && cannonReady(B)) { const c = ok(rf) ? rf : ok(B.tg) ? B.tg : t; if (c) cannonAim(B, c.id, 3); }
+  if (B.cn && cannonReady(B)) { const c = ok(rf) ? rf : ok(B.tg) ? B.tg : t; if (c) B.cmd ? cannonAt(B, c.x, c.z) : cannonAim(B, c.id, 3); }
   const w = Object.keys(FF.BEATS).find((k) => FF.BEATS[k] === B.fm[1].form); if (w && w !== B.fm[0].form && B.t > B.fm[0].re) reform(B, 0, w);
 }
 //  드론 대신 규칙 봇: 몇 초마다 가까운 적 함선의 약점을 하나씩 부수고, 전투기를 떨어뜨리고, 신호점을 지나고, 표적을 지시해 주포 지원을 부른다
