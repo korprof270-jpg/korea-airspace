@@ -487,8 +487,9 @@ function cohOf(B, f) {
   return (n ? 1 - 0.7 * e / n : 1) * (0.45 + 0.55 * F.q) * (B.t < F.re ? 0.4 : 1) * (B.t < (f.shk || 0) ? 0.35 : 1);
 }
 // 대형 보정을 함선에 얹는다: fa 주는 피해 · fd 받는 피해 · fv 속도
+const ADVK = 0.15, ADVF = 0.15;   // 직접 참전에서 대형 상성의 무게: 포화 · 전선 밀기
 export function formTick(B, dt) {
-  if ((B.fxT -= dt) > 0) return; B.fxT = 0.5; const E = [FF.EDGE[FF.edgeOf(B.fm[0].form, B.fm[1].form) + 1], FF.EDGE[FF.edgeOf(B.fm[1].form, B.fm[0].form) + 1]];
+  if ((B.fxT -= dt) > 0) return; B.fxT = 0.5; { const w = (F) => (B.t < F.re ? 0.4 : 1); B.adv = FF.edgeOf(B.fm[0].form, B.fm[1].form); B.adv *= w(B.fm[B.adv > 0 ? 0 : 1]); } const E = [FF.EDGE[FF.edgeOf(B.fm[0].form, B.fm[1].form) + 1], FF.EDGE[FF.edgeOf(B.fm[1].form, B.fm[0].form) + 1]];
   for (const f of B.F) {
     const F = B.fm[f.side]; const L0 = f.lead, L = fleetLead(B, f); if (!L) continue;
     if (L.id !== L0) { f.shk = B.t + (1 - F.q) * 30; if (F.q < 0.7) B.pev.push({ t: "note", txt: `${f.side ? "적" : "아군"} ${f.name} · 지휘함을 잃고 흩어진다`, sd: f.side }); formSlots(B, f); }
@@ -573,6 +574,7 @@ function hurt(B, e, dmg, src) {
   if (!e.side && !e.me) dmg *= 1.14;   // 적 포가 조금 더 맵다
   if (!e.side && B.gm) dmg *= B.gm.dmg; else if (e.side && B.up) dmg *= B.up.gun;
   if (!(src && src.me)) dmg *= wxAim(B, e.side ? 0 : 1);
+  if (!B.cmd && B.adv && e.k !== "sta") dmg *= 1 + (e.side ? 1 : -1) * B.adv * (src && src.me && e.side ? ADVK * 0.6 : ADVK);   // 직접 참전: 대형 상성이 포화의 무게를 가른다 (드론의 공격에도)
   if (B.cmd && e.side && e.k !== "sta") dmg *= e.id === B.focus ? CMDK * 1.35 : CMDK;   // 지휘만 할 때: 직접 지휘를 받는 함대가 더 잘 싸우고, 집중 표적에 포화가 모인다
   if (e.cov < 1) dmg *= e.cov;   // 방패함이 감싸 주는 배
   if (e.me && B.fr && !B.fr.some((L) => L.st === -1)) dmg *= [0.45, 0.25, 0.2][B.F[0].row || 0];   // 우리 기함은 전선이 버티는 동안 뒤에서 보호받는다
@@ -834,8 +836,10 @@ function launch(B, c, n) {
 // 적 지휘관: 잘 훈련된 함대는 싸우는 도중에도 우리 대형을 보고 바꿔 선다
 function foeForm(B, dt) {
   if ((B.ffT = (B.ffT ?? 75) - dt) > 0) return; const F = B.fm[1]; B.ffT = 70 + (1 - F.q) * 90; if (rnd(B) > F.q * F.q * 0.9) return;
-  const want = Object.keys(FF.BEATS).find((k) => FF.BEATS[k] === B.fm[0].form); if (want && want !== F.form) reform(B, 1, want);
+  const want = Object.keys(FF.BEATS).find((k) => FF.BEATS[k] === B.fm[0].form); if (want && want !== F.form && reform(B, 1, want) && !B.cmd) B.ansT = B.t + 14 + (1 - B.fm[0].q) * 50;
 }
+// 직접 참전 중에는 적이 대형을 바꾸면 우리 함대가 알아서 받아친다. 훈련이 덜 된 함대는 늦다
+function answerForm(B) { if (!B.ansT || B.t < B.ansT) return; B.ansT = 0; const w = Object.keys(FF.BEATS).find((k) => FF.BEATS[k] === B.fm[1].form); if (w && w !== B.fm[0].form) reform(B, 0, w); }
 function reinforce(B, sd, w) {   // 맡을 줄을 먼저 고르고, 그 전선 바로 뒤로 워프해 온다
   const sg = sd ? -1 : 1, f = mkFleet(B, sd, w.tpl, w.name || "증원 함대", HOME[sd][0], 0, 0, sd ? -PI / 2 : PI / 2, 1);
   f.ln = lanePick(B, f); f.lo = (rnd(B) - 0.5) * 900; f.ly = (rnd(B) - 0.5) * 420; f.lb = rnd(B) * 260;
@@ -876,7 +880,7 @@ function frontTick(B, dt) {
   B.fr.forEach((L, i) => {
     const [a, e] = P[i], me = B.dr && B.dr.on && laneAt(B.dr.z) === i && Math.abs(B.dr.x - laneX(B, i)) < 1900 ? 1 : 0; L.a = a; L.e = e; L.me = me;
     L.b = Math.max(-1, Math.min(1.4, L.b)); L.b -= L.b * dt * 0.09;
-    const want = clamp((a * (B.lag[0] ? 0.82 : 1) - e * (B.lag[1] ? 0.82 : 1)) / (a + e + 4), -0.8, 0.8) * 0.0052 + L.b * 0.0092 + me * 0.0014;
+    const want = clamp((a * (B.lag[0] ? 0.82 : 1) - e * (B.lag[1] ? 0.82 : 1)) / (a + e + 4) + (B.cmd ? 0 : (B.adv || 0) * ADVF), -0.8, 0.8) * 0.0052 + L.b * 0.0092 + me * 0.0014;
     L.r += (want - L.r) * Math.min(1, dt * 0.6); L.v = clamp(L.v + L.r * dt, -1, 1);
     const st = L.v >= 0.995 ? 1 : L.v <= -0.995 ? -1 : L.st === 1 && L.v > 0.8 ? 1 : L.st === -1 && L.v < -0.8 ? -1 : 0;
     if (st !== L.st) {
@@ -983,7 +987,7 @@ export function step(B, dt) {
   if (B.over) return;
   B.t += dt;
   B.in.msl = 1; B.in.fire = 1;
-  rockStep(B, dt); roleTick(B, dt); raidTick(B, dt); retreatTick(B, dt); bossTick(B, dt); wxTick(B, dt); formTick(B, dt); foeForm(B, dt); if (B.cmd) helmTick(B, dt); ramTick(B, dt); scenTick(B, dt); mileTick(B); cannonTick(B, dt);
+  rockStep(B, dt); roleTick(B, dt); raidTick(B, dt); retreatTick(B, dt); bossTick(B, dt); wxTick(B, dt); formTick(B, dt); foeForm(B, dt); if (B.cmd) helmTick(B, dt); else answerForm(B); ramTick(B, dt); scenTick(B, dt); mileTick(B); cannonTick(B, dt);
   // 증원
   for (const sd of [0, 1]) { const q = B.rq[sd]; while (q.length && B.t >= q[0].t) reinforce(B, sd, q.shift()); }
   // 지휘관
