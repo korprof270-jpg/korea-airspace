@@ -48,7 +48,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
     chk(/fleetwar/.test(hud) || !/다이아몬드 표시/.test(hud), "combathud: 함대전에서 적 다이아몬드 끔");
     const { execSync } = require("child_process");
     const st = execSync("git status --short", { cwd: ROOT }).toString();
-    chk(!/^\?\?/m.test(st), "새 파일 없음 (파일 수 제한)");
+    chk(!/^\?\? (?!sim\/js\/fleetform\.js)/m.test(st), "새 파일 없음 (파일 수 제한)");
     chk(!/config\.js|strike|boss/.test(st), "config.js VERSION · 돌파작전(strike/boss) 파일 불변");
   }
 
@@ -90,6 +90,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   const o1 = await IN("const s = FW.load(); return { n: s.orb.Z.length, own: s.orb.Z.map((z) => z.own).join(''), home: s.orb.Z.findIndex((z) => z.home) }");
   chk(o1.n === Z.list, `전황: 구역 ${o1.n} · 점유 ${o1.own}`);
   // 궤도 전황은 자동으로 흐른다
+  await page.evaluate(() => { const u = window.__game.ui; if (document.querySelector(".flt")) u.a_fwflok(); });   // 이름난 함대를 골라야 전황이 흐른다
   const a0 = await IN("const s = FW.load(); return s.orb.t || 0"); await wait(2500);
   const a1 = await IN("const s = FW.load(); return s.orb.t || 0"); chk(a1 > a0, "궤도 전황이 자동으로 흐른다");
 

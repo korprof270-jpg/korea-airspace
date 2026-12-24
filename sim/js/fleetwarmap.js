@@ -1032,4 +1032,86 @@ export class OrbitView {
   }
   dispose() { this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); this.hull.dispose(); }
 }
+// ── 배치 판: 전장을 줄 셋 × 열 셋의 홀로그램 판으로 내려다본다 ── 출격 전에는 전대를 칸에 놓고, 지휘만 할 때는 이 판에서 전투가 그대로 이어진다
+const BK = 1 / 500, BSH = 2.8, BROW = [[560, 1130], [1150, 1780], [1800, 2680]], BLZ = [-1700, 0, 1700], BPT = 700, BBOLT = 90, BBOOM = 40, BKS = ["flag", "bat", "cru", "des", "car", "sta"];
+const TILE_FS = `varying vec2 vU; uniform vec3 col; uniform float a; uniform vec2 sz; void main(){ vec2 e = min(vU, 1.0 - vU) * sz; float d = min(e.x, e.y), ln = 1.0 - smoothstep(0.02, 0.06, d), gl = exp(-d * 2.6); gl_FragColor = vec4(col * (ln * 0.75 + gl * 0.22 + 0.10) * a, 1.0); }`;
+const HSHIP_VS = `varying vec3 vN; varying vec3 vV; varying vec3 vC; varying vec3 vT; varying float vY;
+  void main(){ mat4 im = modelMatrix * instanceMatrix; vec4 w = im * vec4(position, 1.0); vN = normalize(mat3(im) * normal); vV = normalize(cameraPosition - w.xyz); vC = color; vT = instanceColor; vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const HSHIP_FS = `varying vec3 vN; varying vec3 vV; varying vec3 vC; varying vec3 vT; varying float vY;
+  void main(){ vec3 n = normalize(vN); float f = 1.0 - abs(dot(n, vV)), l = 0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(-0.3, 0.85, 0.45)))); float s = 0.94 + 0.06 * sin(vY * 90.0);
+    gl_FragColor = vec4((vC * l * 1.7 + vT * (0.2 + 0.8 * f * f)) * s, 1.0); }`;
+export class BoardView {
+  constructor() {
+    const sc = (this.scene = new THREE.Scene()); sc.background = new THREE.Color(0x02060d); this.camera = new THREE.PerspectiveCamera(40, 2, 0.1, 120); this.W = this.H = 1; this.t = 0; this.yaw = 0; this.yawT = 0; this.zoom = 1; this.B = null; this.bolts = []; this.booms = []; this.vis = [];
+    const pl = new THREE.PlaneGeometry(1, 1); pl.rotateX(-PI / 2); this.tiles = [[], []];
+    for (const sd of [0, 1]) for (let c = 0; c < 9; c++) {
+      const R = BROW[(c / 3) | 0], w = (R[1] - R[0]) * BK - 0.06, d = 1640 * BK - 0.06, m = new THREE.Mesh(pl, new THREE.ShaderMaterial(add({ uniforms: { col: { value: new THREE.Color(SIDE[sd]) }, a: { value: 0.4 }, sz: { value: new THREE.Vector2(w, d) } }, vertexShader: "varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: TILE_FS })));
+      m.scale.set(w, 1, d); sc.add(m); this.tiles[sd].push(m);
+    }
+    this.front = BLZ.map((z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1640 * BK), new THREE.MeshBasicMaterial(add({ color: 0xcfe8f4, opacity: 0.55 }))); m.position.z = z * BK; sc.add(m); return m; });
+    const hm = (this.mat = new THREE.ShaderMaterial({ vertexColors: true, side: THREE.DoubleSide, vertexShader: HSHIP_VS, fragmentShader: HSHIP_FS })); this.cls = {};
+    for (const k of BKS) for (const e of [0, 1]) { const g = hullGeo(k, e, 0), n = k === "sta" ? 1 : 60, im = new THREE.InstancedMesh(g.hull, hm, n); im.setColorAt(0, _c.set(0)); im.count = 0; im.frustumCulled = false; sc.add(im); if (g.glow) g.glow.dispose(); this.cls[k + e] = { im, n: 0, cap: n }; }
+    const bx = new THREE.BoxGeometry(1, 1, 1), mk = (g, n, ro) => { const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial(add({ color: 0xffffff })), n); m.count = 0; m.frustumCulled = false; m.renderOrder = ro; m.setColorAt(0, _c.set(0)); sc.add(m); return m; };
+    this.beamM = mk(bx, BBOLT + 60, 5); this.boomM = mk(new THREE.IcosahedronGeometry(1, 1), BBOOM, 6);
+    const rg = new THREE.RingGeometry(0.86, 1, 40); rg.rotateX(-PI / 2); this.ringM = mk(rg, 40, 3); this.stem = mk(bx, 40, 3);
+    const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(BPT * 3), 3)); pg.setAttribute("color", new THREE.BufferAttribute(new Float32Array(BPT * 3), 3));
+    this.pts = new THREE.Points(pg, new THREE.PointsMaterial(add({ size: 2.4, sizeAttenuation: false, vertexColors: true }))); this.pts.frustumCulled = false; sc.add(this.pts); this.hit = new THREE.Raycaster(); this.v2 = new THREE.Vector2();
+  }
+  set(B) { this.B = B; this.bolts.length = 0; this.booms.length = 0; this.vis = []; }
+  _p(x, y, z, o) { return o.set(x * BK, y * BK * 0.5 + 0.6, z * BK); }
+  drag(dx) { this.yawT = clamp(this.yawT - dx * 0.004, -0.8, 0.8); }
+  zoomBy(k) { this.zoom = clamp(this.zoom * k, 0.6, 1.15); }
+  _scr(v, o) { v.project(this.camera); o.x = (v.x * 0.5 + 0.5) * this.W; o.y = (0.5 - v.y * 0.5) * this.H; o.on = v.z < 1; return o; }
+  // 전대의 화면 자리 (이름표용)
+  at(f, o) { const p = FW.fleetPos(this.B, f, this._fp || (this._fp = { x: 0, y: 0, z: 0 })); if (!p.n) { o.on = false; return o; } const L = FW.fleetLead(this.B, f); if (!L || L.warp > 0) { o.on = false; return o; } this._p(p.x, p.y, p.z, _v); _v.y += 0.5; return this._scr(_v, o); }
+  shipAt(s, o) { this._p(s.x, s.y, s.z, _v); _v.y += 0.35; return this._scr(_v, o); }
+  // 눌린 곳: { s: 함선, f: 전대, c: 우리 칸 }
+  pick(px, py) {
+    const o = { x: 0, y: 0 }, B = this.B, R = Math.max(22, this.H * 0.045); let s = null, bd = R * R;
+    for (const e of B.S) { if (e.dead || e.warp > 0 || e.k === "sta") continue; this._p(e.x, e.y, e.z, _v); this._scr(_v, o); const d = (o.x - px) ** 2 + (o.y - py) ** 2; if (d < bd) { bd = d; s = e; } }
+    this.v2.set(px / this.W * 2 - 1, 1 - py / this.H * 2); this.hit.setFromCamera(this.v2, this.camera); const h = this.hit.intersectObjects(this.tiles[0], false)[0];
+    return { s, f: s && s.fl >= 0 ? B.F[s.fl] : null, c: h ? this.tiles[0].indexOf(h.object) : -1 };
+  }
+  _seg(a, b, w, col, k) { const n = this.nb; if (n >= BBOLT + 60) return; this.nb = n + 1; _v3.subVectors(b, a); const l = Math.max(0.01, _v3.length()); _q.setFromUnitVectors(ZAX, _v3.divideScalar(l)); _m.compose(_v2.lerpVectors(a, b, 0.5), _q, _s.set(w, w, l)); this.beamM.setMatrixAt(n, _m); this.beamM.setColorAt(n, _c.set(col).multiplyScalar(k)); }
+  // o: { sel 고른 전대 번호, fit 칸마다 맞는 정도(고른 전대가 있을 때), tag 목표 함선 번호 }
+  update(dt, rect, W, H, o = {}) {
+    this.W = W; this.H = H; this.t += dt; const c = this.camera, tn = Math.tan(c.fov * PI / 360), B = this.B; c.aspect = W / H; if (!B) return;
+    this.yaw += (this.yawT - this.yaw) * Math.min(1, dt * 5); const d = Math.max((4.9 * H) / (rect.h * tn), (6.5 * H) / (rect.w * tn)) * this.zoom;
+    c.setViewOffset(W, H, W / 2 - (rect.x + rect.w / 2), H / 2 - (rect.y + rect.h / 2), W, H); c.position.set(Math.sin(this.yaw) * d * 0.66, d * 0.75, Math.cos(this.yaw) * d * 0.66); c.lookAt(0, 0.1, 0.55); c.updateMatrixWorld(true);
+    const e = Math.min(1, dt * 4);
+    for (const sd of [0, 1]) for (let i = 0; i < 9; i++) {
+      const m = this.tiles[sd][i], R = BROW[(i / 3) | 0], ln = i % 3, u = m.material.uniforms, on = !sd && o.sel >= 0, ft = on && o.fit ? o.fit[i] : 1, cur = on && B.F[o.sel] && B.F[o.sel].cell === i;
+      m.position.set((FW.laneX(B, ln) + (sd ? 1 : -1) * (R[0] + R[1]) / 2) * BK, 0, BLZ[ln] * BK); u.a.value += ((sd ? 0.32 : cur ? 1.5 : on ? 0.85 : 0.42) - u.a.value) * e; u.col.value.lerp(_c.set(sd ? SIDE[1] : on ? (ft >= 1.02 ? 0x62e8a0 : ft >= 0.92 ? 0x4fd8ff : 0xd8a050) : SIDE[0]), e);
+    }
+    this.front.forEach((m, i) => { m.position.x = FW.laneX(B, i) * BK; });
+    for (const k in this.cls) this.cls[k].n = 0;
+    let nr = 0; const ring = (x, z, r, col, k) => { if (nr >= 40) return; _q.identity(); _m.compose(_v2.set(x * BK, 0.03, z * BK), _q, _s.set(r, 1, r)); this.ringM.setMatrixAt(nr, _m); this.ringM.setColorAt(nr, _c.set(col).multiplyScalar(k)); this.stem.setMatrixAt(nr, ZERO); return nr++; };
+    for (const s of B.S) {
+      const v = this.vis[s.id] === undefined ? (this.vis[s.id] = s.warp > 0 ? 0 : 1) : (this.vis[s.id] = clamp(this.vis[s.id] + (s.dead || s.warp > 0 ? -dt / 0.8 : dt / 0.8), 0, 1)); if (v <= 0) continue;
+      const q = this.cls[s.k + s.side]; if (!q || q.n >= q.cap) continue; const L = FW.CL[s.k].len * BK * (s.k === "sta" ? 1.6 : BSH) * v;
+      _m.compose(this._p(s.k === "sta" ? clamp(s.x, -2900, 2900) : s.x, s.y, s.z, _v), _q.setFromEuler(_e.set(-s.pit, s.yaw, s.rol || 0, "YXZ")), _s.set(L, L, L)); q.im.setMatrixAt(q.n, _m);
+      const hp = 0.45 + 0.55 * clamp(s.hp / s.hpM, 0, 1), foc = B.cmd && B.focus === s.id, sel = o.sel >= 0 && s.fl === o.sel; q.im.setColorAt(q.n++, _c.set(foc ? 0xffc040 : SIDE[s.side]).multiplyScalar((sel ? 1.5 : 1) * hp));
+      if (foc) ring(s.x, s.z, 0.62, 0xffc040, 0.9); else if (o.tag === s.id && !s.dead) ring(s.x, s.z, 0.62, 0xffffff, 0.6);
+    }
+    for (const f of B.F) { const L = FW.fleetLead(B, f); if (!L || L.warp > 0) continue; const i = ring(L.x, L.z, f.id === o.sel ? 0.5 : 0.34, SIDE[f.side], f.id === o.sel ? 1 : 0.4); if (i === undefined) continue; const y = this._p(L.x, L.y, L.z, _v).y; _m.compose(_v2.set(_v.x, y / 2, _v.z), _q.identity(), _s.set(0.014, y, 0.014)); this.stem.setMatrixAt(i, _m); this.stem.setColorAt(i, _c.set(SIDE[f.side]).multiplyScalar(0.35)); }
+    this.ringM.count = nr; this.stem.count = nr;
+    for (const k in this.cls) { const q = this.cls[k]; q.im.count = q.n; q.im.instanceMatrix.needsUpdate = true; if (q.n) q.im.instanceColor.needsUpdate = true; }
+    // 전투기 · 미사일
+    { const P = this.pts.geometry.attributes.position, C = this.pts.geometry.attributes.color; let n = 0; const put = (x, y, z, r, g, b) => { if (n >= BPT) return; this._p(x, y, z, _v); P.setXYZ(n, _v.x, _v.y, _v.z); C.setXYZ(n++, r, g, b); };
+      for (const f of B.FI) if (!f.dead) f.side ? put(f.x, f.y, f.z, 0.95, 0.35, 0.22) : put(f.x, f.y, f.z, 0.3, 0.8, 0.95); for (const m of B.M) if (!m.dead) put(m.x, m.y, m.z, 1, 0.8, 0.45); this.pts.geometry.setDrawRange(0, n); P.needsUpdate = C.needsUpdate = true; }
+    // 포화 · 폭발
+    for (const ev of B.ev) {
+      if (ev.t === "tr" && ev.b !== undefined && this.bolts.length < BBOLT && Math.random() < 0.4) { const a = B.S[ev.a]; if (a) this.bolts.push({ a: this._p(a.x, a.y, a.z, new V3()), b: this._p(ev.x, ev.y, ev.z, new V3()), t: 0, c: SIDE[ev.side] }); }
+      else if (ev.t === "kill" && this.booms.length < BBOOM) this.booms.push({ p: this._p(ev.x, ev.y, ev.z, new V3()), t: 0, s: FW.CL[ev.k].len * BK * 1.5 }); else if (ev.t === "mhit" && this.booms.length < BBOOM && Math.random() < 0.4) this.booms.push({ p: this._p(ev.x, ev.y, ev.z, new V3()), t: 0, s: 0.09 });
+    } B.ev.length = 0; this.nb = 0;
+    for (let i = this.bolts.length - 1; i >= 0; i--) { const b = this.bolts[i]; b.t += dt / 0.45; if (b.t >= 1) { this.bolts.splice(i, 1); continue; } this._seg(new V3().lerpVectors(b.a, b.b, Math.max(0, b.t - 0.2)), new V3().lerpVectors(b.a, b.b, b.t), 0.014, b.c, 0.8); }
+    for (const s of B.S) if (!s.dead) { s._bv = clamp((s._bv || 0) + (s.bT > 0 ? dt : -dt) / 0.3, 0, 1); if (s._bv > 0 && s.bx !== undefined) this._seg(this._p(s.x, s.y, s.z, new V3()), this._p(s.bx, s.by, s.bz, new V3()), 0.012 + FW.CL[s.k].len * 0.00012, SIDE[s.side], 0.75 * s._bv); }
+    const cn = B.cn; if (cn && cn.st === "fire" && cn.dx !== undefined) { const a = B.S[cn.from], k = Math.min(1, cn.t / 0.5) * Math.min(1, Math.max(0, cn.dur - cn.t) / 0.5); if (a) this._seg(this._p(a.x, a.y, a.z, new V3()), this._p(a.x + cn.dx * cn.len, a.y + cn.dy * cn.len, a.z + cn.dz * cn.len, new V3()), 0.12 * k + 0.01, 0xa8ecff, 0.9 * k); }
+    this.beamM.count = this.nb; this.beamM.instanceMatrix.needsUpdate = true; if (this.nb) this.beamM.instanceColor.needsUpdate = true;
+    let nm = 0; for (let i = this.booms.length - 1; i >= 0; i--) { const b = this.booms[i]; b.t += dt / 1.4; if (b.t >= 1) { this.booms.splice(i, 1); continue; } const k = Math.min(1, b.t / 0.25) * (1 - b.t) ** 1.5; _m.compose(b.p, _q.identity(), _s.setScalar(b.s * (0.4 + 1.1 * Math.sqrt(b.t)))); this.boomM.setMatrixAt(nm, _m); this.boomM.setColorAt(nm++, _c.set(0xff9450).multiplyScalar(k * 0.8)); }
+    this.boomM.count = nm; this.boomM.instanceMatrix.needsUpdate = true; if (nm) this.boomM.instanceColor.needsUpdate = true;
+    this.ringM.instanceMatrix.needsUpdate = this.stem.instanceMatrix.needsUpdate = true; if (nr) this.ringM.instanceColor.needsUpdate = this.stem.instanceColor.needsUpdate = true;
+  }
+  dispose() { this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); }); }
+}
 const _v4 = new V3();
