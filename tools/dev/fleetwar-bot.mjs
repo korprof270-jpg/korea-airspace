@@ -18,6 +18,7 @@ for (const p of PL) {
     for (let i = 0; i < zs.length; i++) {
       { const spec0 = FW.zoneSpec(st, i), f = process.env.FORM || (process.env.BAD ? FW.FF.BEATS[spec0.foe.form] : process.env.SMART ? FM.find((k) => FW.FF.BEATS[k] === spec0.foe.form) : FM[(R() * 4) | 0]); st.dep = { h: 2, form: f, cells: (FW.FF.CELLS[FW.FF.BASEFORM(f, FW.FF.fleetById(st.orb.flt))]).slice() }; }   // 대형: FORM=atk 고정 · SMART=1 상성을 맞춘다 · BAD=1 불리한 상성만 · 없으면 아무거나
       const B = FW.runZone({ ...FW.zoneSpec(st, i), cmd: process.env.CMD ? 1 : 0 }, { passive: PASSIVE || !!process.env.CMD, cmd: process.env.CMD | 0 });
+      globalThis.PK = (globalThis.PK || 0) + (B.plk || 0); globalThis.PM = (globalThis.PM || 0) + (B.plm || 0);
       const o = FW.zoneOutcome(B), k = zs[i].scen || "-";
       by[k] = by[k] || { n: 0, w: 0, t: 0, cn: 0 }; by[k].n++; by[k].t += o.t; if (o.win) by[k].w++; by[k].cn += (B.cn && B.cn.used) || 0;
       if (!process.env.NOCARD) { const fl = FW.fleetOf(st); fl.bp += B.bp || 0; bpS += B.bp || 0; const ks = Object.keys(FW.UPG); while (ks.length) { const k = ks[(R() * ks.length) | 0]; if (!FW.buyUp(st, k)) ks.splice(ks.indexOf(k), 1); } }   // 모은 전투 포인트를 아무 데나 쓴다
@@ -26,5 +27,5 @@ for (const p of PL) {
   }
   console.log(`행성 ${p}`, row.join(" "));
 }
-console.log(`판당 전투 포인트 ${(bpS / tot).toFixed(1)}`); console.log(`\n${DIFF}${PASSIVE ? " · 드론 없음" : ""}: ${wins}/${tot} 승 · 남은 전력 아군 ${(left[0] / tot).toFixed(2)} 적 ${(left[1] / tot).toFixed(2)}`);
+console.log(`작전 받아침 ${globalThis.PK||0} · 놓침 ${globalThis.PM||0}`); console.log(`판당 전투 포인트 ${(bpS / tot).toFixed(1)}`); console.log(`\n${DIFF}${PASSIVE ? " · 드론 없음" : ""}: ${wins}/${tot} 승 · 남은 전력 아군 ${(left[0] / tot).toFixed(2)} 적 ${(left[1] / tot).toFixed(2)}`);
 for (const [k, v] of Object.entries(by)) console.log(k.padEnd(9), `${v.w}/${v.n}`, `평균 ${Math.round(v.t / v.n)}s`, `주포 ${v.cn}`);
