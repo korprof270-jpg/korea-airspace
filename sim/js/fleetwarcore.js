@@ -953,6 +953,9 @@ export function fighterDown(B, side, x, y, z) {
 export function visitPoint(B) { B.pv = (B.pv || 0) + 1; }
 // 함선 전체에 주는 직접 피해 (드론 레이저가 선체에 맞았다)
 export function hullHit(B, id, dmg) { const s = B.S[id]; if (s && !s.dead && s.warp <= 0) hurt(B, s, dmg, B.me); }
+// 한 방에 가라앉힌다 (동력로 폭발 · 적 기함 주포) · 다른 선체와 부딪힘 (f: 최대 내구의 비율, die: 가라앉을 수 있는가)
+export function sink(B, id) { const s = B.S[id]; if (s && !s.dead) kill(B, s, s.side ? B.me : null); }
+export function ram(B, id, f, die = true) { const s = B.S[id]; if (!s || s.dead || s.warp > 0) return; s.sh = Math.max(0, s.sh - s.shM * f); s.hp = Math.max(die ? 0 : s.hpM * 0.1, s.hp - s.hpM * f); s.shT = 0; if (s.hp <= 0) kill(B, s, s.side ? B.me : null); }
 export const hullPct = (s) => (s.hp + s.sh) / (s.hpM + s.shM);
 
 // ── 아군 기함 주포 지원 ──

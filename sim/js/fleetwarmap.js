@@ -330,6 +330,18 @@ const BG_FS = `varying vec3 vN; varying vec3 vW; varying vec2 vU; uniform sample
     #include <colorspace_fragment>
   }`;
 
+const CUTZ = -0.02, XSEC = { flag: [0.075, 0.034], bat: [0.095, 0.05], cru: [0.055, 0.034], car: [0.13, 0.036] };
+// 도형을 z = c 평면에서 잘라 한쪽(sd > 0: 앞)만 남긴다
+function cutZ(g0, sd, c) {
+  const g = g0.index ? g0.toNonIndexed() : g0, N = Object.keys(g.attributes), A = N.map((n) => g.attributes[n]), O = N.map(() => []), P = g.attributes.position, d = (i) => (P.getZ(i) - c + 0.012 * Math.sin(P.getX(i) * 160 + P.getY(i) * 230)) * sd;
+  const put = (a, b, t) => A.forEach((q, k) => { const z = q.itemSize; for (let j = 0; j < z; j++) { const u = q.array[a * z + j]; O[k].push(u + (q.array[b * z + j] - u) * t); } });
+  for (let i = 0; i < P.count; i += 3) {
+    const v = [i, i + 1, i + 2], D = v.map(d), poly = []; if (D.every((x) => x < 0)) continue;
+    for (let j = 0; j < 3; j++) { const a = j, b = (j + 1) % 3; if (D[a] >= 0) poly.push([v[a], v[a], 0]); if (D[a] >= 0 !== D[b] >= 0) poly.push([v[a], v[b], D[a] / (D[a] - D[b])]); }
+    for (let j = 1; j + 1 < poly.length; j++) for (const q of [poly[0], poly[j], poly[j + 1]]) put(...q);
+  }
+  const o = new THREE.BufferGeometry(); N.forEach((n, k) => o.setAttribute(n, new THREE.Float32BufferAttribute(O[k], A[k].itemSize, false))); return o;
+}
 const HK = ["flag", "bat", "cru", "des", "car", "sta", "fi"], HKA = [...HK, ...HK.slice(0, 6).map((k) => k + "_")];   // 뒤에 _ : 먼 함선용 간단한 모델
 // 행성별 암석 · 파편대: [개수 배율, 빛깔, 크기, 납작함]
 const RK = [[1.1, 0x6b6560, 1, 0.8], [0.5, 0x8a6a40, 0.9, 0.8], [0.5, 0x8c93a0, 0.7, 0.8], [1.3, 0x8a5a3c, 1.2, 0.8], [1.0, 0x6a5a4e, 1, 0.8], [1.4, 0xcfd8e4, 0.9, 0.7], [1.0, 0x9ab8e0, 0.9, 0.7]];
@@ -422,8 +434,34 @@ export class SpaceBattle {
     const o = { vertexShader: SPR_VS, fragmentShader: fs, transparent: true, depthWrite: false, fog: false, uniforms: { uS: { value: this.host ? this.host.K : 1 } } };
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial(additive ? add(o) : o)); m.frustumCulled = false; m.userData = { P, C, S, n }; this.scene.add(m); return m;
   }
+  // 두 동강 난 선체: 앞쪽 · 뒤쪽 절반 (처음 필요할 때 만든다)
+  _half(k, e) {
+    const H = this.halves || (this.halves = {}), q = k + e; if (H[q]) return H[q];
+    const g = hullGeo(k, e, this.q === "low" ? 0 : 1).hull; H[q] = [1, -1].map((sd) => { const im = new THREE.InstancedMesh(cutZ(g, sd, CUTZ), this.mats.hull, 6); im.count = 0; im.frustumCulled = false; this.scene.add(im); return im; }); g.dispose(); return H[q];
+  }
+  _split(s, wr) {   // 조각의 자리 · 속도: 가까운 함선이 있으면 그쪽으로 흘러가 부딪힌다
+    const L = FW.CL[s.k].len * (this.host ? this.host.sz || 1 : 1), f = [Math.sin(wr.yaw) * Math.cos(wr.pit), Math.sin(wr.pit), Math.cos(wr.yaw) * Math.cos(wr.pit)];
+    let nb = null, bd = L * 3.2; for (const o of this.B.S) { if (o.dead || o === s || o.warp > 0 || o.k === "sta") continue; const d = Math.hypot(o.x - wr.x, o.y - wr.y, o.z - wr.z); if (d < bd) { bd = d; nb = o; } }
+    const near = nb ? ((nb.x - wr.x) * f[0] + (nb.z - wr.z) * f[2] > 0 ? 0 : 1) : -1;
+    wr.h = [1, -1].map((sd, i) => { const zc = sd > 0 ? 0.21 : -0.23, v = L * 0.05 * sd, o = { zc, x: wr.x + f[0] * zc * L, y: wr.y + f[1] * zc * L, z: wr.z + f[2] * zc * L, vx: wr.fx * wr.sp * 0.5 + f[0] * v, vy: wr.fy * wr.sp * 0.5 + sd * L * 0.02, vz: wr.fz * wr.sp * 0.5 + f[2] * v, yaw: wr.yaw, pit: wr.pit, rol: wr.rol, ry: sd * (0.05 + hsh(s.id, 21) * 0.07), rp: sd * (0.06 + hsh(s.id, 22) * 0.07), rr: (hsh(s.id, 23 + i) - 0.5) * 0.24 };
+      if (i === near) { const dx = nb.x - o.x, dy = nb.y - o.y, dz = nb.z - o.z, d = Math.hypot(dx, dy, dz) || 1, q = Math.min(95, 30 + d / 12); o.vx = dx / d * q; o.vy = dy / d * q; o.vz = dz / d * q; } return o; });
+    const x = wr.x, y = wr.y, z = wr.z; this.boom(x, y, z, L * 0.42); this.debris(x, y, z, 34, L * 0.03, L * 0.35);
+    for (let i = 0; i < 9; i++) this.later.push({ t: 0.6 + i * 0.7, x: x + (hsh(i, s.id) - 0.5) * L * 0.6, y: y + (hsh(i, 4) - 0.5) * L * 0.12, z: z + (hsh(i, 5) - 0.5) * L * 0.6, size: L * (0.07 + 0.08 * hsh(i, 6)) });
+  }
+  _pieces(s, wr, L, dt, kt) {
+    const H = this._half(s.k, s.side), X = XSEC[s.k] || XSEC.cru, hot = clamp(1 - (wr.t - 2) / 16, 0, 1);
+    wr.h.forEach((h, i) => {
+      h.x += h.vx * dt; h.y += h.vy * dt; h.z += h.vz * dt; h.yaw += h.ry * dt; h.pit += h.rp * dt; h.rol += h.rr * dt;
+      const im = H[i], n = im.count; if (n >= 6) return; im.count = n + 1;
+      _q.setFromEuler(_e.set(-h.pit, h.yaw, h.rol, "YXZ")); _v2.set(0, 0, -h.zc * L * kt).applyQuaternion(_q); _m.compose(_v.set(h.x + _v2.x, h.y + _v2.y, h.z + _v2.z), _q, _s.set(L * kt, L * kt, L * kt)); im.setMatrixAt(n, _m); im.setColorAt(n, _c.setScalar(s.side ? 0.72 : 0.85));
+      // 찢긴 단면: 안쪽에서 천천히 식어 가는 불빛
+      const em = this.ember, j = em.count; if (j >= 40) return; em.count = j + 1; _v2.set(0, 0, (CUTZ - h.zc) * L * kt).applyQuaternion(_q); _m.compose(_v.set(h.x + _v2.x, h.y + _v2.y, h.z + _v2.z), _q, _s.set(X[0] * L * kt, X[1] * L * kt, L * 0.03 * kt)); em.setMatrixAt(j, _m); em.setColorAt(j, _c.setRGB(0.06 + 0.8 * hot, 0.045 + 0.3 * hot * hot, 0.04 + 0.07 * hot * hot));
+      if (wr.t < 24 && ((this.t * 60 | 0) + s.id * 7 + i * 5) % 10 === 0) { const x = _v.x, y = _v.y, z = _v.z; this.spr(1, x, y, z, (Math.random() - 0.5) * 40, 10, (Math.random() - 0.5) * 40, 3.4, L * 0.05, L * 0.2, 0x2a2622, 0.42, 0.6); if (hot > 0.35) this.spr(0, x, y, z, 0, 6, 0, 1.6, L * 0.03, L * 0.09, 0xff7a30, 0.35 * hot, 0.6); }
+    });
+  }
   _ships() {
     const M = this.mats, sc = this.scene, cap = { flag: 3, bat: 40, cru: 90, des: 110, car: 40, sta: 2, fi: this.Q.fi };
+    this.ember = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), 40); this.ember.count = 0; this.ember.frustumCulled = false; sc.add(this.ember);
     this.hl = [0, 1].map((e) => {
       const o = {};
       for (const kk of HKA) {
@@ -549,12 +587,13 @@ export class SpaceBattle {
     for (let i = this.later.length - 1; i >= 0; i--) { const l = this.later[i]; if ((l.t -= dt) <= 0) { this.boom(l.x, l.y, l.z, l.size, 0.8); this.later.splice(i, 1); } }
     const S = B.S, me = B.me, E = this._eng, CV = this.host ? this.host.camLocal : this.cam.v;
     for (const e of [0, 1]) for (const k of HKA) this.hl[e][k].n = 0;
-    let ne = 0;
+    let ne = 0; this.ember.count = 0; for (const q in this.halves || {}) for (const im of this.halves[q]) im.count = 0;
     for (const s of S) {
       const C = FW.CL[s.k], L = C.len * (this.host ? this.host.sz || 1 : 1), cd = Math.hypot(s.x - CV.x, s.y - CV.y, s.z - CV.z) / L; s.lodF = cd > (s.lodF ? 5 : 6);
       const hm = this.hl[s.side][s.lodF ? s.k + "_" : s.k];
       let wr = null, kt = 1;
-      if (s.dead) { wr = this.wrecks.get(s.id); if (!wr) continue; wr.t += dt; if (wr.t > 22) continue; kt = wr.t > 14 ? 1 - (wr.t - 14) / 8 : 1; if (kt <= 0.02) continue; }
+      if (s.dead) { wr = this.wrecks.get(s.id); if (!wr) continue; wr.t += dt; const big = this.host && XSEC[s.k], T1 = big ? 30 : 14; if (wr.t > T1 + 8) continue; kt = wr.t > T1 ? 1 - (wr.t - T1) / 8 : 1; if (kt <= 0.02) continue;
+        if (big && wr.t > 1.5) { if (!wr.h) this._split(s, wr); this._pieces(s, wr, L, dt, kt); continue; } }
       if (hm.n >= hm.cap || (!this.host && s.me && !s.dead)) continue;
       let x = s.x, y = s.y, z = s.z, yaw = s.yaw, pit = s.pit, rol = s.rol;
       if (wr) { wr.x += wr.fx * wr.sp * dt; wr.y += wr.fy * wr.sp * dt; wr.z += wr.fz * wr.sp * dt; wr.sp *= Math.exp(-dt * 0.15); wr.yaw += wr.ry * dt; wr.pit += wr.rx * dt; wr.rol += wr.rz * dt; x = wr.x; y = wr.y; z = wr.z; yaw = wr.yaw; pit = wr.pit; rol = wr.rol; }
@@ -573,6 +612,7 @@ export class SpaceBattle {
       if (wr && wr.t < 12 && ((this.t * 60 | 0) + s.id) % 9 === 0) { this.spr(1, x + (Math.random() - 0.5) * L * 0.3, y, z + (Math.random() - 0.5) * L * 0.3, 0, 8, 0, 3.2, L * 0.12, L * 0.5, 0x2a2622, 0.5, 0.6); if (wr.t < 6 && Math.random() < 0.5) this.spr(0, x + (Math.random() - 0.5) * L * 0.3, y, z + (Math.random() - 0.5) * L * 0.2, 0, 0, 0, 0.8, L * 0.1, L * 0.3, 0xff7a30, 0.7); }
       else if (!wr && s.hp < s.hpM * 0.4 && s.k !== "sta" && ((this.t * 60 | 0) + s.id) % 14 === 0) this.spr(1, x, y, z, 0, 6, 0, 2.4, L * 0.1, L * 0.35, 0x34302a, 0.4, 0.6);
     }
+    if (this.ember.count) { this.ember.instanceMatrix.needsUpdate = this.ember.instanceColor.needsUpdate = true; } for (const q in this.halves || {}) for (const im of this.halves[q]) if (im.count) im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true;
     let nf = 0;
     for (const f of B.FI) {
       if (f.dead) continue; const hm = this.hl[f.side].fi; if (hm.n >= hm.cap) continue;
@@ -586,7 +626,7 @@ export class SpaceBattle {
     for (const s of S) {
       if (s.dead || !(s.bT > 0) || nb >= 80) continue; const C = FW.CL[s.k], dur = C.bm ? C.bm.dur : 1.5, el = dur - s.bT, env = clamp(Math.min(el / 0.3, s.bT / 0.4), 0, 1) * (0.55 + 0.45 * (s.bdmg || 1));
       const dx = s.bdx || 0, dy = s.bdy || 0, dz = s.bdz || 1, k = s.me ? s.r * 0.95 + 260 : s.r * 0.95, a = new V3(s.x + dx * k, s.y + dy * k, s.z + dz * k), b = new V3(s.bx, s.by, s.bz);
-      const w = Math.max(10 + s.r * 0.06, _v3.copy(a).add(b).multiplyScalar(0.5).distanceTo(cp) * 0.0045) * (s.me ? 0.45 : s.k === "flag" || s.k === "sta" ? 1.4 : 1);
+      const w = Math.max(10 + s.r * 0.06, _v3.copy(a).add(b).multiplyScalar(0.5).distanceTo(cp) * 0.0045) * (s.me ? 0.45 : s.k === "flag" || s.k === "sta" ? 1.4 : 1) * (s.big || 1);
       if (hdActive()) { this._seg(this.beamO, nb, a, b, w * 4.2, SIDE[s.side], env * 0.1); this._seg(this.beamI, nb, a, b, w * 0.55, s.side ? 0xfff0e4 : 0xf4fcff, env); }   // 실사: 가는 백열 심 + 옅은 번짐
       else { this._seg(this.beamO, nb, a, b, w * 3.2, SIDE[s.side], env * 0.22); this._seg(this.beamI, nb, a, b, w, s.side ? 0xffe0d0 : 0xe8fcff, env * 0.9); }
       nb++;

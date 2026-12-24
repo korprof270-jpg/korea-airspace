@@ -1379,7 +1379,7 @@ export class Combat {
     const gy = w.h(a.pos.x, a.pos.z, a.pos.y) + 2.5 + BR;
     if (a.pos.y < gy + 3) _des.y += (gy + 3 - a.pos.y) * 2.5;
     if (a.pos.y > w.ceiling - 12) _des.y -= (a.pos.y - (w.ceiling - 12)) * 2;
-    const lim = w.size - 12 - BR;
+    const lim = a.fwIn ? 1e5 : w.size - 12 - BR;
     if (Math.abs(a.pos.x) > lim) _des.x -= Math.sign(a.pos.x) * (Math.abs(a.pos.x) - lim) * 2;
     if (Math.abs(a.pos.z) > lim) _des.z -= Math.sign(a.pos.z) * (Math.abs(a.pos.z) - lim) * 2;
     if (w.def && w.def.land && !w.def.indoor) {   // 허공이 있는 맵(궤도·하늘섬): 건너가는 건 되지만 땅보다 아래로 내려가거나 바깥을 떠돌지 않는다
@@ -1420,7 +1420,7 @@ export class Combat {
         const vn = a.vel.dot(_hit.normal); if (vn < 0) a.vel.addScaledVector(_hit.normal, -1.4 * vn);
       }
     }
-    const lim2 = w.size - 2 - BR;   // 맵 경계 밖으로는 나가지 않는다
+    const lim2 = a.fwIn ? 1e5 : w.size - 2 - BR;   // 맵 경계 밖으로는 나가지 않는다
     a.pos.x = clamp(a.pos.x, -lim2, lim2); a.pos.z = clamp(a.pos.z, -lim2, lim2);
     if (a.pos.y > w.ceiling - BR) { a.pos.y = w.ceiling - BR; if (a.vel.y > 0) a.vel.y = 0; }
 

@@ -3,6 +3,7 @@
 //  · 틀: field 암석·얼음·잔해 지대(큰 덩이 사이로 숨는다) · cloud 구름·먼지·폭풍(빛깔 짙은 안개와 구름 뭉치) · open 열린 궤도(난파선 조각) · lane 항로(표지 부표 줄) · post 거점(정거장 뼈대)
 //  · 배경: 그 행성이 제 무늬로 크게 걸린다(전장마다 방향·크기가 다르다) · 위성 · 고리 · 별(고정된 점)
 //  · 바닥은 보이지 않는다 (낮게 내려가면 모드가 밀어 올린다). 가운데 고도 = FW_MID
+import { buildInner } from "./fwinner.js";
 import * as THREE from "../../vendor/three.module.min.js";
 import { MAPS } from "./index.js";
 import { modelHigh } from "../modeltier.js";
@@ -171,7 +172,7 @@ function def(p, k, v) {
     spawn: { pos: [-300, FW_MID, 0], yaw: -90 },
     thumb: { pos: [-260, FW_MID + 60, 240], look: [200, FW_MID - 60, -200] },
     combat: { blue: [-300, 0], red: [300, 0] },
-    build(w) { build(w, p, k, v); },
+    build(w) { build(w, p, k, v); buildInner(w); },
   };
 }
 export function fwMapId(p, k, i = 0) {

@@ -15,6 +15,7 @@ import { drawCombatHud } from "../combathud.js";
 import { FW_MID as MID, FW_K as K, FW_SIZE } from "../maps/fwzones.js";
 import { SpaceBattle } from "../fleetwarmap.js";
 import { HoloUI } from "../fleetwarholo.js";
+import { FwEvents } from "./fwevents.js";
 import * as FW from "../fleetwarcore.js";
 
 const V3 = THREE.Vector3, PI = Math.PI;
@@ -73,7 +74,7 @@ export class FleetWarMode extends CombatMode {
     for (let i = 0; i < this.T.bot[0]; i++) c.spawnBot({ kind: "ace", team: 0, respawns: true, name: `편대 ${i + 1}`, pos: this._spawnPt({ team: 0 }).pos });
     const ne = Math.round(this.T.bot[1] * (0.7 + 0.3 * this.dk));
     for (let i = 0; i < ne; i++) c.spawnBot({ kind: i % 3 === 2 ? "jet" : i % 4 === 3 ? "ace" : "grunt", team: 1, respawns: true, pos: this._spawnPt({ team: 1 }).pos });
-    this.cnKey = 0;
+    this.cnKey = 0; this.big = new FwEvents(this);
   }
 
   // ── 위치 ──
@@ -108,7 +109,7 @@ export class FleetWarMode extends CombatMode {
     const p = this.me, b = this.s.player.body; if (!p.alive || this.state !== "run") { this.bst = 0; return; }
     if (p.dodgeSeq !== this.dsq) { this.dsq = p.dodgeSeq; if (p.dodgeSeq && p.dodgeF) this.bst = BST.dash; }
     const on = this.bst > 0 || p.boostT > 0; this.bst = Math.max(0, (this.bst || 0) - dt); this.bsK = clamp((this.bsK || 0) + (on ? dt / 0.25 : -dt / 0.4), 0, 1); if (!on) return;
-    const d = this.s.player.aimDir, v = b.vel.dot(d); if (v < BST.spd) b.vel.addScaledVector(d, Math.min(BST.spd - v, BST.acc * this.bsK * dt));
+    const top = this.big.inside ? 36 : BST.spd, d = this.s.player.aimDir, v = b.vel.dot(d); if (v < top) b.vel.addScaledVector(d, Math.min(top - v, BST.acc * this.bsK * dt));
     b.vel.addScaledVector(_a.copy(b.vel).addScaledVector(d, -b.vel.dot(d)), -Math.min(0.9, 2.2 * dt));   // 옆으로 흐르는 속도는 줄여 보는 쪽으로 곧게 나간다
   }
   // 자리가 비었는가: 둘레 30m 와 표적 쪽 눈앞(정면 · 위 · 아래)을 바위 · 난파선이 막지 않는다
@@ -137,7 +138,7 @@ export class FleetWarMode extends CombatMode {
     return { pos, yaw: Math.atan2(dir.x, dir.z) };
   }
   _botGoal(a) {
-    if (a.ai.target || a.ai.goal) return null;
+    if (a.ai.target || a.ai.goal) return null; if (a.fwIn) return a.fwIn;
     const side = a.team === 1 ? 1 : 0, B = this.B, g = a.fwG || (a.fwG = new V3());
     let t = null;
     if (side === 0) { const P = B.pl && B.pl[B.ph.i], r = P && P.ref ? B.S[B.ref[P.ref]] : B.tg; t = r && !r.dead ? r : null; }   // 아군 편대: 지금 단계의 표적 쪽으로
@@ -214,6 +215,7 @@ export class FleetWarMode extends CombatMode {
   }
   _onKill(a, k) {
     const B = this.B;
+    if (a.isPlayer && this.big) this.big.onDeath(); if ((a.fwMz || a.fwCore) && this.big.onKill(a)) return; if (a.fwIn) return;
     if (a.isPlayer) { if (--this.sortLeft < 0 && !this.over) this._end("lose"); else if (!this.over) this.s.hud.toast(`재출격 — 남은 ${Math.max(0, this.sortLeft)}회`, "#7fe6ff", 1.4, 18); return; }
     if (a.fwW) {
       const w = a.fwW, P = this.prox.get(w.id);
@@ -291,9 +293,9 @@ export class FleetWarMode extends CombatMode {
     const s = this.s, B = this.B, b = s.player.body;
     if (this.state === "countdown") { this.count = 99; if ((this.cd -= dt) <= 0) this.state = "run"; }
     super.update(dt);
-    b.dragK = 0.3; this._boost(dt);
+    b.dragK = this.big.inside ? 1 : 0.3; this._boost(dt);
     // 전투 sim (30Hz)
-    B.dr.on = this.me.alive ? 1 : 0; B.dr.x = b.pos.x / K; B.dr.z = b.pos.z / K;   // 내가 있는 줄은 조금 더 잘 민다
+    B.dr.on = this.me.alive ? 1 : 0; if (!this.big.inside) { B.dr.x = b.pos.x / K; B.dr.z = b.pos.z / K; }   // 내가 있는 줄은 조금 더 잘 민다
     this.acc += dt; let n = 0;
     while (this.acc >= 1 / 30 && n++ < 4) { FW.step(B, 1 / 30); this.acc -= 1 / 30; }
     if (n >= 4) this.acc = 0;
@@ -307,10 +309,10 @@ export class FleetWarMode extends CombatMode {
     this.sb.frame(dt, innerWidth, innerHeight);
     if ((this.proxT -= dt) <= 0) { this.proxT = 0.25; this._syncProxies(); }
     for (const [, P] of this.prox) this._place(P);
-    this.holo.update(dt);
+    this.holo.update(dt); this.big.update(dt);
     if (b.pos.y < 40) b.vel.y += (40 - b.pos.y) * 0.9 * dt + 10 * dt;   // 보이지 않는 바닥 대신: 낮게 내려가면 부드럽게 밀어 올린다
     if (this.over) { if ((this.over.t += dt) > 3 && !this.left) setTimeout(() => this._leave(), 0); return; }
-    if (this.state === "run") { this._cannon(dt); this._flak(dt); this._smoke(dt); }
+    if (this.state === "run") { if (!this.big.inside) { this._cannon(dt); this._flak(dt); } this._smoke(dt); }
     if (B.over && !this.over) this._end(B.over.win ? "win" : "lose");
     this.time = B.t;
   }
@@ -347,7 +349,8 @@ export class FleetWarMode extends CombatMode {
     this.holo.draw(h, B, { dots });
     // 목표: 꺾쇠(화면 안) · 가장자리 화살표(화면 밖) — 마름모 없음
     const P = B.pl && B.pl[B.ph.i], me = this.me;
-    if (P && me.alive && !this.over && h.lvl !== "off") {
+    this.big.hud(h);
+    if (P && !this.big.inside && !this.big.fade && me.alive && !this.over && h.lvl !== "off") {
       let t = P.ref ? B.S[B.ref[P.ref]] : B.tg; if (P.k === "gen" || P.k === "eng" || P.k === "tur") t = B.tg;
       if (t && !t.dead && t.warp <= 0) {
         simToWorld(t, _a); const d = _a.distanceTo(cam.position), pr = h.project(_a, cam, _p), R = FW.CL[t.k].len * K * SZ * 0.55;
@@ -387,7 +390,7 @@ export class FleetWarMode extends CombatMode {
   dispose() {
     this.s.player.body.dragK = 1;
     for (const [, P] of [...this.prox]) { try { this._dropProxy(P); } catch (_) { /* 정리 실패는 무시 */ } }
-    if (this.sb) this.sb.dispose();
+    if (this.big) this.big.dispose(); if (this.sb) this.sb.dispose();
     if (this.root) this.s.world.scene.remove(this.root);
     for (const x of this.own) x.dispose();
     if (this.st && !this.left) FW.store(this.st);

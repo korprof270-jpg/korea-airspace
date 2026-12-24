@@ -166,13 +166,13 @@ export class Cockpit {
     if (bl && bl !== this._bl && bl.t < 0.2) {
       this._bl = bl;
       const d = bl.pos.distanceTo(b.pos), pw = clamp(bl.scale * 46 / Math.max(8, d), 0, 1);
-      if (pw > 0.08) { _v.copy(bl.pos).project(s.camera); this.heatX = _v.z > 1 ? 0.5 : clamp(_v.x * 0.5 + 0.5, 0, 1); this.heat = Math.max(this.heat, pw); this.jolt = Math.min(1, this.jolt + pw * 0.6); this.joltDir = this.heatX < 0.5 ? 1 : -1; }
+      if (pw > 0.08) { _v.copy(bl.pos).project(s.camera); this.heatX = _v.z > 1 ? 0.5 : clamp(_v.x * 0.5 + 0.5, 0, 1); this.heatT = Math.max(this.heatT || 0, pw); this.jolt = Math.min(1, this.jolt + pw * 0.6); this.joltDir = this.heatX < 0.5 ? 1 : -1; }
     }
+    this.heat += clamp((this.heatT || 0) - this.heat, -dt * 1.4, dt * 2.6); this.heatT = Math.max(0, (this.heatT || 0) - dt * 1.4);   // 확 밝아지지 않게 천천히 차오르고 옅게
     if (this.heat > 0.01) {
       const hx = this.heatX * W, hg = g.createRadialGradient(hx, H * 0.5, 0, hx, H * 0.5, W * (0.5 + this.heat * 0.5));
-      hg.addColorStop(0, `rgba(255,190,90,${0.42 * this.heat})`); hg.addColorStop(0.5, `rgba(255,110,30,${0.2 * this.heat})`); hg.addColorStop(1, "rgba(255,80,20,0)");
+      hg.addColorStop(0, `rgba(255,190,90,${0.15 * this.heat})`); hg.addColorStop(0.5, `rgba(255,110,30,${0.07 * this.heat})`); hg.addColorStop(1, "rgba(255,80,20,0)");
       g.fillStyle = hg; g.fillRect(0, 0, W, H);
-      this.heat = Math.max(0, this.heat - dt * 1.4);
     }
     if (ground) {
       this.warnT -= dt;
@@ -298,5 +298,5 @@ export class Cockpit {
     this.sparks.push(q);
   }
 
-  reset() { this.sparks.length = 0; this.vPrev = null; this.hpPrev = null; this.g = 1; this.heat = 0; this.jolt = 0; }
+  reset() { this.sparks.length = 0; this.vPrev = null; this.hpPrev = null; this.g = 1; this.heat = this.heatT = 0; this.jolt = 0; }
 }
