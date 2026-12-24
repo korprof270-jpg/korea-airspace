@@ -17,11 +17,11 @@ const SC = 1.7;   // 지형 틀은 ±700 기준으로 짜 두었다 — 위치 �
 const VIS = [
   { R: 900, D: 2700, sunC: 0xfff0d2, sunI: 4.6, disc: 8, hemi: 0.8, hs: 0xffe6c0, hg: 0x70604c, atm: [0.5, 0.45, 0.4, 0.12], rock: [0x6f675c, 0x5a5560, 0x7a6e60], tint: 0x6a5238, exp: 1.0 },
   { R: 1500, D: 2900, sunC: 0xfff2d8, sunI: 4.0, disc: 4.2, hemi: 0.95, hs: 0xffe2a8, hg: 0x8a6a3a, atm: [1.0, 0.8, 0.4, 0.75], rock: [0x8a7650, 0x6f5f48, 0x9a8458], tint: 0x8a6a2c, exp: 1.0 },
-  { R: 1500, D: 2900, sunC: 0xfff4e4, sunI: 3.5, disc: 2.6, hemi: 0.85, hs: 0x9fc0ff, hg: 0x4a6aa0, atm: [0.35, 0.6, 1.0, 0.8], rock: [0x6f675c, 0x5a5560, 0x7a6e60], tint: 0x3a5a86, exp: 1.0 },
+  { R: 1500, D: 2900, sunC: 0xfff4e4, sunI: 3.5, disc: 2.6, hemi: 0.85, hs: 0xbccff6, hg: 0x6c7a92, atm: [0.35, 0.6, 1.0, 0.8], rock: [0x6f675c, 0x5a5560, 0x7a6e60], tint: 0x3a5a86, exp: 1.0 },
   { R: 1150, D: 2800, sunC: 0xffeedd, sunI: 3.1, disc: 1.9, hemi: 0.8, hs: 0xffc8a8, hg: 0x7a4a36, atm: [1.0, 0.55, 0.4, 0.35], rock: [0x8a5038, 0x6c4030, 0x9a5c40], tint: 0x8a4630, exp: 1.02 },
   { R: 1900, D: 3200, sunC: 0xfff0e0, sunI: 2.7, disc: 1.1, hemi: 0.9, hs: 0xffe0b8, hg: 0x8a6a4a, atm: [1.0, 0.85, 0.65, 0.3], rock: [0x7a6a58, 0x5e5248, 0x8a7460], tint: 0x8a6444, exp: 1.06 },
   { R: 580, D: 2450, sunC: 0xfff0dc, sunI: 2.5, disc: 0.9, hemi: 0.9, hs: 0xf0e0b8, hg: 0x7a6c4c, atm: [1.0, 0.9, 0.65, 0.3], rock: [0xc8d2dc, 0xa8b4c2, 0xdfe6ee], tint: 0x8a7c58, exp: 1.08 },
-  { R: 1300, D: 2900, sunC: 0xe8f0ff, sunI: 2.2, disc: 0.6, hemi: 1.0, hs: 0x8fb0ff, hg: 0x34509a, atm: [0.4, 0.6, 1.0, 0.7], rock: [0x8fa6c8, 0x6f86a8, 0xb4c6e0], tint: 0x3a56a0, exp: 1.12 },
+  { R: 1300, D: 2900, sunC: 0xe8f0ff, sunI: 2.2, disc: 0.6, hemi: 1.0, hs: 0xb6c6ec, hg: 0x5c6884, atm: [0.4, 0.6, 1.0, 0.7], rock: [0x949ca8, 0x747c88, 0xb0b8c4], tint: 0x3a56a0, exp: 1.12 },
 ];
 // 전장 지형 → 틀
 const TPL = { rock: "field", debris: "field", ice: "field", shade: "field", mine: "field", cloud: "cloud", dust: "cloud", storm: "cloud", acid: "cloud", heat: "cloud", glare: "cloud",
@@ -40,12 +40,14 @@ function backdrop(w, i, v, near) {
   const ball = (R, pi, atm, seg) => {
     const t = planetTexture(pi, pi === 7 ? 128 : w.quality === "low" ? 512 : 1024); tex.push(t);
     return new THREE.Mesh(new THREE.SphereGeometry(R, seg, Math.round(seg * 0.6)), new THREE.ShaderMaterial({
-      fog: false, uniforms: { map: { value: t }, sunDir: { value: sun }, atm: { value: new THREE.Vector4(...atm) }, gas: { value: [1, 4, 5, 6].includes(pi) ? 1 : 0 } },
+      fog: false, uniforms: { map: { value: t }, sunDir: { value: sun }, atm: { value: new THREE.Vector4(...atm) }, gas: { value: [1, 4, 5, 6].includes(pi) ? 1 : 0 }, earth: { value: pi === 2 ? 1 : 0 } },
       vertexShader: `varying vec3 vN; varying vec3 vW; varying vec3 vP; varying vec2 vU; void main(){ vU = uv; vP = normalize(position); vN = normalize(mat3(modelMatrix) * normal); vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
-      fragmentShader: NOISE + `varying vec3 vN; varying vec3 vW; varying vec3 vP; varying vec2 vU; uniform float gas; uniform sampler2D map; uniform vec3 sunDir; uniform vec4 atm;
+      fragmentShader: NOISE + `varying vec3 vN; varying vec3 vW; varying vec3 vP; varying vec2 vU; uniform float gas, earth; uniform sampler2D map; uniform vec3 sunDir; uniform vec4 atm;
         void main(){
-          vec3 n = normalize(vN), c = pow(texture2D(map, vU).rgb, vec3(1.3));
-          vec3 np = vP * mix(vec3(26.0), vec3(9.0, 60.0, 9.0), gas); float dn = fbm3(np + fbm3(np * 0.4) * 1.6); c *= mix(0.62 + 0.76 * dn, 0.8 + 0.4 * dn, gas);   // 가까이 걸린 행성이 뿌옇지 않게 잔무늬
+          vec3 n = normalize(vN), wq = vP * 14.0; vec2 wv = vec2(fbm3(wq), fbm3(wq + 19.7)) - 0.5;   // 해안선·띠 가장자리를 잘게 흔들어 그림이 늘어져 보이지 않게
+          vec3 c = pow(texture2D(map, vU + wv * mix(vec2(0.022, 0.03), vec2(0.012, 0.008), gas)).rgb, vec3(1.3));
+          vec3 np = vP * mix(vec3(26.0), vec3(9.0, 60.0, 9.0), gas); float dn = fbm3(np + fbm3(np * 0.4) * 1.6); c *= mix(0.62 + 0.76 * dn, 0.8 + 0.4 * dn, gas);
+          if (earth > 0.5) { float cd = fbm3(vP * vec3(7.0, 13.0, 7.0) + wv.xyx * 2.4) * 0.6 + fbm3(vP * 31.0 + wv.yxy * 3.0) * 0.4; c = mix(c, vec3(0.86, 0.89, 0.94), smoothstep(0.5, 0.68, cd) * 0.85); }   // 가까이 걸린 행성이 뿌옇지 않게 잔무늬
           float l = dot(n, sunDir), k = (0.05 + 0.95 * smoothstep(-0.12, 0.42, l)) * 0.6;
           float f = 1.0 - max(dot(n, normalize(cameraPosition - vW)), 0.0);
           vec3 col = c * k + atm.rgb * atm.a * (pow(f, 2.6) * 0.9 + pow(f, 7.0) * 0.6) * smoothstep(-0.25, 0.3, l);
@@ -89,7 +91,7 @@ function rockGeo(seed, det) {
   for (let i = 0; i < 11; i++) C.push([new V3(R(i) - 0.5, R(i + 20) - 0.5, R(i + 40) - 0.5).normalize(), 0.16 + 0.34 * R(i + 60) ** 2]);
   const A = Array.from({ length: 7 }, (_, i) => [new V3(R(i + 80) - 0.5, R(i + 100) - 0.5, R(i + 120) - 0.5).normalize().multiplyScalar(1.6 + i * 1.1), R(i + 140) * 6.3, 0.13 / (1 + i * 0.7)]);
   for (let i = 0; i < P.count; i++) {
-    v.fromBufferAttribute(P, i).normalize(); let h = 1; for (const [k, p, a] of A) h += a * (1 - 2 * Math.abs(Math.sin(v.dot(k) + p)));
+    v.fromBufferAttribute(P, i).normalize(); let h = 1; for (const [k, p, a] of A) h += a * (1 - 2 * Math.sqrt(Math.sin(v.dot(k) + p) ** 2 + 0.02));
     for (const [c, r] of C) { const d = v.distanceTo(c) / r; if (d < 1.35) h += d < 1 ? -0.34 * r * (1 - d * d) : 0.1 * r * (1.35 - d) / 0.35; }
     P.setXYZ(i, v.x * h, v.y * h, v.z * h);
   }
@@ -102,17 +104,20 @@ function rockMesh(w, list, lo) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0.04 }); m.userData.keepPbr = true;
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = "varying vec3 vRk; varying float vRs;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vRs = length( instanceMatrix[0].xyz ); vRk = position + instanceMatrix[3].xyz * 0.013;");
-    sh.fragmentShader = "varying vec3 vRk; varying float vRs;\n" + NOISE + sh.fragmentShader
+    sh.fragmentShader = "varying vec3 vRk; varying float vRs;\n" + NOISE + "float rkH( vec3 p ){ return n3( p * 6.0 ) * 0.62 + n3( p * 14.0 + 5.3 ) * 0.38; }\n" + sh.fragmentShader
       .replace("#include <color_fragment>", `#include <color_fragment>
-        float rd = length( vViewPosition ), fd = clamp( 70.0 / rd, 0.0, 1.0 ), rn = fbm3( vRk * 2.6 ), rf = mix( 0.5, fbm3( vRk * vRs * 0.16 ), fd ), rh = rn * 0.65 + rf * 0.35; float rg = dot( diffuseColor.rgb, vec3( 0.33 ) );
-        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( rg ), 0.45 ) * ( 0.62 + 0.62 * rh ) * mix( 1.0, 0.8, smoothstep( 0.55, 0.42, rn ) );`)
+        float rd = length( vViewPosition ), fd = clamp( 70.0 / rd, 0.0, 1.0 ), rn = fbm3( vRk * 2.6 ), rf = mix( 0.5, fbm3( vRk * vRs * 0.16 ), fd ), fm = smoothstep( 0.08, 0.3, vRs / rd ), rm = mix( 0.5, rkH( vRk ), fm ), rh = rn * 0.45 + rf * 0.2 + rm * 0.35; float rg = dot( diffuseColor.rgb, vec3( 0.33 ) );
+        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( rg ), 0.45 ) * ( 0.4 + 1.06 * rh ) * mix( 1.0, 0.8, smoothstep( 0.55, 0.42, rn ) );`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-        { vec3 q0 = dFdx( - vViewPosition ), q1 = dFdy( - vViewPosition ), r1 = cross( q1, normal ), r2 = cross( normal, q0 ); float dt = dot( q0, r1 ); vec3 gr = sign( dt ) * ( dFdx( rf ) * r1 + dFdy( rf ) * r2 ) * 1.7 * fd; normal = normalize( abs( dt ) * normal - gr ); }`);
+        { vec3 q0 = dFdx( - vViewPosition ), q1 = dFdy( - vViewPosition ), r1 = cross( q1, normal ), r2 = cross( normal, q0 ); float dt = dot( q0, r1 ); vec3 kx = dFdx( vRk ), ky = dFdy( vRk ); float fr = vRs * 0.16;   // 옆 화소 자리의 높이를 직접 구한다: 네모난 얼룩과 자글거림이 없다
+          vec2 dh = vec2( rkH( vRk + kx ), rkH( vRk + ky ) ) - rkH( vRk ); dh *= 0.1 * vRs * fm;
+          dh += ( vec2( n3( ( vRk + kx ) * fr ), n3( ( vRk + ky ) * fr ) ) - n3( vRk * fr ) ) * 1.1 * fd;
+          vec3 gr = sign( dt ) * ( dh.x * r1 + dh.y * r2 ); normal = normalize( abs( dt ) * normal - gr ); }`);
   };
-  m.customProgramCacheKey = () => "fwrock2";
+  m.customProgramCacheKey = () => "fwrock4";
   const o = new THREE.Object3D(), c = new THREE.Color();
-  for (let k = 0; k < 3; k++) {
-    const L = list.filter((_, i) => i % 3 === k); if (!L.length) continue; const g = rockGeo(k + 3, lo ? 5 : 9), im = new THREE.InstancedMesh(g, m, L.length);
+  for (let k = 0; k < 6; k++) {   // 큰 덩이만 촘촘하게, 작은 것은 가볍게
+    const big = k > 2, L = list.filter((q, i) => i % 3 === k % 3 && (q[3] > 48) === big); if (!L.length) continue; const g = rockGeo(k % 3 + 3, big ? (lo ? 9 : 16) : (lo ? 4 : 6)), im = new THREE.InstancedMesh(g, m, L.length);
     L.forEach(([x, y, z, a, b, d, col, e], i) => { o.position.set(x, y, z); o.rotation.set(e * 6.3, e * 17.1, e * 9.7); o.scale.set(a, b, d); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.set(col)); });
     im.frustumCulled = false; im.userData.toonDone = true; w.scene.add(im); w.disposables.push(g, im);
   }
@@ -158,7 +163,7 @@ function build(w0, p, k, v) {
   w.col.setTerrain(() => 0);
   if (T === "field") {
     const ice = k === "ice" || p === 5 || p === 6, dark = k === "shade";
-    const c = dark ? [0x3a3c46, 0x2e3038, 0x464852] : ice ? [0xc8d6e6, 0xa4b6cc, 0xe2ecf6] : V.rock;
+    const c = dark ? [0x62636a, 0x505158, 0x74757c] : ice ? [0xc8d6e6, 0xa4b6cc, 0xe2ecf6] : V.rock;
     scatter(lo ? 26 : 44, 6, 26, 170, 190, undefined);
     for (let i = 0; i < 5; i++) rock((i - 2) * 62 + (r() - 0.5) * 40, M + (r() * 2 - 1) * 150, (r() * 2 - 1) * 420, 46 + r() * 34, c[i % 3]);   // 숨을 만한 큰 덩이
     for (let i = 0; i < (lo ? 16 : 30); i++) rock((r() * 2 - 1) * 620, M + (r() * 2 - 1) * 260, (r() < 0.5 ? -1 : 1) * (540 + r() * 160), 10 + r() * 30, c[i % 3]);   // 가장자리 띠
@@ -206,7 +211,7 @@ function def(p, k, v) {
   return {
     id: `fw_${p}_${k}_${v}`, name: PLANETS[p].name, desc: "", size: FW_SIZE, ceiling: FW_TOP, seed: 733 + p * 97 + v * 13 + k.length * 7 + k.charCodeAt(0), fwPlanet: p,
     env: {
-      stars: true, cloud: 0, noWind: true, noShadow: true,
+      stars: true, cloud: 0, noWind: true, softSun: true, noShadow: true,
       sky: cloud ? { top: 0x000004, horizon: tint.clone().multiplyScalar(0.045).getHex(), bottom: tint.clone().multiplyScalar(0.018).getHex() } : { top: 0x000004, horizon: 0x03040c, bottom: 0x000000 },
       sunDir: DIRS[v][1], sunColor: V.sunC, sun: V.sunI * (k === "shade" ? 0.55 : k === "glare" ? 1.25 : 1), sunDisc: V.disc,
       hemi: V.hemi * (k === "shade" ? 0.6 : 1), hemiSky: V.hs, hemiGround: V.hg, toon: { sun: 0.66, fill: 0.3 },

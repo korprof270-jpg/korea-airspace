@@ -91,7 +91,7 @@ const PAINT = [
     let c = mix(JB[i][1], JB[i + 1][1], sm(JB[i][0], JB[i + 1][0], lat));
     c = mix(c, [255, 250, 240], (fbm(u * 2 % 1, v, 20, 53, 3) - 0.5) * 0.3);
     const e = spot(u, v, 0.25, 0.64, 0.06, 0.06);
-    if (e > -0.35) c = e > 0 ? mix(c, hx(0xb8341c), 0.6 + 0.4 * sm(0, 0.5, e)) : mix(c, hx(0xf6ead6), (e + 0.35) / 0.35 * 0.6);
+    if (e > -0.35) c = mix(mix(c, hx(0xf6ead6), sm(-0.35, 0, e) * 0.55), mix(hx(0xc4553a), hx(0xa83a22), 0.5 + 0.5 * Math.sin(e * 16 + t * 9)), sm(-0.1, 0.16, e) * 0.85);
     return c;
   },
   // Saturn: 옅은 금빛 띠 (고리는 따로)

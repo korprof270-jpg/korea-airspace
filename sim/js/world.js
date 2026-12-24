@@ -211,6 +211,7 @@ export class World {
   _env(e) {
     const sc = this.scene;
     const sky = makeSky(e);
+    if (e.softSun) sky.material.fragmentShader = sky.material.fragmentShader.replace(/\+ 0\.06 \* smoothstep\(0\.958[^;]*;/, "* 0.25 + pow(s, 60.0) * 0.08 + pow(s, 900.0) * 0.3);");   // 우주: 해 둘레 고리 판 없이 부드러운 빛만
     this.sunDir = sky.material.uniforms.sunDir.value.clone();
     const hor = sky.material.uniforms.hor.value.clone();
     if (this.renderer) this.skyBake = bakeSky(this.renderer, sky, this.quality === "high" ? 2048 : 1024);
