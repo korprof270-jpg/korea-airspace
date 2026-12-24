@@ -841,6 +841,8 @@ export function buildDrone(look, scale = 1, opts = {}) {
         shield: [bodyW / 2 + 0.005, 0.013, 0], cooler: [bodyW / 2 + 0.005, 0.012, bodyLen / 2 - 0.014],
         plates: motors.map(([mx, mz]) => [mx * 0.55, 0.0045, mz * 0.55, Math.atan2(mx, mz), Math.hypot(mx, mz) * 0.4]), nose: [0, 0.006, -bodyLen / 2 - 0.002],
         motors: motors.map(([mx, mz, o = {}]) => [mx, (o.y || 0) + (o.inv ? -0.008 : 0.012), mz]), mr: frame === "micro" ? 0.0095 : 0.0135, bw: bodyW + 0.012 };
+    if (!A.fc) A.fc = fighter ? [A.sensor[0], A.sensor[1] + 0.001, A.sensor[2] + 0.045] : [bodyW / 2 + 0.009, 0.0215, -bodyLen * 0.2];
+    if (!A.ant) A.ant = fighter ? [0, A.cooler[1], A.cooler[2] + 0.004] : [0, 0.0175, bodyLen / 2 - 0.006];
     partTicks = addParts(add, { frame: frameMat, accent: accentMat, dark: darkMat, led: ledMat, metal: metalMat, frameIn, darkIn }, A, opts.parts);
     root.userData.anchors = A; root.userData.inner = g;   // 정비소: 부품 자리로 카메라를 맞출 때 쓴다 (g 기준 좌표)
   }

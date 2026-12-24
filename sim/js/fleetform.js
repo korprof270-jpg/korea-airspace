@@ -61,7 +61,9 @@ export const drillN = (q) => (q >= 0.88 ? "정예" : q >= 0.7 ? "숙련" : q >= 
 // ── 저장 (st.fs): 훈장 pt · 함대마다 올린 능력치 up ──
 export function fsOf(st) { const f = st.fs && typeof st.fs === "object" ? st.fs : (st.fs = { pt: 0, up: {} }); if (!f.up) f.up = {}; f.pt = f.pt | 0; return f; }
 export function statOf(st, id) { const F = fleetById(id); if (!F) return null; const u = fsOf(st).up[id] || {}, o = { id }; for (const [k] of STATS) o[k] = F[k] + (u[k] || 0); return o; }
-export function upFleet(st, id, k) { const f = fsOf(st), u = f.up[id] || (f.up[id] = {}); if (f.pt < 1 || !fleetById(id) || !STATS.some((q) => q[0] === k) || (u[k] || 0) >= UPMAX) return false; u[k] = (u[k] || 0) + 1; f.pt--; return true; }
+export const upSum = (st, id) => Object.values(fsOf(st).up[id] || {}).reduce((a, n) => a + (n | 0), 0);
+// cap: 파일럿 레벨 (한 함대에 올린 능력치 합이 넘지 못한다)
+export function upFleet(st, id, k, cap = 99) { if (upSum(st, id) >= cap) return false; const f = fsOf(st), u = f.up[id] || (f.up[id] = {}); if (f.pt < 1 || !fleetById(id) || !STATS.some((q) => q[0] === k) || (u[k] || 0) >= UPMAX) return false; u[k] = (u[k] || 0) + 1; f.pt--; return true; }
 
 // ── 육각 구역 ── 한 변 500, 이웃 사이 866
 export const HC = 13, HR = 7, HEXN = HC * HR, HEXS = 500, HEXD = 866;

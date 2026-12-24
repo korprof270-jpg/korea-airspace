@@ -175,19 +175,19 @@ export class DroneBody {
           }
         }
         // 속도 오차 → 수평 가속 → 기울기
-        _a.set((_t.x - this.vel.x) * 2.6, 0, (_t.z - this.vel.z) * 2.6);
+        _a.set(_t.x - this.vel.x, 0, _t.z - this.vel.z).multiplyScalar(2.6 * (this.agi || 1));
         const amax = G * Math.tan(Math.min(maxTilt, 38 * DEG));
         if (_a.length() > amax) _a.setLength(amax);
         _upDes.set(_a.x, G, _a.z).normalize();
-        this._levelRates(_upDes, 9, 10, cmd);
-        cmd.y = yawRate;
+        this._levelRates(_upDes, 9 * (this.agi || 1), 10 * (this.agi || 1), cmd);
+        cmd.y = yawRate * (this.agi || 1);
         thr = this._altHold(dt, t, mass, maxThrust);
       }
     }
     this.throttleOut = thr;
 
     // 각속도 응답 (PID + 모터 지연을 1차 지연으로 근사)
-    const kr = 1 - Math.exp(-dt / sp.rateTau);
+    const kr = 1 - Math.exp(-dt * (this.agi || 1) / sp.rateTau);   // agi: 선회 반응 (파츠)
     if (!this.disabled) {
       this.omega.x += (cmd.x - this.omega.x) * kr;
       this.omega.y += (cmd.y - this.omega.y) * kr;

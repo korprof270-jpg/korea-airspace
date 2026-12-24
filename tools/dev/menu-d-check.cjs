@@ -200,13 +200,13 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
     const pv = await page.evaluate(async () => {
       const GP = await import("/js/garage.js"), C = await import("/js/config.js"), RW = await import("/js/rewardui.js");
       const o = {};
-      o.lv0 = GP.pilotLv(); o.free0 = GP.pilotFree();
-      GP.addPoints(2000); o.lv1 = GP.pilotLv(); o.free1 = GP.pilotFree(); o.xpOk = GP.pilotXp().xp > 300;
-      o.base = GP.loadout(null, null, { pilot: false }).rate; GP.pilotAlloc("aim", 1); GP.pilotAlloc("aim", 1);
+      o.lv0 = GP.pilotLv();
+      GP.addPoints(2000); o.lv1 = GP.pilotLv(); C.records.gp.pts = 1e6; o.xpOk = GP.pilotXp().xp > 300;
+      o.base = GP.loadout(null, null, { pilot: false }).rate; const p0 = GP.points(); o.c1 = GP.pilotBuy("aim") === "" && p0 - GP.points(); const p1 = GP.points(); GP.pilotBuy("aim"); o.c2 = p1 - GP.points();
       o.on = GP.loadout().rate; o.off = GP.loadout(null, null, { pilot: false }).rate; o.pvpBase = GP.baseLoadout().rate;
-      o.hp0 = GP.loadout(null, null, { pilot: false }).hp; GP.pilotAlloc("tough", 1); o.hp1 = GP.loadout().hp;
-      for (let i = 0; i < 12; i++) GP.pilotAlloc("aim", 1); o.aimMax = GP.pilotStat("aim");
-      o.free2 = GP.pilotFree(); GP.pilotReset(); o.spent = GP.pilotSpent(); o.free3 = GP.pilotFree();
+      o.hp0 = GP.loadout(null, null, { pilot: false }).hp; GP.pilotBuy("tough"); o.hp1 = GP.loadout().hp;
+      for (let i = 0; i < 30; i++) GP.pilotBuy("aim"); o.aimMax = GP.pilotStat("aim"); o.why = GP.pilotBuyWhy("aim"); for (let i = 0; i < 30; i++) GP.upgrade("armor", "std"); o.partMax = GP.partLv("armor", "std"); GP.addPoints(0);
+      C.records.gp.pts = 100;
       o.buyLow = GP.skillBuy("swarm"); C.records.gp.pts = 99999; o.buyLow2 = GP.skillBuy("swarm");
       C.records.gp.pl.xp = 99999; o.lvMax = GP.pilotLv(); o.buyHi = GP.skillBuy("swarm"); o.has = GP.pilotHas("overload");
       C.records.gp.pl.pt = { aim: 10, agi: 10, tough: 10, focus: 10, rec: 10 }; const Lh = GP.loadout(); o.cap = Lh.hp <= 2.5 + 1e-9 && Lh.rate <= 1.2 + 1e-9 && Lh.guard >= -0.6 - 1e-9 && Lh.thrust <= 0.5 + 1e-9;
@@ -221,13 +221,13 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
       C.records.gp = { ...C.records.gp, pl: { xp: "abc", pt: { aim: 99, zzz: 5 }, acct: { name: 1 } } }; o.badLv = GP.pilotLv(); o.badSpent = GP.pilotSpent();
       return o;
     });
-    chk(pv.lv0 === 1 && pv.free0 === 0 && pv.lv1 >= 4 && pv.free1 === (pv.lv1 - 1) * 2 && pv.xpOk, `경험치·레벨: 시작 Lv.${pv.lv0} → 포인트 2000 뒤 Lv.${pv.lv1} (능력치 포인트 ${pv.free1})`);
+    chk(pv.lv0 === 1 && pv.lv1 >= 4 && pv.xpOk, `경험치·레벨: 시작 Lv.${pv.lv0} → 포인트 2000 뒤 Lv.${pv.lv1}`);
     chk(pv.on > pv.base && pv.off === pv.base && pv.pvpBase <= pv.base + 1e-9 && pv.hp1 > pv.hp0, `능력치 적용: 연사 ${pv.base.toFixed(3)} → ${pv.on.toFixed(3)} · 대전(끔) ${pv.off.toFixed(3)} · PvP 기본 ${pv.pvpBase} · 내구 ${pv.hp0.toFixed(3)} → ${pv.hp1.toFixed(3)}`);
-    chk(pv.aimMax <= 10 && pv.free2 >= 0 && pv.spent === 0 && pv.free3 === (pv.lv1 - 1) * 2, `분배 한도(단계 ${pv.aimMax}/10 · 남은 포인트 ${pv.free2}) · 초기화 → 쓴 포인트 ${pv.spent}`);
+    chk(pv.c1 > 0 && pv.c2 > pv.c1 && pv.aimMax === pv.lv1 && pv.partMax === pv.lv1 && pv.why === "lv", `레벨 한계: 능력치 ${pv.aimMax} · 파츠 ${pv.partMax} / Lv.${pv.lv1} · 값 ${pv.c1} → ${pv.c2}P`);
     chk(!pv.buyLow && !pv.buyLow2 && pv.buyHi && pv.has && pv.lvMax === 20, `스킬 해금: Lv 부족이면 구입 불가(포인트 있어도) · Lv.${pv.lvMax} 에서 구입 · 패시브 적용`);
     chk(pv.cap, "능력치 합계 상한(파츠와 합쳐도) 지켜짐");
     chk(pv.gainXp > 0 && pv.card && pv.practice, `결과: 경험치 +${pv.gainXp} · 보상 카드 표시 · 연습은 경험치 없음`);
-    chk(pv.saved && pv.migLv === 1 && pv.migStat === 0 && pv.migPts === 777 && pv.badLv === 1 && pv.badSpent === 0, `저장·옛 저장: 저장됨 ${pv.saved} · 옛 저장 Lv.${pv.migLv} 포인트 유지 ${pv.migPts} · 손상 값 Lv.${pv.badLv}`);
+    chk(pv.saved && pv.migLv === 1 && pv.migStat === 0 && pv.migPts === 777 && pv.badLv === 1 && pv.badSpent <= 1, `저장·옛 저장: 저장됨 ${pv.saved} · 옛 저장 Lv.${pv.migLv} 포인트 유지 ${pv.migPts} · 손상 값 Lv.${pv.badLv}`);
     await page.evaluate(() => { window.__game.ui.tab = "pilot"; window.__game.ui.show("settings"); }); await page.waitForTimeout(1500);
     chk(await page.evaluate(() => { const r = document.querySelector('[data-a="plreg"]'), l = document.querySelector('[data-a="pllogin"]'); return !!r && r.disabled && l.disabled && /이 기기에만/.test(document.body.innerText); }), "DB 없음: 등록·로그인 비활성 + 기기 저장 안내");
     await page.screenshot({ path: path.join(SHOTS, `pilot-settings-${tag}.png`) });
@@ -252,7 +252,7 @@ const VPS = [["844x390", 844, 390, true], ["1280x720", 1280, 720, false], ["390x
       const ok = await GP.pilotLogin("조종사킴", "abc123"); o.login = ok.ok && GP.pilotXp().xp === 400 && GP.pilotStat("aim") === 2 && !!GP.pilotAcct();
       GP.addPoints(1000); await GP.acctSync(); o.sync = [...store.values()][0].p.xp > 400 && [...store.values()][0].p.xp === GP.pilotXp().xp;
       const k = [...store.keys()][0], d = store.get(k); d.p.xp = 1500; store.set(k, d); await GP.acctSync(); o.pull = GP.pilotXp().xp === 1500;
-      d.p.xp = 1e12; d.p.pt = { aim: 99, rec: -4 }; d.p.own = ["swarm", "zzz"]; store.set(k, d); await GP.acctSync(); o.clamp = GP.pilotLv() === 20 && GP.pilotStat("aim") <= 10 && GP.pilotStat("rec") === 0;
+      d.p.xp = 1e12; d.p.pt = { aim: 99, rec: -4 }; d.p.own = ["swarm", "zzz"]; store.set(k, d); await GP.acctSync(); o.clamp = GP.pilotLv() === 20 && GP.pilotStat("aim") === 20 && GP.pilotStat("rec") === 0;
       o.wrongChange = !(await GP.pilotChange("조종사킴", "nope11", "new4567")).ok;
       const cc = await GP.pilotChange("조종사킴", "abc123", "new4567"); o.changeCode = cc.ok && !(await GP.pilotLogin("조종사킴", "abc123")).ok;
       GP.pilotLogout(); o.reLogin = (await GP.pilotLogin("조종사킴", "new4567")).ok;

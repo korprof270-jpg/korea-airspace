@@ -1010,6 +1010,7 @@ export class Combat {
     if (p) {
       p.heat = Math.max(0, p.heat - dt * 0.42 * Math.max(0.3, 1 + this.L.cool));
       if (p.overheated && p.heat < 0.45) { p.overheated = false; this.feel.emit("cool"); }
+      pl.body.agi = Math.max(0.7, Math.min(1.5, 1 + (this.L.turn || 0)));   // 선회 반응 (프로펠러 · 변속기 · 제어기)
       pl.body.boost = (p.boostT > 0 && !this.boostAmp ? 1.6 * (1 + this.L.boost) : 1) * (p.boostT > 0 && this.perk && this.perk.boostSpd ? 1.2 : 1) * (1 + this.L.thrust) * (this.skill ? this.skill.boostMul : 1);   // 부스터 증폭 5: 부스터 중 속도 +20%
       // 부스트 효과 (격납고)
       const bf = this.L.fx.boost;
@@ -1656,6 +1657,6 @@ export class Combat {
     for (const m of this.missiles) { sc.remove(m.mesh); m.mesh.userData.glow.material.dispose(); }
     for (const p of this.pickups) { sc.remove(p.g); p.mat.dispose(); p.beamMat.dispose(); }
     this.missileGeo.dispose(); this.mGlowGeo.dispose(); this.missileMat.dispose(); this.pickGeo.dispose(); this.ringGeo.dispose(); this.beamGeo.dispose(); this.haloGeo.dispose();
-    this.s.player.body.boost = 1;
+    this.s.player.body.boost = this.s.player.body.agi = 1;
   }
 }

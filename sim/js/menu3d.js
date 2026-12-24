@@ -478,10 +478,10 @@ const VIGNETTES = { race: vRace, tracking: vTracking, freestyle: vFreestyle, sur
 export function partAnchor(model, slot) {
   const A = model && model.userData.anchors;
   if (!slot || !A) return null;
-  const p = { armor: A.plates && A.plates[0], motor: A.motors && A.motors[0], battery: A.belly, laser: A.laser, missile: A.pods, sensor: A.sensor, shield: A.shield, cooler: A.cooler }[slot];
+  const p = { armor: A.plates && A.plates[0], motor: A.motors && A.motors[0], battery: A.belly, laser: A.laser, missile: A.pods, sensor: A.sensor, shield: A.shield, cooler: A.cooler, prop: A.motors && A.motors[0], esc: A.plates && A.plates[0], fc: A.fc, ant: A.ant }[slot];
   if (!p) return null;
   const v = new V3(p[0], p[1], p[2]);
-  if (slot === "sensor") v.y += 0.02; else if (slot === "laser") v.z -= 0.02;
+  if (slot === "sensor" || slot === "ant" || slot === "prop") v.y += 0.02; else if (slot === "laser") v.z -= 0.02;
   return v;
 }
 
@@ -707,7 +707,7 @@ export class MenuScene {
       const k = Math.min(1, dt * 6);
       S._p += (S.pitch - S._p) * k; S._z += (S.zoom - S._z) * k; S._f += ((S.slot ? 1 : 0) - S._f) * k;
       const mn = f ? Math.max(120, Math.min(f.w, f.h * 1.3)) : Math.min(W, H * 1.3), d0 = 0.7 * (0.55 + this.size * 0.5) * H / mn;   // 무대 영역의 짧은 변에 기체가 알맞게 차도록
-      const near = S.slot === "armor" || S.slot === "motor" ? 0.5 : S.slot === "shield" || S.slot === "cooler" ? 0.42 : 0.38, dist = d0 * (1 - (1 - near) * S._f) * S._z;   // 넓게 퍼진 부품(장갑·모터)은 조금 멀리서
+      const near = S.slot === "armor" || S.slot === "motor" || S.slot === "prop" || S.slot === "esc" ? 0.5 : S.slot === "shield" || S.slot === "cooler" ? 0.42 : 0.38, dist = d0 * (1 - (1 - near) * S._f) * S._z;   // 넓게 퍼진 부품(장갑·모터)은 조금 멀리서
       this.model.position.y = 0.16 + Math.sin(this.t * 1.6) * 0.008 * (1 - S._f);
       this.model.rotation.z = Math.sin(this.t * 1.1) * 0.04 * (1 - S._f);
       this.model.rotation.x = Math.cos(this.t * 0.9) * 0.03 * (1 - S._f);

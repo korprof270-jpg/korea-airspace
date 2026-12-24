@@ -58,7 +58,7 @@ export class Session {
     if (cfg.title) this.mode.title = cfg.title;   // 스토리 단계 이름
     GP.setToast((t, c) => this.hud.toast(t, c, 2, 18));   // 퀘스트·업적 달성 알림
     GP.pilotBegin(cfg);   // 연습 모드는 파일럿 경험치 없음
-    if (!this.mode.combat && cfg.mode !== "training") this.player.body.boost = 1 + GP.loadout(null, null, { pilot: GP.pilotFair(cfg) }).thrust;   // 모터 업그레이드 (전투 없는 모드)
+    if (!this.mode.combat && cfg.mode !== "training") { const L = GP.loadout(null, null, { pilot: GP.pilotFair(cfg) }); this.player.body.boost = 1 + L.thrust; this.player.body.agi = Math.max(0.7, Math.min(1.5, 1 + L.turn)); }   // 모터 업그레이드 (전투 없는 모드)
     this.mode.start();
     this.player.updateCamera(0, this.camera);
     game.input.flush();

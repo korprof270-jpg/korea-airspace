@@ -43,10 +43,14 @@ const PART_GRADE = {
   motor: { std: 0, race: 1, eco: 2, torque: 3, jet: 4 },
   battery: { std: 0, cell: 1, solar: 2, cap: 3, reactor: 4 },
   laser: { std: 0, rapid: 1, rail: 2, ion: 3, scatter: 4 },
-  missile: { std: 0, swarm: 2, seeker: 3, heavy: 4 },
-  sensor: { std: 0, scope: 2, radar: 3, ew: 4 },
-  shield: { std: 0, tac: 2, nano: 3, cap: 4 },
-  cooler: { std: 0, vent: 2, cryo: 3, liquid: 4 },
+  missile: { std: 0, scout: 1, swarm: 2, seeker: 3, heavy: 4 },
+  sensor: { std: 0, wide: 1, scope: 2, radar: 3, ew: 4 },
+  shield: { std: 0, lite: 1, tac: 2, nano: 3, cap: 4 },
+  cooler: { std: 0, fan: 1, vent: 2, cryo: 3, liquid: 4 },
+  prop: { std: 0, wide: 1, fast: 2, fold: 3, duct: 4 },
+  esc: { std: 0, burst: 1, fine: 2, regen: 3, over: 4 },
+  fc: { std: 0, sport: 1, safe: 2, gun: 3, ace: 4 },
+  ant: { std: 0, long: 1, relay: 2, supply: 3, cmd: 4 },
 };
 // 옛 가격으로 등급을 매기는 것 (색 조합 · 효과 · 테마)
 const byPrice = (p, cut) => { let g = 0; for (const c of cut) if (p >= c) g++; return Math.min(4, g); };

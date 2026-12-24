@@ -324,6 +324,65 @@ export function addParts(add, M, A, parts) {
       }
     }
   }
+  // ── 프로펠러: 모터 위 허브 (날 자체는 기체 외형을 따른다) ──
+  if (parts.prop) {
+    const p = P("prop"), r = A.mr;
+    A.motors.forEach(([x, y, z]) => {
+      const h = y + 0.021;
+      if (p.v === "wide") { for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2, b = add(box(0.02, 0.0012, 0.008), M.accent, x + Math.cos(a) * 0.012, h, z + Math.sin(a) * 0.012); b.rotation.y = -a; } add(cyl(0.0045, 0.004, 10), M.dark, x, h, z); }
+      else if (p.v === "fast") { add(cyl(0.0006, 0.013, 12, 0.0055), M.metal, x, h + 0.005, z); ft(0.0058, 0.0009, M.accent, x, h - 0.001, z); }
+      else if (p.v === "fold") { for (const k of [-1, 1]) { add(cyl(0.0022, 0.005, 8), M.metal, x + k * 0.007, h, z); add(box(0.014, 0.0014, 0.0045), M.dark, x + k * 0.007, h + 0.002, z); } add(cyl(0.0036, 0.005, 10), M.accent, x, h, z); }
+      else if (p.v === "duct") { const q = r * 2.1; add(cyl(q, 0.007, 22, q, true), M.dark, x, y + 0.004, z).material = M.darkIn || M.dark; ft(q, 0.0014, M.accent, x, y + 0.008, z); for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; const b = add(box(q, 0.002, 0.0022), M.frame, x + Math.cos(a) * q * 0.5, y + 0.002, z + Math.sin(a) * q * 0.5); b.rotation.y = -a; } }
+      else add(cyl(0.004, 0.003, 10), M.dark, x, h, z);
+      if (hi(p)) ft(0.0062, 0.0009, M.metal, x, h - 0.0025, z);
+      if (max(p)) ft(0.0044, 0.0009, M.led, x, h + 0.003, z);
+    });
+  }
+
+  // ── 변속기: 팔 가운데 위의 납작한 상자 ──
+  if (parts.esc) {
+    const p = P("esc");
+    A.plates.forEach(([x, y, z, ry, len]) => {
+      const n = add(box(0.011, 0.0035, 0.018), M.dark, x, y + 0.0045, z); n.rotation.y = ry;
+      const on = (w, h, d, mat, fx, fy, fz) => { const c = Math.cos(ry), s = Math.sin(ry), m = add(box(w, h, d), mat, x + fx * c + fz * s, y + 0.0062 + fy, z - fx * s + fz * c); m.rotation.y = ry; return m; };
+      if (p.v === "burst") { for (const k of [-1, 1]) { const c = add(cyl(0.0026, 0.008, 10), M.accent, x, y + 0.009, z); const s = Math.sin(ry), q = Math.cos(ry); c.position.x += k * 0.0045 * s; c.position.z += k * 0.0045 * q; } }
+      else if (p.v === "fine") { on(0.007, 0.0014, 0.007, M.metal, 0, 0.0006, -0.003); for (const k of [-1, 0, 1]) on(0.0012, 0.0012, 0.005, M.accent, k * 0.003, 0.0004, 0.0055); }
+      else if (p.v === "regen") { const m = add(tor(0.0042, 0.0013), M.accent, x, y + 0.0078, z); m.rotation.x = Math.PI / 2; on(0.004, 0.003, 0.004, M.metal, 0, 0.0012, 0); }
+      else if (p.v === "over") { for (let k = 0; k < 4; k++) on(0.0115, 0.005, 0.0013, M.metal, 0, 0.002, -0.006 + k * 0.004); on(0.0125, 0.0014, 0.02, M.accent, 0, -0.0035, 0); }
+      else on(0.008, 0.001, 0.01, M.metal, 0, 0, 0);
+      if (hi(p)) on(0.0118, 0.0012, 0.0024, M.accent, 0, 0, 0.0078);
+      if (max(p)) on(0.0022, 0.0014, 0.012, M.led, 0.0046, 0.0004, 0);
+    });
+  }
+
+  // ── 비행 제어기: 기체 윗면 앞쪽의 네모난 판 ──
+  if (parts.fc && A.fc) {
+    const p = P("fc"), [x, y, z] = A.fc;
+    add(box(0.02, 0.002, 0.02), M.dark, x, y, z);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) add(cyl(0.0012, 0.004, 6), M.metal, x + a * 0.0085, y + 0.001, z + b * 0.0085);
+    if (p.v === "sport") { const w = add(box(0.004, 0.0024, 0.018), M.accent, x - 0.003, y + 0.002, z); w.rotation.y = 0.5; const q = add(box(0.004, 0.0024, 0.018), M.accent, x + 0.003, y + 0.002, z); q.rotation.y = -0.5; }
+    else if (p.v === "safe") { add(box(0.015, 0.005, 0.015), M.frame, x, y + 0.0035, z); for (const a of [-1, 1]) add(box(0.0018, 0.007, 0.017), M.accent, x + a * 0.008, y + 0.0035, z); }
+    else if (p.v === "gun") { zc(0.0036, 0.014, M.metal, x, y + 0.005, z - 0.003, 10); zc(0.004, 0.002, M.accent, x, y + 0.005, z - 0.0105, 10); add(box(0.01, 0.003, 0.01), M.dark, x, y + 0.002, z + 0.004); }
+    else if (p.v === "ace") { add(cyl(0.0068, 0.004, 6), M.metal, x, y + 0.003, z); ft(0.0068, 0.0011, M.accent, x, y + 0.0055, z); add(cyl(0.0036, 0.0025, 6), M.dark, x, y + 0.006, z); }
+    else add(box(0.009, 0.0016, 0.009), M.metal, x, y + 0.0018, z);
+    if (hi(p)) add(box(0.018, 0.001, 0.0016), M.accent, x, y + 0.0016, z + 0.0082);
+    if (max(p)) for (const a of [-1, 1]) add(box(0.0016, 0.0014, 0.012), M.led, x + a * 0.0072, y + 0.0016, z);
+  }
+
+  // ── 통신 안테나: 기체 뒤에서 위로 뻗은 막대 ──
+  if (parts.ant && A.ant) {
+    const p = P("ant"), [x, y, z] = A.ant;
+    const rod = (dx, h, lean, tip) => { const m = add(cyl(0.0009, h, 6), M.dark, x + dx + Math.sin(lean) * h * 0.5, y + Math.cos(lean) * h * 0.46, z + h * 0.18); m.rotation.set(0.38, 0, -lean); if (tip) add(sph(0.0021), tip, x + dx + Math.sin(lean) * h, y + Math.cos(lean) * h * 0.92, z + h * 0.36); };
+    const tip = max(p) ? M.led : M.accent;
+    add(box(0.016, 0.004, 0.008), M.dark, x, y, z);
+    if (p.v === "long") rod(0, 0.066, 0, tip);
+    else if (p.v === "relay") { rod(-0.005, 0.034, -0.3, tip); rod(0.005, 0.034, 0.3, tip); const d = add(cyl(0.008, 0.002, 14, 0.005), M.metal, x, y + 0.012, z + 0.004); d.rotation.x = 1.1; }
+    else if (p.v === "supply") { rod(0, 0.03, 0, tip); for (const a of [-1, 1]) { add(box(0.005, 0.008, 0.008), M.frame, x + a * 0.0085, y + 0.004, z); add(box(0.0054, 0.0014, 0.0084), M.accent, x + a * 0.0085, y + 0.005, z); } }
+    else if (p.v === "cmd") { rod(-0.006, 0.042, -0.16, tip); rod(0.006, 0.042, 0.16, tip); rod(0, 0.052, 0, tip); ft(0.0065, 0.0011, M.accent, x, y + 0.018, z + 0.006); }
+    else rod(0, 0.034, 0, tip);
+    if (hi(p)) add(box(0.0166, 0.0012, 0.0086), M.accent, x, y + 0.0012, z);
+  }
+
   // 높음: 장착 부위마다 고정 브래킷·나사·배선 (같은 재질끼리 합쳐진다)
   if (modelHigh()) {
     if (A.laser && parts.laser) { const [x, y, z] = A.laser; add(box(0.02, 0.003, 0.02), M.dark, x, y + 0.009, z + 0.006); for (const sx of [-1, 1]) add(cyl(0.0014, 0.002, 6), M.metal, x + sx * 0.0075, y + 0.0108, z + 0.006); add(box(0.002, 0.002, 0.03), M.dark, x + 0.005, y + 0.003, z + 0.03); }

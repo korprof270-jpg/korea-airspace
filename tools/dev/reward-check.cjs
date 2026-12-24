@@ -60,7 +60,7 @@ const FAKE = `({
 
       const c = (ok, msg) => out.checks.push([!!ok, msg]);
       // 동작 점검
-      fresh(); C.records.gp.pts = 100000;
+      fresh(); C.records.gp.pts = 100000; C.records.gp.pl = { xp: 99999, pt: {}, v2: 1 };
       const one = () => 0.01;
       let d = GP.grantPart(3, one, { kind: "part.armor", v: "ti" });
       c(d && !d.dup && GP.variantOwns("armor", "ti"), `새 파츠 획득 → 보유 (${JSON.stringify(d)})`);
@@ -211,7 +211,7 @@ const FAKE = `({
     // 정비소 파츠 ★ 패널
     await page.evaluate(async () => {
       const C = await import("/js/config.js"), GP = await import("/js/garage.js"), g = window.__game;
-      C.records.gp = { pts: 50000, earned: 0, owned: {}, eq: {}, parts: { laser: { v: "rail", lv: { rail: 4 } } }, own: { laser: ["rail", "scatter"] }, sk: {}, stat: {}, ach: {}, daily: null, weekly: null, md: 3, stars: { "laser.rail": 2, "laser.scatter": 5 }, mats: { "laser.rail": 3, "laser.rapid": 1 } };
+      C.records.gp = { pts: 50000, earned: 0, owned: {}, eq: {}, parts: { laser: { v: "rail", lv: { rail: 4 } } }, own: { laser: ["rail", "scatter"] }, sk: {}, stat: {}, ach: {}, daily: null, weekly: null, md: 3, pl: { xp: 99999, pt: {}, v2: 1 }, stars: { "laser.rail": 2, "laser.scatter": 5 }, mats: { "laser.rail": 3, "laser.rapid": 1 } };
       GP.points();
       g.state = "menu"; g.ui._hc = "part.laser"; g.ui._hsel = null; g.ui.show("hangar");
     });

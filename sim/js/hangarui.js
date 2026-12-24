@@ -296,22 +296,23 @@ const H = {
       if (it.on) btn.push(`<span class="hg-st eq">✔ 장착 중</span>`);
       else if (own) btn.push(`<button class="primary small" data-a="gpart" data-v="${id}">장착</button>`);
       else btn.push(`<button class="primary small buy" data-a="gpart" data-v="${id}" ${pts >= V.price ? "" : "disabled"}>구매 · ${P(V.price)}</button>${lack(V.price)}`);
-      const PM = GP.PART_MAX, PT = GP.PART_PT_MAX, next = lv < PM ? Object.fromEntries(Object.entries(V.per).map(([a, b]) => [a, b * (GP.perMul(lv + 1) - GP.perMul(lv))])) : null;   // Lv.6~10 은 per 의 60%, Lv.11~20 은 40%
+      const PM = GP.PART_MAX, PT = GP.PART_PT_MAX, CAP = GP.upCap(), lvLock = lv >= CAP && lv < PM, next = lv < PM ? Object.fromEntries(Object.entries(V.per).map(([a, b]) => [a, b * (GP.perMul(lv + 1) - GP.perMul(lv))])) : null;   // Lv.6~10 은 per 의 60%, Lv.11~20 은 40%
       if (next && lv + 1 === 3) for (const [a, b] of Object.entries(V.b3)) next[a] = (next[a] || 0) + b;
       if (next && lv + 1 === 5) for (const [a, b] of Object.entries(V.b5)) next[a] = (next[a] || 0) + b;
       if (next && lv + 1 === PT) for (const [a, b] of Object.entries(V.b10)) next[a] = (next[a] || 0) + b;
       const cost = GP.upCost(slot, v, lv), md = GP.upMedals(lv), mds = GP.medals();
       // 단계 표시: 20칸 (1~5 · 6~10 금빛 · 11~20 훈장 단계 주황), 5칸마다 틈
-      const lvRow = `<div class="hg-lv"><span class="pips p20">${Array.from({ length: PM }, (_, i) => `<i class="${i < lv ? "on" : ""} ${i >= PT ? "md" : i >= 5 ? "hi" : ""}"></i>`).join("")}</span><small>Lv.${lv}/${PM} · 단계마다 ${esc(GP.effText(V.per))}${lv >= PT ? " (11단계부터 40%)" : lv >= 5 ? " (6단계부터 60%)" : ""}</small></div>
+      const lvRow = `<div class="hg-lv"><span class="pips p20">${Array.from({ length: PM }, (_, i) => `<i class="${i < lv ? "on" : i >= CAP ? "lkd" : ""} ${i >= PT ? "md" : i >= 5 ? "hi" : ""}"></i>`).join("")}</span><small>Lv.${lv}/${PM} · 단계마다 ${esc(GP.effText(V.per))}${lv >= PT ? " (11단계부터 40%)" : lv >= 5 ? " (6단계부터 60%)" : ""}</small></div>
         <div class="hg-ms"><i class="${lv >= 3 ? "on" : ""}">${lv >= 3 ? "✔" : "🔒"} 3단계 · ${esc(GP.effText(V.b3))}</i><i class="${lv >= 5 ? "on" : ""}">${lv >= 5 ? "✔" : "🔒"} 5단계 · ${esc(GP.effText(V.b5))}</i><i class="${lv >= PT ? "on" : ""}">${lv >= PT ? "✔" : "🔒"} ${PT}단계 · ${esc(GP.effText(V.b10))}</i><i class="${lv >= PM ? "on" : ""}">${lv >= PM ? "✔" : "🎖"} 11~${PM}단계 · 포인트 + 훈장으로 계속 성장</i></div>`;
       let up = "";
       if (!own) up = `<p class="hg-nt">구매하면 업그레이드할 수 있습니다</p>`;
       else if (lv < PM) {
         // 버튼에 두 비용을 함께: "Lv.12 → 13 · 8,400P + 🎖2". 하나라도 모자라면 끄고 무엇이 모자란지 적는다
-        const why = [pts < cost ? `${(cost - pts).toLocaleString()}P 부족` : "", mds < md ? `훈장 🎖${md - mds} 부족` : ""].filter(Boolean).join(" · ");
-        up = `<div class="hg-up"><button class="primary small up ${md ? "md" : ""}" data-a="gup" data-v="${id}" ${why ? "disabled" : ""}>업그레이드 Lv.${lv} → ${lv + 1} · ${P(cost)}${md ? ` + 🎖${md}` : ""}</button>${why ? `<span class="why">${why}${mds < md ? " (돌파 작전 3 이상 승리로 획득)" : ""}</span>` : ""}<small>다음: ${esc(GP.effText(next))}</small></div>`;
+        const why = lvLock ? `파일럿 Lv.${lv + 1} 필요` : [pts < cost ? `${(cost - pts).toLocaleString()}P 부족` : "", mds < md ? `훈장 🎖${md - mds} 부족` : ""].filter(Boolean).join(" · ");
+        up = `<div class="hg-up"><button class="primary small up ${md ? "md" : ""}" data-a="gup" data-v="${id}" ${why ? "disabled" : ""}>업그레이드 Lv.${lv} → ${lv + 1} · ${P(cost)}${md ? ` + 🎖${md}` : ""}</button>${why ? `<span class="why">${why}${!lvLock && mds < md ? " (돌파 작전 3 이상 승리로 획득)" : ""}</span>` : ""}<small>다음: ${esc(GP.effText(next))}</small></div>`;
       } else up = `<p class="hg-nt mx">★ 최대 단계 Lv.${PM}</p>`;
-      const base = V.base ? `<div class="hg-trait"><b>특성</b>${chips(V.base)}</div>` : "";
+      const side = (good) => Object.fromEntries(Object.entries(V.base || {}).filter(([k, x]) => GP.statGood(k, x) === good)), up1 = side(true), dn1 = side(false);
+      const base = V.base ? `<div class="hg-trait pc">${Object.keys(up1).length ? `<span><b>장점</b>${chips(up1)}</span>` : ""}${Object.keys(dn1).length ? `<span><b class="dn">단점</b>${chips(dn1)}</span>` : ""}</div>` : "";
       return this._hgDetWrap(it, G, tag, desc, base + gbx + cmp + lvRow + this._hgStar(slot, v, own), btn.join("") + up);
     }
     if (kind.startsWith("fx.")) {
@@ -341,9 +342,9 @@ const H = {
     if (!(V.price > 0)) return "";
     const st = GP.partStars(slot, v), mt = GP.partMats(slot, v), c = GP.starCost(st), pts = GP.points();
     const nx = c ? GP.partStarBonus(slot, v, GP.partLv(slot, v), 1) : null;
-    const ok = own && c && mt >= c.mats && pts >= c.pts;
+    const lk = own && c && st >= GP.starCap(), ok = own && c && !lk && mt >= c.mats && pts >= c.pts;
     return `<div class="hg-star" data-star="${slot}.${v}">${starRow(st)}<small class="mt">${c ? `재료 ${mt}/${c.mats}` : `★${GP.STAR_MAX}`}</small>
-      ${c ? `<button class="small star" data-a="gstar" data-v="${slot}.${v}" ${ok ? "" : "disabled"}>★ 강화 · ${P(c.pts)}</button>` : ""}
+      ${c ? `<button class="small star" data-a="gstar" data-v="${slot}.${v}" ${ok ? "" : "disabled"}>${lk ? `파일럿 Lv.${GP.starNeed(st)} 필요` : `★ 강화 · ${P(c.pts)}`}</button>` : ""}
       ${nx ? `<small class="nx">★ +${Math.round(GP.STAR_K * 100)}% · ${esc(GP.effText(nx))}</small>` : ""}</div>`;
   },
   _hgDetWrap(it, G, tag, desc, mid, btns) {
@@ -404,7 +405,7 @@ const H = {
     const spbar = `<div class="hg-spbar"><span class="spv" title="스킬 포인트"><i>◇</i> SP <b>${sp}</b></span><small>단계마다 SP · Lv.11~20 은 포인트·🎖도</small><button class="primary small" data-a="gsp" ${pts < spP ? "disabled" : ""}>SP +1 · ${P(spP)}</button></div>`;
     // 단계 t 의 비용 글 · 모자란 것
     const costTx = (t) => { const c = GP.skillCost(t); return `◇${c.sp} SP${c.pts ? ` + ${P(c.pts)}` : ""}${c.md ? ` + 🎖${c.md}` : ""}`; };
-    const lackOf = (t) => { const c = GP.skillCost(t); return [sp < c.sp ? `SP ${c.sp - sp} 부족` : "", pts < c.pts ? `${(c.pts - pts).toLocaleString()}P 부족` : "", mds < c.md ? `훈장 🎖${c.md - mds} 부족` : ""].filter(Boolean).join(" · "); };
+    const lackOf = (t) => { const c = GP.skillCost(t); if (t > GP.upCap()) return `파일럿 Lv.${t} 필요`; return [sp < c.sp ? `SP ${c.sp - sp} 부족` : "", pts < c.pts ? `${(c.pts - pts).toLocaleString()}P 부족` : "", mds < c.md ? `훈장 🎖${c.md - mds} 부족` : ""].filter(Boolean).join(" · "); };
     // 수치 강화 단계에서 오르는 수치 이름 (a-1 → b)
     const upTag = (a, b) => GP.skillRows(id).map(([key, nm]) => { const x = GP.skillStat(id, a - 1, br)[key], y = GP.skillStat(id, b, br)[key]; return x !== y ? nm : null; }).filter(Boolean).slice(0, 3).join(" · ") + " 상승";
     // 노드
@@ -471,25 +472,23 @@ const H = {
   },
   // ── 파일럿: 레벨 · 경험치 · 능력치 분배 · 스킬 해금 ──
   _hgPilot() {
-    const x = GP.pilotXp(), free = GP.pilotFree(), MAX = GP.PSTAT_MAX, lv = x.lv;
+    const x = GP.pilotXp(), MAX = GP.PSTAT_MAX, lv = x.lv;
     const bar = `<div class="pl-top">${hdEmblem(lv, "pl")}<b class="pl-lv">Lv.${lv}</b><div class="pl-bar"><i style="width:${Math.round(x.frac * 100)}%"></i></div><small>${x.max ? "최대 레벨" : `${Math.floor(x.cur)} / ${x.need}`}</small></div>`;
     const rows = GP.PSTAT_IDS.map((id) => { const S = GP.PSTATS[id], n = GP.pilotStat(id);
       return `<div class="pl-st"><span class="ic">${S.icon}</span><span class="tx"><b>${S.name}</b><small>${esc(S.tx)}</small></span>
-        <span class="pips">${Array.from({ length: MAX }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span>
-        <button class="pl-b" data-a="hgpa" data-v="${id}.-1" ${n <= 0 ? "disabled" : ""} aria-label="${S.name} 내리기">−</button><b class="pl-n">${n}</b><button class="pl-b" data-a="hgpa" data-v="${id}.1" ${free <= 0 || n >= MAX ? "disabled" : ""} aria-label="${S.name} 올리기">＋</button></div>`; }).join("");
+        <span class="pips p20">${Array.from({ length: MAX }, (_, i) => `<i class="${i < n ? "on" : i >= lv ? "lkd" : ""}"></i>`).join("")}</span>
+        <b class="pl-n">${n}</b><button class="primary small pl-up" data-a="hgpa" data-v="${id}" ${GP.pilotBuyWhy(id) ? "disabled" : ""} aria-label="${S.name} 올리기">${n >= MAX ? "최대" : n >= lv ? `Lv.${n + 1} 필요` : `${GP.pstatCost(n).toLocaleString()}P`}</button></div>`; }).join("");
     const sk = GP.PILOT_SKILLS.map((k) => { const on = lv >= k.lv, S = k.skill ? GP.SKILLS[k.skill] : null;
-      return `<div class="pl-sk ${on ? "on" : "lk"}"><span class="lv">Lv.${k.lv}</span><span class="tx"><b>${esc(k.name)}</b><small>${esc(k.tx)}</small></span>${k.kind === "skill" ? (on ? `<button class="small" data-a="hgcat" data-v="skill">${GP.skillEquipped() === k.skill ? "장착 중" : GP.skillOwns(k.skill) ? "장착하러" : "스킬 탭"}</button>` : `<i class="st">🔒</i>`) : `<i class="st">${on ? "✔ 적용" : "🔒"}</i>`}</div>`; }).join("");
+      return `<div class="pl-sk ${on ? "on" : "lk"}"><span class="lv">Lv.${k.lv}</span><span class="tx"><b>${esc(k.name)}</b><small>${esc(k.tx)}</small></span>${k.kind === "skill" ? (on ? `<button class="ghost small" data-a="hgcat" data-v="skill">${GP.skillEquipped() === k.skill ? "장착 중" : GP.skillOwns(k.skill) ? "장착하러" : "스킬 탭"}</button>` : `<i class="st">🔒</i>`) : `<i class="st">${on ? "✔ 적용" : "🔒"}</i>`}</div>`; }).join("");
     const cur = GP.pilotChar(), C = GP.PCHARS[cur];
     const face = (c, b) => { const f = c.who ? faceCrop(c.who, b) : null; return f ? `<i class="pf" style="width:${b}px;height:${b}px;background:#16202e url(${f.url}) ${f.pos}/${f.size} no-repeat"></i>` : `<i class="pf" style="width:${b}px;height:${b}px"><svg viewBox="0 0 48 48"><path d="M10 44c1-8 6-12 14-12s13 4 14 12z" fill="#4a5a70"/><path d="M11 23C11 12 17 6 24 6s13 6 13 17c0 7-5 12-13 12s-13-5-13-12z" fill="#8a9bb2"/><path d="M14 20c3-3 17-3 20 0 1 6-3 10-10 10s-11-4-10-10z" fill="#17263a"/><path d="M17 21c4-2 8-2 11-1" stroke="#7fc8e8" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M23 6h2v9h-2z" fill="#c9d4e2"/></svg></i>`; };
     const who = `<h5 class="hg-sh">캐릭터</h5><div class="pc-l">${Object.entries(GP.PCHARS).map(([id, c]) => `<button data-a="hgpc" data-v="${id}" class="${id === cur ? "on" : ""}" aria-pressed="${id === cur}">${face(c, 52)}<b>${esc(c.name.replace(" 파일럿", ""))}</b></button>`).join("")}</div>
       <div class="pc-c">${face(C, 72)}<div><b>${esc(C.name)}</b><small>${esc(C.role)}</small><p><em>${esc(C.tn)}</em> ${esc(C.tx)}</p><div class="pc-s">${GP.PSTAT_IDS.map((k) => { const v = C.st[k] || 0; return `<span class="${v < 0 ? "m" : v > 3 ? "p" : ""}">${GP.PSTATS[k].name} ${v > 0 ? "+" : ""}${v}</span>`; }).join("")}</div></div></div>`;
-    return { title: "파일럿", sub: `능력치 포인트 <b>${free}</b> · 대전에서는 능력치가 꺼집니다`, list: `${who}${bar}<h5 class="hg-sh">능력치 <small>최대 ${MAX}단계</small></h5>${rows}
-      <div class="pl-rs"><button class="ghost small" data-a="hgpr" ${GP.pilotSpent() ? "" : "disabled"}>능력치 초기화</button></div>
+    return { title: "파일럿", sub: `모든 강화는 파일럿 레벨까지 · 지금 한계 <b>Lv.${lv}</b>`, list: `${who}${bar}<h5 class="hg-sh">능력치 <small>보유 ${P(GP.points())} · 대전에서는 꺼집니다</small></h5>${rows}
       <h5 class="hg-sh">스킬 · 패시브</h5>${sk}` };
   },
-  a_hgpa(v) { const [id, d] = String(v).split("."); if (GP.pilotAlloc(id, +d || 0)) this.game.sound.play("click"); this.redraw(); },
+  a_hgpa(id) { if (!GP.pilotBuy(id)) this.game.sound.play("upgrade"); this.redraw(); },
   a_hgpc(v) { const l = this.root.querySelector(".pc-l"), x = l ? l.scrollLeft : 0; if (GP.pilotPick(v)) this.game.sound.play("confirm"); this.redraw(); const n = this.root.querySelector(".pc-l"); if (n) n.scrollLeft = x; },
-  a_hgpr() { if (GP.pilotReset()) this._gnote("능력치를 초기화했습니다"); this.redraw(); },
   // ── 퀘스트 · 업적 · 최근 보상 ──
   _hgQuest() {
     const q = GP.quests(), rin = GP.resetIn(), hm = (ms) => `${Math.floor(ms / 3600000)}시간 ${Math.floor((ms % 3600000) / 60000)}분`;
@@ -540,7 +539,7 @@ const H = {
     const lv = GP.skillLv(v), nl = lv + 1, cs = GP.skillCost(nl), c = el && el.dataset.c === "1" ? 1 : 0, f = GP.skillFork(v, nl), m = GP.skillMs(v, nl);
     if (!GP.skillUp(v, c)) {
       const why = [GP.spPoints() < cs.sp ? `SP ${cs.sp} 필요 · SP 는 포인트로 삽니다` : "", GP.points() < cs.pts ? `${cs.pts.toLocaleString()}P 필요` : "", GP.medals() < cs.md ? `훈장 🎖${cs.md} 필요 · 돌파 작전 3단계 이상 승리로 획득` : ""].filter(Boolean).join(" · ");
-      return (this._gnote(lv >= GP.SKILL_MAX ? "이미 최대 단계입니다" : !GP.skillOwns(v) ? "스킬을 먼저 구매하세요" : `강화 재료가 부족합니다 (${why})`, true), this.redraw());
+      return (this._gnote(lv >= GP.SKILL_MAX ? "이미 최대 단계입니다" : lv >= GP.upCap() ? `파일럿 Lv.${nl} 필요` : !GP.skillOwns(v) ? "스킬을 먼저 구매하세요" : `강화 재료가 부족합니다 (${why})`, true), this.redraw());
     }
     this._gnote(`${k.name} Lv.${nl}${f ? ` · ${f[c].name}` : m ? ` · ★ ${m.name}` : " · 수치 강화"} · -${cs.sp} SP${cs.pts ? ` · -${cs.pts.toLocaleString()}P` : ""}${cs.md ? ` · -🎖${cs.md}` : ""}`);
     this._skPv = v; this._skNode = null; this._skSeen = true;   // 트리를 다시 그리면 다음 단계가 보이게 맞춘다
@@ -576,7 +575,7 @@ const H = {
     const lv = GP.partLv(slot, k), cost = GP.upCost(slot, k, lv), md = GP.upMedals(lv);
     if (!GP.upgrade(slot, k)) {
       const why = [GP.points() < cost ? `${cost.toLocaleString()}P 필요` : "", GP.medals() < md ? `훈장 🎖${md} 필요 · 돌파 작전 3단계 이상 승리로 획득` : ""].filter(Boolean).join(" · ");
-      return (this._gnote(lv >= GP.PART_MAX ? "이미 최대 단계입니다" : !GP.variantOwns(slot, k) ? "부품을 먼저 구매하세요" : `강화 재료가 부족합니다 (${why})`, true), this.redraw());
+      return (this._gnote(lv >= GP.PART_MAX ? "이미 최대 단계입니다" : lv >= GP.upCap() ? `파일럿 Lv.${lv + 1} 필요` : !GP.variantOwns(slot, k) ? "부품을 먼저 구매하세요" : `강화 재료가 부족합니다 (${why})`, true), this.redraw());
     }
     const nl = lv + 1;
     this._gnote(`${V.name} Lv.${nl}${nl === 3 ? ` · 추가 효과: ${GP.effText(V.b3)}` : nl === 5 ? ` · 추가 효과: ${GP.effText(V.b5)}` : nl === GP.PART_PT_MAX ? ` · 10단계 추가 효과: ${GP.effText(V.b10)}` : nl === GP.PART_MAX ? " · 최대 단계" : ""}${md ? ` · -🎖${md}` : ""}`);

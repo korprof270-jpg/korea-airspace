@@ -508,7 +508,7 @@ export const perMul = (lv) => Math.min(lv, 5) + Math.max(0, Math.min(lv, 10) - 5
 // 수치 표기: pct 는 %, good -1 은 낮을수록 좋은 값
 export const STATS = {
   hp: { name: "내구도", pct: 1 }, guard: { name: "받는 피해", pct: 1, good: -1 }, crash: { name: "충돌 피해", pct: 1, good: -1 }, regen: { name: "체력 재생", unit: "/초" },
-  thrust: { name: "추력", pct: 1 }, boost: { name: "부스트 추력", pct: 1 }, boostDur: { name: "부스트 지속", pct: 1 },
+  thrust: { name: "추력", pct: 1 }, turn: { name: "선회 반응", pct: 1 }, boost: { name: "부스트 추력", pct: 1 }, boostDur: { name: "부스트 지속", pct: 1 },
   itemDur: { name: "아이템 지속", pct: 1 }, overDur: { name: "과충전 지속", pct: 1 }, gauge: { name: "스킬 충전", pct: 1 }, gaugeStart: { name: "시작 스킬 게이지", unit: "" },
   laserDmg: { name: "레이저 피해", pct: 1 }, rate: { name: "연사 속도", pct: 1 }, spread: { name: "확산 보조탄", unit: "발" }, spreadK: { name: "보조탄 피해", pct: 1 },
   crit: { name: "치명타 확률", pct: 1 }, critK: { name: "치명타 피해", pct: 1 }, heat: { name: "과열 누적", pct: 1, good: -1 }, cool: { name: "냉각 속도", pct: 1 },
@@ -551,22 +551,50 @@ export const PARTS = {
     std: { name: "표준 포드", price: 0, tag: "균형형", desc: "락온이 빠른 기본 포드.", per: { lock: -0.05 }, b3: { mCap: 2 }, b5: { mDmg: 0.25 } },
     swarm: { name: "다연장 포드", price: 1000, tag: "물량", desc: "작은 탄을 많이 싣는다. 한 발은 약하다.", base: { mStart: 2, mCap: 2, mDmg: -0.2 }, per: { mDmg: 0.05 }, b3: { mStart: 2 }, b5: { lock: -0.3 } },
     heavy: { name: "대형 탄두 포드", price: 1100, tag: "한 방", desc: "큰 탄두 두 발. 강력하지만 적게 싣고 락온이 느리다.", base: { mDmg: 0.35, mStart: -1, lock: 0.15 }, per: { mDmg: 0.07 }, b3: { mCap: 1 }, b5: { mDmg: 0.2, lock: -0.15 } },
-    seeker: { name: "추적 미사일 레일", price: 1050, tag: "빠른 락온", desc: "탐색기 렌즈가 달린 가는 탄. 멀리서 빨리 잡지만 탄두가 작다.", base: { lock: -0.25, range: 0.08, mDmg: -0.15 }, per: { lock: -0.04 }, b3: { mStart: 1 }, b5: { mDmg: 0.2 } } } },
+    seeker: { name: "추적 미사일 레일", price: 1050, tag: "빠른 락온", desc: "탐색기 렌즈가 달린 가는 탄. 멀리서 빨리 잡지만 탄두가 작다.", base: { lock: -0.25, range: 0.08, mDmg: -0.15 }, per: { lock: -0.04 }, b3: { mStart: 1 }, b5: { mDmg: 0.2 } },
+    scout: { name: "경량 포드", tag: "가벼움", desc: "가벼워서 기체가 빠르고 락온도 빠르다. 싣는 양이 적다.", price: 1, base: { thrust: 0.02, lock: -0.08, mCap: -1 }, per: { mDmg: 0.03, lock: -0.02 }, b3: { thrust: 0.015 }, b5: { mDmg: 0.15 } } } },
   sensor: { name: "센서·조준", short: "센서", icon: "📡", variants: {
     std: { name: "기본 센서", price: 0, tag: "균형형", desc: "조준 보조 거리를 넓히는 기본 센서.", per: { range: 0.04 }, b3: { lock: -0.1 }, b5: { crit: 0.05 } },
     scope: { name: "정밀 조준경", price: 900, tag: "치명타", desc: "약점을 짚어 치명타를 노린다. 탐지 범위는 좁다.", base: { crit: 0.04, range: -0.1 }, per: { crit: 0.015 }, b3: { laserDmg: 0.06 }, b5: { critK: 0.5 } },
     radar: { name: "광역 레이더", price: 900, tag: "탐지", desc: "멀리서 먼저 잡는다. 회전 안테나가 무겁다.", base: { range: 0.15, thrust: -0.02 }, per: { range: 0.06, lock: -0.03 }, b3: { gauge: 0.12 }, b5: { mCap: 2 } },
-    ew: { name: "전자전 재머", price: 950, tag: "EMP · 스킬", desc: "채찍 안테나로 적 회로를 교란한다. EMP 범위와 스킬 충전이 늘지만 조준 거리는 줄어든다.", base: { emp: 0.4, gauge: 0.06, range: -0.08 }, per: { emp: 0.08 }, b3: { lock: -0.1 }, b5: { gauge: 0.1 } } } },
+    ew: { name: "전자전 재머", price: 950, tag: "EMP · 스킬", desc: "채찍 안테나로 적 회로를 교란한다. EMP 범위와 스킬 충전이 늘지만 조준 거리는 줄어든다.", base: { emp: 0.4, gauge: 0.06, range: -0.08 }, per: { emp: 0.08 }, b3: { lock: -0.1 }, b5: { gauge: 0.1 } },
+    wide: { name: "광각 카메라", tag: "빠른 락온", desc: "넓게 보고 빨리 잡는다. 멀리 있는 적은 잘 안 잡힌다.", price: 1, base: { lock: -0.12, range: -0.06 }, per: { lock: -0.03 }, b3: { crit: 0.03 }, b5: { range: 0.08 } } } },
   shield: { name: "실드 발생기", short: "실드", icon: "⬢", variants: {
     std: { name: "표준 발생기", price: 0, tag: "균형형", desc: "실드와 수리 효율을 고르게 올린다.", per: { shieldK: 0.05, repair: 0.04 }, b3: { emp: 0.25 }, b5: { spawnShield: 40 } },
     tac: { name: "반응형 방벽", price: 900, tag: "실드 특화", desc: "두꺼운 실드를 두르지만 수리 효율이 떨어진다.", base: { shieldK: 0.12, repair: -0.15 }, per: { shieldK: 0.08 }, b3: { spawnShield: 60 }, b5: { guard: -0.08 } },
     nano: { name: "나노 수리기", price: 1000, tag: "회복", desc: "실드 대신 기체를 스스로 고친다.", base: { regen: 0.5, shieldK: -0.15 }, per: { repair: 0.1 }, b3: { regen: 1 }, b5: { regen: 1, hp: 0.08 } },
-    cap: { name: "흡수 실드 코어", price: 1000, tag: "출격 실드", desc: "회전 고리가 에너지를 모아 두꺼운 출격 실드를 만든다. 수리 효율과 추력이 조금 준다.", base: { spawnShield: 60, repair: -0.1, thrust: -0.02 }, per: { shieldK: 0.05, spawnShield: 10 }, b3: { guard: -0.05 }, b5: { shieldK: 0.2 } } } },
+    cap: { name: "흡수 실드 코어", price: 1000, tag: "출격 실드", desc: "회전 고리가 에너지를 모아 두꺼운 출격 실드를 만든다. 수리 효율과 추력이 조금 준다.", base: { spawnShield: 60, repair: -0.1, thrust: -0.02 }, per: { shieldK: 0.05, spawnShield: 10 }, b3: { guard: -0.05 }, b5: { shieldK: 0.2 } },
+    lite: { name: "경량 발생기", tag: "가벼움", desc: "작고 가벼워 기체가 빨라진다. 실드는 얇다.", price: 1, base: { thrust: 0.02, spawnShield: 20, shieldK: -0.1 }, per: { shieldK: 0.04, repair: 0.02 }, b3: { spawnShield: 30 }, b5: { thrust: 0.015 } } } },
   cooler: { name: "냉각기", short: "냉각", icon: "❄", variants: {
     std: { name: "방열판", price: 0, tag: "균형형", desc: "레이저 열을 빨리 식히는 기본 방열판.", per: { cool: 0.05 }, b3: { heat: -0.08 }, b5: { overDur: 0.2 } },
     cryo: { name: "극저온 냉각기", price: 900, tag: "지속 사격", desc: "냉매 탱크로 과열을 크게 늦춘다. 탱크가 무겁다.", base: { heat: -0.12, thrust: -0.03 }, per: { heat: -0.04 }, b3: { cool: 0.25 }, b5: { laserDmg: 0.08 } },
     vent: { name: "터보 벤트", price: 900, tag: "가속 보조", desc: "배기열을 뒤로 뿜어 부스트를 돕는다. 식히는 힘은 약하다.", base: { boostDur: 0.12, cool: -0.08 }, per: { boostDur: 0.05, cool: 0.03 }, b3: { overDur: 0.3 }, b5: { boost: 0.12 } },
-    liquid: { name: "수랭 순환기", price: 950, tag: "급속 냉각", desc: "냉각관으로 열을 빠르게 뺀다. 연사가 오래 가지만 펌프 무게로 부스트가 약하다.", base: { cool: 0.2, heat: -0.04, boost: -0.07 }, per: { cool: 0.06 }, b3: { rate: 0.06 }, b5: { overDur: 0.25 } } } },
+    liquid: { name: "수랭 순환기", price: 950, tag: "급속 냉각", desc: "냉각관으로 열을 빠르게 뺀다. 연사가 오래 가지만 펌프 무게로 부스트가 약하다.", base: { cool: 0.2, heat: -0.04, boost: -0.07 }, per: { cool: 0.06 }, b3: { rate: 0.06 }, b5: { overDur: 0.25 } },
+    fan: { name: "소형 냉각 팬", tag: "가벼움", desc: "팬으로 빨리 식힌다. 바람구멍을 내느라 기체가 약해진다.", price: 1, base: { cool: 0.12, hp: -0.04 }, per: { cool: 0.05 }, b3: { heat: -0.05 }, b5: { cool: 0.12 } } } },
+  prop: { name: "프로펠러", short: "프로펠러", icon: "✣", variants: {
+    std: { name: "표준 프로펠러", price: 0, tag: "균형형", desc: "무난한 기본 프로펠러.", per: { thrust: 0.008, turn: 0.01 }, b3: { turn: 0.04 }, b5: { boost: 0.05 } },
+    wide: { name: "넓은 날 프로펠러", price: 1, tag: "선회", desc: "날이 넓어 방향을 빨리 바꾼다. 부스트 힘은 약하다.", base: { turn: 0.1, boost: -0.05 }, per: { turn: 0.02 }, b3: { crash: -0.1 }, b5: { thrust: 0.02 } },
+    fast: { name: "고속 프로펠러", price: 1, tag: "직선 속도", desc: "직선에서 빠르다. 방향을 바꿀 때 둔하다.", base: { thrust: 0.04, turn: -0.08 }, per: { thrust: 0.012 }, b3: { boost: 0.06 }, b5: { boostDur: 0.12 } },
+    fold: { name: "접이식 프로펠러", price: 1, tag: "충돌 보호", desc: "부딪히면 접혀서 덜 다친다. 추력은 조금 낮다.", base: { crash: -0.3, boostDur: 0.08, thrust: -0.02 }, per: { crash: -0.03, turn: 0.015 }, b3: { turn: 0.06 }, b5: { guard: -0.04 } },
+    duct: { name: "보호링 프로펠러", price: 1, tag: "방어 · 선회", desc: "둘레를 감싼 링이 충격을 막고 방향도 빨리 바꾼다. 링 무게 때문에 부스트가 약하다.", base: { guard: -0.04, turn: 0.12, boost: -0.12 }, per: { turn: 0.015, hp: 0.015 }, b3: { crash: -0.25 }, b5: { thrust: 0.03 } } } },
+  esc: { name: "변속기", short: "변속기", icon: "⎍", variants: {
+    std: { name: "표준 변속기", price: 0, tag: "균형형", desc: "모터 출력을 고르게 다루는 기본 변속기.", per: { boost: 0.015, turn: 0.008 }, b3: { boostDur: 0.06 }, b5: { thrust: 0.02 } },
+    burst: { name: "순간 출력 변속기", price: 1, tag: "부스트", desc: "부스트가 강해진다. 그만큼 열이 난다.", base: { boost: 0.1, heat: 0.05 }, per: { boost: 0.025 }, b3: { boostDur: 0.08 }, b5: { boost: 0.08 } },
+    fine: { name: "정밀 변속기", price: 1, tag: "정밀 조종", desc: "스틱에 바로 반응한다. 부스트는 짧다.", base: { turn: 0.12, boostDur: -0.08 }, per: { turn: 0.02 }, b3: { crit: 0.02 }, b5: { crash: -0.2 } },
+    regen: { name: "회생 변속기", price: 1, tag: "스킬 충전", desc: "속도를 줄일 때 남는 힘으로 스킬을 충전한다. 추력은 조금 낮다.", base: { gauge: 0.08, regen: 0.3, thrust: -0.02 }, per: { gauge: 0.02 }, b3: { regen: 0.4 }, b5: { gaugeStart: 12 } },
+    over: { name: "고전압 변속기", price: 1, tag: "출력 최대", desc: "추력과 연사를 함께 끌어올린다. 기체에 무리가 가고 열이 많다.", base: { thrust: 0.04, rate: 0.08, hp: -0.06, heat: 0.08 }, per: { thrust: 0.008, rate: 0.01 }, b3: { boost: 0.1 }, b5: { rate: 0.06 } } } },
+  fc: { name: "비행 제어기", short: "제어기", icon: "▣", variants: {
+    std: { name: "표준 제어기", price: 0, tag: "균형형", desc: "자세를 잡아 주는 기본 제어기.", per: { turn: 0.012, lock: -0.01 }, b3: { crash: -0.1 }, b5: { turn: 0.06 } },
+    sport: { name: "스포츠 제어기", price: 1, tag: "민첩", desc: "움직임이 날카롭다. 안전장치를 꺼서 부딪히면 더 아프다.", base: { turn: 0.15, crash: 0.15 }, per: { turn: 0.025 }, b3: { thrust: 0.015 }, b5: { boost: 0.06 } },
+    safe: { name: "안전 제어기", price: 1, tag: "안정", desc: "충돌과 피격에 강하다. 움직임은 조금 둔하다.", base: { crash: -0.25, guard: -0.03, turn: -0.08 }, per: { hp: 0.02, crash: -0.02 }, b3: { spawnShield: 25 }, b5: { guard: -0.04 } },
+    gun: { name: "사격 보조 제어기", price: 1, tag: "명중 · 치명", desc: "조준을 도와 치명타와 락온이 좋아진다. 아이템 지속은 짧다.", base: { crit: 0.03, lock: -0.08, itemDur: -0.1 }, per: { crit: 0.006, lock: -0.015 }, b3: { range: 0.06 }, b5: { critK: 0.2 } },
+    ace: { name: "에이스 제어기", price: 1, tag: "고수용", desc: "선회와 치명타, 스킬 충전이 모두 좋다. 기체를 가볍게 하느라 내구도를 크게 깎았다.", base: { turn: 0.12, crit: 0.03, gauge: 0.05, hp: -0.1 }, per: { turn: 0.015, laserDmg: 0.012 }, b3: { rate: 0.05 }, b5: { critK: 0.25 } } } },
+  ant: { name: "통신 안테나", short: "안테나", icon: "⌁", variants: {
+    std: { name: "표준 안테나", price: 0, tag: "균형형", desc: "기본 통신 안테나.", per: { range: 0.012, itemDur: 0.015 }, b3: { gauge: 0.03 }, b5: { range: 0.05 } },
+    long: { name: "장거리 안테나", price: 1, tag: "먼 조준", desc: "멀리서도 조준이 된다. 길어서 선회가 둔하다.", base: { range: 0.1, turn: -0.05 }, per: { range: 0.02 }, b3: { lock: -0.06 }, b5: { range: 0.08 } },
+    relay: { name: "중계 안테나", price: 1, tag: "스킬 충전", desc: "아군 신호를 받아 스킬이 빨리 찬다. 조준 거리는 줄어든다.", base: { gauge: 0.08, range: -0.06 }, per: { gauge: 0.02 }, b3: { emp: 0.15 }, b5: { gaugeStart: 12 } },
+    supply: { name: "보급 안테나", price: 1, tag: "보급", desc: "미사일을 더 받아 출격하고 아이템이 오래간다. 스킬은 천천히 찬다.", base: { mStart: 1, itemDur: 0.12, gauge: -0.06 }, per: { itemDur: 0.025, repair: 0.02 }, b3: { mCap: 1 }, b5: { mStart: 1 } },
+    cmd: { name: "지휘 안테나", price: 1, tag: "지휘", desc: "미사일과 과충전, 시작 스킬까지 지원받는다. 장비가 무거워 추력과 선회가 떨어진다.", base: { mCap: 2, overDur: 0.15, gaugeStart: 15, thrust: -0.03, turn: -0.05 }, per: { overDur: 0.03, gauge: 0.012 }, b3: { mStart: 1 }, b5: { gauge: 0.08 } } } },
 };
 export const SLOTS = Object.keys(PARTS);
 for (const [slot, Pt] of Object.entries(PARTS)) for (const [v, V] of Object.entries(Pt.variants)) V.price = V.price > 0 ? GR.PART_PRICE[Math.max(1, GR.partGrade(slot, v))] : 0;
@@ -575,6 +603,10 @@ const INT_STAT = { mStart: 1, mCap: 1, spread: 1, gaugeStart: 1, spawnShield: 1 
 for (const Pt of Object.values(PARTS)) for (const V of Object.values(Pt.variants)) if (!V.b10) V.b10 = Object.fromEntries(Object.entries(V.b5 || {}).map(([k, x]) => [k, INT_STAT[k] ? Math.sign(x) * Math.max(1, Math.round(Math.abs(x) * 0.6)) : Math.round(x * 0.6 * 1000) / 1000]));
 // 업그레이드 비용: Lv.lv → lv+1 (등급이 높을수록 비싸다). 20단계면 Infinity · upMedals: 함께 드는 훈장 (Lv.10 까지 0)
 export const upCost = (slot, v, lv = partLv(slot, v)) => GR.upCostOf(GR.partGrade(slot, v), lv);
+// 파일럿 레벨이 모든 강화의 한계다: 파츠 · 스킬 · 능력치는 레벨까지, ★ 은 레벨 4마다 하나 (이미 올려 둔 것은 깎지 않는다)
+export const upCap = (max = PILOT_MAX) => Math.min(max, pilotLv());
+export const starCap = () => Math.floor(pilotLv() / 4);
+export const starNeed = (st) => (st + 1) * 4;   // ★st → st+1 에 필요한 레벨
 export const upMedals = (lv) => GR.upMedalOf(lv);
 const clampLv = (n) => Math.max(0, Math.min(PART_MAX, Math.floor(+n) || 0));
 // 장착 부품과 그 단계. 저장값이 이상하면 기본 부품으로
@@ -602,7 +634,7 @@ export function upgrade(slot, v) {
   v = v || partOf(slot).v;
   if (!variantOwns(slot, v)) return false;
   const lv = partLv(slot, v), cost = upCost(slot, v, lv), md = upMedals(lv), s = S();
-  if (lv >= PART_MAX || !(s.pts >= cost) || !((s.md || 0) >= md)) return false;   // 포인트·훈장 둘 다 있어야 (한쪽만 빠지지 않게 먼저 확인)
+  if (lv >= PART_MAX || lv >= upCap() || !(s.pts >= cost) || !((s.md || 0) >= md)) return false;   // 포인트·훈장 둘 다 있어야 (한쪽만 빠지지 않게 먼저 확인)
   s.pts -= cost; s.md = (s.md || 0) - md;
   slotRec(slot).lv[v] = lv + 1; changed(); return true;
 }
@@ -626,7 +658,7 @@ export const starCost = (st) => (st >= GR.STAR_MAX ? null : { mats: GR.STAR_MATS
 export function starUp(slot, v) {
   if (!PARTS[slot] || !PARTS[slot].variants[v] || !variantOwns(slot, v)) return false;
   const st = partStars(slot, v), c = starCost(st), s = S();
-  if (!c || partMats(slot, v) < c.mats || !(s.pts >= c.pts)) return false;
+  if (!c || st >= starCap() || partMats(slot, v) < c.mats || !(s.pts >= c.pts)) return false;
   s.pts -= c.pts;
   const left = partMats(slot, v) - c.mats; if (left > 0) s.mats[sid(slot, v)] = left; else delete s.mats[sid(slot, v)];
   s.stars[sid(slot, v)] = st + 1; changed(); return true;
@@ -649,7 +681,7 @@ export function partLook(over) {
 // 장착 상태 → 전투·비행 배율 (모두 0 기준의 가산치). over: 미리보기용 { slot, v, lv }
 // lookOver: 외형 미리보기 { frame, canopy, skin, ledMode, trail } 중 일부 (주지 않은 것은 지금 외형)
 export function loadout(over, lookOver, opt) {
-  const L = { thrust: 0, boost: 0, heat: 0, cool: 0, itemDur: 0, boostDur: 0, overDur: 0, spawnShield: 0, regen: 0, hp: 0, guard: 0, crash: 0, shieldK: 0, laserDmg: 0, rate: 0, spread: 0, spreadK: 0, crit: 0, critK: 0, lock: 0, range: 0, mCap: 0, mDmg: 0, mStart: 0, repair: 0, emp: 0, gauge: 0, gaugeStart: 0 };
+  const L = { thrust: 0, turn: 0, boost: 0, heat: 0, cool: 0, itemDur: 0, boostDur: 0, overDur: 0, spawnShield: 0, regen: 0, hp: 0, guard: 0, crash: 0, shieldK: 0, laserDmg: 0, rate: 0, spread: 0, spreadK: 0, crit: 0, critK: 0, lock: 0, range: 0, mCap: 0, mDmg: 0, mStart: 0, repair: 0, emp: 0, gauge: 0, gaugeStart: 0 };
   const look = partLook(over);
   for (const slot of SLOTS) for (const [k, v] of Object.entries(partEffect(slot, look[slot].v, look[slot].lv))) L[k] = (L[k] || 0) + v;
   for (const slot of SLOTS) for (const [k, x] of Object.entries(gradeBonus(`part.${slot}`, look[slot].v))) L[k] = (L[k] || 0) + x;   // 부품 등급 보너스
@@ -722,7 +754,7 @@ export const skillCost = (nl) => ({ sp: SKILL_TIER_SP[nl] || 0, pts: SKILL_TIER_
 export function skillUp(id, c = 0) {
   if (!skillOwns(id)) return false;
   const lv = skillLv(id), nl = lv + 1, { sp: need, pts, md } = skillCost(nl), s = S();
-  if (lv >= SKILL_MAX || !((s.sp || 0) >= need) || !(s.pts >= pts) || !((s.md || 0) >= md)) return false;
+  if (lv >= SKILL_MAX || lv >= upCap() || !((s.sp || 0) >= need) || !(s.pts >= pts) || !((s.md || 0) >= md)) return false;
   s.pts -= pts; s.md = (s.md || 0) - md;
   const i = SKILL_FORK_LV.indexOf(nl);
   if (i >= 0) { const f = skillBr(id); f[i] = c === 1 ? 1 : 0; s.skf[id] = f; }
@@ -741,10 +773,13 @@ export const skillSpSpent = (id) => { let n = 0; for (let l = 2; l <= skillLv(id
 
 // ── 훈장 🎖: 돌파 작전 3단계 이상을 이기면 받는다. 파츠 Lv.11~20 · 스킬 Lv.11~20 강화에 포인트와 함께 든다 ──
 
-// ── 파일럿: 조종사 한 명의 성장. 경험치(포인트를 번 만큼 + 격추)로 Lv.1~20 → 레벨마다 능력치 포인트 2, 레벨에 따라 스킬 해금 ──
-//  능력치 5가지는 각각 최대 10단계, 단계마다 효과가 작다 (파츠 효과에 더해지고, 아래 PILOT_CAP 을 넘겨 올리지는 않는다)
+// ── 파일럿: 조종사 한 명의 성장. 경험치(포인트를 번 만큼 + 격추)로 Lv.1~20 → 능력치는 포인트로 사고 파일럿 레벨까지만 오른다, 레벨에 따라 스킬 해금 ──
+//  능력치 5가지는 각각 최대 20단계, 단계마다 효과가 작다 (파츠 효과에 더해지고, 아래 PILOT_CAP 을 넘겨 올리지는 않는다)
 //  대전(온라인·PvP)에서는 능력치가 꺼진다 (loadout(…, { pilot:false }) · baseLoadout). 연습 모드(비행훈련·자유 비행)는 경험치가 없다
-export const PILOT_MAX = 20, PILOT_PT_LV = 2, PSTAT_MAX = 10;
+export const PILOT_MAX = 20, PSTAT_MAX = 20;
+const PST_OLD = 2, PST_OLDP = 200;   // 옛 방식(레벨마다 공짜 능력치 2)에서 남은 몫 → 하나에 200P 로 바꿔 준다
+export const pstatCost = (n) => Math.round((150 * Math.pow(n + 1, 1.35)) / 50) * 50;   // n → n+1 단계: 150P 부터, 높을수록 비싸다
+export const pstatEff = (n) => Math.min(n, 10) + Math.max(0, n - 10) * 0.6;            // 11단계부터는 효과 60%
 const PXP_PTS = 0.2;                                   // 포인트 1 → 경험치 0.2
 const PXP_EV = { kill: 1, boss: 14, capture: 4, turret: 0.5 };   // 격추 · 보스 · 점령 · 포탑
 export const pilotNeed = (lv) => (lv >= PILOT_MAX ? 0 : 50 + 20 * (lv - 1) + 2 * (lv - 1) * (lv - 1));   // Lv.lv → lv+1 에 드는 경험치
@@ -795,14 +830,15 @@ export function pilotPick(id) { if (!PCHARS[id] || pilotChar() === id) return fa
 export function pilotBegin(cfg) { xpOn = !(cfg && (cfg.mode === "training" || cfg.mode === "freestyle" || cfg.training)); }
 // 대전(온라인·PvP)이 아니면 능력치를 쓴다
 export const pilotFair = (cfg) => !(cfg && (cfg.net || cfg.pvp || cfg.mode === "pvp"));
-// 저장 점검: 없거나 이상하면 Lv.1 · 능력치 0. 쓴 포인트가 레벨이 주는 몫을 넘으면 뒤에서부터 줄인다
+// 저장 점검: 없거나 이상하면 Lv.1 · 능력치 0. 능력치는 레벨을 넘지 못한다
 function pilotFix(s) {
   const o = (v) => v && typeof v === "object" && !Array.isArray(v);
   if (!o(s.pl)) s.pl = { xp: 0, pt: {} };
   s.pl.xp = Number.isFinite(+s.pl.xp) && +s.pl.xp > 0 ? Math.min(PXP_CUM[PILOT_MAX - 1], +s.pl.xp) : 0;
   if (!o(s.pl.pt)) s.pl.pt = {};
-  let left = (lvOfXp(s.pl.xp) - 1) * PILOT_PT_LV;
-  for (const id of PSTAT_IDS) { const n = Math.max(0, Math.min(PSTAT_MAX, Math.floor(+s.pl.pt[id]) || 0)); s.pl.pt[id] = Math.min(n, left); left -= s.pl.pt[id]; }
+  const lv = lvOfXp(s.pl.xp); let left = (lv - 1) * PST_OLD;
+  for (const id of PSTAT_IDS) { const n = Math.max(0, Math.floor(+s.pl.pt[id]) || 0); s.pl.pt[id] = Math.min(n, lv, PSTAT_MAX); left -= s.pl.pt[id]; }
+  if (!s.pl.v2) { s.pl.v2 = 1; if (left > 0) { s.pts = (s.pts || 0) + left * PST_OLDP; notify(`남은 능력치 ${left} → +${(left * PST_OLDP).toLocaleString()}P`, "#9fe8ff"); } }
   for (const id of Object.keys(s.pl.pt)) if (!PSTATS[id]) delete s.pl.pt[id];
   const a = s.pl.acct;
   if (!(o(a) && typeof a.name === "string" && /^[0-9a-f]+$/.test(a.id || "") && /^[0-9a-f]{64}$/.test(a.h || ""))) delete s.pl.acct;
@@ -821,21 +857,15 @@ function pilotXpAdd(n) {
   const before = p.xp; p.xp = Math.min(PXP_CUM[PILOT_MAX - 1], p.xp + n); gain.xp += p.xp - before;
   const lv1 = lvOfXp(p.xp);
   if (lv1 > lv0) {
-    notify(`파일럿 Lv.${lv1} · 능력치 포인트 +${(lv1 - lv0) * PILOT_PT_LV}`, "#9fe8ff");
+    notify(`파일럿 Lv.${lv1} · 강화 한계 Lv.${lv1}`, "#9fe8ff");
     for (const k of PILOT_SKILLS) if (k.lv > lv0 && k.lv <= lv1) notify(`새 ${k.kind === "skill" ? "스킬" : "패시브"} · ${k.name}`, "#9fe8ff");
   }
 }
 export const pilotStat = (id) => (PSTATS[id] ? S().pl.pt[id] || 0 : 0);
 export const pilotSpent = () => PSTAT_IDS.reduce((a, id) => a + pilotStat(id), 0);
-export const pilotFree = () => (pilotLv() - 1) * PILOT_PT_LV - pilotSpent();
-// 능력치 한 단계 올리기(+1) · 내리기(−1)
-export function pilotAlloc(id, d) {
-  if (!PSTATS[id]) return false;
-  const s = S(), n = pilotStat(id) + d;
-  if (n < 0 || n > PSTAT_MAX || (d > 0 && pilotFree() <= 0)) return false;
-  s.pl.pt[id] = n; changed(); return true;
-}
-export function pilotReset() { const s = S(); if (!pilotSpent()) return false; s.pl.pt = {}; changed(); return true; }
+// 능력치 한 단계 사기: 파일럿 레벨까지만. 반환 "" 성공 · "max" · "lv" 레벨 한계 · "pts" 포인트 부족
+export function pilotBuyWhy(id) { const n = pilotStat(id); return !PSTATS[id] || n >= PSTAT_MAX ? "max" : n >= pilotLv() ? "lv" : S().pts >= pstatCost(n) ? "" : "pts"; }
+export function pilotBuy(id) { const w = pilotBuyWhy(id); if (w) return w; const s = S(), n = pilotStat(id); s.pts -= pstatCost(n); s.pl.pt[id] = n + 1; changed(); return ""; }
 export const pilotHas = (id) => { const k = PILOT_SKILLS.find((x) => x.id === id); return !!k && pilotLv() >= k.lv; };
 // 스킬을 살 수 있는 파일럿 레벨 (표에 없으면 처음부터)
 export const skillReq = (id) => { const k = PILOT_SKILLS.find((x) => x.skill === id); return k ? k.lv : 1; };
@@ -843,7 +873,7 @@ export const skillOpen = (id) => skillOwns(id) || pilotLv() >= skillReq(id);
 // 능력치·패시브가 주는 효과 합 (미리보기용으로도)
 export function pilotEffect() {
   const e = {};
-  const C = PCHARS[pilotChar()]; for (const id of PSTAT_IDS) { const n = pilotStat(id) + (C.st[id] || 0) * 2; if (n) for (const [k, v] of Object.entries(PSTATS[id].per)) e[k] = (e[k] || 0) + v * n; }
+  const C = PCHARS[pilotChar()]; for (const id of PSTAT_IDS) { const n = pstatEff(pilotStat(id)) + (C.st[id] || 0) * 2; if (n) for (const [k, v] of Object.entries(PSTATS[id].per)) e[k] = (e[k] || 0) + v * n; }
   if (C.L) for (const [key, v] of Object.entries(C.L)) e[key] = (e[key] || 0) + v;
   for (const k of PILOT_SKILLS) if (k.L && pilotLv() >= k.lv) for (const [key, v] of Object.entries(k.L)) e[key] = (e[key] || 0) + v;
   return e;

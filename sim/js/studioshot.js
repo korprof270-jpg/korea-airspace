@@ -209,7 +209,7 @@ export class Studio {
   _part(slot, v, lv, M) {
     const g = new THREE.Group(), off = [0, FAR, 0], U = this.unit;
     const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
-    const A = { laser: off, pods: off, belly: off, sensor: off, shield: off, cooler: off, nose: off, plates: [], motors: [], mr: 0.0135, bw: 0.046 };
+    const A = { laser: off, pods: off, belly: off, sensor: off, shield: off, cooler: off, nose: off, fc: off, ant: off, plates: [], motors: [], mr: 0.0135, bw: 0.046 };
     const pair = slot === "missile" || slot === "shield" || slot === "cooler";
     const box = (w, h, d, mat, x, y, z) => { const m = add(U.box, mat, x, y, z); m.scale.set(w, h, d); return m; };
     const cyl = (r, h, mat, x, y, z, r2 = r, n = this.hi ? 32 : 14) => add(this._g(`c${r}|${r2}|${h}|${n}`, () => new THREE.CylinderGeometry(r, r2, h, n)), mat, x, y, z);
@@ -219,6 +219,13 @@ export class Studio {
     else if (slot === "sensor") A.sensor = [0, 0, 0];
     else if (slot === "shield") A.shield = [0.05, 0, 0];
     else if (slot === "cooler") A.cooler = [0.05, 0, 0];
+    else if (slot === "fc") A.fc = [0, 0, 0];
+    else if (slot === "ant") A.ant = [0, 0, 0];
+    else if (slot === "esc") { A.plates = [[0, 0, 0, 0, 0.05]]; box(0.017, 0.004, 0.06, M.frame, 0, 0.0005, 0); }
+    else if (slot === "prop") {
+      const r = A.mr; A.motors = [[0, 0, 0]];
+      cyl(r * 0.84, 0.0075, M.copper, 0, -0.004, 0); cyl(r * 0.8, 0.0095, M.dark, 0, 0.0035, 0, r); cyl(0.0016, 0.014, M.metal, 0, 0.014, 0);
+    }
     else if (slot === "motor") {
       // 모터 본체(받침·권선·벨·축)와 팔 끝: 덧부품이 어디에 붙는지 보이게
       const r = A.mr; A.motors = [[0, 0, 0]];
