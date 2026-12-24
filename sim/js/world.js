@@ -274,6 +274,12 @@ export class World {
     return out;
   }
 
+  // 붙인 충돌 상자를 아예 떼어낸다 (off 만 켜 두면 _riders 가 다음 프레임에 되살린다)
+  unrider(cols) {
+    if (!cols || !cols.length) return; const S = new Set(cols); for (const c of S) c.off = true;
+    if (this.riders) this.riders = this.riders.filter((r) => !S.has(r.c)); this.col.dyn = this.col.dyn.filter((c) => !S.has(c));
+  }
+
   _riders(dt) {
     if (!this.riders) return;
     let last = null;

@@ -7,7 +7,7 @@ import { bindMovable, applyTouchPos } from "./touchlayout.js";
 
 const KEY_ACTIONS = {
   Space: "fire", KeyF: "missile", ControlLeft: "missile", KeyE: "item", KeyQ: "itemNext", KeyB: "shop",
-  KeyX: "skill", KeyV: "dodge", KeyG: "autoAim", KeyC: "camera", KeyR: "reset", KeyM: "modeNext", Escape: "pause", KeyP: "pause", Tab: "score",
+  KeyX: "skill", KeyV: "dodge", KeyG: "autoAim", KeyC: "camera", KeyR: "reset", KeyM: "modeNext", Escape: "pause", KeyP: "pause", KeyN: "map", Tab: "score",
   Digit1: "mode1", Digit2: "mode2", Digit3: "mode3", Digit4: "mode4", Digit5: "mode5",
 };
 const HOLD = new Set(["fire", "score", "autoAim"]);

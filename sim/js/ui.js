@@ -1813,6 +1813,7 @@ export class UI {
       <div class="opt" style="justify-content:center"><span class="lbl">HUD</span>${this.seg("hud.density", HUD_DENSITY.map((k) => [k, HUD_DENSITY_NAMES[k]]), settings.hud.density, "set")}</div>
       <div class="list">
         <button class="primary" data-a="resume">계속하기</button>
+        ${s && s.cfg.mode === "fleetwar" ? `<button data-a="go" data-v="fwmap">전장 지도</button>` : ""}
         ${s && s.mode.demoKey ? `<button data-a="replay">🎬 시범 다시 보기</button>` : ""}
         ${s && s.cfg.pvp ? "" : `<button data-a="restart">다시 시작</button>`}
         <button data-a="hud">HUD·효과 설정</button>

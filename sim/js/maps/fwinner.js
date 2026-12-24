@@ -1,7 +1,7 @@
 // 적함 내부 (함대전 돌입): 격납고 → 통로 셋 → 동력실 → 무너지는 탈출 터널. 전장 밖 먼 곳에 맵과 함께 지어 두고, 돌입할 때 기체를 옮긴다 (modes/fwevents.js)
 import * as THREE from "../../vendor/three.module.min.js";
 const V3 = THREE.Vector3;
-export const INNER = { x: 0, y: 320, z: 2700 };
+export const INNER = { x: 0, y: 320, z: 7000 };
 const at = (x, y, z) => new V3(INNER.x + x, INNER.y + y, INNER.z + z);
 export const IN = {
   start: at(0, 6, 30), yaw: 0, core: at(-84, 8, -178), exit: at(-84, 5.5, -322),

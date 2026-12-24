@@ -183,11 +183,11 @@ class Game {
 
   restart() { if (this.lastCfg) this.startSession(this.lastCfg); }
 
-  pause() {
+  pause(to = "pause") {
     if (this.state !== "play") return;
     this.state = "pause";
     this.sound.motor(0, 0, false);
-    this.ui.show("pause");
+    this.ui.show(to);
     this._touchLayer();
   }
 
@@ -299,6 +299,7 @@ class Game {
     pf.frameStart();
     if (s && (this.state === "play" || this.state === "result")) {
       if (this.state === "play" && this.input.take("pause")) { this.pause(); return; }
+      if (this.state === "play" && this.input.take("map") && s.mode.B) { this.pause("fwmap"); return; }   // 함대전: 전장 지도
       let t0 = performance.now();
       s.update(dt);
       const t1 = performance.now(); pf.mark("upd", t1 - t0);
@@ -314,7 +315,7 @@ class Game {
       this.input.update(dt);                             // 게임패드 메뉴 입력·일시정지 버튼
       if (this.input.take("pause")) this.resume();
       this.input.flush();
-      this.draw(s.world.scene, s.camera, s.world.bloom, s.world.exposure);
+      if (!(this.ui.fwMapFrame && this.ui.fwMapFrame(dt))) this.draw(s.world.scene, s.camera, s.world.bloom, s.world.exposure);
     } else {
       this.input.update(dt);
       this.input.flush();

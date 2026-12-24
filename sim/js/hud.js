@@ -536,7 +536,7 @@ export class Hud {
     if (ob && ob.pos) { this.obj = ob; this.objDist = ob.dist !== undefined ? ob.dist : ob.pos.distanceTo(b.pos); }
 
     const k = Math.min(1, dt * 12);
-    const alt = Math.max(0, b.pos.y - session.world.h(b.pos.x, b.pos.z));
+    const alt = Math.max(0, b.pos.y - (session.world.fwSky ? 0 : session.world.h(b.pos.x, b.pos.z)));
     this._spd += (b.speed * 3.6 - this._spd) * k;
     this._alt += (alt - this._alt) * k;
     this._vs += (b.vel.y - this._vs) * Math.min(1, dt * 6);

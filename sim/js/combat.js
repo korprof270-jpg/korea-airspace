@@ -453,7 +453,7 @@ export class Combat {
       p.set(cx + (Math.random() * 2 - 1) * R, 0, cz + (Math.random() * 2 - 1) * R);
       p.x = clamp(p.x, -this.w.size + 10, this.w.size - 10); p.z = clamp(p.z, -this.w.size + 10, this.w.size - 10);
       if (this.w.def.land && i < 36 && !this.w.def.land(p.x, p.z)) continue;   // 섬 맵: 틈(허공) 위는 고르지 않는다
-      p.y = this.w.h(p.x, p.z) + lo + Math.random() * (hi - lo);
+      p.y = (this.wide ? this.player.pos.y - 40 : this.w.h(p.x, p.z)) + lo + Math.random() * (hi - lo);
       if (p.y > this.w.ceiling - 8) p.y = this.w.ceiling - 8;
       if (!this.w.col.blocked(p, 3)) return p;
     }
@@ -514,7 +514,7 @@ export class Combat {
   fireLaser(a, origin, dir, dmg, color, speed = LASER_SPEED) {
     const W = this.wide;                          // 넓은 전장(함대전): 탄이 더 빠르고 더 멀리 간다
     a.shotN = (a.shotN || 0) + 1;                // 온라인: 사격 연출을 다른 사람에게 알리는 횟수
-    this.shots.push({ pos: origin.clone(), dir: dir.clone(), speed: W ? speed * W.v : speed, life: W ? 0.85 * W.life : 0.85, dmg, owner: a, color, skl: this._sk > 0 });
+    this.shots.push({ pos: origin.clone(), dir: dir.clone(), speed: W ? speed * W.v : speed, life: W ? 0.85 * (a.isPlayer && W.mine || W.life) : 0.85, dmg, owner: a, color, skl: this._sk > 0 });
   }
 
   fireMissile(a, origin, dir, target, dmg = 55, quiet = false) {
@@ -604,10 +604,10 @@ export class Combat {
     }
     // 조준선에 걸린 적 (HUD 색·조준 효과용)
     const on = AA.autoT || this._aimTarget(AA.P.aim, this.aimRange);   // 자동 조준 중이면 그 표적
-    this.aim = on && (on === AA.autoT || this._vis(pl.aimPos, on)) ? on : null;
+    this.aim = on && (on === AA.autoT || this._vis(pl.aimPos, on)) ? on : this.hullA || null;   // hullA: 조준선이 닿은 적함(함대전)
     // 락온
-    const cand = this._aimTarget(0.17 * 1.15, this.lockRange);
-    if (cand && cand === this.lock && this._vis(pl.aimPos, cand)) {
+    let cand = this._aimTarget(0.17 * 1.15, this.lockRange); if (this.hullA && (!cand || cand.fwShip || !this._vis(pl.aimPos, cand))) cand = this.hullA;
+    if (cand && cand === this.lock && (cand === this.hullA || this._vis(pl.aimPos, cand))) {
       const was = this.lockT < this.lockNeed;
       this.lockT += dt; this.lockLost = 0;
       // 락온 완료음: 같은 표적을 방금(2초 안) 잡았던 거면 다시 울리지 않는다

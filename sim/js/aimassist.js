@@ -97,7 +97,7 @@ export class AimAssist {
   // 발사 방향 d 를 보조 표적의 예상 위치 쪽으로 꺾는다. 반환: 레이저 피해 배율
   steer(d, tmp) {
     const pl = this.c.s.player, t = this.focus;
-    if (t) {
+    if (t && !(t === this.c.hullA && t !== this.autoT)) {   // 이미 선체를 겨누고 있으면 가운데로 끌지 않는다
       this.c._lead(pl.aimPos, t, LASER_SPEED * (this.c.wide ? this.c.wide.v : 1), tmp).sub(pl.aimPos).normalize();
       d.lerp(tmp, t === this.autoT ? 1 : this.P.pull).normalize();
     }

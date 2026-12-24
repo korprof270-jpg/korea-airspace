@@ -103,7 +103,7 @@ export class FwEvents {
   _enter(s) {
     const m = this.m, hp = BOARD.core * (0.8 + 0.3 * m_dk(m)); this.gate = null; this.door.visible = false; if (this.ch) this._chEnd();
     const a = m.combat.addProp(new THREE.Object3D(), { name: "동력로", team: 1, radius: 4.8, hp, maxHp: hp, static: true, targetable: true, armor: 1 }); a.pos.copy(IN.core); a.fwCore = 1; a.ai = { lastHit: null, lastHitT: 0 };
-    m.edgeR = 4000; this.core.visible = true; this.in = { s, a, t: 0, esc: 0, bt: 0, mobs: [] };
+    m.edgeR = 9000; this.core.visible = true; this.in = { s, a, t: 0, esc: 0, bt: 0, mobs: [] };
     for (const q of m.combat.missiles) if (q.target === m.me) q.target = null;   // 밖에서 쫓아오던 미사일은 놓친다
     m.s.player.respawn(IN.start.clone(), IN.yaw);
     for (const p of IN.mobs) { const b = m.combat.spawnBot({ kind: "grunt", team: 1, respawns: false, temp: true, pos: p.clone(), hpScale: 0.6 }); b.fwIn = p.clone(); b.ai.range = 22; this.in.mobs.push(b); }

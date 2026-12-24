@@ -616,7 +616,7 @@ export const myFleets = (B) => B.F.filter((f) => f.mine);
 export const fleetLead = (B, f) => { const l = B.S[f.lead]; if (l && !l.dead) return l; for (const id of f.ships) if (!B.S[id].dead) { f.lead = id; return B.S[id]; } return null; };
 
 // ── 피해 ──
-const EASE = [1, 1.17, 1, 1, 1.29, 1.2, 1.06];   // 금성 · 목성은 조금 너그럽게
+const EASE = [1, 1.17, 1, 1, 1.29, 1.2, 1.115];   // 금성 · 목성은 조금 너그럽게
 function hurt(B, e, dmg, src) {
   if (e.dead || e.warp > 0) return;
   if (e.lk !== undefined) dmg *= e.lk;

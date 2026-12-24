@@ -12,7 +12,7 @@ import * as THREE from "../../vendor/three.module.min.js";
 import { registerMode } from "../session.js";
 import { CombatMode } from "./combatmode.js";
 import { drawCombatHud } from "../combathud.js";
-import { FW_MID as MID, FW_K as K, FW_SIZE } from "../maps/fwzones.js";
+import { FW_MID as MID, FW_K as K, FW_SIZE, FW_LOW } from "../maps/fwzones.js";
 import { SpaceBattle } from "../fleetwarmap.js";
 import { HoloUI } from "../fleetwarholo.js";
 import { FwEvents } from "./fwevents.js";
@@ -29,7 +29,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const TIER = { low: { fi: 10, prox: 7, bot: [4, 5] }, med: { fi: 16, prox: 10, bot: [6, 8] }, high: { fi: 24, prox: 12, bot: [8, 11] } };
 const SZ = 5;   // 함선을 그리는 크기 배율 (시뮬 길이 × 축척 × SZ)
 const HULL_K = 3.2;   // 드론 레이저가 선체에 주는 피해 배율 (기본 기체로 구축함 약 3초 · 순양함 10초 · 전함 30초 — 부위를 부수면 훨씬 빠르다)
-const WIDE = { v: 1.7, life: 1.45, sense: 2.4, bot: 1.8 };   // 사거리: 탄속 · 탄 수명 · 내 조준/락온 거리 · 드론 교전 거리 배율 (레이저 약 145 → 355 m)
+const WIDE = { v: 1.7, life: 1.45, mine: 2.55, sense: 3.2, bot: 1.8 };   // 사거리: 탄속 · 탄 수명 · 내 조준/락온 거리 · 드론 교전 거리 배율 (레이저 약 145 → 355 m)
 const BST = { spd: 78, acc: 95, dash: 1.7 };   // 부스터: 목표 속도(m/s) · 가속 · 앞으로 돌진할 때 이어지는 시간(초)
 // 부위 충돌 볼륨: 적 함선 모델(fleetwarmap.js shipGeo 의 e=1)의 엔진 · 포탑 · 발생기 · 함교 자리 (선체 좌표, 길이 단위). 이름표 · 표지 없음 — 레이저가 이 구에 닿을 때만 피해
 const WPOS = {
@@ -199,9 +199,9 @@ export class FleetWarMode extends CombatMode {
     const R = this.B.R; if (!R) return; const d = new Set();
     for (const r of R) {
       if (!r.on && !r.mv && !r.dead) continue; const q = this.rk[r.id]; if (!q || q.gone) continue;
-      if (!q.node) { q.node = new THREE.Object3D(); q.node.rotation.set(q[7] * 6.3, q[7] * 17.1, q[7] * 9.7); q.q0 = q.node.quaternion.clone(); this.s.world.scene.add(q.node); q.col.off = true; q.dc = this.s.world.rider(q.node, [[0, 0, 0, q[3] * 0.72, q[4] * 0.72, q[5] * 0.72]], "mover"); }
+      if (!q.node) { q.node = new THREE.Object3D(); q.node.rotation.set(q[7] * 6.3, q[7] * 17.1, q[7] * 9.7); q.q0 = q.node.quaternion.clone(); this.s.world.scene.add(q.node); q.col.off = true; q.dc = this.s.world.rider(q.node, [[0, 0, 0, q[3] * 0.9, q[4] * 0.9, q[5] * 0.9]], "mover"); q.dc[0].type = 3; }
       simToWorld(r, q.node.position); q.node.quaternion.setFromEuler(_e.set(r.rx || 0, r.ry || 0, r.rz || 0)).multiply(q.q0); r.mv = 0;
-      if (r.dead) { q.gone = 1; q.node.visible = false; _a.setScalar(0.0001); } else _a.set(q[3], q[4], q[5]);
+      if (r.dead) { q.gone = 1; q.node.visible = false; this.s.world.unrider(q.dc); _a.setScalar(0.0001); } else _a.set(q[3], q[4], q[5]);
       q.im.setMatrixAt(q.ix, _rkM.compose(q.node.position, q.node.quaternion, _a)); d.add(q.im);
     }
     for (const im of d) im.instanceMatrix.needsUpdate = true;
@@ -253,17 +253,41 @@ export class FleetWarMode extends CombatMode {
   _dropProxy(P) {
     const c = this.combat, sc = this.s.world.scene;
     for (const W of P.weak) { sc.remove(W.g); if (W.a.alive || c.actors.includes(W.a)) c.removeActor(W.a); }
-    for (const cc of P.cols) cc.off = true;
+    this.s.world.unrider(P.cols);
     if (c.actors.includes(P.a)) c.removeActor(P.a);
     sc.remove(P.node); this.prox.delete(P.s.id);
   }
   _syncProxies() {
     const cp = this.s.camera.position, near = [];
-    for (const s of this.B.S) { if (s.dead || s.warp > 0 || !FW.isCap(s) && s.k !== "sta") continue; const d = simToWorld(s, _b).distanceTo(cp) - FW.CL[s.k].len * K * SZ * 0.5; if (d < 520) near.push([d, s]); }
+    for (const s of this.B.S) { if (s.dead || s.warp > 0 || !FW.isCap(s) && s.k !== "sta") continue; const d = simToWorld(s, _b).distanceTo(cp) - FW.CL[s.k].len * K * SZ * 0.5; if (s.side ? d < 700 : d < 170) near.push([s.side ? d - (s.id === this.eyeId ? 900 : 200) : d, s, d]); }
     near.sort((x, y) => x[0] - y[0]);
-    const want = new Set(near.slice(0, this.T.prox).filter((x) => x[0] < 420 || this.prox.has(x[1].id)).map((x) => x[1].id));
+    const want = new Set(near.slice(0, this.T.prox).filter((x) => x[2] < (x[1].side ? 620 : 140) || this.prox.has(x[1].id)).map((x) => x[1].id));
     for (const [id, P] of this.prox) if (!want.has(id) || P.s.dead) this._dropProxy(P);
     for (const id of want) if (!this.prox.has(id)) { const P = this._mkProxy(this.B.S[id]); this.prox.set(id, P); }
+  }
+
+  // 지금 바라보는 적함 (구축함까지): 이 배는 언제나 맞는 몸을 갖는다
+  _eye() {
+    const cam = this.s.camera; cam.getWorldDirection(_c); let bd = 0.985, id = -1;
+    for (const s of this.B.S) { if (s.dead || s.side !== 1 || s.warp > 0 || !FW.isCap(s)) continue; simToWorld(s, _a).sub(cam.position); const d = _a.length(); if (d > 700) continue; const k = _a.dot(_c) / d + Math.min(0.03, FW.CL[s.k].len * K * SZ / d * 0.06); if (k > bd) { bd = k; id = s.id; } }
+    if (id !== this.eyeId) { this.eyeId = id; if (id >= 0 && !this.prox.has(id)) this.proxT = 0; }
+  }
+  // 조준선이 적함의 몸 어디에든 닿으면 그 배가 표적이다 (뱃머리나 꼬리를 겨눠도, 가운데가 바위에 가려도). 앞을 막은 것이 있으면 null
+  _hullRay(max) {
+    const pl = this.s.player, o = pl.aimPos, d = pl.aimDir; let best = null, bt = max;
+    for (const [, P] of this.prox) {
+      if (P.s.side !== 1 || !P.a.alive) continue; const R = P.R || (P.R = Math.max(...P.cols.map((c) => c.R + _a.copy(c.h).length())) + FW.CL[P.s.k].len * K * SZ * 0.5);
+      _a.copy(P.node.position).sub(o); const f = _a.dot(d); if (f < -R || f - R > bt || _a.lengthSq() - f * f > R * R) continue;
+      for (const c of P.cols) {
+        _b.copy(o).sub(c.c).applyQuaternion(c.qi); _c.copy(d).applyQuaternion(c.qi); let t0 = 0, t1 = bt; const pad = 1.2 + f * 0.012;
+        for (const k of ["x", "y", "z"]) { const h = c.h[k] + pad; if (Math.abs(_c[k]) < 1e-6) { if (Math.abs(_b[k]) > h) { t0 = 1; t1 = 0; break; } continue; } let a = (-h - _b[k]) / _c[k], b = (h - _b[k]) / _c[k]; if (a > b) { const q = a; a = b; b = q; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) break; }
+        if (t0 <= t1 && t0 < bt) { bt = t0; best = P; }
+      }
+    }
+    if (!best) return null;
+    for (const c of best.cols) c.off = true;
+    const hit = this.s.world.col.raycast(o, d, Math.max(0, bt - 4), 3); for (const c of best.cols) c.off = false;
+    return hit < 0 ? best.a : null;
   }
 
   // ── 전투 사건 ──
@@ -388,7 +412,7 @@ export class FleetWarMode extends CombatMode {
   update(dt) {
     const s = this.s, B = this.B, b = s.player.body;
     if (!this.warm) this.warm = 1; else if (this.warm === 1) { this.warm = 2; this._warm(); }   // 두 번째 갱신: 툰 재질로 바뀐 뒤
-    this._botLod(dt);
+    this._botLod(dt); this.combat.hullA = this.state === "run" && !this.big.inside && this.me.alive ? this._hullRay(this.combat.aimRange) : null; this._eye();
     if (this.state === "countdown") { this.count = 99; if ((this.cd -= dt) <= 0) this.state = "run"; }
     super.update(dt);
     b.dragK = this.big.inside ? 1 : 0.3; this._boost(dt);
@@ -409,12 +433,20 @@ export class FleetWarMode extends CombatMode {
     for (const [, P] of this.prox) this._place(P);
     this._fighters(dt);
     this.holo.update(dt); this.big.update(dt);
-    if (b.pos.y < 40) b.vel.y += (40 - b.pos.y) * 0.9 * dt + 10 * dt;   // 보이지 않는 바닥 대신: 낮게 내려가면 부드럽게 밀어 올린다
+    if (!this.big.inside) this._space(dt, b);
     if (this.over) { if ((this.over.t += dt) > 3 && !this.left) setTimeout(() => this._leave(), 0); return; }
     if (this.state === "run") { if (!this.big.inside) { this._cannon(dt); this._flak(dt); } this._smoke(dt); }
     if (B.over && !this.over) this._end(B.over.win ? "win" : "lose");
     this.time = B.t;
   }
+  // 우주 공간: 싸움터의 두 배 가까이 나갈 수 있고, 아주 멀리 나가면 벽에 부딪히는 대신 서서히 힘이 돌려세운다
+  _space(dt, b) {
+    this.edgeR = 2700; this.topR = 2300; const k = (d) => Math.min(1.6, Math.max(0, d) / 260) * 34 * dt, p = b.pos;
+    b.vel.x -= Math.sign(p.x) * k(Math.abs(p.x) - 2100); b.vel.z -= Math.sign(p.z) * k(Math.abs(p.z) - 2100); b.vel.y -= k(p.y - 1700); b.vel.y += k(FW_LOW + 420 - p.y);
+    const S = this.s.world.fwSky; if (S) for (const q of S) q.m.position.copy(q.p).addScaledVector(this.s.camera.position, 1).add(_c.set(0, -MID, 0));   // 배경 행성은 다가가도 가까워지지 않는다
+  }
+  // 아군 함선에 부딪히면 튕기기만 하고 다치지 않는다
+  onImpact(v, hard) { const c = this.s.player.body.impactC; if (c && c.owner && c.owner.team === 0) return; super.onImpact(v, hard); }
   _events(B) {
     // 소리: 큰 함선이 가라앉을 때 (렌더러가 B.ev 를 비우기 전에 훑는다)
     this.sndN = 0;
@@ -440,7 +472,7 @@ export class FleetWarMode extends CombatMode {
 
   // ── HUD ──
   hud(h) {
-    drawCombatHud(this.combat, h);
+    drawCombatHud(this.combat, h, { radar: false });   // 레이더 대신 전장 지도 단추
     const g = h.g, u = h.u, L = h.L, B = this.B, cam = this.s.camera;
     if (this.state === "countdown") { const k = clamp(1 - this.cd / 1.8, 0, 1); if (k < 0.5) { g.fillStyle = `rgba(2,5,12,${1 - k / 0.5})`; g.fillRect(0, 0, h.W, h.H); } return; }
     // 홀로그램 브리핑
@@ -458,13 +490,15 @@ export class FleetWarMode extends CombatMode {
         else this._edgeArrow(h, _p, "#7fe8ff", `${Math.round(d)}m`);
       }
     }
+    if (this.state === "run" && !this.over) { const r = this.mapRect(h); this.holo._box(g, r.x, r.y, r.w, r.h, 0.9, "#7fe8ff", u); h.text(L.touch ? "전장 지도" : "전장 지도 N", r.x + r.w / 2, r.y + r.h / 2 + u, { size: 12, align: "center", base: "middle", color: "#eaffff", shadow: false }); }
     // 아래: 재출격 · 전력
     h.text(`재출격 ${Math.max(0, this.sortLeft)}`, L.r - 12 * u, this._frY(h) - 11 * u, { size: 11, color: "#9fdcec", align: "right", shadow: false, base: "middle" });
     if (h.lvl !== "off") this._front(h);
     if (this.over) { const k = clamp((this.over.t - 0.5) / 1.2, 0, 1); if (k > 0) { g.fillStyle = `rgba(2,5,12,${0.55 * k})`; g.fillRect(0, 0, h.W, h.H); } }
   }
   // 전황도: 왼쪽이 우리, 오른쪽이 적. 줄 셋의 전선이 실제 위치 그대로 움직인다 (밀리는 줄은 주황 테두리 · 점은 나)
-  _frY(h) { const L = h.L; return L.touch ? L.radarY + L.radarR + 30 * h.u : L.t + 24 * h.u; }   // 터치: 오른쪽 위 버튼과 레이더 아래
+  mapRect(h) { const L = h.L, u = h.u, w = Math.max(92, 100 * u), hh = Math.max(32, 30 * u); return { x: L.r - 12 * u - w, y: L.touch ? L.radarY - L.radarR : L.t + 4 * u, w, h: hh }; }
+  _frY(h) { const r = this.mapRect(h); return r.y + r.h + 26 * h.u; }   // 지도 단추 아래
   _front(h) {
     const g = h.g, u = h.u, L = h.L, B = this.B, w = 128 * u, rh = 11 * u, x = L.r - 12 * u - w, y = this._frY(h), S = this.frS || (this.frS = [0, 0, 0]);
     g.save();

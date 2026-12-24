@@ -14,7 +14,7 @@ import { shipBoxes } from "../shipwreck.js";
 import { toonMat, rustMat } from "../toon.js";
 
 const V3 = THREE.Vector3, PI = Math.PI;
-export const FW_MID = 320, FW_SIZE = 1150, FW_TOP = 700, FW_K = 0.2;   // 함대전 구역 전장: 한 변 ±1150 (전투 sim 의 ±5600 을 FW_K 배로 줄여 얹는다)
+export const FW_MID = 320, FW_SIZE = 1150, FW_TOP = 700, FW_LOW = -900, FW_K = 0.2;   // 함대전 구역 전장: 한 변 ±1150 (전투 sim 의 ±5600 을 FW_K 배로 줄여 얹는다)
 const SC = 1.7;   // 지형 틀은 ±700 기준으로 짜 두었다 — 위치 · 크기를 SC 배로 키워 큰 전장에 깐다
 // R·D: 배경 행성의 반지름·거리 · sunI·disc: 햇빛 세기·해 크기(태양에서 멀수록 작고 어둡다) · atm: 대기 테두리 빛 · rock: 떠다니는 바위 빛깔 · tint: 구름·안개 빛깔
 const VIS = [
@@ -83,7 +83,7 @@ function backdrop(w, i, v, near) {
   const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(pos, 3)); sg.setAttribute("color", new THREE.BufferAttribute(col, 3));
   const stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false }));
   stars.renderOrder = -5; list.push(stars);
-  for (const m of list) { m.frustumCulled = false; w.scene.add(m); }
+  for (const m of list) { m.frustumCulled = false; w.scene.add(m); } w.fwSky = list.map((m) => ({ m, p: m.position.clone() }));
   planet.renderOrder = -4;
   w.disposables.push({ dispose() { for (const t of tex) t.dispose(); } });
 }
@@ -183,7 +183,7 @@ function build(w0, p, k, v) {
   const rock = (x, y, z, s, c) => { const a = s * (0.8 + r() * 0.5) * SC, b = s * (0.65 + r() * 0.4) * SC, d = s * (0.8 + r() * 0.5) * SC, X = x * SC, Y = M + (y - M) * SC, Z = z * SC; const q = [X, Y, Z, a, b, d, c ?? V.rock[(r() * 3) | 0], r()]; RK.push(q); _q.setFromEuler(_e.set(q[7] * 6.3, q[7] * 17.1, q[7] * 9.7)); q.col = w0.col.addEllipsoid(_p.set(X, Y, Z), new V3(a, b, d).multiplyScalar(0.9), _q); };
   // 가운데 띠(양쪽 함대 사이)에 덩이를 뿌린다. 함대가 서는 자리(x ±240 언저리)는 비운다
   const scatter = (n, s0, s1, xr, yr, c) => { for (let i = 0; i < n; i++) { const x = (r() * 2 - 1) * xr, z = (r() * 2 - 1) * 520, y = M + (r() * 2 - 1) * yr; if (Math.abs(Math.abs(x) - 250) < 70 && Math.abs(z) < 200) continue; rock(x, y, z, s0 + r() * r() * (s1 - s0), c); } };
-  w.col.setTerrain(() => 0);
+  w.col.setTerrain(() => FW_LOW);   // 우주라 바닥이 없다: 훨씬 아래로 내려 둔다
   if (T === "field") {
     const ice = k === "ice" || p === 5 || p === 6, dark = k === "shade";
     const c = dark ? [0x62636a, 0x505158, 0x74757c] : ice ? [0xc8d6e6, 0xa4b6cc, 0xe2ecf6] : V.rock;

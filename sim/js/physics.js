@@ -234,7 +234,7 @@ export class DroneBody {
       const vn = cv ? this.vel.dot(n) - cv.dot(n) : this.vel.dot(n);
       if (vn < 0) {
         this.lastImpact = -vn;
-        this.impactN.copy(n);
+        this.impactN.copy(n); this.impactC = _hit.collider;
         const e = -vn > 2.5 ? 0.35 : 0;
         this.vel.addScaledVector(n, -(1 + e) * vn);
         // 접선 마찰

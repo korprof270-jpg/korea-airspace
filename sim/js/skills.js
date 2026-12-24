@@ -669,11 +669,11 @@ export class SkillSys {
     const t = c._aimTarget(0.2, 260);
     const at = new V3();
     A.tgt = this.op.track && t && t.alive ? t : null;   // 추적 조준: 표시가 이 적을 따라간다
-    if (t) { at.copy(t.pos); at.y = Math.min(at.y, w.h(at.x, at.z) + 2); }
+    if (t) { at.copy(t.pos); if (!c.wide) at.y = Math.min(at.y, w.h(at.x, at.z) + 2); }   // 우주(함대전)에는 바닥이 없다: 표적 높이 그대로
     else {
       at.copy(pl.aimPos);
       for (let d = 2; d < 260; d += 2) { _a.copy(pl.aimPos).addScaledVector(pl.aimDir, d); if (w.col.blocked(_a, 0.5)) { at.copy(_a); break; } at.copy(_a); }
-      at.y = Math.max(w.h(at.x, at.z), Math.min(at.y, w.h(at.x, at.z) + 2));
+      if (!c.wide) at.y = Math.max(w.h(at.x, at.z), Math.min(at.y, w.h(at.x, at.z) + 2));
       if (w.col.blocked(_a, 0.5)) at.copy(_a);
     }
     A.at = at; A.R = this.st.radius;
@@ -684,7 +684,7 @@ export class SkillSys {
     o1.rotation.x = o2.rotation.x = disc.rotation.x = -Math.PI / 2; line.position.y = 150;
     grp.add(o1, o2, disc, line);
     this._add(grp, A.dl + 0.1, (o, k) => {
-      if (A.tgt && !A.fired && A.tgt.alive) { at.x = A.tgt.pos.x; at.z = A.tgt.pos.z; at.y = Math.min(A.tgt.pos.y, this.w.h(at.x, at.z) + 2); }
+      if (A.tgt && !A.fired && A.tgt.alive) { at.x = A.tgt.pos.x; at.z = A.tgt.pos.z; at.y = this.c.wide ? A.tgt.pos.y : Math.min(A.tgt.pos.y, this.w.h(at.x, at.z) + 2); }
       grp.position.copy(at).y += 0.3;
       const blink = 0.6 + 0.4 * Math.sin(o.t * (10 + k * 30));
       o1.scale.setScalar(A.R); o2.scale.setScalar(A.R * (1 - k) + 1); o2.rotation.z = o.t * 3;
@@ -790,7 +790,7 @@ export class SkillSys {
     let best = null, bd = 70;
     for (const o of c.actors) { if (!o.alive || !o.targetable || !c.hostile(p, o)) continue; const d = Math.hypot(o.pos.x - S.at.x, o.pos.z - S.at.z); if (d < bd) { bd = d; best = o; } }
     if (best && bd > 0.5) { _a.set(best.pos.x - S.at.x, 0, best.pos.z - S.at.z).normalize(); S.at.addScaledVector(_a, Math.min(bd, 22 * dt)); }
-    S.at.y = w.h(S.at.x, S.at.z);
+    S.at.y = c.wide ? (best ? best.pos.y : S.at.y) : w.h(S.at.x, S.at.z);
     if ((S.hit -= dt) <= 0) {
       S.hit = 0.15;
       c.splash(S.at, Math.max(5, A.R * 0.45), this.st.dmg * 0.12, p, null);
