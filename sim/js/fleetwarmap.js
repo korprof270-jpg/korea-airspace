@@ -6,6 +6,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import * as FW from "./fleetwarcore.js";
 import { planetTexture, ringTexture, ringGeo } from "./fleetwarholo.js";
 import { toonMat, rustMat } from "./toon.js";
+import { phoneLite } from "./modeltier.js";
 import { HexHits } from "./shieldskin.js";
 import { shipParts, lookOf, LOOKS_N } from "./fleetships.js";
 import { hdActive, hdSky } from "./gfx.js";
@@ -22,6 +23,7 @@ const V3 = THREE.Vector3, PI = Math.PI;
 const QN = {
   low: { fi: 180, spr: 640, neb: 1024, stars: 900, shots: 190, rock: 130, deb: 90, msl: 80, fxm: 0.5 },
   med: { fi: 380, spr: 1300, neb: 2048, stars: 1900, shots: 340, rock: 280, deb: 170, msl: 120, fxm: 0.8 },
+  phone: { fi: 240, spr: 780, neb: 1024, stars: 1200, shots: 230, rock: 160, deb: 90, msl: 90, fxm: 0.6 },   // 휴대폰 보통
   high: { fi: 420, spr: 2100, neb: 2048, stars: 3400, shots: 520, rock: 480, deb: 260, msl: 160, fxm: 1 },
 };
 const SIDE = [0x4fd8ff, 0xff5a40];
@@ -395,7 +397,7 @@ const ZAX = new V3(0, 0, 1), BD = 6;   // 함교 도형을 카메라 앞 BD 에 
 
 export class SpaceBattle {
   constructor(renderer, q = "med", host = null) {
-    this.r = renderer; this.q = QN[q] ? q : "med"; this.Q = QN[this.q]; this.host = host;
+    this.r = renderer; this.q = QN[q] ? q : "med"; this.Q = QN[this.q === "med" && host && phoneLite() ? "phone" : this.q]; this.lodD = this.Q === QN.phone || this.q === "low" ? 3.2 : 5; this.host = host;
     if (host) { this.scene = host.root; this.camera = host.camera; } else { this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x02040a); this.camera = new THREE.PerspectiveCamera(64, 2, 3, 130000); this.scene.add(this.camera); }
     const sc = this.scene;
     this.sunV = new V3(-0.55, 0.3, -0.75).normalize(); this.t = 0; this.W = 1; this.H = 1; this.B = null; this.me = null;
@@ -730,7 +732,7 @@ export class SpaceBattle {
     for (const e of [0, 1]) for (const k of HKA[e]) this.hl[e][k].n = 0;
     let ne = 0; for (const k in this.mdl) for (const im of this.mdl[k]) if (im) im.count = 0; this.ember.count = 0; this.guts.count = 0; for (const q in this.halves || {}) for (const im of this.halves[q]) im.count = 0;
     for (const s of S) {
-      const C = FW.CL[s.k], L = C.len * (this.host ? this.host.sz || 1 : 1), cd = Math.hypot(s.x - CV.x, s.y - CV.y, s.z - CV.z) / L; s.lodF = cd > (s.lodF ? 5 : 6);
+      const C = FW.CL[s.k], L = C.len * (this.host ? this.host.sz || 1 : 1), cd = Math.hypot(s.x - CV.x, s.y - CV.y, s.z - CV.z) / L; s.lodF = cd > (s.lodF ? this.lodD : this.lodD + 1);
       const hm = this.hl[s.side][this._key(s) + (s.lodF ? "_" : "")];
       let wr = null, kt = 1;
       if (s.dead) { wr = this.wrecks.get(s.id); if (!wr) continue; wr.t += dt; const big = this.host && XSEC[s.k], T1 = big ? 30 : 14; if (wr.t > T1 + 8) continue; kt = wr.t > T1 ? 1 - (wr.t - T1) / 8 : 1; if (kt <= 0.02) continue;

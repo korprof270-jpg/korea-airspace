@@ -6,7 +6,7 @@
 //   pl: 파일럿 { xp, pt:{사격·기동·내구·집중·회복 단계} } (없던 옛 저장은 Lv.1 · 능력치 0 으로 — pilotFix),
 //  (옛 ox:{} · skox:{} 한계 돌파 기록은 migrate 에서 훈장으로 돌려주고 지운다)
 // 등급(일반~전설)·가격·등급 보너스·임무 보상 확률은 grades.js
-import { records, save, settings } from "./config.js";
+import { records, save, saveSoon, settings } from "./config.js";
 import * as GR from "./grades.js";
 import { SKILLS, SKILL_DEF, SKILL_MAX, SKILL_FORK_LV, SKILL_MS_LV, SKILL_SP_MAX, SKILL_TIER_SP, SKILL_TIER_PTS, skillStat, skillRows, skillMilestone, skillDesc, skillFork, skillMs, skillOpts } from "./skilldefs.js";
 
@@ -193,8 +193,8 @@ export function ev(name, n = 1) {
     let got = s.ach[a.id] || 0;
     while (got < a.tiers.length && s.stat[name] >= a.tiers[got]) { addPoints(a.pts[got], `업적 「${a.name}」 ${got + 1}단계`); got++; s.ach[a.id] = got; any = true; }
   }
-  if (any) save();
-  else if (Math.random() < 0.05) save();   // 비행 시간 같은 잦은 이벤트는 가끔만 저장
+  if (any) saveSoon();
+  else if (Math.random() < 0.05) saveSoon();   // 비행 시간 같은 잦은 이벤트는 가끔만 저장
   void q;
 }
 

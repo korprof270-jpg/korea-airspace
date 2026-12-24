@@ -2,7 +2,7 @@
 const KEY = "haneulgil-fpv-v1";
 
 // 게임 버전: 업데이트할 때마다 올린다 (첫 화면 왼쪽 아래에 표시)
-export const VERSION = "V2.74";
+export const VERSION = "V2.75";
 
 export const FLIGHT_MODES = ["ACRO", "LOITER"];
 export const FLIGHT_MODE_INFO = {
@@ -174,6 +174,12 @@ export const records = stored.records || {}; // { "race:meadow:oval": {best: 12.
 export function save() {
   try { localStorage.setItem(KEY, JSON.stringify({ settings, records })); } catch (_) { /* 저장 불가 환경 무시 */ }
 }
+
+// 싸우는 도중의 잦은 저장은 모았다가 한 번에 (저장은 그 순간 화면을 멈춘다). 화면을 떠나면 바로 적는다
+let _sv = 0;
+export function saveSoon() { if (!_sv) _sv = setTimeout(() => { _sv = 0; save(); }, 4000); }
+const _flush = () => { if (_sv) { clearTimeout(_sv); _sv = 0; save(); } };
+if (typeof addEventListener === "function") { addEventListener("pagehide", _flush); if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.hidden) _flush(); }); }
 
 export function resetSettings() {
   const drone = settings.drone;

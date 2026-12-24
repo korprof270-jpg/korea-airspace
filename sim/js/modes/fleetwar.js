@@ -19,6 +19,8 @@ import { FwEvents } from "./fwevents.js";
 import * as FW from "../fleetwarcore.js";
 import { hullGeo } from "../fleetwarmap.js";
 import { shipBoxes, shipSpot } from "../shipwreck.js";
+import { HexHits } from "../shieldskin.js";
+import { phoneLite } from "../modeltier.js";
 
 const V3 = THREE.Vector3, PI = Math.PI, _rkM = new THREE.Matrix4();
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, front: false, on: false };
@@ -77,6 +79,30 @@ export class FleetWarMode extends CombatMode {
     const ne = Math.round(this.T.bot[1] * (0.7 + 0.3 * this.dk));
     for (let i = 0; i < ne; i++) c.spawnBot({ kind: i % 3 === 2 ? "jet" : i % 4 === 3 ? "ace" : "grunt", team: 1, respawns: true, pos: this._spawnPt({ team: 1 }).pos });
     this.cnKey = 0; this.big = new FwEvents(this);
+  }
+  // 시작 전 검은 화면에서 한 번: 전투 중에 처음 나올 효과까지 모두 그려 셰이더를 미리 만들어 둔다 (처음 나오는 순간 멈칫하지 않게)
+  _warm() {
+    const s = this.s, fx = s.fx, sb = this.sb, back = [];
+    if (!fx.hex) fx.hex = new HexHits(fx.scene); if (!sb.hex) sb.hex = new HexHits(sb.scene, 72);
+    s.world.scene.traverse((o) => {
+      if (o.isInstancedMesh && !o.instanceColor && o.material && o.material.isMaterial && o.count === 0) { o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(o.instanceMatrix.count * 3).fill(1), 3); }
+      if (!o.visible || ((o.isMesh || o.isPoints || o.isLine) && o.frustumCulled)) { back.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }
+    });
+    try { s.game.draw(s.world.scene, s.camera, s.world.bloom, s.world.exposure); } catch (e) { console.warn("미리 그리기 실패", e); }
+    for (const [o, v, f] of back) { o.visible = v; o.frustumCulled = f; }
+  }
+  // 먼 드론은 큰 덩어리만 그린다 (기체 하나가 그리기 호출 16번)
+  _botLod(dt) {
+    if ((this.blT = (this.blT || 0) - dt) > 0) return; this.blT = 0.3; const cp = this.s.camera.position, D = phoneLite() || this.q === "low" ? 55 : 110;
+    for (const a of this.combat.actors) {
+      if (a === this.me || a.kind !== "bot" || !a.model) continue;
+      if (!a.fwLod) {
+        const L = []; a.model.updateWorldMatrix(true, true);
+        a.model.traverse((o) => { if (!o.isMesh || !o.geometry) return; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); L.push([g.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis(), o]); });
+        a.fwLod = L.sort((x, y) => y[0] - x[0]).slice(5).map((x) => x[1]); a.fwFar = false;
+      }
+      const far = a.pos.distanceTo(cp) > D + (a.fwFar ? -8 : 8); if (far === a.fwFar) continue; a.fwFar = far; for (const o of a.fwLod) o.layers.mask = far ? 0 : 1;
+    }
   }
 
   // ── 위치 ──
@@ -361,6 +387,8 @@ export class FleetWarMode extends CombatMode {
   }
   update(dt) {
     const s = this.s, B = this.B, b = s.player.body;
+    if (!this.warm) this.warm = 1; else if (this.warm === 1) { this.warm = 2; this._warm(); }   // 두 번째 갱신: 툰 재질로 바뀐 뒤
+    this._botLod(dt);
     if (this.state === "countdown") { this.count = 99; if ((this.cd -= dt) <= 0) this.state = "run"; }
     super.update(dt);
     b.dragK = this.big.inside ? 1 : 0.3; this._boost(dt);
@@ -373,7 +401,7 @@ export class FleetWarMode extends CombatMode {
     this._events(B);
     // 다른 구역의 전황
     const O = this.st && this.st.orb;
-    if (O && !this.over) { this.B.live = 1; FW.syncLive(O, this.fw.zi, this.B); FW.orbitStep(O, dt, this.fw.zi); this._orbNews(O); if ((this.saveT += dt) > 8) { this.saveT = 0; FW.store(this.st); } if (O.over) this._end("abort"); }
+    if (O && !this.over) { this.B.live = 1; FW.syncLive(O, this.fw.zi, this.B); FW.orbitStep(O, dt, this.fw.zi); this._orbNews(O); if ((this.saveT += dt) > 20) { this.saveT = 0; FW.store(this.st); } if (O.over) this._end("abort"); }
     // 그리기
     this.host.camLocal.copy(s.camera.position).sub(this.root.position).multiplyScalar(1 / K);
     this.sb.frame(dt, innerWidth, innerHeight);

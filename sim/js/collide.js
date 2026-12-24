@@ -158,13 +158,27 @@ export class CollisionWorld {
       if (!cell) continue;
       for (let i = 0; i < cell.length; i++) { const c = cell[i]; if (!c.off && !(c.owner && ((sk && c.owner.unit === sk) || (sk2 && c.owner.unit === sk2))) && this._dist(c, p) < r) return c; }
     }
-    for (let i = 0; i < this.dyn.length; i++) {
-      const c = this.dyn[i];
+    const D = this._near || this.dyn;
+    for (let i = 0; i < D.length; i++) {
+      const c = D[i];
       if (c.off || (c.owner && ((sk && c.owner.unit === sk) || (sk2 && c.owner.unit === sk2)))) continue;
       if (p.distanceToSquared(c.c) < (c.R + r) * (c.R + r) && this._dist(c, p) < r) return c;
     }
     return null;
   }
+
+  // 선분을 따라 여러 점을 잴 때: 그 선분 곁의 움직이는 상자만 미리 추려 solidAt 이 그것만 보게 한다. 다 재면 narrowEnd()
+  narrow(o, dir, len, r = 0.05) {
+    const D = this.dyn, L = this._buf || (this._buf = []); let n = 0;
+    for (let i = 0; i < D.length; i++) {
+      const c = D[i], q = c.c, x = q.x - o.x, y = q.y - o.y, z = q.z - o.z, R = c.R + r;
+      let t = x * dir.x + y * dir.y + z * dir.z; t = t < 0 ? 0 : t > len ? len : t;
+      const a = x - dir.x * t, b = y - dir.y * t, e = z - dir.z * t;
+      if (a * a + b * b + e * e < R * R) L[n++] = c;
+    }
+    L.length = n; this._near = L;
+  }
+  narrowEnd() { this._near = null; }
 
   // 가장 가까운 표면까지의 거리 (maxR 이내만 탐색, 없으면 maxR)
   nearest(p, maxR) {
@@ -194,6 +208,10 @@ export class CollisionWorld {
 
   // 광선을 따라가며 처음 막히는 거리. 안 막히면 -1
   raycast(o, dir, maxD, step = 0.6, r = 0.05) {
+    this.narrow(o, dir, maxD, r);
+    try { return this._march(o, dir, maxD, step, r); } finally { this._near = null; }
+  }
+  _march(o, dir, maxD, step, r) {
     for (let d = step; d <= maxD; d += step) {
       _v.copy(o).addScaledVector(dir, d);
       // _dist 가 _v 를 덮어쓰지 않도록 별도 벡터 사용

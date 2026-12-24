@@ -31,14 +31,15 @@ const AUTO_MIN = 1;   // 자동 품질이 내려가는 바닥 단계(TIERS 번�
 const MENU_BLOOM = { strength: 0.42, radius: 0.55, threshold: 0.92 };
 
 // 기기 화면 갱신 제한(ms) 기억: 품질을 낮춰도 빨라지지 않던 속도
-function qcapLoad() { try { const v = +localStorage.getItem("fpv.qcap2"); return v > 0 && v < 100 ? v : 0; } catch (_) { return 0; } }
-function qcapSave(v) { try { localStorage.setItem("fpv.qcap2", String(Math.round(v * 10) / 10)); } catch (_) { /* 저장 불가 환경 */ } }
+function qcapLoad() { try { const v = +localStorage.getItem("fpv.qcap3"); return v > 0 && v < 100 ? v : 0; } catch (_) { return 0; } }
+function qcapSave(v) { try { localStorage.setItem("fpv.qcap3", String(Math.round(v * 10) / 10)); } catch (_) { /* 저장 불가 환경 */ } }
 
 class Game {
   constructor() {
     const glc = document.getElementById("gl");
     // 안티에일리어싱은 후처리(FXAA)가 맡는다. 톤매핑은 toon.js 가 넣은 평면 색용 함수(낮음 품질의 직접 렌더링에도 적용)
     this.renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: false, powerPreference: "high-performance" });
+    this.renderer.debug.checkShaderErrors = /^(localhost|127\.)/.test(location.hostname);   // 배포판: 셰이더 오류 확인(컴파일이 끝날 때까지 멈춤)을 생략
     // 휴대폰에서 그래픽 메모리가 모자라 WebGL 이 끊기면 화면이 통째로 검게 된다 → 되살려 달라고 하고, 돌아오면 품질 설정을 다시 적용
     glc.addEventListener("webglcontextlost", (e) => { e.preventDefault(); this._ctxLost = true; if (this.hud) this.hud.toast("그래픽 재시작 중…", "#ffb02e", 2.5, 20); });
     glc.addEventListener("webglcontextrestored", () => { this._ctxLost = false; if (this._autoTier === "high" || this._autoTier === "med") this._autoTier = "low"; try { this.applyQuality(); } catch (_) { /* 다음 프레임에 다시 */ } });
@@ -108,7 +109,8 @@ class Game {
   _pixelRatio() {
     const q = this.q, dpr = window.devicePixelRatio || 1, coarse = matchMedia("(pointer: coarse)").matches;
     const cap = q === "low" ? Math.min(dpr, 1) : q === "med" ? Math.min(dpr, coarse ? 1.5 : 1.75) : Math.min(dpr, coarse ? 1.75 : 2);   // 먼 곳을 덜 그리는 만큼 해상도를 올림 (높음: 휴대폰은 1.75배)
-    const pr = Math.max(0.5, Math.min(cap, hdWants() && coarse ? 1.5 : 9) * (this.dprScale || 1));   // 실사 + 휴대폰: 픽셀 비율 1.5 까지
+    const fw = coarse && this.session && this.session.cfg.mode === "fleetwar";   // 휴대폰 함대전: 그릴 것이 많아 픽셀 비율 1.2 까지
+    const pr = Math.max(0.5, Math.min(cap, fw ? 1.2 : 9, hdWants() && coarse ? 1.5 : 9) * (this.dprScale || 1));   // 실사 + 휴대폰: 픽셀 비율 1.5 까지
     if (Math.abs(this.renderer.getPixelRatio() - pr) > 0.01) { this.renderer.setPixelRatio(pr); this.resize(); }
   }
 
@@ -161,6 +163,7 @@ class Game {
         this.session = new Session(this, cfg);
         this.music.setTheme(cfg.mode === "race" ? "race" : cfg.map);   // 레이싱은 레이싱 곡, 나머지는 맵 테마 곡
         this.music.setBoss(false);
+        this._pixelRatio();
         this.session.resize(innerWidth, innerHeight);
         this.state = "play";
         this.hud.toasts.length = 0; this.hud.feedLines.length = 0;

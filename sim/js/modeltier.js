@@ -3,3 +3,6 @@
 export const MT = { tier: "med" };
 export const setModelTier = (q) => { MT.tier = q; };
 export const modelHigh = () => MT.tier === "high";
+// 휴대폰·태블릿인가: 함대전은 그릴 것이 많아 '보통'에서도 바위 표면 계산 · 구름 장수 · 잔 파편을 줄인다 (fwzones.js · fleetwarmap.js · modes/fleetwar.js)
+export const PHONE = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+export const phoneLite = () => PHONE && MT.tier !== "high";

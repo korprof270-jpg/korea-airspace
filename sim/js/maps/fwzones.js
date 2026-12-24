@@ -6,7 +6,7 @@
 import { buildInner } from "./fwinner.js";
 import * as THREE from "../../vendor/three.module.min.js";
 import { MAPS } from "./index.js";
-import { modelHigh } from "../modeltier.js";
+import { modelHigh, phoneLite } from "../modeltier.js";
 import { planetTexture, ringTexture, ringGeo } from "../fleetwarholo.js";
 import { PLANETS } from "../fleetwarcore.js";
 import { hullGeo, cutZ } from "../fleetwarmap.js";
@@ -105,7 +105,13 @@ function rockGeo(seed, det) {
 }
 function rockMesh(w, list, lo) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0.04 }); m.userData.keepPbr = true;
-  m.onBeforeCompile = (sh) => {
+  const lite = phoneLite();
+  if (lite) m.onBeforeCompile = (sh) => {   // 휴대폰: 잡음 계산을 화소당 스무 번에서 네 번으로 (굴곡은 도형이 맡고, 얼룩과 틈 그늘만 그린다)
+    sh.vertexShader = "varying vec3 vRk; varying float vRs;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vRs = length( instanceMatrix[0].xyz ); vRk = position + instanceMatrix[3].xyz * 0.013;");
+    sh.fragmentShader = "varying vec3 vRk; varying float vRs;\n" + NOISE + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+        float rd = length( vViewPosition ), rn = n3( vRk * 2.6 ) * 0.62 + n3( vRk * 5.6 + 7.1 ) * 0.38, rm = mix( 0.5, n3( vRk * 6.0 ) * 0.6 + n3( vRk * 14.0 + 5.3 ) * 0.4, smoothstep( 0.08, 0.3, vRs / rd ) ), rh = rn * 0.55 + rm * 0.45; float rg = dot( diffuseColor.rgb, vec3( 0.333 ) );
+        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( rg ), 0.45 ) * ( 0.4 + 1.06 * rh ) * mix( 1.0, 0.8, smoothstep( 0.55, 0.42, rn ) );`);
+  }; else m.onBeforeCompile = (sh) => {
     sh.vertexShader = "varying vec3 vRk; varying float vRs;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vRs = length( instanceMatrix[0].xyz ); vRk = position + instanceMatrix[3].xyz * 0.013;");
     sh.fragmentShader = "varying vec3 vRk; varying float vRs;\n" + NOISE + "float rkH( vec3 p ){ return n3( p * 6.0 ) * 0.62 + n3( p * 14.0 + 5.3 ) * 0.38; }\n" + sh.fragmentShader
       .replace("#include <color_fragment>", `#include <color_fragment>
@@ -117,7 +123,7 @@ function rockMesh(w, list, lo) {
           dh += ( vec2( n3( ( vRk + kx ) * fr ), n3( ( vRk + ky ) * fr ) ) - n3( vRk * fr ) ) * 1.1 * fd;
           vec3 gr = sign( dt ) * ( dh.x * r1 + dh.y * r2 ); normal = normalize( abs( dt ) * normal - gr ); }`);
   };
-  m.customProgramCacheKey = () => "fwrock4";
+  m.customProgramCacheKey = () => (lite ? "fwrockL" : "fwrock4");
   const o = new THREE.Object3D(), c = new THREE.Color();
   for (let k = 0; k < 6; k++) {   // 큰 덩이만 촘촘하게, 작은 것은 가볍게
     const big = k > 2, L = list.filter((q, i) => i % 3 === k % 3 && (q[3] > 48) === big); if (!L.length) continue; const g = rockGeo(k % 3 + 3, big ? (lo ? 9 : 16) : (lo ? 4 : 6)), im = new THREE.InstancedMesh(g, m, L.length);
@@ -172,7 +178,7 @@ function hulk(w, k, e, x, y, z, L, r, rot) {
   });
 }
 function build(w0, p, k, v) {
-  const w = scaled(w0), V = VIS[p], T = TPL[k] || "open", r = w.rand, lo = w.quality === "low", M = FW_MID;
+  const w = scaled(w0), V = VIS[p], T = TPL[k] || "open", r = w.rand, lo = w.quality === "low" || phoneLite(), M = FW_MID;
   const RK = [], _p = new V3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
   const rock = (x, y, z, s, c) => { const a = s * (0.8 + r() * 0.5) * SC, b = s * (0.65 + r() * 0.4) * SC, d = s * (0.8 + r() * 0.5) * SC, X = x * SC, Y = M + (y - M) * SC, Z = z * SC; const q = [X, Y, Z, a, b, d, c ?? V.rock[(r() * 3) | 0], r()]; RK.push(q); _q.setFromEuler(_e.set(q[7] * 6.3, q[7] * 17.1, q[7] * 9.7)); q.col = w0.col.addEllipsoid(_p.set(X, Y, Z), new V3(a, b, d).multiplyScalar(0.9), _q); };
   // 가운데 띠(양쪽 함대 사이)에 덩이를 뿌린다. 함대가 서는 자리(x ±240 언저리)는 비운다

@@ -1119,8 +1119,9 @@ export class Combat {
       // 지형·구조물 (쏜 쪽 유닛 자신의 몸체는 통과)
       let wall = -1, body = null;
       col.skip = s.owner.unit || null;
+      col.narrow(s.pos, s.dir, len, 0.03);
       for (let d = 0.7; d <= len; d += 0.7) { _b.copy(s.pos).addScaledVector(s.dir, d); const hc = col.hitBy(_b, 0.03); if (hc) { wall = d; body = hc.owner || null; break; } }
-      col.skip = null;
+      col.skip = null; col.narrowEnd();
       // 대형 유닛의 몸체(선체·차체·몸통)에 맞음 → 그 몸체 액터가 피해를 받는다
       if (body && !(victim && bestT <= wall)) {
         const tgt = this._bodyTarget(body);
