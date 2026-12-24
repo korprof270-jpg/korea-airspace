@@ -285,7 +285,7 @@ const T = {
     const f = B.F[bd.sel], sg = (v) => `<b class="${v >= 0 ? "p" : "m"}">${v >= 0 ? "+" : "−"}${Math.abs(Math.round(v * 100))}%</b>`, si = q(".sinf");
     const T = (c) => { const t = c >= 0 ? FW.terrHex(B, c) : null, L = t ? [["화력", t.g], ["방어", t.d], ["속도", t.v]].filter((q) => q[1]).map(([n, v]) => `<span>${n}</span>${sg(v)}`).join("") + (t.h > 0 ? "<em>배가 고쳐진다</em>" : t.h < 0 ? "<em class=\"m\">배가 녹는다</em>" : "") : ""; return `<h6>${t ? t.n : "트인 하늘"}</h6>${L ? `<div>${L}</div>` : ""}`; };
     if (f && FW.fleetAlive(B, f)) { const x = FW.fleetFx(B, f), k = this._fwTac(B, f), fc = FF.FACE[B.fm[f.side].form], tac = k && { "돌격": "10초 동안 화력 +35%", "후방 노출": `뒤에서 맞는 피해 +${Math.round(fc[2] * 100 - 100)}%`, "측면 노출": `옆에서 맞는 피해 +${Math.round(fc[1] * 100 - 100)}%`, "고립": "가까운 아군이 없어 피해 +15%", "이동": "이동 중 화력 −15% · 피해 +10%", "협력": "곁의 아군 덕에 피해 −12%" }[k[0]]; si.innerHTML = `<h5>${esc(f.name)}<small>${FF.ROWN[f.row || 0]}</small></h5><div><span>화력</span>${sg(x.g)}<span>방어</span>${sg(x.d)}</div>${T(f.cell)}${tac ? `<p>${tac}</p>` : f.side ? "" : `<p>옮길 구역을 누르세요. 초록이 좋은 자리입니다.</p>`}`; }
-    else if (bd.hx >= 0) si.innerHTML = T(bd.hx); else si.innerHTML = bd.live ? `<p>전대를 누르고 구역을 누르면 옮깁니다. 활이 열린 옆과 뒤가 약점입니다. 적함을 누르면 포화를 모읍니다.</p>` : `<p>${me.sig ? me.sig.tip : FF.FORM[me.form].tip}</p>`;
+    else if (bd.hx >= 0) si.innerHTML = T(bd.hx); else si.innerHTML = bd.live ? `<p>전대는 스스로 싸웁니다. 누르고 구역을 누르면 그리로 갑니다. 활이 열린 옆과 뒤가 약점입니다. 적함을 누르면 포화를 모읍니다.</p>` : `<p>${me.sig ? me.sig.tip : FF.FORM[me.form].tip}</p>`;
     if (bd.live) {
       const P = B.pl && B.pl[B.ph.i], o = q(".obj"); if (P && o) { const nm = P.op || FW.PHT[P.k][0], n = P.n > 1 ? ` ${Math.floor(Math.min(P.n, P.v || 0))}/${P.n}` : ""; o.innerHTML = `<b>${esc(nm)}</b>${n}${P.tl ? ` · ${Math.max(0, Math.ceil(P.tl - (B.t - P.t0)))}초` : ""}`; }
       q(".bt").textContent = clock(B.dur - B.t); const c = B.cn, cb = q(".cnb"), ok = FW.cannonReady(B); cb.disabled = !ok; cb.classList.toggle("on", !!bd.aim && ok); cb.textContent = !c || c.st === "charge" ? "충전 중" : c.st === "fire" ? "발사" : c.lock ? "주포 막힘" : c.cd > 0 ? `주포 ${Math.ceil(c.cd)}` : `주포 ×${c.cred}`; q(".spb").textContent = `${bd.sp}배속`;
@@ -332,7 +332,7 @@ if (my && (bd.fitT = (bd.fitF === my.id && bd.fitB === B ? bd.fitT : 0) - dt) <=
   },
   _fwMove(f, c) {
     const bd = this._fw.bd, B = bd.B, ot = B.F.find((q) => q !== f && !q.side && q.cell === c && FW.fleetAlive(B, q));
-    if (bd.live) { const c0 = f.cell; FW.setCell(B, f, c, false); if (ot && c0 !== undefined) FW.setCell(B, ot, c0, false); const T = FW.terrHex(B, c); this._fwSay(`${f.name} → ${T ? T.n : "트인 하늘"} · ${Math.max(1, Math.round(FW.hexEta(B, f, c) / bd.sp))}초`); bd.sel = -1; return; }
+    if (bd.live) { const c0 = f.cell; FW.setCell(B, f, c, false); f.man = B.t + FW.hexEta(B, f, c) + 40; if (ot) ot.man = f.man; if (ot && c0 !== undefined) FW.setCell(B, ot, c0, false); const T = FW.terrHex(B, c); this._fwSay(`${f.name} → ${T ? T.n : "트인 하늘"} · ${Math.max(1, Math.round(FW.hexEta(B, f, c) / bd.sp))}초`); bd.sel = -1; return; }
     const st = FW.load(), D = st.dep = FF.depOf(st.dep), i = f.dep ? 5 : f.id, j = D.cells.indexOf(c), c0 = D.cells[i]; D.cells[i] = c; if (j >= 0) D.cells[j] = c0; FW.store(st); this._fwPrev(st);
   },
   a_fwform(k) {
