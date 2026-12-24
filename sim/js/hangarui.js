@@ -7,7 +7,7 @@ import { faceCrop } from "./portraits.js";
 import { story } from "./story.js";
 import { hdEmblem } from "./gfx.js";   // 실사: 파일럿 등급 휘장
 import * as SY from "./story.js";
-import { toGame } from "./rotate.js";
+import { toGame, gameRect } from "./rotate.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const P = (n) => `${Math.round(n).toLocaleString()}P`;
@@ -600,9 +600,9 @@ export function installHangar(UI) {
       const tree = this._hc === "skill" && scr.querySelector(".hg-tree"), list = tree && scr.querySelector(".hg-list"), key = this._skPv || GP.skillEquipped();
       if (tree && list && (this._skScroll !== key || this._skSeen)) {
         const first = this._skScroll !== key; this._skScroll = key; this._skSeen = false;
-        const tg = tree.querySelector(".hg-tr.nx") || [...tree.querySelectorAll(".hg-tr.on")].pop(), lr = list.getBoundingClientRect();
+        const tg = tree.querySelector(".hg-tr.nx") || [...tree.querySelectorAll(".hg-tr.on")].pop(), lr = gameRect(list);
         if (tg) {
-          const r = tg.getBoundingClientRect();
+          const r = gameRect(tg);
           if (first) list.scrollTop += r.top + r.height / 2 - (lr.top + lr.height / 2);
           else if (r.top < lr.top + 8) list.scrollTop -= lr.top + 8 - r.top;
           else if (r.bottom > lr.bottom - 8) list.scrollTop += r.bottom - lr.bottom + 8;

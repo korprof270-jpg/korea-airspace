@@ -6,6 +6,7 @@
 //  · 홀로그램 브리핑(HTML): 행성 진입 때 작전 개요 · 구역마다 한 줄 브리핑 · 점령 뒤 에필로그 한 줄. 한 번 펼쳐지고(주사선 0.6초) 가만히 있는다 (반복 애니메이션 없음)
 //  · 끝나면 결과 창: 포인트. 태양계를 모두 정복하면 포인트와 함께 파츠 선택
 //  · 진행은 fleetwarcore.js 가 records 에 저장한다
+import { gameRect, gamePt } from "./rotate.js";
 import * as FW from "./fleetwarcore.js";
 import * as GP from "./garage.js";
 import { hdWants } from "./gfx.js";   // 실사 그래픽
@@ -257,7 +258,7 @@ const T = {
       const st = FW.load(), O = st && st.orb, u = this._fw; if (!O) return false;
       if (!u.report && !u.confirmLeave && !(st.fl && st.fl.q)) { FW.orbitStep(O, dt); this._fwOrbEvents(st, O, u); if ((u.saveT += dt) > 6) { u.saveT = 0; FW.store(st); } }
       if (!orb.isConnected) return true;
-      const r = orb.getBoundingClientRect();
+      const r = gameRect(orb);
       this._ov.update(dt, { x: r.left, y: r.top, w: Math.max(50, r.width), h: Math.max(50, r.height) }, innerWidth, innerHeight);
       const o = { x: 0, y: 0, on: false };
       const labs = this._zLab || (this._zLab = [...orb.querySelectorAll(".zlab")]), rc = [];
@@ -277,7 +278,7 @@ const T = {
       return true;
     }
     const el = this.root.querySelector(".fwholo.map"); if (!el) return false;
-    const u = this._fw, r = el.getBoundingClientRect(), rect = { x: r.left, y: r.top, w: Math.max(50, r.width), h: Math.max(50, r.height) }, o = {};
+    const u = this._fw, r = gameRect(el), rect = { x: r.left, y: r.top, w: Math.max(50, r.width), h: Math.max(50, r.height) }, o = {};
     const H = this._holo; if (!H) return false;
     H.frame(dt, rect, innerWidth, innerHeight);
     if (!el.isConnected) return true;
@@ -313,11 +314,11 @@ const T = {
     this.root.addEventListener("pointerdown", (e) => {
       if (on() && this._fw.appr >= 0) { this._holo.skipApproach(); return; }
       if (!inHolo(e) || e.button === 1) return;
-      pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) { moved = 0; const V = this._holo; if (V) V.vy = V.vp = 0; } pinch = 0;
+      pts.set(e.pointerId, gamePt(e)); if (pts.size === 1) { moved = 0; const V = this._holo; if (V) V.vy = V.vp = 0; } pinch = 0;
     });
     addEventListener("pointermove", (e) => {
       const p = pts.get(e.pointerId); if (!p) return;
-      const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+      const q = gamePt(e), dx = q.x - p.x, dy = q.y - p.y; p.x = q.x; p.y = q.y;
       const V = this._holo; if (!V) return;
       if (pts.size >= 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch && Math.abs(d - pinch) > 0.5) V.zoomBy(pinch / Math.max(1, d)); pinch = d; moved = 99; }
       else { moved += Math.abs(dx) + Math.abs(dy); if (moved > 10) V.drag(dx, dy); }
@@ -326,7 +327,7 @@ const T = {
       if (!pts.has(e.pointerId)) return;
       pts.delete(e.pointerId); pinch = 0;
       if (!pts.size && moved > 10 && e.type === "pointerup") { const V = this._holo; if (V && V.release) V.release(); }
-      if (!pts.size && moved <= 10 && e.type === "pointerup" && on()) { const i = this._holo.pick(e.clientX, e.clientY); if (i >= 0) { this.game.sound.play("click"); this.a_fwp(i); } }
+      if (!pts.size && moved <= 10 && e.type === "pointerup" && on()) { const i = this._holo.pick(gamePt(e).x, gamePt(e).y); if (i >= 0) { this.game.sound.play("click"); this.a_fwp(i); } }
     };
     addEventListener("pointerup", up); addEventListener("pointercancel", up);
     this.root.addEventListener("wheel", (e) => { if (inHolo(e)) { e.preventDefault(); this._holo.zoomBy(e.deltaY > 0 ? 1.1 : 0.91); } }, { passive: false });
@@ -337,11 +338,11 @@ const T = {
     if (this._fwOIn) return; this._fwOIn = true;
     let down = null, moved = 0;
     const el = () => (this.screen === "setup" && this.sel.mode === "fleetwar" && this.root.querySelector(".fwholo.orb"));
-    this.root.addEventListener("pointerdown", (e) => { const h = el(); if (!h || !e.target.closest(".fwholo") || e.target.closest("button, .fwbox")) return; down = { x: e.clientX, y: e.clientY, id: e.pointerId }; moved = 0; });
-    addEventListener("pointermove", (e) => { if (!down || e.pointerId !== down.id) return; const dx = e.clientX - down.x; down.x = e.clientX; moved += Math.abs(dx) + Math.abs(e.clientY - down.y); down.y = e.clientY; if (moved > 8 && this._ov) this._ov.drag(-dx); });
+    this.root.addEventListener("pointerdown", (e) => { const h = el(); if (!h || !e.target.closest(".fwholo") || e.target.closest("button, .fwbox")) return; down = { ...gamePt(e), id: e.pointerId }; moved = 0; });
+    addEventListener("pointermove", (e) => { if (!down || e.pointerId !== down.id) return; const q = gamePt(e), dx = q.x - down.x; moved += Math.abs(dx) + Math.abs(q.y - down.y); down.x = q.x; down.y = q.y; if (moved > 8 && this._ov) this._ov.drag(-dx); });
     const up = (e) => {
       if (!down || e.pointerId !== down.id) return; const d = down; down = null;
-      if (e.type === "pointerup" && moved <= 8 && el() && this._ov) { let i = (this._zLab || []).findIndex((L) => { const b = L.getBoundingClientRect(); return e.clientX >= b.left - 4 && e.clientX <= b.right + 4 && e.clientY >= b.top - 4 && e.clientY <= b.bottom + 4; }); if (i < 0) i = this._ov.pick(e.clientX, e.clientY); if (i >= 0) { this.game.sound.play("click"); this.a_fwzone(i); } }
+      if (e.type === "pointerup" && moved <= 8 && el() && this._ov) { let i = (this._zLab || []).findIndex((L) => { const b = L.getBoundingClientRect(); return e.clientX >= b.left - 4 && e.clientX <= b.right + 4 && e.clientY >= b.top - 4 && e.clientY <= b.bottom + 4; }); if (i < 0) i = this._ov.pick(gamePt(e).x, gamePt(e).y); if (i >= 0) { this.game.sound.play("click"); this.a_fwzone(i); } }
     };
     addEventListener("pointerup", up); addEventListener("pointercancel", up);
   },

@@ -12,6 +12,14 @@ export function toGame(x, y, out) {
   return out;
 }
 
+// 요소의 자리를 게임(돌린 뒤) 좌표로 (getBoundingClientRect 는 돌리기 전 화면 좌표를 준다)
+export function gameRect(el) {
+  const r = el.getBoundingClientRect(); if (!rotated) return r; const W = realW();
+  return { left: r.top, right: r.bottom, top: W - r.right, bottom: W - r.left, width: r.height, height: r.width };
+}
+// 손가락 자리를 게임 좌표로 { x, y }
+export const gamePt = (e) => toGame(e.clientX, e.clientY, {});
+
 // 스타일도 돌린 뒤의 크기로: 화면 크기 조건(max-width·max-height 등)과 vw·vh 는 브라우저가 돌리기 전 크기로 재므로 가로세로를 맞바꿔 준다
 // (안 그러면 세로로 든 폰에서 폰용 작은 배치 대신 큰 화면용 배치가 나온다)
 let css = null;

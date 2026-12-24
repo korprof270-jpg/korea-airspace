@@ -1,5 +1,6 @@
 // HUD(OSD): 2D 캔버스에 게임풍 파일럿 계기·마커·메시지를 그린다
 // 굵은 먹선 외곽 + 선명한 색 판으로 밤(네온)·낮(노을) 어느 배경에서도 읽히게 한다
+import { gameRect } from "./rotate.js";
 import { Cockpit } from "./cockpit.js";
 import { hdWants } from "./gfx.js";
 import * as THREE from "../vendor/three.module.min.js";
@@ -420,7 +421,7 @@ export class Hud {
     const u = this.u, L = this.L, g = this.g;
     let half = Math.min(250 * u, L.cx - L.l);
     if (L.touch) {   // 오른쪽 위 터치 버튼 줄의 왼쪽 끝 (1초마다 다시 잰다 — 버튼을 옮길 수 있다). 판이 그 줄보다 아래면 상관없다
-      if (!(this.t - (this._tbT ?? -9) < 1)) { this._tbT = this.t; const e = typeof document !== "undefined" && document.querySelector("#touch:not([hidden]) .tbtns.top"); const r = e && e.getBoundingClientRect(); this._tbL = r && r.width ? r.left : 0; }
+      if (!(this.t - (this._tbT ?? -9) < 1)) { this._tbT = this.t; const e = typeof document !== "undefined" && document.querySelector("#touch:not([hidden]) .tbtns.top"); const r = e && gameRect(e); this._tbL = r && r.width ? r.left : 0; }
       if (this._tbL > L.cx) half = Math.min(half, this._tbL - L.cx - 8);
     }
     const th = Math.max(26 * u, 18), pad = 12 * u, gap = 8 * u;

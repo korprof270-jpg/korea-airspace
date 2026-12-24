@@ -1,4 +1,5 @@
 // 메뉴 UI: 메인 · 모드 설정 · 정비소(외형) · 설정 · 조작법 · 일시정지 · 결과
+import { gamePt } from "./rotate.js";
 import {
   settings, save, records, resetSettings, fmtTime, DRONE_CLASSES, RATE_PRESETS, FLIGHT_MODES, FLIGHT_MODE_INFO, STICK_MODES, DIFFICULTY,
   HUD_DENSITY, HUD_DENSITY_NAMES, HUD_ITEMS, HUD_PRESETS, applyHudPreset, QUALITY_NAMES, VERSION,
@@ -236,8 +237,8 @@ export class UI {
     });
     // 정비소: 드래그로 회전
     let dragging = false, lx = 0;
-    this.root.addEventListener("pointerdown", (e) => { if (e.target.closest(".view, [data-stage]") && !e.target.closest("button")) { dragging = true; lx = e.clientX; } });
-    addEventListener("pointermove", (e) => { if (dragging) { this.game.menu.angle -= (e.clientX - lx) * 0.008; this.game.menu.drag = 0; lx = e.clientX; } });
+    this.root.addEventListener("pointerdown", (e) => { if (e.target.closest(".view, [data-stage]") && !e.target.closest("button")) { dragging = true; lx = gamePt(e).x; } });
+    addEventListener("pointermove", (e) => { if (dragging) { const x = gamePt(e).x; this.game.menu.angle -= (x - lx) * 0.008; this.game.menu.drag = 0; lx = x; } });
     addEventListener("pointerup", () => (dragging = false));
     // 썸네일이 준비되면 화면의 자리표시를 그림으로 바꾼다
     game.thumbs.onReady((kind, id, url) => this.root.querySelectorAll(`[data-thumb="${kind}:${id}"]`).forEach((el) => { el.innerHTML = `<img src="${url}" alt="">`; }));

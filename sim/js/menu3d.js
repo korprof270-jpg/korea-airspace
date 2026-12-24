@@ -1,6 +1,7 @@
 // 메뉴 3D 무대: 정비소 받침대 + 모드별 미니 장면(움직이는 3D 미리보기), 카드 썸네일·맵 미리보기 렌더러
 import * as THREE from "../vendor/three.module.min.js";
 import { settings, DRONE_CLASSES } from "./config.js";
+import { gamePt } from "./rotate.js";
 import { buildDrone, botLook } from "./dronemodel.js";
 import { makeCar } from "./entities.js";
 import { toonMat, toonify } from "./toon.js";
@@ -926,9 +927,9 @@ export async function mountTerra(canvas, o) {
   // 이름표 (또렷하게 읽히도록 HTML)
   const tags = stops.map((p) => { const e = document.createElement("i"); e.className = p.last ? "tg fin" : "tg"; e.innerHTML = `<b>${p.n}</b>`; if (p.nm) { const s = document.createElement("span"); s.textContent = p.nm; e.appendChild(s); } o.labels && o.labels.appendChild(e); return e; });
   // 돌리기
-  const yaw0 = fin ? Math.atan2(fin[0], fin[1]) - 1.85 : 0.6; let yaw = yaw0, pit = 0.5, zoom = 1, still = 0, pinch = 0; const pt = new Map();
-  canvas.addEventListener("pointerdown", (e) => { pt.set(e.pointerId, [e.clientX, e.clientY]); try { canvas.setPointerCapture(e.pointerId); } catch (_) { } });
-  canvas.addEventListener("pointermove", (e) => { const a = pt.get(e.pointerId); if (!a) return; still = 4; if (pt.size === 1) { yaw -= (e.clientX - a[0]) * 0.007; pit = Math.max(0.22, Math.min(1.35, pit + (e.clientY - a[1]) * 0.005)); } a[0] = e.clientX; a[1] = e.clientY; if (pt.size === 2) { const [p, w] = [...pt.values()], d = Math.hypot(p[0] - w[0], p[1] - w[1]); if (pinch) zoom = Math.max(0.55, Math.min(1.35, zoom * pinch / d)); pinch = d; } });
+  const yaw0 = fin ? Math.atan2(fin[0], fin[1]) - 1.85 : 0.6; let yaw = yaw0, pit = 0.5, zoom = 1, still = 0, pinch = 0; const pt = new Map(), P2 = (e) => { const q = gamePt(e); return [q.x, q.y]; };
+  canvas.addEventListener("pointerdown", (e) => { pt.set(e.pointerId, P2(e)); try { canvas.setPointerCapture(e.pointerId); } catch (_) { } });
+  canvas.addEventListener("pointermove", (e) => { const a = pt.get(e.pointerId); if (!a) return; still = 4; const c = P2(e); if (pt.size === 1) { yaw -= (c[0] - a[0]) * 0.007; pit = Math.max(0.22, Math.min(1.35, pit + (c[1] - a[1]) * 0.005)); } a[0] = c[0]; a[1] = c[1]; if (pt.size === 2) { const [p, w] = [...pt.values()], d = Math.hypot(p[0] - w[0], p[1] - w[1]); if (pinch) zoom = Math.max(0.55, Math.min(1.35, zoom * pinch / d)); pinch = d; } });
   const up = (e) => { pt.delete(e.pointerId); pinch = 0; }; canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
   canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoom = Math.max(0.55, Math.min(1.35, zoom * (1 + e.deltaY * 0.001))); }, { passive: false });
   let last = 0, w0 = 0, h0 = 0, t = 0; const v = new V3();

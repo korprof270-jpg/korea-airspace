@@ -1,6 +1,7 @@
 // 처음 하는 사람용 안내: 환영 → 메인 메뉴 둘러보기(조작법 포함) → 스토리 화면·격납고에 처음 들어갈 때 → 첫 비행 코치
 //  화면 요소 위에 말풍선을 띄우는 코치마크. 언제든 건너뛸 수 있고, 설정 > 조종의 ‘안내 다시 보기’로 처음부터 다시 본다
 //  진행은 localStorage("fpv-tutorial-v1") 에 { done: { welcome, main, story, hangar, flight } } 로 저장 (접근 실패는 무시)
+import { gameRect } from "./rotate.js";
 import { hdWants } from "./gfx.js";
 import { settings, STICK_MODES } from "./config.js";
 
@@ -138,7 +139,7 @@ export class Tutorial {
     const s = this.steps[this.i], hole = this.el.querySelector(".tut-hole"), bub = this.el.querySelector(".tut-bub");
     const t = !s.center && document.querySelector(s.sel);
     if (t && t.scrollIntoView) t.scrollIntoView({ block: "nearest" });
-    const r = t ? t.getBoundingClientRect() : null;
+    const r = t ? gameRect(t) : null;
     if (!r || !r.width) { hole.style.cssText = "left:50%;top:50%;width:0;height:0"; bub.className = "tut-bub center"; bub.style.left = bub.style.top = ""; return; }
     const pad = 6, W = innerWidth, H = innerHeight;
     hole.style.cssText = `left:${r.left - pad}px;top:${r.top - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px`;
