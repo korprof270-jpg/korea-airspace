@@ -9,7 +9,7 @@
 //  · 깜빡임 없음: 주사선은 고정 무늬, 빛은 일정. 움직임은 느린 자전 · 항로를 흐르는 점 · 부드러운 번짐뿐
 import * as THREE from "../vendor/three.module.min.js";
 import * as FW from "./fleetwarcore.js";
-import * as FH from "./fleethero.js";
+import * as FH from "./fleetform.js";
 
 const V3 = THREE.Vector3, PI = Math.PI;
 export const HOLO_BLOOM = { strength: 0.36, radius: 0.6, threshold: 0.72, ink: false, look: { ao: 0, scatter: 0, shafts: 0 } };

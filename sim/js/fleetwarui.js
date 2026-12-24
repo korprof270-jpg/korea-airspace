@@ -8,7 +8,7 @@
 //  · 진행은 fleetwarcore.js 가 records 에 저장한다
 import { gameRect, gamePt } from "./rotate.js";
 import * as FW from "./fleetwarcore.js";
-import * as FH from "./fleethero.js";
+import * as FH from "./fleetform.js";
 import * as GP from "./garage.js";
 import { hdWants } from "./gfx.js";   // 실사 그래픽
 import { Holo, HOLO_BLOOM } from "./fleetwarholo.js";

@@ -7,7 +7,7 @@
 //  · 아군 기함 주포 지원(집속 레이저): 표적을 지시하면 충전 → 발사. 구역당 1~3회
 //  · 저장: records.fleetwar (v 19 — 예전 저장은 버린다). 전투는 화면에 들어와 있는 동안만 진행되고 저장하지 않는다(나가면 그 구역은 철수)
 import * as FF from "./fleetform.js";
-import * as FH from "./fleethero.js";
+import * as FH from "./fleetform.js";
 export { FF };
 import { records, save } from "./config.js";
 
@@ -950,7 +950,7 @@ function reinforce(B, sd, w) {   // 맡을 줄을 먼저 고르고, 그 전선 �
   if (!B.hex) B.pev.push({ t: "arrive", sd, txt: `${sd ? "적" : "아군"} ${f.ships.length}척 워프 도착`, sm: 1 });
   return f;
 }
-// ── 영웅 함대 (fleethero.js) ──
+// ── 영웅 함대 (fleetform.js) ──
 const heroOn = (B, f) => { const L = f.hero && !f.ret && fleetLead(B, f); return L && !(L.warp > 0) ? L : null; };
 export const heroFleets = (B) => B.F.filter((f) => f.hero && !f.ret && fleetAlive(B, f));
 function heroCome(B, q) {
