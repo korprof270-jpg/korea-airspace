@@ -1438,7 +1438,7 @@ export class StrikeMode extends CombatMode {
       const bd = ng.field(p.id, "bd");
       if (Array.isArray(bd) && bd[0] === this.wk && bd[1] && typeof bd[1] === "object") for (const [k, v] of Object.entries(bd[1])) tot[k] = (tot[k] || 0) + Math.max(0, Math.min(1e6, +v || 0));
     }
-    for (const [k, d] of Object.entries(tot)) { const a = this.list[k | 0]; if (a && a.alive && !a.invulnerable) { const want = a.maxHp - d; if (want < a.hp) a.hp = Math.max(0, want); if (a.hp <= 0.5) c.kill(a, null); } }
+    for (const [k, d] of Object.entries(tot)) { const a = this.list[k | 0]; if (a && a.alive && !a.invulnerable) { const want = Math.max(a.gateHp || 0, a.maxHp - d); if (want < a.hp) a.hp = Math.max(0, want); if (a.hp <= 0.5) c.kill(a, null); } }
     if (this.auth) {
       if (this.phase === "fight" && this.st.type === "infil") for (const p of others) { const al = +ng.field(p.id, "al") || 0, seen = (this.alSeen || (this.alSeen = {})); if (al > (seen[p.id] || 0)) { const d = al - (seen[p.id] || 0); seen[p.id] = al; this._alarm(d >= 100); } }
       const live = (this.out ? 0 : 1) + others.filter((p) => !ng.field(p.id, "out")).length;

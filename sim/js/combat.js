@@ -776,6 +776,7 @@ export class Combat {
         if (this.perk) this.perk.reflect(a, attacker, s);   // 실드 5: 실드 반사
       } else if (attacker && attacker.isPlayer) { this.hitMark = HIT_T; this.hitKind = "shield"; this.hitAmt = s; this.feel.emit("hit", s, a); this.hitfx.hit(a, s, point, "shield"); this._pop(point || a.pos, s, "shield"); }
     }
+    if (a.gateHp > 0) amount = Math.min(amount, a.hp - a.gateHp);   // 보스 단계 관문(bossbrain.js): 한 번에 다음 단계를 건너뛰지 못한다
     if (amount <= 0) return;
     a.hp -= amount;
     if (zn && a.hz && a.hp > 0) a.hz.hit(zn, amount, point);   // 보스: 부위에 쌓인 피해

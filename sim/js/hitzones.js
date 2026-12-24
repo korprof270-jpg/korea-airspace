@@ -10,7 +10,7 @@ const MUL = { back: 1.5, head: 1.35, leg: 0.85, front: 0.8, body: 1 };
 const SHIP = /ship|cruiser|destroyer|carrier|flagship|frigate|corvette/i, TANK = /tank|artillery|spg|truck|flak|tread/i;
 
 // 뿌리 기준 몸 상자 (보이는 메시만)
-function measure(root) {
+export function measure(root) {
   const inv = new THREE.Matrix4(); root.updateWorldMatrix(true, true); inv.copy(root.matrixWorld).invert(); _b.makeEmpty();
   const go = (o) => {
     if (!o.visible) return;
@@ -21,7 +21,7 @@ function measure(root) {
   if (_b.isEmpty()) return null;
   return { c: _b.getCenter(new V3()), h: _b.getSize(new V3()).multiplyScalar(0.5).max(new V3(0.1, 0.1, 0.1)) };
 }
-const rootOf = (a) => (a.hz && a.hz.T ? a.hz.T.M.root : a.unit ? a.unit.group : a.model || null);
+export const rootOf = (a) => (a.hz && a.hz.T ? a.hz.T.M.root : a.unit ? a.unit.group : a.model || null);
 const typeOf = (a) => {
   if (a.hz && a.hz.T) return a.hz.b.type === "ground" ? (a.hz.T.M.legs.length ? "mech" : "tank") : "air";
   if (a.unit) return SHIP.test(a.unit.type) ? "air" : TANK.test(a.unit.type) ? "tank" : "mech";

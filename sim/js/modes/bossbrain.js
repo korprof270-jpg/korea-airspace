@@ -17,7 +17,7 @@ import { seen } from "../fairfire.js";
 import { linesFor, sayLine, clearLines } from "./bosslines.js";
 import { PATTERNS, PAT_BASE, PAT_HOLD, OVERLAY } from "./bosspatterns.js";
 import { BossZones } from "../hitzones.js";   // 몸 부위: 쌓인 피해로 부서지고 움직임·패턴이 바뀐다
-import { BossRig } from "./bossparts.js";   // 보스 장치 (코어 노출) — 장치를 부수면 방어가 풀리고 코어가 드러난다
+import { BossRig, Evolve } from "./bossparts.js";   // 보스 장치 (코어 노출) — 장치를 부수면 방어가 풀리고 코어가 드러난다
 
 const V3 = THREE.Vector3, _v = new V3(), _w = new V3(), _u = new V3(), _p = new V3();
 const SETS = {
@@ -55,11 +55,14 @@ export class BossBrain {
     this.th = themeFor(this.map);
     this.G = o.def && DEFS[o.def] && DEFS[o.def].grid ? DEFS[o.def] : null;   // 방어망 코어 (모델 없음: 코어 + 연결된 벽면 포탑)
     this.links = o.links || null; this.linkM = [];
+    // 체력: 단계마다 변신하며 오래 버틴다. 첫 작전과 업그레이드 없이는 버거운 뒤쪽·상위 난이도는 덜 불린다
+    { const n = (mode.op && mode.op.n) || 1, tr = (mode.tier && mode.tier.id) || "normal", k = 1 + ((this.stage ? (a.stBoss ? 0.95 : 0.75) : 0.9) * (n <= 2 ? 0.6 : n > 20 ? 0.75 : 1) * (tr === "hell" ? 0.45 : tr === "hard" ? 0.5 : 1)); a.maxHp = Math.round(Math.max(a.maxHp * k, this.stage && o.def === undefined ? 14000 * (mode.lvl || 1) * ((mode.tier && mode.tier.bossK) || 1) : 0)); a.hp = a.maxHp; }
     // 테마 보스로 갈아입기 (일반·중간 보스) · 최종 보스는 테마 장갑만
     let dk = null; if (!this.G) try { dk = chooseDef(mode, a, type); } catch (e) { dk = null; }
     this.T = dk ? new ThemedBoss(this, dk) : null;
     this.D = !this.T && !this.G && a.stBoss && a.unit ? new FinalDress(this) : null;
     this.dis = new Set(); if (!this.G) a.hz = new BossZones(this);
+    this.evo = new Evolve(this);   // 단계가 오를 때 몸에 돋는 무장
     this.rig = new BossRig(this);   // 장치 2~4개 (원형마다 다르다). 방어망 코어는 연결된 벽면 포탑이 장치 역할
     this.indoor = !!(this.T && this.T.indoor) || !!this.G;
     if (this.T && this.T.indoor) this.th = this.T.th;
@@ -213,18 +216,22 @@ export class BossBrain {
     // 단계: 일반 3단계(체력 66%·33%), 하드 4단계 · 헬 5단계(보스 체력 비율은 tier.th). 형태 변화·기존 패턴 강화는 3단계까지(ph), 그 뒤는 sub(속도·패턴·이펙트 강화)
     const f = a.hp / a.maxHp, TH = this._th();
     let st = 1; for (const x of TH) if (f < x) st++;
+    if (this.st && st > this.st + 1) st = this.st + 1;
+    st = Math.max(st, this.st || 1);   // 회복해도 앞 단계로 돌아가지 않는다
+    a.gateHp = st <= TH.length ? Math.max(1, a.maxHp * TH[st - 1] - 1) : 0;   // 이번 단계에서 깎을 수 있는 데까지
     const ph = Math.min(3, st), sub = Math.max(0, st - 3);
     if (st !== this.st) {
       if (this.st && st > this.st) {
         const last = st === TH.length + 1;
         this.m.s.hud.toast(last ? `${a.name} 격노!` : `${a.name} ${st}단계`, "#ff3d4d", 1.8, 26); this.m.s.game.sound.play("warn");
         if (ph > (this.ph || 1)) this._morph(ph); else this._enrage(sub);
+        this.rig.newPhase(st); this.evo.grow(st);
       }
       this.st = st; this.sub = sub; this.ph = ph; this.seq = this.sets[sub ? 2 + sub : ph - 1] || this.seq;
     }
     if (this.D) this.D.update(this.m.s.time);
     if (this.links) this._linkTick();
-    this.rig.update(dt); if (a.hz) a.hz.tick(dt);
+    this.rig.update(dt); this.evo.update(dt); if (a.hz) a.hz.tick(dt);
     // 실드 기믹 (스테이지 보스, 체력 50%)
     if (!this.shieldDone && f < 0.5 && !(this.act && this.act.k === "morph")) this._shieldOn();
     if (this.gens.length) this._shieldTick();
@@ -272,8 +279,8 @@ export class BossBrain {
     const op = this.m.op || {}, n = op.n || 1, hard = op.diff === "hard" || ((this.m.s.cfg || {}).difficulty === "hard");
     const tc = (this.m.tier && this.m.tier.combo) || 0;   // 난이도(하드·헬): 패턴 겹치기가 잦아진다 (미션 1~3 에서도 조금)
     if (!this.T) return 0;
-    if (n <= 3) return tc * (this.stage ? 0.6 : 0.3);
-    let k = ((Math.min(n, 18) - 3) / 12) * 0.5 + (hard ? 0.12 : 0) + (this.ph === 3 ? 0.18 : this.ph === 2 ? 0.06 : 0) + tc + 0.08 * (this.sub || 0);
+    if (n <= 3) return tc * (this.stage ? 0.6 : 0.3) + (this.stage && this.ph === 3 ? 0.12 : 0);
+    let k = ((Math.min(n, 18) - 3) / 12) * 0.5 + (hard ? 0.12 : 0) + (this.ph === 3 ? 0.28 : this.ph === 2 ? 0.14 : 0) + tc + 0.08 * (this.sub || 0);
     if (!this.stage) k *= 0.5;
     return Math.min(0.7, k);
   }
@@ -290,7 +297,7 @@ export class BossBrain {
   _endAct2() { const A = this.act2; this.act2 = null; if (A && A.end) A.end(); }
   _endAct() { const A = this.act; this.act = null; if (A && A.end) A.end(); if (this.T) { this.T.liftT = 0; this.T.goto = null; this.T.snap = false; } }
 
-  // 형태 변화: 잠깐 공격을 멈추고(1.8초) 장갑을 떨구고 부품을 펼친다. 증기가 피어오른다
+  // 형태 변화: 잠깐 공격을 멈추고(2.4초, 그동안 맞지 않는다) 장갑을 떨구고 부품을 펼친다. 증기가 피어오른다
   _morph(ph) {
     if (this.act) this._endAct();
     if (this.act2) this._endAct2();
@@ -300,7 +307,7 @@ export class BossBrain {
     this.fx.orb(this, this._muz(), _v.set(0, 0, 0), (a.radius || 4) * 0.9, col, 1.6, 0.1, 0.35);
     this.act = { k: "morph", t: 0, step() {
       if (Math.random() < 0.25) c.fx.smoke(_p.copy(a.pos).add(_u.set((Math.random() - 0.5) * a.radius, Math.random() * a.radius * 0.6, (Math.random() - 0.5) * a.radius)), 1.2, 2, 0.12, 1);
-      return this.t < 1.8;
+      return this.t < 2.4;
     }, end() { self.patT = Math.min(self.patT, 1.2); } };
   }
 
@@ -935,7 +942,7 @@ export class BossBrain {
   }
   _cleanup() {
     if (this.cleaned) return;
-    this.cleaned = true;
+    this.cleaned = true; this.a.gateHp = 0; this.evo.cleanup();
     if (!this.a.alive) { this.rig.finish(); this._line("down"); } else clearLines();   // 격파: 방식별 보너스 + 마지막 한 줄 · 판 종료(살아 있는 채 정리): 자막 지우기
     if (this.bubble) { this.bubble.visible = false; this.bubble = null; }
     for (const g of this.gens) if (g.alive) this.c.kill(g, null);
