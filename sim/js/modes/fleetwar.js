@@ -251,6 +251,7 @@ export class FleetWarMode extends CombatMode {
   _onDamage(a, amt, k, p) {
     if (a.fwShip) {
       const s = a.fwShip; if (k && k.isPlayer && !s.dead && s.sh <= 0) this._breach(s, p, amt * HULL_K * this.B.up.me);
+      if (p && k && !s.dead && s.sh > 0) { const q = k.pos || this.me.pos; this.sb.shieldAt(s, p.x / K, (p.y - MID) / K, p.z / K, q.x / K, (q.y - MID) / K, q.z / K, 0.8); }
       if (k && k.isPlayer && !s.dead) FW.hullHit(this.B, s.id, amt * HULL_K * this.B.up.me);
       a.hp = Math.max(1, FW.hullPct(s) * 1000); return;
     }

@@ -606,11 +606,11 @@ export class SkillSys {
     A.dome = this._add(shell, this.def.dur, (o, k) => {
       shell.position.copy(this.c.player.pos);
       shell.rotation.y += 0.01; shell.rotation.x += 0.004;
-      if (wire2) { wire2.rotation.y -= 0.03; wire2.material.opacity = 0.4 * Math.min(1, (1 - k) * 8); }
+      if (wire2) { wire2.rotation.y -= 0.03; wire2.material.opacity = 0.4 * Math.max(0, 1 - o.t / 0.9) * Math.min(1, o.t / 0.3); }
       if (band) { band.rotation.z += 0.05; band.material.opacity = 0.8 * Math.min(1, (1 - k) * 8); }
       const pulse = A.hitT > 0 ? A.hitT : 0, sIn = Math.min(1, o.t * 5), end = Math.min(1, (1 - k) * 8);
       shell.scale.setScalar((0.6 + 0.4 * sIn) * (1 + pulse * 0.08));
-      shell.material.opacity = (0.1 + pulse * 0.25) * end; wire.material.opacity = (0.35 + pulse * 0.5) * end * (0.8 + Math.sin(this.s.time * 9) * 0.2);
+      const on = Math.max(0, 1 - o.t / 0.9) * Math.min(1, o.t / 0.3); shell.material.opacity = 0.08 * on; wire.material.opacity = 0.4 * on;   // 켤 때만 잠깐 보이고, 그 뒤로는 막은 자리에만 육각 조각이 뜬다
     }, geos);
     A.hitT = 0;
   }
@@ -648,7 +648,7 @@ export class SkillSys {
       if (src && src.alive && src.pos) s.dir.copy(src.pos).sub(s.pos).normalize(); else s.dir.multiplyScalar(-1);
       s.owner = p; s.dmg *= this.st.refl; s.skl = true; s.color = this.m5 ? this.acc : col; s.life = 0.9; s.speed = Math.max(s.speed, 150);
       this.fx.hitSpark(s.pos, s.dir, col, 12, true);
-      this.fx.ring(s.pos, col, 3, 0.25); this.fx.flash(s.pos, 0xffffff, 1.5, 0.08);
+      this.fx.shield(p, null, s.pos, this.m5 ? this.acc : col, { r: 0.9, a: 0.45, own: 4, quiet: 1 });
       A.hitT = 1; this.hitPulse = 1; this.s.feel.addTrauma(0.04);
       this.snd.play("shield", 0.6, 0, 1.3);
       if (this.op.recharge && A.rc < 20) { A.rc += 2; this.gauge = Math.min(this.cap, this.gauge + 2); this.msN.recharge = (this.msN.recharge || 0) + 1; }   // 반사 회로 (Lv.15): 반사마다 게이지 2% (최대 20%)

@@ -15,6 +15,7 @@
 //  방어 임무 말고는 제한 시간(tmax)이 지나면 사령부 지원(폭격·원격 가동·구조대)으로 끝난다 — 표적에 닿지 못해도 멈추지 않게 (보너스 없음)
 //  협동: 표적은 this.list 에 넣어 기존 격추 동기화(kl·bd)를 그대로 쓰고, 가동 게이지·문·전선·열차는 방장이 pg.mx 로 알린다
 import * as THREE from "../../vendor/three.module.min.js";
+import { hexWall } from "../shieldskin.js";
 import { installIndoor, MT_X, X_KINDS, OPS_KINDS } from "./strikeindoor.js";
 import { cntK, rolePick, tierOf } from "./strikeambush.js";   // 뒤 단계 적 수 · 적 역할
 import { GATE_FAC, ZONES, zoneGoal, plotOf } from "./strikezones.js";
@@ -452,10 +453,9 @@ function installGates(P) {
       const cyl = (rad, h, y, m) => {
         for (const [t0, t1] of arcs) { const geo = new THREE.CylinderGeometry(rad, rad, h, 48, 1, true, Math.PI / 2 - t1, t1 - t0); const me = new THREE.Mesh(geo, m); me.position.set(C.x, y, C.z); g.add(me); }
       };
-      cyl(R, H, cy, mat(b.col, b.kind === "shield" ? 0.1 : 0.07));
+      if (b.kind === "shield") { const m = hexWall(b.col); m.userData.o = 1; b.mats.push(m); cyl(R, H, cy, m); } else cyl(R, H, cy, mat(b.col, 0.07));
       const bands = b.kind === "hack" ? 7 : b.kind === "battery" ? 5 : 3;
       for (let i = 0; i < bands; i++) cyl(R + 0.2, 1.1, b.y0 + 6 + (i * (H - 12)) / Math.max(1, bands - 1), mat(b.kind === "battery" ? 0xff6a5a : b.col, 0.5));
-      if (b.kind === "shield") { const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 40, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(b.col, 0.09)); dome.scale.y = Math.min(0.9, 40 / R + 0.35); dome.position.set(C.x, b.y0 + H, C.z); g.add(dome); }
       if (b.kind === "vent") for (const s of [-1, 1]) {
         const a = b.gapA + s * (b.gapHalf + 0.4 / R * 2), post = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, H, 10, 1, true), mat(0x5aff7a, 0.5));
         post.position.set(C.x + Math.cos(a) * R, cy, C.z + Math.sin(a) * R); g.add(post);

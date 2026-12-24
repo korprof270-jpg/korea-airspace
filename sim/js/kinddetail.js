@@ -57,7 +57,6 @@ export function hiKindDecor(model, kind, s) {
       B.add("glowC", sp(0.07 * s), [x, y, z0 - 0.12 * s]);
       B.add("metal", cy(0.025 * s, 0.025 * s, R * 0.98), [x * 0.5, y * 0.5, z0 + 0.4 * s], [0, 0, a - PI / 2]);
     }
-    B.add("metal", to(R * 0.98, 0.025 * s, 28), [0, 0, z0 + 0.04 * s]);
     B.add(acc, bx(0.5 * s, 0.05 * s, 0.4 * s), [0, 0.36 * s, -0.1 * s]);
   } else if (kind === "sniper") {
     // 포신: 총구 제동기(홈) · 방열 고리 · 이각 · 조준경 통

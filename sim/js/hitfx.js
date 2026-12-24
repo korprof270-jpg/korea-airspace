@@ -1,6 +1,6 @@
 // 내 공격이 맞은 자리의 연출 (combat.js damage() 가 부른다)
 //  · 불꽃 크기는 거리에 맞춰 키운다 — 멀리 있는 적도 맞은 게 보이게 (예전에는 크기가 고정이라 50m 밖에서는 점이었다)
-//  · 재질별: 장갑 = 녹은 쇳물 불똥 + 파편 + 옅은 연기 · 실드 = 푸른 물결 고리 · 막힘(방패·장갑판) = 흰 도탄
+//  · 재질별: 장갑 = 녹은 쇳물 불똥 + 파편 + 옅은 연기 · 실드 = 맞은 자리의 육각 조각 · 막힘(방패·장갑판) = 흰 도탄
 //  · 체력이 2/3 · 1/3 을 지날 때 장갑판이 떨어져 나간다
 //  · 번쩍임은 쓰지 않는다 (깜박임에 민감한 사용자): 달궈진 자국은 서서히 켜지고 식으며, 연사하면 겹쳐서 이어진다. 적 몸을 덮지 않게 불똥은 바깥으로 튄다
 import * as THREE from "../vendor/three.module.min.js";
@@ -45,8 +45,8 @@ export class HitFx {
     this._aim(a, point);
     const k = this.k, big = clamp(amount / 30, 0, 1), vel = a.vel && !a.static ? a.vel : null, vx = vel ? vel.x : 0, vy = vel ? vel.y : 0, vz = vel ? vel.z : 0;
     if (kind === "shield") {
-      this._streaks(15 + big * 8, 0x7fd8ff, 9, 0.35, 1.2, 0.36, 0.022, vel);
-      if (now - (a._hfxR ?? -1) > 0.22) { a._hfxR = now; fx.ring(_at, 0x86dcff, Math.max(1.8 * k, (a.radius || 1) * 1.6), 0.5); }
+      this._streaks(6 + big * 4, 0x7fd8ff, 9, 0.35, 1.2, 0.36, 0.022, vel);
+      fx.shield(a, point, this.c.player ? this.c.player.pos : this.c.s.camera.position);
     } else if (kind === "armor") {
       this._streaks(15 + big * 7, 0xe6eef6, 14, 0.6, 1, 0.32, 0.02, vel);
     } else {

@@ -4,6 +4,7 @@
 //  · 화면 덮기 없음: 카메라 가까운 입자·화면에서 너무 커진 입자·카메라를 감싸는 섬광 구는 옅어진다
 //  · 품질: this.density (낮음 0.45 · 보통 0.75 · 높음 1) 가 입자 수·연기 수명을 줄인다. 풀 크기는 고정(재할당 없음)
 import * as THREE from "../vendor/three.module.min.js";
+import { HexHits } from "./shieldskin.js";
 
 const MAXP = 1600;   // 빛나는(가산 혼합) 파티클 — 불씨·화염 뭉치·보스 연출
 const MAXS = 960;    // 부피 파티클 — 불덩이·연기·먼지 (미리 곱한 알파: 뜨거울 때는 빛, 식으면 연기)
@@ -285,6 +286,7 @@ function instMat(o) {
   return new THREE.ShaderMaterial(Object.assign({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }, o));
 }
 
+const _shD = new THREE.Vector3(), _shP = new THREE.Vector3(), _shN = new THREE.Vector3(), _shB = new THREE.Box3();
 export class FX {
   constructor(scene) {
     this.scene = scene;
@@ -674,6 +676,23 @@ export class FX {
   }
 
   // 카메라를 향해 퍼지는 옅은 충격파 고리
+  // 보호막이 막은 자리에 육각 조각을 띄운다. a: 맞은 쪽 · point: 맞은 점(없으면 겉면) · from: 쏜 쪽
+  shield(a, point, from, col = 0x46b4ff, o = {}) {
+    const R0 = Math.max(0.3, a.bodyR || a.radius || 1), H = this.hex || (this.hex = new HexHits(this.scene)), big = (R0 > 1.6 || a.static) && !a.isPlayer;
+    if (big && !a.shBox) {   // 겉모습의 실제 크기 (한 번만 잰다): 조각이 몸체 안에 묻히지 않게
+      const m = (a.model && (a.model.isMesh || a.model.children.length) && a.model) || (a.unit && a.unit.group), M = R0 * 3; let h = R0, y0 = -R0, y1 = R0;
+      if (m) { _shB.setFromObject(m); if (!_shB.isEmpty()) { h = Math.min(M, Math.max(R0, (_shB.max.x - _shB.min.x) / 2, (_shB.max.z - _shB.min.z) / 2) * 0.92); y0 = Math.max(-M, _shB.min.y - a.pos.y); y1 = Math.min(M, _shB.max.y - a.pos.y); } } a.shBox = [h, Math.min(y0, -0.5), Math.max(y1, 0.5)];
+    }
+    const p = _shP, n = _shN, d = _shD, Q = a.shBox, R = big ? Q[0] : R0;
+    if (big) {   // 맞은 점에서 쏜 쪽으로 나가 겉면(원통)과 만나는 자리
+      if (point) p.copy(point).sub(a.pos); else p.set(0, (Q[1] + Q[2]) / 2, 0); d.copy(from || a.pos).sub(a.pos).sub(p); if (d.lengthSq() < 1e-4) d.set(0, 1, 0); d.normalize();
+      const l = Math.hypot(p.x, p.z), k = d.x * d.x + d.z * d.z, m = p.x * d.x + p.z * d.z; let t = l < R && k > 1e-4 ? (-m + Math.sqrt(Math.max(0, m * m - k * (l * l - R * R)))) / k : 0; if (Math.abs(d.y) > 1e-3) { const ty = ((d.y > 0 ? Q[2] : Q[1]) - p.y) / d.y; if (ty >= 0) t = Math.min(t, ty); }
+      p.addScaledVector(d, t + 0.3 + R * 0.04); n.set(p.x, 0, p.z).normalize().addScaledVector(d, 1.3).normalize();
+    } else { d.copy(from || point || a.pos).sub(a.pos); if (d.lengthSq() < 1e-4) d.set(0, 1, 0); d.normalize(); n.copy(d); p.copy(d).multiplyScalar(R * 1.25 + 0.2); }
+    const r = o.r || (big ? Math.min(9, Math.max(1.8, R * 0.5)) : R * 1.15), t0 = H.L.length; H.hit(a, p, n, r, col, o);
+    if (H.L.length > t0 && !o.quiet) H.shards(p.add(a.pos), n, r * 0.6, col, 2, 0.22, 0.6);
+  }
+  shieldBreak(pos, r, col = 0x46b4ff) { (this.hex || (this.hex = new HexHits(this.scene))).shards(pos, null, r, col, 14, 0.2, 0.85); }
   ring(pos, color, radius, life = 0.45) {
     const f = this._slot(this.rings);
     f.on = true; f.t = 0; f.life = life; f.radius = radius; f.op = 0.22;
@@ -715,6 +734,7 @@ export class FX {
     this.glow.update(dt, scale, viewH);
     this.vol.update(dt, scale, viewH, this.wind, this.density >= 1 && this.col && this.col.heightFn ? (this._gfn || (this._gfn = (x, z) => this.col.height(x, z))) : null);
     this.streak.update(dt, scale);
+    if (this.hex) this.hex.step(dt);
     if (this.lastBlast) this.lastBlast.t += dt;
     const L = this.later;
     for (let i = L.length - 1; i >= 0; i--) if ((L[i].t -= dt) <= 0) { const e = L[i]; L.splice(i, 1); e.f(); }
@@ -886,6 +906,7 @@ export class FX {
 
   dispose() {
     const sc = this.scene;
+    if (this.hex) this.hex.dispose();
     this.glow.dispose(); this.vol.dispose(); this.streak.dispose();
     sc.remove(this.glow.points, this.vol.points, this.streak.mesh, this.bolts, this.flashM, this.ringM, this.decalM, this.deb, this.wchunk, this.hull);
     this.boltGeo.dispose(); this.boltMat.dispose();

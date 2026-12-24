@@ -419,6 +419,7 @@ export class Sound {
   }
 
   _flybyVoice(px, py, pz, ux, uy, uz, speed, tca, dur, near, camera, missile, vol) {
+    if (!Number.isFinite(px + py + pz + ux + uy + uz + speed + dur + near + vol)) return;
     const ctx = this.ctx, t0 = ctx.currentTime + 0.005, q = camera.quaternion;
     const qx = q.x, qy = q.y, qz = q.z, qw = q.w;
     const rx = 1 - 2 * (qy * qy + qz * qz), ry = 2 * (qx * qy + qw * qz), rz = 2 * (qx * qz - qw * qy);

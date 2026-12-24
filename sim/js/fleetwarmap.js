@@ -6,6 +6,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import * as FW from "./fleetwarcore.js";
 import { planetTexture, ringTexture, ringGeo } from "./fleetwarholo.js";
 import { toonMat, rustMat } from "./toon.js";
+import { HexHits } from "./shieldskin.js";
 import { shipParts, lookOf, LOOKS_N } from "./fleetships.js";
 import { hdActive, hdSky } from "./gfx.js";
 import { HN, holeRow, clearHoles, setHole, holeMat, holeAttr, gutsGeo, shipSpot } from "./shipwreck.js";
@@ -32,6 +33,8 @@ const fwdV = (s, o) => { const c = Math.cos(s.pit); o.set(Math.sin(s.yaw) * c, M
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hsh = (a, b) => { let n = Math.imul(a, 374761393) ^ Math.imul(b, 668265263); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const add = (o) => Object.assign(o, { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+// 보호막 겉면의 반지름 (선체 길이 단위: 옆 · 위 · 앞뒤)
+const SHE = { flag: [0.24, 0.2, 0.6], bat: [0.24, 0.19, 0.6], cru: [0.25, 0.18, 0.6], car: [0.28, 0.2, 0.6], des: [0.26, 0.2, 0.6], sta: [0.6, 0.45, 0.6] }, _sa = new V3(), _sb = new V3(), _sc = new V3();
 export function mapBloom(q) { return { strength: q === "high" ? 0.5 : 0.4, radius: 0.62, threshold: 0.8, ink: false, look: { ao: 0, scatter: 0, shafts: 0, vignette: 0.25, contrast: 0.2 } }; }
 
 const NOISE3 = `float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -131,7 +134,7 @@ function dish(S, P, x, y, z, r, tilt) { const g = new THREE.CylinderGeometry(r, 
 const MODG = {
   com(S, P) { for (const [x, z, r, h, t] of [[0, 0.05, 0.085, 0.1, -0.35], [0, -0.13, 0.062, 0.075, 0.2]]) { S.box(0.016, h, 0.016, x, h / 2, z - 0.01, P.dark).box(0.05, 0.012, 0.05, x, 0.006, z - 0.01, P.deck); dish(S, P, x, h, z, r, t); } S.box(0.007, 0.26, 0.007, 0.03, 0.13, -0.04, P.trim).box(0.05, 0.004, 0.004, 0.03, 0.2, -0.04, P.trim).box(0.034, 0.004, 0.004, 0.03, 0.235, -0.04, P.trim).ball(0.006, 0.03, 0.262, -0.04, 1, 1, 1, P.acc, true); },
   rad(S, P) { S.box(0.03, 0.09, 0.03, 0, 0.045, 0, P.dark).tube(0.034, 0.034, 0.02, 0, 0.09, 0, P.deck, 12).box(0.07, 0.014, 0.07, 0, 0.007, 0, P.deck); },
-  shd(S, P) { const g = new THREE.TorusGeometry(0.17, 0.0125, 8, 40); g.translate(0, 0.005, 0); S._a(g, P.hull); for (let i = 0; i < 8; i++) { const a = (i / 8) * PI * 2, c = Math.cos(a), n = Math.sin(a); S.box(0.04, 0.026, 0.05, c * 0.17, 0.005 + n * 0.17, 0, P.dark, false, [0, 0, a]).box(0.006, 0.012, 0.03, c * 0.147, 0.005 + n * 0.147, 0, P.acc, true, [0, 0, a]); } for (const a of [0.5, 2.64]) S.box(0.15, 0.012, 0.016, Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0, P.trim, false, [0, 0, a]); S.ball(0.03, 0, 0.045, 0, 1, 0.9, 1.3, P.hull); },
+  shd(S, P) { const g = new THREE.TorusGeometry(0.17, 0.0125, 6, 6); g.translate(0, 0.005, 0); S._a(g, P.hull); for (let i = 0; i < 6; i++) { const a = (i / 6) * PI * 2, c = Math.cos(a), n = Math.sin(a), h = a + PI / 6, c2 = Math.cos(h) * 0.147, n2 = Math.sin(h) * 0.147; S.box(0.042, 0.034, 0.05, c * 0.17, 0.005 + n * 0.17, 0, P.dark, false, [0, 0, a]).box(0.006, 0.07, 0.03, c2 * 0.95, 0.005 + n2 * 0.95, 0, P.acc, true, [0, 0, h]); } for (const a of [0.5, 2.64]) S.box(0.15, 0.012, 0.016, Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0, P.trim, false, [0, 0, a]); S.ball(0.03, 0, 0.045, 0, 1, 0.9, 1.3, P.hull); },
   aa(S, P) { S.ball(0.045, 0, 0.012, -0.12, 1, 0.8, 1, P.hull).box(0.012, 0.006, 0.06, 0, 0.05, -0.12, P.acc, true); for (const [x, z] of [[0.05, 0.1], [-0.05, 0.1], [0.06, 0], [-0.06, 0], [0, 0.05], [0.05, -0.2], [-0.05, -0.2]]) { S.box(0.026, 0.022, 0.03, x, 0.016, z, P.hull); for (const o of [-0.007, 0.007]) S.box(0.005, 0.005, 0.07, x + o, 0.045, z + 0.03, P.dark, false, [-0.7, 0, 0]); } },
   rep(S, P) { for (const x of [1, -1]) { S.box(0.03, 0.03, 0.03, x * 0.06, 0.015, 0, P.dark).box(0.012, 0.16, 0.012, x * 0.1, 0.085, 0.02, P.hull, false, [0.2, 0, -x * 0.55]).box(0.01, 0.01, 0.2, x * 0.145, 0.155, 0.12, P.trim, false, [0.12, x * 0.15, 0]).box(0.028, 0.03, 0.034, x * 0.16, 0.13, 0.22, P.dark); for (let i = 0; i < 4; i++) S.box(0.014, 0.0145, 0.016, x * (0.137 + i * 0.006), 0.163 - i * 0.005, 0.06 + i * 0.042, 0xd8a02a, false, [0.12, x * 0.15, 0]); } S.box(0.08, 0.05, 0.12, 0, 0.02, -0.06, P.hull).box(0.05, 0.006, 0.08, 0, 0.047, -0.06, 0xd8a02a); },
   ew(S, P) { S.ball(0.04, 0, 0.03, 0, 1, 1, 1.4, P.hull); for (let i = 0; i < 14; i++) { const a = (i / 7) * PI * 2, z = i < 7 ? 0.05 : -0.06, l = 0.15 + (i % 3) * 0.035, c = Math.cos(a + (i > 6 ? 0.4 : 0)), n = Math.sin(a + (i > 6 ? 0.4 : 0)); if (n < -0.5) continue; const g = new THREE.CylinderGeometry(0.001, 0.007, l, 5); g.translate(0, l / 2, 0); g.rotateZ(Math.atan2(-c, n)); g.translate(0, 0.03, z); S._a(g, P.trim); S.ball(0.006, c * l, 0.03 + n * l, z, 1, 1, 1, P.acc, true); } },
@@ -543,6 +546,20 @@ export class SpaceBattle {
     }
     for (const k in this.chk) { const im = this.chk[k]; if (im.count) { im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; } }
   }
+  // 보호막이 막은 자리: 함선을 감싼 보이지 않는 타원 겉면에 육각 조각이 뜬다. x·y·z = 맞은 곳, fx·fy·fz = 쏜 곳. true = 보호막이 막았다
+  shieldAt(s, x, y, z, fx, fy, fz, big = 1) {
+    if (!s || s.dead || s.warp > 0 || s.k === "sta" && !s.shM || !(s.sh > 0)) return false; if (!this.near(x, y, z, 5200)) return true;
+    const L = this._len(s), qi = _q3.copy(this._rot(s)).invert(), A = SHE[s.k] || SHE.cru, p = _sa.set(x - s.x, y - s.y, z - s.z).applyQuaternion(qi).multiplyScalar(1 / L), d = _sb.set(fx - s.x, fy - s.y, fz - s.z).applyQuaternion(qi).multiplyScalar(1 / L).sub(p).normalize();
+    if (!(d.lengthSq() > 0.5)) d.set(0, 1, 0); p.set(p.x / A[0], p.y / A[1], p.z / A[2]); const l = p.length(); if (l > 0.8) p.multiplyScalar(0.8 / l); const e = _sc.set(d.x / A[0], d.y / A[1], d.z / A[2]), a = e.dot(e), b = p.dot(e), t = (-b + Math.sqrt(Math.max(0, b * b - a * (p.dot(p) - 1)))) / a; p.addScaledVector(e, t);
+    const n = _sb.set(p.x / A[0], p.y / A[1], p.z / A[2]).normalize(); p.set(p.x * A[0], p.y * A[1], p.z * A[2]);
+    const H = this.hex || (this.hex = new HexHits(this.scene, 72)), n0 = H.L.length, r = Math.min(L * 0.17, 95 + L * 0.05) * big;
+    H.hit(s, p, n, r, s.side ? 0xffa878 : 0x7fd4ff, { wear: 1 - s.sh / s.shM, cells: 3.6, own: 5, a: 0.85, bow: 0.2, near: r / L });
+    if (H.L.length > n0) { this._at(s, p.x, p.y, p.z, _sa); H.shards(_sa, n.applyQuaternion(this._rot(s)), r * 0.5, s.side ? 0xffa878 : 0x7fd4ff, 2, 0.24, 0.6); } return true;
+  }
+  _shields(dt) {
+    for (const s of this.B.S) { if (s.dead || !s.shM) continue; if (s.shUp && s.sh <= 0) { s.shUp = 0; if (this.near(s.x, s.y, s.z, 4200)) (this.hex || (this.hex = new HexHits(this.scene, 72))).shards(_sa.set(s.x, s.y, s.z), null, this._len(s) * 0.3, s.side ? 0xffa878 : 0x7fd4ff, 10, 0.13, 0.85); } else if (s.sh > s.shM * 0.12) s.shUp = 1; }
+    if (this.hex) this.hex.step(dt, (s, p, n, op, on) => { this._at(s, p.x, p.y, p.z, op); on.copy(n).applyQuaternion(this._rot(s)); });
+  }
   // 두 동강 난 선체: 앞쪽 · 뒤쪽 절반 (처음 필요할 때 만든다)
   _key(s) { if (s.lookK === undefined) { const C = this.lookC || (this.lookC = {}), q = s.k + s.side, v = lookOf(s, (C[q] = (C[q] || 0) + 1) - 1); s.lookK = v ? s.k + "|" + v : s.k; } return s.lookK; }
   _half(k, e) {
@@ -624,7 +641,7 @@ export class SpaceBattle {
     if (!this.host) { this._look(B.p, B.seed); this._planet(B.p); this._setDecor(B.p, B.seed); }
     this.clearFx(); this.shakeT = 0; this.php = 1; this.debM.count = 0;
   }
-  clearFx() { clearHoles(); if (this.chks) this.chks.length = 0; this.lookC = null; this.bolts.length = 0; this.pt[0].length = this.pt[1].length = 0; this.deb.length = 0; this.later.length = 0; this.wrecks.clear(); }
+  clearFx() { clearHoles(); if (this.hex) this.hex.clear(); if (this.chks) this.chks.length = 0; this.lookC = null; this.bolts.length = 0; this.pt[0].length = this.pt[1].length = 0; this.deb.length = 0; this.later.length = 0; this.wrecks.clear(); }
   resize(W, H) {
     this.W = W; this.H = H; const c = this.camera; c.aspect = W / H; c.fov = W / H < 1.6 ? 70 : 64; c.updateProjectionMatrix();
     const th = Math.tan((c.fov * PI) / 360); this.bridge.scale.set(BD * th * c.aspect, BD * th, 1); this.stars.material.uniforms.uPx.value = Math.min(2, window.devicePixelRatio || 1);
@@ -666,24 +683,24 @@ export class SpaceBattle {
     for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2, c = Math.cos(a), s = Math.sin(a), v = r * 2.6; this.spr(1, x + c * r * 0.4, y, z + s * r * 0.4, c * v, (i % 3 - 1) * r * 0.1, s * v, 2.6, r * 0.18, r * 0.6, 0x4a3a2e, 0.4, 1.3); if (i % 2) this.spr(0, x + c * r * 0.4, y, z + s * r * 0.4, c * v * 1.15, 0, s * v * 1.15, 1.6, r * 0.12, r * 0.3, 0xff8a40, 0.4, 1.3); }
   }
   near(x, y, z, r) { const c = this.host ? this.host.camLocal : this.cam.v, dx = x - c.x, dy = y - c.y, dz = z - c.z; return dx * dx + dy * dy + dz * dz < r * r; }
-  bolt(a, b, col, w, T, len, hit, wait = 0) { if (this.bolts.length >= this.Q.shots) return; this.bolts.push({ a: a.clone(), b: b.clone(), col, w, T, t: -wait, len, hit }); }
+  bolt(a, b, col, w, T, len, hit, wait = 0, tg = -1) { if (this.bolts.length >= this.Q.shots) return; this.bolts.push({ a: a.clone(), b: b.clone(), col, w, T, t: -wait, len, hit, tg }); }
   _ev() {
     const B = this.B, L = B.ev, S = B.S; if (!L.length) return;
     for (const e of L) {
       if (e.t === "tr") {
         const a = S[e.a]; if (!a || a.dead) continue; const r = a.r, k = (this.t * 9) | 0;
         _v.set(a.x + (hsh(e.a, k) - 0.5) * r * 0.8, a.y + r * 0.08, a.z + (hsh(e.a + 3, k) - 0.5) * r * 0.8); _v2.set(e.x + (Math.random() - 0.5) * 30, e.y + (Math.random() - 0.5) * 30, e.z + (Math.random() - 0.5) * 30);
-        this.bolt(_v, _v2, SIDE[e.side], 4.5, clamp(_v.distanceTo(_v2) / 2600, 0.12, 0.7), 110, 1);
+        this.bolt(_v, _v2, SIDE[e.side], 4.5, clamp(_v.distanceTo(_v2) / 2600, 0.12, 0.7), 110, 1, 0, e.b ?? -1);
         const cap = e.b !== undefined && S[e.b];
         if (cap && a.k !== "des" && this.bolts.length < this.Q.shots * 0.6) for (let q = 1; q < (this.Q.fxm > 0.8 ? 4 : 3); q++) {   // 일제 사격: 포탑마다 조금씩 늦게, 표적 선체 여기저기에
           _v.set(a.x + (Math.random() - 0.5) * r * 1.3, a.y + r * 0.1, a.z + (Math.random() - 0.5) * r * 1.3); _v2.set(e.x + (Math.random() - 0.5) * cap.r * 1.5, e.y + (Math.random() - 0.5) * cap.r * 0.35, e.z + (Math.random() - 0.5) * cap.r * 1.5);
-          this.bolt(_v, _v2, SIDE[e.side], 5.5, clamp(_v.distanceTo(_v2) / 2400, 0.14, 0.7), 130, 2, q * 0.11);
+          this.bolt(_v, _v2, SIDE[e.side], 5.5, clamp(_v.distanceTo(_v2) / 2400, 0.14, 0.7), 130, 2, q * 0.11, e.b);
         }
         if (e.f !== undefined && Math.random() < 0.3) { const fx = e.x + (Math.random() - 0.5) * 160, fy = e.y + (Math.random() - 0.5) * 110, fz = e.z + (Math.random() - 0.5) * 160; if (!this.near(fx, fy, fz, 130)) { this.spr(0, fx, fy, fz, 0, 0, 0, 0.8, 10, 40, 0xffa050, 0.4); this.spr(1, fx, fy, fz, 0, 0, 0, 2.6, 16, 62, 0x2a2826, 0.45, 1); } }   // 대공 포화: 검은 연기 송이 (내 바로 앞은 비운다)
       } else if (e.t === "fg") {
         const f = B.FI[e.a]; if (!f || f.dead) continue; _v.set(f.x, f.y, f.z); _v2.set(e.x + (Math.random() - 0.5) * 60, e.y + (Math.random() - 0.5) * 40, e.z + (Math.random() - 0.5) * 60);
         this.bolt(_v, _v2, SIDE[e.side], 2.6, clamp(_v.distanceTo(_v2) / 2400, 0.1, 0.4), 70, 1);
-      } else if (e.t === "mhit") { this.boom(e.x, e.y, e.z, 95, 0.75); this.debris(e.x, e.y, e.z, 4, 5, 90); }
+      } else if (e.t === "mhit") { const t = S[e.id]; if (t && t.sh > 0) this.shieldAt(t, e.x, e.y, e.z, e.x * 2 - t.x, e.y * 2 - t.y, e.z * 2 - t.z, 1.25); this.boom(e.x, e.y, e.z, 95, 0.75); this.debris(e.x, e.y, e.z, 4, 5, 90); }
       else if (e.t === "mboom") this.boom(e.x, e.y, e.z, 34, 0.55);
       else if (e.t === "fkill") { this.spr(0, e.x, e.y, e.z, 0, 0, 0, 0.7, 8, 36, e.side ? 0xff8a50 : 0x9fe8ff, 0.8); this.spr(1, e.x, e.y, e.z, 0, -6, 0, 2.2, 10, 44, 0x2a2724, 0.45, 0.8); if (this.Q.fxm > 0.6) this.debris(e.x, e.y, e.z, 4, 3.4, 80); }
       else if (e.t === "msl") { const a = S[e.a]; if (a) this.spr(0, a.x, a.y, a.z, 0, 0, 0, 0.6, a.r * 0.15, a.r * 0.5, 0xffe0a0, 0.55); }
@@ -754,13 +771,13 @@ export class SpaceBattle {
       const w = Math.max(10 + s.r * 0.06, _v3.copy(a).add(b).multiplyScalar(0.5).distanceTo(cp) * 0.0045) * (s.me ? 0.45 : s.k === "flag" || s.k === "sta" ? 1.4 : 1) * (s.big || 1);
       if (hdActive()) { this._seg(this.beamO, nb, a, b, w * 4.2, SIDE[s.side], env * 0.1); this._seg(this.beamI, nb, a, b, w * 0.55, s.side ? 0xfff0e4 : 0xf4fcff, env); }   // 실사: 가는 백열 심 + 옅은 번짐
       else { this._seg(this.beamO, nb, a, b, w * 3.2, SIDE[s.side], env * 0.22); this._seg(this.beamI, nb, a, b, w, s.side ? 0xffe0d0 : 0xe8fcff, env * 0.9); }
-      nb++;
-      if (((this.t * 30) | 0) % 2 === 0) { this.spr(0, b.x, b.y, b.z, 0, 0, 0, 0.5, w * 3, w * 7, s.side ? 0xff8040 : 0x80e0ff, 0.6 * env); this.spr(0, a.x, a.y, a.z, 0, 0, 0, 0.4, w * 3, w * 6, SIDE[s.side], 0.5 * env); if (Math.random() < 0.3) { this.debris(b.x, b.y, b.z, 2, 4, 110); this.spr(1, b.x, b.y, b.z, (Math.random() - 0.5) * 40, 14, (Math.random() - 0.5) * 40, 2.6, w * 3, w * 10, 0x2a2622, 0.42, 0.8); } }
+      nb++; const bt = s.bt >= 0 ? S[s.bt] : null, blk = bt && Math.hypot(b.x - bt.x, b.y - bt.y, b.z - bt.z) < bt.r * 1.6 && this.shieldAt(bt, b.x, b.y, b.z, s.x, s.y, s.z, 1.5);
+      if (((this.t * 30) | 0) % 2 === 0 && !blk) { this.spr(0, b.x, b.y, b.z, 0, 0, 0, 0.5, w * 3, w * 7, s.side ? 0xff8040 : 0x80e0ff, 0.6 * env); this.spr(0, a.x, a.y, a.z, 0, 0, 0, 0.4, w * 3, w * 6, SIDE[s.side], 0.5 * env); if (Math.random() < 0.3) { this.debris(b.x, b.y, b.z, 2, 4, 110); this.spr(1, b.x, b.y, b.z, (Math.random() - 0.5) * 40, 14, (Math.random() - 0.5) * 40, 2.6, w * 3, w * 10, 0x2a2622, 0.42, 0.8); } }
     }
     nb = this._links(dt, nb, cp); nb = this._cannon(dt, nb, cp);
     this.beamO.count = this.beamI.count = nb; this.beamO.instanceMatrix.needsUpdate = this.beamI.instanceMatrix.needsUpdate = true; if (nb) this.beamO.instanceColor.needsUpdate = this.beamI.instanceColor.needsUpdate = true;
     // 예광탄
-    for (let i = this.bolts.length - 1; i >= 0; i--) { const b = this.bolts[i]; b.t += dt; if (b.t >= b.T) { if (b.hit) this.spr(0, b.b.x, b.b.y, b.b.z, 0, 0, 0, 0.45, 8, 38, b.col, 0.7); if (b.hit === 2 && Math.random() < 0.4) { this.spr(0, b.b.x, b.b.y, b.b.z, 0, 0, 0, 0.9, 16, 58, 0xff9a48, 0.55); this.spr(1, b.b.x, b.b.y, b.b.z, 0, 10, 0, 2.2, 16, 64, 0x2a2622, 0.4, 0.8); if (Math.random() < 0.4) this.debris(b.b.x, b.b.y, b.b.z, 2, 3.5, 80); } this.bolts.splice(i, 1); } }
+    for (let i = this.bolts.length - 1; i >= 0; i--) { const b = this.bolts[i]; b.t += dt; if (b.t >= b.T) { if (b.tg >= 0 && this.shieldAt(S[b.tg], b.b.x, b.b.y, b.b.z, b.a.x, b.a.y, b.a.z)) { this.bolts.splice(i, 1); continue; } if (b.hit) this.spr(0, b.b.x, b.b.y, b.b.z, 0, 0, 0, 0.45, 8, 38, b.col, 0.7); if (b.hit === 2 && Math.random() < 0.4) { this.spr(0, b.b.x, b.b.y, b.b.z, 0, 0, 0, 0.9, 16, 58, 0xff9a48, 0.55); this.spr(1, b.b.x, b.b.y, b.b.z, 0, 10, 0, 2.2, 16, 64, 0x2a2622, 0.4, 0.8); if (Math.random() < 0.4) this.debris(b.b.x, b.b.y, b.b.z, 2, 3.5, 80); } this.bolts.splice(i, 1); } }
     let nt = 0;
     for (const b of this.bolts) { if (b.t < 0) continue; const u = b.t / b.T, d = Math.max(1, b.a.distanceTo(b.b)), t0 = Math.max(0, u * d - b.len) / d; const A = new V3().lerpVectors(b.a, b.b, t0), Z = new V3().lerpVectors(b.a, b.b, u); this._seg(this.boltM, nt, A, Z, Math.max(b.w, Z.distanceTo(cp) * 0.0018), b.col, 1); nt++; }
     this.boltM.count = nt; this.boltM.instanceMatrix.needsUpdate = true; if (nt) this.boltM.instanceColor.needsUpdate = true;
@@ -771,7 +788,7 @@ export class SpaceBattle {
       if (((this.t * 60 | 0) + (m.id | 0)) % 3 === 0) this.spr(1, m.x, m.y, m.z, 0, 0, 0, 1.4, 8, 34, m.side ? 0x7a4a30 : 0x5a7a88, 0.35, 1);
     }
     this.mslM.count = nm; this.mslM.instanceMatrix.needsUpdate = true; if (nm) this.mslM.instanceColor.needsUpdate = true;
-    this._chunks(dt); this.guts.instanceMatrix.needsUpdate = true; if (this.guts.instanceColor) this.guts.instanceColor.needsUpdate = true;
+    this._shields(dt); this._chunks(dt); this.guts.instanceMatrix.needsUpdate = true; if (this.guts.instanceColor) this.guts.instanceColor.needsUpdate = true;
     this._sprites(dt, ne); this._debris(dt);
   }
   // 주포 지원: 충전(빛 알갱이가 포구로 모이고 고리가 돈다) → 발사(굵은 빛줄기, 서서히 켜지고 꺼진다). 플레이어가 줄기 가까이 있으면 흐리게

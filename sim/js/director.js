@@ -8,6 +8,7 @@
 import * as THREE from "../vendor/three.module.min.js";
 import { clamp } from "./config.js";
 import { ITEMS, ITEM_SLOTS, SHIELD_HP } from "./combat.js";
+import { shieldSkin } from "./shieldskin.js";
 import { clampRank } from "./ranks.js";
 
 const V3 = THREE.Vector3;
@@ -170,13 +171,13 @@ export class Director {
       const hq = (this.hq = this.m.buildBase(hp.x, hp.z, 0, 4, 9000));
       hq.core.name = "아군 본진 코어"; hq.core.dir = true; hq.core.invulnerable = true; hq.core.squad = "p"; hq.core.tag = "hq";
       for (const t of hq.turrets) { t.hp = t.maxHp = 600; t.squad = "p"; t.name = "아군 본진 포탑"; t.dir = true; }
-      const mk = (pos, col) => { const d = new THREE.Mesh(new THREE.SphereGeometry(9, 24, 12), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); d.position.copy(pos); this.w.scene.add(d); this.gfx.push(d); return d; };
-      this.hqDome = mk(hq.core.pos, 0x5aa9ff);
+      const mk = (core) => shieldSkin(core);   // 본진 방어막: 맞은 자리에 육각 조각이 뜬다
+      this.hqDome = mk(hq.core);
       const bp = c.units.groundSpot(this.B.x, this.B.z, 30, 9);
       const base = (this.base = this.m.buildBase(bp.x, bp.z, 1, 4, 4500));
       base.core.name = "적 본진 코어"; base.core.dir = true; base.core.invulnerable = true; base.core.squad = "e";
       for (const t of base.turrets) { t.hp = t.maxHp = 600; t.squad = "e"; t.name = "적 본진 포탑"; t.dir = true; }
-      this.baseDome = mk(base.core.pos, 0xff5a66);
+      this.baseDome = mk(base.core);
       this.secI = 1; this.front = 1; this.atkN = 0; this.defN = 0; this.atkT = 2; this.defT = 14; this.atkOk = 0; this.defOk = 0;
       this._finds();
       return;
@@ -186,8 +187,7 @@ export class Director {
       const hq = (this.base = this.m.buildBase(hp.x, hp.z, 0, 4, 9000));
       hq.core.name = "아군 본진 코어"; hq.core.dir = true; hq.core.invulnerable = true; hq.core.squad = "p"; hq.core.tag = "hq";
       for (const t of hq.turrets) { t.hp = t.maxHp = 600; t.squad = "p"; t.name = "아군 본진 포탑"; t.dir = true; }
-      const dm = new THREE.Mesh(new THREE.SphereGeometry(9, 24, 12), new THREE.MeshBasicMaterial({ color: 0x5aa9ff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-      dm.position.copy(hq.core.pos); this.w.scene.add(dm); this.baseDome = dm; this.gfx.push(dm);
+      this.baseDome = shieldSkin(hq.core);
       this._finds();
       return;
     }
@@ -196,8 +196,7 @@ export class Director {
     const base = (this.base = this.m.buildBase(bp.x, bp.z, 1, 4, 4500));   // 적 본진 코어: 9000 → 4500 (사용자 요청)
     base.core.name = "적 본진 코어"; base.core.dir = true; base.core.invulnerable = true; base.core.squad = "e";
     for (const t of base.turrets) { t.hp = t.maxHp = 600; t.squad = "e"; t.name = "적 본진 포탑"; t.dir = true; }
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(9, 24, 12), new THREE.MeshBasicMaterial({ color: 0xff5a66, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    dome.position.copy(base.core.pos); this.w.scene.add(dome); this.baseDome = dome; this.gfx.push(dome);
+    this.baseDome = shieldSkin(base.core);
     void last;
     this._finds();
   }
@@ -302,7 +301,7 @@ export class Director {
     const reshield = (type, B, domeKey) => {
       for (const o of this.objs) if (o.state === "run" && o.type === type) this._end(o, null);
       B.core.invulnerable = true;
-      if (this[domeKey] && B.core.alive) this.w.scene.add(this[domeKey]);
+      if (this[domeKey] && B.core.alive) this[domeKey].visible = true;
     };
     if (d < 0 && this.baseOpen && this.front < N) { this.baseOpen = false; reshield("base", this.base, "baseDome"); this.s.hud.toast("적 본진 방어막 복구", "#ff8a5a", 1.6, 20); this.atkT = 6; }
     if (d > 0 && this.hqOpen && this.front >= 0) { this.hqOpen = false; reshield("hq", this.hq, "hqDome"); this.s.hud.toast("아군 본진 방어막 복구", "#5aa9ff", 1.6, 20); this.defT = 8; }
@@ -663,7 +662,7 @@ export class Director {
   _o_base() {
     const base = this.base, core = base.core;
     core.invulnerable = false;
-    if (this.baseDome) { this.w.scene.remove(this.baseDome); }
+    if (this.baseDome) { this.baseDome.visible = false; }
     this.c.fx.ring(core.pos, 0xff5a66, 18, 0.8);
     const fl = this.m.fleet, ship = fl && fl.ships ? fl.ships.find((sh) => sh.side && !sh.dead && sh.actor && sh.actor.alive) : null;
     const o = { name: "적 본진 코어 파괴", pts: 2500, gift: "", keep: true, ship, okLine: "적 본진 붕괴! 우리가 이겼어요!" };
@@ -759,7 +758,7 @@ export class Director {
   _o_hq() {
     const core = (this.hq || this.base).core;
     core.invulnerable = false;
-    if (this.sim) { if (this.hqDome) this.w.scene.remove(this.hqDome); } else if (this.baseDome) this.w.scene.remove(this.baseDome);
+    if (this.sim) { if (this.hqDome) this.hqDome.visible = false; } else if (this.baseDome) this.baseDome.visible = false;
     this.c.fx.ring(core.pos, 0x5aa9ff, 18, 0.8);
     const o = { name: "아군 본진 사수", pts: 1500, keep: true, wave: 3, okLine: "" };
     this.say("본진 방어막이 꺼졌어요! 끝까지 코어를 지켜요!", 4);

@@ -90,13 +90,7 @@ export const SPAWN_GOD = 3;
 // 특수 기체 외형 덧붙이기 (mergeStatic 전에): 방패기 = 앞쪽 반구 방패(따로 그림), 저격기 = 긴 포신, 모함기 = 배 아래 격납 포드
 function decorKind(model, kind, K) {
   const s = K.scale / 2.6;
-  if (kind === "shield") {
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(1.5 * s, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.42),
-      new THREE.MeshBasicMaterial({ color: 0x5fd8ff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    dome.rotation.x = -Math.PI / 2; dome.position.z = -0.35 * s; dome.userData.keep = true;
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.5 * s * Math.sin(Math.PI * 0.42), 0.05 * s, 6, 28), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x7fe6ff).multiplyScalar(2) }));
-    rim.position.z = -0.35 * s - 1.5 * s * Math.cos(Math.PI * 0.42);
-    model.add(dome, rim);
+  if (kind === "shield") {   // 방패기: 막은 자리에만 육각 조각이 뜬다 (fx.shield). 앞쪽 방출기는 kinddetail.js
   } else if (kind === "sniper") {
     const dark = new THREE.MeshLambertMaterial({ color: 0x1a1d24 }), eye = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2040).multiplyScalar(2.4) });
     const br = new THREE.Mesh(new THREE.CylinderGeometry(0.07 * s, 0.1 * s, 2.6 * s, 8), dark); br.rotation.x = Math.PI / 2; br.position.set(0, -0.12 * s, -1.6 * s);
@@ -213,10 +207,6 @@ export class Combat {
     const pl = this.s.player, b = pl.body;
     this.player = this._actor({ name, kind: "player", team, pos: b.pos, vel: b.vel, quat: b.quat, radius: Math.max(0.45, b.radius * 2), hp: PLAYER_HP * (1 + this.L.hp), maxHp: PLAYER_HP * (1 + this.L.hp), missiles: 4 + this.L.mStart, respawns: true, isPlayer: true });
     this._acroHp();   // 아크로 보정은 출격 전(카운트다운)부터 적용
-    const sm = new THREE.Mesh(new THREE.SphereGeometry(0.42 * pl.cls.scale + 0.12, 16, 12), new THREE.MeshBasicMaterial({ color: 0x21d4fd, transparent: true, opacity: 0.25, depthWrite: false }));
-    sm.visible = false;
-    pl.model.add(sm);
-    this.shieldMesh = sm;
     return this.player;
   }
 
@@ -722,7 +712,7 @@ export class Combat {
     _p2.addScaledVector(n, -2 * _p2.dot(n)).normalize();
     if (t >= (pl.fxT || 0)) {   // 연사·확산탄이 몰려도 불꽃이 뭉쳐 눈부시지 않게
       pl.fxT = t + 0.06;
-      fx.cone(p, _p2, 0xffc27a, 5, 34, 0.16, 0.3, 0.12, 6); fx.cone(p, _p2, 0x9fc4dc, 2, 46, 0.05, 0.34, 0.16, 0);
+      fx.cone(p, _p2, 0x9fc4dc, 3, 40, 0.1, 0.3, 0.12, 2); fx.shield(a, point, attacker.pos, 0x46b4ff, { wear: pl.max ? pl.worn : 0 });
       if (mine) { this.hitMark = HIT_T; this.hitKind = "shield"; this.hitAmt = amount; }
     }
     if (!pl.max) return true;
@@ -730,9 +720,9 @@ export class Combat {
     if (this._net && pl.hp < pl.max * 0.05) pl.hp = pl.max * 0.05;   // 협동: 깨지는 것은 장치가 꺼질 때 다 같이
     const k1 = Math.max(0, pl.hp / pl.max); pl.wear(1 - k1);
     const sz = clamp((a.bodyR || a.radius || 2) * 0.09, 0.22, 1.1);
-    if (Math.floor(k0 * 14) !== Math.floor(k1 * 14)) fx.debrisBurst(p, 0x59636f, 3, 10, sz);   // 떨어져 나간 판
+    if (Math.floor(k0 * 10) !== Math.floor(k1 * 10) && fx.hex) fx.hex.shards(p, _p2, sz * 6, 0x46b4ff, 3, 0.25, 0.7);   // 깨져 나간 조각
     if (pl.hp <= 0) {
-      pl.visible = false; fx.debrisBurst(a.pos, 0x59636f, 16, 16, sz * 1.3); fx.ring(a.pos, 0x5ab4ff, (a.radius || 3) * 2.4, 0.6);
+      pl.visible = false; fx.shieldBreak(a.pos, Math.max(1.5, (a.bodyR || a.radius || 3) * 1.1));
       this.snd.playAt("explode", a.pos, this.s.camera, 0.7);
       if (mine) this.s.hud.toast("실드가 깨졌다!", "#9fd8ff", 1.4, 22);
       if (pl.brk) pl.brk();
@@ -758,7 +748,7 @@ export class Combat {
       _p1.copy(attacker && attacker !== a ? attacker.pos : point).sub(a.pos); _p2.set(0, 0, -1).applyQuaternion(a.model.quaternion);
       if (_p1.lengthSq() > 1e-4 && _p1.normalize().dot(_p2) > 0.34) {
         amount *= a.K.front;
-        a.shieldFx = 0.25;
+        a.shieldFx = 0.25; this.fx.shield(a, null, attacker && attacker !== a ? attacker.pos : point);
         if (attacker && attacker.isPlayer) {
           this.hitfx.hit(a, amount, point, "armor");
           this.hitMark = HIT_T; this.hitKind = "shield"; this.hitAmt = amount;
@@ -782,7 +772,7 @@ export class Combat {
         if (this.hitfeel) { if (amount <= 0) this.hitfeel.onHit(attacker, point, s, 0); else this._hfS = s; }   // 피격 체감(밀림·소리·진동): hitfeel.js
         else src ? this.snd.playAt("shield", src, this.s.camera, clamp(s / 15, 0.4, 1), 1, 0) : this.snd.play("shield", clamp(s / 15, 0.4, 1), 0);
         this.feel.emit("shield", s, src);
-        if (a.shield <= 0) { this.feel.emit("shieldBreak"); this.fx.ring(a.pos, 0x7fe6ff, 3, 0.4); }
+        if (a.shield <= 0) { this.feel.emit("shieldBreak"); this.fx.shieldBreak(a.pos, 1.2); } else if (src) this.fx.shield(a, null, src, 0x46b4ff, { r: 0.75, a: 0.4, own: 3, quiet: 1 });
         if (this.perk) this.perk.reflect(a, attacker, s);   // 실드 5: 실드 반사
       } else if (attacker && attacker.isPlayer) { this.hitMark = HIT_T; this.hitKind = "shield"; this.hitAmt = s; this.feel.emit("hit", s, a); this.hitfx.hit(a, s, point, "shield"); this._pop(point || a.pos, s, "shield"); }
     }
@@ -1046,7 +1036,6 @@ export class Combat {
       // 재생 (장갑·배터리 단계 효과): 4초 동안 맞지 않으면
       if (this.L.regen && p.alive && p.hp < p.maxHp) { const since = this.s.time - (p.hurtAt || -99); if (since > 4) p.hp = Math.min(p.maxHp, p.hp + this.L.regen * dt); }   // 정비소 부품 재생: 4초 동안 안 맞았을 때만
       if (p.alive) pl.body.disabled = p.stunT > 0 || pl.crashed;
-      this.shieldMesh.visible = p.alive && p.shield > 0;
     }
 
     for (const a of this.actors) {
