@@ -77,6 +77,8 @@ export const CAPK = ["flag", "bat", "cru", "des", "car"];   // 대형함(전력�
 //  n 적 전력 배율 · lives 지휘력 · agg 적 공세 · tac 적 판단 간격 배율 · iq 적 판단의 오차(작을수록 정확) · fnt 양동 빈도 · rep 계획 다시 짜는 간격 배율 · gat 집결 때 이만큼 모이면 출발
 const AK = { iq: 0.3, fnt: 0.4, rep: 1, gat: 0.7 };   // 아군 지휘관의 값
 const DK = { easy: { n: 0.78, lives: 5, agg: 0.9, iq: 0.9, fnt: 0.1, rep: 1.4, gat: 0.4 }, normal: { n: 1.0, lives: 4, agg: 1, iq: 0.45, fnt: 0.5, rep: 1, gat: 0.65 }, mid: { n: 1.12, lives: 4, agg: 1.05, iq: 0.27, fnt: 0.6, rep: 0.9, gat: 0.7 }, hard: { n: 1.3, lives: 3, agg: 1.15, iq: 0.1, fnt: 0.8, rep: 0.75, gat: 0.8 } };
+// 행성이 뒤로 갈수록 적의 체력과 화력이 오른다: 쌓아 온 강화를 따라잡고 조금 더 앞선다
+const FOE_UP = [0.9, 1.02, 1.14, 1.26, 1.35, 1.44, 1.5];
 const FOE_K = [0.9, 1.0, 1.08, 1.14, 1.2, 1.25, 1.24];
 export const durOf = (p) => 540 + p * 20;
 
@@ -264,7 +266,7 @@ export function newOrbit(st, p) {
 }
 export function enter(st, p) {
   if (!isOpen(st, p)) return "아직 갈 수 없습니다";
-  st.at = p; if (!st.orb || st.orb.p !== p) { st.orb = newOrbit(st, p); st.fl = {}; }   // 보강 카드는 행성마다 새로 모은다
+  st.at = p; if (!st.orb || st.orb.p !== p) st.orb = newOrbit(st, p);
   return "";
 }
 export function leave(st) { st.at = -1; st.orb = null; }
@@ -342,10 +344,10 @@ function judge(O) {
 //  임무를 해내거나 적함을 격침하면 모인다(배율은 직접 참전과 지휘가 한 판에 비슷하게 벌도록 맞춘 값). 그 행성에서만 쌓인다
 //  UPG 내 함대의 능력치를 올린다(궤도 화면 · 전장 지도). ACT 전투 중에 바로 쓰는 지원
 export const UPG = {
-  atk: { n: "공격", d: "포격 +3%", c: 4, s: 0.5, max: 20 },
-  def: { n: "방어", d: "장갑 · 보호막 +3%", c: 4, s: 0.5, max: 20 },
-  spd: { n: "기동", d: "이동 속도 +2%", c: 3, s: 0.4, max: 20 },
-  trn: { n: "훈련", d: "대형 유지 +1.5%", c: 3, s: 0.4, max: 20 },
+  atk: { n: "공격", d: "포격 +3%", c: 6, s: 1.5, max: 20 },
+  def: { n: "방어", d: "장갑 · 보호막 +3%", c: 6, s: 1.5, max: 20 },
+  spd: { n: "기동", d: "이동 속도 +2%", c: 5, s: 1.2, max: 20 },
+  trn: { n: "훈련", d: "대형 유지 +1.5%", c: 5, s: 1.2, max: 20 },
 };
 // 전투 중 지원: c 포인트 · s 같은 전투에서 다시 쓸 때마다 더 드는 값 · cd 다시 쓸 때까지(초)
 export const ACT = {
@@ -366,19 +368,22 @@ export const WX = [
   { n: "초속 돌풍", d: "바람이 불면 모두 훨씬 빨라진다", tip: "바람을 타고 파고들어라", cn: "순풍 돛", cd: "돌풍이 불면 우리만 빨라진다", say: "o|바람 불어요! 꽉 잡으세요.", T0: 34, C: 64, D: 16 },
 ];
 const DEPQ = ["des:aa", "cru", "cru:shd", "bat"];
-export const fleetOf = (st) => {
-  const f = st.fl && typeof st.fl === "object" ? st.fl : (st.fl = {}); f.bp = Math.max(0, +f.bp || 0); f.lv = f.lv && typeof f.lv === "object" ? f.lv : {};
-  if (f.up) { for (const k in f.up) f.bp += 12 * (f.up[k] | 0); delete f.up; delete f.q; delete f.n; }   // 예전 보강 카드는 포인트로 돌려준다
-  for (const [k, c, q] of [["fleet", 20, 12], ["call", 18, 10], ["me", 14, 10]]) if (f.lv[k]) { for (let i = 0; i < f.lv[k]; i++) f.bp += c + q * i; delete f.lv[k]; }   // 예전 강화는 쓴 만큼 돌려준다
-  if (!f.v20) { f.v20 = 1; for (const k in UPG) f.lv[k] = Math.ceil((f.lv[k] | 0) * 3.3); }   // 5단계이던 때의 강화를 20단계로 옮긴다
-  for (const k in UPG) f.lv[k] = clamp(f.lv[k] | 0, 0, UPG[k].max); return f;
+// 포인트와 강화는 행성이 바뀌어도 쌓인다. st.fl = { bp 포인트, L: { 함대: { atk, def, spd, trn } } } · lv 는 지금 고른 함대(id)의 단계
+export const fleetOf = (st, id) => {
+  const f = st.fl && typeof st.fl === "object" ? st.fl : (st.fl = {}), fs = FF.fsOf(st), at = id || st.orb && st.orb.flt || fs.last || "wolf"; f.bp = Math.max(0, +f.bp || 0);
+  if (!f.L) {   // 예전 저장: 행성마다 새로 모으던 강화와 훈장을 옮긴다
+    const o = f.lv && typeof f.lv === "object" ? f.lv : {}, v = {}; for (const k in UPG) v[k] = f.v20 ? o[k] | 0 : Math.ceil((o[k] | 0) * 3.3); f.L = { [at]: v };
+    for (const q in fs.up || {}) { const u = fs.up[q], t = f.L[q] || (f.L[q] = {}); for (const [a, b] of [["a", "atk"], ["d", "def"], ["s", "spd"], ["t", "trn"]]) t[b] = (t[b] | 0) + 2 * (u[a] | 0); }
+    f.bp += 12 * (fs.pt | 0); delete fs.up; delete fs.pt; delete f.v20; delete f.up; delete f.q; delete f.n;
+  }
+  f.lv = f.L[at] || (f.L[at] = {}); for (const k in UPG) f.lv[k] = clamp(f.lv[k] | 0, 0, UPG[k].max); return f;
 };
-export const upCost = (st, k) => Math.floor(UPG[k].c + UPG[k].s * fleetOf(st).lv[k]);
-export const canUp = (st, k) => { const f = fleetOf(st); return f.lv[k] >= UPG[k].max ? "최대" : f.bp < upCost(st, k) ? "포인트 부족" : ""; };
+export const upCost = (st, k, id) => Math.floor(UPG[k].c + UPG[k].s * fleetOf(st, id).lv[k]);
+export const canUp = (st, k, id) => { const f = fleetOf(st, id); return f.lv[k] >= UPG[k].max ? "최대" : f.bp < upCost(st, k, id) ? "포인트 부족" : ""; };
 const upSpec = (st) => { const L = fleetOf(st).lv; return { gun: L.atk * 0.2, hull: L.def * 0.17, sh: L.def * 0.12, eng: L.spd * 0.16, trn: L.trn * 0.3 }; };
 // 능력치를 하나 올린다. B 를 주면 싸우는 중인 전투에 바로 적용한다
-export function buyUp(st, k, B) {
-  if (!UPG[k] || canUp(st, k)) return false; const f = fleetOf(st); f.bp -= upCost(st, k); f.lv[k]++; if (!B || B.over) return true;
+export function buyUp(st, k, B, id) {
+  if (!UPG[k] || canUp(st, k, id)) return false; const c = upCost(st, k, id), f = fleetOf(st, id); f.bp -= c; f.lv[k]++; if (!B || B.over) return true;
   const u = upSpec(st), U = B.up, o = { hull: U.hull, sh: U.sh }; U.gun = 1 + 0.15 * u.gun; U.hull = 1 + 0.18 * u.hull; U.sh = 1 + 0.25 * u.sh; U.eng = 1 + 0.15 * u.eng;
   if (k === "def") for (const s of B.S) if (!s.side && !s.dead && s.k !== "sta") { const a = U.hull / o.hull, b = U.sh / o.sh; s.hpM *= a; s.shM *= b; s.hp = Math.min(s.hpM, s.hp * a + s.hpM * 0.08); s.sh = Math.min(s.shM, s.sh * b + s.shM * 0.08); }
   if (k === "spd") for (const s of B.S) if (!s.side && s.k !== "sta") s.eg = U.eng;
@@ -430,8 +435,7 @@ export function finishOrbit(st, forced) {
   const p = O.p, win = O.over.win;
   if (win) { st.done[p] = 1; st.stats.won++; if (conquered(st) === 7) st.over = "win"; }
   else { st.lives--; st.stats.lost++; st.tries[p]++; if (st.lives <= 0) st.over = "lose"; }
-  const rep = { p, win, took: win, over: st.over, why: O.over.why, lives: st.lives, t: Math.round(O.t), zw: O.zw, zl: O.zl, epi: win ? STORY[p].epi : "", fp: win ? 3 : 1 };
-  FF.fsOf(st).pt += rep.fp;   // 훈장: 이름난 함대를 키우는 데 쓴다
+  const rep = { p, win, took: win, over: st.over, why: O.over.why, lives: st.lives, t: Math.round(O.t), zw: O.zw, zl: O.zl, epi: win ? STORY[p].epi : "" };
   st.at = -1; st.orb = null;
   return rep;
 }
@@ -463,7 +467,7 @@ const _f = { x: 0, y: 0, z: 0 }, _g = { x: 0, y: 0, z: 0 };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 function mkShip(B, side, tk, fl, x, y, z, yaw) {
-  const k = kOf(tk), rl = rOf(tk), C = CL[k], hk = HPK * (HPC[k] || 1) * (side ? 1.2 : 1), s = { id: B.S.length, side, k, fl, x, y, z, yaw, pit: 0, rol: 0, sp: C.v * 0.35, yr: 0, pr: 0, hp: C.hp * hk, hpM: C.hp * hk, sh: C.sh * hk, shM: C.sh * hk, shT: 99, r: C.len * 0.5, dead: 0,
+  const k = kOf(tk), rl = rOf(tk), C = CL[k], hk = HPK * (HPC[k] || 1) * (side ? 1.2 * FOE_UP[B.p] : 1), s = { id: B.S.length, side, k, fl, x, y, z, yaw, pit: 0, rol: 0, sp: C.v * 0.35, yr: 0, pr: 0, hp: C.hp * hk, hpM: C.hp * hk, sh: C.sh * hk, shM: C.sh * hk, shT: 99, r: C.len * 0.5, dead: 0,
     tgt: -1, fT: rnd(B) * 0.6, fc: [], ff: [], bc: 0.2 + rnd(B) * 0.4, bT: 0, bt: -1, bx: 0, by: 0, bz: 0, tcd: rnd(B) * 0.5, mcd: 3 + rnd(B) * 8, fi: 0, fh: C.hang || 0, lcd: 0, rcd: 0, warp: 0, slot: [0, 0, 0], thr: 0.7, bdmg: 1, mine: 0, lk: 1, vk: 1, tuk: 1, nosh: 0, wp: wpOf(k), rl, cov: 1, covBy: -1, hid: 0, fixT: -1 };
   if (rl) { s.wp.mod = 1; s.mh = s.hpM * 0.4; }
   B.S.push(s); return s;
@@ -648,6 +652,7 @@ function hurt(B, e, dmg, src) {
   if (e.mkT > B.t) dmg *= 1.6;
   if (EASE[B.p] !== 1) dmg *= e.side ? EASE[B.p] : 1 / EASE[B.p];
   if (!e.side && !e.me) dmg *= 1.14;   // 적 포가 조금 더 맵다
+  if (!e.side) dmg *= FOE_UP[B.p];
   if (!e.side && B.gm) dmg *= B.gm.dmg; else if (e.side && B.up) dmg *= B.up.gun;
   if (!(src && src.me)) dmg *= wxAim(B, e.side ? 0 : 1);
   if (!B.cmd && B.adv && e.k !== "sta") dmg *= 1 + (e.side ? 1 : -1) * B.adv * (src && src.me && e.side ? ADVK * 0.6 : ADVK);   // 직접 참전: 대형 상성이 포화의 무게를 가른다 (드론의 공격에도)
@@ -1546,7 +1551,7 @@ export function zoneOutcome(B) {
 export { ratio as ratio_ };
 
 // ── 지휘만 할 때 ── 드론 대신 함대가 임무를 해 나간다: 집중 표적 가까이에 우리 함선이 있으면 부위를 하나씩 부수고, 신호점도 함대가 지난다
-const CMDK = 1.16;
+const CMDK = 1.23;
 export function setFocus(B, id) { const s = B.S[id]; B.focus = s && !s.dead && s.side === 1 && s.id !== B.focus ? id : -1; return B.focus; }
 function helmTick(B, dt) {
   const t = B.focus >= 0 ? B.S[B.focus] : null; if (t && t.dead) B.focus = -1;

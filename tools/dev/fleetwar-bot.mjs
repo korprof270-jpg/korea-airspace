@@ -13,7 +13,8 @@ for (const p of PL) {
   const row = [];
   for (let n = 0; n < N; n++) {
     const st = FW.newState(DIFF, (R() * 2 ** 31) | 0); for (let j = 0; j < p; j++) st.done[j] = 1;
-    FW.enter(st, p); st.orb.flt = process.env.FLT || FW.FF.FLEETS[(R() * 6) | 0].id; const FM = ["atk", "def", "str", "sig"];
+    FW.enter(st, p); st.orb.flt = process.env.FLT || FW.FF.FLEETS[(R() * FW.FF.FLEETS.length) | 0].id; { const f = FW.fleetOf(st), v = Math.min(20, Math.round((process.env.LV !== undefined ? +process.env.LV : 1) * [0, 6.5, 10.3, 13.3, 15.8, 18, 20][p])); for (const k in f.lv) f.lv[k] = v; }   // 앞 행성에서 쌓은 강화 (LV=0 이면 하나도 안 키운 함대)
+    const FM = ["atk", "def", "str", "sig"];
     const zs = FW.zonesOf(p);
     for (let i = 0; i < zs.length; i++) {
       { const spec0 = FW.zoneSpec(st, i), f = process.env.FORM || (process.env.BAD ? FW.FF.BEATS[spec0.foe.form] : process.env.SMART ? FM.find((k) => FW.FF.BEATS[k] === spec0.foe.form) : FM[(R() * 4) | 0]); st.dep = { h: 2, form: f, cells: (FW.FF.CELLS[FW.FF.BASEFORM(f, FW.FF.fleetById(st.orb.flt))]).slice() }; }   // 대형: FORM=atk 고정 · SMART=1 상성을 맞춘다 · BAD=1 불리한 상성만 · 없으면 아무거나

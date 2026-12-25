@@ -33,17 +33,18 @@ export function shipFx(k, rl, row, form, sig) {
 export const edgeOf = (a, b) => (BEATS[a] === b ? 1 : BEATS[b] === a ? -1 : 0);
 export const EDGE = [0.4, 1, 1.75];   // 상성이 불리 · 비김 · 유리할 때 대형 효과의 배율
 
-// ── 이름난 함대 ── a 공격 · d 방어 · s 기동 · t 훈련 (1~10). sig 고유 대형(바탕 대형에 덧붙는 값)
+// ── 휴마 연합의 국가 함대 ── 나라마다 강점과 약점, 배의 생김새(fleetwarmap.js NATS)가 다르다. a 공격 · d 방어 · s 기동 · t 훈련 (1~10). sig 고유 대형(바탕 대형에 덧붙는 값)
 export const FLEETS = [
-  { id: "wolf", n: "이리떼 함대", c: "#ff9a5a", a: 8, d: 3, s: 8, t: 6, best: "atk", say: "공격력과 기동력이 높아 선제공격에 유리하다. 방어는 약하다", sig: { n: "이리떼", form: "atk", g: 0.08, v: 0.1, sh: { des: 1.5, cru: 1.15 }, tip: "구축함과 순양함의 화력이 크게 오른다" } },
-  { id: "rock", n: "너럭바위 함대", c: "#8fb0c8", a: 4, d: 9, s: 3, t: 6, best: "def", say: "방어력이 가장 높아 버티는 싸움에 유리하다. 이동은 느리다", sig: { n: "통바위", form: "def", d: 0.12, g: 0.02, sh: { bat: 1.15, shd: 1.2, des: 1.6 }, tip: "구축함 같은 작은 배도 방어 효과를 크게 받는다" } },
-  { id: "pole", n: "북극성 함대", c: "#8fe8ff", a: 6, d: 6, s: 5, t: 10, best: "all", say: "훈련도가 가장 높아 대형을 빨리 바꾸고 잘 흐트러지지 않는다", sig: { n: "한 몸", form: "str", g: 0.05, d: 0.06, sh: { bat: 1.7, flag: 1.4 }, tip: "움직임이 둔한 전함과 기함도 대형 효과를 크게 받는다" } },
-  { id: "hawk", n: "매눈 함대", c: "#ffe08a", a: 7, d: 4, s: 4, t: 7, best: "str", say: "사거리가 길어 원거리 포격에 유리하다. 근접전에는 약하다", rng: 1.12, sig: { n: "먼눈", form: "str", g: 0.12, d: -0.05, sh: { bat: 1.6 }, tip: "전함의 포격 화력이 크게 오르고 방어는 조금 내려간다" } },
-  { id: "hive", n: "벌집 함대", c: "#ffc861", a: 5, d: 5, s: 6, t: 5, best: "str", say: "전투기를 45% 더 띄워 제공권 장악에 유리하다", hang: 1.45, sig: { n: "벌집", form: "def", g: 0.1, d: -0.06, sh: { car: 2.2, aa: 1.4 }, tip: "항모와 방공함의 효과가 크게 오른다" } },
-  { id: "fog", n: "밤안개 함대", c: "#b79cff", a: 6, d: 3, s: 9, t: 8, best: "str", say: "빠른 기동력으로 기습과 측면 공격에 유리하다. 방어는 약하다", dodge: 0.1, sig: { n: "옆구리", form: "atk", d: 0.14, v: 0.16, sh: { cru: 1.2 }, tip: "이동 속도가 크게 오르고 쐐기의 방어 약점이 줄어든다" } },
+  { id: "pole", nat: "대한민국", n: "호랑이 함대", c: "#6fb4ff", a: 6, d: 6, s: 5, t: 10, best: "all", say: "훈련도가 가장 높아 대형을 빨리 바꾸고 잘 흐트러지지 않는다. 두드러진 한 방은 없다", sig: { n: "거북진", form: "str", g: 0.05, d: 0.06, sh: { bat: 1.7, flag: 1.4 }, tip: "움직임이 둔한 전함과 기함도 대형 효과를 크게 받는다" } },
+  { id: "hive", nat: "미국", n: "독수리 함대", c: "#a9c0de", a: 5, d: 5, s: 6, t: 5, best: "str", say: "전투기를 45% 더 띄워 제공권을 쉽게 잡는다. 항모를 잃으면 급격히 약해진다", hang: 1.45, sig: { n: "독수리 둥지", form: "def", g: 0.1, d: -0.06, sh: { car: 2.2, aa: 1.4 }, tip: "항모와 방공함의 효과가 크게 오른다" } },
+  { id: "wolf", nat: "브라질", n: "재규어 함대", c: "#ffcf4a", a: 8, d: 3, s: 8, t: 6, best: "atk", say: "공격력과 기동력이 높아 선제공격에 유리하다. 방어가 약해 오래 끌면 불리하다", sig: { n: "이리떼", form: "atk", g: 0.08, v: 0.1, sh: { des: 1.5, cru: 1.15 }, tip: "구축함과 순양함의 화력이 크게 오른다" } },
+  { id: "rock", nat: "독일", n: "검은곰 함대", c: "#d8a840", a: 4, d: 9, s: 3, t: 6, best: "def", say: "방어력이 가장 높아 버티는 싸움에 유리하다. 이동이 느려 측면을 내주기 쉽다", sig: { n: "통바위", form: "def", d: 0.12, g: 0.02, sh: { bat: 1.15, shd: 1.2, des: 1.6 }, tip: "구축함 같은 작은 배도 방어 효과를 크게 받는다" } },
+  { id: "hawk", nat: "영국", n: "사자 함대", c: "#ff8088", a: 7, d: 4, s: 4, t: 7, best: "str", say: "사거리가 길어 먼저 때리기 좋다. 적이 붙으면 약하다", rng: 1.12, sig: { n: "먼눈", form: "str", g: 0.12, d: -0.05, sh: { bat: 1.6 }, tip: "전함의 포격 화력이 크게 오르고 방어는 조금 내려간다" } },
+  { id: "fog", nat: "프랑스", n: "수탉 함대", c: "#8fa8ff", a: 6, d: 3, s: 9, t: 8, best: "str", say: "가장 빠르고 잘 피해 기습과 측면 공격에 유리하다. 정면 포격전에는 약하다", dodge: 0.1, sig: { n: "옆구리", form: "atk", d: 0.14, v: 0.16, sh: { cru: 1.2 }, tip: "이동 속도가 크게 오르고 쐐기의 방어 약점이 줄어든다" } },
+  { id: "crane", nat: "일본", n: "두루미 함대", c: "#f0f0ea", a: 8, d: 3, s: 5, t: 9, best: "str", say: "순양함 포격이 정확하고 훈련도가 높다. 장갑이 얇아 집중 포화에 약하다", sig: { n: "학익진", form: "str", g: 0.1, sh: { cru: 1.5, mis: 1.3 }, tip: "순양함이 양옆에서 한 표적을 때린다" } },
+  { id: "tusk", nat: "인도", n: "코끼리 함대", c: "#ff9f50", a: 6, d: 8, s: 4, t: 3, best: "def", say: "장갑이 두껍고 지원함의 효과가 크다. 훈련도가 낮아 대형이 자주 흐트러진다", sig: { n: "상아진", form: "def", g: 0.08, d: 0.05, sh: { sup: 1.8, cru: 1.3 }, tip: "지원함과 순양함이 대형 효과를 크게 받는다" } },
 ];
 export const STATS = [["a", "공격"], ["d", "방어"], ["s", "기동"], ["t", "훈련"]];
-export const UPMAX = 4;   // 능력치마다 올릴 수 있는 횟수
 // 행성마다 핵심 구역을 지키는 적의 이름난 함대
 export const FOES = [
   { n: "불씨 돌격대", a: 6, d: 3, s: 8, t: 4, best: "atk", say: "기동력이 높다. 훈련도와 방어가 낮다" },
@@ -58,12 +59,9 @@ export const fleetById = (id) => FLEETS.find((f) => f.id === id) || null;
 export const drillOf = (t) => clamp(0.2 + t * 0.08, 0.2, 1);
 export const drillN = (q) => (q >= 0.88 ? "정예" : q >= 0.7 ? "숙련" : q >= 0.5 ? "보통" : "오합지졸");
 
-// ── 저장 (st.fs): 훈장 pt · 함대마다 올린 능력치 up ──
-export function fsOf(st) { const f = st.fs && typeof st.fs === "object" ? st.fs : (st.fs = { pt: 0, up: {} }); if (!f.up) f.up = {}; f.pt = f.pt | 0; return f; }
-export function statOf(st, id) { const F = fleetById(id); if (!F) return null; const u = fsOf(st).up[id] || {}, o = { id }; for (const [k] of STATS) o[k] = F[k] + (u[k] || 0); return o; }
-export const upSum = (st, id) => Object.values(fsOf(st).up[id] || {}).reduce((a, n) => a + (n | 0), 0);
-// cap: 파일럿 레벨 (한 함대에 올린 능력치 합이 넘지 못한다)
-export function upFleet(st, id, k, cap = 99) { if (upSum(st, id) >= cap) return false; const f = fsOf(st), u = f.up[id] || (f.up[id] = {}); if (f.pt < 1 || !fleetById(id) || !STATS.some((q) => q[0] === k) || (u[k] || 0) >= UPMAX) return false; u[k] = (u[k] || 0) + 1; f.pt--; return true; }
+// ── 저장 (st.fs) ── last 마지막에 고른 함대. 강화 단계는 fleetwarcore.js fleetOf 가 함대마다 따로 둔다
+export function fsOf(st) { return st.fs && typeof st.fs === "object" ? st.fs : (st.fs = {}); }
+export function statOf(st, id) { const F = fleetById(id); if (!F) return null; const o = { id }; for (const [k] of STATS) o[k] = F[k]; return o; }
 
 // ── 육각 구역 ── 한 변 500, 이웃 사이 866
 export const HC = 13, HR = 7, HEXN = HC * HR, HEXS = 500, HEXD = 866;
