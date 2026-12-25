@@ -88,13 +88,15 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   chk(lay.clipped === 0, `구역 라벨이 화면 밖으로 잘리지 않는다 (잘림 ${lay.clipped})`);
   chk(lay.ov2 === 0, `구역 라벨끼리 겹치지 않는다 (겹침 ${lay.ov2})`, true);
   chk(lay.picks === lay.n, `표지 근처를 탭하면 그 구역이 잡힌다 (${lay.picks}/${lay.n})`);
-  chk(lay.extras >= 2 && lay.tags.every((t) => t), `궤도선·위성·구역 자리 표기 (${lay.tags.join(" / ")})`);
+  // 정찰: 못 본 적의 숫자는 화면에 나오지 않고, 정찰하면 나온다. 함선은 우리 거점에만 산다
+  const fog = await page.evaluate(async () => { const FW = await import("./js/fleetwarcore.js"), u = window.__game.ui, st = FW.load(), O = st.orb, i = O.Z.findIndex((_, k) => FW.canScout(O, k)), h = () => document.querySelectorAll(".zlab u")[i].textContent; u.a_fwzone(i); const a = h(); let g = 0; while (O.scn > 0 && !FW.vis(O, i) && g++ < 2) u.a_fwscout(); const b = h(); u.a_fwzone(0); FW.fleetOf(st).bp += 26; const n = FW.shipsAt(O, 0); u.a_fwship("bat"); u.a_fwzone(i); const w = FW.shopWhy(st, i, "des"); return { a, b, ok: FW.vis(O, i), n: FW.shipsAt(O, 0) - n, w }; });
+  chk(fog.a === "?" && (!fog.ok || /\d/.test(fog.b)), `안개와 정찰 (${fog.a} → ${fog.b})`); chk(fog.n === 1 && !!fog.w, "함선 구매: 우리 거점에만 배치");
   chk(lay.anim === 0, "궤도 화면에 무한 반복 CSS 애니메이션 없음");
   const o1 = await IN("const s = FW.load(); return { n: s.orb.Z.length, own: s.orb.Z.map((z) => z.own).join(''), home: s.orb.Z.findIndex((z) => z.home) }");
   chk(o1.n === Z.list, `전황: 구역 ${o1.n} · 점유 ${o1.own}`);
-  // 궤도 전황은 자동으로 흐른다
-  const a0 = await IN("const s = FW.load(); return s.orb.t || 0"); await wait(2500);
-  const a1 = await IN("const s = FW.load(); return s.orb.t || 0"); chk(a1 > a0, "궤도 전황이 자동으로 흐른다");
+  // 전황은 저절로 흐르지 않는다: 차례를 넘겨야 바뀐다
+  const sg = "const s = FW.load(); return s.orb.turn + '/' + s.orb.Z.map((z) => z.own + ':' + z.a.toFixed(2) + ':' + z.e.toFixed(2)).join()"; const a0 = await IN(sg); await wait(2500);
+  chk((await IN(sg)) === a0, "차례를 넘기기 전에는 전황이 그대로다"); await page.evaluate(() => window.__game.ui.a_fwskip()); chk((await IN(sg)) !== a0, "차례를 넘기면 전황이 바뀐다");
 
   // ── 3) 출격
   await page.evaluate(() => { const u = window.__game.ui; u.a_fwzone(1); });

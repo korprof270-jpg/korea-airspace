@@ -401,6 +401,7 @@ export class HoloUI {
       this.q.push(P);
     } else if (e.t === "alert") this.q.push({ kind: "alert", title: e.sd ? "적 신호" : "아군 신호", line: e.txt, big: e.big, sd: e.sd, k: e.big ? "bat" : "cru", age: -(e.delay || 0), dur: 4.2, ref: -1, shrink: 0 });
     else if (e.t === "hero") { const H = FH.heroById(e.id); this.q.push({ kind: "hero", h: H, title: e.sd ? "적 영웅 합류" : "아군 영웅 합류", line: H.n, sub: `${FH.FAC[H.fac].n} · ${H.fl}`, sk: H.sk.n, tip: H.sk.tip, sd: e.sd, k: e.k, age: 0, dur: 5.5, ref: -1, shrink: 0 }); }
+    else if (e.t === "com") { if (!this.pan && !this.q.length) this.q.push({ kind: "say", h: e.id ? FH.heroById(e.id) : null, title: `${e.n} · ${e.fl}`, line: e.txt, sd: 0, age: 0, dur: 5.2, ref: -1, shrink: 0 }); }
     else if (e.t === "arrive") this.notes.push({ txt: e.txt, sd: e.sd, age: 0, dur: 3.4, big: e.big || e.giant });
     else if (e.t === "note") this.notes.push({ txt: e.txt, sd: e.sd || 0, res: e.res, age: 0, dur: 3.2 });
     else if (e.t === "phdone") { if (this.icon) this.icon.done = e.ok ? 1 : -1; if (e.tl) this.notes.push({ txt: e.ok ? "작전 성공" : "시간 초과", sd: e.ok ? 0 : 1, age: 0, dur: 3.2, res: e.ok ? 1 : -1 }); }
@@ -429,17 +430,21 @@ export class HoloUI {
     g.save();
     const P = this.pan;
     if (P && P.age >= 0) {
-      const big = P.kind === "op", hr = P.kind === "hero", W0 = (big ? 310 : hr ? 372 : 230) * u, H0 = (big ? 128 : hr ? 100 : 78) * u, X0 = L.l + 8 * u, Y0 = L.t + 6 * u;
+      const big = P.kind === "op", hr = P.kind === "hero", sy = P.kind === "say", W0 = (big ? 310 : hr ? 372 : sy ? 300 : 230) * u, H0 = (big ? 128 : hr ? 100 : sy ? 62 : 78) * u, X0 = L.l + 8 * u, Y0 = L.t + 6 * u;
       const ex = sstep(P.age / 0.5), sh = sstep((P.age - P.dur) / 0.7);
       let x = X0, y = Y0, w = W0, hh = H0 * ex, a = Math.min(1, P.age / 0.4) * 0.92;
-      if (sh > 0) { const ic = this._iconRect(h), k = sh; x = X0 + (ic.x - X0) * k; y = Y0 + (ic.y - Y0) * k; w = W0 + (ic.w - W0) * k; hh = H0 + (ic.h - H0) * k; a = 0.92 * (1 - k * 0.6); }
+      if (sy) a *= 1 - sh; else if (sh > 0) { const ic = this._iconRect(h), k = sh; x = X0 + (ic.x - X0) * k; y = Y0 + (ic.y - Y0) * k; w = W0 + (ic.w - W0) * k; hh = H0 + (ic.h - H0) * k; a = 0.92 * (1 - k * 0.6); }
       const tint = P.kind !== "op" && P.sd ? HRED : col;
       this._box(g, x, y, w, hh, a, tint, u);
       if (ex > 0.7 || sh > 0) {
         g.save(); g.beginPath(); g.rect(x, y, w, hh); g.clip(); g.globalAlpha *= a * (1 - sh);
         const ct = sstep((P.age - 0.3) / 0.4);
         g.globalAlpha *= ct;
-        if (hr) {
+        if (sy) {
+          const fs = 50 * u, face = P.h && FH.drawFace(g, P.h, x + 6 * u, y + 6 * u, fs), tx = x + (face ? 64 : 10) * u, mw = w - (tx - x) - 8 * u; h.text(P.title, tx, y + 17 * u, { size: 11, color: "#ffe2a8", shadow: false });
+          if (!P.ls) { g.font = `600 ${12.5 * u}px sans-serif`; P.ls = []; let s = ""; for (const k of P.line.split(" ")) { const n = s ? s + " " + k : k; if (s && g.measureText(n).width > mw * 0.97) { P.ls.push(s); s = k; } else s = n; } P.ls.push(s); }
+          P.ls.slice(0, 2).forEach((s, i) => h.text(s, tx, y + (34 + i * 17) * u, { size: 12.5, color: "#eaffff", shadow: false }));
+        } else if (hr) {
           const fs = 84 * u; if (FH.drawFace(g, P.h, x + 8 * u, y + 8 * u, fs)) { g.strokeStyle = tint; g.lineWidth = u; g.strokeRect(x + 8 * u, y + 8 * u, fs, fs); }
           const tx = x + 102 * u; h.text(P.title, tx, y + 18 * u, { size: 11, color: tint, shadow: false }); h.text(P.line, tx, y + 39 * u, { size: 18, color: "#eaffff", shadow: false }); h.text(P.sub, tx, y + 56 * u, { size: 11.5, color: "#bfe9f5", shadow: false }); h.text(P.sk, tx, y + 74 * u, { size: 12.5, color: "#ffe08a", shadow: false }); h.text(P.tip, tx, y + 90 * u, { size: 10.5, color: "#d5eef6", shadow: false });
         } else {

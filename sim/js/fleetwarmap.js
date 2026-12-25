@@ -1,6 +1,6 @@
 // 함대전 우주 전장(3D)
 //  · SpaceBattle: 구역 전투 하나(fleetwarcore 의 B)를 그린다. 호스트 모드(host)면 드론 세션의 월드 장면 안, 축척 K 로 줄인 그룹에 함선 · 포화 · 폭발 · 증원 전이 · 주포 지원(충전 → 발사)을 그린다
-//  · OrbitView: 행성 주위 구역 선택 화면 — 행성과 구역 표지, 구역마다 작은 함대전
+//  · OrbitView: 행성 작전 지도 — 구역마다 맡은 땅과 양쪽 병력, 다음 공격과 지원의 화살
 //  · 함선: 진영 × 함급마다 InstancedMesh 한 묶음 + 전투기 떼. 화면 전체 번쩍임 · 강한 흔들림 없음
 import * as THREE from "../vendor/three.module.min.js";
 import * as FW from "./fleetwarcore.js";
@@ -897,171 +897,6 @@ export class SpaceBattle {
   }
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  OrbitView — 행성 주위 구역 선택 화면. 구역마다 작은 함대전이 실제로 돌아간다 (병력 수만큼 함선 · 포화 · 폭발)
-//  · 구역 표지: 소유 색 고리 · 지형(암석 · 구름 · 정거장 · 잔해) · 구역을 잇는 항로
-//  · 입력: pick(px, py) → 구역 번호 · drag(dx) 로 살짝 돌려 본다 · project(i) 로 HTML 이름표 자리를 얻는다
-// ══════════════════════════════════════════════════════════════════════════
-const OCAP = 24, OZ = 7, BOLTN = 56, BOOMN = 36;
-const OCOL = { 1: 0x4fe0ff, "-1": 0xff5a40, 0: 0xb8c0d0 };
-const ROCKK = ["rock", "debris", "ice", "shade", "mine"], CLOUDK = { cloud: 0x7aa0c8, dust: 0xa87850, storm: 0x5a6688, acid: 0xb8a23c, heat: 0xc8683a, glare: 0xd8c8a0 };
-export class OrbitView {
-  constructor(q = "med") {
-    this.Q = QN[q] || QN.med; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x01030a);
-    this.camera = new THREE.PerspectiveCamera(46, 2, 0.1, 400); this.W = 1; this.H = 1; this.t = 0; this.p = -1; this.yaw = 0; this.yawT = 0; this.sel = -1; this.O = null; this.zd = []; this.zg = [];
-    const sc = this.scene, sun = new THREE.DirectionalLight(0xffffff, 2.6); sun.position.set(-6, 5, 8); sc.add(sun); this.sun = sun; sc.add(new THREE.HemisphereLight(0xbfd4ff, 0x20283a, 1.0));
-    const n = 700, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { const a = hsh(i, 1) * PI * 2, y = hsh(i, 2) * 2 - 1, r = Math.sqrt(1 - y * y), k = 0.3 + 0.7 * Math.pow(hsh(i, 3), 3); pos.set([Math.cos(a) * r * 150, y * 150, Math.sin(a) * r * 150], i * 3); col.set([k, k * 0.95, k * (0.85 + 0.2 * hsh(i, 4))], i * 3); }
-    const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(pos, 3)); sg.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, fog: false })); sc.add(this.stars);
-    this.root = new THREE.Group(); sc.add(this.root);
-    this.hull = rustMat(toonMat({ color: 0xffffff, vertexColors: true, spec: 0.6, shine: 60, rim: 0.5, rimEdge: 0.5, metal: true, env: 0.8, soft: 0.7, sheen: 0.3, side: THREE.DoubleSide }), 1, 0.9, 0.7);
-    this.glowM = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false });
-    this.cls = {};
-    for (const [k, sc0] of [["cru", 0.3], ["des", 0.2], ["flag", 0.62]]) for (const e of [0, 1]) {
-      const g = hullGeo(k, e, 0), cap = OZ * OCAP, im = new THREE.InstancedMesh(g.hull, this.hull, cap); im.count = 0; im.frustumCulled = false; this.root.add(im);
-      let gm = null; if (g.glow) { gm = new THREE.InstancedMesh(g.glow, this.glowM, cap); gm.count = 0; gm.frustumCulled = false; this.root.add(gm); }
-      this.cls[k + e] = { im, gm, n: 0, s: sc0, e };
-    }
-    const bx = new THREE.BoxGeometry(1, 1, 1), mk = (g, n, ro) => { const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial(add({ color: 0xffffff })), n); m.count = 0; m.frustumCulled = false; m.renderOrder = ro; m.setColorAt(0, _c.set(0)); this.root.add(m); return m; };
-    this.boltM = mk(bx, BOLTN, 5); this.boomM = mk(new THREE.IcosahedronGeometry(1, 1), BOOMN, 6);
-    this.bolts = []; this.booms = []; this.prev = [];
-    this.planetM = null; this.ringM = null; this.hits = []; this.ray = new THREE.Raycaster(); this.lines = null;
-  }
-  // 행성 · 구역 표지를 다시 만든다
-  set(p, O) {
-    this.p = p; this.O = O; const Zd = FW.zonesOf(p), root = this.root;
-    for (const o of [this.planetM, this.ringM, this.lines, ...this.zg]) if (o) { root.remove(o); o.traverse((x) => { if (x.geometry) x.geometry.dispose(); if (x.material && x.material !== this.hull) { if (x.material.map) x.material.map.dispose(); x.material.dispose(); } }); }
-    this.zg = []; this.hits = []; this.prev = Zd.map(() => [0, 0]); this.bolts.length = 0; this.booms.length = 0;
-    const R = 1.5 + 0.35 * FW.PLANETS[p].r, tex = planetTexture(p, 512);
-    this.planetM = new THREE.Mesh(new THREE.SphereGeometry(R, 56, 36), new THREE.MeshLambertMaterial({ map: tex })); this.planetM.rotation.z = [0.03, 0.05, 0.41, 0.44, 0.05, -0.2, 0.3][p]; root.add(this.planetM); this.R = R;
-    if (p === 5) { this.ringM = new THREE.Mesh(ringGeo(R * 1.28, R * 2.2, 96), new THREE.MeshBasicMaterial({ map: ringTexture(), transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.85 })); this.ringM.rotation.x = 1.38; root.add(this.ringM); }
-    const lp = [], lc = [];
-    Zd.forEach((d, i) => {
-      const g = new THREE.Group(), P = FW.zonePos(p, i, 0); g.position.set(P[0], P[1], P[2]); root.add(g); this.zg.push(g);
-      const ring = new THREE.Mesh(new THREE.RingGeometry(1.12, 1.2, 64), new THREE.MeshBasicMaterial(add({ color: 0xffffff, opacity: 0.8, side: THREE.DoubleSide }))); ring.rotation.x = -PI / 2; g.add(ring); g.userData.ring = ring;
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(1.12, 48), new THREE.MeshBasicMaterial(add({ color: 0xffffff, opacity: 0.05, side: THREE.DoubleSide }))); disc.rotation.x = -PI / 2; g.add(disc); g.userData.disc = disc;
-      
-      this._feature(g, d, i);
-      for (const j of d.adj) if (j > i) { lp.push(0, 0, 0, 0, 0, 0); lc.push(1, 1, 1, 1, 1, 1); }
-    });
-    const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3)); lg.setAttribute("color", new THREE.Float32BufferAttribute(lc, 3));
-    this.lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial(add({ vertexColors: true, opacity: 0.5 }))); root.add(this.lines);
-    this._links = []; Zd.forEach((d, i) => { for (const j of d.adj) if (j > i) this._links.push([i, j]); });
-    this._orbitExtras(p, Zd);
-  }
-  // 궤도선 · 위성 · 태양 방향: 구역이 왜 거기 있는지 보이게 (구역 자리에 쓰인 궤도와 위성 궤도를 가는 선으로)
-  _orbitExtras(p, Zd) {
-    const root = this.root, OB = FW.ORBIT[p], rad = new Set();
-    if (this.ext) { root.remove(this.ext); this.ext.traverse((x) => { if (x.geometry) x.geometry.dispose(); if (x.material && x.material.dispose) x.material.dispose(); }); }
-    const ext = (this.ext = new THREE.Group()); root.add(ext);
-    for (const z of OB.zones) if (z[0] === "orb" || z[0] === "ring") rad.add(z[1]);
-    const ring = (r, op, col) => { const pts = []; for (let i = 0; i <= 96; i++) { const a = (i / 96) * PI * 2; pts.push(new V3(Math.cos(a) * r, 0, Math.sin(a) * r)); } const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial(add({ color: col, opacity: op }))); ext.add(l); };
-    for (const r of rad) ring(r, 0.2, 0x7fb8d8);
-    this.moons = OB.moons.map((m) => { ring(m.a, 0.14, 0x9fb0c0); const mm = new THREE.Mesh(new THREE.SphereGeometry(m.sz * 1.8, 18, 12), new THREE.MeshLambertMaterial({ color: m.col })); ext.add(mm); return mm; });
-    // 위성·라그랑주 연결선(행성 ↔ 위성, 위성 곁 구역 ↔ 위성) + 태양 방향선
-    const n = 2 + OB.zones.length * 2 + OB.moons.length * 2; this.auxN = n;
-    const ag = new THREE.BufferGeometry(); ag.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(n * 3 * 2), 3));
-    this.aux = new THREE.LineSegments(ag, new THREE.LineDashedMaterial(add({ color: 0x9fd4ec, opacity: 0.28, dashSize: 0.18, gapSize: 0.14 }))); this.aux.frustumCulled = false; ext.add(this.aux);
-    const sa = OB.sun * PI / 180; this.sunDir = new V3(Math.cos(sa), 0.35, Math.sin(sa)).normalize(); this.sun.position.copy(this.sunDir).multiplyScalar(12);
-    if (OB.zones.some((z) => z[0] === "sun")) { const sm = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff0c0, fog: false })); sm.position.copy(this.sunDir).multiplyScalar(9.6); sm.position.y = 0; ext.add(sm); this.sunMark = sm; }
-  }
-  _feature(g, d, i) {
-    const k = d.k, r = (a) => hsh(i * 13 + a, this.p + 5);
-    if (ROCKK.includes(k) || k === "open" || k === "lane") {
-      const n = k === "open" || k === "lane" ? 6 : 16, rg = new THREE.IcosahedronGeometry(1, 0), m = new THREE.MeshLambertMaterial({ color: k === "ice" ? 0xc8d6e6 : k === "shade" ? 0x3a3c46 : 0x7a6e60, flatShading: true });
-      const im = new THREE.InstancedMesh(rg, m, n); for (let j = 0; j < n; j++) { const a = r(j) * PI * 2, rr = 0.5 + r(j + 30) * 0.9, s = 0.04 + r(j + 60) * 0.1; _m.compose(_v.set(Math.cos(a) * rr, (r(j + 90) - 0.5) * 0.5, Math.sin(a) * rr), _q.identity(), _s.set(s, s * 0.7, s)); im.setMatrixAt(j, _m); } g.add(im);
-      if (k === "mine") for (let j = 0; j < 8; j++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff5a3a })); s.position.set((r(j + 5) - 0.5) * 1.6, (r(j + 6) - 0.5) * 0.4, (r(j + 7) - 0.5) * 1.6); g.add(s); }
-    } else if (CLOUDK[k] !== undefined) {
-      for (let j = 0; j < 3; j++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.55 + r(j) * 0.25, 14, 10), new THREE.MeshBasicMaterial({ color: CLOUDK[k], transparent: true, opacity: 0.16, depthWrite: false })); s.position.set((r(j + 3) - 0.5) * 0.9, (r(j + 6) - 0.5) * 0.3, (r(j + 9) - 0.5) * 0.9); g.add(s); }
-    } else {
-      const m = new THREE.MeshLambertMaterial({ color: 0x8a94a4 }), t = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.035, 8, 28), m); t.rotation.x = PI / 2; g.add(t);
-      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.55, 8), m); g.add(c);
-      const core = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: k === "well" || k === "magnet" ? 0xb070ff : 0x6fe0ff })); core.position.y = 0.3; g.add(core);
-    }
-  }
-  drag(dx) { this.yawT = clamp(this.yawT + dx * 0.004, -0.5, 0.5); }
-  projectMoon(mi, o) {
-    const m = this.moons && this.moons[mi]; if (!m) { o.on = false; return o; }
-    _v.copy(m.position).add(_v2.set(0, -FW.ORBIT[this.p].moons[mi].sz * 1.8 - 0.1, 0)).applyMatrix4(this.root.matrixWorld).project(this.camera);
-    o.x = (_v.x * 0.5 + 0.5) * this.W; o.y = (-_v.y * 0.5 + 0.5) * this.H; o.on = _v.z < 1; return o;
-  }
-  // 탭 판정: 표지 중심에서 화면 거리가 가장 가까운 구역 (넉넉하게 — 손가락 반지름)
-  pick(px, py) {
-    let best = -1, bd = (Math.max(34, Math.min(this.W, this.H) * 0.1)) ** 2; const o = { x: 0, y: 0, on: false };
-    for (let i = 0; i < this.zg.length; i++) { this.project(i, o, 0.25); if (!o.on) continue; const d = (o.x - px) ** 2 + (o.y - py) ** 2; if (d < bd) { bd = d; best = i; } }
-    return best;
-  }
-  project(i, o = { x: 0, y: 0, on: false }, up = 0.9) {
-    const g = this.zg[i]; if (!g) { o.on = false; return o; }
-    _v.copy(g.position).add(_v2.set(0, up, 0)).applyMatrix4(this.root.matrixWorld).project(this.camera);
-    o.x = (_v.x * 0.5 + 0.5) * this.W; o.y = (-_v.y * 0.5 + 0.5) * this.H; o.on = _v.z < 1; return o;
-  }
-  // rect: 화면에서 이 장면이 차지할 자리(px) · W, H: 창 크기
-  update(dt, rect, W, H) {
-    this.W = W; this.H = H; dt = Math.min(dt, 0.1); this.t += dt;
-    const c0 = this.camera, tn = Math.tan((c0.fov * PI) / 360); c0.aspect = W / H;
-    this.dist = Math.max(11, (5.7 * H) / (rect.h * tn), (8.6 * H) / (rect.w * tn));
-    c0.setViewOffset(W, H, W / 2 - (rect.x + rect.w / 2), H / 2 - (rect.y + rect.h / 2), W, H);
-    const O = this.O, Zd = FW.zonesOf(this.p); if (!O) return;
-    this.yaw += (this.yawT - this.yaw) * Math.min(1, dt * 3);
-    const a = this.yaw, d = this.dist || 14.5; this.camera.position.set(Math.sin(a) * d * 0.2, d * 0.66, Math.cos(a) * d * 0.75); this.camera.lookAt(0, -0.4, 0.9); this.camera.updateMatrixWorld(true);
-    this.planetM.rotation.y += dt * 0.02;
-    this.zp = this.zp || Zd.map(() => [0, 0, 0]);
-    Zd.forEach((dz, i) => { FW.zonePos(this.p, i, this.t, this.zp[i]); const q = this.zp[i]; this.zg[i].position.set(q[0], q[1], q[2]); });
-    const OB = FW.ORBIT[this.p], mp = [0, 0, 0];
-    OB.moons.forEach((m, mi) => { FW.moonPos(this.p, mi, this.t, mp); this.moons[mi].position.set(mp[0], 0, mp[2]); this.moons[mi].rotation.y += dt * 0.1; });
-    if (this.lines) { const la = this.lines.geometry.attributes.position; this._links.forEach(([i, j], n) => { const a0 = this.zp[i], b0 = this.zp[j]; la.setXYZ(n * 2, a0[0], a0[1], a0[2]); la.setXYZ(n * 2 + 1, b0[0], b0[1], b0[2]); }); la.needsUpdate = true; }
-    if (this.aux) {
-      const ap = this.aux.geometry.attributes.position; let n = 0; const seg = (x0, y0, z0, x1, y1, z1) => { ap.setXYZ(n * 2, x0, y0, z0); ap.setXYZ(n * 2 + 1, x1, y1, z1); n++; };
-      OB.moons.forEach((m, mi) => { if (OB.zones.some((z) => (z[0] === "L" || z[0] === "moon") && z[1] === mi)) { FW.moonPos(this.p, mi, this.t, mp); seg(0, 0, 0, mp[0], 0, mp[2]); } });
-      OB.zones.forEach((z, i) => { if (z[0] === "moon" || z[0] === "L") { FW.moonPos(this.p, z[1], this.t, mp); const q = this.zp[i]; seg(q[0], 0, q[2], mp[0], 0, mp[2]); } else if (z[0] === "sun") { const q = this.zp[i]; seg(0, 0, 0, q[0], 0, q[2]); } });
-      for (let k = n; k < this.auxN; k++) seg(0, 0, 0, 0, 0, 0);
-      ap.needsUpdate = true; this.aux.computeLineDistances();
-    }
-    this.root.updateMatrixWorld(true);
-    for (const k in this.cls) this.cls[k].n = 0;
-    const put = (z, side, kind, x, y, zz, yaw) => { const c = this.cls[kind + side]; if (c.n >= OZ * OCAP) return; _q.setFromEuler(_e.set(0, yaw, 0)); _m.compose(_v.set(x, y, zz), _q, _s.setScalar(c.s)); c.im.setMatrixAt(c.n, _m); if (c.gm) c.gm.setMatrixAt(c.n, _m); c.n++; };
-    const pos = (i, side, j, o) => { // 구역 i 의 side 편 j 번째 함선 자리
-      const P = this.zp[i], sg = side ? 1 : -1, col = j % 4, row = (j / 4) | 0, ph = j * 1.7 + i;
-      o.x = P[0] + sg * (0.3 + row * 0.1) + Math.sin(this.t * 0.45 + ph) * 0.05; o.z = P[2] + (col - 1.5) * 0.2 + Math.cos(this.t * 0.38 + ph) * 0.06; o.y = P[1] + (j % 3 - 1) * 0.07 + Math.sin(this.t * 0.3 + ph) * 0.03; return o;
-    };
-    Zd.forEach((dz, i) => {
-      const z = O.Z[i], na = z.a > 0.08 ? clamp(Math.round(z.a * 1.7), 1, OCAP) : 0, ne = z.e > 0.08 ? clamp(Math.round(z.e * 1.7), 1, OCAP) : 0, pv = this.prev[i];
-      for (const [side, n] of [[0, na], [1, ne]]) {
-        if (n < pv[side]) for (let j = n; j < pv[side] && this.booms.length < BOOMN; j += 2) { pos(i, side, j, _v3); this.booms.push({ x: _v3.x, y: _v3.y, z: _v3.z, t: 0, T: 1.0, s: 0.2, col: side ? 0xff8a50 : 0x9fe8ff }); }
-        pv[side] = n;
-        for (let j = 0; j < n; j++) { const kind = j === 0 && (side ? z.e : z.a) >= 6 ? "flag" : j % 3 === 2 ? "des" : "cru"; pos(i, side, j, _v3); put(z, side, kind, _v3.x, _v3.y, _v3.z, side ? -PI / 2 : PI / 2); }
-      }
-      if (na && ne && this.bolts.length < BOLTN - 4) for (let k = 0; k < 2; k++) if (Math.random() < dt * (2.5 + Math.min(na, ne) * 0.35)) {
-        const ja = (Math.random() * na) | 0, je = (Math.random() * ne) | 0, fromA = Math.random() < 0.5; pos(i, fromA ? 0 : 1, fromA ? ja : je, _v3); pos(i, fromA ? 1 : 0, fromA ? je : ja, _v2);
-        this.bolts.push({ a: _v3.clone(), b: _v2.clone(), t: 0, T: 0.55 + Math.random() * 0.3, col: fromA ? 0x7fe8ff : 0xff7a5a, hit: Math.random() < 0.55 });
-      }
-      const g = this.zg[i], own = z.own, hot = na && ne ? 1 : 0, sel = this.sel === i ? 1 : 0, ring = g.userData.ring;
-      ring.material.color.setHex(OCOL[own]); ring.material.opacity = 0.5 + 0.3 * sel + 0.1 * hot; g.userData.disc.material.color.setHex(OCOL[own]); g.userData.disc.material.opacity = 0.05 + 0.07 * sel;
-      const s = (1 + 0.06 * sel) * 0.8; ring.scale.setScalar(s); g.userData.disc.scale.setScalar(0.8);
-    });
-    // 길 위의 함대: 두 구역 사이를 줄지어 옮겨 간다
-    for (const m of FW.moversOf(O)) {
-      const A = this.zp[m.from], Bp = this.zp[m.to]; if (!A || !Bp) continue; const k0 = clamp(m.t / m.T, 0, 1), side = m.sd === 1 ? 0 : 1, n = clamp(Math.round(m.n * 1.2), 1, 5); m.vk = m.vk === undefined ? k0 : m.vk + (k0 + 0.5 / m.T - m.vk) * Math.min(1, dt * 1.5);
-      const dx = Bp[0] - A[0], dz = Bp[2] - A[2], l = Math.hypot(dx, dz) || 1, yaw = Math.atan2(dx, dz);
-      for (let j = 0; j < n; j++) { const q = clamp(m.vk * 0.84 + 0.08 - j * 0.035, 0, 1), o = (j % 2 ? 1 : -1) * 0.08 * Math.ceil(j / 2); put(null, side, j ? "des" : "cru", A[0] + dx * q + dz / l * o, A[1] + (Bp[1] - A[1]) * q + Math.sin(q * PI) * 0.25, A[2] + dz * q - dx / l * o, yaw); }
-    }
-    for (const k in this.cls) { const c = this.cls[k]; c.im.count = c.n; c.im.instanceMatrix.needsUpdate = true; if (c.gm) { c.gm.count = c.n; c.gm.instanceMatrix.needsUpdate = true; } }
-    // 항로 빛깔
-    if (this.lines) { const ca = this.lines.geometry.attributes.color; this._links.forEach(([i, j], n) => { const oi = O.Z[i].own, oj = O.Z[j].own, c = oi === 1 && oj === 1 ? [0.2, 0.8, 1] : oi === -1 && oj === -1 ? [0.9, 0.25, 0.2] : [0.45, 0.5, 0.62]; ca.setXYZ(n * 2, ...c); ca.setXYZ(n * 2 + 1, ...c); }); ca.needsUpdate = true; }
-    // 포화
-    let nb = 0;
-    for (let i = this.bolts.length - 1; i >= 0; i--) { const b = this.bolts[i]; b.t += dt; if (b.t >= b.T) { if (b.hit && this.booms.length < BOOMN) this.booms.push({ x: b.b.x, y: b.b.y, z: b.b.z, t: 0, T: 0.8, s: 0.09, col: b.col }); this.bolts.splice(i, 1); } }
-    for (const b of this.bolts) { const u = b.t / b.T, A = _v.lerpVectors(b.a, b.b, Math.max(0, u - 0.18)).clone(), Z = _v2.lerpVectors(b.a, b.b, u); _v3.subVectors(Z, A); const len = Math.max(0.01, _v3.length()); _v3.divideScalar(len); _q.setFromUnitVectors(ZAX, _v3); _m.compose(_v4.lerpVectors(A, Z, 0.5), _q, _s.set(0.012, 0.012, len)); this.boltM.setMatrixAt(nb, _m); this.boltM.setColorAt(nb, _c.set(b.col)); nb++; }
-    this.boltM.count = nb; this.boltM.instanceMatrix.needsUpdate = true; if (nb) this.boltM.instanceColor.needsUpdate = true;
-    let nm = 0;
-    for (let i = this.booms.length - 1; i >= 0; i--) { const b = this.booms[i]; b.t += dt; if (b.t >= b.T) { this.booms.splice(i, 1); continue; } }
-    for (const b of this.booms) { const u = b.t / b.T, env = Math.min(1, u / 0.18) * (1 - u) * (1 - u), sz = b.s * (0.5 + 1.8 * Math.sqrt(u)); _q.identity(); _m.compose(_v.set(b.x, b.y, b.z), _q, _s.setScalar(sz)); this.boomM.setMatrixAt(nm, _m); this.boomM.setColorAt(nm, _c.set(b.col).multiplyScalar(env * 0.9)); nm++; }
-    this.boomM.count = nm; this.boomM.instanceMatrix.needsUpdate = true; if (nm) this.boomM.instanceColor.needsUpdate = true;
-  }
-  dispose() { this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); this.hull.dispose(); }
-}
 // ── 배치 판: 전장을 줄 셋 × 열 셋의 홀로그램 판으로 내려다본다 ── 출격 전에는 전대를 칸에 놓고, 지휘만 할 때는 이 판에서 전투가 그대로 이어진다
 const BK = 1 / 500, BSH = 3.3, BPT = 700, BBOLT = 170, BSEG = 1100, BFI = 760, BBOOM = 40, BKS = ["flag", "bat", "cru", "des", "car", "sta"];
 const HSHIP_VS = `varying vec3 vN; varying vec3 vV; varying vec3 vC; varying vec3 vT; varying float vY;
@@ -1075,6 +910,79 @@ const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t
 const vn2 = (x, y, s) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), h = (p, q) => hsh(p + s * 57, q - s * 31); return lp(lp(h(i, j), h(i + 1, j), a), lp(h(i, j + 1), h(i + 1, j + 1), a), b); };
 const fb2 = (x, y, s, o = 4) => { let a = 0.5, r = 0; for (let i = 0; i < o; i++) { r += a * vn2(x, y, s + i); x = x * 2.03 + 3.1; y = y * 2.03 + 1.7; a *= 0.5; } return r / (1 - a * 2 + 1e-9) * 1; };
 const rg2 = (x, y, s, o = 4) => { let a = 0.5, r = 0; for (let i = 0; i < o; i++) { const n = 1 - Math.abs(vn2(x, y, s + i) * 2 - 1); r += a * n * n; x = x * 2.1 + 5.3; y = y * 2.1 + 2.9; a *= 0.5; } return r; };
+// ══════════════════════════════════════════════════════════════════════════
+//  OrbitView — 행성 작전 지도(홀로그램). 구역마다 맡은 땅을 편의 색으로 칠하고, 적의 다음 공격은 붉은 화살, 보낸 지원은 푸른 화살로 보인다
+//  땅의 색은 한 차례가 끝날 때만 바뀐다 (fleetwarcore.js planTurn · endTurn)
+// ══════════════════════════════════════════════════════════════════════════
+const WCAP = 60, WARN = 10, WZ = 8, WLOOK = [0xb09a80, 0xd8a24a, 0x4f8fc0, 0xc8693c, 0xc89a6a, 0xd8c488, 0x4a78d8];
+const OWN3 = (o) => (o === 1 ? 0x35b8f0 : o === -1 ? 0xf04a34 : 0xd8b060);
+const WMAP_VS = `varying vec3 vP; varying float vH; void main(){ vP=position; vH=position.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
+const WMAP_FS = `uniform vec4 z[8]; uniform vec3 c[8]; uniform float n; uniform float sel; uniform vec3 base; uniform float t; uniform sampler2D map; uniform float zk; varying vec3 vP; varying float vH;
+float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float ns(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
+void main(){
+  vec2 p=vP.xz, q=p+vec2(ns(p*1.1)-.5,ns(p*1.1+9.)-.5)*1.3; float d1=1e9,d2=1e9; int a=0,b=0;
+  for(int i=0;i<8;i++){ if(float(i)>=n) break; float d=distance(q,z[i].xy); if(d<d1){ d2=d1; b=a; d1=d; a=i; } else if(d<d2){ d2=d; b=i; } }
+  vec3 ca=vec3(0.),cb=vec3(0.); float oa=0.,ob=0.,fg=0.; for(int i=0;i<8;i++){ if(i==a){ ca=c[i]; oa=z[i].z; fg=z[i].w; } if(i==b){ cb=c[i]; ob=z[i].z; } }
+  float e=d2-d1, w=fwidth(e)*1.4, line=1.-smoothstep(.03,.03+w+.03,e), glow=exp(-e*3.2), front=abs(oa-ob)>.5?1.:0.;
+  float ct=abs(fract(vH*7.)-.5), cl=1.-smoothstep(0.,fwidth(vH*7.)*1.3,ct); vec2 uvp=vec2(p.x/17.4+.5,.5-p.y/(9.6*zk)); vec3 tx=texture2D(map,uvp).rgb; vec2 g=abs(fract(uvp*vec2(12.,6.)+.5)-.5)*vec2(17.4/12.,9.6*zk/6.); float gr=1.-smoothstep(0.,.035,min(g.x,g.y));
+  float lm=dot(tx,vec3(.3,.55,.15)); vec3 k=mix(tx*1.1,ca*(.35+lm),.6)*(.42+vH*.5); k+=ca*cl*.13+vec3(.6,.8,1.)*gr*.09; float hz=ns(p*1.7+t*.08)*.6+ns(p*3.6-t*.06)*.4; k=mix(k,vec3(.055,.075,.11)*(.7+hz*.9)+k*.2,fg*(.62+.3*hz)); k+=mix(ca*.35,vec3(1.,.82,.5)*1.05,front)*line; k+=ca*glow*front*.34; if(abs(float(a)-sel)<.5) k+=ca*(.12+.05*sin(t*1.6));
+  float ed=max(abs(p.x)/8.6,abs(p.y)/(4.7*zk)), f=1.-smoothstep(.93,1.,ed); k+=ca*.5*smoothstep(.9,.95,ed)*f; gl_FragColor=vec4(k*f,f); }`;
+export function warPos(p) {   // 우리 기지에서 몇 칸 떨어졌는가로 왼쪽에서 오른쪽으로 세운다
+  const Z = FW.zonesOf(p), D = Z.map(() => -1), Q = [0]; D[0] = 0; while (Q.length) { const i = Q.shift(); for (const j of Z[i].adj) if (D[j] < 0) { D[j] = D[i] + 1; Q.push(j); } }
+  const M = Math.max(...D); return Z.map((_, i) => { const S = D.map((d, j) => (d === D[i] ? j : -1)).filter((j) => j >= 0), k = S.indexOf(i), r = (a) => hsh(i * 7 + a, p + 3) - 0.5; return [lp(-6.3, 6.2, D[i] / M) + (D[i] && D[i] < M ? r(1) * 0.9 : 0), S.length > 1 ? (k - (S.length - 1) / 2) * 4.6 + r(2) * 0.7 : r(2) * 1.6]; });
+}
+export class OrbitView {
+  constructor() {
+    const sc = (this.scene = new THREE.Scene()); sc.background = new THREE.Color(0x02060d); this.camera = new THREE.PerspectiveCamera(38, 2, 0.1, 120); this.W = this.H = 1; this.t = 0; this.p = -1; this.yaw = this.yawT = 0; this.sel = -1; this.O = null; this.arr = [];
+    this.mat = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, vertexShader: WMAP_VS, fragmentShader: WMAP_FS, uniforms: { z: { value: Array.from({ length: WZ }, () => new THREE.Vector4()) }, c: { value: Array.from({ length: WZ }, () => new THREE.Color()) }, n: { value: 0 }, sel: { value: -1 }, base: { value: new THREE.Color() }, t: { value: 0 }, map: { value: null }, zk: { value: 1 } } });
+    this.hm = new THREE.ShaderMaterial({ vertexColors: true, side: THREE.DoubleSide, vertexShader: HSHIP_VS, fragmentShader: HSHIP_FS }); this.cls = {};
+    for (const k of ["cru", "des", "flag", "bat"]) for (const e of [0, 1]) { const im = new THREE.InstancedMesh(hullGeo(k, e, 0).hull, this.hm, WCAP); im.setColorAt(0, _c.set(0)); im.count = 0; im.frustumCulled = false; sc.add(im); this.cls[k + e] = { im, n: 0 }; }
+    const rg = new THREE.RingGeometry(0.88, 1, 56); rg.rotateX(-PI / 2); this.ringM = new THREE.InstancedMesh(rg, new THREE.MeshBasicMaterial(add({ color: 0xffffff, depthTest: false })), 20); this.ringM.setColorAt(0, _c.set(0)); this.ringM.count = 0; this.ringM.frustumCulled = false; this.ringM.renderOrder = 3; sc.add(this.ringM);
+    this.arrT = { value: 0 }; this.v2 = new THREE.Vector2(); this.hit = new THREE.Raycaster();
+  }
+  hAt(x, z) { const s = this.p * 17 + 3, f = (a, b) => { const i = Math.floor(a), j = Math.floor(b), u = a - i, v = b - j, q = u * u * (3 - 2 * u), w = v * v * (3 - 2 * v); return lp(lp(hsh(i * 31 + j, s), hsh((i + 1) * 31 + j, s), q), lp(hsh(i * 31 + j + 1, s), hsh((i + 1) * 31 + j + 1, s), q), w); }; let y = f(x * 0.55 + 40, z * 0.55 + 40) * 0.6 + f(x * 1.3 + 80, z * 1.3 + 80) * 0.28 + f(x * 2.9 + 160, z * 2.9 + 160) * 0.12; y = Math.pow(y, 1.7) * 1.9; let m = 1; for (const P of this.P) m = Math.min(m, ss(0.5, 1.7, Math.hypot(x - P[0], z - P[1]))); return 0.12 + y * (0.12 + 0.88 * m); }
+  set(p, O) {
+    const zk = (this.zk = this.zk || 1); if (this.txp !== p) { if (this.tex) this.tex.dispose(); this.tex = this.mat.uniforms.map.value = planetTexture(p, 1024); this.txp = p; } this.mat.uniforms.zk.value = zk; if (this.O !== O) { this.me = null; this.fog = null; }
+    this.p = p; this.O = O; this.P = warPos(p).map(([x, z]) => [x, z * zk]); this.col = null; if (this.gm) { this.scene.remove(this.gm); this.gm.geometry.dispose(); } if (this.lk) { this.scene.remove(this.lk); this.lk.geometry.dispose(); this.lk.material.dispose(); }
+    const g = new THREE.PlaneGeometry(17.4, 9.6 * zk, 150, Math.round(84 * zk)); g.rotateX(-PI / 2); const q = g.attributes.position; for (let i = 0; i < q.count; i++) q.setY(i, this.hAt(q.getX(i), q.getZ(i))); this.gm = new THREE.Mesh(g, this.mat); this.gm.frustumCulled = false; this.scene.add(this.gm);
+    const U = this.mat.uniforms; U.n.value = this.P.length; U.base.value.set(WLOOK[p]); this.P.forEach((P, i) => U.z.value[i].set(P[0], P[1], 0, 0));
+    const pt = [], Z = FW.zonesOf(p); Z.forEach((d, i) => { for (const j of d.adj) if (j > i) for (let k = 0; k < 22; k += 1) { if (k % 2) continue; for (const e of [0, 1]) { const u = 0.12 + 0.76 * (k + e) / 22, x = lp(this.P[i][0], this.P[j][0], u), z = lp(this.P[i][1], this.P[j][1], u); pt.push(x, this.hAt(x, z) + 0.06, z); } } });
+    const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(pt, 3)); this.lk = new THREE.LineSegments(lg, new THREE.LineBasicMaterial(add({ color: 0xbfe6ff, opacity: 0.55 }))); this.scene.add(this.lk); this.aKey = "";
+  }
+  // 화살: 땅 위로 둥글게 넘어가는 띠. 끝이 뾰족하고, 무늬가 가는 쪽으로 천천히 흐른다
+  _arrows() {
+    const O = this.O, L = [...FW.knownFo(O).map((f) => ({ ...f, c: 0xff5a3c })), ...(O.sp || []).map((f) => ({ ...f, c: 0x58d8ff }))], key = L.map((f) => `${f.from}${f.to}${f.c}`).join(); if (key === this.aKey) return; this.aKey = key;
+    for (const m of this.arr) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } this.arr = [];
+    for (const f of L.slice(0, WARN)) {
+      const A = this.P[f.from], B = this.P[f.to], dx = B[0] - A[0], dz = B[1] - A[1], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l, N = 40, ps = [], uv = [], ix = [], up = f.c === 0x58d8ff ? 0.75 : 1.15;
+      for (let i = 0; i <= N; i++) { const u = i / N, k = lp(0.75 / l, 1 - 0.7 / l, u), hd = u > 0.84, w = hd ? 0.42 * (1 - u) / 0.16 : 0.17, x = A[0] + dx * k, z = A[1] + dz * k, y = 0.55 + Math.sin(u * PI) * up + (1 - u) * 0.1; ps.push(x + nx * w, y, z + nz * w, x - nx * w, y, z - nz * w); uv.push(u * l, 0, u * l, 1); if (i < N) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(ps, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
+      const m = new THREE.Mesh(g, new THREE.ShaderMaterial(add({ side: THREE.DoubleSide, depthTest: false, uniforms: { t: this.arrT, col: { value: new THREE.Color(f.c) }, a: { value: 0 } }, vertexShader: "varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }", fragmentShader: "uniform float t; uniform vec3 col; uniform float a; varying vec2 u; void main(){ float s=fract(u.x*1.6-abs(u.y-.5)*.9-t*.5); float k=.55+.45*smoothstep(0.,.35,s)*(1.-smoothstep(.65,1.,s)); gl_FragColor=vec4(col*k*a,1.); }" }))); m.renderOrder = 6; m.frustumCulled = false; this.scene.add(m); this.arr.push(m);
+    }
+  }
+  drag(dx) { this.yawT = clamp(this.yawT + dx * 0.004, -0.6, 0.6); }
+  project(i, o) { const P = this.P[i]; _v.set(P[0], this.hAt(P[0], P[1]) + 0.55, P[1] - 0.55).project(this.camera); o.x = (_v.x * 0.5 + 0.5) * this.W; o.y = (0.5 - _v.y * 0.5) * this.H; o.on = _v.z < 1; return o; }
+  // 누른 곳의 땅을 맡은 구역
+  pick(px, py) { this.v2.set(px / this.W * 2 - 1, 1 - py / this.H * 2); this.hit.setFromCamera(this.v2, this.camera); const Y = this.hit.ray, k = (0.35 - Y.origin.y) / Y.direction.y; if (!(k > 0)) return -1; const x = Y.origin.x + Y.direction.x * k, z = Y.origin.z + Y.direction.z * k; if (Math.abs(x) > 8.6 || Math.abs(z) > 4.8 * this.zk) return -1; let b = -1, bd = 1e9; this.P.forEach((P, i) => { const d = Math.hypot(P[0] - x, P[1] - z); if (d < bd) { bd = d; b = i; } }); return b; }
+  update(dt, rect, W, H) {
+    this.W = W; this.H = H; this.t += dt; if (!this.O || !this.P) return; { const k = clamp(rect.h / rect.w * 1.5, 1, 1.75); if (Math.abs(k - this.zk) > 0.08) { this.zk = k; this.set(this.p, this.O); } } const O = this.O, c = this.camera, U = this.mat.uniforms, zk = this.zk; this.arrT.value = U.t.value = this.t; this.yaw += (this.yawT - this.yaw) * Math.min(1, dt * 5);
+    c.aspect = W / H; const tn = Math.tan(c.fov * PI / 360), d = Math.max(8.7 * H / (rect.w * tn), 5.1 * zk * H / (rect.h * tn)) + 1.6, up = 0.86 + (zk - 1) * 0.35; c.position.set(Math.sin(this.yaw) * Math.cos(up) * d, Math.sin(up) * d, Math.cos(this.yaw) * Math.cos(up) * d); c.lookAt(0, 0.1, 0); c.setViewOffset(W, H, W / 2 - (rect.x + rect.w / 2), H / 2 - (rect.y + rect.h / 2), W, H); c.updateProjectionMatrix(); c.updateMatrixWorld();
+    // 땅의 색: 주인이 바뀌면 1초쯤 걸려 물든다
+    if (!this.col) this.col = O.Z.map((z) => new THREE.Color(OWN3(z.own))); O.Z.forEach((z, i) => { this.col[i].lerp(_c.set(OWN3(z.own)), Math.min(1, dt * 2.2)); U.c.value[i].copy(this.col[i]); U.z.value[i].z = z.own; const F = this.fog || (this.fog = O.Z.map((_, j) => (FW.vis(O, j) ? 0 : 1))), q = FW.vis(O, i) ? 0 : 1; F[i] += (q - F[i]) * Math.min(1, dt * 2); U.z.value[i].w = F[i]; }); U.sel.value = this.sel; this._arrows(); for (const m of this.arr) m.material.uniforms.a.value = Math.min(0.95, m.material.uniforms.a.value + dt * 1.6);
+    for (const k in this.cls) this.cls[k].n = 0; let nr = 0; const ring = (x, z, r, col, k) => { _q.identity(); _m.compose(_v.set(x, this.hAt(x, z) + 0.05, z), _q, _s.set(r, 1, r)); this.ringM.setMatrixAt(nr, _m); this.ringM.setColorAt(nr++, _c.set(col).multiplyScalar(k)); };
+    O.Z.forEach((z, i) => {
+      const P = this.P[i], y = this.hAt(P[0], P[1]) + 0.32, Zd = FW.zonesOf(this.p)[i]; ring(P[0], P[1], i === this.sel ? 0.98 : 0.86, i === this.sel ? 0xffffff : OWN3(z.own), i === this.sel ? 0.85 : 0.6); const K = FW.know(O, i), ze = K ? K.e : 0; if (FW.threat(O, i) && nr < 20) ring(P[0], P[1], 1.12, 0xff6a48, 0.55);
+      for (const sd of [0, 1]) { const f = sd ? ze : z.a; if (f < 0.4) continue; const n = clamp(Math.round(f * 0.6), 1, 9), both = z.a > 0.4 && ze > 0.4; for (let j = 0; j < n; j++) {
+        const kd = j === 0 ? ((sd ? Zd.core : Zd.home) ? "flag" : f > 4 ? "bat" : "cru") : j % 3 === 1 ? "cru" : "des", q = this.cls[kd + sd]; if (q.n >= WCAP) continue; const s = { flag: 0.85, bat: 0.6, cru: 0.42, des: 0.28 }[kd], rw = Math.ceil(j / 2), sg = j % 2 ? 1 : -1, dir = sd ? -1 : 1, bx = both ? -dir * 0.42 : 0;
+        _m.compose(_v.set(P[0] + bx - dir * rw * 0.2, y + Math.sin(this.t * 0.7 + i + j) * 0.025 + (j % 3) * 0.05, P[1] + sg * rw * 0.2), _q.setFromEuler(_e.set(0, dir * PI / 2, 0)), _s.setScalar(s)); q.im.setMatrixAt(q.n, _m); q.im.setColorAt(q.n++, _c.set(SIDE[sd]).multiplyScalar(sd && !K.now ? 0.4 : 1.15)); } }
+    });
+    // 내 함대: 금빛 기함과 호위 둘. 구역을 옮기면 천천히 미끄러져 간다
+    { const P = this.P[O.me || 0], M = this.me || (this.me = [P[0], P[1] + 0.62, PI / 2]), tx = P[0], tz = P[1] + 0.62, dx = tx - M[0], dz = tz - M[1], l = Math.hypot(dx, dz), v = Math.min(l, dt * 2.6); if (l > 0.02) { M[0] += dx / l * v; M[1] += dz / l * v; } const yw = l > 0.05 ? Math.atan2(dx, dz) : PI / 2; let da = yw - M[2]; da = Math.atan2(Math.sin(da), Math.cos(da)); M[2] += da * Math.min(1, dt * 4);
+      const y = this.hAt(M[0], M[1]) + 0.5, cs = Math.cos(M[2]), sn = Math.sin(M[2]); for (const [k, u, w, sc] of [["flag", 0, 0, 0.95], ["des", -0.35, 0.3, 0.34], ["des", -0.35, -0.3, 0.34]]) { const q = this.cls[k + 0]; if (q.n >= WCAP) continue; _m.compose(_v.set(M[0] + sn * u + cs * w, y, M[1] + cs * u - sn * w), _q.setFromEuler(_e.set(0, M[2], 0)), _s.setScalar(sc)); q.im.setMatrixAt(q.n, _m); q.im.setColorAt(q.n++, _c.set(0xffd060).multiplyScalar(1.3)); } if (nr < 20) ring(M[0], M[1], 0.5, 0xffd060, 0.75); }
+    for (const k in this.cls) { const q = this.cls[k]; q.im.count = q.n; q.im.instanceMatrix.needsUpdate = true; if (q.n) q.im.instanceColor.needsUpdate = true; } this.ringM.count = nr; this.ringM.instanceMatrix.needsUpdate = true; this.ringM.instanceColor.needsUpdate = true;
+  }
+  dispose() { if (this.tex) this.tex.dispose(); this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); }); }
+}
 // 행성의 색: 낮은 곳 · 중간 · 높은 곳 · 빛나는 틈
 const GCOL = [[0x3a342f, 0x7d736a, 0xc9bfb2, 0xffb060], [0x4a1d0a, 0xa8622a, 0xe8b468, 0xff5a18], [0x0d3a66, 0x3f6b35, 0xe6ecee, 0xffd890], [0x4a1a10, 0xa84a26, 0xe0a070, 0xff9a50], [0x6a3a24, 0xc08a5c, 0xf0dcc0, 0xff8a50], [0x5a4a34, 0xb89c6c, 0xf2e6c8, 0xbfe8ff], [0x0c2358, 0x2f6cb8, 0xd4f0ff, 0x58d8ff]].map((a) => a.map((c) => new THREE.Color(c)));
 class Ground {
