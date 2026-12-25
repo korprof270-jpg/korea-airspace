@@ -235,7 +235,8 @@ export const REFN = { tg: "표적함", relay: "중계함", supply: "보급 항�
 export const SCEN_KEYS = Object.keys(SCEN);
 
 // ── 저장 ──
-export function load() { const s = records.fleetwar; return s && s.v === VER ? s : null; }
+export function load() { const s = records.fleetwar; if (!s || s.v !== VER) return null; const f = FF.fsOf(s), o = s.orb;   // 없어진 함대를 쓰던 판은 이어받는 함대로
+  if (FF.OLDFL[f.last]) f.last = FF.OLDFL[f.last]; if (o && FF.OLDFL[o.flt]) o.flt = FF.OLDFL[o.flt]; return s; }
 export function store(s) { records.fleetwar = s; save(); }
 export function clear() { delete records.fleetwar; save(); }
 export function newState(diff = DEFAULT_DIFF, seed = (Math.random() * 2 ** 31) | 0) {
@@ -370,12 +371,13 @@ export const WX = [
 const DEPQ = ["des:aa", "cru", "cru:shd", "bat"];
 // 포인트와 강화는 행성이 바뀌어도 쌓인다. st.fl = { bp 포인트, L: { 함대: { atk, def, spd, trn } } } · lv 는 지금 고른 함대(id)의 단계
 export const fleetOf = (st, id) => {
-  const f = st.fl && typeof st.fl === "object" ? st.fl : (st.fl = {}), fs = FF.fsOf(st), at = id || st.orb && st.orb.flt || fs.last || "wolf"; f.bp = Math.max(0, +f.bp || 0);
+  const f = st.fl && typeof st.fl === "object" ? st.fl : (st.fl = {}), fs = FF.fsOf(st), at = id || st.orb && st.orb.flt || fs.last || "pole"; f.bp = Math.max(0, +f.bp || 0);
   if (!f.L) {   // 예전 저장: 행성마다 새로 모으던 강화와 훈장을 옮긴다
     const o = f.lv && typeof f.lv === "object" ? f.lv : {}, v = {}; for (const k in UPG) v[k] = f.v20 ? o[k] | 0 : Math.ceil((o[k] | 0) * 3.3); f.L = { [at]: v };
     for (const q in fs.up || {}) { const u = fs.up[q], t = f.L[q] || (f.L[q] = {}); for (const [a, b] of [["a", "atk"], ["d", "def"], ["s", "spd"], ["t", "trn"]]) t[b] = (t[b] | 0) + 2 * (u[a] | 0); }
     f.bp += 12 * (fs.pt | 0); delete fs.up; delete fs.pt; delete f.v20; delete f.up; delete f.q; delete f.n;
   }
+  for (const q in FF.OLDFL) if (f.L[q]) { for (const k in UPG) for (let n = Math.min(f.L[q][k] | 0, UPG[k].max) - 1; n >= 0; n--) f.bp += Math.floor(UPG[k].c + UPG[k].s * n); delete f.L[q]; }   // 없어진 함대에 쓴 포인트는 돌려준다
   f.lv = f.L[at] || (f.L[at] = {}); for (const k in UPG) f.lv[k] = clamp(f.lv[k] | 0, 0, UPG[k].max); return f;
 };
 export const upCost = (st, k, id) => Math.floor(UPG[k].c + UPG[k].s * fleetOf(st, id).lv[k]);

@@ -203,7 +203,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await shot("8-orbit-after");
 
   // 패배 경로: 재출격 소진 → 패배 반영
-  const zi2 = await IN("const s = FW.load(), O = s.orb; for (let i = 0; i < O.Z.length; i++) if (!FW.zoneBlock(O, i)) return i; return -1");
+  const zi2 = await IN("const s = FW.load(), O = s.orb; for (let i = 1; i < O.Z.length; i++) if (!FW.zoneBlock(O, i)) return i; return -1");   // 본진(0)은 지면 행성을 잃으므로 뺀다
   chk(zi2 >= 0, `다음 구역 선택 가능 (${zi2})`);
   await page.evaluate((i) => { window.__game.ui.a_fwzone(i); window.__game.ui.a_fwgo(); }, zi2);
   await page.waitForFunction(() => window.__game.session && window.__game.session.mode && window.__game.session.mode.state === "run", null, LONG);
