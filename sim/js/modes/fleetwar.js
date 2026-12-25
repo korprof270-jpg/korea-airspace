@@ -65,7 +65,7 @@ export class FleetWarMode extends CombatMode {
     s.slowMo = () => {};   // 함대전: 슬로모션 없음
     const c = this.initCombat({ onKill: (a, k) => this._onKill(a, k), onDamage: (a, amt, k, p) => this._onDamage(a, amt, k, p), spawnPoint: (a) => this._spawnPt(a), botGoal: (a) => this._botGoal(a) });
     c.barkNext = Infinity; c.wide = WIDE; c.aimRange *= WIDE.sense; c.lockRange *= WIDE.sense;
-    const st = FW.load(); this.st = st && st.orb && st.orb.p === fw.p ? st : null;
+    const st = FW.load(); this.st = st && st.orb ? st : null;
     const jB = fw.B; fw.B = null;   // 지휘하던 전투에 중간 참전: 그 전투를 그대로 잇는다
     this.B = jB || FW.makeBattle(fw.spec || { p: fw.p, zi: 0, seed: 7, diff: this.cfg.difficulty || "mid", scen: "ambush", a: 6, e: 6 }); this._rocks();
     const B = this.B; B.wantEv = true; B.auto = 1; this.sortLeft += B.up.re; this.hp0 = this.me.maxHp; this.me.maxHp *= B.up.mh; this.me.hp = this.me.maxHp;
@@ -416,7 +416,7 @@ export class FleetWarMode extends CombatMode {
     if (B.pev.length) { for (const e of B.pev) this.holo.push(e, B); B.pev.length = 0; }
     this._events(B);
     const O = this.st && this.st.orb;
-    if (O && !this.over) { this.B.live = 1; FW.orbitStep(O, dt); if ((this.saveT += dt) > 20) { this.saveT = 0; FW.store(this.st); } }
+    if (O && !this.over) { this.B.live = 1; if ((this.saveT += dt) > 20) { this.saveT = 0; FW.store(this.st); } }
     // 그리기
     this.host.camLocal.copy(s.camera.position).sub(this.root.position).multiplyScalar(1 / K);
     this.sb.frame(dt, innerWidth, innerHeight);
