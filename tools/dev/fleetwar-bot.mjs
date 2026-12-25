@@ -1,8 +1,8 @@
-// 함대전 균형 점검: 규칙 봇(드론)이 구역 전투를 끝까지 돌린다 (화면 없이 fleetwarcore.js 만).
+// 함대전 균형 점검: 규칙 봇(드론)이 직접 참전하는 전투를 끝까지 돌린다 (화면 없이 fleetwarcore.js 만).
 //  node tools/dev/fleetwar-bot.mjs [판 수] [난이도 mid] [passive: 1 이면 드론이 아무것도 안 함]
 //  환경값: CMD=1 지휘만(손 놓기) · CMD=2 지휘만(표적 · 주포 · 대형 바꾸기) · SMART=1 유리한 대형 · BAD=1 불리한 대형 · FLT 함대 · FORM 대형
 //  다섯째 인자: 돌릴 행성 번호 묶음 (예: 06). 나눠서 함께 돌리면 빠르다
-//  행성 0~6 의 모든 구역을 시나리오별로 돌려 승률·시간·가지(성공/실패)·주포 사용을 센다.
+//  행성 0~6 에서 첫 차례에 칠 수 있는 땅과 적 본거지를 시나리오별로 돌려 승률·시간·가지(성공/실패)·주포 사용을 센다.
 globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
 const FW = await import("../../sim/js/fleetwarcore.js");
 const N = +process.argv[2] || 3, DIFF = process.argv[3] || "mid", PASSIVE = process.argv[4] === "1";
@@ -13,10 +13,11 @@ for (const p of PL) {
   const row = [];
   for (let n = 0; n < N; n++) {
     const st = FW.newState(DIFF, (R() * 2 ** 31) | 0); for (let j = 0; j < p; j++) st.done[j] = 1;
-    FW.enter(st, p); st.orb.flt = process.env.FLT || FW.FF.FLEETS[(R() * FW.FF.FLEETS.length) | 0].id; { const f = FW.fleetOf(st), v = Math.min(20, Math.round((process.env.LV !== undefined ? +process.env.LV : 1) * [0, 6.5, 10.3, 13.3, 15.8, 18, 20][p])); for (const k in f.lv) f.lv[k] = v; }   // 앞 행성에서 쌓은 강화 (LV=0 이면 하나도 안 키운 함대)
+    FW.enter(st, p); FW.pickFleet(st, process.env.FLT || FW.FF.FLEETS[(R() * FW.FF.FLEETS.length) | 0].id); { const f = FW.fleetOf(st), v = Math.min(20, Math.round((process.env.LV !== undefined ? +process.env.LV : 1) * [0, 6.5, 10.3, 13.3, 15.8, 18, 20][p])); for (const k in f.lv) f.lv[k] = v; }   // 앞 행성에서 쌓은 강화 (LV=0 이면 하나도 안 키운 함대)
     const FM = ["atk", "def", "str", "sig"];
     const zs = FW.zonesOf(p);
-    for (let i = 0; i < zs.length; i++) {
+    for (let i = 1; i < zs.length; i++) {
+      if (zs[i].core ? n : FW.zoneBlock(st.orb, i)) continue;   // 첫 차례에 갈 수 있는 땅 + (한 번은) 적 본거지
       { const spec0 = FW.zoneSpec(st, i), f = process.env.FORM || (process.env.BAD ? FW.FF.BEATS[spec0.foe.form] : process.env.SMART ? FM.find((k) => FW.FF.BEATS[k] === spec0.foe.form) : FM[(R() * 4) | 0]); st.dep = { h: 2, form: f, cells: (FW.FF.CELLS[FW.FF.BASEFORM(f, FW.FF.fleetById(st.orb.flt))]).slice() }; }   // 대형: FORM=atk 고정 · SMART=1 상성을 맞춘다 · BAD=1 불리한 상성만 · 없으면 아무거나
       const B = FW.runZone({ ...FW.zoneSpec(st, i), cmd: process.env.CMD ? 1 : 0 }, { passive: PASSIVE || !!process.env.CMD, cmd: process.env.CMD | 0 });
       globalThis.PK = (globalThis.PK || 0) + (B.plk || 0); globalThis.PM = (globalThis.PM || 0) + (B.plm || 0);

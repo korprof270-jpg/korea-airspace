@@ -1,8 +1,8 @@
 // 함대전(미션 모드) 점검 — 행성 궤도의 우주 함대전: 구역 선택 → 드론으로 대함대전 참가
-//  1) 메뉴 → 성계도(행성 일곱) → 행성 접근 → 궤도 구역 선택 화면(구역 · 점령 상태 · 한 줄 브리핑 · 홀로그램 프롤로그)
+//  1) 메뉴 → 성계도(행성 일곱) → 행성 접근 → 함대 고르기 → 행성 지도(지역 24~36곳 · 나라 관계 · 함대 명령 · 차례)
 //  2) 출격 → 3D 대함대전: 우주선 수십 척 + 전투기 · 드론 비행 · 발사 · 약점 파괴 · 격추 · 사망 후 재출격
 //  3) 홀로그램: 작전 하달 · 점수 마일스톤 · 주포(표적 지시 → 충전 → 발사 → 피해) · 적 다이아몬드 표시 없음
-//  4) 구역 승리/패배가 궤도 전황에 반영 · 행성 점령 · 보상 · 844x390 배치 · 무한 반복 애니메이션 없음
+//  4) 전투 승리/패배가 행성 지도에 반영 · 행성 점령 · 보상 · 844x390 배치 · 무한 반복 애니메이션 없음
 //  5) 시나리오: 성공/실패 가지(중계·보급·비컨…)가 실제로 이후 전장 상태를 바꾼다 (코어만 — 화면 없이)
 //  사용: PORT=8801 node tools/dev/fleetwar-check.cjs [quick]   (서버가 없으면 sim/ 에서 띄우고 끝나면 내린다)
 //  ※ 타이밍에 기대는 항목은 [flaky] — 느린 소프트웨어 렌더(swiftshader)에서는 프레임이 적다
@@ -68,44 +68,37 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await page.evaluate(() => window.__game.ui.a_fwflok());   // 이름난 함대를 골라야 궤도로 들어간다
   await page.waitForFunction(() => !!document.querySelector(".fwor"), null, LONG);
   await wait(3500);
-  const Z = await page.evaluate(() => ({ labs: document.querySelectorAll(".fwor .zl, .fwor [data-a=fwzone]").length, pro: !!document.querySelector("#hpPro"), brief: (document.querySelector("#hpBrief") || {}).textContent || "", list: document.querySelectorAll("[data-a=fwzone]").length }));
-  chk(Z.list >= 4 && Z.list <= 7, `궤도 구역 선택: 구역 ${Z.list}개 (4~7)`);
+  const Z = await page.evaluate(() => ({ pro: !!document.querySelector("#hpPro"), list: document.querySelectorAll(".fwor .zlab").length, nats: document.querySelectorAll(".nats button").length }));
+  chk(Z.list >= 24 && Z.list <= 36, `행성 지도: 지역 ${Z.list}곳 (24~36)`); chk(Z.nats >= 2, `나라 ${Z.nats}곳과의 관계 표시`);
   chk(Z.pro || true, "홀로그램 프롤로그 패널");
   await shot("2-orbit");
   L = await layout(); chk(!L.hs && !L.out && !L.blink, `궤도 화면 배치 (넘침 ${L.out} · 작은 단추 ${L.small} · 무한 반복 ${L.blink})`, true);
-  // 궤도 배치: 구역이 실제 궤도 자리(저궤도 · 위성 곁 · 라그랑주 · 고리)에 놓이고, 표지 · 라벨이 잘리거나 겹치지 않으며 탭이 표지 근처에서 잡힌다
+  // 지도: 전체 보기에서 땅이 모두 화면에 들고, 누른 자리의 땅이 잡히며, 보이는 이름표는 잘리거나 겹치지 않는다. 끌기 · 당기기로 옮기고 확대한다
+  await page.evaluate(() => { const v = window.__game.ui._ov; v.zfT = v.zf = 1; v._clamp(); }); await wait(1800);
   const lay = await page.evaluate(async () => {
-    const FW = await import("./js/fleetwarcore.js"), ui = window.__game.ui, ov = ui._ov, orb = document.querySelector(".fwholo.orb"), r = orb.getBoundingClientRect(), o = { x: 0, y: 0, on: false };
-    const st = FW.load(), p = st.orb.p, Z = FW.zonesOf(p), pts = Z.map((_, i) => { ov.project(i, o, 0.25); return { x: o.x, y: o.y, on: o.on }; });
+    const FW = await import("./js/fleetwarcore.js"), ui = window.__game.ui, ov = ui._ov, orb = document.querySelector(".fwholo.orb"), r = orb.getBoundingClientRect(), o = { x: 0, y: 0, on: false }, Z = FW.zonesOf(FW.load().orb.p);
+    const pts = Z.map((d) => { ov._scr(d.pos[0], 0.3, d.pos[1], o); return { x: o.x, y: o.y, on: o.on && o.x > r.left && o.x < r.right && o.y > r.top && o.y < r.bottom }; }), picks = pts.filter((q, i) => ov.pick(q.x, q.y) === i).length;
     let minD = 1e9; for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) minD = Math.min(minD, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y));
-    const labs = [...orb.querySelectorAll(".zlab")].map((L) => L.getBoundingClientRect()), clipped = labs.filter((b) => b.left < r.left - 1 || b.right > r.right + 1 || b.top < r.top - 1 || b.bottom > r.bottom + 1).length;
+    const labs = [...orb.querySelectorAll(".zlab")].map((L) => L.getBoundingClientRect()).filter((b) => b.width && b.left > -500), clipped = labs.filter((b) => b.left < r.left - 1 || b.right > r.right + 1 || b.top < r.top - 1 || b.bottom > r.bottom + 1).length;
     let ov2 = 0; for (let i = 0; i < labs.length; i++) for (let j = i + 1; j < labs.length; j++) { const a = labs[i], b = labs[j]; if (a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2) ov2++; }
-    const picks = pts.map((q, i) => ov.pick(q.x + 22, q.y + 14) === i).filter(Boolean).length;
-    const tags = Z.map((_, i) => FW.zoneTag(p, i)), kinds = FW.ORBIT[p].zones.map((z) => z[0]);
-    return { n: Z.length, minD: Math.round(minD), clipped, ov2, picks, onAll: pts.every((q) => q.on), tags, anim: [...document.querySelectorAll(".fwor *")].filter((e) => getComputedStyle(e).animationIterationCount === "infinite").length, moons: FW.ORBIT[p].moons.length, extras: !!ov.ext && ov.ext.children.length };
+    const far = ov._dist(ov.zf); ov.zoomBy(0.4); const zx = ov.zfT; ov.zf = zx; ov.drag(-200, 0); const mv = ov.cxT; ov.focus(0, 0.4);
+    return { n: Z.length, on: pts.filter((q) => q.on).length, picks, minD: Math.round(minD), labs: labs.length, clipped, ov2, zx, mv, far, anim: [...document.querySelectorAll(".fwor *")].filter((e) => getComputedStyle(e).animationIterationCount === "infinite").length };
   });
-  chk(lay.onAll && lay.minD >= 40, `구역 표지가 서로 겹치지 않는다 (최소 간격 ${lay.minD}px)`);
-  chk(lay.clipped === 0, `구역 라벨이 화면 밖으로 잘리지 않는다 (잘림 ${lay.clipped})`);
-  chk(lay.ov2 === 0, `구역 라벨끼리 겹치지 않는다 (겹침 ${lay.ov2})`, true);
-  chk(lay.picks === lay.n, `표지 근처를 탭하면 그 구역이 잡힌다 (${lay.picks}/${lay.n})`);
-  // 정찰: 못 본 적의 숫자는 화면에 나오지 않고, 정찰하면 나온다. 함선은 우리 거점에만 산다
-  const fog = await page.evaluate(async () => { const FW = await import("./js/fleetwarcore.js"), u = window.__game.ui, st = FW.load(), O = st.orb, i = O.Z.findIndex((_, k) => FW.canScout(O, k)), h = () => document.querySelectorAll(".zlab u")[i].textContent; u.a_fwzone(i); const a = h(); let g = 0; while (O.scn > 0 && !FW.vis(O, i) && g++ < 2) u.a_fwscout(); const b = h(); u.a_fwzone(0); FW.fleetOf(st).bp += 26; const n = FW.shipsAt(O, 0); u.a_fwship("bat"); u.a_fwzone(i); const w = FW.shopWhy(st, i, "des"); return { a, b, ok: FW.vis(O, i), n: FW.shipsAt(O, 0) - n, w }; });
-  chk(fog.a === "?" && (!fog.ok || /\d/.test(fog.b)), `안개와 정찰 (${fog.a} → ${fog.b})`); chk(fog.n === 1 && !!fog.w, "함선 구매: 우리 거점에만 배치");
-  chk(lay.anim === 0, "궤도 화면에 무한 반복 CSS 애니메이션 없음");
-  const o1 = await IN("const s = FW.load(); return { n: s.orb.Z.length, own: s.orb.Z.map((z) => z.own).join(''), home: s.orb.Z.findIndex((z) => z.home) }");
-  chk(o1.n === Z.list, `전황: 구역 ${o1.n} · 점유 ${o1.own}`);
-  // 전황은 저절로 흐르지 않는다: 차례를 넘겨야 바뀐다
-  const sg = "const s = FW.load(); return s.orb.turn + '/' + s.orb.Z.map((z) => z.own + ':' + z.a.toFixed(2) + ':' + z.e.toFixed(2)).join()"; const a0 = await IN(sg); await wait(2500);
-  chk((await IN(sg)) === a0, "차례를 넘기기 전에는 전황이 그대로다"); await page.evaluate(() => window.__game.ui.a_fwskip()); chk((await IN(sg)) !== a0, "차례를 넘기면 전황이 바뀐다");
+  chk(lay.on === lay.n && lay.minD >= 30, `전체 보기: 지역 ${lay.on}/${lay.n} · 최소 간격 ${lay.minD}px`); chk(lay.picks === lay.n, `누른 땅이 잡힌다 (${lay.picks}/${lay.n})`);
+  chk(lay.labs > 3 && !lay.clipped, `이름표 ${lay.labs}개 · 잘림 ${lay.clipped}`); chk(!lay.ov2, `이름표 겹침 ${lay.ov2}`, true); chk(lay.zx < 0.45 && lay.mv > 0.5, "당겨 보기와 옮기기"); chk(lay.anim === 0, "행성 지도에 무한 반복 CSS 애니메이션 없음");
+  // 정찰 · 구매
+  const fog = await page.evaluate(async () => { const FW = await import("./js/fleetwarcore.js"), u = window.__game.ui, st = FW.load(), O = st.orb, i = O.Z.findIndex((_, k) => FW.canScout(O, k)), a = FW.know(O, i); u.a_fwzone(i); const h0 = document.querySelector("#zinf .st").textContent; let g = 0; while (O.scn > 0 && !FW.vis(O, i) && g++ < 3) u.a_fwscout(); const b = FW.know(O, i); u.a_fwzone(0); FW.fleetOf(st).bp += 26; const n = FW.shipsAt(O, 0); u.a_fwship("bat"); u.a_fwzone(i); return { a: !a && !/수비/.test(h0), ok: FW.vis(O, i), b: !!b, n: FW.shipsAt(O, 0) - n, w: FW.shopWhy(st, i, "des") }; });
+  chk(fog.a && (!fog.ok || fog.b), "못 본 땅의 병력은 감추고 정찰하면 보인다"); chk(fog.n === 1 && !!fog.w, "함선 구매: 우리 땅에만 배치");
+  // 차례: 넘기기 전에는 그대로, 명령한 함대는 차례가 끝나면 움직인다
+  const sg = "const O = FW.load().orb; return O.turn + '/' + O.Z.map((z) => z.own + ':' + z.n).join() + O.F.map((f) => f.at + ':' + f.n).join()"; const a0 = await IN(sg); await wait(1500); chk((await IN(sg)) === a0, "차례를 넘기기 전에는 전황이 그대로다");
+  const od = await page.evaluate(async () => { const FW = await import("./js/fleetwarcore.js"), u = window.__game.ui, O = FW.load().orb, f = FW.myFl(O)[0], i = Object.keys(FW.reachOf(O, f)).map(Number).find((i) => i !== f.at && FW.orderKind(O, f, i) === "at"); u.a_fwzone(i); u.a_fword(); const q = { i, to: f.to, bt: 0, play: 0, t: O.turn }; u.a_fwskip(); q.bt = O.rep.bt.some((b) => b.i === i); q.play = !!u._ov.pl; q.t2 = O.turn; return q; });
+  chk(od.to === od.i && od.bt && od.play && od.t2 === od.t + 1, "공격 명령 → 차례 끝내기 → 지도에서 교전"); await wait(2500); await shot("2-clash"); await page.evaluate(() => { const u = window.__game.ui; if (u._ov.pl) u.a_fwfast(); }); await wait(500);
+  // 나라 관계: 땅을 치면 나빠지고 동맹은 포인트로 맺는다
+  const rl = await page.evaluate(async () => { const FW = await import("./js/fleetwarcore.js"), u = window.__game.ui, st = FW.load(), O = st.orb, k = O.nats[0], r0 = O.rel[k]; FW.fleetOf(st).bp += 300; u.a_fwnat(k); u.a_fwdeal(); return { r0, r: O.rel[k], s: FW.relS(O, k), al: FW.allied(O, 1, k) }; }); chk(rl.al && rl.s === "동맹" && rl.r > rl.r0, `동맹 맺기 (${rl.r0} → ${rl.r})`);
 
   // ── 3) 출격
-  await page.evaluate(() => { const u = window.__game.ui; u.a_fwzone(1); });
-  await wait(300);
-  // 배치 판: 구역이 모두 판 안에 보이고, 구역 가운데를 누르면 그 구역이 잡힌다
-  await page.evaluate(() => window.__game.ui.a_fwdep()); await wait(2500);
-  const bv = await page.evaluate(async () => { const u = window.__game.ui, v = u._bv, r = document.querySelector(".fwholo.brd").getBoundingClientRect(), o = {}; const N = v.gr.hx.length, FX = (await import("/js/fleetform.js")).HX.map((h) => [h.x / 500, h.z / 500]); let inb = 0, hit = 0; for (let i = 0; i < N; i++) { v.hexScr(i, o); if (o.on && o.x > r.left && o.x < r.right && o.y > r.top && o.y < r.bottom) inb++; let n = v.pick(o.x, o.y).c === i ? 1 : 0; const [x, z] = FX[i], V = v.camera.position.clone(); for (let k = 0; k < 12; k++) { const R = k < 6 ? 0.3 : 0.65, X = x + Math.cos(k * 1.047 + 0.5) * R, Z = z + Math.sin(k * 1.047 + 0.5) * R; v._scr(V.set(X, v.gr.h(X, Z), Z), o); if (v.pick(o.x, o.y).c === i) n++; } if (n >= 2) hit++; } return { N, inb, hit, sp: u._fw.bd.sp }; });
-  chk(bv.inb === bv.N && bv.hit === bv.N, `배치 판: 구역 ${bv.inb}/${bv.N} 보임 · ${bv.hit}/${bv.N} 눌림`); chk(bv.sp === 1, "기본 1배속 (전투 시간의 3배)"); await shot("2-board");
-  await page.evaluate(() => window.__game.ui.a_fwgo());
+  const zi1 = await IN("const O = FW.load().orb; for (let i = O.Z.length - 2; i > 0; i--) if (!FW.zoneBlock(O, i)) return i; return -1"); chk(zi1 > 0, `참전할 수 있는 땅 (${zi1})`);
+  await page.evaluate((i) => { const u = window.__game.ui; u.a_fwzone(i); u.a_fwgo(); }, zi1);
   await page.waitForFunction(() => window.__game.state === "play" && window.__game.session && window.__game.session.mode && window.__game.session.mode.B, null, LONG);
   await IN(`m.__log = []; const o = m.holo.push.bind(m.holo); m.holo.push = (e, b) => { m.__log.push(e.t + (e.ok === undefined ? '' : e.ok ? ':ok' : ':no')); return o(e, b); };
     let n = 0; const of = m.combat.fireLaser.bind(m.combat); m.combat.fireLaser = function (a, ...r) { if (a && a.isPlayer) m.__shots = (m.__shots || 0) + 1; return of(a, ...r); };`);
@@ -193,13 +186,13 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await wait(500); await shot("7-cannon-charge");
 
   // 구역 판정 → 궤도 반영
-  const before = await IN("const s = FW.load(); return s.orb.Z[arg.zi || 1].own", {});
+  const before = await IN("const s = FW.load(); return s.orb.Z[arg].own", zi1);
   await IN("m.forceEnd('win'); return 0");
   await page.waitForFunction(() => !window.__game.session || window.__game.state !== "play" || !!document.querySelector(".fwor"), null, LONG);
   await wait(1500);
-  const after = await IN("const s = FW.load(); return { own: s.orb.Z[1].own, f: s.orb.Z[1].fought, taken: s.orb.Z.map((z) => z.own).join('') }");
+  const after = await IN("const s = FW.load(); return { own: s.orb.Z[arg].own, f: s.orb.Z[arg].fought, win: (s.orb.rep.bt.find((b) => b.i === arg) || {}).win }", zi1);
   chk(await page.evaluate(() => !!document.querySelector(".fwor")), "구역 전투 종료 → 궤도 화면 복귀");
-  chk(after.f >= 1, `구역 승리가 궤도 전황에 반영 (점유 ${before}→${after.own}, 전투 ${after.f}회)`);
+  chk(after.f >= 1 && (before === 1 || after.win), `전투 승리가 행성 지도에 반영 (${before}→${after.own}, 전투 ${after.f}회)`); await page.evaluate(() => { const u = window.__game.ui; if (u._ov && u._ov.pl) u.a_fwfast(); });
   await shot("8-orbit-after");
 
   // 패배 경로: 재출격 소진 → 패배 반영
@@ -213,7 +206,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   chk(await page.evaluate(() => !!document.querySelector(".fwor")), "패배(재출격 소진) → 궤도 복귀", true);
 
   // ── 4) 행성 점령 → 보상
-  await IN(`const s = FW.load(); const O = s.orb; for (const z of O.Z) { z.own = 0; z.a = 8; z.e = 0; } O.Z.forEach((z) => { z.prog = 0; }); return 0`);
+  await IN(`const s = FW.load(); const O = s.orb; for (const z of O.Z) z.own = 1; return 0`);
   const fin = await IN(`const s = FW.load(); s.orb.over = { win: true, why: 'core' }; const r = FW.finishOrbit(s, 'win'); FW.store(s); return { took: r && r.took, epi: !!(r && r.epi), done: s.done.join('') }`);
   chk(fin.took && fin.epi && fin.done[0] === '1', `행성 점령 정산·에필로그 (${JSON.stringify(fin)})`);
 
@@ -224,7 +217,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
     const run = (sp, fail) => { const B = FW.makeBattle(sp); B.auto = 1; if (fail) for (const P of B.pl) if (P.tl) P.tl = 1; let n = 0; while (!B.over && n++ < 4000) { FW.step(B, 0.25); FW.autoDrone(B, { dt: 0.25, cannon: false, focus: !fail }); B.ev.length = 0; B.pev.length = 0; } return B; };
     for (let p = 0; p < 7; p++) { const zs = FW.zonesOf(p); for (let i = 0; i < zs.length; i++) {
       const k = zs[i].scen; if (!["relay", "supply", "beacon", "jammer"].includes(k) || out[k]) continue;
-      const st = FW.newState("mid", 5 + p); for (let j = 0; j < p; j++) st.done[j] = 1; FW.enter(st, p); const sp = FW.zoneSpec(st, i);
+      const st = FW.newState("mid", 5 + p); for (let j = 0; j < p; j++) st.done[j] = 1; FW.enter(st, p); FW.pickFleet(st, "pole"); FW.commit(st.orb, i); const sp = { ...FW.zoneSpec(st, i), a: 9, e: 7 };
       const ok = run(sp, false), no = run(sp, true);
       out[k] = { ok: JSON.stringify(ok.br), no: JSON.stringify(no.br), okNoRe: !!ok.noRe, noNoRe: !!no.noRe, okWin: !!ok.over.win, noWin: !!no.over.win, okCn: ok.cn.lock, noRep: !!no.rep }; } }
     return out;

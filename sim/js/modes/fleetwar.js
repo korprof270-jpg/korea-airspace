@@ -6,7 +6,7 @@
 //      - 적 대형함이나 요새를 몇 초 조준하면 아군 기함의 주포 지원: 충전(6초) → 굵은 빛줄기. 한 구역 1~3회 · 긴 재충전
 //  · 단계 진행(2~4단계) · 시간 제한 · 증원 · 분기는 B 가 정한다. 안내는 홀로그램(fleetwarholo.js HoloUI): 작전 하달 패널 → HUD 구석 목표 아이콘 · 점수 배지 · 알림 · 주포 게이지
 //  · 적은 마름모로 표시하지 않는다(combathud.js 가 함대전에서는 끈다): 목표는 꺾쇠(화면 안) · 가장자리 화살표(화면 밖)
-//  · 다른 구역의 전황은 이 시간에도 흐른다(orbitStep). 끝나면 g.ui.fwZoneDone({ res, zi, ratio })
+//  · 끝나면 g.ui.fwZoneDone({ res, zi, ratio })
 //  · 번쩍임 · 점멸 · 슬로모션 · 강한 흔들림 없음
 import * as THREE from "../../vendor/three.module.min.js";
 import { registerMode } from "../session.js";
@@ -186,7 +186,7 @@ export class FleetWarMode extends CombatMode {
     return [[0, 0, H[3] * L, H[0] * L, H[1] * L, H[2] * L]];
   }
   // 이 함선의 실제 외관 도형 (한 번만 만든다)
-  _geo(s) { const k = this.sb._key(s), G = this.geoC || (this.geoC = {}), q = k + s.side; return [q, G[q] || (G[q] = hullGeo(k, s.side, 0).hull)]; }
+  _geo(s) { const k = this.sb._key(s), G = this.geoC || (this.geoC = {}), n = s.side ? this.B.spec.nat || "" : "", q = k + s.side + n; return [q, G[q] || (G[q] = hullGeo(k, s.side, 0, n).hull)]; }
   _shapeBoxes(s) { const [q, g] = this._geo(s), L = FW.CL[s.k].len * K * SZ; return shipBoxes(q, g).map((b) => b.map((v) => v * L)); }
   // 암석: 맵이 뿌린 바위를 전투에 넘기고, 움직이기 시작한 바위의 그림과 충돌체를 따라 옮긴다
   _rocks() { const L = this.s.world.fwRocks || []; this.rk = L; FW.setRocks(this.B, L.map((q) => ({ x: q[0] / K, y: (q[1] - MID) / K, z: q[2] / K, r: Math.max(q[3], q[4], q[5]) * 0.9 / K }))); }
@@ -206,17 +206,6 @@ export class FleetWarMode extends CombatMode {
       q.im.setMatrixAt(q.ix, _rkM.compose(q.node.position, q.node.quaternion, _a)); d.add(q.im);
     }
     for (const im of d) im.instanceMatrix.needsUpdate = true;
-  }
-  // 다른 구역에서 온 소식: 이 전장으로 온 함대는 워프로 들어오고, 빠진 함대는 떠난다. 다른 구역의 승패는 한 줄로
-  _orbNews(O) {
-    const Zd = FW.zonesOf(O.p), B = this.B;
-    for (const e of O.ev) {
-      const sd = e.sd === 1 ? 0 : 1;
-      if (e.t === "in" && B.S.filter((s) => !s.dead && s.side === sd).length < 26) FW.zoneArrive(B, sd, e.n, Zd[e.from].name);
-      else if (e.t === "out") FW.zoneLeave(B, sd, `${Zd[e.to].name}으로`.replace(/([가-힣])으로$/, (_, c) => { const k = (c.charCodeAt(0) - 0xac00) % 28; return c + (k && k !== 8 ? "으로" : "로"); }));
-      else if (e.t === "own" && e.own !== 0 && e.from !== e.own) B.pev.push({ t: "note", txt: `${Zd[e.i].name} · ${e.own === 1 ? "아군이 차지했다" : "적에게 넘어갔다"}`, sd: e.own === 1 ? 0 : 1 });
-    }
-    O.ev.length = 0;
   }
   _mkProxy(s) {
     const c = this.combat, w = this.s.world, node = new THREE.Object3D(); w.scene.add(node);
@@ -426,9 +415,8 @@ export class FleetWarMode extends CombatMode {
     if (n >= 4) this.acc = 0;
     if (B.pev.length) { for (const e of B.pev) this.holo.push(e, B); B.pev.length = 0; }
     this._events(B);
-    // 다른 구역의 전황
     const O = this.st && this.st.orb;
-    if (O && !this.over) { this.B.live = 1; FW.syncLive(O, this.fw.zi, this.B); FW.orbitStep(O, dt, this.fw.zi); this._orbNews(O); if ((this.saveT += dt) > 20) { this.saveT = 0; FW.store(this.st); } if (O.over) this._end("abort"); }
+    if (O && !this.over) { this.B.live = 1; FW.orbitStep(O, dt); if ((this.saveT += dt) > 20) { this.saveT = 0; FW.store(this.st); } }
     // 그리기
     this.host.camLocal.copy(s.camera.position).sub(this.root.position).multiplyScalar(1 / K);
     this.sb.frame(dt, innerWidth, innerHeight);
