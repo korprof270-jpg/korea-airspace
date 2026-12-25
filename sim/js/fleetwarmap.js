@@ -1024,7 +1024,7 @@ export class SolarView {
   pick(px, py) {
     this.v2.set(px / this.W * 2 - 1, 1 - py / this.H * 2); this.ray.setFromCamera(this.v2, this.camera); const R = this.ray.ray, o = R.origin, d = R.direction; let bt = 1e9, b = -1;
     for (const P of this.M.P) { const x = P.pos[0] - o.x, y = P.pos[1] - o.y, z = P.pos[2] - o.z, t = x * d.x + y * d.y + z * d.z, q = x * x + y * y + z * z - t * t; if (t < 0 || q > P.r * P.r) continue; const u = t - Math.sqrt(P.r * P.r - q); if (u < bt) { bt = u; const n = [(o.x + d.x * u - P.pos[0]) / P.r, (o.y + d.y * u) / P.r, (o.z + d.z * u - P.pos[2]) / P.r]; let m = -9; for (const i of P.c) { const N = this.C[i].n, k = N[0] * n[0] + N[1] * n[1] + N[2] * n[2]; if (k > m) { m = k; b = i; } } } }
-    const t = -o.y / d.y; if (t > 0 && t < bt) { const x = o.x + d.x * t, z = o.z + d.z * t; let m = FW.HEXR, h = -1; for (let i = this.M.n0; i < this.C.length; i++) { const c = this.C[i].pos, k = Math.hypot(c[0] - x, c[2] - z); if (k < m) { m = k; h = i; } } if (h >= 0) b = h; } return b;
+    const t = -o.y / d.y; this.alt = -1; if (t > 0 && t < bt) { const x = o.x + d.x * t, z = o.z + d.z * t; let m = FW.HEXR, h = -1; for (let i = this.M.n0; i < this.C.length; i++) { const c = this.C[i].pos, k = Math.hypot(c[0] - x, c[2] - z); if (k < m) { m = k; h = i; } } if (h >= 0) { this.alt = b; b = h; if (this.mark && !this.mark.has(h) && this.mark.has(this.alt)) [b, this.alt] = [this.alt, h]; } } return b;   // 우주 칸 너머로 비치는 행성 칸(alt)은 그쪽만 고를 수 있을 때 잡는다
   }
   pickFl(px, py) { const f = FW.myF(this.O), o = {}; if (!f || f.fix) return null; this.flScr(f, o); return o.on && Math.hypot(o.x - px, o.y - py) < Math.max(34, this.gap() * 0.75) ? f : null; }
   // ── 그리기 묶음 ──
