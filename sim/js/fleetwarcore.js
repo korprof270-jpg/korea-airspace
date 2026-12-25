@@ -1393,9 +1393,10 @@ export const GMK = {
   heal: { n: "주함 수리", T: 24, tip: "수리함 팔을 떼라", say: "o|주함을 고치고 있어요. 크레인 달린 배부터요." },
 };
 function bossInit(B) {
-  const core = B.spec.core, zi = B.spec.zi || 0, kit = BKIT[B.p], n = core ? kit.length : Math.min(kit.length, 1 + ((zi + 1) >> 1)), f = B.S[B.foeFlag], k = core ? 1.9 : 1.35;
+  const core = B.spec.core, zi = B.spec.zi || 0, kit = BKIT[B.p], n = core ? kit.length : Math.min(kit.length, 1 + Math.round(zi / (zonesOf(B.p).length - 1) * 2.4)), f = B.S[B.foeFlag], k = core ? 1.9 : 1.35;
   for (const q of ["hp", "hpM", "sh", "shM"]) f[q] *= k;
-  B.gm = { dmg: 1 }; B.bs = { kit: core ? kit.slice() : kit.map((_, i) => kit[(i + zi) % kit.length]).slice(0, n), i: 0, next: 48, cur: null, ph: 0, N: 0, name: BOSSN[B.p] };
+  B.gm = { dmg: 1 }; B.bs = { kit: core ? kit.slice() : kit.map((_, i) => kit[(i + zi) % kit.length]).slice(0, n), i: 0, next: 48, cur: null, ph: 0, N: 0, name: B.spec.nat && B.spec.foe ? B.spec.foe.n.replace(" 함대", "") + " 기함" : BOSSN[B.p] };   // 나라 함대와 싸울 때는 그 함대의 기함
+ 
 }
 export const bossShip = (B) => { let g = null; for (const s of B.S) if (!s.dead && s.side === 1 && s.k === "flag" && (s.giant || !g)) g = s; return g; };
 const foeRole = (B, r) => B.S.filter((s) => s.side === 1 && s.rl === r && !s.dead && s.wp.mod > 0);
