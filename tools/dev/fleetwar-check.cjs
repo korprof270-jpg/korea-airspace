@@ -72,7 +72,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   chk(["이동", "공격", "방어", "매복", "폭격", "참전"].every((n) => m1.b.includes(n)), `함대 옆 명령창: ${m1.b.join(" · ")}`); chk(m1.in && !m1.hide, "명령창이 화면 안에 있고 내 함대를 가리지 않는다"); chk(m1.hid > 0 && !m1.leak && m1.mine === 1, `못 본 적 함대 ${m1.hid}개는 보이지 않는다 · 내 함대는 하나`);
   await wait(900); chk((await IN("return FW.load().orb.t")) === m1.t, "명령창을 열면 시간이 멈춘다");
   // 명령 → 칸이 밝아진다 → 그 칸을 누른다 → 시간이 흐르고 움직인다
-  await page.evaluate(() => window.__game.ui.a_fwcmd("mv")); await wait(1500); await shot("2-cells");
+  await page.evaluate(() => window.__game.ui.a_fwcmd("mv")); await wait(1500); await page.waitForFunction(() => { const V = window.__game.ui._ov; return Math.abs(V.d - V.dT) < 0.05 && Math.abs(V.el - V.elT) < 0.005 && Math.abs(Math.sin(V.az - V.azT)) < 0.005 && V.p.distanceTo(V.pT) < 0.03; }, null, LONG); await shot("2-cells");
   const mv = await page.evaluate(() => { const V = window.__game.ui._ov, o = {}; for (const i of V.mark.keys()) { V.project(i, o, 0.05); const e = o.on && document.elementFromPoint(o.x, o.y); if (e && e.closest(".fwholo") && !e.closest("button") && V.pick(o.x, o.y) === i) return { n: V.mark.size, i, x: o.x, y: o.y }; } return { n: V.mark.size }; });
   chk(mv.n > 3 && mv.i >= 0, `갈 수 있는 칸 ${mv.n}곳이 밝아진다`); if (mv.i >= 0) await page.touchscreen.tap(mv.x, mv.y); await wait(400);
   const od = await IN("const O = FW.load().orb, q = FW.orderOf(O); return { k: q && q.k, i: q && q.i, t: O.t }"); await wait(1500); const t2 = await IN("return FW.load().orb.t"); chk(od.k === "mv" && od.i === mv.i && t2 > od.t, "칸을 누르면 명령이 내려지고 시간이 다시 흐른다");
@@ -174,7 +174,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await wait(500); await shot("7-cannon-charge");
 
   // 구역 판정 → 궤도 반영
-  const before = await IN("const O = FW.load().orb, b = FW.btAt(O, arg); return { t: O.t, f: b ? b.f.filter((id) => { const f = O.F.find((g) => g.id === id); return !FW.allied(O, 1, f.own); }) : [] }", zi1);
+  const before = await IN("const O = FW.load().orb, b = FW.btAt(O, arg); return { t: O.t, f: b ? b.f.filter((id) => { const f = O.F.find((g) => g.id === id); return FW.foes(O, 1, f.own); }) : [] }", zi1);
   await IN("m.forceEnd('win'); return 0");
   await page.waitForFunction(() => !window.__game.session || window.__game.state !== "play" || !!document.querySelector(".fwor"), null, LONG);
   await wait(1500);
