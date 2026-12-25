@@ -74,7 +74,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await shot("2-orbit");
   L = await layout(); chk(!L.hs && !L.out && !L.blink, `궤도 화면 배치 (넘침 ${L.out} · 작은 단추 ${L.small} · 무한 반복 ${L.blink})`, true);
   // 지도: 전체 보기에서 땅이 모두 화면에 들고, 누른 자리의 땅이 잡히며, 보이는 이름표는 잘리거나 겹치지 않는다. 끌기 · 당기기로 옮기고 확대한다
-  await page.evaluate(() => { const v = window.__game.ui._ov; v.zfT = v.zf = 1; v._clamp(); }); await wait(1800);
+  await page.evaluate(() => { const v = window.__game.ui._ov; v.zfT = v.zf = 1.1; v._clamp(); }); await wait(1800);
   const lay = await page.evaluate(async () => {
     const FW = await import("./js/fleetwarcore.js"), ui = window.__game.ui, ov = ui._ov, orb = document.querySelector(".fwholo.orb"), r = orb.getBoundingClientRect(), o = { x: 0, y: 0, on: false }, Z = FW.zonesOf(FW.load().orb.p);
     const pts = Z.map((d) => { ov._scr(d.pos[0], 0.3, d.pos[1], o); return { x: o.x, y: o.y, on: o.on && o.x > r.left && o.x < r.right && o.y > r.top && o.y < r.bottom }; }), picks = pts.filter((q, i) => ov.pick(q.x, q.y) === i).length;
@@ -152,6 +152,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await wait(300);
   chk((await IN("return B.fk[1]")) > fk0, "전투기 격추가 전황에 반영", true);
   // 사망 → 재출격
+  await page.waitForFunction(() => window.__game.session.mode.me.alive, null, { timeout: 30000 }).catch(() => {});   // 앞 단계에서 이미 격추돼 있으면 다시 뜰 때까지 기다린다
   const sl0 = await IN("return m.sortLeft");
   await IN("m.combat.damage(m.me, 99999, null); return 0");
   await wait(600);

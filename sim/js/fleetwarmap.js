@@ -951,7 +951,7 @@ const fb2 = (x, y, s, o = 4) => { let a = 0.5, r = 0; for (let i = 0; i < o; i++
 const rg2 = (x, y, s, o = 4) => { let a = 0.5, r = 0; for (let i = 0; i < o; i++) { const n = 1 - Math.abs(vn2(x, y, s + i) * 2 - 1); r += a * n * n; x = x * 2.1 + 5.3; y = y * 2.1 + 2.9; a *= 0.5; } return r; };
 // ══════════════════════════════════════════════════════════════════════════
 //  OrbitView — 행성 작전 지도(홀로그램). 24~36곳의 땅을 주인의 색으로 칠하고 함대들이 그 위를 오간다. 끌어서 옮기고 두 손가락으로 당겨 본다
-//  땅의 색은 싸움이 끝난 뒤에만 바뀐다. play() 가 지난 차례의 이동과 교전(O.rep)을 이어서 보여 준다
+//  나라마다 함대 5~8개가 함선 수만큼의 배로 따로 움직인다. 땅의 색은 싸움이 끝난 뒤에만 바뀐다. play() 가 지난 차례의 이동과 교전(O.rep)을 이어서 보여 준다
 // ══════════════════════════════════════════════════════════════════════════
 const WZ = 36, WW = FW.MAPW, WH = FW.MAPH, WCAP = 90, WARN = 16, WCX = 128, WCY = 72;
 const OWN3 = (o) => (o === 1 ? 0x35b8f0 : o === -1 ? 0xf04a34 : o ? parseInt(FW.natBy(o).c.slice(1), 16) : 0x6f6a5e), GOLD = 0xffd060;
@@ -998,9 +998,9 @@ export class OrbitView {
   _dist(z) { const c = this.camera, tn = Math.tan(c.fov * PI / 360), r = this.rect || { w: this.W, h: this.H }; return Math.max(WW / 2 * this.H / (r.w * tn), WH / 2 * 0.86 * this.H / (r.h * tn)) * z + 0.6; }
   _clamp() { const c = this.camera, r = this.rect || { w: this.W, h: this.H }, k = Math.tan(c.fov * PI / 360) * this._dist(this.zfT) / this.H, X = Math.max(0, WW / 2 + 0.6 - k * r.w * 0.9), Z = Math.max(0, WH / 2 + 0.6 - k * r.h * 1.1); this.cxT = clamp(this.cxT, -X, X); this.czT = clamp(this.czT, -Z, Z); }
   drag(dx, dy) { const k = 2 * Math.tan(this.camera.fov * PI / 360) * this._dist(this.zf) / this.H; this.cxT -= dx * k; this.czT -= dy * k * 1.25; this._clamp(); this.cx = this.cxT; this.cz = this.czT; }
-  zoomBy(k) { this.zfT = clamp(this.zfT * k, 0.26, 1); this._clamp(); }
+  zoomBy(k) { this.zfT = clamp(this.zfT * k, 0.26, 1.1); this._clamp(); }
   focus(i, z) { const P = this.P[i]; this.cxT = P[0]; this.czT = P[1] + 0.4; if (z) this.zfT = z; this._clamp(); }
-  wide() { this.zfT = this.zfT > 0.9 ? 0.4 : 1; if (this.zfT < 0.9) { const f = this.O.F.find((q) => q.own === 1); if (f) this.focus(f.at); } this._clamp(); }
+  wide() { this.zfT = this.zfT > 0.9 ? 0.4 : 1.1; if (this.zfT < 0.9) { const f = this.O.F.find((q) => q.own === 1); if (f) this.focus(f.at); } this._clamp(); }
   _scr(x, y, z, o) { _v.set(x, y, z).project(this.camera); o.x = (_v.x * 0.5 + 0.5) * this.W; o.y = (0.5 - _v.y * 0.5) * this.H; o.on = _v.z < 1; return o; }
   project(i, o) { const P = this.P[i]; return this._scr(P[0], this.hAt(P[0], P[1]) + 0.35, P[1] - 0.55, o); }
   flScr(f, o) { const q = this.fp[f.id]; if (!q || q.s < 0.5) { o.on = false; return o; } return this._scr(q.x, this.hAt(q.x, q.z) + 0.5, q.z, o); }
