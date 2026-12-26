@@ -3,7 +3,7 @@
 //  · 변형 번호: 기본맵 표(ops 1~8)는 OP_GROUPS.base 로, 지역 맵 표는 작전 번호(없으면 묶음 안 순서)로, 표가 없으면 autoStage(OP_GROUPS.auto) — docs/map-redesign.md "15단계 매핑"
 //  · Session 이 World 를 만들 때 stageDef(map, cfg) 를 거친다. 돌파 작전(cfg.mode === "strike")에서만 바뀌고 다른 모드는 기본맵 그대로
 //  · 변형은 (맵, 작전 번호)만으로 정해진다 — 협동 손님도 같은 변형을 짓는다(무작위 씨앗을 쓰지 않음)
-//  · 맵마다 손으로 쓴 8단계 표는 maps/stagevar/<맵>.js (목록: maps/stagevar/index.js). 표가 없는 맵은 autoStage() 가 만든다
+//  · 맵마다 손으로 쓴 8단계 표는 maps/stagevar/<맵>.js (목록: 아래 TABLES). 표가 없는 맵은 autoStage() 가 만든다
 //  · 표의 형식·빌더 목록·규칙: docs/map-redesign.md "단계별 변형 작성법" · 검사: node tools/dev/stagevar-check.cjs [맵 ...]
 //
 // 한 단계(op)의 모양 — 모든 칸은 생략 가능
@@ -21,9 +21,15 @@
 import * as THREE from "../../vendor/three.module.min.js";
 import { ZONES } from "../modes/strikezones.js";
 import { LANES } from "../modes/strikelanes.js";
-import { TABLES } from "./stagevar/index.js";
+import { city, canyon, factory, snow, island, moon, airbase, frost } from "./stagevar/earth.js";
+import { empire, orbit, outpost, vault, foundry, spaceport } from "./stagevar/machine.js";
+import { ail, aildune, ailsea, ailwood, ailsky } from "./stagevar/ail.js";
+import { city_r2, canyon_r2, airbase_r2, island_r2 } from "./stagevar/region-r2.js";
 import { REGION_MAPS } from "./region/index.js";
 import { H, RADIUS, TAG, pal, envFor, Weather, smokeColumns, searchlights, seedHelpers } from "./stagevar-kit.js";
+
+// 표 목록: 맵 하나 = export 하나({ K, ops: { 1..8 } }), 진영마다 파일 하나. 지역 맵 표의 키는 지역 맵 id
+const TABLES = { city, canyon, empire, factory, snow, island, moon, aildune, ailsea, ailwood, ailsky, airbase, orbit, outpost, vault, foundry, spaceport, frost, ail, city_r2, canyon_r2, airbase_r2, island_r2 };
 
 export const STAGE_OPS = 30;   // 돌파 작전 작전 수 (modes/strike.js OPS 와 같게)
 export const BASE_OPS = 8;     // 기본맵 손 표·자동 변형의 단계 수 (maps/stagevar/<맵>.js ops 1~8)

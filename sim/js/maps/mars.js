@@ -1,5 +1,5 @@
 // 화성 — 행성 하나를 땅 하나로: 점령전 홀로그램 지도와 여섯 지역 맵이 같은 높이 함수(planetH)를 쓴다
-//  · 홀로그램(planetholo.js)은 planetH 를 격자로 떠서 세우고, 지역 맵은 그 자리(at)를 잘라 560m 창으로 짓는다. 창 밖 먼 산도 같은 땅이라 지도에서 본 봉우리가 그대로 보인다
+//  · 홀로그램(fleetwarmap.js SiegeView)은 planetH 를 격자로 떠서 세우고, 지역 맵은 그 자리(at)를 잘라 560m 창으로 짓는다. 창 밖 먼 산도 같은 땅이라 지도에서 본 봉우리가 그대로 보인다
 //  · 서남 붉은 사구 → 서쪽 대협곡 / 남쪽 돔 도시 → 북쪽 극관 빙원 / 동쪽 분화구 채굴장 → 가운데 북동 화산 요새
 //  · 수비 배치(guard)는 지역 지형에 맞춘다: 사구 = 전차, 협곡 = 절벽 포탑과 저격 로봇, 돔 도시 = 특수부대, 채굴장 = 중전차와 포격 로봇, 빙원 = 함선, 화산 = 전부
 //  · 새 행성은 같은 꼴(PLANET)로 파일 하나를 더하면 된다
@@ -56,12 +56,15 @@ export function planetCol(X, y, Z, sl) {
   return C0.getHex();
 }
 
-// ── 지역 공통 ──
+const ROCK = [0xa85a34, 0x8f4a2a, 0xbc7044, 0x74391f], DARK = 0x2b2622, IRON = 0x4a423e, RUST = 0x7a4128, STEEL = 0x6c6864, EN = 0xff5a34, OUR = 0x62c8ff;
+const MD = { real: "desert", road: 0x6e3a24, rtint: "1.04, 0.94, 0.88", rocks: ROCK, env: { sky: { top: 0x8a6a58, horizon: 0xe8b088, bottom: 0xa8663e }, sunDir: [0.55, 0.42, 0.5], sunColor: 0xffdcb4, sun: 3.2, hemi: 0.56, hemiSky: 0xe8c4ac, hemiGround: 0x8a4a2c, cloud: 0.18, cloudLit: 0xf8dcc4, cloudDark: 0xb08068, fog: { color: 0xd8a07a, near: 260, far: 2300 }, exposure: 1.0, horizonGlow: 0x8a4a24 } };
+// ── 지역 공통 ── 행성의 높이 · 색 함수와 하늘(D)을 받아 지역 맵을 짓는 함수를 돌려준다
+export function landKit(planetH, planetCol, D) {
 // 지역 k 의 높이: 행성 땅을 잘라 와 기준 높이를 0 으로 맞추고, 시설 자리는 평평하게 다진다
 function ground(at, pads, road, rc) {
   const [X0, Z0] = at, base = planetH(X0, Z0), raw = (x, z) => planetH(X0 + x, Z0 + z) - base, Q = pads.map(([x, z, r, y]) => [x, z, r, y ?? raw(x, z)]);
   const h = (x, z) => { let y = raw(x, z); for (const [px, pz, r, py] of Q) { const d = hyp(x - px, z - pz); if (d < r * 1.45) y = lerp(py, y, sm(r * 0.8, r * 1.45, d)); } return y; };
-  const T = new THREE.Color(rc || 0x6e3a24);   // 길: 바퀴 자국으로 다져진 흙길을 땅 색에 칠한다
+  const T = new THREE.Color(rc || D.road);   // 길: 바퀴 자국으로 다져진 흙길을 땅 색에 칠한다
   return { h, base, col: (x, y, z, s) => { const c = planetCol(X0 + x, y + base, Z0 + z, s); if (!road || Math.abs(x) > 330 || Math.abs(z) > 330) return c; const d = polyD([road], x, z) + (fbm(x * 0.06, z * 0.06, 2) - 0.5) * 4, k = 1 - sm(4.2, 7.5, d); return k > 0 ? C0.setHex(c).lerp(T, k * (0.55 + 0.3 * sm(1.2, 2.4, Math.abs(d - 2.2)))).getHex() : c; } };
 }
 // 창 밖의 땅: 성긴 격자로 행성 전체를 두른다 (충돌 없음)
@@ -72,20 +75,19 @@ function beyond(w, at, G) {
   g.setAttribute("color", new THREE.BufferAttribute(c, 3)); const T = g.index.array; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x0 = q(i), x1 = q(i + 1), z0 = q(j), z1 = q(j + 1); if (x0 > -E && x1 < E && z0 > -E && z1 < E) continue; const k = (j * N + i) * 6; for (let m = 0; m < 6; m++) I.push(T[k + m]); }
   g.setIndex(I); const m = new THREE.MeshLambertMaterial({ vertexColors: true }), M = new THREE.Mesh(g, m); M.frustumCulled = false; M.userData.lod = false; w.scene.add(M); w.disposables.push(g, m);
 }
-const ROCK = [0xa85a34, 0x8f4a2a, 0xbc7044, 0x74391f], DARK = 0x2b2622, IRON = 0x4a423e, RUST = 0x7a4128, STEEL = 0x6c6864, EN = 0xff5a34, OUR = 0x62c8ff;
 // 지역 하나를 짓는 뼈대: 땅 · 먼 산 · 흩어진 바위 · 상륙 지점
 function make(id, at, o) {
   const G = ground(at, o.pads, o.road, o.rc), def = {
-    id, name: o.name, desc: o.desc, real: o.real || "desert", size: 300, ceiling: o.ceil || 210, seed: o.seed,
-    env: { sky: { top: 0x8a6a58, horizon: 0xe8b088, bottom: 0xa8663e }, sunDir: [0.55, 0.42, 0.5], sunColor: 0xffdcb4, sun: 3.2, hemi: 0.56, hemiSky: 0xe8c4ac, hemiGround: 0x8a4a2c, cloud: 0.18, cloudLit: 0xf8dcc4, cloudDark: 0xb08068, fog: { color: 0xd8a07a, near: 260, far: 2300 }, exposure: 1.0, horizonGlow: 0x8a4a24, ...(o.env || {}) },
+    id, name: o.name, desc: o.desc, real: o.real || D.real, size: 300, ceiling: o.ceil || 210, seed: o.seed,
+    env: { ...D.env, ...(o.env || {}) },
     spawn: { pos: [o.spawn[0], G.h(...o.spawn) + 8, o.spawn[1]], yaw: Math.atan2(-(o.pts[0].x - o.spawn[0]), -(o.pts[0].z - o.spawn[1])) / DEG }, tracks: [], tracking: [], combat: { blue: o.spawn, red: [o.boss.x, o.boss.z], depots: [] }, boss: { pos: [o.boss.x, G.h(o.boss.x, o.boss.z) + 40, o.boss.z] }, height: G.h,
     build(w) {
       const saved = w.rand; w.rand = rng(o.seed);
       try {
-        w.terrain(G.h, G.col, { flat: "dirt", flatTint: o.tint || "1.02, 1.0, 1.0", rockTint: o.rtint || "1.04, 0.94, 0.88", rockLo: 0.2, rockHi: 0.42, seg: w.quality === "low" ? 200 : 300 }); beyond(w, at, G);
+        w.terrain(G.h, G.col, { flat: "dirt", flatTint: o.tint || D.tint || "1.02, 1.0, 1.0", rockTint: o.rtint || D.rtint, rockLo: 0.2, rockHi: 0.42, seg: w.quality === "low" ? 200 : 300 }); beyond(w, at, G);
         const K = { blink: new Blinkers(w), h: G.h }, sp = new Space([], [], { keep: [...o.pads.map(([x, z, r]) => [x, z, r * 0.95]), [o.spawn[0], o.spawn[1], 34]] });
         landing(w, K, ...o.spawn); o.build(w, K, sp);
-        const r = w.rand, C = o.rocks || ROCK; scatter(w, sp, 27, 520, (x, z) => {
+        const r = w.rand, C = o.rocks || D.rocks; scatter(w, sp, 27, 520, (x, z) => {
           const k = r() * 0.99 + 0.005, y = w.h(x, z), sl = Math.abs(w.h(x + 4, z) - w.h(x - 4, z)) + Math.abs(w.h(x, z + 4) - w.h(x, z - 4)); if (k > (o.few || 1) && k < 0.62 || !sp.free(x, z, 5) || sl > 9 || o.no && o.no(x, z, y)) return 0;
           if (k < 0.4) { for (let i = 0; i < 3; i++) w.rock(x + (r() - 0.5) * 12, z + (r() - 0.5) * 12, 0.7 + r() * 1.6, pick(w, C)); return 7; }
           if (k < 0.62) { boulder(w, x, y + 1.2, z, 3 + r() * 5, 2.2 + r() * 3.4, 3 + r() * 5, pick(w, C), { ry: r() * 180 }); return 9; }
@@ -94,30 +96,33 @@ function make(id, at, o) {
       } finally { w.rand = saved; }
     },
   };
-  return Object.assign(def, { siege: { at, pts: o.pts, boss: o.boss, line: o.line } });
+  return Object.assign(def, { siege: { at, pts: o.pts, boss: o.boss, line: o.line, say: o.say } });
 }
+return make;
+}
+const make = landKit(planetH, planetCol, MD);
 // 바람에 깎인 바위 기둥: 위로 갈수록 가늘어지고 층마다 조금씩 어긋난다
-function spire(w, x, z, h, r, C = ROCK) { const y = w.h(x, z) - 1, n = 3 + (h > 20 ? 1 : 0); let px = x, pz = z; for (let i = 0; i < n; i++) { const t = i / n, q = r * (1 - t * 0.62) * (0.9 + w.rand() * 0.25); boulder(w, px, y + h * (t + 0.5 / n), pz, q, (h / n) * 1.25, q * (0.8 + w.rand() * 0.3), C[(i + (x | 0)) & 3] ?? C[0], { ry: w.rand() * 180 }); px += (w.rand() - 0.5) * r * 0.5; pz += (w.rand() - 0.5) * r * 0.5; } }
+export function spire(w, x, z, h, r, C = ROCK) { const y = w.h(x, z) - 1, n = 3 + (h > 20 ? 1 : 0); let px = x, pz = z; for (let i = 0; i < n; i++) { const t = i / n, q = r * (1 - t * 0.62) * (0.9 + w.rand() * 0.25); boulder(w, px, y + h * (t + 0.5 / n), pz, q, (h / n) * 1.25, q * (0.8 + w.rand() * 0.3), C[(i + (x | 0)) & 3] ?? C[0], { ry: w.rand() * 180 }); px += (w.rand() - 0.5) * r * 0.5; pz += (w.rand() - 0.5) * r * 0.5; } }
 // 상륙 지점: 우리 강하정과 보급품
-function landing(w, K, x, z) {
+export function landing(w, K, x, z) {
   const y = w.h(x, z); octa(w, x, y - 0.6, z, 11, 0.75, 0x5c5a58, { mat: "std:panel" }); w.box(x, y + 0.16, z, 1.1, 0.05, 13, 0x9fb4c0, { mat: "paint", col: false, ao: false }); w.box(x, y + 0.17, z, 6, 0.05, 1.1, 0x9fb4c0, { mat: "paint", col: false, ao: false });
   const a = w.rand() * 6; for (const [d, s] of [[a, 1], [a + 2.2, 0.85]]) { const px = x + Math.cos(d) * 24, pz = z + Math.sin(d) * 24; shuttle(w, px, w.h(px, pz), pz, d * 57, s, { color: 0xb8bec6, color2: 0x7c8794, glow: OUR, engine: 0x8fdcff }); }
   for (let i = 0; i < 5; i++) { const d = a + 3.6 + i * 0.3, px = x + Math.cos(d) * 18, pz = z + Math.sin(d) * 18; w.box(px, w.h(px, pz) - 0.2, pz, 2.6, 1.9, 2, i % 2 ? 0x5c6f7e : 0x8a8f94, { ry: d * 57, mat: "std:panel", tile: 2 }); }
 }
 // 참호 벽: 콘크리트 토막을 땅 높이에 맞춰 이어 놓고 흙을 덧댄다
-function berm(w, pts, h = 3.4, dc = 0x8a4a2c) {
+export function berm(w, pts, h = 3.4, dc = 0x8a4a2c) {
   for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = hyp(bx - ax, bz - az), n = Math.max(1, Math.round(L / 7)), ry = Math.atan2(bx - ax, bz - az) / DEG; for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = w.h(x, z); w.box(x, y - 2, z, 1.5, h + 2, L / n - 0.25, k % 3 ? 0x7c6a5e : 0x8a786a, { ry, mat: "std:concrete", tile: 4 }); w.box(x, y + h, z, 2, 0.4, L / n - 0.1, 0x554a44, { ry, col: false, mat: "std:concrete", tile: 4 }); w.blob(x + Math.cos(ry * DEG) * 2.1, y - 0.6, z - Math.sin(ry * DEG) * 2.1, 2.4, 2.3, L / n * 0.62, dc, { col: false, mat: "std:dirt" }); } }
 }
 // 콘크리트 벙커: 낮은 몸통 · 비스듬한 지붕 · 총안 · 문
-function bunker(w, x, z, ry, s = 1, c = 0x786a62, dc = 0x8a4a2c) {
+export function bunker(w, x, z, ry, s = 1, c = 0x786a62, dc = 0x8a4a2c) {
   const y = w.h(x, z), S = Math.sin(ry * DEG), Co = Math.cos(ry * DEG), F = (u, v) => [x + Co * u + S * v, z - S * u + Co * v];
   w.box(x, y - 2, z, 13 * s, 5.4 * s + 2, 10 * s, c, { ry, mat: "std:concrete", tile: 4 }); w.box(x, y + 5.4 * s, z, 14.6 * s, 0.9 * s, 11.6 * s, dim(c, 0.72), { ry, mat: "std:concrete", tile: 4 }); w.box(x, y + 6.3 * s, z, 6 * s, 1.6 * s, 5 * s, IRON, { ry, mat: "std:panel", tile: 3 });
   for (const u of [-3.6, 0, 3.6]) { const [a, b] = F(u * s, 5.05 * s); w.box(a, y + 3 * s, b, 2.4 * s, 0.7 * s, 0.14, 0x14100e, { ry, col: false }); } { const [a, b] = F(0, -5.05 * s); w.box(a, y, b, 2.6 * s, 3.2 * s, 0.2, 0x3a322e, { ry, col: false, mat: "std:panel", tile: 2 }); glow(w, a, y + 3.6 * s, b, 1.6 * s, 0.22, 0.24, EN, { ry }); }
   for (const u of [-7.6, 7.6]) { const [a, b] = F(u * s, 0); w.blob(a, y - 0.8, b, 3.2 * s, 3.4 * s, 5.6 * s, dc, { col: false, mat: "std:dirt" }); }
 }
 // 이동식 발사대 · 창고 줄
-const crates = (w, x, z, n, r = w.rand) => { for (let i = 0; i < n; i++) { const a = x + (i % 3) * 3 + r() * 0.5, b = z + ((i / 3) | 0) * 3 + r() * 0.5; w.box(a, w.h(a, b) - 0.2, b, 2.4, 2 + r(), 2.4, pick(w, [0x6a4a34, 0x57504a, 0x7a5a3a]), { ry: r() * 14, mat: "std:panel", tile: 2 }); } };
-const light = (w, x, z, h = 9) => { const y = w.h(x, z); w.cyl(x, y, z, 0.2, h, DARK); P(w, x, y + h, z, 2.2, 0.6, 0.8, DARK); glow(w, x, y + h - 0.12, z, 1.8, 0.14, 0.6, 0xffc890); };
+export const crates = (w, x, z, n, r = w.rand) => { for (let i = 0; i < n; i++) { const a = x + (i % 3) * 3 + r() * 0.5, b = z + ((i / 3) | 0) * 3 + r() * 0.5; w.box(a, w.h(a, b) - 0.2, b, 2.4, 2 + r(), 2.4, pick(w, [0x6a4a34, 0x57504a, 0x7a5a3a]), { ry: r() * 14, mat: "std:panel", tile: 2 }); } };
+export const light = (w, x, z, h = 9) => { const y = w.h(x, z); w.cyl(x, y, z, 0.2, h, DARK); P(w, x, y + h, z, 2.2, 0.6, 0.8, DARK); glow(w, x, y + h - 0.12, z, 1.8, 0.14, 0.6, 0xffc890); };
 
 // ══ 1 · 붉은 사구 ══ 모래 언덕 사이로 전차가 움직인다
 const DUNE = make("mars_r1", AT.dune, {
@@ -263,7 +268,7 @@ const VOL = (() => { const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r], g 
 export const MARS_MAPS = [DUNE, GORGE, DOME, PIT, ICE, VOL];
 // ── 점령전 행성 자료 ── need: 먼저 얻어야 하는 지역(하나라도) · fx: 얻으면 생기는 이점
 export const PLANET = {
-  p: 3, half: HALF, h: planetH, sea: 0x3a1206, ramp: [[0.05, 0.014, 0.008], [0.42, 0.13, 0.05], [0.98, 0.5, 0.26]], line: [0.95, 0.42, 0.2],
+  p: 3, base: [-1370, 380], half: HALF, h: planetH, sea: 0x3a1206, ramp: [[0.05, 0.014, 0.008], [0.42, 0.13, 0.05], [0.98, 0.5, 0.26]], line: [0.95, 0.42, 0.2],
   ice: (X, Z) => sm(-690, -790, Z + (fbm(X * 0.004 + 2, Z * 0.004, 3) - 0.5) * 260), dark: (X, Z) => 1 - sm(300, 700, hyp(X - AT.vol[0], Z - AT.vol[1])),
   R: [
     { k: "tank", need: [], force: "전차 부대", fx: "상륙 거점. 여기서부터 길이 갈라진다" },

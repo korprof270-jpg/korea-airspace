@@ -1,14 +1,14 @@
-// 요새전: 행성 땅 위에서 거점 · 보급 기지 · 포대 · 관문을 빼앗으며 요새까지 올라가는 지도 전투 (화면 없음. fleetwarmap.js 의 SiegeView 가 그리고 fleetwarui.js 가 부른다)
+// 점령전 지도: 행성의 지역을 하나씩 빼앗으며 요새까지 올라간다. 함대가 지역에 닿으면 그 지역 맵에서 드론으로 싸운다 (화면 없음. fleetwarmap.js 의 SiegeView 가 그리고 fleetwarui.js 가 부른다)
 //  B = { p 행성, N 자리들, E 길들, U 함대들, t, me 내 함대, ev 그림에 알릴 일, nt 한 줄 알림, over }
-//  자리 n = { i, k: base 본진 | pt 거점 | sup 보급 기지 | tur 포대 | gate 관문 | fort 요새, x, z, own 0 우리 · 1 적, hp, m, cp 점령 진행, nm }
+//  자리 n = { i, k: base 본진 | rg 지역 | fort 요새(끝 지역), r 지역 번호, rk 지역 종류, map 지역 맵, d 본진에서 몇 칸, x, z, own 0 우리 · 1 적, hp, m, cp 점령 진행, nm }
 //  함대 u = { id, sd, nm, n 병력, m, dr 훈련도 0~100, ki 기력 0~100, st 능력치, h 바라보는 각, to 갈 자리, path, tg 노리는 함대, tk 전법, cm 지휘관 }
 //  훈련도가 바닥나면 대열이 무너져 뒤로 달아난다. 기력은 싸우고 거점을 쥘수록 차고, 전법을 쓰면 줄어든다
 import { heroById, CREW, edgeOf } from "./fleetform.js";
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), PI = Math.PI;
 const rnd = (o) => { o.seed = (o.seed + 0x6d2b79f5) | 0; let t = Math.imul(o.seed ^ (o.seed >>> 15), o.seed | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const sk = (v) => 1 + (v - 5) * 0.045, D2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), EDG = { 1: 1.15, 0: 1, [-1]: 0.87 };
-export const KN = { base: "본진", pt: "거점", sup: "보급 기지", tur: "포대", gate: "관문", fort: "요새" };
-export const DUR = 330, COST = 60, SFL = [1, 1.35, 1.75];
+export const RX = 9.6, RZ = 7.2;   // 전장 지도의 반너비 (행성 자료의 half 가 여기에 맞는다)
+export const DUR = 420, COST = 60, SFL = [1, 1.35, 1.75];
 // ── 전법 ── 지휘관마다 하나. 기력 60 을 쓴다
 export const TAC = {
   charge: { n: "돌격", d: "앞의 적에게 달려들어 크게 때린다", T: 6 }, volley: { n: "일제 포격", d: "가장 가까운 적에게 모든 포를 쏜다", T: 1.5 }, guard: { n: "방어진", d: "10초 동안 받는 피해가 절반이 된다", T: 10 },
@@ -21,30 +21,25 @@ export const PLOT = { ast: { n: "소행성 낙하", d: "고른 곳에 떨어뜨�
 export const DUEL = { atk: "공격", def: "방어", amb: "기습" }, DB = { atk: "amb", amb: "def", def: "atk" };
 const HINT = { atk: ["적 기함이 정면으로 속도를 올린다", "적 포탑이 모두 이쪽을 향했다"], def: ["적 기함이 속도를 줄이고 옆을 보인다", "적 호위함이 기함 앞으로 모인다"], amb: ["적 기함이 조용히 옆으로 빠진다", "적이 엔진 불빛을 줄였다"] };
 
-const LAY = [
-  { N: [["base", -9, 0], ["pt", -4.8, -3.6], ["sup", -5, 3.5], ["pt", -4, 0], ["tur", 0, -3.7], ["gate", 0.3, 0.1], ["pt", 0.2, 3.8], ["tur", 4.5, 2.7], ["gate", 4.7, -2.3], ["fort", 8.6, 0]], E: [[0, 1], [0, 3], [0, 2], [1, 3], [1, 4], [2, 3], [2, 6], [3, 5], [4, 5], [5, 6], [4, 8], [5, 8], [5, 7], [6, 7], [7, 8], [8, 9], [7, 9]] },
-  { N: [["base", -9, 1.5], ["sup", -5.4, -2.6], ["pt", -4.6, 3.6], ["tur", -1.8, 0.2], ["gate", 0.4, -3.8], ["pt", 1.4, 3.6], ["pt", 3.6, -0.9], ["tur", 5.6, -3.9], ["gate", 5.4, 2.4], ["fort", 8.7, -0.6]], E: [[0, 1], [0, 2], [0, 3], [1, 3], [2, 3], [1, 4], [2, 5], [3, 5], [3, 6], [4, 6], [4, 7], [5, 6], [5, 8], [6, 7], [6, 8], [7, 9], [8, 9]] },
-  { N: [["base", -9, -0.5], ["pt", -5.6, 3.4], ["pt", -5.2, -3.4], ["gate", -2, 0], ["sup", 0.4, 4], ["tur", 0.8, -4], ["pt", 2.6, 0.2], ["gate", 5, 3], ["tur", 5.2, -2.6], ["fort", 8.8, 0.2]], E: [[0, 1], [0, 2], [0, 3], [1, 3], [2, 3], [1, 4], [2, 5], [3, 6], [4, 6], [5, 6], [4, 7], [5, 8], [6, 7], [6, 8], [7, 9], [8, 9]] },
-];
-const NMS = { pt: ["앞 언덕", "외딴 봉우리", "강변 진지", "옛 광산"], sup: ["보급 기지"], tur: ["언덕 포대", "뒷산 포대"], gate: ["바깥 관문", "안쪽 관문"], base: ["우리 진영"], fort: ["요새"] };
-// s = { p, lv, seed, a: [우리 함대], e: [적 함대], g 요새 병력, core 본거지, nat 상대 나라 이름 } · 함대 { id, nm, fl, st, n, m, form, own }
+// s = { p, lv, seed, pl 행성 자료(maps/planets.js), got: [이미 얻은 지역], a: [우리 함대], e: [적 함대], g 요새 병력, core 본거지, nat 상대 나라 이름 } · 함대 { id, nm, fl, st, n, m, form, own }
 export function makeSiege(s) {
-  const B = { p: s.p, lv: s.lv, seed: s.seed | 0, s, t: 0, N: [], E: [], U: [], ev: [], nt: [], me: null, over: null, plot: { ast: 1, jam: 1, fake: 1 }, jamT: 0, fake: null, ast: [], duel: null, dq: null, dn: 0, K: 1 + 0.05 * Math.min(s.lv - 1, 14), aiT: 0 }, L = LAY[(s.p + (s.seed & 3)) % 3], fz = rnd(B) < 0.5 ? -1 : 1, K = B.K, c = {};
-  L.N.forEach(([k, x, z], i) => { const j = c[k] = (c[k] || 0) + 1, m = k === "gate" ? 4.2 * K : k === "tur" ? 3.2 * K : k === "fort" ? (5 + s.g * 0.55) : 1; B.N.push({ i, k, x: x + (rnd(B) - 0.5) * 0.7 * (k === "base" || k === "fort" ? 0 : 1), z: z * fz, own: k === "base" ? 0 : 1, hp: m, m, cp: 0, nm: NMS[k][(j - 1) % NMS[k].length], adj: [], cd: 0, ht: -99 }); });
-  for (const [a, b] of L.E) { B.E.push([a, b]); B.N[a].adj.push(b); B.N[b].adj.push(a); } B.fort = B.N.length - 1; const N = B.N, used = {};
-  const mk = (sd, q, x, z, o = {}) => { const u = { id: B.U.length, src: q.id ?? -1, own: q.own, sd, nm: q.nm, st: q.st, n: q.n, m: q.m, form: q.form || "str", r: q.r || "main", sh: q.sh || 6, x, z, h: sd ? -PI / 2 : PI / 2, dr: 0, dm: 0, ki: 20, at: 0, to: -1, path: [], fo: -1, tg: -1, tk: "charge", bf: "", bT: 0, wk: 0, brk: 0, ht: -99, out: 0, cm: null, sp: 0, ...o }; u.dm = clamp(46 + u.st.t * 5, 50, 100); u.dr = u.dm; B.U.push(u); return u; };
-  s.a.forEach((q, j) => { const w = FCM[q.fl], id = q.fl ? (used[w] ? CREW.find((k) => !used[k]) : w) : ""; if (id) used[id] = 1; const u = mk(0, q, -9 + (j ? -0.4 : 0.9), N[0].z + (j ? (j % 2 ? 1 : -1) * (0.9 + (j >> 1) * 0.9) : 0), { tk: FTAC[q.fl] || (q.r === "wall" ? "guard" : q.r === "gun" ? "volley" : q.r === "fast" ? "raid" : "charge"), cm: id ? heroById(id) : null, at: 0, auto: j ? 1 + ((j - 1) % 2) : 0 }); if (!j) B.me = u; });
+  const B = { p: s.p, lv: s.lv, seed: s.seed | 0, s, t: 0, N: [], E: [], U: [], ev: [], nt: [], me: null, over: null, plot: { ast: 1, jam: 1, fake: 1 }, jamT: 0, fake: null, ast: [], duel: null, dq: null, dn: 0, K: 1 + 0.05 * Math.min(s.lv - 1, 14), aiT: 0 }, PL = s.pl, K = B.K, SX = RX / PL.half, SZ = RZ / PL.half, got = s.got || [];
+  B.N.push({ i: 0, k: "base", x: PL.base[0] * SX, z: PL.base[1] * SZ, own: 0, hp: 1, m: 1, nm: "우리 진영", adj: [], cd: 0, ht: -99, d: 0 });
+  PL.R.forEach((q, j) => { const i = j + 1, last = i === PL.R.length, m = last ? 4.4 + s.g * 0.46 : 2.7 * K, own = got.includes(j) ? 0 : 1; B.N.push({ i, r: j, k: last ? "fort" : "rg", rk: q.k, x: q.at[0] * SX, z: q.at[1] * SZ, own, hp: own ? m : m * 0.6, m, nm: q.nm, map: q.map || "", adj: [], cd: 0, ht: -99, d: 9 }); for (const k of q.need.length ? q.need : [-1]) B.E.push([k + 1, i]); });
+  for (const [a, b] of B.E) { B.N[a].adj.push(b); B.N[b].adj.push(a); } for (let k = 0; k < 8; k++) for (const n of B.N) for (const j of n.adj) n.d = Math.min(n.d, B.N[j].d + 1); B.fort = B.N.length - 1; const N = B.N, used = {}, b0 = N[0], f0 = N[b0.adj[0]], fl = D2(b0, f0), fx = (f0.x - b0.x) / fl, fz = (f0.z - b0.z) / fl, toB = (n) => { const d = D2(n, b0); return [(b0.x - n.x) / d, (b0.z - n.z) / d]; };
+  const mk = (sd, q, x, z, o = {}) => { const u = { id: B.U.length, src: q.id ?? -1, own: q.own, sd, nm: q.nm, st: q.st, n: q.n, m: q.m, form: q.form || "str", r: q.r || "main", sh: q.sh || 6, x, z, h: sd ? Math.atan2(-fx, -fz) : Math.atan2(fx, fz), dr: 0, dm: 0, ki: 20, at: 0, to: -1, path: [], fo: -1, tg: -1, tk: "charge", bf: "", bT: 0, wk: 0, brk: 0, ht: -99, out: 0, cm: null, sp: 0, ...o }; u.dm = clamp(46 + u.st.t * 5, 50, 100); u.dr = u.dm; B.U.push(u); return u; };
+  s.a.forEach((q, j) => { const w = FCM[q.fl], id = q.fl ? (used[w] ? CREW.find((k) => !used[k]) : w) : ""; if (id) used[id] = 1; const u = mk(0, q, b0.x + (j ? -fx * 0.2 + fz * (j % 2 ? 1.1 : -1.1) : fx * 0.9), b0.z + (j ? -fz * 0.2 - fx * (j % 2 ? 1.1 : -1.1) : fz * 0.9), { tk: FTAC[q.fl] || (q.r === "wall" ? "guard" : q.r === "gun" ? "volley" : q.r === "fast" ? "raid" : "charge"), cm: id ? heroById(id) : null, at: 0, auto: j ? 1 + ((j - 1) % 2) : 0 }); if (!j) B.me = u; });
   // 지키는 쪽: 요새 병력을 나눠 관문과 요새 앞에 세우고, 가까이 있던 함대는 앞쪽 거점으로 나온다
-  const post = [B.fort, ...N.filter((n) => n.k === "gate").map((n) => n.i).reverse(), ...N.filter((n) => n.k === "tur").map((n) => n.i)], ng = clamp(Math.round(s.g / 3.4), 2, 4), EH = ["gradon", "bella", "varga", "eunha"], h0 = Math.abs(s.seed) % 4, gm = clamp(s.g / ng * 1.15, 3.2, 8.5), up = Math.min(s.lv - 1, 14), est = { a: 5 + up * 0.62, d: 5.5 + up * 0.62, s: 4, t: 4.5 + up * 0.2 }, G = [];
+  const held = N.filter((n) => n.k === "rg" && n.own).sort((a, b) => b.d - a.d), post = [B.fort, ...held.map((n) => n.i)], ng = clamp(Math.round(s.g / 3.4), 2, 4), EH = ["gradon", "bella", "varga", "eunha"], h0 = Math.abs(s.seed) % 4, gm = clamp(s.g / ng * 1.15, 3.2, 8.5), up = Math.min(s.lv - 1, 14), est = { a: 5 + up * 0.62, d: 5.5 + up * 0.62, s: 4, t: 4.5 + up * 0.2 }, G = [];
   for (let j = 0; j < ng; j++) G.push({ nm: j ? `수비 ${["", "제2", "제3", "제4"][j]}전대` : s.core ? "본거지 근위대" : "요새 수비대", st: est, n: gm * (j ? 1 : 1.25), m: gm * (j ? 1 : 1.25), own: s.eo, form: j ? "def" : "str", sh: 5 });
-  G.forEach((q, j) => { const n = N[post[j % post.length]], h = !j && s.eo === -1 ? EH[h0] : ""; mk(1, q, n.x - (n.k === "fort" ? 2.1 : 0.9), n.z + (j % 2 ? 0.8 : -0.6), { at: n.i, home: n.i, cm: h ? heroById(h) : { n: s.nat ? s.nat + " 사령관" : "", id: "" }, tk: HTAC[h] || "guard" }); });
-  s.e.forEach((q, j) => { const L2 = N.filter((n) => n.k === "pt" || n.k === "gate").sort((a, b) => a.x - b.x), n = L2[(j + 1) % L2.length], h = s.eo === -1 ? EH[(h0 + 1 + j) % 4] : ""; q.st = { ...q.st, a: q.st.a + up * 0.45, d: q.st.d + up * 0.45 }; mk(1, q, n.x + 0.6, n.z + (j % 2 ? 0.8 : -0.8), { at: n.i, home: n.i, hunt: 1, cm: h ? heroById(h) : null, tk: HTAC[h] || "charge" }); });
-  note(B, `${s.core ? "본거지" : "요새"}를 ${Math.floor(DUR / 60)}분 30초 안에 함락하라`, 0); return B;
+  G.forEach((q, j) => { const n = N[post[j % post.length]], h = !j && s.eo === -1 ? EH[h0] : ""; const [tx, tz] = toB(n), w = n.k === "fort" ? 2.1 : 1.1, v = j >= post.length ? 1.3 : 0.3; mk(1, q, n.x + tx * w - tz * v, n.z + tz * w + tx * v, { at: n.i, home: n.i, cm: h ? heroById(h) : { n: s.nat ? s.nat + " 사령관" : "", id: "" }, tk: HTAC[h] || "guard" }); });
+  s.e.forEach((q, j) => { const L2 = held.slice().reverse(), n = L2.length ? L2[(j + 1) % L2.length] : N[B.fort], [tx, tz] = toB(n), h = s.eo === -1 ? EH[(h0 + 1 + j) % 4] : ""; q.st = { ...q.st, a: q.st.a + up * 0.45, d: q.st.d + up * 0.45 }; mk(1, q, n.x + tx * 0.9 + tz * 1.2, n.z + tz * 0.9 - tx * 1.2, { at: n.i, home: n.i, hunt: 1, cm: h ? heroById(h) : null, tk: HTAC[h] || "charge" }); });
+  note(B, `${s.core ? "본거지" : "요새"}를 ${Math.floor(DUR / 60)}분 안에 함락하라`, 0); return B;
 }
 const EV = (B, e) => { if (B.ev.length < 80) B.ev.push(e); }, note = (B, t, sd = 0) => { if (B.nt.length < 5) B.nt.push({ t, sd }); };
 export const live = (B, sd) => B.U.filter((u) => !u.out && (sd === undefined || u.sd === sd));
 // 지나갈 수 있는 자리만 거쳐 가는 길 (적이 쥔 관문 · 포대 · 요새는 막혀 있어 그 앞에서 부숴야 한다. 끝자리는 막혀 있어도 된다)
-const shut = (n, sd) => n.own !== sd && n.hp > 0 && (n.k === "gate" || n.k === "tur" || n.k === "fort" || n.k === "base");
+const shut = (n, sd) => n.own !== sd && n.hp > 0 && n.k !== "pt";
 export function pathTo(B, u, to) {
   const N = B.N, D = N.map(() => 1e9), P = N.map(() => -1), Q = new Set(); const s = u.at; D[s] = D2(u, N[s]); Q.add(s); for (const j of N[s].adj) if (!shut(N[j], u.sd) && D2(u, N[j]) + 0.01 < D2(N[s], N[j])) { D[j] = D2(u, N[j]); Q.add(j); }
   while (Q.size) { let i = -1; for (const q of Q) if (i < 0 || D[q] < D[i]) i = q; Q.delete(i); if (i !== s && shut(N[i], u.sd)) continue; for (const j of N[i].adj) { const d = D[i] + D2(N[i], N[j]); if (d < D[j] - 1e-6) { D[j] = d; P[j] = i; Q.add(j); } } }
@@ -59,11 +54,11 @@ const spd = (u) => (0.3 + 0.055 * u.st.s) * (u.r === "fast" ? 1.25 : 1) * (u.brk
 export function step(B, dt) {
   if (B.over || B.duel) return; B.t += dt; if (B.jamT > 0) B.jamT -= dt; if (B.fake && (B.fake.T -= dt) <= 0) B.fake = null;
   for (const a of B.ast) if ((a.t -= dt) <= 0) { a.done = 1; for (const u of live(B)) { const d = D2(u, a); if (d < 2.3) { hurt(B, u, u.m * (u.sd ? 0.34 : 0.15) * (1 - d / 4), 20, null); } } for (const n of B.N) if (n.own && shut(n, 0) && D2(n, a) < 2.3) hitN(B, n, n.m * 0.4, 0); EV(B, { t: "ast", x: a.x, z: a.z }); } B.ast = B.ast.filter((a) => !a.done);
-  const held = [0, 0]; for (const n of B.N) if (n.k === "pt") held[n.own]++;
+  const held = [0, 0]; for (const n of B.N) if (n.k === "rg") held[n.own]++;
   if ((B.aiT -= dt) <= 0) { B.aiT = 0.9; for (const u of live(B)) if (u !== B.me && !(u.brk > 0)) think(B, u); }
   for (const u of live(B)) {
     if (u.bT > 0 && (u.bT -= dt) <= 0) u.bf = ""; if (u.wk > 0) u.wk -= dt; u.ki = Math.min(100, u.ki + dt * (1 + 0.45 * held[u.sd]) * (u.sd ? 0.75 : 1)); const calm = B.t - u.ht > 4;
-    if (calm) u.dr = Math.min(u.dm, u.dr + dt * 2.4); { const n = B.N[nearN(B, u)]; if (n.own === u.sd && D2(n, u) < 1.7 && calm && (n.k === "sup" || n.k === "base" || n.k === "fort")) { u.n = Math.min(u.m, u.n + u.m * dt * (n.k === "sup" ? 0.022 : 0.012)); u.dr = Math.min(u.dm, u.dr + dt * 3); u.ki = Math.min(100, u.ki + dt * 1.5); } }
+    if (calm) u.dr = Math.min(u.dm, u.dr + dt * 2.4); { const n = B.N[nearN(B, u)]; if (n.own === u.sd && D2(n, u) < 1.7 && calm && n.hp > 0) { u.n = Math.min(u.m, u.n + u.m * dt * (n.rk === "city" ? 0.02 : 0.011)); u.dr = Math.min(u.dm, u.dr + dt * 3); u.ki = Math.min(100, u.ki + dt * 1.5); } }
     if (u.brk > 0 && (u.brk -= dt) <= 0) { u.dr = u.dm * 0.55; u.path = []; u.to = -1; if (u === B.me) note(B, "내 함대가 다시 대열을 갖췄다", 1); }
     move(B, u, dt); fight(B, u, dt);
   }
@@ -91,24 +86,22 @@ const pow = (B, u) => KF * u.n * sk(u.st.a) * (0.55 + 0.45 * u.dr / 100) * (u.wk
 function fight(B, u, dt) {
   if (u.brk > 0) { u.fo = -1; return; } if (u.sd && B.jamT > 0 && !foeOf(B, u)) return; const e = foeOf(B, u); u.fo = e ? e.id : -1; const p = pow(B, u) * dt; u.nt = -1;
   if (e) { const q = u.bf === "raid" ? 2 : sideOf(e, u); u.fs = q; hurt(B, e, p * SFL[q] * EDG[edgeOf(u.form, e.form)], 0, u, q); u.ki = Math.min(100, u.ki + dt * 1.6); if (u.bf === "swarm") for (const g of live(B, 1 - u.sd)) if (g !== e && D2(g, u) < 3.4) hurt(B, g, p * 0.75, 0, u, 0); }
-  for (const n of B.N) if (shut(n, u.sd) && D2(n, u) < (n.k === "fort" ? 2.7 : 1.9) && (!e || u.to === n.i)) { hitN(B, n, p * (e ? 0.5 : 1.15), u.sd); u.nt = n.i; if (!e) u.ki = Math.min(100, u.ki + dt * 0.8); break; }
+  for (const n of B.N) if (shut(n, u.sd) && D2(n, u) < (n.k === "fort" ? 2.7 : 1.9) && (!e || u.to === n.i)) { if (u === B.me || u.sd || n.hp > n.m * 0.45) hitN(B, n, p * (e ? 0.5 : 1.15) * (u === B.me ? 1.45 : 0.6), u.sd);   /* 동맹은 거들기만 한다. 마지막은 내 함대가 끝낸다 */  u.nt = n.i; if (!e) u.ki = Math.min(100, u.ki + dt * 0.8); break; }
 }
 function hitN(B, n, d, sd) { if (n.hp <= 0) return; n.hp -= d; n.ht = B.t; if (n.hp > 0) return; n.hp = 0; EV(B, { t: "fall", i: n.i }); if (n.k === "fort") return; own(B, n, sd); n.hp = n.m * 0.5; }
-function own(B, n, sd) { n.own = sd; n.cp = 0; EV(B, { t: "cap", i: n.i, own: sd }); note(B, sd ? `${n.nm}${jo(n.nm)} 빼앗겼다` : `${n.nm} 점령${n.k === "sup" ? " · 여기서 병력을 채울 수 있다" : n.k === "pt" ? " · 기력이 더 빨리 찬다" : n.k === "tur" ? " · 이제 우리 포대다" : " · 길이 열렸다"}`, sd ? -1 : 1); }
+function own(B, n, sd) { n.own = sd; n.cp = 0; EV(B, { t: "cap", i: n.i, own: sd }); note(B, sd ? `${n.nm}${jo(n.nm)} 빼앗겼다` : `${n.nm} 점령${n.rk === "city" ? " · 여기서 병력을 빨리 채울 수 있다" : " · 길이 열렸다"}`, sd ? -1 : 1); }
 const jo = (s) => { const c = s.charCodeAt(s.length - 1) - 0xac00; return c % 28 ? "을" : "를"; };
 function hurt(B, u, d, dr, by, q = 0) {
-  if (u.out) return; d *= (u.bf === "guard" ? 0.5 : 1) * (u.brk > 0 ? 0.8 : 1) / (sk(u.st.d) * (u.r === "wall" ? 1.2 : 1)); { const n = B.N[u.at]; if (n.own === u.sd && D2(n, u) < 1.7 && n.k !== "sup") d *= u.sd ? 0.86 : 0.9; } u.n -= d; u.ht = B.t;
+  if (u.out) return; d *= (u.bf === "guard" ? 0.5 : 1) * (u.brk > 0 ? 0.8 : 1) / (sk(u.st.d) * (u.r === "wall" ? 1.2 : 1)); { const n = B.N[u.at]; if (n.own === u.sd && D2(n, u) < 1.7) d *= u.sd ? 0.86 : 0.9; } u.n -= d; u.ht = B.t;
   u.dr -= d / u.m * 105 * (q ? 1.25 : 1) * (u.bf === "guard" ? 0.7 : 1) + (dr || 0);
   if (u.n <= u.m * 0.07) { u.out = 1; u.n = 0; EV(B, { t: "die", u: u.id, sd: u.sd }); note(B, u === B.me ? "내 함대가 무너졌다" : `${u.nm} ${u.sd ? "격파" : "후퇴"}`, u.sd ? 1 : -1); if (by) { by.dr = Math.min(by.dm, by.dr + 15); by.ki = Math.min(100, by.ki + 20); } return; }
   if (u.dr <= 0 && !(u.brk > 0)) rout(B, u);
 }
-function rout(B, u) { u.dr = 0; u.brk = 8; u.bf = ""; u.bT = 0; const L = B.N.filter((n) => n.own === u.sd && D2(n, u) > 1.2).sort((a, b) => D2(a, u) - (u.sd ? a.x : -a.x) * 0.8 - D2(b, u) + (u.sd ? b.x : -b.x) * 0.8), n = L[0] || B.N[u.sd ? B.fort : 0]; go(B, u, n.i); EV(B, { t: "rout", u: u.id }); note(B, u === B.me ? "훈련도가 바닥났다 · 뒤로 물러난다" : `${u.nm}의 대열이 무너졌다`, u.sd ? 1 : -1); }
+function rout(B, u) { u.dr = 0; u.brk = 8; u.bf = ""; u.bT = 0; const L = B.N.filter((n) => n.own === u.sd && D2(n, u) > 1.2).sort((a, b) => D2(a, u) - (u.sd ? a.d : -a.d) * 2 - D2(b, u) + (u.sd ? b.d : -b.d) * 2), n = L[0] || B.N[u.sd ? B.fort : 0]; go(B, u, n.i); EV(B, { t: "rout", u: u.id }); note(B, u === B.me ? "훈련도가 바닥났다 · 뒤로 물러난다" : `${u.nm}의 대열이 무너졌다`, u.sd ? 1 : -1); }
 function nodeStep(B, n, dt) {
-  const A = live(B, 1 - n.own).filter((u) => D2(u, n) < 1.35 && !(u.brk > 0)), H = live(B, n.own).filter((u) => D2(u, n) < 1.6 && !(u.brk > 0));
-  if (n.k === "pt" || n.k === "sup") { if (A.length && !H.length) { n.cp += dt / 3.2; if (n.cp >= 1) own(B, n, 1 - n.own); } else n.cp = Math.max(0, n.cp - dt / 2); return; }
   if (n.hp < n.m && B.t - n.ht > 12) n.hp = Math.min(n.m, n.hp + n.m * 0.012 * dt);
-  if (n.k !== "tur" && n.k !== "fort" || n.own && B.jamT > 0) return; const R = n.k === "tur" ? 3.3 : 3; let b = null, bd = R; for (const u of live(B, 1 - n.own)) { const d = D2(u, n); if (d < bd) { bd = d; b = u; } }
-  if ((n.cd -= dt) <= 0) { if (b) { n.cd = 1.7; hurt(B, b, (n.k === "tur" ? 0.26 : 0.32) * B.K, 1.2, null); EV(B, { t: "gun", i: n.i, u: b.id }); } else n.cd = 0.2; }
+  if (n.k === "base" || n.hp <= 0 || n.own && B.jamT > 0) return; const R = n.rk === "gun" ? 3.3 : n.k === "fort" ? 3 : 2.5; let b = null, bd = R; for (const u of live(B, 1 - n.own)) { const d = D2(u, n); if (d < bd) { bd = d; b = u; } }
+  if ((n.cd -= dt) <= 0) { if (b) { n.cd = 1.7; hurt(B, b, (n.rk === "gun" ? 0.18 : n.k === "fort" ? 0.28 : 0.1) * B.K, 1.2, null); EV(B, { t: "gun", i: n.i, u: b.id }); } else n.cd = 0.2; }
 }
 // ── 스스로 움직이는 함대 ──
 function think(B, u) {
@@ -116,7 +109,7 @@ function think(B, u) {
   if (u.ki >= COST + (u.sd ? 8 : 0) && !u.bf && near && D2(near, u) < (u.tk === "volley" ? 3 : 2) && !(u.sd && B.jamT > 0)) tactic(B, u);
   if (u.sd && B.jamT > 0) return;
   if (u.sd && B.fake && D2(u, B.fake) < 7 && u.home !== B.fort) { go(B, u, B.fake.i); return; }
-  if (u.n < u.m * 0.35 && B.t - u.ht > 1.5) { const s = N.filter((n) => n.own === u.sd && (n.k === "sup" || n.k === "base" || n.k === "fort")).sort((a, b) => D2(a, u) - D2(b, u))[0]; if (s && !(near && D2(near, u) < 2)) { go(B, u, s.i); return; } }
+  if (u.n < u.m * 0.35 && B.t - u.ht > 1.5) { const s = N.filter((n) => n.own === u.sd).sort((a, b) => D2(a, u) - D2(b, u))[0]; if (s && !(near && D2(near, u) < 2)) { go(B, u, s.i); return; } }
   if (near && D2(near, u) < 2.6) { u.tg = near.id; return; } u.tg = -1;
   if (u.sd) {   // 지키는 함대는 제자리 둘레만, 나온 함대는 빼앗긴 곳을 되찾거나 내 쪽으로 온다
     const h = N[u.home]; if (near && D2(near, h) < (u.hunt ? 4.6 : 3)) { chase(B, u, near); return; }
@@ -125,6 +118,17 @@ function think(B, u) {
   }
   const m = B.me; if (u.path.length && u.to >= 0 && N[u.to].own) return; const T = N.filter((n) => n.own && n.i !== B.fort && pathTo(B, u, n.i)).sort((a, b) => D2(a, u.auto === 1 ? m : u) + (m.to === a.i ? (u.auto === 1 ? -4 : 2) : 0) - D2(b, u.auto === 1 ? m : u) - (m.to === b.i ? (u.auto === 1 ? -4 : 2) : 0)), t = m.to === B.fort || !T.length ? N[B.fort] : T[0]; if (!go(B, u, t.i) && T[0]) go(B, u, T[0].i);
 }
+// ── 지역 점령전 ── 내 함대가 적 지역 앞에 닿으면 그 지역 맵에서 드론으로 싸울 수 있다. near: 가까이 있어 도우러 올 함대
+export function regionAt(B) { const m = B.me; if (B.over || !m || m.out || m.brk > 0) return null; return B.N.find((n) => n.k !== "base" && shut(n, 0) && m.to === n.i && D2(n, m) < (n.k === "fort" ? 2.7 : 1.75)) || null; }
+export const nearBy = (B, n, sd) => live(B, sd).filter((u) => u !== B.me && !(u.brk > 0) && D2(u, n) < 4.4);
+// 지역 맵에서 돌아왔다: ra 남은 병력의 몫. 이기면 지역을 얻고 둘레의 적은 흩어진다. 물러나면 뒤로 빠져 대열을 다시 갖춘다
+export function regionDone(B, i, win, ra) {
+  const n = B.N[i], m = B.me; if (!n || !m || B.over) return; m.n = m.m * clamp(ra, 0.1, 1); m.tg = -1;
+  if (!win) { n.hp = Math.max(n.m * 0.2, n.hp * 0.8); n.ht = B.t; rout(B, m); return; }
+  for (const u of live(B, 1)) if (D2(u, n) < 3.4) { u.n *= 0.72; if (!(u.brk > 0)) rout(B, u); } m.dr = m.dm; m.ki = Math.min(100, m.ki + 30); m.path = []; EV(B, { t: "fall", i }); if (n.k === "fort") { n.hp = 0; B.over = { win: true, why: "fort" }; return; }
+  own(B, n, 0); n.hp = n.m * 0.7; if (n.rk === "city") for (const u of live(B, 0)) u.n = Math.min(u.m, u.n + u.m * 0.1);
+}
+export const taken = (B) => B.N.filter((n) => n.r !== undefined && !n.own).map((n) => n.r);
 // ── 전법 · 계략 ──
 export function tactic(B, u) {
   if (u.out || u.brk > 0 || u.ki < COST || u.bf || B.over) return false; const T = TAC[u.tk], e = live(B, 1 - u.sd).sort((a, b) => D2(a, u) - D2(b, u))[0]; if ((u.tk === "volley" || u.tk === "charge") && !(e && D2(e, u) < 4)) return false;
@@ -150,7 +154,7 @@ export function bot(B, sk2 = 1) {
   const u = B.me; if (B.duel) { const h = Object.keys(HINT).find((k) => HINT[k].includes(B.duel.hint)), w = Object.keys(DB).find((k) => DB[k] === h); duelPick(B, sk2 > 1 ? w : ["atk", "def", "amb"][(rnd(B) * 3) | 0]); if (B.duel.end) duelEnd(B); return; } if (!u || u.out || B.over) return; if (B.dq && sk2 > 1) { duelStart(B); return; } if (u.brk > 0) return;
   const F = live(B, 1), e = F.slice().sort((a, b) => D2(a, u) - D2(b, u))[0]; if (u.ki >= COST && e && D2(e, u) < 2.2) tactic(B, u);
   if (sk2 > 1) { const g = F.find((q) => F.filter((r) => D2(r, q) < 2).length > 1); if (B.plot.ast && g) plot(B, "ast", g.x, g.z); if (B.plot.jam && B.t > 60 && e && D2(e, u) < 2.5) plot(B, "jam"); }
-  if (u.n < u.m * 0.45 && sk2 > 1 && B.t - u.ht > 2) { const s = B.N.filter((n) => !n.own && (n.k === "sup" || n.k === "base")).sort((a, b) => D2(a, u) - D2(b, u))[0]; if (s) { go(B, u, s.i); return; } } if (u.n < u.m * 0.75 && sk2 > 1 && B.t - u.ht > 3 && B.t < 250 && B.N[nearN(B, u)].k === "sup" && !B.N[nearN(B, u)].own) return;
+  if (u.n < u.m * 0.45 && sk2 > 1 && B.t - u.ht > 2) { const s = B.N.filter((n) => !n.own).sort((a, b) => D2(a, u) - D2(b, u))[0]; if (s) { go(B, u, s.i); return; } } if (u.n < u.m * 0.75 && sk2 > 1 && B.t - u.ht > 3 && B.t < 300 && B.N[nearN(B, u)].rk === "city" && !B.N[nearN(B, u)].own) return;
   if (e && D2(e, u) < 2.4) { u.tg = e.id; return; } const T = B.N.filter((n) => n.own && canGo(B, n.i)).sort((a, b) => D2(a, u) + (a.i === B.fort ? -2 : 0) - D2(b, u) - (b.i === B.fort ? -2 : 0))[0]; if (T && (u.to !== T.i || !u.path.length)) go(B, u, T.i);
 }
 // 끝난 뒤 병력 비율: { 우리 함대 번호: 남은 몫 }

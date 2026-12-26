@@ -1,4 +1,4 @@
-// 점령전: 행성의 지역 하나를 드론으로 빼앗는다 (maps/mars.js 의 지역 맵 · 지역 고르기는 fleetwarui.js 의 행성 홀로그램)
+// 점령전: 행성의 지역 하나를 드론으로 빼앗는다 (maps/mars.js · venus.js 의 지역 맵. 전장 지도에서 내 함대가 지역에 닿으면 들어온다)
 //  · 진지 셋을 차례로 무너뜨린다: 진지마다 포탑 + 지휘소. 둘 다 부수면 살아남은 수비대는 다음 진지로 물러난다
 //  · 하늘에는 내 함대가 떠서 진지를 두들긴다. 살아 있는 포탑·함선이 함대 병력을 계속 깎고, 바닥나면 퇴각한다. 이긴 뒤 남은 병력은 전쟁 지도로 이어진다
 //  · 중간에 적 증원(근처에 적 함대가 있을 때) · 아군 증원(동맹 함대가 있고 우리가 밀릴 때)이 워프 관문으로 들어온다
@@ -77,7 +77,7 @@ export class PlanetWarMode extends CombatMode {
     this.introT += dt; const t = this.introT, D = this.introD, skip = this.introSkip || (t > 0.4 && this.s.game.input.take("fire")); if (skip && !this.introSkip) { this.introSkip = 1; this.introD = Math.min(D, t + 0.7); }
     const f = this.dirF, p = this.home, u = clamp(t / 5.2, 0, 1), e = u * u * (3 - 2 * u), side = 74 - e * 40, ah = 96 - e * 62; const mix = Math.min(clamp(t / 0.6, 0, 1), clamp((this.introD - t) / 0.7, 0, 1)), gy = this.s.world.h(p.x + f.x * ah + f.z * side, p.z + f.z * ah - f.x * side);
     this.s.debugCam = { pos: [p.x + f.x * ah + f.z * side, Math.max(gy, p.y) + 9 + e * 12, p.z + f.z * ah - f.x * side], look: [p.x - f.x * (120 - 150 * e), p.y + 84 - e * 8, p.z - f.z * (120 - 150 * e)], fov: 64, mix: mix * mix * (3 - 2 * mix) };
-    if (t >= this.introD) { this.introT = -1; this.cut = null; this.s.debugCam = null; this._go(0); const L = HELLO[this.pw.r] || HELLO[0]; this._say("c", L[0], 1.2); this._say("o", L[1], 2); }
+    if (t >= this.introD) { this.introT = -1; this.cut = null; this.s.debugCam = null; this._go(0); const L = this.sg.say || HELLO[this.pw.r] || HELLO[0]; this._say("c", L[0], 1.2); this._say("o", L[1], 2); }
   }
   // 함대가 떠 있는 자리로 옮겨 가며 포를 쏜다. 병력 비율만큼만 남고 나머지는 연기를 뿜으며 떨어진다
   _fleetTick2(dt) {
