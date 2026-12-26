@@ -199,7 +199,7 @@ export class Tactics {
 
   // 전차: 차체를 목표 쪽으로 돌려 전진, 목표가 바로 뒤면 후진. 닿으면 표적 쪽으로 차체를 돌린다
   drive(u, dt, speed, turnRate, reach, probe) {
-    const T = u.tac, U = this.U;
+    const T = u.tac, U = this.U; if (u.nav) return this._road(u, dt, speed, turnRate, probe);
     if (!T || !T.on || !T.goal || U.c.s.time < T.wT) return U.walk(u, dt, speed, turnRate, reach, probe);
     if (u.goalT > 0) u.goalT -= dt;
     const g = u.group, q = this._aim(u), dx = q.x - g.position.x, dz = q.z - g.position.z, d = Math.hypot(dx, dz);
@@ -214,6 +214,16 @@ export class Tactics {
     if (this._roll(u, v * sg, dt, probe) < 0) { u.stuck = (u.stuck || 0) + dt; if (u.stuck > 0.7) this._detour(u, fx, fz); return 0; }
     u.stuck = Math.max(0, (u.stuck || 0) - dt * 0.5); if ((T.okT = (T.okT || 0) + dt) > 3) { T.okT = 0; T.dn = 0; }
     return v;
+  }
+  // 길로 다니는 전차 (u.nav = modes/planetops.js RoadNav): 가라는 곳(u.march) → 싸울 자리 → 제 자리 둘레 순찰. 앞차와 거리를 두고, 막히면 다른 길로 돈다
+  _road(u, dt, speed, turnRate, probe) {
+    const T = u.tac, g = u.group.position, U = this.U, now = U.c.s.time; let W = u.march; if (W && Math.hypot(W.x - g.x, W.z - g.z) < 12) W = u.march = null;
+    if (!W) { if (T && T.on && T.goal) W = T.goal; else { if (!u.pat || now > u.pat.t) { const a = Math.random() * 6.283, r = 12 + Math.random() * 46; u.pat = { x: u.home.x + Math.cos(a) * r, z: u.home.z + Math.sin(a) * r, t: now + 9 + Math.random() * 8 }; } W = u.pat; } }
+    const q = u.nav.steer(u, W, dt, now); if (!q) return this._roll(u, 0, dt, probe); const dx = q.x - g.x, dz = q.z - g.z, d = Math.hypot(dx, dz);
+    if (q.end && d < 4.5) { if (T && T.on && T.fx !== undefined) u.yaw = easeTurn(u, "yr", u.yaw, Math.atan2(-(T.fx - g.x), -(T.fz - g.z)), turnRate * 0.6, dt, 4); u.group.rotation.y = u.yaw; return this._roll(u, 0, dt, probe); }
+    const want = Math.atan2(-dx, -dz); u.yaw = easeTurn(u, "yr", u.yaw, want, turnRate * 1.6, dt, 4); u.group.rotation.y = u.yaw; const df = Math.abs(wrap(want - u.yaw)); if (df > 1.1) return this._roll(u, 0, dt, probe);
+    const fx = -Math.sin(u.yaw), fz = -Math.cos(u.yaw); let v = speed * (u.march ? 1.25 : (T && T.on && T.spdK) || 0.8) * Math.max(0.35, Math.cos(df)); for (const o of U.list) { if (o === u || !o.nav || o.dead) continue; const ox = o.group.position.x - g.x, oz = o.group.position.z - g.z, f = ox * fx + oz * fz; if (f > 0 && f < 15 && Math.abs(ox * fz - oz * fx) < 4.5) v = Math.min(v, Math.max(0, (f - 9.5) * 1.2)); }
+    if (this._roll(u, v, dt, probe) < 0 || v < 0.3) { u.stuck = (u.stuck || 0) + dt; if (u.stuck > 1.4) { u.stuck = 0; u.nv.av = u.nav.at(g.x + fx * 9, g.z + fz * 9); u.nv.re = 1; u.nv.t = 0; u.vs = -2.5; this.step(u, -fx, -fz, 0.6, probe); } return 0; } u.stuck = Math.max(0, (u.stuck || 0) - dt); return v;
   }
   // 전차 굴러가기: 바라는 속도(v, 뒤로는 음수)까지 서서히. 막히면 -1
   _roll(u, v, dt, probe) {

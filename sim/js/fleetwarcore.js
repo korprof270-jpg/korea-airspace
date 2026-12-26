@@ -49,9 +49,9 @@ export const CL = {
 //  같은 선체라도 맡은 일이 다르다. 역할 함선에는 눈에 띄는 장비(안테나 · 레이더 · 고리 · 크레인 …)가 있고, 장비가 부서지거나 배가 가라앉으면 그쪽 함대가 그 능력을 잃는다
 //  com 지시가 빨라진다 · rad 멀리서 정확히 쏜다 · shd 앞줄을 방패로 감싼다 · aa 미사일과 전투기를 막는다 · rep 다친 배를 고친다 · ew 날아오는 미사일을 빗나가게 한다
 export const ROLE = {
-  com: { name: "통신함", mk: "큰 접시 안테나", job: "함대에 지시를 전한다", out: "지시와 증원이 늦어진다", lost: ["우리 지시가 늦어진다", "적 지시가 늦어진다"], say: "c|큰 안테나를 단 배가 통신함이다. 부수면 적 명령이 늦어진다." },
+  com: { name: "통신함", mk: "큰 접시 안테나", job: "함대에 지시를 전한다", out: "지시와 증원이 늦어진다", lost: ["우리 지시가 늦어진다", "적 지시가 늦어진다"], say: "c|큰 안테나 단 배가 통신함이야. 부수면 적 명령이 늦어져." },
   rad: { name: "레이더함", mk: "돌아가는 넓은 판", job: "멀리 있는 적을 찾아 준다", out: "포와 미사일이 멀리 못 나간다", lost: ["우리 포가 멀리 못 쏜다", "적 포가 멀리 못 쏜다"], say: "o|넓은 판이 도는 배가 레이더함이에요. 부수면 적 포가 멀리 못 쏴요." },
-  shd: { name: "방패함", mk: "육각 틀", job: "앞줄 배들이 받는 피해를 줄인다", out: "앞줄이 맨몸이 된다", lost: ["우리 앞줄 방패가 꺼졌다", "적 앞줄 방패가 꺼졌다"], say: "c|육각 틀을 단 방패함이 앞줄을 감싸고 있다. 저것부터 치워." },
+  shd: { name: "방패함", mk: "육각 틀", job: "앞줄 배들이 받는 피해를 줄인다", out: "앞줄이 맨몸이 된다", lost: ["우리 앞줄 방패가 꺼졌다", "적 앞줄 방패가 꺼졌다"], say: "c|육각 틀 달린 방패함이 앞줄을 감싸고 있어. 저것부터 치우자." },
   aa: { name: "방공함", mk: "촘촘한 작은 포", job: "미사일과 전투기를 막는다", out: "미사일과 전투기가 그대로 들어온다", lost: ["우리 하늘이 뚫렸다", "적 하늘이 열렸다"], say: "o|방공함 때문에 우리 전투기가 접근을 못 해요. 처리해 주세요." },
   rep: { name: "수리함", mk: "노란 줄 크레인", job: "뒤에서 다친 배를 고친다", out: "다친 배를 못 고친다", lost: ["우리 배를 못 고친다", "적이 배를 못 고친다"], say: "o|뒤쪽 수리함이 부서진 배를 계속 고치고 있어요. 먼저 막아야 해요." },
   ew: { name: "교란함", mk: "뾰족한 가시", job: "날아오는 미사일을 빗나가게 한다", out: "미사일이 제대로 맞는다", lost: ["적 미사일이 바로 들어온다", "우리 미사일이 제대로 맞는다"], say: "o|교란함 때문에 미사일이 계속 빗나가요. 저 배를 멈춰 주세요." },
@@ -99,13 +99,13 @@ export const FPLAN = { assault: "집중 공세", raid: "견제", flank: "우회"
 // ══════════════════════════════════════════════════════════════════════════
 // 행성마다: why 왜 이 행성인가 · pro 브리핑 두 줄(c 지휘 · o 관제) · epi 정복 뒤 한 줄
 export const STORY = [
-  { why: "수성의 태양 집속기가 기계제국 손에 있다. 우리 함대가 쓰던 동력이 거기서 나온다.", pro: ["c|집속기를 되찾지 못하면 사흘 뒤엔 함대가 멈춘다.", "o|수성 궤도에 적 함대가 넓게 깔려 있어요."], epi: "집속기를 되찾았다. 함대가 다시 멀리 나갈 수 있다." },
-  { why: "금성 구름 아래에 적 중계 기지가 있다. 여기를 잃으면 적 함대는 서로 연락하지 못한다.", pro: ["o|금성 구름층에서 적 교신이 계속 잡혀요.", "c|중계 기지부터 끊는다. 구름 속이니 서로 떨어지지 마."], epi: "적 교신이 끊겼다. 함대마다 따로 움직이기 시작했다." },
-  { why: "달 뒤편에 적 조선소가 생겼다. 놔두면 지구 바로 앞에서 새 함대가 나온다.", pro: ["c|지구 코앞에서 배를 찍어 내고 있다. 두고 볼 수 없다.", "o|건조대 열두 개 가운데 아홉 개가 돌아가고 있어요."], epi: "조선소를 부쉈다. 지구 앞바다가 조용해졌다." },
-  { why: "화성 위성의 광산이 적 함대의 자재를 댄다. 수송로를 끊는다.", pro: ["o|광산에서 나가는 수송선이 하루 스무 척이에요.", "c|수송로를 막으면 적은 부서진 배를 못 고친다."], epi: "수송로를 끊었다. 적 공장이 하나둘 멈추고 있다." },
-  { why: "공격 명령이 목성에서 나온다. 지휘 함대를 찾아 잡는다.", pro: ["o|명령 신호를 따라가니 목성 폭풍 뒤였어요.", "c|거기 숨었군. 폭풍을 뚫고 들어간다."], epi: "지휘 함대를 잡았다. 진짜 사령부는 해왕성에 있었다." },
-  { why: "토성 고리를 근위 함대가 막고 있다. 여기를 넘어야 해왕성으로 갈 수 있다.", pro: ["c|근위 함대다. 지금까지와는 다를 거다.", "o|고리 파편이 많아요. 부딪히지 않게 조심하세요."], epi: "근위 함대가 물러났다. 해왕성까지 길이 열렸다." },
-  { why: "해왕성에서 오메가 2호기를 만들고 있다. 완성되면 막을 방법이 없다.", pro: ["o|오메가 2호기, 선체가 거의 다 올라갔어요.", "c|움직이기 전에 부순다. 이번 한 번에 끝내자."], epi: "오메가 2호기를 부쉈다. 기계제국의 명령이 멎었다." },
+  { why: "수성 태양 집속기를 기계제국이 쥐고 있어. 우리 함대가 쓰던 동력이 거기서 나와.", pro: ["c|집속기를 못 찾으면 사흘 뒤엔 함대가 멈춰.", "o|수성 궤도에 적 함대가 넓게 깔려 있어요."], epi: "집속기를 되찾았어. 이제 함대가 다시 멀리 나갈 수 있어." },
+  { why: "금성 구름 아래에 적 중계 기지가 있어. 여기만 없애면 적 함대끼리 연락을 못 해.", pro: ["o|금성 구름층에서 적 교신이 계속 잡혀요.", "c|중계 기지부터 끊자. 구름 속이니까 떨어지지 마."], epi: "적 교신이 끊겼어. 함대마다 따로 놀기 시작했네." },
+  { why: "달 뒤편에 적 조선소가 생겼어. 놔두면 지구 바로 앞에서 새 함대가 나올 거야.", pro: ["c|지구 코앞에서 배를 찍어 내고 있어. 그냥 둘 순 없잖아.", "o|건조대 열두 개 가운데 아홉 개가 돌아가고 있어요."], epi: "조선소를 부쉈어. 지구 앞이 조용해졌네." },
+  { why: "화성 위성에 있는 광산이 적 함대에 자재를 대고 있어. 수송로를 끊자.", pro: ["o|광산에서 나가는 수송선이 하루 스무 척이에요.", "c|수송로만 막으면 적은 부서진 배를 못 고쳐."], epi: "수송로를 끊었어. 적 공장이 하나둘 멈추고 있대." },
+  { why: "공격 명령이 목성에서 나오고 있어. 지휘 함대를 찾아서 잡자.", pro: ["o|명령 신호를 따라가니 목성 폭풍 뒤였어요.", "c|거기 숨어 있었네. 폭풍 뚫고 들어가자."], epi: "지휘 함대를 잡았어. 그런데 진짜 사령부는 해왕성이래." },
+  { why: "토성 고리를 근위 함대가 막고 있어. 여길 넘어야 해왕성으로 갈 수 있어.", pro: ["c|근위 함대야. 지금까지랑은 다를 거야.", "o|고리 파편이 많아요. 부딪히지 않게 조심하세요."], epi: "근위 함대가 물러났어. 해왕성까지 길이 열렸네." },
+  { why: "해왕성에서 오메가 2호기를 만들고 있어. 완성되면 막을 방법이 없어.", pro: ["o|오메가 2호기, 선체가 거의 다 올라갔어요.", "c|움직이기 전에 부수자. 이번 한 번에 끝내는 거야."], epi: "오메가 2호기를 부쉈어. 기계제국 명령도 멎었고. 고생했어." },
 ];
 // 이름난 지역: [이름, 지형(fwzones 틀), 시나리오, 한 줄 브리핑]. 맨 앞 = 우리 기지 · 맨 뒤 = 기계제국 본거지
 const ZN = [
@@ -130,69 +130,69 @@ const TKD = { open: 0, lane: 0, glare: -0.05, heat: 0, rock: 0.15, debris: 0.12,
 const ph = (k, n, o = {}) => Object.assign({ k, n }, o);
 export const SCEN = {
   ambush: { name: "기습과 지원", tg: "cru", ph: () => [
-    ph("mark", 8, { ref: "tg", op: "기습 포격 유도", say: "c|아직 우리를 못 봤다. 큰 배에 조준을 붙여. 전 함대가 한꺼번에 쏜다." }),
-    ph("lane", 100, { say: "c|적이 정신없을 때 밀어붙인다. 전대 옆에 붙어.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 40, tag: "sup", alert: "적 지원 함대 워프 감지" }] }),
+    ph("mark", 8, { ref: "tg", op: "기습 포격 유도", say: "c|아직 우릴 못 봤어. 큰 배에 조준 붙여 줘. 다 같이 한꺼번에 쏠게." }),
+    ph("lane", 100, { say: "c|정신없을 때 밀어붙이자. 전대 옆에 붙어.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 40, tag: "sup", alert: "적 지원 함대 워프 감지" }] }),
     ph("sur", 45, { op: "지원 함대 막기", say: "o|적 지원 함대가 도착해요. 우리 지원이 올 때까지만 버텨 주세요.", on: [{ e: "ally", size: "big", delay: 30, alert: "아군 대함대 도착 예정" }] }),
-    ph("sink", 1, { ref: "tg", say: "c|지원도 왔으니 끝내자. 지휘하던 배를 잡아." })] },
+    ph("sink", 1, { ref: "tg", say: "c|지원도 왔으니까 끝내자. 지휘하던 배를 잡아." })] },
   relay: { name: "중계함 차단", tg: "cru", ph: () => [
     ph("sink", 1, { ref: "relay", tl: 150, op: "중계함 격파", say: "o|저 중계함이 지원을 요청하고 있어요. 신호가 나가기 전에 막아야 해요.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 142, tag: "sup", alert: "150초 뒤 적 지원 도착" }],
-      ok: [{ e: "cut" }, { e: "say", t: "o|신호 끊겼습니다. 적 지원은 오지 않아요." }], no: [{ e: "say", t: "c|신호가 나갔다. 곧 지원이 들이닥친다. 대형 유지해." }] }),
-    ph("lane", 100, { say: "c|적은 지금 서로 연락이 안 된다. 밀 수 있을 때 밀자." }),
+      ok: [{ e: "cut" }, { e: "say", t: "o|신호 끊겼습니다. 적 지원은 오지 않아요." }], no: [{ e: "say", t: "c|신호가 나갔어. 곧 지원이 올 거야. 대형 유지해." }] }),
+    ph("lane", 100, { say: "c|적은 지금 서로 연락이 안 돼. 밀 수 있을 때 밀자." }),
     ph("mark", 8, { ref: "tg", say: "o|함대 포격 준비됐어요. 큰 배를 조준해 주세요." }),
     ph("sink", 1, { ref: "tg" })] },
   supply: { name: "보급선 차단", tg: "bat", ph: () => [
     ph("flee", 1, { ref: "supply", tl: 130, op: "보급 항모 도주 차단", say: "o|보급 항모가 빠져나가요! 엔진을 부수거나 격침해 주세요.",
-      ok: [{ e: "noRe" }, { e: "say", t: "o|보급 항모를 잡았어요. 적은 이제 수리도 재출격도 못 해요." }], no: [{ e: "rep" }, { e: "warp", sd: 1, size: "mid", far: 1, delay: 6, alert: "적 보급 증원 도착" }, { e: "say", t: "c|놓쳤다. 저 항모가 증원을 달고 돌아올 거다." }] }),
-    ph("grd", 45, { who: ["rep", "car"], op: "아군 수리함 지키기", at: 1, say: "c|이번엔 놈들이 우리 수리함을 노린다. 옆에 붙어서 막아." }),
+      ok: [{ e: "noRe" }, { e: "say", t: "o|보급 항모를 잡았어요. 적은 이제 수리도 재출격도 못 해요." }], no: [{ e: "rep" }, { e: "warp", sd: 1, size: "mid", far: 1, delay: 6, alert: "적 보급 증원 도착" }, { e: "say", t: "c|놓쳤어. 저 항모, 증원 데리고 돌아올 거야." }] }),
+    ph("grd", 45, { who: ["rep", "car"], op: "아군 수리함 지키기", at: 1, say: "c|이번엔 우리 수리함을 노리네. 옆에 붙어서 막아 줘." }),
     ph("gen", 1, { say: "o|전함 등 쪽에 푸른 장치가 보호막을 만들고 있어요." }),
     ph("sink", 1, { ref: "tg" })] },
   jammer: { name: "재머 파괴", tg: "bat", ph: () => [
     ph("sink", 1, { ref: "jam", op: "재머함 격파", say: "o|재머 때문에 주포 조준이 안 잡혀요. 저 배부터 부탁드려요.", ok: [{ e: "cn", v: 1 }, { e: "say", t: "o|조준 돌아왔어요. 이제 주포를 쓸 수 있어요." }] }),
-    ph("mark", 8, { ref: "tg", say: "c|이제 조준이 된다. 전함을 찍어 줘. 전 함대가 맞춘다." }),
-    ph("eng", 1, { op: "전함 발 묶기", say: "c|전함이 물러선다. 뒤쪽 엔진을 부숴서 세워." }),
-    ph("sink", 1, { ref: "tg", say: "c|멈췄다. 마무리하자." })] },
+    ph("mark", 8, { ref: "tg", say: "c|이제 조준이 돼. 전함을 찍어 줘. 우리가 맞출게." }),
+    ph("eng", 1, { op: "전함 발 묶기", say: "c|전함이 물러나고 있어. 뒤쪽 엔진을 부숴서 세우자." }),
+    ph("sink", 1, { ref: "tg", say: "c|멈췄어. 마무리하자." })] },
   beacon: { name: "비컨 차단", tg: "cru", ph: () => [
     ph("sink", 1, { ref: "bcn", tl: 150, op: "워프 비컨 파괴", say: "o|워프 비컨이 켜졌어요. 적 함대가 저걸 보고 들어와요.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 142, tag: "sup", alert: "150초 뒤 적 지원 도착" }],
-      ok: [{ e: "cut" }, { e: "say", t: "o|비컨 꺼졌습니다. 오던 함대가 되돌아갔어요." }], no: [{ e: "say", t: "c|비컨을 못 껐다. 적이 더 들어온다. 뭉쳐." }] }),
+      ok: [{ e: "cut" }, { e: "say", t: "o|비컨 꺼졌습니다. 오던 함대가 되돌아갔어요." }], no: [{ e: "say", t: "c|비컨을 못 껐네. 적이 더 올 거야, 뭉쳐 있자." }] }),
     ph("grd", 45, { who: ["com", "rad", "car"], op: "아군 통신함 지키기", at: 1, say: "o|적이 우리 통신함으로 몰려가요. 잃으면 명령이 늦어져요." }),
-    ph("lane", 100, { say: "c|막아 냈다. 이제 우리가 밀 차례다." }),
+    ph("lane", 100, { say: "c|막아 냈어. 이제 우리 차례야." }),
     ph("sink", 1, { ref: "tg" })] },
   escort: { name: "항모 호위", tg: "cru", ph: () => [
-    ph("esc", 70, { op: "수송 항모 호위", say: "c|저 항모에 우리 병력이 다 타고 있다. 절대 잃으면 안 돼.", ok: [{ e: "ally", size: "mid", delay: 2, alert: "아군 증원 도착" }], on: [{ e: "warp", sd: 1, size: "mid", far: 0, flank: 1, delay: 20, alert: "적 요격대 접근" }] }),
+    ph("esc", 70, { op: "수송 항모 호위", say: "c|저 항모에 우리 병력이 다 타고 있어. 절대 잃으면 안 돼.", ok: [{ e: "ally", size: "mid", delay: 2, alert: "아군 증원 도착" }], on: [{ e: "warp", sd: 1, size: "mid", far: 0, flank: 1, delay: 20, alert: "적 요격대 접근" }] }),
     ph("lane", 100, { say: "o|항모에서 전대가 다 나왔어요. 앞길을 열어 주세요." }),
-    ph("sink", 1, { ref: "tg", say: "c|요격대를 보낸 배가 저기 있다. 잡고 끝내자." })] },
+    ph("sink", 1, { ref: "tg", say: "c|요격대 보낸 배가 저기 있네. 잡고 끝내자." })] },
   flank: { name: "측면 매복", tg: "bat", ph: () => [
-    ph("lane", 100, { say: "c|앞이 너무 비었는데. 옆을 조심하면서 밀어.", on: [{ e: "warp", sd: 1, size: "mid", far: 0, flank: 1, delay: 45, alert: "측면 매복 감지" }] }),
-    ph("grd", 40, { who: ["bat", "cru"], back: 1, op: "다친 전대 후퇴 엄호", at: 1, say: "c|옆에서 맞은 전대를 뒤로 뺀다. 빠질 때까지 엄호해.", ok: [{ e: "ally", size: "mid", delay: 45, alert: "후퇴했던 전대 복귀" }] }),
+    ph("lane", 100, { say: "c|앞이 너무 비었는데. 옆 조심하면서 가자.", on: [{ e: "warp", sd: 1, size: "mid", far: 0, flank: 1, delay: 45, alert: "측면 매복 감지" }] }),
+    ph("grd", 40, { who: ["bat", "cru"], back: 1, op: "다친 전대 후퇴 엄호", at: 1, say: "c|옆에서 맞은 전대를 뒤로 뺄게. 빠질 때까지 엄호해 줘.", ok: [{ e: "ally", size: "mid", delay: 45, alert: "후퇴했던 전대 복귀" }] }),
     ph("mark", 8, { ref: "tg", say: "o|전대는 무사히 빠졌어요. 이제 매복을 지휘한 전함을 조준해 주세요." }),
     ph("sink", 1, { ref: "tg" })] },
   giant: { name: "거대 기함 출현", tg: "flag", ph: () => [
-    ph("lane", 100, { say: "c|기함까지 가려면 앞줄부터 걷어내야 한다." }),
+    ph("lane", 100, { say: "c|기함까지 가려면 앞줄부터 걷어내야 해." }),
     ph("gen", 1, { say: "o|기함 등에 있는 푸른 장치가 보호막이에요. 그것부터요." }),
-    ph("mark", 8, { ref: "tg", say: "c|보호막이 내려갔다. 조준 붙여. 일제 사격한다.", on: [{ e: "giant", delay: 20, alert: "거대 기함 워프 감지" }] }),
-    ph("sink", 1, { ref: "tg", say: "c|저 큰 놈이 붙기 전에 먼저 온 기함을 끝내야 한다." })] },
+    ph("mark", 8, { ref: "tg", say: "c|보호막이 내려갔어. 조준 붙여 줘. 한꺼번에 쏠게.", on: [{ e: "giant", delay: 20, alert: "거대 기함 워프 감지" }] }),
+    ph("sink", 1, { ref: "tg", say: "c|저 큰 게 붙기 전에 먼저 온 기함을 끝내야 해." })] },
   recon: { name: "정찰과 반전", tg: "cru", ph: () => [
     ph("pts", 3, { op: "신호점 정찰", say: "o|신호가 세 군데서 잡혀요. 가까이 가서 확인해 주세요." }),
-    ph("grd", 40, { who: ["rad", "cru"], back: 1, op: "정찰 전대 철수 엄호", at: 1, say: "c|들켰다. 정찰 전대부터 뺀다. 뒤를 봐 줘.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 26, alert: "적 대함대 워프 감지" }] }),
+    ph("grd", 40, { who: ["rad", "cru"], back: 1, op: "정찰 전대 철수 엄호", at: 1, say: "c|들켰네. 정찰 전대부터 뺄게. 뒤 좀 봐 줘.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 26, alert: "적 대함대 워프 감지" }] }),
     ph("lane", 100, { say: "o|적 위치는 다 받았어요. 우리 대함대가 출발했어요.", on: [{ e: "ally", size: "big", delay: 14, alert: "아군 대함대 도착 예정" }] }),
-    ph("sink", 1, { ref: "tg", say: "c|수가 맞춰졌다. 지휘함을 잡아서 끝낸다." })] },
+    ph("sink", 1, { ref: "tg", say: "c|이제 수가 비슷해졌어. 지휘함 잡고 끝내자." })] },
   reversal: { name: "열세 뒤집기", tg: "bat", ph: () => [
-    ph("grd", 40, { who: ["bat", "cru"], back: 1, op: "앞줄 후퇴 엄호", at: 1, say: "c|적이 너무 많다. 앞줄을 물려서 다시 세운다. 시간을 벌어 줘." }),
+    ph("grd", 40, { who: ["bat", "cru"], back: 1, op: "앞줄 후퇴 엄호", at: 1, say: "c|적이 너무 많아. 앞줄을 물려서 다시 세울게. 시간 좀 벌어 줘." }),
     ph("sur", 45, { op: "아군 도착까지 버티기", say: "o|지원 함대가 오고 있어요. 그때까지 전선만 지켜 주세요.", on: [{ e: "warp", sd: 1, size: "big", far: 1, delay: 5, alert: "적 대함대 워프 감지" }, { e: "ally", size: "big", delay: 34, alert: "아군 대함대 도착 예정" }] }),
-    ph("lane", 100, { say: "c|지원이 왔다. 전 함대, 반격한다." }),
-    ph("sink", 1, { ref: "tg", say: "c|저 전함이 버티고 있어서 못 넘어간다. 치우자." })] },
+    ph("lane", 100, { say: "c|지원이 왔어. 다들, 이제 되갚아 주자." }),
+    ph("sink", 1, { ref: "tg", say: "c|저 전함이 버티고 있어서 못 넘어가. 치우자." })] },
   hunt: { name: "기함 사냥", tg: "flag", ph: () => [
-    ph("lane", 100, { say: "c|기함을 잡으려면 먼저 길을 내야 한다. 한쪽을 뚫자." }),
+    ph("lane", 100, { say: "c|기함을 잡으려면 길부터 내야 해. 한쪽을 뚫자." }),
     ph("gen", 1, { say: "o|기함 등의 푸른 장치를 부수면 보호막이 사라져요." }),
-    ph("eng", 1, { op: "기함 도주 차단", say: "c|기함이 도망칠 준비를 한다. 엔진을 부숴." }),
+    ph("eng", 1, { op: "기함 도주 차단", say: "c|기함이 도망치려고 해. 엔진부터 부숴 줘." }),
     ph("mark", 8, { ref: "tg", say: "o|기함이 멈췄어요. 조준만 붙여 주시면 함대가 쏠게요." }),
-    ph("sink", 1, { ref: "tg", say: "c|거의 다 됐다. 숨 돌릴 틈을 주지 마." })] },
+    ph("sink", 1, { ref: "tg", say: "c|거의 다 됐어. 숨 돌릴 틈 주지 마." })] },
   siege: { name: "요새 공성", tg: "sta", ph: () => [
     ph("tur", 6, { say: "o|요새 포대가 살아 있으면 우리 전함이 못 다가가요.", on: [{ e: "warp", sd: 1, size: "mid", far: 1, delay: 18, alert: "요새 수비대 워프 감지" }] }),
-    ph("grd", 45, { who: ["bat"], op: "공성 전함 지키기", at: 1, say: "c|우리 전함이 요새를 겨누는 중이다. 쏠 때까지 지켜 줘." }),
+    ph("grd", 45, { who: ["bat"], op: "공성 전함 지키기", at: 1, say: "c|우리 전함이 요새를 겨누는 중이야. 쏠 때까지 지켜 줘." }),
     ph("gen", 1, { say: "o|요새 보호막은 푸른 장치에서 나와요." }),
-    ph("mark", 8, { ref: "tg", op: "요새 포격 유도", say: "c|보호막이 꺼졌다. 요새를 조준해. 다 같이 쏜다." }),
-    ph("sink", 1, { ref: "tg", say: "c|벽이 갈라졌다. 무너질 때까지 때려." })] },
+    ph("mark", 8, { ref: "tg", op: "요새 포격 유도", say: "c|보호막이 꺼졌어. 요새를 조준해 줘. 다 같이 쏘자." }),
+    ph("sink", 1, { ref: "tg", say: "c|벽이 갈라졌어. 무너질 때까지 때리자." })] },
 };
 export const PHT = {
   front: ["전선 돌파", "좌 · 중 · 우 전선을 끝까지 밀어낸다"],
@@ -207,7 +207,7 @@ export const SCEN_KEYS = Object.keys(SCEN);
 export function load() {   // 없어진 함대는 이어받는 함대로. 행성을 하나씩 정복하던 예전 진행은 1차 전쟁부터 다시 연다(강화와 포인트는 그대로)
   const s = records.fleetwar; if (!s || s.v !== VER) return null; const f = FF.fsOf(s); if (FF.OLDFL[f.last]) f.last = FF.OLDFL[f.last];
   if (!s.wl) { s.wl = 1; s.wt = 0; s.orb = null; s.at = -1; s.part = 0; s.over = ""; s.stats = { won: 0, lost: 0 }; for (const k of ["done", "tries", "lives", "paid"]) delete s[k]; }
-  if (s.orb && s.orb.v !== 7) { s.orb = null; s.at = -1; } return s;
+  if (s.orb && s.orb.v !== 8) { s.orb = null; s.at = -1; } return s;
 }
 export function store(s) { records.fleetwar = s; save(); }
 export function clear() { delete records.fleetwar; save(); }
@@ -227,20 +227,24 @@ const jo = (s, a, b) => { const c = s.charCodeAt(s.length - 1) - 0xac00; return 
 const orr = (O) => ({ get seed() { return O.rs; }, set seed(v) { O.rs = v; } });
 export const PNAME = ["수성", "금성", "지구", "화성", "목성", "토성", "해왕성"];
 export const PR = [1.9, 2.5, 2.6, 2.2, 4.4, 3.6, 3], HEXR = 2, HOV = 0.62;
-const PX = [-41, -30.5, -19, -6.6, 8, 24.4, 39.5], MX = 50, MZ = 22;
+// 해가 가운데, 행성은 공전 궤도(OR) 위에 둥글게. 자리(각도)는 전쟁마다 다르고 서로 너무 붙지 않는다
+export const SUNR = 4.6, OR = [12.5, 19, 26, 31.5, 38, 43.5, 47], MR = 53;
 export const WARN_T = 840, WAR_T = 1800, FLK = [1, 1.35, 1.75], FLN = ["정면", "측면", "후방"];
 const V = { sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len: (a) => Math.hypot(a[0], a[1], a[2]), nrm: (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; } };
 const _maps = {};
 export function mapOf(ms) {
   if (_maps[ms]) return _maps[ms]; const o = { seed: ms | 0 }, sg = rnd(o) < 0.5 ? 1 : -1, C = [];
-  const P = PX.map((x, i) => ({ i, r: PR[i], pos: [x + (rnd(o) - 0.5) * 2, 0, sg * (i % 2 ? 1 : -1) * (i === 4 ? 2 + rnd(o) * 3.5 : 4.2 + rnd(o) * 5.4)], c: [] }));
+  let P = null, bg = -1; for (let t = 0; t < 240 && bg < 9.5; t++) {
+    const a0 = rnd(o) * 6.283, Q = OR.map((R, i) => { const a = a0 + sg * i * 2.4 + (rnd(o) - 0.5) * 2.2; return { i, r: PR[i], pos: [Math.cos(a) * R, 0, Math.sin(a) * R], c: [] }; });
+    let m = 99; for (const p of Q) for (const q of Q) if (q.i > p.i) m = Math.min(m, Math.hypot(p.pos[0] - q.pos[0], p.pos[2] - q.pos[2]) - p.r - q.r); if (m > bg) { bg = m; P = Q; }
+  }
   // 행성마다 요새 하나(c). 둘레의 육각 타일(ring)을 절반 넘게 쥐어야 요새를 칠 수 있다
   for (const p of P) { const z = ZN[p.i][(rnd(o) * (ZN[p.i].length - 1)) | 0], s = z[2] && SCB[z[2]] ? z[2] : Object.keys(SCB)[p.i % Object.keys(SCB).length]; p.ring = []; p.c.push(C.length); C.push({ i: C.length, p: p.i, near: p.i, n: [0, 1, 0], pos: [p.pos[0], p.r + 0.06, p.pos[2]], adj: [], name: `${PNAME[p.i]} 요새`, k: z[1], scen: s, brief: SCB[s], def: 0.1 }); }
   // 우주: 육각 칸. 행성이 있는 자리는 비운다
   const DX = Math.sqrt(3) * HEXR, DZ = 1.5 * HEXR, n0 = C.length, SP = ["open", "lane", "rock", "debris"], SK = Object.keys(SCB);
-  for (let b = -8; b <= 8; b++) for (let a = -15; a <= 15; a++) {
-    const x = DX * (a + (b & 1) / 2), z = DZ * b; if (Math.abs(x / MX) ** 2.6 + Math.abs(z / MZ) ** 2.6 > 1) continue; const D = P.map((p) => Math.hypot(p.pos[0] - x, p.pos[2] - z) - p.r); if (Math.min(...D) < 1.2) continue;
-    const q = D.map((d, i) => [d, i]).sort((u, v) => u[0] - v[0]), s = SK[Math.abs(a * 3 + b * 5 + 40) % SK.length], k = SP[Math.abs(a * 7 + b * 3 + 40) % 4];
+  for (let b = -18; b <= 18; b++) for (let a = -16; a <= 16; a++) {
+    const x = DX * (a + (b & 1) / 2), z = DZ * b; if (Math.hypot(x, z) > MR || Math.hypot(x, z) < SUNR + 2.2) continue; const D = P.map((p) => Math.hypot(p.pos[0] - x, p.pos[2] - z) - p.r); if (Math.min(...D) < 1.2) continue;
+    const q = D.map((d, i) => [d, i]).sort((u, v) => u[0] - v[0]), s = SK[Math.abs(a * 3 + b * 5 + 160) % SK.length], k = SP[Math.abs(a * 7 + b * 3 + 200) % 4];
     C.push({ i: C.length, p: -1, near: q[0][1], n: [0, 1, 0], pos: [x, 0, z], adj: [], name: q[0][0] < 4 ? `${PNAME[q[0][1]]} 궤도` : `${PNAME[Math.min(q[0][1], q[1][1])]}·${PNAME[Math.max(q[0][1], q[1][1])]} 항로`, k, scen: s, brief: SCB[s], def: TKD[k] || 0 });
   }
   for (let i = n0; i < C.length; i++) for (let j = i + 1; j < C.length; j++) if (Math.hypot(C[i].pos[0] - C[j].pos[0], C[i].pos[2] - C[j].pos[2]) < DX * 1.05) { C[i].adj.push(j); C[j].adj.push(i); }
@@ -268,9 +272,9 @@ export const FN = 10;
 export const warK = (lv) => 0.98 + 0.036 * Math.min(lv - 1, 16);
 export function newWar(st) {
   const lv = st.wl, seed = (st.seed ^ Math.imul(lv + 1, 0x9e3779b1) ^ Math.imul((st.wt | 0) + 1, 0x85ebca6b)) | 0, ms = seed & 0x7fffffff, M = mapOf(ms), C = M.C, k = warK(lv);
-  const O = { v: 7, lv, ms, seed, rs: seed, t: 0, K: k, Z: C.map(() => ({ own: 0, n: 0, h: -99 })), F: [], fid: 1, rel: {}, war: {}, cap: {}, hm: {}, nats: [], bt: [], vs: [], ev: [], nt: [], msg: [], over: null, zw: 0, zl: 0, pt: 0, form: "sig", tgt: 0, tgT: 0, adT: 14, bT: 0, in: -1 }, o = orr(O);
+  const O = { v: 8, lv, ms, seed, rs: seed, t: 0, K: k, Z: C.map(() => ({ own: 0, n: 0, h: -99 })), F: [], fid: 1, rel: {}, war: {}, cap: {}, hm: {}, nats: [], bt: [], vs: [], ev: [], nt: [], msg: [], over: null, zw: 0, zl: 0, pt: 0, form: "sig", tgt: 0, tgT: 0, adT: 14, bT: 0, in: -1 }, o = orr(O);
   // 행성 나누기: 우리는 늘 지구, 본거지와 그 가까이는 기계제국, 나머지는 나라들. 지구 말고는 전쟁이 열릴 때 이미 싸우고 있다 (front)
-  const e = EHQ[(lv - 1) % 6], ne = Math.min(2 + ((lv - 1) / 5 | 0), 4), me = 2, by = [0, 1, 3, 4, 5, 6].sort((a, b) => Math.abs(PX[a] - PX[e]) - Math.abs(PX[b] - PX[e])), hold = by.slice(0, ne);
+  const e = EHQ[(lv - 1) % 6], ne = Math.min(2 + ((lv - 1) / 5 | 0), 4), me = 2, by = [0, 1, 3, 4, 5, 6].sort((a, b) => V.len(V.sub(M.P[a].pos, M.P[e].pos)) - V.len(V.sub(M.P[b].pos, M.P[e].pos))), hold = by.slice(0, ne);
   const rest = [0, 1, 2, 3, 4, 5, 6].filter((p) => p !== me && !hold.includes(p)), N = FF.NATIONS.map((_, j) => j + 2); while (N.length > rest.length) N.splice((rnd(o) * N.length) | 0, 1);
   const cap = (p, own) => { O.cap[own] = M.P[p].c[0]; O.hm[own] = p; }, rt = (p, j) => M.P[p].ring[j % M.P[p].ring.length];
   const take = (p, own, g) => { O.Z[M.P[p].c[0]].own = own; O.Z[M.P[p].c[0]].n = g; for (const i of M.P[p].ring) O.Z[i].own = own; };
@@ -296,7 +300,7 @@ export function pickFleet(st, id) {   // 내 함대 + 스스로 움직이는 우
   const O = st.orb; O.flt = id; O.F = O.F.filter((f) => f.own !== ME); const P = planetsOf(O)[O.hm[ME]].ring.slice(), k = Math.max(1, O.K), L = FF.FLEETS.filter((q) => q.id !== id), s = Math.abs(O.seed) % L.length;
   P.sort((a, b) => V.len(V.sub(cellsOf(O)[a].pos, cellsOf(O)[O.cap[EMP]].pos)) - V.len(V.sub(cellsOf(O)[b].pos, cellsOf(O)[O.cap[EMP]].pos)));
   const f = mkF(O, ME, P[0], FN, "", null, { fl: id, sh: 8 }); for (let j = 0; j < 2; j++) mkF(O, ME, P[(j * 2 + 1) % P.length], FN * 0.9 * k, "", null, { fl: L[(s + j * 2) % L.length].id, auto: j + 1, sh: 6 }); O.F.unshift(O.F.splice(O.F.indexOf(f), 1)[0]);
-  syncFl(st); look(O); const E = natBy(O.nats[0]); tell(O, f, STORY[O.hm[EMP]].why, 1); tell(O, f, `${PNAME[O.hm[EMP]]}에 있는 기계제국 본거지를 무너뜨리면 이긴다. 그 전에 바깥 요새 ${O.fkN}곳을 먼저 쳐야 한다. 우리 기지는 ${jo(PNAME[O.hm[ME]], "이다", "다")}. 비워 두지 마라.`, 1); tell(O, f, "지구를 뺀 행성에서는 이미 전투가 벌어지고 있다. 급한 곳부터 도우러 가자.", 1); if (E) { const g = O.F.find((q) => q.own === O.nats[0]); tell(O, g, `${jo(E.s2, "이", "가")} ${PNAME[O.hm[O.nats[0]]]}에서 기계제국과 싸우는 중이다. 둘레를 일부 빼앗겼지만 요새는 지키고 있다.`); }
+  syncFl(st); look(O); const E = natBy(O.nats[0]); tell(O, f, STORY[O.hm[EMP]].why, 1); tell(O, f, `${PNAME[O.hm[EMP]]}에 있는 기계제국 본거지를 무너뜨리면 우리가 이겨. 그 전에 바깥 요새 ${O.fkN}곳부터 쳐야 해. 우리 기지는 ${jo(PNAME[O.hm[ME]], "이야", "야")}. 비워 두지 마.`, 1); tell(O, f, "지구를 뺀 행성에서는 벌써 전투가 벌어지고 있어. 급한 데부터 도우러 가자.", 1); if (E) { const g = O.F.find((q) => q.own === O.nats[0]); tell(O, g, `${jo(E.s2, "이", "가")} ${PNAME[O.hm[O.nats[0]]]}에서 기계제국과 싸우는 중이다. 둘레를 일부 빼앗겼지만 요새는 지키고 있다.`); }
 }
 export const myFl = (O) => O.F.filter((f) => f.own === ME), myF = (O) => O.F.find((f) => f.own === ME && !f.auto), fById = (O, id) => O.F.find((f) => f.id === id);
 export function enter(st) { st.at = 0; if (!st.orb) st.orb = newWar(st); syncFl(st); return st.orb; }
@@ -420,7 +424,7 @@ function take(O, f, j, C) {
     if (!(C[j].rg >= 0)) return; EV(O, { t: "tile", c: j, own: f.own }); if (f.own === ME && !f.auto) for (const q of C[j].adj) if (C[q].rg === C[j].rg && (!O.Z[q].own || foes(O, ME, O.Z[q].own)) && !foesAt(O, ME, q).length) { O.Z[q].own = ME; EV(O, { t: "tile", c: q, own: ME }); }   /* 내 함대는 옆 타일까지 함께 차지한다 */
     const p = C[j].rg, F = planetsOf(O)[p].c[0], q = O.Z[F].own; if (f.own === ME) { O.pt += f.auto ? 0.5 : 2; const r = ringOf(O, ME, p); if (q && !allied(O, ME, q)) note(O, r.n >= r.need && !openF(O, ME, F) ? `바깥 요새를 ${O.fkN - (O.fk | 0)}곳 더 무너뜨려야 본거지를 칠 수 있다` : r.n === r.need ? `${C[F].name}를 칠 수 있다` : r.n < r.need ? `${PNAME[p]} 둘레 ${r.n}/${r.need} 점령` : `${PNAME[p]} 둘레 ${r.n}칸 점령`, 1, j); } else if (q === ME && foes(O, ME, f.own)) { const r = ringOf(O, f.own, p); if (r.n === r.need) note(O, `${C[F].name}가 포위당했다`, -1, j); }
     return; }
-  if (w === EMP && O.cap[EMP] !== j) { O.fk = (O.fk | 0) + 1; if (O.fk === O.fkN) { note(O, "기계제국 본거지로 가는 길이 열렸다", 1, j); const g = myF(O); if (g) tell(O, g, `이제 ${PNAME[O.hm[EMP]]} 본거지를 칠 수 있다. 둘레부터 차지하자.`, 1); } }
+  if (w === EMP && O.cap[EMP] !== j) { O.fk = (O.fk | 0) + 1; if (O.fk === O.fkN) { note(O, "기계제국 본거지로 가는 길이 열렸다", 1, j); const g = myF(O); if (g) tell(O, g, `이제 ${PNAME[O.hm[EMP]]} 본거지를 칠 수 있어. 둘레부터 차지하자.`, 1); } }
   z.n = GAR(O, f.own, 0) * 0.35; z.h = O.t; for (const c of planetsOf(O)[C[j].p].ring) if (O.Z[c].own === w && !O.F.some((g) => g.c === c && !g.fix && g.own === w)) O.Z[c].own = f.own; EV(O, { t: "cap", c: j, own: f.own }); const mine = f.own === ME;
   if (mine) { O.zw++; O.pt += f.auto ? 8 : 20; if (!f.auto) note(O, `${C[j].name} 함락${w ? ` · ${ownN(w)} 땅` : ""}`, 1, j); if (w === EMP) for (const n of O.nats) chRel(O, n, 5); if (f.auto) tell(O, f, `${jo(C[j].name, "을", "를")} 함락했다. 다음 목표로 이동한다.`); } else if (w === ME) { O.zl++; note(O, `${ownN(f.own)}${josaG(ownN(f.own))} 우리 ${C[j].name} 함락`, -1, j); } else if (isNat(f.own) && w === EMP) tell(O, f, `${C[j].name}에서 기계제국을 몰아냈다.`);
   if (w && O.cap[w] === j) { delete O.cap[w]; if (isNat(w)) { note(O, `${natBy(w).s2} 함락 · 수도를 ${ownN(f.own)}${josaG(ownN(f.own))} 차지`, -1, j); for (const g of O.F) if (g.own === w) g.gone = 1; O.Z.forEach((q) => { if (q.own === w) { q.own = 0; q.n *= 0.5; } }); O.F = O.F.filter((g) => !g.gone); O.nats = O.nats.filter((n) => n !== w); } }
@@ -455,7 +459,7 @@ function fights(O, FR, C) {
   for (const b of O.bt) if (b.me) for (const id of b.f) { const g = fById(O, id); if (g && isNat(g.own) && !foes(O, ME, g.own)) chRel(O, g.own, 0.12); }   // 함께 싸우면 가까워진다
 }
 // 기계제국이 노리는 상대: 돌아가며 바뀐다
-function aimEmp(O) { const o = orr(O), L = [ME, ...O.nats], w = L.map((k) => (k === ME ? (O.t < 200 ? 0 : 0.8 + 0.06 * O.lv) : 1)); let r = rnd(o) * w.reduce((a, b) => a + b, 0), k = 0; while (k < L.length - 1 && (r -= w[k]) > 0) k++; O.tgt = L[k]; O.tgT = O.t + 80 + rnd(o) * 60; if (O.tgt === ME) { const f = myF(O); if (f) tell(O, f, pick(O, ["기계제국 함대가 우리 쪽으로 방향을 틀었다. 기지를 비우지 마.", "적의 다음 목표는 우리다. 오는 길목에 매복해 두자."]), 1); } }
+function aimEmp(O) { const o = orr(O), L = [ME, ...O.nats], w = L.map((k) => (k === ME ? (O.t < 200 ? 0 : 0.8 + 0.06 * O.lv) : 1)); let r = rnd(o) * w.reduce((a, b) => a + b, 0), k = 0; while (k < L.length - 1 && (r -= w[k]) > 0) k++; O.tgt = L[k]; O.tgT = O.t + 80 + rnd(o) * 60; if (O.tgt === ME) { const f = myF(O); if (f) tell(O, f, pick(O, ["기계제국 함대가 우리 쪽으로 방향을 틀었어. 기지를 비우지 마.", "적의 다음 목표는 우리야. 오는 길목에 매복해 두자."]), 1); } }
 
 // ── 스스로 움직이는 함대 ── 힘을 모아 이길 만한 곳을 치고, 다치면 돌아가 고친다
 function think(O, f, C) {
@@ -482,14 +486,14 @@ function think(O, f, C) {
 // ── 지휘관의 조언 ── 지금 무엇을 하면 좋은지
 function advise(O, C) {
   const f = myF(O); if (!f || f.fix) return; const hc = O.cap[ME], hp = O.hm[ME], near = O.F.filter((g) => !g.fix && !g.hid && foes(O, ME, g.own) && seeF(O, g)), home = near.filter((g) => C[g.c].near === hp && V.len(V.sub(C[g.c].pos, C[hc].pos)) < PR[hp] + 7.5), T = targets(O, "at"), od = f.od;
-  if (home.length && C[f.c].near !== hp) return tell(O, f, `${PNAME[hp]} 앞에 적 함대 ${home.length}개가 와 있다. 기지부터 지켜야 한다.`, 1);
-  if (f.n < f.m * 0.35) return tell(O, f, "남은 함선이 얼마 없다. 우리 행성으로 물러나서 수리하자.", 1);
-  if (f.tg >= 0) { const e = fById(O, f.fo); if (e && f.sd === 0) return tell(O, f, pick(O, ["정면이라 피해가 잘 안 들어간다. 옆이나 뒤로 돌아서 쳐.", "이대로는 양쪽 다 지친다. 옆 칸으로 돌아가는 게 낫다."]), 1); if (e) return tell(O, f, `${FLN[f.sd]}을 잡았다. 이대로 계속 공격해.`, 1); }
-  if (od && od.k === "amb" && f.hid) return tell(O, f, "적이 아직 우리를 못 봤다. 옆 칸에 들어올 때까지 기다려.", 1);
-  const s = T.find((q) => q.sd > 0 && q.r > 1 && !q.war); if (s) { const e = fById(O, s.fl); return tell(O, f, `${e ? e.nm : "적"}이 ${s.sd === 2 ? "등" : "옆구리"}을 보이고 있다. ${Math.round(s.t)}초면 닿는다.`.replace("옆구리을", "옆구리를"), 1); }
-  const w = T.filter((q) => !q.war && C[q.i].p >= 0 && q.r > 1.2)[0]; if (w) return tell(O, f, `${jo(C[w.i].name, "은", "는")} 둘레가 뚫렸다. 지금 요새로 들어가면 함락할 수 있다.`, 1);
-  const b = O.bt.find((q) => !q.me && q.see && q.f.some((id) => { const g = fById(O, id); return g && isNat(g.own) && !foes(O, ME, g.own); })); if (b) return tell(O, f, `${C[b.i].name}에서 ${natBy(b.f.map((id) => fById(O, id)).find((g) => g && isNat(g.own)).own).s2} 함대가 싸우고 있다. 도와주면 동맹이 될 수도 있다.`, 1);
-  tell(O, f, pick(O, [`${PNAME[O.hm[EMP]]}까지 한 번에 가기엔 멀다. 중간 행성을 점령하면 거기서 수리할 수 있다.`, "행성이나 아래 점령전 단추를 누르면 가까운 적 요새로 간다. 둘레 타일부터 차지하고 들어가자.", "적이 지나갈 길목에 매복해 두자. 첫 공격이 두 배 가까이 강해진다."]), 1);
+  if (home.length && C[f.c].near !== hp) return tell(O, f, `${PNAME[hp]} 앞에 적 함대 ${home.length}개가 와 있어. 기지부터 지켜야 해.`, 1);
+  if (f.n < f.m * 0.35) return tell(O, f, "남은 배가 얼마 없어. 우리 행성으로 물러나서 고치자.", 1);
+  if (f.tg >= 0) { const e = fById(O, f.fo); if (e && f.sd === 0) return tell(O, f, pick(O, ["정면이라 잘 안 먹혀. 옆이나 뒤로 돌아서 쳐 봐.", "이대로면 양쪽 다 지쳐. 옆 칸으로 돌아가는 게 나아."]), 1); if (e) return tell(O, f, `${FLN[f.sd]}을 잡았어. 이대로 계속 공격해.`, 1); }
+  if (od && od.k === "amb" && f.hid) return tell(O, f, "적이 아직 우릴 못 봤어. 옆 칸에 들어올 때까지 기다리자.", 1);
+  const s = T.find((q) => q.sd > 0 && q.r > 1 && !q.war); if (s) { const e = fById(O, s.fl); return tell(O, f, `${e ? e.nm : "적"}이 ${s.sd === 2 ? "등" : "옆구리"}을 보이고 있어. ${Math.round(s.t)}초면 닿아.`.replace("옆구리을", "옆구리를"), 1); }
+  const w = T.filter((q) => !q.war && C[q.i].p >= 0 && q.r > 1.2)[0]; if (w) return tell(O, f, `${jo(C[w.i].name, "은", "는")} 둘레가 뚫렸어. 지금 요새로 들어가면 함락할 수 있어.`, 1);
+  const b = O.bt.find((q) => !q.me && q.see && q.f.some((id) => { const g = fById(O, id); return g && isNat(g.own) && !foes(O, ME, g.own); })); if (b) return tell(O, f, `${C[b.i].name}에서 ${natBy(b.f.map((id) => fById(O, id)).find((g) => g && isNat(g.own)).own).s2} 함대가 싸우고 있어. 도와주면 동맹이 될지도 몰라.`, 1);
+  tell(O, f, pick(O, [`${PNAME[O.hm[EMP]]}까지 한 번에 가긴 멀어. 중간 행성을 점령하면 거기서 고칠 수 있어.`, "행성이나 아래 점령전 단추를 누르면 가까운 적 요새로 가. 둘레 타일부터 차지하고 들어가자.", "적이 지나갈 길목에 매복해 두자. 첫 공격이 두 배 가까이 세져."]), 1);
 }
 function judge(O) {
   if (O.cap[ME] === undefined) O.over = { win: false, why: "home" }; else if (O.cap[EMP] === undefined) O.over = { win: true, why: "core" };
@@ -516,9 +520,9 @@ export const BPV = { des: 1, cru: 2, car: 3, bat: 3, flag: 6, sta: 6 }, BPM = 4,
 // 행성마다 다른 환경: 전투 도중 되풀이해 찾아온다. n 이름 · d 한 줄 · tip 하는 법 · cn/cd 그 행성에서만 나오는 카드 · T0 첫 시각 · C 간격 · D 길이
 export const WX = [
   { n: "태양 폭발", d: "때때로 모든 배의 방패가 벗겨진다", tip: "방패가 없다. 지금 쏴라", cn: "그늘막", cd: "태양 폭발에도 우리 방패는 멀쩡하다", say: "o|태양 폭발이에요! 모든 배의 보호막이 벗겨져요.", T0: 38, C: 72, D: 14 },
-  { n: "산성비", d: "비가 오면 방패 없는 배부터 녹는다", tip: "방패 벗겨진 적부터 노려라", cn: "코팅제", cd: "산성비에 우리 배는 안 녹는다", say: "c|산성비다. 보호막이 벗겨진 배는 뒤로 빼.", T0: 34, C: 66, D: 18 },
+  { n: "산성비", d: "비가 오면 방패 없는 배부터 녹는다", tip: "방패 벗겨진 적부터 노려라", cn: "코팅제", cd: "산성비에 우리 배는 안 녹는다", say: "c|산성비야. 보호막 벗겨진 배는 뒤로 빼자.", T0: 34, C: 66, D: 18 },
   { n: "지상 포격", d: "지구 방어포가 우리를 거든다", tip: "지구에서 쏘아 올린다", cn: "포대 증설", cd: "지상 포격이 두 배가 된다", say: "o|지구 방어포가 지원 사격을 시작해요. 사선에서 비켜 주세요.", T0: 42, C: 60, D: 8 },
-  { n: "모래 폭풍", d: "먼지가 끼면 함포가 잘 안 맞는다", tip: "가까이 붙어서 싸워라", cn: "먼지 안경", cd: "모래 폭풍에도 우리 포는 잘 맞는다", say: "c|모래 폭풍이다. 멀리선 안 맞으니 가까이 붙어서 쏴.", T0: 36, C: 70, D: 20 },
+  { n: "모래 폭풍", d: "먼지가 끼면 함포가 잘 안 맞는다", tip: "가까이 붙어서 싸워라", cn: "먼지 안경", cd: "모래 폭풍에도 우리 포는 잘 맞는다", say: "c|모래 폭풍이야. 멀리선 안 맞으니까 가까이 붙어서 쏴.", T0: 36, C: 70, D: 20 },
   { n: "중력 파도", d: "목성이 배를 아래로 끌어당긴다", tip: "전열이 흐트러진다", cn: "무거운 닻", cd: "중력 파도에 우리 배는 안 끌려간다", say: "o|목성 중력이 세졌어요! 고도가 떨어지니 출력을 올리세요.", T0: 40, C: 68, D: 14 },
   { n: "고리 파편", d: "고리에서 바위가 쏟아져 들어온다", tip: "바위를 피해라", cn: "파편 몰이", cd: "바위가 적 쪽으로만 날아간다", say: "c|고리 파편이 쏟아진다! 부딪히지 않게 피해!", T0: 32, C: 58, D: 12 },
   { n: "초속 돌풍", d: "바람이 불면 모두 훨씬 빨라진다", tip: "바람을 타고 파고들어라", cn: "순풍 돛", cd: "돌풍이 불면 우리만 빨라진다", say: "o|돌풍이 불어요. 평소보다 빨라지니 거리 조심하세요.", T0: 34, C: 64, D: 16 },
@@ -1493,8 +1497,8 @@ function initScen(B, sc) {
   used.add(tg.id); B.tg = tg; B.ref.tg = tg.id; tg.tag = "tg";
   const prl = (r) => { const s = B.S.find((s) => !s.dead && s.side === 1 && s.rl === r && !used.has(s.id)); if (s) used.add(s.id); return s; };
   const refs = { relay: () => prl("com") || pick(1, "des"), supply: () => pick(1, "car"), jam: () => prl("ew") || pick(1, "cru") || pick(1, "des"), bcn: () => pick(1, "des") };
-  const L = (B.pl = sc.ph()); L.push(ph("front", 100, { say: "c|남은 전선을 정리한다. 전 함대, 앞으로." }));   // 마지막은 언제나 전선 돌파
-  if (B.spec.core && B.foeFlag !== tg.id) { B.ref.boss = B.foeFlag; used.add(B.foeFlag); L.splice(L.length - 1, 0, ph("sink", 1, { ref: "boss", op: `${BOSSN[B.p]} 격침`, say: "c|적 주함이 나왔다. 저 배만 잡으면 이 전쟁은 끝난다." })); }
+  const L = (B.pl = sc.ph()); L.push(ph("front", 100, { say: "c|남은 전선만 정리하면 돼. 다들, 앞으로 가자." }));   // 마지막은 언제나 전선 돌파
+  if (B.spec.core && B.foeFlag !== tg.id) { B.ref.boss = B.foeFlag; used.add(B.foeFlag); L.splice(L.length - 1, 0, ph("sink", 1, { ref: "boss", op: `${BOSSN[B.p]} 격침`, say: "c|적 주함이 나왔어. 저 배만 잡으면 이 전쟁도 끝나." })); }
   for (const P of L) { if (P.ref && P.ref !== "tg" && B.ref[P.ref] === undefined) { const s = refs[P.ref](); if (s) { B.ref[P.ref] = s.id; s.tag = P.ref; } } }
   // 역할 함선 하나를 노리는 단계를 끼운다: 무엇을 부수면 무엇이 달라지는지 싸우면서 익힌다
   { const R = ["com", "rad", "shd", "rep", "ew"].filter((r) => B.S.some((s) => s.side === 1 && s.rl === r && !used.has(s.id))); if (R.length) { const r = R[((B.spec.zi || 0) + B.p * 2) % R.length], s = prl(r); B.ref["r_" + r] = s.id; const at = L.length - 2 > 1 ? 2 : 1; L.splice(L[at] && L[at].tl ? 1 : at, 0, ph("mod", 1, { ref: "r_" + r, op: `${ROLE[r].name} 무력화`, ln: `${ROLE[r].mk} 파괴`, say: ROLE[r].say })); } }
@@ -1589,12 +1593,12 @@ function retreatTick(B) {
 export const BOSSN = ["불볕호", "독안개호", "달그늘호", "붉은이빨호", "폭풍눈호", "고리지기호", "얼음왕호"];
 const BKIT = [["rush", "blink"], ["fog", "wall"], ["swarm", "gate"], ["rams", "rush", "blink"], ["pull", "swarm", "heal"], ["wall", "heal", "rams"], ["blink", "gate", "fog", "pull"]];   // 행성마다 주함의 재주가 다르다 (첫째가 그 행성의 얼굴)
 export const GMK = {
-  rush: { n: "총돌격", T: 24, tip: "통신함을 치면 멈춘다", say: "c|총돌격이다! 통신함을 부수면 명령이 끊긴다." },
+  rush: { n: "총돌격", T: 24, tip: "통신함을 치면 멈춘다", say: "c|다 같이 몰려온다! 통신함을 부수면 명령이 끊겨." },
   gate: { n: "워프 문", T: 60, tip: "문지기함 고리를 부숴라", say: "o|이중 고리를 단 배가 워프 문을 열고 있어요. 부술 때까지 계속 들어와요." },
   wall: { n: "철벽", T: 46, tip: "방패함 둘을 멈춰라", say: "o|주함에 공격이 안 통해요. 옆에 있는 방패함 두 척부터 멈춰 주세요." },
   fog: { n: "방해 안개", T: 30, tip: "교란함 가시를 부숴라", say: "o|안개 때문에 조준이 안 돼요. 가시 달린 교란함이 뿌리고 있어요." },
-  blink: { n: "뒤로 돌기", T: 8, tip: "뒤쪽을 조심해라", say: "c|주함이 사라졌다. 뒤로 돌았다, 뒤를 봐!" },
-  swarm: { n: "전투기 떼", T: 26, tip: "전투기부터 떨궈라", say: "c|전투기가 쏟아진다. 우리 기함으로 못 가게 막아!" },
+  blink: { n: "뒤로 돌기", T: 8, tip: "뒤쪽을 조심해라", say: "c|주함이 사라졌어. 뒤로 돌았나 봐, 뒤를 봐!" },
+  swarm: { n: "전투기 떼", T: 26, tip: "전투기부터 떨궈라", say: "c|전투기가 쏟아져. 우리 기함으로 못 가게 막아!" },
   rams: { n: "들이받기", T: 40, tip: "뿔 달린 배를 막아라", say: "c|충각함이 들이받으러 온다! 닿기 전에 부숴!" },
   pull: { n: "끌어당기기", T: 20, tip: "주함 등의 파란 장치를 쏴라", say: "o|우리 배들이 주함으로 끌려가요! 주함 등의 푸른 장치를 쏴 주세요." },
   heal: { n: "주함 수리", T: 24, tip: "수리함 팔을 떼라", say: "o|수리함이 주함을 고치고 있어요. 먼저 떼어 내야 해요." },

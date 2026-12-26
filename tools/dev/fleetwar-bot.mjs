@@ -3,7 +3,7 @@
 //  전투: node tools/dev/fleetwar-bot.mjs battle [판 수] [전쟁 단계] [passive: 1 이면 드론이 아무것도 안 함]   — 전쟁 중에 실제로 벌어진 우리 싸움을 드론 봇이 끝까지 치른다
 //  환경값: UP 단계마다 오르는 강화 (기본 3) · FLT 함대
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-const FW = await import("../../sim/js/fleetwarcore.js"), [MODE = "war", ...A] = process.argv.slice(2), [N = 6, LV = 1, SK = 0, DR = 0] = A.map(Number), SG = await import("../../sim/js/fleetsiege.js"), why = {}, L = [], FL = process.env.FLT || "pole"; let W = 0;
+const FW = await import("../../sim/js/fleetwarcore.js"), [MODE = "war", ...A] = process.argv.slice(2), [N = 6, LV = 1, SK = 0, DR = 0] = A.map(Number), SG = await import("../../sim/js/fleetsiege.js"), { PLANETS } = await import("../../sim/js/maps/planets.js"), why = {}, L = [], FL = process.env.FLT || "pole"; let W = 0;
 const war = (g) => { const st = FW.newState("mid", 1000 + g * 77), up = Math.min(20, (LV - 1) * (+process.env.UP || 3)); st.wl = LV; for (const q of FW.FF.FLEETS) { FW.fleetOf(st, q.id); if (q.id === FL) for (const k in st.fl.L[FL]) st.fl.L[FL][k] = k === "trn" ? 0 : up; } FW.enter(st); FW.pickFleet(st, FL); return st; };
 const drain = (O) => { O.ev.length = O.nt.length = O.msg.length = 0; };
 if (MODE === "battle") {
@@ -12,7 +12,7 @@ if (MODE === "battle") {
   const st = war(g), O = st.orb, C = FW.cellsOf(O); let nx = 3, dr = 0, sgT = 0; const sg = [];
   while (!O.over) {
     FW.warStep(O, 0.1); drain(O); const f = FW.myF(O);
-    if (SK && O.t > sgT) { const i = FW.siegeAt(O); if (i >= 0 && f.n > f.m * (SK > 1 ? 0.7 : 0.35)) { sgT = O.t + 20; const B = SG.makeSiege(FW.siegeSpec(st, i)), core = O.cap[-1] === i; let b = 0; while (!B.over) { SG.step(B, 0.1); B.ev.length = B.nt.length = 0; if ((b += 0.1) > 0.8) { b = 0; SG.bot(B, SK); } } FW.siegeResult(O, i, B.over.win, SG.remain(B), B.N[B.fort].hp / B.N[B.fort].m); sg.push((core ? "본" : "") + (B.over.win ? "O" : "X")); continue; } }
+    if (SK && O.t > sgT) { const i = FW.siegeAt(O); if (i >= 0 && f.n > f.m * (SK > 1 ? 0.7 : 0.35)) { sgT = O.t + 20; const B = SG.makeSiege({ ...FW.siegeSpec(st, i), pl: PLANETS[C[i].p] }), core = O.cap[-1] === i; let b = 0; while (!B.over) { SG.step(B, 0.1); B.ev.length = B.nt.length = 0; if ((b += 0.1) > 0.8) { b = 0; SG.bot(B, SK); } } FW.siegeResult(O, i, B.over.win, SG.remain(B), B.N[B.fort].hp / B.N[B.fort].m); sg.push((core ? "본" : "") + (B.over.win ? "O" : "X")); continue; } }
     if (SK && O.t > nx) {
       nx = O.t + (SK > 1 ? 2 : 5); if (!f.fix) {
         const od = FW.orderOf(O); if (SK > 1 && f.n < f.m * 0.3 && f.tg >= 0 && !(od && od.k === "mv")) { const T = FW.targets(O, "def").filter((q) => C[q.i].p >= 0 || C[q.i].rg >= 0).sort((a, b) => a.t - b.t)[0]; if (T) FW.command(O, "mv", T.i) || FW.command(O, "def", T.i); }

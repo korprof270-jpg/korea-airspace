@@ -96,7 +96,7 @@ function make(id, at, o) {
       } finally { w.rand = saved; }
     },
   };
-  return Object.assign(def, { siege: { at, pts: o.pts, boss: o.boss, line: o.line, say: o.say } });
+  return Object.assign(def, { siege: { at, pts: o.pts, boss: o.boss, line: o.line, say: o.say, road: o.road } });
 }
 return make;
 }

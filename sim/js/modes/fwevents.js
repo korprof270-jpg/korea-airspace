@@ -56,7 +56,7 @@ export class FwEvents {
       const node = new THREE.Object3D(), hp = CANN.hp * (0.85 + 0.3 * m_dk(this.m)); this.m.s.world.scene.add(node);
       const a = this.m.combat.addProp(node, { name: "주포 포구", team: 1, radius: 5.5, hp, maxHp: hp, static: true, targetable: true, armor: 1 }); a.fwMz = 1; a.ai = { lastHit: null, lastHitT: 0 };
       this.ch = { s: best, tg, a, node, t: 0, mt: 0 }; this.cN++;
-      this.say(`c|저 큰 놈이 우리 ${tg.k === "car" ? "항모" : "전함"}한테 주포를 겨눴다. 쏘기 전에 포구부터 막아!`); return;
+      this.say(`c|저 큰 놈이 우리 ${tg.k === "car" ? "항모" : "전함"}한테 주포를 겨눴어. 쏘기 전에 포구부터 막아!`); return;
     }
     c.t += dt; const s = c.s; if (s.dead) { this._chEnd(); return; }
     if (c.tg.dead) { c.tg = this._victim(B, s); if (!c.tg) { this._chEnd(); return; } }
@@ -68,7 +68,7 @@ export class FwEvents {
       return;
     }
     c.fire += dt; const k = clamp(1 - c.fire / 2.6, 0, 1); this.orb.scale.setScalar(7.5 * k + 0.01); this.orb2.scale.setScalar(6.7 * k + 0.01);
-    if (!c.done && c.fire > 1.5) { c.done = 1; const p = this.w(c.tg, _b).clone(); FW.sink(B, c.tg.id); this._shake(p, 0.8, 900); this.say("c|막지 못했다. 아군 함선 한 척이 격침됐어. 다음 발은 꼭 막아."); }
+    if (!c.done && c.fire > 1.5) { c.done = 1; const p = this.w(c.tg, _b).clone(); FW.sink(B, c.tg.id); this._shake(p, 0.8, 900); this.say("c|못 막았어…… 우리 배 한 척이 당했어. 다음 발은 꼭 막아."); }
     if (c.fire > 3) this._chEnd();
   }
   // 노려지는 아군: 기함과 호위 대상은 빼고 가까운 대형함
@@ -78,7 +78,7 @@ export class FwEvents {
   // 포구 · 동력로가 부서졌다
   onKill(a) {
     const m = this.m;
-    if (a.fwMz && this.ch) { const s = this.ch.s, p = a.pos.clone(); this._chEnd(); m.sb.boom(p.x / K, (p.y - MID) / K, p.z / K, 110); m.sb.debris(p.x / K, (p.y - MID) / K, p.z / K, 26, 14, 200); m.s.fx.destroy(p, 1.6); this._shake(p, 0.7, 500); s.tuk = (s.tuk ?? 1) * 0.6; FW.ram(m.B, s.id, 0.3, !this.held(s)); this.say("c|포구를 부쉈다! 저 배는 이제 못 쏜다. 전 함대, 밀어붙여!"); return true; }
+    if (a.fwMz && this.ch) { const s = this.ch.s, p = a.pos.clone(); this._chEnd(); m.sb.boom(p.x / K, (p.y - MID) / K, p.z / K, 110); m.sb.debris(p.x / K, (p.y - MID) / K, p.z / K, 26, 14, 200); m.s.fx.destroy(p, 1.6); this._shake(p, 0.7, 500); s.tuk = (s.tuk ?? 1) * 0.6; FW.ram(m.B, s.id, 0.3, !this.held(s)); this.say("c|포구를 부쉈다! 저 배는 이제 못 쏴. 다 같이 밀어붙이자!"); return true; }
     if (a.fwCore && this.in) { this.in.esc = BOARD.esc; m.combat.removeActor(a); this.in.a = null; m.s.fx.destroy(IN.core, 1.8); this._shake(IN.core, 0.8, 300); this.note(`${BOARD.esc}초 안에 탈출`, 1); return true; }
     return false;
   }
@@ -91,7 +91,7 @@ export class FwEvents {
       let best = null, bd = 760; for (const s of B.S) { if (s.dead || s.side !== 1 || s.warp > 0 || !["flag", "bat", "car"].includes(s.k) || this.held(s) || (this.ch && this.ch.s === s) || (s.sh > s.shM * 0.06 && B.t < 100)) continue; const d = this.w(s, _a).distanceTo(me.pos); if (d < bd) { bd = d; best = s; } }
       if (!best) return;
       this.loc(best, 1, 0, 0, _a).sub(this.w(best, _b)); const sd = _a.dot(_b.copy(me.pos).sub(this.w(best, _c))) > 0 ? 1 : -1;
-      this.gate = { s: best, sd, t: 0 }; this.door.visible = true; this.say("c|저 배 격납고가 열렸다. 안으로 들어가면 동력로를 직접 부술 수 있다.");
+      this.gate = { s: best, sd, t: 0 }; this.door.visible = true; this.say("c|저 배 격납고가 열렸어. 안으로 들어가면 동력로를 바로 부술 수 있어.");
     }
     const q = this.gate, s = q.s; q.t += dt;
     if (s.dead || q.t > 75) { this.gate = null; this.door.visible = false; this.bT = 20; return; }

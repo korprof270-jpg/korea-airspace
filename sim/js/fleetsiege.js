@@ -120,6 +120,8 @@ function think(B, u) {
 }
 // ── 지역 점령전 ── 내 함대가 적 지역 앞에 닿으면 그 지역 맵에서 드론으로 싸울 수 있다. near: 가까이 있어 도우러 올 함대
 export function regionAt(B) { const m = B.me; if (B.over || !m || m.out || m.brk > 0) return null; return B.N.find((n) => n.k !== "base" && shut(n, 0) && m.to === n.i && D2(n, m) < (n.k === "fort" ? 2.7 : 1.75)) || null; }
+// 지금 갈 수 있는 적 지역 (우리 땅과 맞닿은 곳)
+export const fronts = (B) => B.N.filter((n) => n.k !== "base" && shut(n, 0) && n.adj.some((j) => !B.N[j].own)).sort((a, b) => a.d - b.d || a.i - b.i);
 export const nearBy = (B, n, sd) => live(B, sd).filter((u) => u !== B.me && !(u.brk > 0) && D2(u, n) < 4.4);
 // 지역 맵에서 돌아왔다: ra 남은 병력의 몫. 이기면 지역을 얻고 둘레의 적은 흩어진다. 물러나면 뒤로 빠져 대열을 다시 갖춘다
 export function regionDone(B, i, win, ra) {
