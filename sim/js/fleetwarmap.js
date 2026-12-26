@@ -866,11 +866,11 @@ export class SpaceBattle {
   _trails(dt, cp) {
     const M = this.trM; let n = 0; const put = (a, b, w, col, k) => { if (n >= 900) return; this._seg(M, n, a, b, Math.max(w, b.distanceTo(cp) * 0.0011), col, k); n++; }, A = new V3(), B = new V3();
     for (const q of this.wl) put(A.set(q[0], q[1], q[2]), B.set(q[3], q[4], q[5]), q[6], q[7], q[8]); this.wl.length = 0;
-    const tick = (this.trT = (this.trT || 0) - dt) <= 0; if (tick) this.trT = 0.42;
+    const tick = (this.trT = (this.trT || 0) - dt) <= 0; if (tick) this.trT = 0.3;
     for (const s of this.B.S) {
       if (s.dead || s.warp > 0 || s.k === "sta") { s.tr = null; continue; } const T = s.tr || (s.tr = []), L = this._len(s), bk = L * 0.46, x = s.x - Math.sin(s.yaw) * bk, y = s.y, z = s.z - Math.cos(s.yaw) * bk;
       if (tick) { T.push([x, y, z]); if (T.length > 11) T.shift(); } if (T.length < 2 || !this.near(x, y, z, 7000)) continue; const sp = clamp((s.sp || 0) / 70, 0, 1.4), wk = s.wEnd ? Math.max(0, 1 - (this.t - s.wEnd) / 5) : 0; if (sp < 0.25) continue;
-      let px = x, py = y, pz = z; for (let i = T.length - 1, j = 0; i >= 0; i--, j++) { const p = T[i]; if (Math.hypot(p[0] - px, p[1] - py, p[2] - pz) > 4) put(A.set(p[0], p[1], p[2]), B.set(px, py, pz), L * (0.03 - j * 0.0018) * (1 + wk), s.side ? 0xff7a4a : 0x6fd0ff, (0.34 * sp + 0.3 * wk) * (1 - j / T.length)); px = p[0]; py = p[1]; pz = p[2]; }
+      let px = x, py = y, pz = z; for (let i = T.length - 1, j = 0; i >= 0; i--, j++) { const p = T[i]; A.set(p[0], p[1], p[2]); B.set(px, py, pz); if (A.distanceTo(B) > 4) put(A, B, L * 0.013 * (1 - j / T.length) * (1 + wk), s.side ? 0xff7a4a : 0x6fd0ff, (0.26 * sp + 0.3 * wk) * (1 - j / T.length) * clamp((Math.min(A.distanceTo(cp), B.distanceTo(cp)) - 500) / 900, 0, 1)); px = p[0]; py = p[1]; pz = p[2]; }
     }
     M.count = n; M.instanceMatrix.needsUpdate = true; if (n) M.instanceColor.needsUpdate = true;
   }

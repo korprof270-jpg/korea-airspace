@@ -151,7 +151,7 @@ export const SCEN = {
     ph("sink", 1, { ref: "tg" })] },
   supply: { name: "보급선 차단", tg: "bat", ph: () => [
     ph("flee", 1, { ref: "supply", tl: 130, op: "보급 항모 도주 차단", say: "o|보급 항모가 빠져나가요! 엔진을 부수거나 격침해 주세요.",
-      ok: [{ e: "noRe" }, { e: "say", t: "o|보급 항모를 잡았어요. 적은 이제 수리도 재출격도 못 해요." }], no: [{ e: "warp", sd: 1, size: "mid", far: 1, delay: 6, alert: "적 보급 증원 도착" }, { e: "say", t: "c|놓쳤다. 저 항모가 증원을 달고 돌아올 거다." }] }),
+      ok: [{ e: "noRe" }, { e: "say", t: "o|보급 항모를 잡았어요. 적은 이제 수리도 재출격도 못 해요." }], no: [{ e: "rep" }, { e: "warp", sd: 1, size: "mid", far: 1, delay: 6, alert: "적 보급 증원 도착" }, { e: "say", t: "c|놓쳤다. 저 항모가 증원을 달고 돌아올 거다." }] }),
     ph("grd", 45, { who: ["rep", "car"], op: "아군 수리함 지키기", at: 1, say: "c|이번엔 놈들이 우리 수리함을 노린다. 옆에 붙어서 막아." }),
     ph("gen", 1, { say: "o|전함 등 쪽에 푸른 장치가 보호막을 만들고 있어요." }),
     ph("sink", 1, { ref: "tg" })] },
