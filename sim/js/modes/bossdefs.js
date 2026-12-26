@@ -58,6 +58,8 @@ export const THEMES = {
     fl: { fissure: { name: "쇳물 붓기 — 선 밖으로!", col: 0xff7a20, puff: 0xffa040, linger: 2.5 }, lob: { name: "쇳물 덩어리 투척 — 경고 원 밖으로!", proj: "orb", col: 0xff8a30, size: 1.4 }, cloud: { name: "증기 분출 — 구름 밖으로!", col: 0xd0d0d0, puff: 0xe0e0e0 } } },
   spaceport: { fac: "machine", adj: "발사대", calls: ["카운트다운", "궤도"], skin: { body: 0xd0d4da, dark: 0x2a2e36, trim: 0xe05a30, glow: 0xffa040 }, deco: "rocket", sig: ["column", "dive"], pref: ["b_manta", "m_skiff"],
     fl: { column: { name: "궤도 포격 — 빛 원 밖으로!", col: 0xffa040 }, dive: { name: "추진 돌입 — 경고 선 밖으로!" }, barrage: { name: "소형 로켓 일제 발사" } } },
+  mars: { fac: "machine", adj: "화성", calls: ["붉은 먼지", "녹슨 왕"], skin: { body: 0x6a3a28, dark: 0x241610, trim: 0x9a6a48, glow: 0xff6a30 }, deco: "rust", sig: ["fissure", "lob", "charge"], pref: ["b_forge", "b_colossus"],
+    fl: { fissure: { name: "땅이 갈라진다 — 선 밖으로!", puff: 0xa05a30, col: 0xff7a3a }, lob: { name: "바위 포격 — 경고 원 밖으로!", proj: "shard", col: 0xc06a3a, size: 1.5 } } },
   orbit: { fac: "machine", adj: "궤도", calls: ["아크라이트", "무중력"], skin: { body: 0xb8c0cc, dark: 0x262c36, trim: 0x6a7a90, glow: 0x7ab0ff }, deco: "ring", motion: { float: true }, sig: ["blink", "gravity", "column"], pref: ["b_halo", "m_bastion"],
     fl: { gravity: { name: "인력 고리 — 바깥으로!", col: 0x7ab0ff }, column: { name: "궤도 광선 — 빛 원 밖으로!", col: 0x9ad0ff }, blink: { name: "무중력 도약 — 나타날 자리를 피하라!", col: 0x7ab0ff } } },
   ail: { fac: "ail", adj: "합창", calls: ["첫 소절", "어미별"], skin: { body: 0x3a1e5a, dark: 0x1a0d2e, trim: 0x7a4ab0, glow: 0xd080ff, rim: 0xe0b0ff, org: true }, deco: "choir", sig: ["wave", "clones"], pref: ["b_hive", "m_wisp"],

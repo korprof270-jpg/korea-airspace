@@ -13,6 +13,10 @@ import { Vector3 } from "../vendor/three.module.min.js";
 import * as SG from "./fleetsiege.js";
 import { SolarView, FleetView, WarView, SiegeView, mapBloom } from "./fleetwarmap.js";
 import { fwMapId } from "./maps/fwzones.js";
+import { PLANET as MARS } from "./maps/mars.js";
+import { mountPlanet } from "./planetholo.js";
+import { phoneLite } from "./modeltier.js";
+const PLN = { 3: MARS };   // 지역 지도가 있는 행성 (없는 행성은 요새전 지도 _fwSiege)
 
 const FF = FW.FF;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -24,6 +28,11 @@ const CMDT = { sg: "칠 요새를 누른다", mv: "갈 곳을 누른다", at: "�
 const SPK = { c: "서하린", o: "윤채아" };
 
 const CSS = `
+.fwpz .fwb{position:relative}.fwpz .phv{position:absolute;inset:0;background:radial-gradient(ellipse at 38% 58%,rgba(74,30,16,.9),rgba(6,8,16,.94) 62%)}.fwpz .phv canvas{position:absolute;left:0;top:0;width:calc(100% - 300px);height:100%;touch-action:none}.fwpz .pzls{position:absolute;left:0;top:0;width:calc(100% - 300px);height:100%;pointer-events:none;overflow:hidden}
+.fwpz .pzl{position:absolute;left:0;top:0;pointer-events:auto;display:flex;align-items:center;gap:6px;height:30px;padding:0 10px 0 4px;border-radius:15px;border:1px solid rgba(255,150,90,.6);background:rgba(22,10,8,.78);font-size:13px;font-weight:900;white-space:nowrap;color:#ffd9c0}.fwpz .pzl b{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#ff8a4a;color:#241008;font-size:12px}.fwpz .pzl.mine{border-color:rgba(95,216,255,.6);background:rgba(6,20,34,.8);color:#c8f0ff}.fwpz .pzl.mine b{background:#5fd8ff;color:#04141e}.fwpz .pzl.lock{border-color:rgba(255,255,255,.18);color:#a89c96;background:rgba(14,12,14,.74)}.fwpz .pzl.lock b{background:#5a524e;color:#d8ccc4}.fwpz .pzl.on{box-shadow:0 0 0 2px #ffe2a0;border-color:#ffe2a0;z-index:2}
+.fwpz .pzs{position:absolute;right:calc(env(safe-area-inset-right) + 10px);top:8px;bottom:calc(env(safe-area-inset-bottom) + 10px);width:290px;display:flex;flex-direction:column;justify-content:flex-end;pointer-events:none}.fwpz .pzs>*{pointer-events:auto}.fwpz .pzs h3{margin:0 0 6px;font-size:21px;display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;color:#fff}.fwpz .pzs h3 i{font-style:normal;font-size:14px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#ffe2a0;color:#241608}.fwpz .pzt{border:1px solid var(--ln);border-radius:11px;background:rgba(6,12,24,.86);padding:9px 11px;min-height:0;overflow-y:auto;margin-bottom:8px}.fwpz .pzt p{margin:0 0 6px;font-size:13px;line-height:1.5;color:#cfe0f2;font-weight:600}.fwpz .pzt p.ok{margin:0;color:#a8f0c8}.fwpz .kv{font-size:12.5px}.fwpz .kv span{flex:none}.fwpz .pzs .go.big{min-height:56px;font-size:20px;font-weight:900;border-radius:12px;border:1px solid #ffd9a0;background:linear-gradient(180deg,#ff9a4a,#d8561e);color:#1c0a02;flex:none}.fwpz .pzs .go.big:disabled{opacity:.55;font-size:15px}.fwpz .lk{text-align:center;padding:14px 8px;border-radius:11px;border:1px solid rgba(255,255,255,.16);background:rgba(16,14,18,.8);font-weight:800;font-size:13.5px;color:#d8c8bc}
+@container fw (max-width:700px){.fwpz .phv canvas,.fwpz .pzls{width:100%;height:58%}.fwpz .pzs{left:10px;width:auto;top:auto;max-height:44%}}
+@container fw (max-height:420px){.fwpz .pzs{width:270px}.fwpz .phv canvas,.fwpz .pzls{width:calc(100% - 276px)}.fwpz .pzs h3{font-size:17px;margin-bottom:4px}.fwpz .pzt{padding:6px 9px;margin-bottom:6px}.fwpz .pzt p{font-size:12px;margin-bottom:3px}.fwpz .kv{font-size:11.5px;padding:3px 0}.fwpz .pzs .go.big{min-height:46px;font-size:18px}}
 .fwscr{container:fw/size;color:#e4f1ff;overflow:hidden!important;--cy:#4fd8ff;--ln:rgba(79,216,255,.28);--pn:rgba(5,12,26,.93);position:relative}
 .fwscr button{font:inherit;cursor:pointer;color:inherit}
 .fwscr .fwh{display:flex;align-items:center;gap:7px;padding:calc(env(safe-area-inset-top) + 4px) calc(env(safe-area-inset-right) + 10px) 4px calc(env(safe-area-inset-left) + 10px);flex:none;background:linear-gradient(180deg,rgba(3,8,18,.95),rgba(3,8,18,.6));border-bottom:1px solid var(--ln);position:relative;z-index:3}
@@ -184,7 +193,7 @@ const T = {
     this._pLab = null; if (st.orb && !st.orb.flt || u.fup) return this._fwFleets(st); return this._fwWarHtml(st, u);
   },
   _fwWarHtml(st, u) {
-    if (u.sg) return this._fwSiege(u);
+    if (u.sg) return this._fwSiege(u); if (u.ph) { const h = this._fwPlanet(st, u); if (h) return h; }
     const O = st.orb || (this._ov && this._ov.O), q = this.game.q; this._fwOrbInput(); this._zKey = ""; this._hm = this._rd = this._bx = this._cl = this._cpl = this._bm = this._tg = null; u.domT = 0; u.rn = [null, null]; u.rt = [0.6, 1.8];
     if (O) { if (!this._ov) this._ov = new SolarView(); if (this._ov.O !== O) { this._ov.set(O); u.mn = 0; u.sub = ""; u.sel = -1; } this._ov.sel = u.sel; }
     const N = (n, h) => Array.from({ length: n }, () => h).join(""), labs = FW.PNAME.map((n, i) => `<div class="plab" data-p="${i}"><b>${n}</b><small></small></div>`).join("");
@@ -194,7 +203,7 @@ const T = {
       <div class="wct" ${st.orb ? "" : "hidden"}><button data-a="fwwide" class="vw">전체 보기</button></div><div class="wct r" ${st.orb ? "" : "hidden"}><button data-a="fwspd" class="spd"></button><button data-a="fwpz" class="pz"></button></div>${this._fwMsg()}</div></div></div>${ov}</div>`;
   },
   // 지금 시간이 흐르는가
-  _fwRun() { const u = this._fw; return !(u.pz || u.mn >= 0 && !u.sub && u.mo || u.sub || u.report || u.confirmLeave || u.ros || u.sa >= 0 || u.pl >= 0); },
+  _fwRun() { const u = this._fw; return !(u.pz || u.ph || u.mn >= 0 && !u.sub && u.mo || u.sub || u.report || u.confirmLeave || u.ros || u.sa >= 0 || u.pl >= 0); },
   // 글자 갱신 (0.3초마다)
   _fwOrbDom(force) {
     const st = FW.load(), O = st && st.orb, u = this._fw, V = this._ov, el = this.root.querySelector(".fwor"); if (!O || !V || !el) return; const C = V.C, T = (s, t) => { const e = el.querySelector(s); if (e && e._t !== t) { e._t = t; e.textContent = t; } };
@@ -233,7 +242,29 @@ const T = {
   a_fwsggo(v) { const [st, O] = this._fwOrb(), u = this._fw; if (!O || !FW.command(O, "sg", +v)) return this._fwSay("지금은 갈 수 없습니다"); u.mo = 0; u.pz = 0; u.sk = -1; u.pl = -1; u.sel = this._ov.sel = -1; this._ov.follow(30); FW.store(st); this.game.sound.play("confirm"); this._zKey = ""; this.redraw(); },
   a_fwsg(v) { const [, O] = this._fwOrb(), i = O ? FW.siegeAt(O) : -1; if (i < 0) return; this._fw.pl = -1; this._fw.sa = i; this.game.sound.play("click"); this.redraw(); },
   a_fwsgauto() { const u = this._fw, i = u.sa, [st, O] = this._fwOrb(); u.sa = -1; if (O && FW.command(O, "at", i)) FW.store(st); this.game.sound.play("click"); this.redraw(); },
-  a_fwsgin(v) { const u = this._fw, [st, O] = this._fwOrb(); if (!O) return; u.sa = -1; const B = SG.makeSiege(FW.siegeSpec(st, +v)); u.sg = { B, i: +v, sp: 1, pz: 0, aim: "", tut: 0, end: 0, cut: [] }; FW.store(st); this.game.sound.play("confirm"); this.redraw(); },
+  a_fwsgin(v) { const u = this._fw, [st, O] = this._fwOrb(); if (!O) return; u.sa = -1; if (PLN[FW.cellsOf(O)[+v].p]) { u.ph = { i: +v, sel: -1 }; FW.store(st); this.game.sound.play("confirm"); return this.redraw(); } const B = SG.makeSiege(FW.siegeSpec(st, +v)); u.sg = { B, i: +v, sp: 1, pz: 0, aim: "", tut: 0, end: 0, cut: [] }; FW.store(st); this.game.sound.play("confirm"); this.redraw(); },
+  // ── 행성 홀로그램 ── 지역을 골라 출격한다. 얻은 지역에 따라 다음 지역이 열린다
+  _fwPlanet(st, u) {
+    const O = st.orb, h = u.ph; if (!O || !O.Z[h.i] || FW.cellsOf(O)[h.i].p < 0 || O.Z[h.i].own === 1) { u.ph = null; return ""; } const p = FW.cellsOf(O)[h.i].p, G = PLN[p], W = FW.regionsOf(O, h.i), open = (i) => !G.R[i].need.length || G.R[i].need.some((k) => W.got.includes(k)), last = G.R.length - 1;
+    if (h.sel < 0) h.sel = Math.max(0, G.R.findIndex((q, i) => !W.got.includes(i) && open(i))); const q = G.R[h.sel], S = FW.siegeSpec(st, h.i), f = S.a[0], ra = f.n / f.m, got = W.got.includes(h.sel), op = open(h.sel), lv = O.lv, bn = Math.min(q.boss.L.length, q.boss.fort ? (lv >= 8 ? 3 : lv >= 3 ? 2 : 1) : lv >= 5 ? 2 : 1), foe = S.e.length && !W.got.includes(4), kv = (a, b, c = "#eaf6ff") => `<div class="kv"><span>${a}</span><b style="color:${c}">${b}</b></div>`; h.st = { got: W.got, open, sel: h.sel }; if (h.api && !h.api.dead) h.api.set(h.st);
+    const need = q.need.map((k) => G.R[k].nm).join("이나 "), sd = got ? `<p class="ok">우리가 차지한 곳이다. ${q.fx}.</p>` : `<p>${q.d}.</p>${kv("수비", q.force, "#ffb49a")}${kv("진지", q.pts.map((x) => x.nm).join(" · "))}${kv("대장", `${bn}`, "#ff9a86")}${kv("적 증원", foe ? "근처에 함대가 있다" : "없음", foe ? "#ffb49a" : "#9fe8b8")}${kv("얻으면", q.fx, "#ffe2a0")}`;
+    return `<div class="screen fwscr fwpz${hdWants() ? " hd" : ""}"><style>${CSS}</style>${this._fwHead(`<h2>${FW.PNAME[p]} 점령전<small>${W.got.length}/${G.R.length}</small></h2><span class="sp"></span><span class="tg">${esc(f.nm)} <b style="color:${ra < 0.4 ? "#ff9a86" : "#8fe6ff"}">${Math.round(ra * 100)}%</b></span>`, "fwphx")}
+      <div class="fwb"><div class="fwholo phv"><div class="pzls"></div></div><div class="pzs"><h3><i>${h.sel + 1}</i>${q.nm}</h3><div class="pzt">${sd}</div>${got ? "" : op ? `<button class="go big" data-a="fwrggo" ${ra > 0.25 ? "" : "disabled"}>${ra > 0.25 ? "출격" : "함대를 먼저 고쳐야 한다"}</button>` : `<div class="lk">${need}부터 얻어야 한다</div>`}</div></div>${this._fwMsg()}</div>`;
+  },
+  _fwPlanetFrame() {
+    const u = this._fw, h = u.ph, el = this.root.querySelector(".phv"); if (!el || !h || !h.st) return false; if (!h.cv || h.api && h.api.dead) { h.cv = document.createElement("canvas"); h.lb = document.createElement("div"); h.lb.className = "pzls"; h.api = null; }
+    if (h.cv.parentNode !== el) { el.replaceChildren(h.cv, h.lb); } if (!h.api) { const [, O] = this._fwOrb(); if (!O) return false; h.api = mountPlanet(h.cv, { pl: PLN[FW.cellsOf(O)[h.i].p], labels: h.lb, lite: phoneLite(), onPick: (i) => { if (h.sel === i) return; h.sel = i; this.game.sound.play("click"); this.redraw(); this._fwPlanetFrame(); } }); if (!h.api) h.api = { set() {} }; h.api.set(h.st); } return true;
+  },
+  a_fwphx() { const u = this._fw, i = u.ph && u.ph.i; u.ph = null; this.game.sound.play("click"); this.redraw(); if (this._ov && i >= 0) { u.sk = i; this._ov.focus(i, 24); } },
+  a_fwrggo() {
+    const u = this._fw, [st, O] = this._fwOrb(), h = u.ph; if (!O || !h) return; const p = FW.cellsOf(O)[h.i].p, G = PLN[p], q = G.R[h.sel], W = FW.regionsOf(O, h.i), S = FW.siegeSpec(st, h.i), f = S.a[0]; FW.setWho(GP.PCHARS[GP.pilotChar()].who); FW.store(st); this.game.sound.play("confirm");
+    this.game.startSession({ mode: "siege", map: q.map, difficulty: st.diff, title: `${FW.PNAME[p]} · ${q.nm}`, pw: { p, r: h.sel, i: h.i, lv: O.lv, nm: f.nm, ra: f.n / f.m, ally: S.a[1] ? S.a[1].nm : "", foe: S.e.length > 0 && !W.got.includes(4), got: W.got.slice(), last: h.sel === G.R.length - 1, pn: FW.PNAME[p], seed: S.seed } });
+  },
+  // 지역 전투가 끝났다: 남은 병력과 얻은 지역을 전쟁에 옮기고 홀로그램으로 돌아온다
+  fwRegionDone(rep) {
+    const g = this.game; this.sel.mode = "fleetwar"; this._group = null; g.quit(); this.show("setup"); const st = FW.load(), u = this._fwU(); if (!st || !st.orb) { u.ph = null; return this.redraw(); } const O = st.orb, w = rep.pw, win = rep.res === "win"; FW.regionResult(O, w.i, w.r, rep.res, rep.ra, w.last); FW.store(st); const f = FW.myF(O), fall = win && w.last || O.over || !f || f.fix;
+    u.ph = fall ? null : { i: w.i, sel: win ? -1 : w.r }; u.sk = w.i; this.redraw(); this._fwSay(win ? w.last ? `${w.pn}을 얻었다` : `${PLN[w.p].R[w.r].nm} 점령` : "퇴각했다. 함대를 고치고 다시 오자"); if (!u.ph && this._ov) { this._ov.focus(w.i, 24); this._ov.fol = 1; }
+  },
   _fwSiege(u) {
     const G = u.sg, B = G.B, F = (h) => (h && h.id ? `<i style="${FH.faceCss(h)}"></i>` : ""), m = B.me, T = SG.TAC[m.tk]; if (!this._sv) this._sv = new SiegeView(); if (this._sv.B !== B) this._sv.set(B); G.el = null; this._fwSiegeInput(); const D = B.duel;
     const ov = G.res ? `<div class="fwov"><div class="fwbox"><h3 style="color:${B.over.win ? "#7fe6ff" : "#ff9a8a"}">${B.over.win ? (B.s.core ? "본거지 함락" : "요새 함락") : "점령 실패"}</h3><p>${SWHY[B.over.why]}</p><div class="kv"><span>걸린 시간</span><b>${clock(B.t)}</b></div><div class="kv"><span>내 함대에 남은 병력</span><b>${Math.round(m.n / m.m * 100)}%</b></div>${B.over.win ? "" : `<div class="kv"><span>요새에 남은 힘</span><b>${Math.round(B.N[B.fort].hp / B.N[B.fort].m * 100)}%</b></div>`}<div class="btns"><button class="pri" data-a="fwsgout">확인</button></div></div></div>` : G.ask ? `<div class="fwov"><div class="fwbox"><h3>후퇴</h3><p>지금 물러나면 요새는 그대로 남는다.</p><div class="btns"><button data-a="fwsgno">계속 싸운다</button><button class="pri" data-a="fwsgret">후퇴</button></div></div></div>` : "";
@@ -398,7 +429,7 @@ const T = {
   fwFrame(dt) {
     if (this.screen !== "setup" || this.sel.mode !== "fleetwar") return false; dt = Math.min(0.05, dt);
     const flv = this.root.querySelector(".fwholo.flv"); if (flv && this._fv) { const r = gameRect(flv); this._fv.update(dt, { x: r.left, y: r.top, w: Math.max(50, r.width), h: Math.max(50, r.height) }, innerWidth, innerHeight); this.game.draw(this._fv.scene, this._fv.camera, mapBloom(this.game.q), 1); return true; }
-    if (this._fw && this._fw.sg) return this._fwSiegeFrame(dt);
+    if (this._fw && this._fw.sg) return this._fwSiegeFrame(dt); if (this._fw && this._fw.ph) return this._fwPlanetFrame();
     const orb = this.root.querySelector(".fwholo.orb"), V = this._ov; if (!orb || !V || !V.O) return false; const st = FW.load(), O = st && st.orb, u = this._fw, run = O && O.flt && this._fwRun() && !O.over;
     if (run) { let t = dt * (u.sp || 1); while (t > 1e-6) { const k = Math.min(0.05, t); FW.warStep(O, k); t -= k; } if (O.pt) { FW.fleetOf(st).bp += O.pt; O.pt = 0; } if ((u.saveT += dt) > 6) { u.saveT = 0; FW.store(st); } this._fwCam(O, dt); }
     const r = gameRect(orb); V.update(dt * (run ? Math.sqrt(u.sp || 1) : 1), { x: r.left, y: r.top, w: Math.max(50, r.width), h: Math.max(50, r.height) }, innerWidth, innerHeight, run ? 1 : 0);
@@ -496,9 +527,9 @@ export function installFleetWar(UI) {
   // 뒤로: 전쟁 화면에서는 나갈지 묻는다
   T._fwBack = UI.prototype._fwBack = function () { return back.call(this); };
   P.a_back = function (...a) {
-    if (this.screen === "setup" && this.sel.mode === "fleetwar" && this.game.state !== "pause") { const u = this._fw, st = FW.load(); if (u && u.ros) return this.a_fwrosx(); if (u && u.fup) return this.a_fwupok(); if (u && st && st.orb && st.orb.flt) return u.confirmLeave ? this.a_fwleaveno() : this.a_fwleave(); }
+    if (this.screen === "setup" && this.sel.mode === "fleetwar" && this.game.state !== "pause") { const u = this._fw, st = FW.load(); if (u && u.ph) return this.a_fwphx(); if (u && u.ros) return this.a_fwrosx(); if (u && u.fup) return this.a_fwupok(); if (u && st && st.orb && st.orb.flt) return u.confirmLeave ? this.a_fwleaveno() : this.a_fwleave(); }
     return back.apply(this, a);
   };
   // 일시정지 → 메인 메뉴로: 함대전 출격 중이면 철수(전황 화면으로)
-  P.a_quit = function (...a) { const m = this.game.session && this.game.session.mode; if (m && m.abort && this.game.session.cfg.mode === "fleetwar") return m.abort(); return quit.apply(this, a); };
+  P.a_quit = function (...a) { const m = this.game.session && this.game.session.mode; if (m && m.abort && (this.game.session.cfg.mode === "fleetwar" || this.game.session.cfg.mode === "siege")) return m.abort(); return quit.apply(this, a); };
 }

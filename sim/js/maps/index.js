@@ -35,6 +35,9 @@ for (let i = MAP_LIST.length - 1; i >= 0; i--) if (HIDDEN.has(MAP_LIST[i].id)) M
 // 돌파 작전 지역 맵(maps/region/): id 로 찾을 수 있게 MAPS 에만 더한다. MAP_LIST(메뉴 목록)에는 넣지 않는다
 import { REGION_MAPS } from "./region/index.js";
 for (const [id, m] of Object.entries(REGION_MAPS)) if (!MAPS[id]) MAPS[id] = m;
+// 점령전 지역 맵(행성마다 한 파일)
+import { MARS_MAPS } from "./mars.js";
+for (const m of MARS_MAPS) MAPS[m.id] = m;
 
 // 깃발뺏기·드론 태그 전용 경기장: 메뉴 목록(MAP_LIST)에는 넣지 않고 각 모드 설정 화면이 id 로 고른다
 import ctfRidge from "./ctf_ridge.js";

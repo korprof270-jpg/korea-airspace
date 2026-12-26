@@ -588,6 +588,12 @@ export function siegeResult(O, i, win, rem, hp = 1) {
   const C = cellsOf(O), me = myF(O); for (const id in rem) { const f = fById(O, +id); if (!f || f.fix) continue; const ours = allied(O, ME, f.own); f.n = f.m * rem[id]; f.ht = O.t; f.od = null; f.path = []; f.fo = f.tg = -1; if (!(rem[id] > 0.05)) { if (!ours && me) f.hf = me.id; fall(O, f); } else if (ours) f.n = Math.max(f.n, f.m * (win ? 0.4 : 0.25)); }
   const z = O.Z[i]; O.bt = O.bt.filter((b) => !b.cs.includes(i)); if (win) { z.n = 0; O.pt += 15; for (const g of O.F) if (!g.fix && g.c === i && foes(O, ME, g.own)) { g.hf = me ? me.id : -1; fall(O, g); } take(O, me || { own: ME }, i, C); z.n = GAR(O, ME, 0) * 0.6; for (const c of planetsOf(O)[C[i].p].ring) if (!O.F.some((g) => g.c === c && !g.fix && foes(O, ME, g.own))) O.Z[c].own = ME; } else { z.n *= 0.7 + 0.28 * clamp(hp, 0, 1); z.h = O.t; O.pt += 4; } planetTurn(O); look(O); judge(O);
 }
+// ── 지역 점령전 ── 행성을 지역으로 나눠 하나씩 빼앗는다(maps/mars.js PLANET). 얻은 지역은 요새 주인이 바뀌기 전까지 남는다. 끝판 지역을 얻으면 행성이 넘어온다
+export function regionsOf(O, i) { const p = cellsOf(O)[i].p, W = O.rg || (O.rg = {}), own = O.Z[i].own; if (!W[p] || W[p].own !== own) W[p] = { own, got: [] }; return W[p]; }
+export function regionResult(O, i, r, res, ra, last) {
+  const me = myF(O), W = regionsOf(O, i), win = res === "win"; if (!me) return; ra = clamp(ra, 0.05, 1); if (win && last) { delete O.rg[cellsOf(O)[i].p]; return siegeResult(O, i, true, { [me.id]: ra }); }
+  me.n = me.m * Math.max(0.2, ra); me.ht = O.t; if (win) { if (!W.got.includes(r)) W.got.push(r); O.Z[i].n *= 0.84; O.pt += 6; if (r === 2) me.n = Math.min(me.m, me.n + me.m * 0.12); } else O.pt += 2; judge(O);
+}
 // 전쟁 끝: 이기면 다음 전쟁은 한 단계 어렵고 판도 새로 짜인다. 지면 같은 단계를 새 판으로 다시 한다
 export function finishWar(st, forced) {
   const O = st.orb; if (!O) return null; if (!O.over && forced) O.over = { win: false, why: forced }; if (!O.over) return null; const win = O.over.win, lv = O.lv;

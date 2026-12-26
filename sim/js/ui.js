@@ -41,7 +41,33 @@ import { installHangar } from "./hangarui.js";   // 정비소 화면 (s_hangar �
 import { rewardCards } from "./rewardui.js";   // 결과 화면 보상 카드
 import { installFleetWar, FW_META } from "./fleetwarui.js";   // 함대전 성계도 · 행성 맵 (미션)
 import { installCtf, CTF_META } from "./ctfui.js";   // 깃발뺏기 설정 화면 (깃발뺏기일 때만 s_setup·a_start 를 가로챈다)
-import { ATLAS, TILES } from "./menutiles.js";   // 메뉴 그림 타일 아틀라스 좌표 (tools/dev/build-menu-atlas.py)
+
+// <menutiles>
+// 메뉴 그림 타일 아틀라스 좌표 (tools/dev/build-menu-atlas.py 가 만든다. 손으로 고치지 말 것)
+const ATLAS = { src: "img/menu/tiles.webp", w: 2592, h: 1520, tw: 640, th: 296 };
+const TILES = {
+  "race": [4, 4],
+  "teamfight": [652, 4],
+  "strike": [1300, 4],
+  "tag": [1948, 4],
+  "ctf": [4, 308],
+  "training": [652, 308],
+  "trick": [1300, 308],
+  "free": [1948, 308],
+  "story-airbase": [4, 612],
+  "story-factory": [652, 612],
+  "story-city": [1300, 612],
+  "story-canyon": [1948, 612],
+  "story-vault": [4, 916],
+  "story-frost": [652, 916],
+  "story-spaceport": [1300, 916],
+  "story-moon": [1948, 916],
+  "strike-earth": [4, 1220],
+  "strike-machine": [652, 1220],
+  "strike-ail": [1300, 1220],
+  "survival": [1948, 1220],
+};
+// </menutiles>
 // ── 메뉴 그림 (아틀라스 타일) · 잠금 표시 ──
 const D_LOCK = `<svg class="dlock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" role="img" aria-label="잠김"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
 // 아틀라스에서 타일 한 칸을 잘라 보이는 배경 (칸 크기 = 타일 크기, 바깥 칸은 CSS 가 덮어 맞춤)
