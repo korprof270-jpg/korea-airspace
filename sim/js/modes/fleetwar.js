@@ -450,7 +450,8 @@ export class FleetWarMode extends CombatMode {
       if (e.t === "kill") {
         if (e.side === 1 || e.k !== "des") this.holo.kill(e);
         if (e.my && this.me.alive) { this.s.game.sound.play("bigkill"); const f = this.s.feel; if (f) { f.addTrauma(e.k === "des" ? 0.35 : 0.55); f.rumble(0.9, 0.7, e.k === "des" ? 260 : 480); } }
-      } else if (e.t === "warp" && e.in) { const w = this.wpA; if (!w || w.sd !== e.side || w.t < 5) { this.wpA = { sd: e.side, id: e.id, t: 7, on: 0 }; this.combat.snd.playAt("whoosh", simToWorld(B.S[e.id], _a), this.s.camera, 0.9, 0.5, 1600); } }
+      } else if (e.t === "jump") this.combat.snd.playAt("whoosh", simToWorld(B.S[e.id], _a), this.s.camera, 0.8, e.k === "dash" ? 0.8 : 0.6, 1400);
+      else if (e.t === "warp" && e.in) { const w = this.wpA; if (!w || w.sd !== e.side || w.t < 5) { this.wpA = { sd: e.side, id: e.id, t: 7, on: 0 }; this.combat.snd.playAt("whoosh", simToWorld(B.S[e.id], _a), this.s.camera, 0.9, 0.5, 1600); } }
     }
     // 소리: 큰 함선이 가라앉을 때 (렌더러가 B.ev 를 비우기 전에 훑는다)
     this.sndN = 0;

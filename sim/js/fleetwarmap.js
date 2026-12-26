@@ -813,14 +813,23 @@ export class SpaceBattle {
         if (this.tmp.length < 230) for (let q = 1; q <= 9; q++) { const o = L * 0.5 + q * (L * 0.16 + 230 * (1 - Math.abs(w - 0.5))); this.tmp.push([x - fx * o, y, z - fz * o, L * 0.2 * (1 - q * 0.075), s.side, 0.6 * (1 - q / 10) * Math.min(1, (1 - w) * 4), col]); }
         s.wIn = 1;
       } else if (s.wIn) {   // 도착: 잔광이 꼬리로 남고, 앞쪽으로 물결이 퍼진다
-        s.wIn = 0; s.wEnd = this.t; const fx = Math.sin(yaw), fz = Math.cos(yaw), col = s.side ? 0xff9a70 : 0x9fe4ff, n = Math.round(16 * this.Q.fxm);
+        s.wIn = 0; s.wEnd = this.t; s.tr = null; const fx = Math.sin(yaw), fz = Math.cos(yaw), col = s.side ? 0xff9a70 : 0x9fe4ff, n = Math.round(16 * this.Q.fxm);
         for (let q = 0; q < n; q++) { const a = (q / n) * PI * 2, cx = Math.cos(a), cy = Math.sin(a), v = L * 1.3; this.spr(0, x + cx * fz * L * 0.12, y + cy * L * 0.12, z - cx * fx * L * 0.12, cx * fz * v, cy * v, -cx * fx * v, 1.5, L * 0.07, L * 0.03, col, 0.6, 1.6); }
         for (let q = 1; q < 9; q++) this.spr(0, x - fx * (L * 0.4 + q * L * 0.22), y, z - fz * (L * 0.4 + q * L * 0.22), 0, 0, 0, 1.9 - q * 0.1, L * 0.16, L * 0.05, col, 0.5 * (1 - q / 10));
       }
+      // 도약: 충전하는 동안 뱃머리 앞으로 가는 빛줄이 자라고, 길게 늘어지며 빠져나간다. 고속 이동은 꼬리가 길게 끌린다
+      if (!s.dead && (s.wc > 0 || s.wo > 0)) {
+        const fx = Math.sin(yaw), fz = Math.cos(yaw), col = s.side ? 0xff9a70 : 0x9fe4ff, k = s.wo > 0 ? 1 : s.wc, w = s.wo > 0 ? clamp(1 - s.wo / 0.8, 0, 1) : 0;
+        this.wl.push([x + fx * L * 0.5, y, z + fz * L * 0.5, x + fx * L * (0.5 + 22 * k * k), y, z + fz * L * (0.5 + 22 * k * k), L * 0.02, col, 0.4 * k * (1 - w * w)]);
+        if (this.tmp.length < 230) for (let q = -3; q <= 3; q++) { const o = q * L * 0.16; this.tmp.push([x + fx * o, y, z + fz * o, L * (0.04 + 0.1 * k) * (1 - Math.abs(q) * 0.16), s.side, 0.4 * k * (1 - w) * (1 - Math.abs(q) * 0.18), col]); }
+        if (!w && this.near(x, y, z, 6500) && ((this.t * 30 | 0) + s.id) % 4 === 0) { const a = Math.random() * PI * 2, R = L * (0.7 + Math.random() * 0.4), cx = Math.cos(a) * R, cy = Math.sin(a) * R; this.spr(0, x + cx * fz, y + cy, z - cx * fx, -cx * fz * 1.1, -cy * 1.1, cx * fx * 1.1, 0.85, L * 0.03, L * 0.012, col, 0.6 * k, 0.2); }
+        if (w > 0) { const D = 3600 * w * w * w, x0 = x, z0 = z; x += fx * D; z += fz * D; sx = L * (1 - w * 0.75); sz = L * (1 + w * 3.2) * (w > 0.85 ? (1 - w) / 0.15 : 1); this.wl.push([x0 - fx * L * 0.4, y, z0 - fz * L * 0.4, x, y, z, L * 0.06, col, 0.55 * Math.min(1, w * 3) * (1 - w * 0.6)]); if (sz < 1) sz = 1; }
+      }
+      if (!s.dead && s.dsh > 0) { const fx = Math.sin(yaw) * Math.cos(pit), fy = Math.sin(pit), fz = Math.cos(yaw) * Math.cos(pit), k = s.dsh, col = s.side ? 0xff8a58 : 0x86dcff, T = L * (0.4 + 2.2 * k), nr = clamp((_v.set(x, y, z).distanceTo(this.cam.v) - 500) / 1600, 0.25, 1), n = 5; sz = L * (1 + 0.12 * k); for (let q = 0; q < n; q++) { const o0 = L * 0.45 + T * q / n, o1 = L * 0.45 + T * (q + 1) / n; this.wl.push([x - fx * o1, y - fy * o1, z - fz * o1, x - fx * o0, y - fy * o0, z - fz * o0, L * 0.02 * (1 - q / n), col, 0.42 * k * nr * (1 - q / n) ** 1.5]); } }
       _m.compose(_v.set(x, y, z), _q, _s.set(sx, sx, sz)); const i = hm.n++; hm.im.setMatrixAt(i, _m); hm.dm.setX(i, s.dmg ? holeRow(s.id) : 0); if (s.dmg && s.warp <= 0) this._scars(s, x, y, z, L * kt, dt, cd); if (!wr && s.rl && s.warp <= 0) this._mod(s, x, y, z, L);
       if (wr) _c.setScalar(0.28); else if (s.side) _c.setScalar(0.95); else _c.setRGB(0.98, 1.16, 1.34); hm.im.setColorAt(i, _c);   // 아군은 푸른 강철빛, 적은 녹슨 빛
       if (hm.gm) { hm.gm.setMatrixAt(i, _m); const th = wr ? (wr.t < 3 ? 0.4 * (1 - wr.t / 3) : 0) : s.k === "sta" ? 1 : clamp(0.55 + Math.max(0, s.thr || 0.6) * 0.6, 0.4, 1.2); hm.gm.setColorAt(i, _c.setScalar(th)); }
-      if (!wr && s.k !== "sta" && ne < 240 && s.warp <= 0) { const bk = L * 0.46; E[ne++] = [x - Math.sin(yaw) * Math.cos(pit) * bk, y + Math.sin(pit) * bk, z - Math.cos(yaw) * Math.cos(pit) * bk, L * (0.22 + 0.12 * (s.thr || 0.5)) * (this.host ? 0.42 : 1), s.side, s.k === "des" ? 0.45 : 0.62]; }
+      if (!wr && s.k !== "sta" && ne < 240 && s.warp <= 0 && !(s.wo > 0)) { const bk = L * 0.46; E[ne++] = [x - Math.sin(yaw) * Math.cos(pit) * bk, y + Math.sin(pit) * bk, z - Math.cos(yaw) * Math.cos(pit) * bk, L * (0.22 + 0.12 * (s.thr || 0.5) + 0.14 * (s.dsh || 0)) * (this.host ? 0.42 : 1), s.side, s.k === "des" ? 0.45 : 0.62]; }
       if (wr && wr.t < 12 && ((this.t * 60 | 0) + s.id) % 9 === 0) { this.spr(1, x + (Math.random() - 0.5) * L * 0.3, y, z + (Math.random() - 0.5) * L * 0.3, 0, 8, 0, 3.2, L * 0.12, L * 0.5, 0x2a2622, 0.5, 0.6); if (wr.t < 6 && Math.random() < 0.5) this.spr(0, x + (Math.random() - 0.5) * L * 0.3, y, z + (Math.random() - 0.5) * L * 0.2, 0, 0, 0, 0.8, L * 0.1, L * 0.3, 0xff7a30, 0.7); }
       else if (!wr && s.hp < s.hpM * 0.4 && s.k !== "sta" && ((this.t * 60 | 0) + s.id) % 14 === 0) this.spr(1, x, y, z, 0, 6, 0, 2.4, L * 0.1, L * 0.35, 0x34302a, 0.4, 0.6);
     }

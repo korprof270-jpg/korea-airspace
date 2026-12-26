@@ -651,7 +651,7 @@ function mkFleet(B, side, tpl0, name, x, y, z, yaw, warp = 0) {
 // 함대를 대장 자리(x, y, z)와 방향 yaw 에 맞춰 대형으로 세운다
 function place(B, f, x, y, z, yaw) {
   const cs = Math.cos(yaw), sn = Math.sin(yaw);
-  for (const id of f.ships) { const s = B.S[id], [lx, ly, lz] = s.slot; s.x = x + lx * cs + lz * sn; s.y = y + ly; s.z = z - lx * sn + lz * cs; s.yaw = yaw; s.pit = 0; }
+  for (const id of f.ships) { const s = B.S[id], [lx, ly, lz] = s.slot; s.x = x + lx * cs + lz * sn; s.y = y + ly; s.z = z - lx * sn + lz * cs; if (!B.hex) { s.x = clamp(s.x, -ARENA.x, ARENA.x); s.z = clamp(s.z, -ARENA.z, ARENA.z); } s.yaw = yaw; s.pit = 0; }
 }
 const scaleTpl = (B, tpl, m) => { const out = []; tpl.forEach((k, i) => { if (!i || k.includes(":")) { out.push(k); return; } let n = Math.floor(m) + (rnd(B) < m - Math.floor(m) ? 1 : 0); if (k === "car" && m < 1) n = 1; for (let j = 0; j < Math.max(n, k === "des" ? 0 : 1); j++) out.push(k); }); return out; };
 
@@ -929,7 +929,7 @@ const o_line = (f) => f.ord && f.ord.k === "line";
 function fleetStep(B, f, dt) {
   const L = fleetLead(B, f); if (!L) return;
   f.eng = 0; for (const id of f.ships) { const s = B.S[id]; if (!s.dead && s.fc.length && s.fc[0].d < 1700) { f.eng = 1; break; } }
-  if (L.me) return;   // 우리 기함은 플레이어(시험에서는 자동 조종)가 몬다
+  if (L.me || f.jp) return;   // 우리 기함은 플레이어(시험에서는 자동 조종)가 몬다
   const g = goalOf(B, f, L), K = f.side === 0 ? (B.strat === "raid" ? 1.18 : 1) : 1;
   if (!g) { // 명령이 없다: 제자리에서 가까운 적을 향해 천천히
     const t = L.fc[0] ? B.S[L.fc[0].id] : null; if (t) steer(L, t.x, t.y, t.z, CL[L.k].v * 0.25, dt, K); else steer(L, L.x + Math.sin(L.yaw) * 500, L.y, L.z + Math.cos(L.yaw) * 500, CL[L.k].v * 0.2, dt, K); return;
@@ -951,7 +951,7 @@ function fleetStep(B, f, dt) {
 }
 // 대장이 아닌 함선: 대형 자리를 따라간다 (대장의 수평 방향을 기준)
 function followStep(B, s, dt, K) {
-  const f = B.F[s.fl], L = fleetLead(B, f); if (!L || L === s || B.drs && s.df) return;
+  const f = B.F[s.fl], L = fleetLead(B, f); if (!L || L === s || f.jp && (!f.jp.o || f.jp.o[s.id]) || B.drs && s.df) return;
   const cs = Math.cos(L.yaw), sn = Math.sin(L.yaw), lx = s.slot[0] - L.slot[0], lz = s.slot[2] - L.slot[2]; let tx = L.x + lx * cs + lz * sn, tz = L.z - lx * sn + lz * cs, ty = L.y + s.slot[1] - L.slot[1];
   const q = B.fm[s.side].q, wb = (1 - q) * (B.t < (f.shk || 0) || B.t < B.fm[s.side].re ? 520 : 260) * (B.cmd ? 0.3 : B.t < (f.shk || 0) ? 0.8 : 0.32); K *= 0.65 + 0.6 * q; tx += Math.sin(B.t * 0.31 + s.id * 2.1) * wb; ty += Math.sin(B.t * 0.23 + s.id * 1.3) * wb * 0.4; tz += Math.cos(B.t * 0.27 + s.id * 3.7) * wb;   // 훈련이 덜 되면 줄이 비뚤다
   const d = Math.hypot(tx - s.x, ty - s.y, tz - s.z), V = CL[s.k].v;
@@ -1148,7 +1148,7 @@ function heroSkill(B, f, L, h) {   // 쓸 만한 때가 아니면 false
     const t = near[0][1], sg = sd ? 1 : -1, x = clamp(t.x + sg * -1100, -5000, 5000), z = clamp(t.z + (rnd(B) < 0.5 ? -1 : 1) * 900, -3000, 3000);
     if (B.hex) { let b = -1, bd = 1e12; for (let c = 0; c < FF.HEXN; c++) { const d = (FF.HX[c].x - x) ** 2 + (FF.HX[c].z - z) ** 2; if (d < bd && hexFree(B, sd, c, f)) { bd = d; b = c; } } if (b < 0) return false; setCell(B, f, b, true); f.man = B.t + 20; }
     else { place(B, f, x, t.y + 60, z, sd ? PI / 2 : -PI / 2); f.ln = laneAt(z); }
-    for (const s of own) { s.warp = 1.6 + (s.id & 3) * 0.25; s.fwarp = s.warp; s.sp = 0; ev(B, { t: "warp", id: s.id, side: sd, in: 1 }); } fx({ f: f.id, g: 0.3, d: 0.6 }, 11);
+    for (const s of own) { s.warp = 1.6 + (s.id & 3) * 0.25; s.fwarp = s.wt = s.warp; s.jw = 1; s.sp = 0; ev(B, { t: "warp", id: s.id, side: sd, in: 1 }); } fx({ f: f.id, g: 0.3, d: 0.6 }, 11);
   }
   return true;
 }
@@ -1209,6 +1209,57 @@ function lineUp(B, now) {
 function glide(s, x, y, z, yaw, v, dt) {
   const dx = x - s.x, dy = y - s.y, dz = z - s.z, d = Math.hypot(dx, dy, dz), m = d > 1 ? Math.min(d, Math.min(v, d * 0.55) * dt) / d : 0, e = wrap(yaw - s.yaw), tr = CL[s.k].tr;
   s.x += dx * m; s.y += dy * m; s.z += dz * m; s.yr += (clamp(e * 0.9, -tr, tr) - s.yr) * Math.min(1, dt * 1.6); s.yaw = wrap(s.yaw + s.yr * dt); s.pr = 0; s.pit += -s.pit * Math.min(1, dt * 1.2); s.rol += (clamp(-s.yr / Math.max(0.1, tr) * 0.4, -0.5, 0.5) - s.rol) * Math.min(1, dt * 2); s.sp = d > 1 ? Math.min(v, d * 0.55) : 0;
+}
+// ── 도약 ── 싸우던 전대가 가끔 적 옆으로 워프하거나 빠르게 치고 들어간다 (직접 참전). 한 전대는 두 번까지, 사이를 넉넉히 둔다
+//  f.jp = { k: "warp" | "dash", t, T, x, y, z, yaw(설 자리), tf } · s.wc 워프 충전 0~1 · s.wo 빠져나가는 남은 시간 · s.dsh 고속 이동의 세기 0~1 (그리기는 fleetwarmap.js)
+const JCH = 2, JOUT = 0.8, JMAX = 2, JGAP = 130;
+function jumpOk(B, f) {
+  if (!f.id || f.jp || f.ret || f.run || f.hero || f.ln === undefined || (f.jn || 0) >= JMAX || B.t < (f.jt || 0) || f.name === FNAME[3] || f.name === FNAME[4] || !f.ord || f.ord.k !== "line" || f.sup && B.t - f.sup < 25 || !fleetAlive(B, f)) return false;
+  const rf = Object.values(B.ref), gm = B.bs && B.bs.cur && B.bs.cur.ids || []; let n = 0;
+  for (const id of f.ships) { const s = B.S[id]; if (s.dead) continue; n++; if (s.tag || s.hnt || s.warp > 0 || id === B.foeFlag || id === B.esc || s === B.tg || rf.includes(id) || gm.includes(id)) return false; if (f.side && B.dr && B.dr.on && Math.hypot(s.x - B.dr.x, s.z - B.dr.z) < 1300) return false; }   // 내가 붙어서 싸우는 적은 달아나지 않는다
+  return n > 0;
+}
+function jumpSpot(B, f, t) {   // 적 전대의 옆구리. 배 · 바위 · 드론과 겹치지 않는 자리만
+  const sg = f.side ? -1 : 1;
+  for (let i = 0; i < 10; i++) {
+    const q = rnd(B) < 0.5 ? -1 : 1, x = clamp(t.x - sg * (100 + rnd(B) * 500), -4600, 4600), z = t.z + q * (1150 + rnd(B) * 350), y = clamp(t.y + (rnd(B) - 0.5) * 500, -700, 700); if (Math.abs(z) > 3100) continue;
+    if (B.S.some((s) => !s.dead && s.fl !== f.id && Math.hypot(s.x - x, s.y - y, s.z - z) < 760) || B.R && B.R.some((k) => !k.dead && Math.hypot(k.x - x, k.y - y, k.z - z) < k.r + 520) || B.dr && B.dr.on && Math.hypot(B.dr.x - x, B.dr.z - z) < 620) continue;
+    return { x, y, z, yaw: Math.atan2(t.x - x, t.z - z) };
+  }
+  return null;
+}
+function jumpStart(B, f) {
+  const L = fleetLead(B, f), E = B.F.filter((q) => q.side !== f.side && !q.ret && !q.jp && fleetAlive(B, q)).map((q) => [q, fleetLead(B, q)]).filter(([, l]) => l && !(l.warp > 0) && l.k !== "sta").sort((a, b) => dist(a[1], L) - dist(b[1], L)).slice(0, 4); if (!E.length) return false;
+  const lone = !B.F.some((q) => q !== f && q.side === f.side && q.ln === f.ln && !q.ret && fleetAlive(B, q)), [tf, t] = E[(rnd(B) * E.length) | 0], o = jumpSpot(B, f, t); if (!o || lone && laneAt(o.z) !== f.ln) return false;   // 혼자 지키던 줄은 비우지 않는다
+  const d = Math.hypot(o.x - L.x, o.z - L.z), k = d < 900 ? "" : d < 3000 && rnd(B) < 0.55 ? "dash" : "warp"; if (!k) return false;
+  const j = (f.jp = { k, t: 0, T: k === "dash" ? clamp(d / 430, 4, 6.4) : JCH, tf: tf.id, ...o }); f.jn = (f.jn || 0) + 1; f.jt = B.t + JGAP; f.mn = null;
+  if (k === "dash") { const nx = (o.z - L.z) / d, nz = -(o.x - L.x) / d, u = rnd(B) < 0.5 ? 1 : -1, up = (rnd(B) < 0.7 ? 1 : -1) * 520; j.a = [L.x, L.y, L.z]; j.c = [(L.x + o.x) / 2 + nx * u * d * 0.22, clamp((L.y + o.y) / 2 + up, -900, 900), (L.z + o.z) / 2 + nz * u * d * 0.22]; j.ya = L.yaw; j.o = {}; for (const id of f.ships) { const s = B.S[id]; const q = [s.x - L.x, s.y - L.y, s.z - L.z, s.yaw]; if (!s.dead && Math.hypot(q[0], q[2]) < 1300) j.o[id] = q; } }   // 싸움터 위나 아래로 휘어 돈다
+  ev(B, { t: "jump", k, id: L.id, side: f.side }); B.pev.push({ t: "note", txt: `${f.side ? "적" : "아군"} ${f.name} · ${k === "dash" ? "고속 돌입" : "측면 워프"}`, sd: f.side }); return true;
+}
+function jumpEnd(B, f) {
+  const j = f.jp; f.jp = null; f.ln = laneAt(j.z); f.sup = B.t; f.mnT = 22; f.ord = { k: "atk", tf: j.tf, tgt: -1, src: "ai", t: B.t }; (B.hfx = B.hfx || []).push({ f: f.id, t: B.t + 8, g: 0.15 });
+}
+function jumpTick(B, dt) {
+  for (const f of B.F) {
+    const j = f.jp; if (!j) continue; j.t += dt; f.sup = B.t; const cs = Math.cos(j.yaw), sn = Math.sin(j.yaw), S = f.ships.map((id) => B.S[id]).filter((s) => !s.dead); if (!S.length) { f.jp = null; continue; }
+    if (j.k === "warp") {
+      let busy = 0; S.forEach((s, i) => {
+        if (s.jd === j) { if (s.warp > 0) busy = 1; return; } busy = 1; const u = j.t - i * 0.28;
+        if (u < JCH) { s.wc = clamp(u / JCH, 0, 1); s.sp *= 1 - 0.8 * dt; return; }
+        s.wc = 0; s.wo = JCH + JOUT - u; if (s.wo > 0) return; s.wo = 0; s.jd = j; s.jw = 1; const [lx, ly, lz] = s.slot; s.x = j.x + lx * cs + lz * sn; s.y = j.y + ly; s.z = j.z - lx * sn + lz * cs; s.yaw = j.yaw; s.pit = s.yr = s.pr = s.sp = 0; s.warp = s.fwarp = s.wt = 2.1; ev(B, { t: "warp", id: s.id, side: s.side, in: 1 });
+      });
+      if (!busy) jumpEnd(B, f); continue;
+    }
+    const u = clamp(j.t / j.T, 0, 1), e = smo(u), e1 = 1 - e, a = j.a, c = j.c, px = e1 * e1 * a[0] + 2 * e1 * e * c[0] + e * e * j.x, py = e1 * e1 * a[1] + 2 * e1 * e * c[1] + e * e * j.y, pz = e1 * e1 * a[2] + 2 * e1 * e * c[2] + e * e * j.z, tx = e1 * (c[0] - a[0]) + e * (j.x - c[0]), tz = e1 * (c[2] - a[2]) + e * (j.z - c[2]), ty = e1 * (c[1] - a[1]) + e * (j.y - c[1]);
+    const w0 = smo(u / 0.3), w1 = smo((u - 0.72) / 0.28), ty0 = Math.atan2(tx, tz), ym = j.ya + wrap(ty0 - j.ya) * w0, yw = ym + wrap(j.yaw - ym) * w1, C = Math.cos(yw), N = Math.sin(yw), g = Math.sin(PI * u), wo = smo(u * 1.4);
+    for (const s of S) {
+      const o = j.o[s.id]; if (!o) continue; const [lx, ly, lz] = s.slot, x = px + o[0] * (1 - wo) + (lx * C + lz * N) * wo, y = py + o[1] * (1 - wo) + ly * wo, z = pz + o[2] * (1 - wo) + (lz * C - lx * N) * wo, y0 = o[3] + wrap(yw - o[3]) * smo(u / 0.35), dy = wrap(y0 - s.yaw);
+      s.sp = Math.hypot(x - s.x, y - s.y, z - s.z) / dt; s.x = x; s.y = y; s.z = z; s.yaw = wrap(y0); s.pit += (clamp(Math.atan2(ty, Math.hypot(tx, tz)), -0.5, 0.5) * g - s.pit) * Math.min(1, dt * 4); s.rol += (clamp(-dy / dt * 0.9, -0.75, 0.75) - s.rol) * Math.min(1, dt * 3); s.yr = s.pr = 0; s.dsh = g;
+    }
+    if (u >= 1) { for (const s of S) { s.dsh = 0; s.sp = CL[s.k].v; } jumpEnd(B, f); }
+  }
+  if (B.over || B.t < 36 || (B.jpT = (B.jpT ?? 4 + rnd(B) * 6) - dt) > 0) return; B.jpT = 5; if (B.F.some((f) => f.jp)) return;
+  for (const sd of B.jpS ? [0, 1] : [1, 0]) { const L = B.F.filter((f) => f.side === sd && jumpOk(B, f)); if (!L.length || !jumpStart(B, L[(rnd(B) * L.length) | 0])) continue; B.jpS = sd; B.jpT = 17 + rnd(B) * 11; return; }
 }
 const FACE0 = (sd) => (sd ? -PI / 2 : PI / 2);
 // 전대 기동: 줄을 지키다가 때때로 대열째 움직인다. sw 옆으로 크게 돌기 · up 위에서 덮치기 · dn 아래로 파고들기 · go 앞으로 치고 나가기
@@ -1349,10 +1400,11 @@ export function step(B, dt) {
   if (!B.drs) apart(B, dt); dressTick(B, dt);
   // 함대 · 함선
   for (const f of B.F) fleetStep(B, f, dt);
+  if (!B.hex && !B.drs) jumpTick(B, dt);
   const sK = (sd) => (sd === 0 && B.strat === "wall" ? 2 : 1);
   for (const s of B.S) {
     if (s.dead) continue;
-    if (s.warp > 0) { s.warp -= dt; if (s.warp <= 0) s.sp = CL[s.k].v * 2.4; continue; }   // 튀어나온 기세로 조금 더 미끄러진다
+    if (s.warp > 0) { if (!B.hex) { s.x = clamp(s.x, -ARENA.x, ARENA.x); s.z = clamp(s.z, -ARENA.z, ARENA.z); } s.warp -= dt; if (s.warp <= 0) { s.sp = CL[s.k].v * 2.4; if (s.jw) s.jw = s.warp = 0; } continue; } if (s.wo > 0) continue;   // 튀어나온 기세로 조금 더 미끄러진다
     const C = CL[s.k];
     if ((s.fT -= dt) <= 0) { s.fT = (0.5 + rnd(B) * 0.3) * (B.lag[s.side] ? 2.4 : 1); refoe(B, s); }
     if (s.k !== "sta" && !s.me && s.fl >= 0) { const f = B.F[s.fl]; if (f.lead !== s.id) followStep(B, s, dt, f.side === 0 && B.strat === "raid" ? 1.18 : 1); else if (B.auto === undefined) { /* 대장은 fleetStep 이 몬다 */ } }
@@ -1566,7 +1618,7 @@ function gmStart(B, k, b) {
   else if (k === "heal") { c.ids = foeRole(B, "rep").map((s) => s.id); if (!c.ids.length) c.ids = callNear(B, ["cru:rep", "des"], "수리 전대", b, 500, 600).ships.slice(0, 1); }
   else if (k === "rams") { const f = callNear(B, ["des:ram", "des:ram", "des:ram", "des:ram"].slice(0, 3 + (B.p > 4 ? 1 : 0)), "돌격 전대", b, -500, 0); c.ids = f.ships.slice(); }
   else if (k === "swarm") { let n = 0; for (const s of B.S) if (n < 34 && !s.dead && s.side === 1 && s.warp <= 0 && (s === b || s.k === "car")) { const q = s === b ? 18 : 8; launch(B, s, q); n += q; } B.raid[1] = { id: B.me.id, end: B.t + 26 }; }
-  else if (k === "blink") { const f = B.F[b.fl], sg = rnd(B) < 0.5 ? 1 : -1; c.back = f.ord; if (B.hex) f.cell = undefined; for (const id of f.ships) { const s = B.S[id]; if (s.dead) continue; ev(B, { t: "warp", id, side: 1 }); s.x = -1500 + s.slot[2] * 0.6; s.z = sg * 1900 + s.slot[0] * 0.8; s.y = b.y + s.slot[1]; s.yaw = sg > 0 ? PI * 0.8 : PI * 0.2; s.warp = 4 + (id & 3) * 0.4; s.fwarp = s.warp; s.sp = 0; } }
+  else if (k === "blink") { const f = B.F[b.fl], sg = rnd(B) < 0.5 ? 1 : -1; c.back = f.ord; if (B.hex) f.cell = undefined; for (const id of f.ships) { const s = B.S[id]; if (s.dead) continue; ev(B, { t: "warp", id, side: 1 }); s.x = -1500 + s.slot[2] * 0.6; s.z = sg * 1900 + s.slot[0] * 0.8; s.y = b.y + s.slot[1]; s.yaw = sg > 0 ? PI * 0.8 : PI * 0.2; s.warp = 4 + (id & 3) * 0.4; s.fwarp = s.wt = s.warp; s.jw = 1; s.sp = 0; } }
 }
 function gmStop(B, c, broke) { B.gm.dmg = 1; for (const s of B.S) { if (s.vb) s.vb = 0; if (s.hid > 1) s.hid = 0; } if (broke) { B.gmk = (B.gmk || 0) + 1; B.pev.push({ t: "note", txt: `${GMK[c.k].n} 저지`, sd: 0, res: 1 }); for (const L of B.fr) L.b += 0.12; } B.bs.cur = null; B.bs.next = B.t + Math.max(16, (B.spec.core ? 26 : 38) - B.p * 1.2) / B.K.agg; }
 function bossTick(B, dt) {
