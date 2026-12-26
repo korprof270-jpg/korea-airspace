@@ -170,7 +170,7 @@ export class FleetWarMode extends CombatMode {
     if (a.ai.target || a.ai.goal) return null; if (a.fwIn) return a.fwIn;
     const side = a.team === 1 ? 1 : 0, B = this.B, g = a.fwG || (a.fwG = new V3());
     let t = null;
-    if (side === 0) { const P = B.pl && B.pl[B.ph.i], r = FW.phTgt(B), gd = P && P.k === "grd" && r && this._foeBy(r); t = gd || r; }   // 아군 편대: 지금 단계의 표적 쪽으로
+    if (side === 0) { const P = B.pl && B.pl[B.ph.i], r = FW.phTgt(B), gd = P && P.k === "grd" && r && (FW.hunters(B)[a.id % 3] || this._foeBy(r)); t = gd || r; }   // 아군 편대: 지금 단계의 표적 쪽으로
     if (!t) { const L = this._ships(side, (s) => FW.isCap(s)); t = L.length ? L[(a.id * 7) % L.length] : null; }
     if (!t) return null;
     const ph = this.time * 0.25 + a.id, R = Math.max(40, FW.CL[t.k].len * K * SZ * 0.9);
@@ -490,6 +490,7 @@ export class FleetWarMode extends CombatMode {
       const w = this.wpA, s = B.S[w.id], col = w.sd ? "#ff9a80" : "#8fe0ff"; if (s && !s.dead) { simToWorld(s, _a); const pr = h.project(_a, cam, _p); g.save(); g.globalAlpha = clamp(w.t / 1.2, 0, 1) * clamp((7 - w.t) / 0.5, 0, 1) * 0.95; if (pr.on) h.text(`${w.sd ? "적" : "아군"} 증원 ${Math.round(_a.distanceTo(cam.position))}m`, _p.x, _p.y - 34 * u, { size: 13, color: col, align: "center" }); else this._edgeArrow(h, _p, col, w.sd ? "적 증원" : "아군 증원"); g.restore(); }
     }
     if (P && !this.big.inside && !this.big.fade && me.alive && !this.over && h.lvl !== "off") {
+      if (P.k === "grd") for (const s of FW.hunters(B).map((s) => [s, simToWorld(s, _a).distanceTo(cam.position)]).sort((x, y) => x[1] - y[1]).slice(0, 4)) { simToWorld(s[0], _a); if (h.project(_a, cam, _p).on) h.bracket(_a, cam, FW.CL[s[0].k].len * K * SZ * 0.5, "#ff9a80", `추격함 ${Math.round(s[1])}m`, 1, 2); }
       const t = FW.phTgt(B), CO = t && !t.side ? "#9fffb0" : "#7fe8ff";   // 지켜야 할 아군은 연두색
       if (t) {
         simToWorld(t, _a); const d = _a.distanceTo(cam.position), pr = h.project(_a, cam, _p), R = FW.CL[t.k].len * K * SZ * 0.55;
@@ -497,28 +498,30 @@ export class FleetWarMode extends CombatMode {
         else this._edgeArrow(h, _p, CO, `${t.side ? "" : "지킬 배 "}${Math.round(d)}m`);
       }
     }
-    if (this.state === "run" && !this.over) { const r = this.mapRect(h); this.holo._box(g, r.x, r.y, r.w, r.h, 0.9, "#7fe8ff", u); h.text(L.touch ? "전장 지도" : "전장 지도 N", r.x + r.w / 2, r.y + r.h / 2 + u, { size: 12, align: "center", base: "middle", color: "#eaffff", shadow: false }); }
-    // 아래: 재출격 · 전력
-    h.text(`재출격 ${Math.max(0, this.sortLeft)}`, L.r - 12 * u, this._frY(h) - 11 * u, { size: 11, color: "#9fdcec", align: "right", shadow: false, base: "middle" });
-    if (h.lvl !== "off") this._front(h);
+    if (this.state === "run" && !this.over) this._mini(h);
+    h.text(`재출격 ${Math.max(0, this.sortLeft)}`, L.r - 12 * u, this.mapRect(h).y + this.mapRect(h).h + 11 * u, { size: 11, color: "#9fdcec", align: "right", shadow: false, base: "middle" });
     if (this.over) { const k = clamp((this.over.t - 0.5) / 1.2, 0, 1); if (k > 0) { g.fillStyle = `rgba(2,5,12,${0.55 * k})`; g.fillRect(0, 0, h.W, h.H); } }
   }
-  // 전황도: 왼쪽이 우리, 오른쪽이 적. 줄 셋의 전선이 실제 위치 그대로 움직인다 (밀리는 줄은 주황 테두리 · 점은 나)
-  mapRect(h) { const L = h.L, u = h.u, w = Math.max(92, 100 * u), hh = Math.max(32, 30 * u); return { x: L.r - 12 * u - w, y: L.touch ? L.radarY - L.radarR : L.t + 4 * u, w, h: hh }; }
-  _frY(h) { const r = this.mapRect(h); return r.y + r.h + 26 * h.u; }   // 지도 단추 아래
-  _front(h) {
-    const g = h.g, u = h.u, L = h.L, B = this.B, w = 128 * u, rh = 11 * u, x = L.r - 12 * u - w, y = this._frY(h), S = this.frS || (this.frS = [0, 0, 0]);
-    g.save();
-    for (let i = 0; i < 3; i++) {
-      const q = B.fr[i]; S[i] += (q.v - S[i]) * 0.06; const yy = y + i * (rh + 5 * u), k = w * (0.5 + S[i] * 0.47), up = q.r > 0.0004 ? 1 : q.r < -0.0004 ? -1 : 0;
-      g.fillStyle = "rgba(214,92,66,0.5)"; g.fillRect(x, yy, w, rh); g.fillStyle = "rgba(110,190,214,0.72)"; g.fillRect(x, yy, k, rh);
-      g.fillStyle = "#f2f6f8"; g.fillRect(x + k - u, yy - u, 2 * u, rh + 2 * u);
-      if (up) h.chevron(x + k + up * 8 * u, yy + rh / 2, up > 0 ? 0 : PI, 4 * u, "#f2f6f8");
-      if (q.v < -0.5) { g.strokeStyle = "#ffb070"; g.lineWidth = 1.5 * u; g.strokeRect(x - u, yy - u, w + 2 * u, rh + 2 * u); }
-      h.text(FW.LANEN[i], x - 5 * u, yy + rh / 2, { size: 10, color: q.me ? "#ffffff" : "#a9c4cf", align: "right", base: "middle", shadow: false });
+  // 작은 전장 지도: 왼쪽이 우리, 오른쪽이 적. 줄 셋의 전선이 이어진 선으로 보이고 함선은 실제 자리에 찍힌다. 누르면 전체 전장이 열린다
+  mapRect(h) { const L = h.L, u = h.u, w = clamp(176 * u, 132, 220), hh = w * 0.62; return { x: L.r - 12 * u - w, y: L.touch ? L.radarY - L.radarR : L.t + 4 * u, w, h: hh }; }
+  _mini(h) {
+    const g = h.g, u = h.u, B = this.B, r = this.mapRect(h), AX = 5700, AZ = 3500, S = this.frS || (this.frS = [0, 0, 0]), X = (x) => r.x + r.w * clamp(0.5 + x / AX * 0.5, 0.02, 0.98), Y = (z) => r.y + r.h * clamp(0.5 + z / AZ * 0.5, 0.03, 0.97);
+    g.save(); g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip(); g.fillStyle = "rgba(4,14,26,0.62)"; g.fillRect(r.x, r.y, r.w, r.h);
+    const P = []; for (let i = 0; i < 3; i++) { S[i] += (B.fr[i].v - S[i]) * 0.06; P.push([X(S[i] * 2500), r.y + r.h * (i + 0.5) / 3]); }
+    const line = () => { g.lineTo(P[0][0], r.y); for (const q of P) g.lineTo(q[0], q[1]); g.lineTo(P[2][0], r.y + r.h); };
+    g.fillStyle = "rgba(70,150,190,0.26)"; g.beginPath(); g.moveTo(r.x, r.y); line(); g.lineTo(r.x, r.y + r.h); g.fill();
+    g.fillStyle = "rgba(200,80,56,0.24)"; g.beginPath(); g.moveTo(r.x + r.w, r.y); line(); g.lineTo(r.x + r.w, r.y + r.h); g.fill();
+    g.strokeStyle = "rgba(240,248,252,0.75)"; g.lineWidth = 1.2 * u; g.beginPath(); g.moveTo(P[0][0], r.y); line(); g.stroke();
+    for (let sd = 0; sd < 2; sd++) {
+      g.fillStyle = sd ? "#ff8a6c" : "#7fd8ff"; g.beginPath();
+      for (const s of B.S) { if (s.dead || s.side !== sd || s.warp > 0 || s.k === "fi") continue; const x = X(s.x), y = Y(s.z); if (s.k === "sta") { g.rect(x - 2.6 * u, y - 2.6 * u, 5.2 * u, 5.2 * u); continue; } const l = (s.k === "flag" ? 5.4 : s.k === "bat" || s.k === "car" ? 4.2 : s.k === "cru" ? 3.3 : 2.4) * u, a = Math.sin(s.yaw), b = Math.cos(s.yaw); g.moveTo(x + a * l, y + b * l); g.lineTo(x - a * l * 0.8 - b * l * 0.55, y - b * l * 0.8 + a * l * 0.55); g.lineTo(x - a * l * 0.8 + b * l * 0.55, y - b * l * 0.8 - a * l * 0.55); g.closePath(); }
+      g.fill();
     }
-    if (this.me.alive) { const i = FW.laneAt(B.dr.z), px = x + w * clamp(0.5 + B.dr.x / 2500 * 0.47, 0.02, 0.98); g.fillStyle = "#ffe08a"; g.beginPath(); g.arc(px, y + i * (rh + 5 * u) + rh / 2, 3 * u, 0, PI * 2); g.fill(); }
-    g.restore();
+    const t = FW.phTgt(B); if (t) { const x = X(t.x), y = Y(t.z); g.strokeStyle = t.side ? "#ffe2a0" : "#9fffb0"; g.lineWidth = 1.4 * u; g.beginPath(); g.arc(x, y, 6.5 * u, 0, PI * 2); g.stroke(); }
+    if (this.me.alive) { const d = this.s.camera.getWorldDirection(_a), n = Math.hypot(d.x, d.z) || 1, a = d.x / n, b = d.z / n, x = X(B.dr.x), y = Y(B.dr.z), l = 6 * u; g.fillStyle = "#fff2b8"; g.strokeStyle = "rgba(0,0,0,0.7)"; g.lineWidth = u; g.beginPath(); g.moveTo(x + a * l, y + b * l); g.lineTo(x - a * l * 0.7 - b * l * 0.7, y - b * l * 0.7 + a * l * 0.7); g.lineTo(x - a * l * 0.25, y - b * l * 0.25); g.lineTo(x - a * l * 0.7 + b * l * 0.7, y - b * l * 0.7 - a * l * 0.7); g.closePath(); g.fill(); g.stroke(); }
+    g.restore(); g.save(); g.strokeStyle = "rgba(127,232,255,0.55)"; g.lineWidth = u; g.strokeRect(r.x, r.y, r.w, r.h);
+    const e = 7 * u, ex = r.x + r.w - 5 * u, ey = r.y + 5 * u; g.strokeStyle = "#eaffff"; g.lineWidth = 1.5 * u; g.beginPath(); g.moveTo(ex - e, ey); g.lineTo(ex, ey); g.lineTo(ex, ey + e); g.moveTo(ex, ey); g.lineTo(ex - e, ey + e); g.stroke(); g.restore();
+    if (!h.L.touch) h.text("N", r.x + 8 * u, r.y + 11 * u, { size: 11, color: "#bfe6f2", align: "center", shadow: false, base: "middle" });
   }
   // 화면 가장자리의 방향 화살표 (마름모 아님)
   _edgeArrow(h, p, col, label) {
