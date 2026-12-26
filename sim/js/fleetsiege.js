@@ -86,7 +86,7 @@ const pow = (B, u) => KF * u.n * sk(u.st.a) * (0.55 + 0.45 * u.dr / 100) * (u.wk
 function fight(B, u, dt) {
   if (u.brk > 0) { u.fo = -1; return; } if (u.sd && B.jamT > 0 && !foeOf(B, u)) return; const e = foeOf(B, u); u.fo = e ? e.id : -1; const p = pow(B, u) * dt; u.nt = -1;
   if (e) { const q = u.bf === "raid" ? 2 : sideOf(e, u); u.fs = q; hurt(B, e, p * SFL[q] * EDG[edgeOf(u.form, e.form)], 0, u, q); u.ki = Math.min(100, u.ki + dt * 1.6); if (u.bf === "swarm") for (const g of live(B, 1 - u.sd)) if (g !== e && D2(g, u) < 3.4) hurt(B, g, p * 0.75, 0, u, 0); }
-  for (const n of B.N) if (shut(n, u.sd) && D2(n, u) < (n.k === "fort" ? 2.7 : 1.9) && (!e || u.to === n.i)) { if (u === B.me || u.sd || n.hp > n.m * 0.45) hitN(B, n, p * (e ? 0.5 : 1.15) * (u === B.me ? 1.45 : 0.6), u.sd);   /* 동맹은 거들기만 한다. 마지막은 내 함대가 끝낸다 */  u.nt = n.i; if (!e) u.ki = Math.min(100, u.ki + dt * 0.8); break; }
+  for (const n of B.N) if (shut(n, u.sd) && D2(n, u) < (n.k === "fort" ? 2.7 : 1.9) && (!e || u.to === n.i)) { if (u === B.me ? u.to === n.i : u.sd || n.hp > n.m * 0.45) hitN(B, n, p * (e ? 0.5 : 1.15) * (u === B.me ? 1.45 : 0.6), u.sd);   /* 동맹은 거들기만 하고 마지막은 내 함대가 끝낸다. 내 함대는 가라고 한 지역만 친다 */  u.nt = n.i; if (!e) u.ki = Math.min(100, u.ki + dt * 0.8); break; }
 }
 function hitN(B, n, d, sd) { if (n.hp <= 0) return; n.hp -= d; n.ht = B.t; if (n.hp > 0) return; n.hp = 0; EV(B, { t: "fall", i: n.i }); if (n.k === "fort") return; own(B, n, sd); n.hp = n.m * 0.5; }
 function own(B, n, sd) { n.own = sd; n.cp = 0; EV(B, { t: "cap", i: n.i, own: sd }); note(B, sd ? `${n.nm}${jo(n.nm)} 빼앗겼다` : `${n.nm} 점령${n.rk === "city" ? " · 여기서 병력을 빨리 채울 수 있다" : " · 길이 열렸다"}`, sd ? -1 : 1); }

@@ -55,7 +55,7 @@
 ## 파일
 - `sim/js/maps/stagevar.js` — 변형 시스템: `stageDef(map, cfg)`(Session 이 World 를 만들 때 거침), `strikeFrame`(출발·요새·결전장 자리 — strike.js 가 그대로 씀), 비워 둘 곳 계산, 배치기, 자동 변형 `autoStage()`.
 - `sim/js/maps/stagevar-kit.js` — 시간대 프리셋 `TOD`, 날씨 `Weather`, 연기 기둥·탐조등·부드러운 번개, 전황 빌더 `H`, 색 묶음 `DEF_K`.
-- `sim/js/maps/stagevar/<맵 id>.js` — 맵 하나의 8단계 표(파일 하나 = 맵 하나). `sim/js/maps/stagevar/index.js` 에 import 한 줄 + `TABLES` 칸 하나를 더한다. 여러 작업자가 동시에 맵을 써도 겹치는 곳은 이 두 줄뿐.
+- `sim/js/maps/stagevar/<맵 id>.js` — 맵 하나의 8단계 표(파일 하나 = 맵 하나). `sim/js/maps/stagevar.js 의 TABLES` 에 import 한 줄 + `TABLES` 칸 하나를 더한다. 여러 작업자가 동시에 맵을 써도 겹치는 곳은 이 두 줄뿐.
 - 표가 없는 맵은 `autoStage()` 가 자동으로 8단계를 만든다(시간대·테마 날씨·출발 구역·자동 전황 강도). 표를 쓰면 그 맵만 자동 대신 표를 쓴다.
 - 지금 손으로 쓴 표: city(네온 시티) · canyon(붉은 협곡) · empire(기계제국 수도).
 
