@@ -302,7 +302,8 @@ export const myFl = (O) => O.F.filter((f) => f.own === ME), myF = (O) => O.F.fin
 export function enter(st) { st.at = 0; if (!st.orb) st.orb = newWar(st); syncFl(st); return st.orb; }
 export function leave(st) { st.at = -1; st.orb = null; }
 // 행성 p 의 둘레 타일을 w 편이 몇 개 쥐었는가 { n, N 전체, need 요새를 치려면 있어야 할 수 }
-export const ringOf = (O, w, p) => { const L = planetsOf(O)[p].ring; return { n: L.reduce((a, i) => a + (O.Z[i].own && allied(O, w, O.Z[i].own) ? 1 : 0), 0), N: L.length, need: Math.ceil(L.length / 2) }; };
+// 기계제국 요새 앞에서는 적대하지 않는 나라가 쥔 타일도 우리 몫으로 친다 (함께 싸우는 중이다)
+export const ringOf = (O, w, p) => { const P = planetsOf(O)[p], L = P.ring, e = w === ME && O.Z[P.c[0]].own === EMP; return { n: L.reduce((a, i) => a + (O.Z[i].own && (allied(O, w, O.Z[i].own) || e && isNat(O.Z[i].own) && !foes(O, ME, O.Z[i].own)) ? 1 : 0), 0), N: L.length, need: Math.ceil(L.length / 2) }; };
 // 기계제국 본거지는 바깥 요새를 먼저 무너뜨려야 열린다 { n 무너뜨린 수, need }
 export const coreGate = (O) => ({ n: Math.min(O.fk | 0, O.fkN), need: O.fkN });
 export const openF = (O, w, i) => { const p = cellsOf(O)[i].p; if (p < 0) return true; if (O.cap[EMP] === i && (O.fk | 0) < O.fkN) return false; const r = ringOf(O, w, p); return r.n >= r.need; };
@@ -338,11 +339,24 @@ const holdP = (O, w, i) => (cellsOf(O)[i].p >= 0 && foes(O, w, O.Z[i].own) ? O.Z
 export const oddsN = (r) => (r >= 1.25 ? "우세" : r >= 0.85 ? "백중" : "열세");
 
 // ── 명령 ── mv 이동 · at 공격 · def 방어 · amb 매복 · bom 폭격. targets 는 고를 수 있는 칸들 [{ i, t 걸리는 시간, r 승산, sd 치는 방향, war 치면 적이 되는 나라 }]
-export const CMD = { mv: "이동", at: "공격", def: "방어", amb: "매복", bom: "폭격" };
+export const CMD = { sg: "점령전", mv: "이동", at: "공격", def: "방어", amb: "매복", bom: "폭격" };
 const RT = 48, wings = (O, i) => O.F.filter((g) => g.own === ME && g.auto === 1 && !g.fix && g.n > g.m * 0.4);
+// 칠 수 있는 적 요새 [{ i, p, n 차지한 둘레, need, t 둘레까지 걸리는 시간, lock 본거지가 아직 닫혔다, core }] 가까운 순
+export function fortsOf(O, all) {   // all: 아직 적이 아닌 나라의 요새도 (war 치면 적이 되는 나라)
+  const f = myF(O), C = cellsOf(O); if (!f || f.fix) return []; const R = reach(O, f, 400), L = []; for (const P of planetsOf(O)) { const i = P.c[0], w = O.Z[i].own; if (!w || allied(O, ME, w) || !all && !foes(O, ME, w)) continue; const r = ringOf(O, ME, P.i), core = w === EMP && O.cap[EMP] === i, T = P.ring.flatMap((c) => [c, ...C[c].adj]).filter((c) => R[c]).map((c) => R[c].t); L.push({ i, p: P.i, n: r.n, need: r.need, t: T.length ? Math.min(...T) : 99, core, war: foes(O, ME, w) ? 0 : w, lock: core && (O.fk | 0) < O.fkN }); }
+  return L.sort((a, b) => a.lock - b.lock || a.t - b.t);
+}
+// 요새전 명령: 둘레로 가서 모자란 타일을 차례로 밟고, 막아선 함대는 치고, 절반을 넘기면 요새 옆에 선다
+function siegeGo(O, f, C) {
+  const o = f.od; if (!o || o.k !== "sg" || f.nx >= 0 || f.path.length || O.t < (f.sgT || 0)) return; const P = planetsOf(O)[C[o.i].p]; if (!foes(O, ME, O.Z[o.i].own)) { f.od = null; return; }
+  const go = openF(O, ME, o.i); if (go && C[f.c].adj.includes(o.i)) { if (f.n > f.m * 0.25) f.od = null; return; } if (f.tg >= 0) return; f.sgT = O.t + 0.6; const R = reach(O, f, 400), near = (L) => L.filter((c) => R[c] && c !== f.c && open(O, f, c, C)).sort((a, b) => R[a].t - R[b].t)[0];
+  const c = near(go ? C[o.i].adj : P.ring.filter((q) => !(O.Z[q].own && allied(O, ME, O.Z[q].own)) && !(isNat(O.Z[q].own) && !foes(O, ME, O.Z[q].own)))); if (c !== undefined) { f.path = pathTo(R, c); return; }
+  let b = null; for (const g of O.F) if (!g.fix && !g.hid && foes(O, ME, g.own) && C[g.c].near === P.i) { const q = approach(O, f, g.c, R); if (q && q.j !== f.c && (!b || q.t < b.t)) b = q; } if (b) f.path = pathTo(R, b.j);   /* 남은 타일을 적 함대가 막고 있다 */
+}
 export function targets(O, k) {
   const f = myF(O), C = cellsOf(O), L = []; if (!f || f.fix || O.over) return L; if (k === "go") return O.bt.filter((b) => b.me).map((b) => ({ i: b.i }));
   const R = reach(O, f, RT), here = f.nx < 0 ? f.c : -1;
+  if (k === "sg") return fortsOf(O).filter((q) => !q.lock);
   if (k === "mv") { for (const i in R) if (+i !== here && open(O, f, +i, C)) L.push({ i: +i, t: R[i].t }); return L; }
   if (k === "def" || k === "amb") { for (const i in R) { const w = O.Z[i].own; if (k === "def" ? allied(O, ME, w) : C[i].p < 0 || w === ME) L.push({ i: +i, t: R[i].t, here: +i === here }); } return L; }
   const S = new Set(); for (const g of O.F) if (!g.fix && !g.hid && !allied(O, ME, g.own) && seeF(O, g)) S.add(g.c); C.forEach((c) => { const w = O.Z[c.i].own; if (c.p >= 0 && w && !allied(O, ME, w) && openF(O, ME, c.i)) S.add(c.i); });
@@ -351,20 +365,21 @@ export function targets(O, k) {
   return L.sort((a, b) => !!a.war - !!b.war || a.t - b.t);
 }
 export function command(O, k, i) {
-  const f = myF(O), q = targets(O, k).find((x) => x.i === i); if (!f || !q) return false; undo(O); f.od = { k, i }; if (q.war) { O.rel[q.war] = Math.min(relOf(O, q.war), 0); chRel(O, q.war, -60); for (const n of O.nats) if (n !== q.war) chRel(O, n, -8); }
-  if (q.fl) f.od.f = q.fl; route(O, f); if (k === "at") for (const g of wings(O)) { g.od = { k: "at", i, f: q.fl, jn: 1 }; route(O, g); } return true;
+  const f = myF(O), q = (k === "sg" ? fortsOf(O, 1).filter((x) => !x.lock) : targets(O, k)).find((x) => x.i === i); if (!f || !q) return false; undo(O); f.od = { k, i }; if (q.war) { O.rel[q.war] = Math.min(relOf(O, q.war), 0); chRel(O, q.war, -60); for (const n of O.nats) if (n !== q.war) chRel(O, n, -8); }
+  if (q.fl) f.od.f = q.fl; f.sgT = 0; if (k !== "sg") route(O, f); else f.path = []; if (k === "at") for (const g of wings(O)) { g.od = { k: "at", i, f: q.fl, jn: 1 }; route(O, g); } return true;
 }
 export function undo(O) { const f = myF(O); if (!f) return; f.od = null; f.path = []; f.hid = 0; for (const g of O.F) if (g.od && g.od.jn) { g.od = null; g.path = []; } }
 export const orderOf = (O) => { const f = myF(O); return f && f.od ? { ...f.od, t: etaOf(O, f) } : null; };
 export const etaOf = (O, f) => { const C = cellsOf(O); return (f.nx >= 0 ? (1 - f.pr) * f.T : 0) + f.path.reduce((a, j) => a + stepT(f, C, j), 0); };
 // 명령에 맞는 길을 새로 낸다. 갈 길이 없으면 false
-function route(O, f) { const o = f.od, C = cellsOf(O); if (!o) return false; const R = reach(O, f, 400), at = f.nx >= 0 ? f.nx : f.c; if (o.k === "at" || o.k === "bom") { const two = o.k === "bom" || f.r === "gun"; if (f.nx < 0 && (C[f.c].adj.includes(o.i) || two && C[f.c].adj2.includes(o.i)) && !f.fresh) { f.path = []; return true; } const q = approach(O, f, o.i, R, two); if (!q) return false; f.path = pathTo(R, q.j); return true; } if (!R[o.i]) return at === o.i; f.path = pathTo(R, o.i); return true; }
+function route(O, f) { const o = f.od, C = cellsOf(O); if (!o) return false; if (o.k === "sg") { f.path = []; return true; } const R = reach(O, f, 400), at = f.nx >= 0 ? f.nx : f.c; if (o.k === "at" || o.k === "bom") { const two = o.k === "bom" || f.r === "gun"; if (f.nx < 0 && (C[f.c].adj.includes(o.i) || two && C[f.c].adj2.includes(o.i)) && !f.fresh) { f.path = []; return true; } const q = approach(O, f, o.i, R, two); if (!q) return false; f.path = pathTo(R, q.j); return true; } if (!R[o.i]) return at === o.i; f.path = pathTo(R, o.i); return true; }
 
 // ── 시간이 흐른다 ──
 export function warStep(O, dt) {
   if (O.over || !O.F.length) return; const C = cellsOf(O); O.t += dt; O.fi = O.fi || {}; const FR = [];
   for (const f of O.F) if (f.fix > 0 && (f.fix -= dt) <= 0) { f.fix = 0; const c = O.cap[f.own]; if (c === undefined) { f.gone = 1; continue; } f.c = c; f.n = f.m * 0.85; f.od = null; f.path = []; f.nx = -1; if (f.own === ME) tell(O, f, f.auto ? "수리를 마쳤다. 전선으로 돌아간다." : "함대를 다시 세웠다. 이번엔 정면을 피하자.", !f.auto); EV(O, { t: "warp", c, own: f.own }); }
   if (O.F.some((f) => f.gone)) O.F = O.F.filter((f) => !f.gone);
+  { const f = myF(O); if (f && !f.fix) siegeGo(O, f, C); }
   for (const f of O.F) if (!f.fix) { move(O, f, dt, C); }
   for (const f of O.F) if (!f.fix && f.nx < 0) { const t = aim(O, f, C); if (t >= 0) { FR.push([f, t]); } else f.tg = -1; }
   for (const [f, t] of FR) fire(O, f, t, dt, C);
@@ -401,7 +416,8 @@ function planetTurn(O) { const L = O.pw || (O.pw = PNAME.map((_, p) => planetOwn
 // 빈 칸에 들어서면 우리 것이 된다
 function take(O, f, j, C) {
   const z = O.Z[j], w = z.own; if (allied(O, f.own, w) && w || w && !foes(O, f.own, w)) return; z.own = f.own; if (C[j].p < 0) {   // 둘레 타일: 절반을 넘기면 요새가 열린다
-    if (!(C[j].rg >= 0)) return; EV(O, { t: "tile", c: j, own: f.own }); const p = C[j].rg, F = planetsOf(O)[p].c[0], q = O.Z[F].own; if (f.own === ME) { O.pt += f.auto ? 0.5 : 2; const r = ringOf(O, ME, p); if (q && !allied(O, ME, q)) note(O, r.n >= r.need && !openF(O, ME, F) ? `바깥 요새를 ${O.fkN - (O.fk | 0)}곳 더 무너뜨려야 본거지를 칠 수 있다` : r.n === r.need ? `${C[F].name}를 칠 수 있다` : r.n < r.need ? `${PNAME[p]} 둘레 ${r.n}/${r.need} 점령` : `${PNAME[p]} 둘레 ${r.n}칸 점령`, 1, j); } else if (q === ME && foes(O, ME, f.own)) { const r = ringOf(O, f.own, p); if (r.n === r.need) note(O, `${C[F].name}가 포위당했다`, -1, j); }
+    if (!(C[j].rg >= 0)) return; EV(O, { t: "tile", c: j, own: f.own }); if (f.own === ME && !f.auto) for (const q of C[j].adj) if (C[q].rg === C[j].rg && (!O.Z[q].own || foes(O, ME, O.Z[q].own)) && !foesAt(O, ME, q).length) { O.Z[q].own = ME; EV(O, { t: "tile", c: q, own: ME }); }   /* 내 함대는 옆 타일까지 함께 차지한다 */
+    const p = C[j].rg, F = planetsOf(O)[p].c[0], q = O.Z[F].own; if (f.own === ME) { O.pt += f.auto ? 0.5 : 2; const r = ringOf(O, ME, p); if (q && !allied(O, ME, q)) note(O, r.n >= r.need && !openF(O, ME, F) ? `바깥 요새를 ${O.fkN - (O.fk | 0)}곳 더 무너뜨려야 본거지를 칠 수 있다` : r.n === r.need ? `${C[F].name}를 칠 수 있다` : r.n < r.need ? `${PNAME[p]} 둘레 ${r.n}/${r.need} 점령` : `${PNAME[p]} 둘레 ${r.n}칸 점령`, 1, j); } else if (q === ME && foes(O, ME, f.own)) { const r = ringOf(O, f.own, p); if (r.n === r.need) note(O, `${C[F].name}가 포위당했다`, -1, j); }
     return; }
   if (w === EMP && O.cap[EMP] !== j) { O.fk = (O.fk | 0) + 1; if (O.fk === O.fkN) { note(O, "기계제국 본거지로 가는 길이 열렸다", 1, j); const g = myF(O); if (g) tell(O, g, `이제 ${PNAME[O.hm[EMP]]} 본거지를 칠 수 있다. 둘레부터 차지하자.`, 1); } }
   z.n = GAR(O, f.own, 0) * 0.35; z.h = O.t; for (const c of planetsOf(O)[C[j].p].ring) if (O.Z[c].own === w && !O.F.some((g) => g.c === c && !g.fix && g.own === w)) O.Z[c].own = f.own; EV(O, { t: "cap", c: j, own: f.own }); const mine = f.own === ME;
@@ -472,7 +488,7 @@ function advise(O, C) {
   const s = T.find((q) => q.sd > 0 && q.r > 1 && !q.war); if (s) { const e = fById(O, s.fl); return tell(O, f, `${e ? e.nm : "적"}이 ${s.sd === 2 ? "등" : "옆구리"}을 보이고 있다. ${Math.round(s.t)}초면 닿는다.`.replace("옆구리을", "옆구리를"), 1); }
   const w = T.filter((q) => !q.war && C[q.i].p >= 0 && q.r > 1.2)[0]; if (w) return tell(O, f, `${jo(C[w.i].name, "은", "는")} 둘레가 뚫렸다. 지금 요새로 들어가면 함락할 수 있다.`, 1);
   const b = O.bt.find((q) => !q.me && q.see && q.f.some((id) => { const g = fById(O, id); return g && isNat(g.own) && !foes(O, ME, g.own); })); if (b) return tell(O, f, `${C[b.i].name}에서 ${natBy(b.f.map((id) => fById(O, id)).find((g) => g && isNat(g.own)).own).s2} 함대가 싸우고 있다. 도와주면 동맹이 될 수도 있다.`, 1);
-  tell(O, f, pick(O, [`${PNAME[O.hm[EMP]]}까지 한 번에 가기엔 멀다. 중간 행성을 점령하면 거기서 수리할 수 있다.`, "요새는 둘레 타일을 절반 넘게 차지해야 칠 수 있다. 빈 타일부터 밟자.", "적이 지나갈 길목에 매복해 두자. 첫 공격이 두 배 가까이 강해진다."]), 1);
+  tell(O, f, pick(O, [`${PNAME[O.hm[EMP]]}까지 한 번에 가기엔 멀다. 중간 행성을 점령하면 거기서 수리할 수 있다.`, "행성이나 아래 점령전 단추를 누르면 가까운 적 요새로 간다. 둘레 타일부터 차지하고 들어가자.", "적이 지나갈 길목에 매복해 두자. 첫 공격이 두 배 가까이 강해진다."]), 1);
 }
 function judge(O) {
   if (O.cap[ME] === undefined) O.over = { win: false, why: "home" }; else if (O.cap[EMP] === undefined) O.over = { win: true, why: "core" };

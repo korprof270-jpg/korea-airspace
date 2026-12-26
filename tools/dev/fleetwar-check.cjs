@@ -93,6 +93,12 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   chk(sg.pick === 1 && sg.mv === 1, "거점을 누르면 내 함대가 간다"); chk(sg.tac && sg.plot.every(Boolean) && !sg.again, "전법 · 계략 셋 (계략은 한 번씩)"); chk(sg.d && sg.end, "지휘관 대결이 끝까지 간다"); chk(!sg.bad && sg.still, "요새전 동안 태양계 시간은 멈춘다 · 훈련도로 적는다");
   await page.evaluate(() => { window.__game.ui._sv.B.over = { win: true, why: "fort" }; }); await page.waitForFunction(() => document.querySelector('[data-a="fwsgout"]'), null, LONG); await shot("2-siege-end"); await page.locator('[data-a="fwsgout"]').tap(); await wait(900); chk((await IN(`return FW.load().orb.Z[${sa.c}].own`)) === 1, "이기면 요새가 우리 것이 된다");
   await IN('const st = FW.newState("mid", 4242); FW.enter(st); FW.pickFleet(st, "wolf"); FW.store(st); window.__game.ui.show("setup"); return 0'); await wait(900);
+  // 실제 손가락으로 처음부터: 적 행성을 누른다 → 점령전 → 둘레 차지 → 묻는 창
+  const pt = await page.evaluate(() => { const V = window.__game.ui._ov, O = V.O, P = V.M.P.find((p) => O.Z[p.c[0]].own === -1 && O.cap[-1] !== p.c[0]); V.fol = 0; V.hand = 1; V.focus(P.c[0], 24); return P.i; }); await wait(3000);
+  const xy = await page.evaluate((i) => { const V = window.__game.ui._ov, P = V.M.P[i], o = {}, v = V.camera.position.clone().set(...P.pos).project(V.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, pt); await page.touchscreen.tap(xy[0], xy[1]); await wait(600); await shot("2-planet");
+  chk(await page.evaluate(() => !!document.querySelector('.fwbox [data-a="fwsggo"]')), "행성을 누르면 점령전 단추가 나온다"); await page.locator('.fwbox [data-a="fwsggo"]').tap(); await wait(500); await shot("2-goal");
+  chk((await IN("return FW.orderOf(FW.load().orb)?.k")) === "sg", "내 함대가 요새로 떠난다"); await IN("const O = FW.load().orb; for (let i = 0; i < 3000 && FW.siegeAt(O) < 0; i++) FW.warStep(O, 0.1); return 0"); await wait(900); chk(await page.evaluate(() => !!document.querySelector('[data-a="fwsgin"]')), "둘레를 차지하면 점령전이 열린다");
+  await IN('const st = FW.newState("mid", 4242); FW.enter(st); FW.pickFleet(st, "wolf"); FW.store(st); window.__game.ui.show("setup"); return 0'); await wait(900);
 
   // ── 3) 출격
   const zi1 = await IN("const O = FW.load().orb; for (let i = 0; i < 9000 && !O.over && !O.bt.some((b) => b.me); i++) FW.warStep(O, 0.1); const b = O.bt.find((q) => q.me); return b ? b.i : -1"); chk(zi1 >= 0, `참전할 싸움 (${zi1})`); await wait(1200); await shot("2-clash");
