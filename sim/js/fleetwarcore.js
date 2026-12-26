@@ -263,14 +263,14 @@ const tell = (O, f, t, me) => { if (!me && (f.own === EMP || isNat(f.own) && foe
 const pick = (O, A) => A[(rnd(orr(O)) * A.length) | 0];
 
 // ── 전쟁을 연다 ── wl 이 오를수록 기계제국이 행성을 더 쥐고 함대가 늘고 세진다. 나라는 그만큼 줄어든다
-const EMPN = ["톱니 전단", "쇠사슬 전단", "잿빛 전단", "송곳 전단", "망치 전단", "못 전단", "칼날 전단", "무쇠 전단"], EHQ = [6, 0, 5, 1, 4, 3, 2];
+const EMPN = ["톱니 전단", "쇠사슬 전단", "잿빛 전단", "송곳 전단", "망치 전단", "못 전단", "칼날 전단", "무쇠 전단"], EHQ = [6, 0, 5, 1, 4, 3];
 export const FN = 10;
 export const warK = (lv) => 0.98 + 0.036 * Math.min(lv - 1, 16);
 export function newWar(st) {
   const lv = st.wl, seed = (st.seed ^ Math.imul(lv + 1, 0x9e3779b1) ^ Math.imul((st.wt | 0) + 1, 0x85ebca6b)) | 0, ms = seed & 0x7fffffff, M = mapOf(ms), C = M.C, k = warK(lv);
   const O = { v: 7, lv, ms, seed, rs: seed, t: 0, K: k, Z: C.map(() => ({ own: 0, n: 0, h: -99 })), F: [], fid: 1, rel: {}, war: {}, cap: {}, hm: {}, nats: [], bt: [], vs: [], ev: [], nt: [], msg: [], over: null, zw: 0, zl: 0, pt: 0, form: "sig", tgt: 0, tgT: 0, adT: 14, bT: 0, in: -1 }, o = orr(O);
-  // 행성 나누기: 본거지, 거기서 가까운 행성들은 기계제국, 가장 먼 쪽에 우리
-  const e = EHQ[(lv - 1) % 7], ne = Math.min(2 + ((lv - 1) / 5 | 0), 4), by = [0, 1, 2, 3, 4, 5, 6].sort((a, b) => Math.abs(PX[a] - PX[e]) - Math.abs(PX[b] - PX[e])), hold = by.slice(0, ne); let me = by[6 - (rnd(o) * 2 | 0)]; if (lv === 1) me = 2;
+  // 행성 나누기: 우리는 늘 지구, 본거지와 그 가까이는 기계제국, 나머지는 나라들. 지구 말고는 전쟁이 열릴 때 이미 싸우고 있다 (front)
+  const e = EHQ[(lv - 1) % 6], ne = Math.min(2 + ((lv - 1) / 5 | 0), 4), me = 2, by = [0, 1, 3, 4, 5, 6].sort((a, b) => Math.abs(PX[a] - PX[e]) - Math.abs(PX[b] - PX[e])), hold = by.slice(0, ne);
   const rest = [0, 1, 2, 3, 4, 5, 6].filter((p) => p !== me && !hold.includes(p)), N = FF.NATIONS.map((_, j) => j + 2); while (N.length > rest.length) N.splice((rnd(o) * N.length) | 0, 1);
   const cap = (p, own) => { O.cap[own] = M.P[p].c[0]; O.hm[own] = p; }, rt = (p, j) => M.P[p].ring[j % M.P[p].ring.length];
   const take = (p, own, g) => { O.Z[M.P[p].c[0]].own = own; O.Z[M.P[p].c[0]].n = g; for (const i of M.P[p].ring) O.Z[i].own = own; };
@@ -278,8 +278,12 @@ export function newWar(st) {
   hold.forEach((p) => take(p, EMP, GAR(O, EMP, 0))); take(me, ME, 3); cap(e, EMP); cap(me, ME); O.Z[O.cap[EMP]].n = GAR(O, EMP, 1); O.Z[O.cap[ME]].n = GAR(O, ME, 1);
   FF.NATIONS.forEach((q, j) => { const old = (st.rel || {})[j + 2]; O.rel[j + 2] = clamp(Math.round(old === undefined ? q.rel : q.rel * 0.5 + old * 0.4), -30, 45); });
   for (const p of rest) { const w = N.splice((rnd(o) * N.length) | 0, 1)[0]; if (!w) break; O.nats.push(w); take(p, w, 9); cap(p, w); const Q = natBy(w); Q.fl.slice(0, 3 + (lv > 4 ? 1 : 0)).forEach(([n, r, sh], j) => { const T = FF.ROLES[r], q = T.st; mkF(O, w, rt(p, j * 2), sh * 0.9 * k, n + " 함대", { a: Q.a + q[0], d: Q.d + q[1], s: Q.s + q[2], t: Q.t + q[3] }, { r, sh, form: T.f || Q.best }); }); }
+  // 교전 중인 행성: p 의 둘레 가운데 이웃한 n 칸을 w 편이 쥐고, 그 함대가 상대 함대 바로 옆에서 싸우고 있다
+  const front = (p, w, n, mk) => { const R = M.P[p].ring, at = new Set(O.F.map((f) => f.c)); let b = null; for (const i of R) { if (at.has(i)) continue; const e = O.F.find((f) => foes(O, w, f.own) && C[i].adj.includes(f.c)); if (e) { b = [i, e]; break; } } if (!b) { const e = O.F.find((f) => foes(O, w, f.own) && R.includes(f.c)), i = R.find((q) => !at.has(q) && R.some((j) => !at.has(j) && C[q].adj.includes(j))); if (!e) return; if (i === undefined) { const q = C[e.c].adj.find((j) => C[j].p < 0 && !at.has(j)); if (q === undefined) return; b = [q, e]; } else { e.c = R.find((j) => !at.has(j) && C[i].adj.includes(j)); at.add(e.c); b = [i, e]; } } const T = [b[0]]; for (let g = 0; g < T.length && T.length < n; g++) for (const j of C[T[g]].adj) if (T.length < n && R.includes(j) && !at.has(j) && !T.includes(j)) T.push(j); for (const j of R) if (T.length < n && !at.has(j) && !T.includes(j)) T.push(j); for (const j of T) O.Z[j].own = w; const f = mk(b[0]), e = b[1]; f.od = { k: "at", i: e.c, f: e.id }; e.od = { k: "at", i: f.c, f: f.id }; f.tk = e.tk = 0; f.fr = e.fr = 1; };
   if (lv > 2 && O.nats.length > 1) O.war[pk(O.nats[0], O.nats[1])] = 1;
   hold.forEach((p) => { const X = FF.FOES[p]; empF(O, rt(p, 0), X, X.n); }); for (let j = 0; j < 2 + Math.min(4, ((lv + 2) / 5) | 0); j++) { const p = hold[j % hold.length], X = FF.FOES[(p + j + 1) % 7]; empF(O, rt(p, j + 2), X, EMPN[(j + lv) % 8]); }
+  O.nats.forEach((w, j) => { const p = O.hm[w], X = FF.FOES[(p + 2) % 7]; front(p, EMP, Math.floor(M.P[p].ring.length * 0.4), (c) => { const f = empF(O, c, X, EMPN[(j + lv + 5) % 8]); f.n = f.m = Math.round(f.m * 7) / 10; f.once = lv < 6 ? 1 : 0; return f; }); });
+  if (O.nats.length) hold.forEach((p, j) => { const w = O.nats[j % O.nats.length], Q = natBy(w), [n, r, sh] = Q.fl[Q.fl.length - 1 - (j / O.nats.length | 0)], T = FF.ROLES[r], q = T.st; front(p, w, 2, (c) => mkF(O, w, c, sh * 0.9 * k, n + " 함대", { a: Q.a + q[0], d: Q.d + q[1], s: Q.s + q[2], t: Q.t + q[3] }, { r, sh, form: T.f || Q.best })); });
   return O;
 }
 // 요새의 병력: 본거지는 더 많다
@@ -292,7 +296,7 @@ export function pickFleet(st, id) {   // 내 함대 + 스스로 움직이는 우
   const O = st.orb; O.flt = id; O.F = O.F.filter((f) => f.own !== ME); const P = planetsOf(O)[O.hm[ME]].ring.slice(), k = Math.max(1, O.K), L = FF.FLEETS.filter((q) => q.id !== id), s = Math.abs(O.seed) % L.length;
   P.sort((a, b) => V.len(V.sub(cellsOf(O)[a].pos, cellsOf(O)[O.cap[EMP]].pos)) - V.len(V.sub(cellsOf(O)[b].pos, cellsOf(O)[O.cap[EMP]].pos)));
   const f = mkF(O, ME, P[0], FN, "", null, { fl: id, sh: 8 }); for (let j = 0; j < 2; j++) mkF(O, ME, P[(j * 2 + 1) % P.length], FN * 0.9 * k, "", null, { fl: L[(s + j * 2) % L.length].id, auto: j + 1, sh: 6 }); O.F.unshift(O.F.splice(O.F.indexOf(f), 1)[0]);
-  syncFl(st); look(O); const E = natBy(O.nats[0]); tell(O, f, STORY[O.hm[EMP]].why, 1); tell(O, f, `${PNAME[O.hm[EMP]]}에 있는 기계제국 본거지를 무너뜨리면 이긴다. 그 전에 바깥 요새 ${O.fkN}곳을 먼저 쳐야 한다. 우리 기지는 ${jo(PNAME[O.hm[ME]], "이다", "다")}. 비워 두지 마라.`, 1); if (E) { const g = O.F.find((q) => q.own === O.nats[0]); tell(O, g, `${jo(E.s2, "이", "가")} ${PNAME[O.hm[O.nats[0]]]}에 자리를 잡았다. 기계제국이 오면 우리도 싸우겠다.`); }
+  syncFl(st); look(O); const E = natBy(O.nats[0]); tell(O, f, STORY[O.hm[EMP]].why, 1); tell(O, f, `${PNAME[O.hm[EMP]]}에 있는 기계제국 본거지를 무너뜨리면 이긴다. 그 전에 바깥 요새 ${O.fkN}곳을 먼저 쳐야 한다. 우리 기지는 ${jo(PNAME[O.hm[ME]], "이다", "다")}. 비워 두지 마라.`, 1); tell(O, f, "지구를 뺀 행성에서는 이미 전투가 벌어지고 있다. 급한 곳부터 도우러 가자.", 1); if (E) { const g = O.F.find((q) => q.own === O.nats[0]); tell(O, g, `${jo(E.s2, "이", "가")} ${PNAME[O.hm[O.nats[0]]]}에서 기계제국과 싸우는 중이다. 둘레를 일부 빼앗겼지만 요새는 지키고 있다.`); }
 }
 export const myFl = (O) => O.F.filter((f) => f.own === ME), myF = (O) => O.F.find((f) => f.own === ME && !f.auto), fById = (O, id) => O.F.find((f) => f.id === id);
 export function enter(st) { st.at = 0; if (!st.orb) st.orb = newWar(st); syncFl(st); return st.orb; }
@@ -413,12 +417,13 @@ function aim(O, f, C) {
 const KF = 0.036, KG = 0.026;
 function fire(O, f, i, dt, C) {
   const z = O.Z[i], L = foesAt(O, f.own, i), bom = f.od && f.od.k === "bom", E = L.find((g) => g.id === f.fo) || L.sort((a, b) => b.n - a.n)[0]; f.tg = i; turn(f, V.sub(C[i].pos, C[f.c].pos), Math.min(1, dt * (0.5 + 0.08 * f.st.s))); if (f.hid) { f.hid = 0; f.bs = 7; EV(O, { t: "amb", c: f.c }); if (f.own === ME) tell(O, f, "적이 들어왔다. 전 함대 사격!", !f.auto); } if (f.bs > 0) f.bs -= dt;
-  let p = KF * f.n * sk(f.st.a) * (f.r === "dash" ? 1.15 : 1) * (f.bs > 0 ? 1.9 : 1) * (bom ? 0.6 : 1) * dt; const g = C[i].p >= 0 && foes(O, f.own, z.own) && z.n > 0 && openF(O, f.own, i);
-  if (E) { f.fo = E.id; const sd = sideOf(O, E, f), q = E.od && E.od.k === "def" && E.nx < 0, k = (q ? [1, 1.15, 1.35] : FLK)[sd]; f.sd = sd; let d = p * (g ? 0.65 : 1) * k * EDG[FF.edgeOf(f.form, E.form)] / (sk(E.st.d) * (E.r === "wall" ? 1.25 : 1) * (q ? 1.35 : 1) * (1 + (C[i].p >= 0 && allied(O, E.own, z.own) ? (C[i].def || 0) : 0) * 0.6)); E.n -= d; E.ht = O.t; E.hf = f.id; if (E.fo < 0 || !fById(O, E.fo)) E.fo = f.id; O.fi[i] = O.t; } else f.sd = 0;
+  let p = KF * f.n * sk(f.st.a) * (f.r === "dash" ? 1.15 : 1) * (f.bs > 0 ? 1.9 : 1) * (bom ? 0.6 : 1) * (f.own !== ME && !(E ? E.own === ME : z.own === ME) ? (O.t < 130 ? 0.15 : 1) : 1) * dt;   /* 우리가 끼지 않은 싸움은 처음 2분 남짓 팽팽하다. 도우러 갈 시간이 있다 */
+  const g = C[i].p >= 0 && foes(O, f.own, z.own) && z.n > 0 && openF(O, f.own, i);
+  if (E) { f.fo = E.id; const sd = sideOf(O, E, f), q = E.od && E.od.k === "def" && E.nx < 0, k = (q ? [1, 1.15, 1.35] : FLK)[sd]; f.sd = sd; let d = p * (g ? 0.65 : 1) * k * EDG[FF.edgeOf(f.form, E.form)] / (sk(E.st.d) * (E.r === "wall" ? 1.25 : 1) * (q ? 1.35 : 1) * (1 + (C[i].p >= 0 && allied(O, E.own, z.own) ? (C[i].def || 0) : 0) * 0.6)); if (O.t < 130 && f.own !== ME && E.own !== ME) d = clamp(E.n - E.m * 0.45, 0, d); E.n -= d; E.ht = O.t; E.hf = f.id; if (E.fo < 0 || !fById(O, E.fo)) E.fo = f.id; O.fi[i] = O.t; } else f.sd = 0;
   if (g) { z.n = Math.max(0, z.n - p * (E ? 0.35 : 1) / wallOf(O, i)); z.h = O.t; if (!bom || C[f.c].adj.includes(i)) { f.n -= KG * z.n * (O.cap[z.own] === i ? 0.6 : 1) * dt / sk(f.st.d); f.ht = O.t; } if (z.own === ME && !(O.wrn > O.t)) { O.wrn = O.t + 25; note(O, `${C[i].name} 피격`, -1, i); } }
 }
 function fall(O, f) {
-  const C = cellsOf(O), k = fById(O, f.hf); EV(O, { t: "die", c: f.c, id: f.id, own: f.own }); f.fix = f.own === ME ? (f.auto ? 40 : 22) : f.own === EMP ? clamp(75 - O.lv * 3 - O.t / 60, 38, 75) : 70; f.n = 0; f.od = null; f.path = []; f.nx = -1; f.hid = 0; f.fo = -1; f.tg = -1; if (O.cap[f.own] !== undefined) f.c = O.cap[f.own];
+  const C = cellsOf(O), k = fById(O, f.hf); EV(O, { t: "die", c: f.c, id: f.id, own: f.own }); f.fix = f.once ? 1e9 : f.own === ME ? (f.auto ? 40 : 22) : f.own === EMP ? clamp(75 - O.lv * 3 - O.t / 60, 38, 75) : 70; f.n = 0; f.od = null; f.path = []; f.nx = -1; f.hid = 0; f.fo = -1; f.tg = -1; if (O.cap[f.own] !== undefined) f.c = O.cap[f.own];
   if (k && allied(O, ME, k.own) && !allied(O, ME, f.own)) { O.pt += k.own !== ME ? 1 : k.auto ? 4 : 11; if (k.own === ME) { O.zw++; if (!k.auto) note(O, `${f.nm} 격파`, 1, k.c); if (f.own === EMP) for (const n of O.nats) chRel(O, n, 7); } }
   if (f.own === ME) { O.zl++; if (!f.auto) note(O, "내 함대 격파 · 기지에서 재편성", -1); } for (const g of O.F) if (g.fo === f.id) g.fo = -1;
 }
@@ -437,7 +442,7 @@ function aimEmp(O) { const o = orr(O), L = [ME, ...O.nats], w = L.map((k) => (k 
 
 // ── 스스로 움직이는 함대 ── 힘을 모아 이길 만한 곳을 치고, 다치면 돌아가 고친다
 function think(O, f, C) {
-  const Z = O.Z, own = f.own, o = orr(O), hq = O.cap[own]; if (f.od && f.od.k === "run") { if (f.nx < 0 && !f.path.length || f.n > f.m * 0.85) f.od = null; else return; } if (f.od && f.od.jn && f.n > f.m * 0.35) return; const hurt = f.n < f.m * (own === EMP ? 0.27 : 0.32), busy = f.tg >= 0;
+  const Z = O.Z, own = f.own, o = orr(O), hq = O.cap[own]; if (f.fr) { if (O.t < 130 && C[f.c].adj.some((j) => foesAt(O, own, j).length)) return; f.fr = 0; } if (f.od && f.od.k === "run") { if (f.nx < 0 && !f.path.length || f.n > f.m * 0.85) f.od = null; else return; } if (f.od && f.od.jn && f.n > f.m * 0.35) return; const hurt = f.n < f.m * (own === EMP ? 0.27 : 0.32), busy = f.tg >= 0;
   if (hurt && !(hq === f.c)) { const R = reach(O, f, 80); let b = -1, bt = 1e9; for (const i in R) if (C[i].p >= 0 && allied(O, own, Z[i].own) && !C[i].adj.some((j) => foesAt(O, own, j).length) && R[i].t < bt) { bt = R[i].t; b = +i; } if (b >= 0 && b !== f.c) { f.od = { k: "run", i: b }; f.path = pathTo(R, b); f.fo = -1; if (own === ME && f.auto) tell(O, f, "피해가 크다. 기지로 돌아가 수리하겠다."); return; } }
   if (busy || hurt) return; if (f.n < f.m * 0.7 && C[f.c].p >= 0 && allied(O, own, Z[f.c].own)) return; if (f.nx >= 0 && f.od && f.path.length > 3) return;
   const R = reach(O, f, own === EMP ? 110 : 80), pw = atkP(O, f), me = myF(O), P = planetsOf(O), L = [], guard = isNat(own) && O.F.find((g) => g.own === own) === f, warT = isNat(own) ? 1.05 : 0.95;
