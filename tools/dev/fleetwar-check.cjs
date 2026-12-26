@@ -48,7 +48,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
     chk(/fleetwar/.test(hud) || !/다이아몬드 표시/.test(hud), "combathud: 함대전에서 적 다이아몬드 끔");
     const { execSync } = require("child_process");
     const st = execSync("git status --short", { cwd: ROOT }).toString();
-    chk(!/^\?\? (?!sim\/js\/fleetform\.js)/m.test(st), "새 파일 없음 (파일 수 제한)");
+    chk(!/^\?\? (?!sim\/js\/fleetsiege\.js)/m.test(st), "새 파일 없음 (파일 수 제한)");
     chk(!/config\.js|strike|boss/.test(st), "config.js VERSION · 돌파작전(strike/boss) 파일 불변");
   }
 
@@ -61,7 +61,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await page.evaluate(() => window.__game.ui.a_fwflok()); await page.waitForFunction(() => !!document.querySelector(".fwor"), null, LONG); await wait(3000);
   // ── 2) 태양계 전쟁 지도
   const Z = await page.evaluate(() => { const V = window.__game.ui._ov; return { p: V.M.P.length, n0: V.M.n0, n: V.C.length, lone: V.C.filter((c) => !c.adj.length).length, nats: document.querySelectorAll(".nats button").length }; });
-  chk(Z.p === 7 && Z.n0 >= 50 && Z.n > 200 && !Z.lone, `태양계 지도: 행성 ${Z.p} · 겉면 칸 ${Z.n0} · 우주 칸 ${Z.n - Z.n0}`); chk(Z.nats >= 2, `나라 ${Z.nats}곳과의 관계 표시`);
+  chk(Z.p === 7 && Z.n0 === 7 && Z.n > 200 && !Z.lone, `태양계 지도: 행성 ${Z.p} · 요새 ${Z.n0} · 우주 칸 ${Z.n - Z.n0}`); chk(Z.nats >= 2, `나라 ${Z.nats}곳과의 관계 표시`);
   await shot("2-war"); L = await layout(); chk(!L.hs && !L.out && !L.blink, `전쟁 화면 배치 (넘침 ${L.out} · 작은 단추 ${L.small} · 무한 반복 ${L.blink})`, true);
   // 누르기: 보이는 칸의 한가운데를 누르면 그 칸이 잡힌다 (어느 쪽에서 보아도)
   const pk = await page.evaluate(() => { const V = window.__game.ui._ov, o = {}, r = { n: 0, bad: 0, off: 0 }; V.fol = 0; for (const [az, el, d] of [[0.3, 0.8, 72], [2.4, 0.6, 60], [4.5, 1.2, 60], [1.2, -0.7, 60]]) { V.pT.set(0, 0, 0); V.p.copy(V.pT); V.az = V.azT = az; V.el = V.elT = el; V.d = V.dT = d; V.update(0, V.rect, V.W, V.H, 0); V.C.forEach((c, i) => { V.project(i, o, 0.02); if (c.p >= 0) { const e = V.camera.position, d = [e.x - c.pos[0], e.y - c.pos[1], e.z - c.pos[2]]; if (c.n.reduce((s, v, k) => s + v * d[k], 0) / Math.hypot(...d) < 0.3) return; }   /* 가장자리에 걸린 칸은 한가운데가 원 밖에 떠 보인다 */ if (!o.on || V.hid(V.pos(i, 0.02), 1.03) || o.x < 0 || o.x > V.W || o.y < 0 || o.y > V.H) return; r.n++; if (V.pick(o.x, o.y) !== i && V.alt !== i) r.bad++; }); } V.follow(28); return r; });
@@ -82,6 +82,15 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   // 전쟁은 30분 안에 끝난다 · 통신은 우리 편과 싸우지 않는 나라만 · 나라를 치면 사이가 나빠진다
   const wq = await page.evaluate(async () => { const FW = await import("./js/fleetwarcore.js"), st = FW.newState("mid", 41); st.wl = 2; FW.enter(st); FW.pickFleet(st, "wolf"); const O = st.orb; let say = 0, bad = 0, r = null, n = 0; while (!O.over && n++ < 20000) { FW.warStep(O, 0.1); for (const q of O.msg) { say++; const f = O.F.find((g) => g.id === q.f); if (f && f.own === -1) bad++; } O.msg.length = O.ev.length = O.nt.length = 0; if (!r && n % 50 === 0) { const w = FW.targets(O, "at").find((q) => q.war); if (w) { const a = O.rel[w.war]; FW.command(O, "at", w.i); r = [w.war, a, 0]; } } if (r && !r[2] && O.rel[r[0]] < r[1]) r[2] = 1; } return { over: !!O.over, t: Math.round(O.t), say, bad, r }; });
   chk(wq.over && wq.t <= 1801, `전쟁은 정해진 시간 안에 끝난다 (${wq.t}초)`); chk(wq.say > 10 && !wq.bad, `지도 통신 ${wq.say}마디 · 적의 말 ${wq.bad}`); chk(wq.r && wq.r[2], "나라 땅을 치면 사이가 나빠진다");
+
+  // ── 2-2) 요새전: 둘레를 절반 쥐고 옆에 서면 묻는다 → 전투 지도 → 이동 · 전법 · 계략 · 대결 → 결과가 전쟁에 남는다
+  const sa = await IN(`const st = FW.newState("mid", 4242); FW.enter(st); FW.pickFleet(st, "pole"); const O = st.orb, f = FW.myF(O), P = FW.planetsOf(O).find((q) => O.Z[q.c[0]].own !== 1 && O.cap[-1] !== q.c[0]), z = O.Z[P.c[0]]; z.own = -1; P.ring.forEach((c) => (O.Z[c].own = -1)); const lock = FW.openF(O, 1, P.c[0]); P.ring.slice(0, Math.ceil(P.ring.length / 2)).forEach((c) => (O.Z[c].own = 1)); f.c = P.ring[0]; f.nx = -1; f.path = []; f.fix = 0; FW.store(st); window.__game.ui.show("setup"); return { lock, at: FW.siegeAt(O), c: P.c[0] }`);
+  chk(!sa.lock && sa.at === sa.c, "둘레 타일을 절반 쥐어야 요새전이 열린다"); await page.waitForFunction(() => document.querySelector('[data-a="fwsgin"]'), null, LONG); await shot("2-siege-ask");
+  await page.locator('[data-a="fwsgin"]').tap(); await wait(1800); await shot("2-siege"); L = await layout(); chk(!L.hs && !L.blink, `요새전 배치 (무한 반복 ${L.blink})`, true);
+  const sg = await page.evaluate(async () => { const SG = await import("./js/fleetsiege.js"), u = window.__game.ui, V = u._sv, B = V.B, FW = await import("./js/fleetwarcore.js"), t0 = FW.load().orb.t, o = {}, n = B.N[1]; V.nodeAt(n, o); V._scr(V._g(n.x, n.z, 0.3, V.camera.position.clone()), o); const p = V.pickS(o.x, o.y); u._fwSiegeTap(o.x, o.y); const mv = B.me.to; B.me.ki = 100; const e = B.U.find((q) => q.sd && !q.out); B.me.x = e.x - 1.6; B.me.z = e.z; const tac = SG.tactic(B, B.me), plot = Object.keys(SG.PLOT).map((k) => SG.plot(B, k, e.x, e.z)), again = SG.plot(B, "jam"); B.dq = { e: e.id, T: 9 }; e.dd = 0; const d = SG.duelStart(B); let k = 0; while (B.duel && !B.duel.end && k++ < 20) SG.duelPick(B, "atk"); const end = B.duel && B.duel.end; SG.duelEnd(B); const txt = document.querySelector(".fwsg").textContent; return { pick: p.n && p.n.i, mv, tac: !!tac, plot, again: !!again, d: !!d, end, bad: /사기/.test(txt), still: FW.load().orb.t === t0 }; });
+  chk(sg.pick === 1 && sg.mv === 1, "거점을 누르면 내 함대가 간다"); chk(sg.tac && sg.plot.every(Boolean) && !sg.again, "전법 · 계략 셋 (계략은 한 번씩)"); chk(sg.d && sg.end, "지휘관 대결이 끝까지 간다"); chk(!sg.bad && sg.still, "요새전 동안 태양계 시간은 멈춘다 · 훈련도로 적는다");
+  await page.evaluate(() => { window.__game.ui._sv.B.over = { win: true, why: "fort" }; }); await page.waitForFunction(() => document.querySelector('[data-a="fwsgout"]'), null, LONG); await shot("2-siege-end"); await page.locator('[data-a="fwsgout"]').tap(); await wait(900); chk((await IN(`return FW.load().orb.Z[${sa.c}].own`)) === 1, "이기면 요새가 우리 것이 된다");
+  await IN('const st = FW.newState("mid", 4242); FW.enter(st); FW.pickFleet(st, "wolf"); FW.store(st); window.__game.ui.show("setup"); return 0'); await wait(900);
 
   // ── 3) 출격
   const zi1 = await IN("const O = FW.load().orb; for (let i = 0; i < 9000 && !O.over && !O.bt.some((b) => b.me); i++) FW.warStep(O, 0.1); const b = O.bt.find((q) => q.me); return b ? b.i : -1"); chk(zi1 >= 0, `참전할 싸움 (${zi1})`); await wait(1200); await shot("2-clash");
