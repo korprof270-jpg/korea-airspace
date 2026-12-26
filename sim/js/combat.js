@@ -14,7 +14,7 @@ import * as GP from "./garage.js";
 import { SkillSys } from "./skills.js";
 import { makeItemModel } from "./itemmodels.js";
 import { rollRank, rankStats, baseLevel, clampRank } from "./ranks.js";
-import { EnemyGlow } from "./enemyglow.js";
+import { EnemyGlow, DroneTrails } from "./enemyglow.js";
 import { AimAssist } from "./aimassist.js";
 import { HitFeel } from "./hitfeel.js";
 import { HitFx } from "./hitfx.js";
@@ -114,6 +114,7 @@ export class Combat {
     this.feel = session.feel;      // 화면 효과 관리자: 공격·명중·피해 사건을 알린다
     this.h = handlers;
     this.ffa = !!handlers.ffa;
+    this.trails = new DroneTrails(this);   // 적 드론이 지나온 길 2.6초
     this.glow = new EnemyGlow(this);   // 적 윤곽선 빛 (붉은 테두리)
     this.pFair = GP.pilotFair(session.cfg);                  // 파일럿 능력치·패시브: 온라인·PvP 에서는 끈다
     this.pf = (id) => this.pFair && GP.pilotHas(id);
@@ -1079,7 +1080,7 @@ export class Combat {
 
     if (this._gone && this._gone.length) { for (const a of this._gone) this.removeActor(a); this._gone.length = 0; }
     this.fair.update(dt);   // 벽·천장 속에 박히거나 갇힌 적을 열린 자리로 (fairfire.js)
-    this.glow.update(dt);
+    this.glow.update(dt); this.trails.update(dt);
     this._snipeDraw();
     if ((this._coordT -= dt) <= 0) { this._coordT = 0.7; this._coord(); }
     if (this.radio && (this.radio.t += dt) > 3.4) this.radio = null;
@@ -1651,7 +1652,7 @@ export class Combat {
     const sc = this.w.scene;
     if (this.skill) this.skill.dispose();
     if (this._snipeM) { for (const m of this._snipeM) sc.remove(m); this._snipeGeo.dispose(); for (const m of this._snipeMat) m.dispose(); }
-    this.glow.dispose();
+    this.glow.dispose(); this.trails.dispose();
     this.units.dispose();
     for (const a of this.actors) if (a.model && a.kind !== "player") { sc.remove(a.model); if (a.model.userData.dispose) a.model.userData.dispose(); }
     for (const m of this.missiles) { sc.remove(m.mesh); m.mesh.userData.glow.material.dispose(); }

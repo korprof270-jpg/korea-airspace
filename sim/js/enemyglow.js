@@ -238,3 +238,45 @@ export class EnemyGlow {
 
   dispose() { for (const [vis, r] of this.recs) this._drop(vis, r); }
 }
+
+// 적 드론의 비행 자취: 지나온 길을 2.6초 동안 띠로 남긴다 (사용자 요청 "적이 안보이거든")
+//  · 기체 바로 뒤는 비워 몸체를 가리지 않는다. 빛 번짐 없는 보통 섞기, 새것이 짙고 오래될수록 서서히 옅어진다 (깜빡임 없음)
+//  · 모두 메시 하나(그리기 1회). 멀어도 화면에서 2px 아래로 가늘어지지 않는다. 은신한 적과 적 아닌 기체는 남기지 않는다
+const TN = 40, TP = 27, TLIFE = 2.6, TSTEP = TLIFE / (TP - 1);
+const TVERT = `attribute vec3 aDir; attribute vec3 aW; uniform float uH; varying float vA; varying float vS; varying vec3 vC;
+#include <fog_pars_vertex>
+void main(){ vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); vec3 d = (modelViewMatrix * vec4(aDir, 0.0)).xyz; vec3 s = cross(d, mvPosition.xyz); float l = length(s);
+ float w = max(aW.y, -mvPosition.z * 2.2 / (projectionMatrix[1][1] * uH)); if (l > 1e-5) mvPosition.xyz += s / l * aW.x * w; vA = aW.z; vS = aW.x; gl_Position = projectionMatrix * mvPosition;
+ #include <fog_vertex>
+}`;
+const TFRAG = `uniform vec3 uC; varying float vA; varying float vS;
+#include <fog_pars_fragment>
+void main(){ float e = 1.0 - abs(vS); gl_FragColor = vec4(uC, vA * smoothstep(0.0, 0.55, e) * 0.72);
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+ #include <fog_fragment>
+}`;
+export class DroneTrails {
+  constructor(combat) {
+    this.c = combat; this.recs = new Map(); const g = this.geo = new THREE.BufferGeometry(), n = TN * TP * 2; this.p = new Float32Array(n * 3); this.d = new Float32Array(n * 3); this.w = new Float32Array(n * 3);
+    for (const [k, a] of [["position", this.p], ["aDir", this.d], ["aW", this.w]]) g.setAttribute(k, new THREE.BufferAttribute(a, 3).setUsage(THREE.DynamicDrawUsage));
+    const ix = new Uint16Array(TN * (TP - 1) * 6); let q = 0; for (let t = 0; t < TN; t++) for (let i = 0; i < TP - 1; i++) { const a = (t * TP + i) * 2; ix.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], q); q += 6; } g.setIndex(new THREE.BufferAttribute(ix, 1));
+    this.mat = new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uC: { value: new THREE.Color(1.0, 0.2, 0.09) }, uH: { value: 1080 } }]), vertexShader: TVERT, fragmentShader: TFRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true });
+    const m = this.mesh = new THREE.Mesh(g, this.mat); m.name = "droneTrails"; m.frustumCulled = false; m.renderOrder = 3; m.raycast = () => {}; m.userData.keep = true; m.castShadow = m.receiveShadow = false; m.visible = false; g.setDrawRange(0, 0); combat.w.scene.add(m);
+  }
+  update(dt) {
+    const c = this.c, R = this.recs, rd = c.s.game && c.s.game.renderer; if (rd) this.mat.uniforms.uH.value = rd.getDrawingBufferSize(_size).y;
+    for (const a of c.actors) { if (a.kind !== "bot" || a.unit || a.static || !a.alive || a.cloaked || a.hidden || !c.glow.hostileToMe(a)) continue; let r = R.get(a); if (!r) { if (R.size >= TN) continue; R.set(a, r = { P: [], t: 0 }); } r.on = true; }
+    let n = 0; for (const [a, r] of R) {
+      const P = r.P; for (const q of P) q.a += dt; if (r.on) { r.t -= dt; const h = P[0]; if (h && h.p.distanceToSquared(a.pos) > 1600) P.length = 0;   /* 순간 이동은 잇지 않는다 */ if (r.t <= 0 || !P.length) { r.t = TSTEP; const q = P.length >= TP - 1 ? P.pop() : { p: new THREE.Vector3(), a: 0 }; q.p.copy(a.pos); q.a = 0; P.unshift(q); } r.rad = a.radius || 0.6; }
+      while (P.length && P[P.length - 1].a > TLIFE) P.pop(); const live = r.on; r.on = false; if (!P.length) { R.delete(a); continue; } if (n >= TN) continue;
+      const gap = r.rad * 1.6, W = Math.min(0.55, 0.1 + r.rad * 0.16); for (let i = 0; i < TP; i++) {
+        const head = live && i === 0, k = Math.min(P.length - 1, live ? Math.max(0, i - 1) : i), q = P[k], x = head ? a.pos : q.p, nx = P[Math.min(P.length - 1, k + (head ? 0 : 1))].p, pv = k > 0 && !head ? P[k - 1].p : live ? a.pos : q.p; _td.subVectors(pv, nx); if (head) _td.subVectors(a.pos, P[Math.min(P.length - 1, 1)].p);
+        const age = head ? 0 : q.a, u = 1 - age / TLIFE, near = live ? Math.min(1, Math.max(0, x.distanceTo(a.pos) / gap - 0.6)) : 1, al = Math.max(0, u) * near, b = (n * TP + i) * 6; for (let s = 0; s < 2; s++) { const o = b + s * 3; this.p[o] = x.x; this.p[o + 1] = x.y; this.p[o + 2] = x.z; this.d[o] = _td.x; this.d[o + 1] = _td.y; this.d[o + 2] = _td.z; this.w[o] = s ? 1 : -1; this.w[o + 1] = W * (0.35 + 0.65 * u); this.w[o + 2] = al; }
+      } n++;
+    }
+    this.geo.setDrawRange(0, n * (TP - 1) * 6); this.mesh.visible = n > 0; if (n) for (const k of ["position", "aDir", "aW"]) { const A = this.geo.attributes[k]; A.clearUpdateRanges(); A.addUpdateRange(0, n * TP * 6); A.needsUpdate = true; }
+  }
+  dispose() { this.mesh.removeFromParent(); this.geo.dispose(); this.mat.dispose(); this.recs.clear(); }
+}
+const _td = new THREE.Vector3(), _size = new THREE.Vector2();
