@@ -41,10 +41,7 @@ import { VENUS_MAPS } from "./venus.js";
 for (const m of [...MARS_MAPS, ...VENUS_MAPS]) MAPS[m.id] = m;
 
 // 깃발뺏기·드론 태그 전용 경기장: 메뉴 목록(MAP_LIST)에는 넣지 않고 각 모드 설정 화면이 id 로 고른다
-import ctfRidge from "./ctf_ridge.js";
-import ctfYard from "./ctf_yard.js";
-import tagNexus from "./tag_nexus.js";
-import tagRoofs from "./tag_roofs.js";
+import { ctfRidge, ctfYard, tagNexus, tagRoofs } from "./arenas.js";
 export const CTF_MAPS = [ctfRidge, ctfYard], TAG_MAPS = [tagNexus, tagRoofs];
 for (const m of [...CTF_MAPS, ...TAG_MAPS]) MAPS[m.id] = m;
 
@@ -63,9 +60,7 @@ import raceVolcano from "./race_volcano.js";
 import raceGlacier from "./race_glacier.js";
 import raceAlien from "./race_alien.js";
 import raceIndustrial, { warship as raceWarship } from "./race_industrial.js";
-import trainField from "./train_field.js";
-import trainTrack from "./train_track.js";
-import trainTower from "./train_tower.js";
+import { trainField, trainTrack, trainTower } from "./trainings.js";
 const RACE_MAP_LIST = [raceCircuit, raceWarship, raceCliff, raceCity, raceVolcano, raceGlacier, raceAlien, raceIndustrial];
 const TRAIN_MAP_LIST = [trainField, trainTrack, trainTower];
 export { RACE_MAP_LIST, TRAIN_MAP_LIST };
