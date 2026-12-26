@@ -343,7 +343,7 @@ export const CMD = { sg: "점령전", mv: "이동", at: "공격", def: "방어",
 const RT = 48, wings = (O, i) => O.F.filter((g) => g.own === ME && g.auto === 1 && !g.fix && g.n > g.m * 0.4);
 // 칠 수 있는 적 요새 [{ i, p, n 차지한 둘레, need, t 둘레까지 걸리는 시간, lock 본거지가 아직 닫혔다, core }] 가까운 순
 export function fortsOf(O, all) {   // all: 아직 적이 아닌 나라의 요새도 (war 치면 적이 되는 나라)
-  const f = myF(O), C = cellsOf(O); if (!f || f.fix) return []; const R = reach(O, f, 400), L = []; for (const P of planetsOf(O)) { const i = P.c[0], w = O.Z[i].own; if (!w || allied(O, ME, w) || !all && !foes(O, ME, w)) continue; const r = ringOf(O, ME, P.i), core = w === EMP && O.cap[EMP] === i, T = P.ring.flatMap((c) => [c, ...C[c].adj]).filter((c) => R[c]).map((c) => R[c].t); L.push({ i, p: P.i, n: r.n, need: r.need, t: T.length ? Math.min(...T) : 99, core, war: foes(O, ME, w) ? 0 : w, lock: core && (O.fk | 0) < O.fkN }); }
+  const f = myF(O), C = cellsOf(O); if (!f || f.fix) return []; const R = reach(O, f, 400), L = []; for (const P of planetsOf(O)) { const i = P.c[0], w = O.Z[i].own; if (!w || allied(O, ME, w) || !all && !foes(O, ME, w)) continue; const r = ringOf(O, ME, P.i), core = w === EMP && O.cap[EMP] === i, T = P.ring.flatMap((c) => [c, ...C[c].adj]).filter((c) => R[c]).map((c) => R[c].t); L.push({ i, p: P.i, n: r.n, need: r.need, t: T.length ? Math.min(...T) / 2.5 : 99, core, war: foes(O, ME, w) ? 0 : w, lock: core && (O.fk | 0) < O.fkN }); }
   return L.sort((a, b) => a.lock - b.lock || a.t - b.t);
 }
 // 요새전 명령: 둘레로 가서 모자란 타일을 차례로 밟고, 막아선 함대는 치고, 절반을 넘기면 요새 옆에 선다
@@ -370,7 +370,8 @@ export function command(O, k, i) {
 }
 export function undo(O) { const f = myF(O); if (!f) return; f.od = null; f.path = []; f.hid = 0; for (const g of O.F) if (g.od && g.od.jn) { g.od = null; g.path = []; } }
 export const orderOf = (O) => { const f = myF(O); return f && f.od ? { ...f.od, t: etaOf(O, f) } : null; };
-export const etaOf = (O, f) => { const C = cellsOf(O); return (f.nx >= 0 ? (1 - f.pr) * f.T : 0) + f.path.reduce((a, j) => a + stepT(f, C, j), 0); };
+const hasteOf = (f) => (f.od && f.od.k === "sg" ? 2.5 : 1);   // 점령전으로 가는 길은 전속력
+export const etaOf = (O, f) => { const C = cellsOf(O); return ((f.nx >= 0 ? (1 - f.pr) * f.T : 0) + f.path.reduce((a, j) => a + stepT(f, C, j), 0)) / hasteOf(f); };
 // 명령에 맞는 길을 새로 낸다. 갈 길이 없으면 false
 function route(O, f) { const o = f.od, C = cellsOf(O); if (!o) return false; if (o.k === "sg") { f.path = []; return true; } const R = reach(O, f, 400), at = f.nx >= 0 ? f.nx : f.c; if (o.k === "at" || o.k === "bom") { const two = o.k === "bom" || f.r === "gun"; if (f.nx < 0 && (C[f.c].adj.includes(o.i) || two && C[f.c].adj2.includes(o.i)) && !f.fresh) { f.path = []; return true; } const q = approach(O, f, o.i, R, two); if (!q) return false; f.path = pathTo(R, q.j); return true; } if (!R[o.i]) return at === o.i; f.path = pathTo(R, o.i); return true; }
 
@@ -398,7 +399,7 @@ function move(O, f, dt, C) {
     if (!open(O, f, j, C)) { f.wt = (f.wt || 0) + dt; if (f.wt > 0.6) { f.wt = 0; f.path = []; if (f.od && !route(O, f)) f.od = null; } return; }
     f.path.shift(); f.nx = j; f.pr = 0; f.T = stepT(f, C, j); f.wt = 0; f.hid = 0; f.fresh = 0;
   }
-  turn(f, V.sub(C[f.nx].pos, C[f.c].pos), Math.min(1, dt * 3)); f.pr += dt / f.T; if (f.pr < 1) return; const j = f.nx; f.c = j; f.nx = -1; f.pr = 0; take(O, f, j, C);
+  turn(f, V.sub(C[f.nx].pos, C[f.c].pos), Math.min(1, dt * 3)); f.pr += dt / f.T * hasteOf(f); if (f.pr < 1) return; const j = f.nx; f.c = j; f.nx = -1; f.pr = 0; take(O, f, j, C);
   if (f.od && f.od.i === j && !f.path.length) { const k = f.od.k; if (k === "mv" || k === "at" || k === "run") f.od = null; else if (k === "amb") f.hid = foesAt(O, f.own, j).length || C[j].adj.some((q) => foesAt(O, f.own, q).length) ? 0 : 1; }
 }
 export const ownN = (o) => (o === ME ? "우리" : o === EMP ? "기계제국" : o ? natBy(o).s2 : "빈 땅"); const josaG = (s) => { const c = s.charCodeAt(s.length - 1) - 0xac00; return c % 28 ? "이" : "가"; };
