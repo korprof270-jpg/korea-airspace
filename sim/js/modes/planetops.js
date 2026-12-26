@@ -9,9 +9,10 @@ const CS = 8, HALF = 272, N = Math.round(HALF * 2 / CS), CAP = 38;
 export class RoadNav {
   constructor(w, road) {
     this.w = w; this.road = road && road.length > 1 ? road : null; this.cost = new Float32Array(N * N); this.y = new Float32Array(N * N); this.on = new Uint8Array(N * N);
-    for (let k = 0; k < N * N; k++) this.y[k] = w.h(this.cx(k), this.cz(k));
+    for (let k = 0; k < N * N; k++) this.y[k] = w.def.land ? w.def.height(this.cx(k), this.cz(k)) : w.h(this.cx(k), this.cz(k));
+    const land = w.def.land, H = (x, z, y) => (land ? (land(x, z) ? w.def.height(x, z) : y) : w.h(x, z)); /* 뜬 갑판: 허공 쪽은 경사로 치지 않는다 */
     for (let k = 0; k < N * N; k++) {
-      const x = this.cx(k), z = this.cz(k), y = this.y[k], s = Math.max(Math.abs(w.h(x + 4, z) - w.h(x - 4, z)), Math.abs(w.h(x, z + 4) - w.h(x, z - 4))) / 8, rd = this.road ? this.dist(x, z) : 99;
+      const x = this.cx(k), z = this.cz(k), y = this.y[k], s = Math.max(Math.abs(H(x + 4, z, y) - H(x - 4, z, y)), Math.abs(H(x, z + 4, y) - H(x, z - 4, y))) / 8, rd = this.road ? this.dist(x, z) : 99;
       let ok = s < (rd < 6 ? 0.62 : 0.5) && !(w.waterY !== undefined && y <= w.waterY + 0.6) && !(w.def.land && !w.def.land(x, z)); if (ok) ok = !w.col.blocked(_p.set(x, y + 3.4, z), rd < 6 ? 1.9 : 2.6);
       this.on[k] = rd < 6 ? 1 : 0; this.cost[k] = ok ? (rd < 6 ? 1 : rd < 14 ? 2.4 : 4.2) + s * 6 : 0;
     }

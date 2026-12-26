@@ -38,7 +38,9 @@ for (const [id, m] of Object.entries(REGION_MAPS)) if (!MAPS[id]) MAPS[id] = m;
 // 점령전 지역 맵(행성마다 한 파일)
 import { MARS_MAPS } from "./mars.js";
 import { VENUS_MAPS } from "./venus.js";
-for (const m of [...MARS_MAPS, ...VENUS_MAPS]) MAPS[m.id] = m;
+import { MERC_MAPS, EARTH_MAPS } from "./inner.js";
+import { JUP_MAPS, SAT_MAPS, NEP_MAPS } from "./outer.js";
+for (const m of [...MARS_MAPS, ...VENUS_MAPS, ...MERC_MAPS, ...EARTH_MAPS, ...JUP_MAPS, ...SAT_MAPS, ...NEP_MAPS]) MAPS[m.id] = m;
 
 // 깃발뺏기·드론 태그 전용 경기장: 메뉴 목록(MAP_LIST)에는 넣지 않고 각 모드 설정 화면이 id 로 고른다
 import { ctfRidge, ctfYard, tagNexus, tagRoofs } from "./arenas.js";

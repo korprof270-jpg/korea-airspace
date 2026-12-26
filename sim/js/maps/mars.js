@@ -61,34 +61,43 @@ const MD = { real: "desert", road: 0x6e3a24, rtint: "1.04, 0.94, 0.88", rocks: R
 // ── 지역 공통 ── 행성의 높이 · 색 함수와 하늘(D)을 받아 지역 맵을 짓는 함수를 돌려준다
 export function landKit(planetH, planetCol, D) {
 // 지역 k 의 높이: 행성 땅을 잘라 와 기준 높이를 0 으로 맞추고, 시설 자리는 평평하게 다진다
-function ground(at, pads, road, rc) {
-  const [X0, Z0] = at, base = planetH(X0, Z0), raw = (x, z) => planetH(X0 + x, Z0 + z) - base, Q = pads.map(([x, z, r, y]) => [x, z, r, y ?? raw(x, z)]);
-  const h = (x, z) => { let y = raw(x, z); for (const [px, pz, r, py] of Q) { const d = hyp(x - px, z - pz); if (d < r * 1.45) y = lerp(py, y, sm(r * 0.8, r * 1.45, d)); } return y; };
+//  · grade: 길을 고르게 깎고 돋운다(전차가 늘 지나갈 수 있게) · sink/amp: 구름 바다처럼 땅을 낮추고 눌러 둔다 · deck: 그 위에 뜬 갑판 { P: [x, z, 반지름, 높이], B: [[x, z, 높이], [x, z, 높이], 반폭] }
+function ground(at, pads, road, rc, O = {}) {
+  const [X0, Z0] = at, base = O.base ?? planetH(X0, Z0), amp = O.amp || 1, sink = O.sink || 0, raw = (x, z) => (planetH(X0 + x, Z0 + z) - base) * amp - sink, DK = O.deck, Q = pads.map(([x, z, r, y]) => [x, z, r, y ?? raw(x, z)]);
+  const h = (x, z) => { let y = raw(x, z); for (const [px, pz, r, py] of Q) { const d = hyp(x - px, z - pz); if (d < r * 1.45) y = lerp(py, y, sm(r * 0.8, r * 1.45, d)); } if (RY) y = graded(x, z, y); if (DK) { const q = deckAt(DK, x, z); if (q) y = lerp(y, q[1], q[0]); } return y; };
+  const RY = O.grade && road ? road.map(([x, z, y]) => { if (y !== undefined) return y; let v = raw(x, z); for (const [px, pz, r, py] of Q) { const d = hyp(x - px, z - pz); if (d < r * 1.1) v = py; } return v; }) : null;
+  const graded = (x, z, y) => { let b = 1e9, v = 0; for (let i = 1; i < road.length; i++) { const [ax, az] = road[i - 1], dx = road[i][0] - ax, dz = road[i][1] - az, t = cl(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = hyp(x - ax - dx * t, z - az - dz * t); if (d < b) { b = d; v = lerp(RY[i - 1], RY[i], t); } } return b > 30 ? y : lerp(v, y, sm(8, 30, b)); };
   const T = new THREE.Color(rc || D.road);   // 길: 바퀴 자국으로 다져진 흙길을 땅 색에 칠한다
-  return { h, base, col: (x, y, z, s) => { const c = planetCol(X0 + x, y + base, Z0 + z, s); if (!road || Math.abs(x) > 330 || Math.abs(z) > 330) return c; const d = polyD([road], x, z) + (fbm(x * 0.06, z * 0.06, 2) - 0.5) * 4, k = 1 - sm(4.2, 7.5, d); return k > 0 ? C0.setHex(c).lerp(T, k * (0.55 + 0.3 * sm(1.2, 2.4, Math.abs(d - 2.2)))).getHex() : c; } };
+  return { h, base, far: (x, z) => { const y = raw(x, z); return O.sea !== undefined ? Math.max(y, O.sea - base - 0.4) : y; }, fcol: (x, y, z, s) => (O.sea !== undefined && raw(x, z) < O.sea - base ? O.seaC || 0x1c4a66 : planetCol(X0 + x, (y + sink) / amp + base, Z0 + z, s)), col: (x, y, z, s) => { if (DK) { const q = deckAt(DK, x, z); if (q && q[0] > 0.04) return O.dc || 0x2c3038; } const c = planetCol(X0 + x, (y + sink) / amp + base, Z0 + z, s); if (O.deck || !road || Math.abs(x) > 330 || Math.abs(z) > 330) return c; const d = polyD([road], x, z) + (fbm(x * 0.06, z * 0.06, 2) - 0.5) * 4, k = 1 - sm(4.2, 7.5, d); return k > 0 ? C0.setHex(c).lerp(T, k * (0.55 + 0.3 * sm(1.2, 2.4, Math.abs(d - 2.2)))).getHex() : c; } };
+}
+// 갑판 안쪽이면 [얼마나 안쪽인지 0..1, 높이]
+function deckAt(D, x, z) {
+  let k = 0, y = 0; for (const [px, pz, r, py] of D.P) { const q = 1 - sm(r - 6.5, r - 1.5, hyp(x - px, z - pz)); if (q > k) { k = q; y = py; } }
+  if (k < 1) for (const [a, b, hw] of D.B) { const dx = b[0] - a[0], dz = b[1] - a[1], t = cl(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1), q = 1 - sm(hw - 3.5, hw + 0.5, hyp(x - a[0] - dx * t, z - a[1] - dz * t)); if (q > k) { k = q; y = lerp(a[2], b[2], t); } }
+  return k > 0 ? [k, y] : null;
 }
 // 창 밖의 땅: 성긴 격자로 행성 전체를 두른다 (충돌 없음)
 function beyond(w, at, G) {
   const S = 2500, N = w.quality === "low" ? 90 : 150, E = 548, g = new THREE.PlaneGeometry(S * 2, S * 2, N, N), pos = g.attributes.position, c = new Float32Array(pos.count * 3), I = [], q = (i) => -S + (i / N) * S * 2, col = new THREE.Color();
-  g.rotateX(-PI / 2); for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), y = planetH(at[0] + x, at[1] + z) - G.base; pos.setY(i, y - (hyp(x, z) < 900 ? 1.4 : 0)); }
-  g.computeVertexNormals(); const nn = g.attributes.normal; for (let i = 0; i < pos.count; i++) { col.set(planetCol(at[0] + pos.getX(i), pos.getY(i) + G.base, at[1] + pos.getZ(i), 1 - nn.getY(i))); c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
+  g.rotateX(-PI / 2); for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), y = G.far(x, z); pos.setY(i, y - (hyp(x, z) < 900 ? 1.4 : 0)); }
+  g.computeVertexNormals(); const nn = g.attributes.normal; for (let i = 0; i < pos.count; i++) { col.set(G.fcol(pos.getX(i), pos.getY(i), pos.getZ(i), 1 - nn.getY(i))); c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
   g.setAttribute("color", new THREE.BufferAttribute(c, 3)); const T = g.index.array; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x0 = q(i), x1 = q(i + 1), z0 = q(j), z1 = q(j + 1); if (x0 > -E && x1 < E && z0 > -E && z1 < E) continue; const k = (j * N + i) * 6; for (let m = 0; m < 6; m++) I.push(T[k + m]); }
   g.setIndex(I); const m = new THREE.MeshLambertMaterial({ vertexColors: true }), M = new THREE.Mesh(g, m); M.frustumCulled = false; M.userData.lod = false; w.scene.add(M); w.disposables.push(g, m);
 }
 // 지역 하나를 짓는 뼈대: 땅 · 먼 산 · 흩어진 바위 · 상륙 지점
 function make(id, at, o) {
-  const G = ground(at, o.pads, o.road, o.rc), def = {
+  const G = ground(at, o.pads, o.road, o.rc || D.rc, { grade: D.grade, sea: D.sea, seaC: D.seaC, ...(o.g || {}) }), def = {
     id, name: o.name, desc: o.desc, real: o.real || D.real, size: 300, ceiling: o.ceil || 210, seed: o.seed,
     env: { ...D.env, ...(o.env || {}) },
-    spawn: { pos: [o.spawn[0], G.h(...o.spawn) + 8, o.spawn[1]], yaw: Math.atan2(-(o.pts[0].x - o.spawn[0]), -(o.pts[0].z - o.spawn[1])) / DEG }, tracks: [], tracking: [], combat: { blue: o.spawn, red: [o.boss.x, o.boss.z], depots: [] }, boss: { pos: [o.boss.x, G.h(o.boss.x, o.boss.z) + 40, o.boss.z] }, height: G.h,
+    spawn: { pos: [o.spawn[0], G.h(...o.spawn) + 8, o.spawn[1]], yaw: Math.atan2(-(o.pts[0].x - o.spawn[0]), -(o.pts[0].z - o.spawn[1])) / DEG }, tracks: [], tracking: [], combat: { blue: o.spawn, red: [o.boss.x, o.boss.z], depots: [] }, boss: { pos: [o.boss.x, G.h(o.boss.x, o.boss.z) + 40, o.boss.z] }, height: G.h, ...(o.g && o.g.deck ? { land: (x, z) => (deckAt(o.g.deck, x, z) || [0])[0] > 0.98 } : {}),
     build(w) {
       const saved = w.rand; w.rand = rng(o.seed);
       try {
-        w.terrain(G.h, G.col, { flat: "dirt", flatTint: o.tint || D.tint || "1.02, 1.0, 1.0", rockTint: o.rtint || D.rtint, rockLo: 0.2, rockHi: 0.42, seg: w.quality === "low" ? 200 : 300 }); beyond(w, at, G);
+        w.terrain(G.h, G.col, { flat: o.flat || D.flat || "dirt", flatTint: o.tint || D.tint || "1.02, 1.0, 1.0", rockTint: o.rtint || D.rtint, rockLo: 0.2, rockHi: 0.42, seg: w.quality === "low" ? 200 : 300 }); beyond(w, at, G); if (D.sea !== undefined && !o.dry) w.water(D.sea - G.base, D.seaC || 0x1f5f7a);
         const K = { blink: new Blinkers(w), h: G.h }, sp = new Space([], [], { keep: [...o.pads.map(([x, z, r]) => [x, z, r * 0.95]), [o.spawn[0], o.spawn[1], 34]] });
-        landing(w, K, ...o.spawn); o.build(w, K, sp);
+        (o.pre || (() => {}))(w, K, sp); landing(w, K, ...o.spawn); o.build(w, K, sp);
         const r = w.rand, C = o.rocks || D.rocks; scatter(w, sp, 27, 520, (x, z) => {
-          const k = r() * 0.99 + 0.005, y = w.h(x, z), sl = Math.abs(w.h(x + 4, z) - w.h(x - 4, z)) + Math.abs(w.h(x, z + 4) - w.h(x, z - 4)); if (k > (o.few || 1) && k < 0.62 || !sp.free(x, z, 5) || sl > 9 || o.no && o.no(x, z, y)) return 0;
+          const k = r() * 0.99 + 0.005, y = w.h(x, z), sl = Math.abs(w.h(x + 4, z) - w.h(x - 4, z)) + Math.abs(w.h(x, z + 4) - w.h(x, z - 4)); if (k > (o.few || 1) && k < 0.62 || !sp.free(x, z, 5) || sl > 9 || o.no && o.no(x, z, y) || D.sea !== undefined && y < D.sea - G.base + 1.5 || D.grade && o.road && polyD([o.road], x, z) < 13 || o.g && o.g.deck) return 0;
           if (k < 0.4) { for (let i = 0; i < 3; i++) w.rock(x + (r() - 0.5) * 12, z + (r() - 0.5) * 12, 0.7 + r() * 1.6, pick(w, C)); return 7; }
           if (k < 0.62) { boulder(w, x, y + 1.2, z, 3 + r() * 5, 2.2 + r() * 3.4, 3 + r() * 5, pick(w, C), { ry: r() * 180 }); return 9; }
           return o.fill ? o.fill(w, x, z, y, k, r, sp) || 0 : 0;
