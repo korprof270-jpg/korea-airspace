@@ -90,7 +90,7 @@ function make(id, at, o) {
   const G = ground(at, o.pads, o.road, o.rc || D.rc, { grade: D.grade, sea: D.sea, seaC: D.seaC, ...(o.g || {}) }), def = {
     id, name: o.name, desc: o.desc, real: o.real || D.real, size: 300, ceiling: o.ceil || 210, seed: o.seed,
     env: { ...D.env, ...(o.env || {}) },
-    spawn: { pos: [o.spawn[0], G.h(...o.spawn) + 8, o.spawn[1]], yaw: Math.atan2(-(o.pts[0].x - o.spawn[0]), -(o.pts[0].z - o.spawn[1])) / DEG }, tracks: [], tracking: [], combat: { blue: o.spawn, red: [o.boss.x, o.boss.z], depots: [] }, boss: { pos: [o.boss.x, G.h(o.boss.x, o.boss.z) + 40, o.boss.z] }, height: G.h, ...(o.g && o.g.deck ? { land: (x, z) => (deckAt(o.g.deck, x, z) || [0])[0] > 0.98 } : {}),
+    spawn: { pos: [o.spawn[0], G.h(...o.spawn) + 8, o.spawn[1]], yaw: Math.atan2(-(o.pts[0].x - o.spawn[0]), -(o.pts[0].z - o.spawn[1])) / DEG }, tracks: [], tracking: [], combat: { blue: o.spawn, red: [o.boss.x, o.boss.z], depots: [] }, boss: { pos: [o.boss.x, G.h(o.boss.x, o.boss.z) + 40, o.boss.z] }, height: G.h, ...(o.wet !== undefined ? { wet: o.wet } : {}), ...(o.g && o.g.deck ? { land: (x, z) => (deckAt(o.g.deck, x, z) || [0])[0] > 0.98 } : {}),
     build(w) {
       const saved = w.rand; w.rand = rng(o.seed);
       try {
@@ -233,7 +233,7 @@ const PIT = (() => { const pr = (a, r) => [Math.cos(a) * r, Math.sin(a) * r], A 
 const ICE = make("mars_r5", AT.ice, {
   name: "극관 빙원", desc: "얼음에 묶인 조선소다. 갓 지은 함선들이 떠올라 지킨다", seed: 7305, real: "snow", rocks: [0xb8ccd8, 0xd4e2ea, 0x9ab4c4, 0x8a6a58],
   env: { sky: { top: 0x7a86a0, horizon: 0xe6d2c4, bottom: 0xb8c4d0 }, sunColor: 0xffeede, sun: 2.7, hemi: 0.68, hemiSky: 0xd4def0, hemiGround: 0x9aa8b8, fog: { color: 0xd8ccc8, near: 240, far: 2200 }, horizonGlow: 0x7a6a64, cloudLit: 0xf6eee8, cloudDark: 0x98a0b0 },
-  road: [[-240, 225], [-105, 110], [-20, 70], [60, 40], [120, -10], [190, -90], [110, -160], [40, -205]], rc: 0x9a8f88, tint: "1.0, 1.04, 1.1", rtint: "0.92, 1.05, 1.2", few: 0.7,
+  road: [[-240, 225], [-105, 110], [-20, 70], [60, 40], [120, -10], [190, -90], [110, -160], [40, -205]], g: { grade: 1 }, rc: 0x9a8f88, tint: "1.0, 1.04, 1.1", rtint: "0.92, 1.05, 1.2", few: 0.7,
   pads: [[-240, 225, 34], [-105, 110, 42], [60, 30, 62], [190, -90, 42], [40, -205, 50]], spawn: [-240, 225],
   pts: [{ x: -105, z: 110, nm: "통신 기지", site: "relay", tur: [[-28, 20], [28, -24]], u: ["frigate", "aa", "aa"] }, { x: 60, z: 30, nm: "조선 도크", site: "dock", tur: [[-44, 26], [42, 36], [44, -30]], u: ["frigate", "destroyer", "missiletank"] }, { x: 190, z: -90, nm: "빙하 발전소", site: "power", tur: [[-30, -24], [30, 24], [-34, 20]], u: ["destroyer", "frigate", "sniperbot"] }],
   boss: { hp: 9500, x: 40, z: -205, L: [{ unit: "cruiser", hp: 2, type: "ship", def: "b_hive", nm: "빙원의 모함 둥지" }, { unit: "destroyer", hp: 2.2, type: "ship", def: "b_halo", nm: "얼음 위의 원반" }] },

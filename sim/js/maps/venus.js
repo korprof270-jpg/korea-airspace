@@ -115,17 +115,18 @@ const LAVA = make("venus_r3", AT.lava, {
 
 // ══ 4 · 황산 호수 ══ 물 위의 정제소
 const ACID = make("venus_r4", AT.acid, {
-  name: "황산 호수", desc: "호수 위에 정제소를 세웠다. 다리와 탱크 사이에 방패 로봇이 서 있다", seed: 7404, few: 0.55, ceil: 200,
+  name: "황산 호수", desc: "호수 위에 정제소를 세웠다. 다리와 탱크 사이에 방패 로봇이 서 있다", seed: 7404, few: 0.55, ceil: 200, wet: 2.2,   /* 호수 면: 이 아래는 전차도 로봇도 들어가지 않는다 */
   env: { sky: { top: 0x8a7a2c, horizon: 0xf0dc84, bottom: 0x8a8238 }, fog: { color: 0xd8c468, near: 220, far: 1800 }, hemiGround: 0x7a7a34 },
   say: ["탱크 옆에 붙은 놈들은 탱크째 날려 버려. 대신 넌 멀리 떨어져 있고.", "방패 든 놈은 뒤로 돌아가야 뚫립니다."],
   pads: [[-262, 96, 34], [-120, 60, 34, 4], [10, -20, 62, 4], [150, 60, 40, 4], [90, -150, 54, 4]], spawn: [-262, 96],
   pts: [{ x: -120, z: 60, nm: "펌프장", site: "fuel", tur: [[-26, -18], [24, 20]], u: ["shieldbot", "aa", "lighttank"] }, { x: 10, z: -20, nm: "정제탑", site: "power", tur: [[-40, -24], [38, 30], [30, -38]], u: ["shieldbot", "shieldbot", "mortarbot", "sniperbot"] }, { x: 150, z: 60, nm: "저장 구역", site: "bunker", tur: [[-28, 18], [28, 14], [6, -30]], u: ["shieldbot", "mortarbot", "aa", "missiletank"] }],
   boss: { hp: 8500, x: 90, z: -150, L: [{ unit: "destroyer", hp: 2.2, type: "ship", def: "n_gyro", nm: "호수 위의 고리" }, { unit: "mech", hp: 1.3, scale: 1.7, type: "ground", def: "n_knight", nm: "정제소의 방패 기사" }] },
   build(w, K, sp) {
-    const Y = -11 - venusH(...AT.acid); { const g = new THREE.CircleGeometry(300, 48); g.rotateX(-PI / 2); const m = new THREE.MeshPhongMaterial({ color: 0xb8a828, emissive: 0x3a3408, specular: 0xfff0b0, shininess: 70, transparent: true, opacity: 0.9 }); const M = new THREE.Mesh(g, m); M.position.y = Y; M.userData.lod = false; w.scene.add(M); w.disposables.push(g, m); }
-    // 인공 섬 넷레: 콘크리트 둑
-    for (const [x, z, r] of [[-120, 60, 30], [10, -20, 54], [150, 60, 35], [90, -150, 47]]) for (let i = 0; i < Math.round(r * 0.7); i++) { const n = Math.round(r * 0.7), a = i / n * PI * 2; w.box(x + Math.cos(a) * r * 1.02, Y - 8, z + Math.sin(a) * r * 1.02, 2.4, 13.4 + (i % 4 ? 0 : 1), r * 2 * PI / n * 0.98, 0x857a5c, { ry: -a / DEG, mat: "std:concrete", tile: 4 }); }
-    const y = 4; for (const [a, b] of [[[-226, 84], [-152, 68]], [[-88, 46], [-44, 4]], [[64, 0], [118, 42]], [[46, -62], [66, -108]], [[138, 24], [112, -106]]]) trussBridge(w, K, a, b, y + 1, { width: 11, height: 7, drop: 18 });
+    const Y = 1.6; /* 섬(4m)보다 낮게 */ { const g = new THREE.CircleGeometry(300, 48); g.rotateX(-PI / 2); const m = new THREE.MeshPhongMaterial({ color: 0xb8a828, emissive: 0x3a3408, specular: 0xfff0b0, shininess: 70, transparent: true, opacity: 0.9 }); const M = new THREE.Mesh(g, m); M.position.y = Y; M.userData.lod = false; w.scene.add(M); w.disposables.push(g, m); }
+    const BR = [[[-226, 84], [-152, 68]], [[-88, 46], [-44, 4]], [[64, 0], [118, 42]], [[46, -62], [66, -108]], [[138, 24], [112, -106]]];
+    // 인공 섬 둘레: 콘크리트 둑
+    for (const [x, z, r] of [[-120, 60, 30], [10, -20, 54], [150, 60, 35], [90, -150, 47]]) for (let i = 0; i < Math.round(r * 0.7); i++) { const n = Math.round(r * 0.7), a = i / n * PI * 2; if (BR.some(([p, q]) => [p, q].some((e) => hyp(e[0] - x, e[1] - z) < r * 1.8 && Math.abs(Math.atan2(Math.sin(Math.atan2(e[1] - z, e[0] - x) - a), Math.cos(Math.atan2(e[1] - z, e[0] - x) - a))) * r < 11))) continue; /* 다리 앞은 터 둔다 */ w.box(x + Math.cos(a) * r * 1.02, Y - 8, z + Math.sin(a) * r * 1.02, 2.4, 13.4 + (i % 4 ? 0 : 1), r * 2 * PI / n * 0.98, 0x857a5c, { ry: -a / DEG, mat: "std:concrete", tile: 4 }); }
+    const y = 4; for (const [a, b] of BR) trussBridge(w, K, a, b, y + 1, { width: 11, height: 7, drop: 18 });
     // 정제탑 · 배관 다리 · 탱크
     for (const [x, z, h, r] of [[-6, -52, 46, 5], [12, -58, 58, 6], [32, -54, 40, 4.4], [-24, -44, 34, 4]]) { w.cyl(x, y - 1, z, r, h, 0x8a7a58, { mat: "std:panel", tile: 4 }); for (let i = 1; i < 6; i++) w.cyl(x, y + h * i / 6, z, r + 0.9, 0.5, IRON, { col: false, mat: "std:panel", tile: 3 }); w.cyl(x, y + h - 1, z, r * 0.6, 5, 0x5a4e3a, { col: false }); K.blink.add(x, y + h + 6, z, EN, 0.5, x & 1); sp.take(x, z, r + 4); }
     for (const [a, b, h] of [[[12, -52], [150, 40], 15], [[-24, -40], [-116, 48], 13], [[28, -58], [84, -126], 16]]) for (const o of [-1.6, 1.6]) { w.pipe(a[0] + o, h, a[1] + o, b[0] + o, h, b[1] + o, 1.1, o < 0 ? 0xa88a3a : 0x7a6a50, { mat: "std:panel", tile: 3 }); if (o < 0) for (let i = 1; i < 6; i++) { const t = i / 6, x = lerp(a[0], b[0], t), z = lerp(a[1], b[1], t); lattice(w, x, Math.min(w.h(x, z), 4) - 2, z, h - Math.min(w.h(x, z), 4) + 1, 1.6, RUST); } }

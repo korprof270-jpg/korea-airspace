@@ -1566,9 +1566,13 @@ function allySupport(B, P) {
   let n = 0; if (!B.hex) for (const f of B.F) { if (!f.mine || f.id === 0 || !fleetAlive(B, f)) continue; if (n++ >= 1) break; f.sup = B.t; f.ord = { k: "atk", tf: -1, tgt: id, src: "ai", t: B.t, then: null }; }
   P.sup = B.t;
 }
+const isCapOrSta = (s) => s.k === "sta" || CAPK.includes(s.k);
 function spawnWave(B, sd, size, o = {}) {
-  const sg = sd ? -1 : 1, list = WAVES[size] || WAVES.mid, flank = o.flank, z = flank ? (rnd(B) < 0.5 ? 1 : -1) * 2800 : (rnd(B) - 0.5) * 2600;
-  const x0 = o.far ? (sd ? 5300 : -5300) : flank ? 800 : (sd ? 4200 : -4200), x = flank ? x0 : warpAt(B, sd, x0), y = (rnd(B) - 0.5) * 500;
+  const sg = sd ? -1 : 1, list = WAVES[size] || WAVES.mid, flank = o.flank; let z = flank ? (rnd(B) < 0.5 ? 1 : -1) * 2800 : (rnd(B) - 0.5) * 2600;
+  const x0 = o.far ? (sd ? 5300 : -5300) : flank ? 800 : (sd ? 4200 : -4200), x = flank ? x0 : warpAt(B, sd, x0), y0 = (rnd(B) - 0.5) * 500; let y = y0;
+  if (!flank && !o.at) {   // 기지나 다른 배 위로 나오지 않게 가장 빈 자리를 고른다
+    let bs = -1; const z0 = z; for (const dy of [0, 700, -700]) for (const dz of [0, 900, -900, 1800, -1800]) { const zz = clamp(z0 + dz, -2300, 2300); let m = 1300; for (const s of B.S) if (!s.dead && !(s.warp > 0) && isCapOrSta(s)) for (let i = -1; i <= 1; i++) m = Math.min(m, Math.hypot(s.x - x - i * sg * 260, s.y - y0 - dy, s.z - zz - i * 700) - s.r); m -= Math.abs(dz) * 0.06 + Math.abs(dy) * 0.12; if (m > bs) { bs = m; z = zz; y = y0 + dy; } }
+  }
   const out = [];
   const q0 = o.at === "esc" && B.esc >= 0 ? B.S[B.esc] : null, qs = rnd(B) < 0.5 ? -1 : 1; if (o.at && (!q0 || q0.dead)) return out;
   list.forEach((tpl, i) => {

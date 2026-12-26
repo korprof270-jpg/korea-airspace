@@ -1,25 +1,31 @@
 // 점령전의 작전 상황 (planetwar.js 가 부른다)
 //  · RoadNav: 지역 맵의 길(map.siege.road)과 막히지 않은 땅을 8m 격자로 떠서 전차가 다닐 길을 찾는다. 길 위가 가장 싸므로 되도록 길로 다닌다
 //  · 성문과 대형: 요새 성문(gate)이 부서져야 안쪽 전차대가 나온다. 수비대는 병과마다 줄을 맞춰 서 있다가(form) 가까운 부대부터 차례로 움직인다(release)
+//  · 지형 배치(terrain · post · patrol): 길 양옆 높은 턱과 지붕에는 포탑 · 저격 로봇, 큰길에는 전차 순찰대, 길목 하늘에는 드론
 //  · Ops: 전차 대열 증원 · 이동 중 매복 · 지휘소의 지원 호출 · 아군 폭격. 한꺼번에 살아 있는 적은 CAP 를 넘지 않고, 남은 수비대는 길로 뒤따라 들어온다
 import * as THREE from "../../vendor/three.module.min.js";
-const V3 = THREE.Vector3, _p = new V3(), clamp = (v, a, b) => (v < a ? a : v > b ? b : v), rnd = (a, b) => a + Math.random() * (b - a), hyp = Math.hypot;
+const V3 = THREE.Vector3, _p = new V3(), _q = new V3(), clamp = (v, a, b) => (v < a ? a : v > b ? b : v), rnd = (a, b) => a + Math.random() * (b - a), hyp = Math.hypot;
 export const TANK = new Set(["tank", "lighttank", "heavytank", "missiletank"]);
 const CS = 8, HALF = 272, N = Math.round(HALF * 2 / CS), CAP = 38;
 
 export class RoadNav {
-  constructor(w, road) {
+  constructor(w, road, pts = []) {
     this.w = w; this.road = road && road.length > 1 ? road : null; this.cost = new Float32Array(N * N); this.y = new Float32Array(N * N); this.on = new Uint8Array(N * N);
     for (let k = 0; k < N * N; k++) this.y[k] = w.def.land ? w.def.height(this.cx(k), this.cz(k)) : w.h(this.cx(k), this.cz(k));
     const land = w.def.land, H = (x, z, y) => (land ? (land(x, z) ? w.def.height(x, z) : y) : w.h(x, z)); /* 뜬 갑판: 허공 쪽은 경사로 치지 않는다 */
     for (let k = 0; k < N * N; k++) {
       const x = this.cx(k), z = this.cz(k), y = this.y[k], s = Math.max(Math.abs(H(x + 4, z, y) - H(x - 4, z, y)), Math.abs(H(x, z + 4, y) - H(x, z - 4, y))) / 8, rd = this.road ? this.dist(x, z) : 99;
-      let ok = s < (rd < 6 ? 0.75 : 0.5) && !(w.waterY !== undefined && y <= w.waterY + 0.6) && !(w.def.land && !w.def.land(x, z)); if (ok) ok = !w.col.blocked(_p.set(x, y + 3.4, z), rd < 6 ? 1.9 : 2.6);
+      let ok = s < (rd < 6 ? 0.75 : 0.5) && !(w.def.wet !== undefined && y <= w.def.wet) && !(w.waterY !== undefined && y <= w.waterY + 0.6) && !(w.def.land && !w.def.land(x, z)); if (ok) ok = !w.col.blocked(_p.set(x, y + 3.4, z), rd < 6 ? 1.9 : 2.6);
       this.on[k] = rd < 6 ? 1 : 0; this.cost[k] = ok ? (rd < 6 ? 1 : rd < 14 ? 2.4 : 4.2) + s * 6 : 0;
     }
     // 이어진 땅끼리 번호를 매긴다. 건물 사이에 갇힌 작은 자리(30칸 미만)는 전차가 못 쓰는 땅으로 친다
-    this.cp = new Int16Array(N * N); this.sz = [0]; const { cost, y, cp } = this, Q = []; for (let s = 0; s < N * N; s++) { if (!cost[s] || cp[s]) continue; const id = this.sz.length; let n = 0; Q.length = 0; Q.push(s); cp[s] = id; const L = []; while (Q.length) { const k = Q.pop(); L.push(k); n++; const i = k % N; for (const q of [i ? k - 1 : -1, i < N - 1 ? k + 1 : -1, k - N, k + N]) if (q >= 0 && q < N * N && cost[q] && !cp[q] && Math.abs(y[q] - y[k]) <= 4.6) { cp[q] = id; Q.push(q); } } if (n < 30) { for (const k of L) cost[k] = 0; n = 0; } this.sz.push(n); }
+    this.cp = new Int16Array(N * N); this.pts = pts; this.label(true);
     this.g = new Float32Array(N * N); this.from = new Int32Array(N * N); this.heap = [];
+  }
+  // 이어진 땅 번호를 다시 매긴다 (성문이 닫히거나 열릴 때마다). trim: 처음 한 번, 너무 작은 땅은 지운다
+  label(trim) {
+    this.cp.fill(0); this.sz = [0]; const { cost, y, cp, pts } = this, Q = []; for (let s = 0; s < N * N; s++) { if (!cost[s] || cp[s]) continue; const id = this.sz.length; let n = 0; Q.length = 0; Q.push(s); cp[s] = id; const L = []; while (Q.length) { const k = Q.pop(); L.push(k); n++; const i = k % N; for (const q of [i ? k - 1 : -1, i < N - 1 ? k + 1 : -1, k - N, k + N]) if (q >= 0 && q < N * N && cost[q] && !cp[q] && Math.abs(y[q] - y[k]) <= 4.6) { cp[q] = id; Q.push(q); } }
+      if (trim && n < 30 && !(n >= 10 && L.some((k) => pts.some((p) => hyp(this.cx(k) - p.x, this.cz(k) - p.z) < 24)))) { for (const k of L) cost[k] = 0; n = 0; } /* 좁은 섬 위의 진지는 작아도 쓴다 */ this.sz.push(n); }
   }
   cx(k) { return ((k % N) + 0.5) * CS - HALF; }
   cz(k) { return (((k / N) | 0) + 0.5) * CS - HALF; }
@@ -48,7 +54,7 @@ export class RoadNav {
 }
 
 export class Ops {
-  constructor(m) { this.m = m; this.nav = new RoadNav(m.s.world, m.sg.road); this.bombs = []; this.jets = null; this.wait = []; this.used = new Set(); this.pops = []; this.F = m.s.world.forts || []; this.pl = []; this.falls = []; }
+  constructor(m) { this.m = m; this.nav = new RoadNav(m.s.world, m.sg.road, m.pts); this.bombs = []; this.jets = null; this.wait = []; this.used = new Set(); this.pops = []; this.F = m.s.world.forts || []; this.pl = []; this.falls = []; }
   get alive() { let n = 0; for (const a of this.m.combat.actors) if (a.alive && a.team === 1 && (a.kind === "bot" || a.unit && a.unit.root === a)) n++; return n; }
   // 새 진지: 수비대는 맵이 정한 부대의 세 배. 다 세우지 않고 일부는 길로 뒤따라 온다
   garrison(P) {
@@ -61,7 +67,7 @@ export class Ops {
     const w = this.m.s.world, F = this.F[this.m.pi], a0 = F ? F.ang : Math.atan2(this.m.cur.z - P.z, this.m.cur.x - P.x), R = F ? F.R : 56, res = L.map(() => null), took = this.took || (this.took = []), q = _p, blk = [...P.T, P.core].filter(Boolean);
     const G = { tank: [], gun: [], bot: [] }; L.forEach((u, i) => { if (/frigate|destroyer|cruiser|carrier/.test(u)) return; G[u === "missiletank" || u === "mortarbot" || u === "aa" ? "gun" : TANK.has(u) ? "tank" : "bot"].push(i); });
     const SH = { tank: [[0, -9], [0, 9], [-19, -9], [-19, 9]], wedge: [[0, 0], [-14, -14], [-14, 14], [-28, 0]], gun: [[0, -24], [0, -8], [0, 8], [0, 24]], bot: [[0, -21], [0, -7], [0, 7], [0, 21]] }; let no = 0;
-    const land = w.def.land, H = (x, z) => (land ? w.def.height(x, z) : w.h(x, z)), fit = (x, z, tank) => { if (Math.abs(x) > 262 || Math.abs(z) > 262 || land && !land(x, z)) return false; if (tank && !this.nav.cost[this.nav.at(x, z)]) return false; const y = H(x, z); if (w.waterY !== undefined && y < w.waterY + 0.8 || Math.abs(H(x + 4, z) - H(x - 4, z)) > 4.4 || Math.abs(H(x, z + 4) - H(x, z - 4)) > 4.4) return false; if (w.col.blocked(q.set(x, y + 3.4, z), tank ? 3 : 2.4)) return false; for (const t of took) if (hyp(t[0] - x, t[1] - z) < 13.2) return false; for (const b of blk) if (hyp(b.pos.x - x, b.pos.z - z) < 9) return false; return true; };
+    const land = w.def.land, H = (x, z) => (land ? w.def.height(x, z) : w.h(x, z)), fit = (x, z, tank) => { if (Math.abs(x) > 262 || Math.abs(z) > 262 || land && !land(x, z)) return false; if (tank && !this.nav.cost[this.nav.at(x, z)]) return false; const y = H(x, z); if (w.def.wet !== undefined && y < w.def.wet || w.waterY !== undefined && y < w.waterY + 0.8 || Math.abs(H(x + 4, z) - H(x - 4, z)) > 4.4 || Math.abs(H(x, z + 4) - H(x, z - 4)) > 4.4) return false; if (w.col.blocked(q.set(x, y + 3.4, z), tank ? 3 : 2.4)) return false; for (const t of took) if (hyp(t[0] - x, t[1] - z) < 13.2) return false; for (const b of blk) if (hyp(b.pos.x - x, b.pos.z - z) < 9) return false; return true; };
     for (const k of ["tank", "gun", "bot"]) for (let i = 0; i < G[k].length; i += 4) {
       const I = G[k].slice(i, i + 4), S = k === "tank" && no % 2 ? SH.wedge : SH[k], ot = out || k === "tank" && no === 1 && F && F.gate ? 1 : 0, want = ot ? R + 34 : k === "tank" ? R - 22 : k === "gun" ? 6 : R - 34; let best = null, bs = -1e9;
       for (let da = 0; da <= 12; da++) for (const sg of da ? [1, -1] : [1]) for (let r = ot ? R + 26 : -6; r <= (ot ? R + 62 : R - 10); r += 6) for (const tw of [0, 0.5, -0.5]) {
@@ -74,6 +80,57 @@ export class Ops {
     for (const k of ["tank", "gun", "bot"]) { let g = -1; for (const i of G[k]) { if (res[i]) continue; for (const [r, v] of C) { const x = P.x + fx * r - fz * v, z = P.z + fz * r + fx * v; if (!fit(x, z, k === "tank")) continue; if (g < 0) g = no++; res[i] = { p: new V3(x, w.h(x, z), z), b: a0, g, k }; took.push([x, z]); break; } } }
     return res;
   }
+  // ── 지형에 맞춘 배치 ── 이 진지로 들어가는 길을 훑어 어디에 무엇을 둘지 정한다
+  //  · 길 양옆의 높은 턱 · 지붕: 포탑과 저격 로봇이 내려다본다  · 길: 전차 순찰대가 줄지어 오간다  · 길 위 하늘: 드론이 우리 편대와 맞붙는다
+  //  늘리는 것이 아니라 진지 안에 서 있던 수비대에서 덜어 내어 내보낸다
+  terrain(P, L, i) {
+    const m = this.m, w = m.s.world, F = this.F[i], R = F ? F.R : 52, a = m.cur, n = this.nav, S = []; let W = [[a.x, a.z], [P.x, P.z]];
+    if (n.road) { const rd = n.road, nr = (x, z) => { let b = 1e9, q = 0; for (let k = 1; k < rd.length; k++) { const [ax, az] = rd[k - 1], dx = rd[k][0] - ax, dz = rd[k][1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = hyp(x - ax - dx * t, z - az - dz * t); if (d < b) { b = d; q = k - 1 + t; } } return q; }, at = (q) => { const k = Math.min(rd.length - 2, q | 0), t = q - k; return [rd[k][0] + (rd[k + 1][0] - rd[k][0]) * t, rd[k][1] + (rd[k + 1][1] - rd[k][1]) * t]; }, q0 = nr(a.x, a.z), q1 = nr(P.x, P.z), sg = q1 > q0 ? 1 : -1; W = [at(q0)]; for (let k = sg > 0 ? Math.floor(q0) + 1 : Math.ceil(q0) - 1; sg > 0 ? k < q1 : k > q1; k += sg) W.push(rd[k].slice(0, 2)); W.push(at(q1)); }
+    for (let k = 1; k < W.length; k++) { const [x0, z0] = W[k - 1], dx = W[k][0] - x0, dz = W[k][1] - z0, l = hyp(dx, dz); for (let d = 0; d < l; d += 8) S.push([x0 + dx * d / l, z0 + dz * d / l, dx / l, dz / l]); }
+    const land = w.def.land, H = (x, z) => (land ? (land(x, z) ? w.def.height(x, z) : -999) : w.h(x, z)), top = (x, z, y) => { for (let q = y + 46; q > y + 8; q -= 1.5) if (w.col.solidAt(_p.set(x, q, z), 0.8)) return q + 0.8; return -999; }, C = [];
+    const near = (x, z) => this.m.pts.some((q, k) => hyp(q.x - x, q.z - z) < ((this.F[k] || { R: 44 }).R) + 7);
+    for (const [x, z, fx, fz] of S) {
+      if (hyp(x - a.x, z - a.z) < 40 || hyp(x - P.x, z - P.z) < R + 4) continue; const y0 = H(x, z); if (y0 < -900) continue;
+      for (const sd of [1, -1]) for (let o = 14; o <= 74; o += 4) {
+        const X = x - fz * o * sd, Z = z + fx * o * sd; if (Math.abs(X) > 262 || Math.abs(Z) > 262 || near(X, Z)) continue; const g = H(X, Z); if (g < -900 || w.waterY !== undefined && g < w.waterY + 1) continue; let y = g, roof = 0; const flat = Math.abs(H(X + 3, Z) - H(X - 3, Z)) < 3 && Math.abs(H(X, Z + 3) - H(X, Z - 3)) < 3;
+        if (g - y0 < 6 || !flat || w.col.solidAt(_p.set(X, g + 4, Z), 2.4)) { const t = top(X, Z, Math.max(g, y0)); if (t < -900) continue; const e = [top(X + 2.6, Z, y0), top(X - 2.6, Z, y0), top(X, Z + 2.6, y0), top(X, Z - 2.6, y0)]; if (e.some((v) => Math.abs(v - t) > 1.6)) continue; y = t; roof = 1; }
+        const up = y - y0; if (up < 6 || up > 50) continue; const from = new V3(X, y + 6, Z); if (!w.col.visible(from, _q.set(x, y0 + 9, z), 2)) continue;
+        C.push({ x: X, z: Z, y, roof, sd, up, rx: x, rz: z, s: 30 - Math.abs(o - 26) * 0.5 - Math.abs(up - 16) * 0.5 - roof * 3 }); break;
+      }
+    }
+    C.sort((p, q) => q.s - p.s); const X = [], far = (q, L2, d) => L2.every((t) => hyp(t.x - q.x, t.z - q.z) > d), want = Math.min(4, 2 + (m.lv >= 4 ? 1 : 0) + (i ? 1 : 0)); for (const alt of [1, 0]) for (const q of C) { if (X.length >= want) break; if (!X.includes(q) && far(q, X, 30) && (!alt || !X.length || X[X.length - 1].sd !== q.sd)) X.push(q); }
+    const N = C.filter((q) => !q.roof && far(q, X, 16)).reduce((l, q) => (l.length < 2 && far(q, l, 24) ? [...l, q] : l), []);
+    // 순찰로: 출발지 쪽 길목에서 성문 앞까지
+    let path = null; { const A = S.find(([x, z]) => hyp(x - a.x, z - a.z) > 34), B = [...S].reverse().find(([x, z]) => hyp(x - P.x, z - P.z) > R + 13); if (A && B) { const k0 = n.snap(A[0], A[1]), k1 = k0 < 0 ? -1 : n.snap(B[0], B[1], null, n.cp[k0]); const q = n.find(k0, k1); if (q && q.length > 5) path = q; }
+      if (!path && n.road) {   /* 앞길이 짧거나 막혀 있으면 진지 옆을 지나는 도로에서 가장 긴 토막 */
+        let b = null, cur = []; const rd = n.road, end = () => { if (cur.length > (b ? b.length : 6)) b = cur; cur = []; }; for (let k = 1; k < rd.length; k++) { const [x0, z0] = rd[k - 1], l = hyp(rd[k][0] - x0, rd[k][1] - z0); for (let d = 0; d < l; d += 6) { const x = x0 + (rd[k][0] - x0) * d / l, z = z0 + (rd[k][1] - z0) * d / l, dp = hyp(x - P.x, z - P.z), c = n.at(x, z); if (dp > R + 13 && dp < 175 && hyp(x - a.x, z - a.z) > 30 && Math.abs(x) < 262 && Math.abs(z) < 262 && n.cost[c]) { if (cur[cur.length - 1] !== c) cur.push(c); } else end(); } } end();
+        if (b) { const q = n.find(b[0], b[b.length - 1]); if (q && q.length > 5) path = q; } } }
+    // 하늘: 진지 앞 길목 위
+    { const B = [...S].reverse().find(([x, z]) => hyp(x - P.x, z - P.z) > R + 34) || S[S.length >> 1] || [P.x, P.z]; let y = -999; for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) y = Math.max(y, w.h(B[0] + u * 16, B[1] + v * 16)); this.air = new V3(B[0], Math.max(y + 34, P.v.y + 34), B[1]); }
+    // 수비대에서 덜어 낸다: 포탑 수만큼, 그리고 전차 넷은 순찰로
+    for (let k = L.length - 1, d = X.length; k > 1 && d > 0; k--) if (!/frigate|destroyer|cruiser|carrier|sniper/.test(L[k])) { L.splice(k, 1); d--; }
+    const T = []; if (path) { const pick = (Q) => { for (let k = Q.length - 1; k >= 0 && T.length < 4; k--) if (/^(tank|lighttank|heavytank)$/.test(Q[k])) T.push(Q.splice(k, 1)[0]); }; pick(L); pick(this.wait); }
+    return { X, N, T, path };
+  }
+  // 저격 로봇은 턱 위에, 포탑은 턱과 지붕에
+  post(P, L, FM, TR) {
+    const m = this.m, c = m.combat; let k = 0; L.forEach((u, j) => { const q = u === "sniperbot" && !(P.hi && P.hi.length) && TR.N[k]; if (!q) return; k++; FM[j] = { p: new V3(q.x, q.y, q.z), b: Math.atan2(q.rz - q.z, q.rx - q.x), keep: 1 }; });
+    P.X = TR.X.map((q) => { const a = c.spawnTurret(q.x, q.z, 1, { name: q.roof ? "옥상 포탑" : "절벽 포탑", hp: 120 * m.hpK, range: 95 + m.lv * 2, y: q.y }); a.pw = null; return a; }); if (k) this.nHi = k;
+    const both = TR.X.some((q) => q.sd > 0) && TR.X.some((q) => q.sd < 0), rf = TR.X.filter((q) => q.roof).length; const t = TR.X.length > 1 && rf * 2 > TR.X.length ? ["o", "길가 지붕마다 포탑이 있습니다. 하나씩 끄면서 가세요."] : both ? ["c", "길 양쪽 턱에 포탑이 있어. 한쪽부터 끄고 지나가."] : TR.X.length ? ["c", "길 옆 높은 데서 포탑이 내려다봐. 그것부터 꺼."] : TR.path && TR.T.length > 1 ? ["o", "큰길로 전차가 순찰을 돕니다. 뒤를 잡으면 쉬워요."] : null; if (t) m._say(t[0], t[1], 7);
+  }
+  // 턱 위에 선 저격 로봇: 그 자리를 떠나지 않는다
+  perch(a, o) { const n = this.pl; this.pl = []; this.hold(a, { ...o, g: 0, k: "bot" }); this.pl = n; }
+  // 순찰대: 길을 따라 줄지어 오간다. 조종사가 다가오거나 맞으면 싸움으로 넘어간다
+  patrol(P, TR) {
+    this.pt = null; const m = this.m, n = this.nav, Q = TR.path; if (!Q || TR.T.length < 2) { for (const u of TR.T) { const a = m._unit(u, P, 3, null); if (a) P.U.push(a); } return; }
+    const mid = Q.length >> 1, O = []; TR.T.forEach((u, i) => { const k = Q[clamp(mid + 3 - i * 2, 0, Q.length - 1)], x = n.cx(k), z = n.cz(k), a = m._unit(u, P, i, null, new V3(x, m.s.world.h(x, z), z)); if (a) { P.U.push(a); O.push(a); const t = Q[Math.min(Q.length - 1, clamp(mid + 3 - i * 2, 0, Q.length - 1) + 1)]; a.unit.yaw = Math.atan2(-(n.cx(t) - x), -(n.cz(t) - z)); a.unit.group.rotation.y = a.unit.yaw; } }); this.pt = { L: O, Q, d: 1, t: 0 };
+  }
+  _patrol(dt, me) {
+    const p = this.pt; if (!p) return; const n = this.nav, L = p.L.filter((a) => a.alive); if (!L.length || L.some((a) => { const d = hyp(a.pos.x - me.x, a.pos.z - me.z); return d < 78 || d < 130 && a.hp < a.maxHp * 0.9; })) {   /* 멀리서 날아온 함대 포탄에는 대열을 지킨다 */ for (const a of L) { a.unit.march = null; a.unit.pat = null; a.unit.home.copy(a.unit.group.position); } this.pt = null; return; }
+    const Q = p.Q, e = p.d > 0 ? Q.length - 1 : 0, O = p.d > 0 ? L : L.slice().reverse(); p.t += dt; O.forEach((a, i) => { const k = Q[clamp(e - p.d * i * 2, 0, Q.length - 1)]; a.unit.march = { x: n.cx(k), z: n.cz(k) }; }); const f = O[0].unit.group.position; if (hyp(f.x - n.cx(Q[e]), f.z - n.cz(Q[e])) < 15 || p.t > 60) { p.d = -p.d; p.t = 0; }
+  }
+  // 드론이 맞붙는 하늘. 성문이 뚫리면 싸움이 진지 위로 옮겨 간다
+  airAt() { return this.opT === undefined && this.air || !this.P || this.P.gate ? (this.opT === undefined ? this.air : null) : this.t < 60 ? this.air : null; }
   // 대형 자리에 세운다: 풀릴 때까지 그 자리에서 앞을 보고 쏘기만 한다
   hold(a, o) { const u = a.unit; if (!u) return; u.hold = o.b; u.slot = { x: o.p.x, z: o.p.z }; { const g = u.group.position, dx = o.p.x - g.x, dy = o.p.y - g.y, dz = o.p.z - g.z; g.copy(o.p); a.pos.x += dx; a.pos.y += dy; a.pos.z += dz; } u.yaw = Math.atan2(-Math.cos(o.b), -Math.sin(o.b)); u.group.rotation.y = u.yaw; u.home.copy(o.p); (this.pl[o.g] || (this.pl[o.g] = { L: [], k: o.k, t: -1 })).L.push(a); }
   // 부대를 하나씩 푼다: 성문이 부서졌거나, 맞았거나, 조종사가 가까이 왔을 때. 한 부대 안에서도 앞에서부터 조금씩 늦게 움직인다
@@ -87,22 +144,33 @@ export class Ops {
     const F = this.F[i], g = F && F.gate; if (!g) return null; const m = this.m, w = m.s.world, c = m.combat, S = this.gm || (this.gm = { b: new THREE.BoxGeometry(1, 1, 1), M: {} }), mt = (h, e) => S.M[h + "" + e] || (S.M[h + "" + e] = e ? new THREE.MeshBasicMaterial({ color: h }) : new THREE.MeshStandardMaterial({ color: h, roughness: 0.72, metalness: 0.45 })), G = new THREE.Group(), lv = []; G.position.set(g.x, g.y, g.z); G.rotation.y = -g.a;
     for (const s of [-1, 1]) { const L = new THREE.Group(); L.position.z = s * g.w / 4; const B = (x, y, z, a, b, d, h, e = 0) => { const q = new THREE.Mesh(S.b, mt(h, e)); q.position.set(x, y, z); q.scale.set(a, b, d); q.castShadow = !e; L.add(q); }; const H = g.h, W = g.w / 2 - 0.1; B(0, H / 2 - 1, 0, 1.3, H + 2, W, 0x4a4d52); B(0.75, H / 2, 0, 0.5, H * 0.92, W * 0.9, 0x5e5a54); for (const y of [0.16, 0.5, 0.84]) B(1.05, H * y, 0, 0.6, 0.9, W, 0x33363b); for (const z of [-0.36, 0, 0.36]) B(1.05, H / 2, W * z, 0.55, H * 0.94, 0.7, 0x3a3d42); B(1.2, H * 0.67, 0, 0.3, 0.7, W * 0.7, 0xb8862a); B(1.2, H * 0.33, 0, 0.3, 0.35, W * 0.7, 0xff8a4a, 1); G.add(L); lv.push(L); }
     w.scene.add(G); const q = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), -g.a), col = w.col.addBox(new V3(g.x, g.y + g.h / 2 - 1, g.z), new V3(1.2, g.h / 2 + 1, g.w / 2), q), a = c.addProp(new THREE.Object3D(), { name: "성문", team: 1, radius: 5.5, hitR: 5, hp: 430 * m.hpK, maxHp: 430 * m.hpK, collider: col }); a.pos.set(g.x, g.y + g.h * 0.5, g.z); col.owner = a; a.pwGate = 1; a.leaf = lv; a.grp = G; a.gi = i;
-    a.nk = []; const n = this.nav, X = Math.cos(g.a), Z = Math.sin(g.a); for (let k = 0; k < N * N; k++) { const dx = n.cx(k) - g.x, dz = n.cz(k) - g.z, u = dx * X + dz * Z, v = -dx * Z + dz * X; if (Math.abs(u) < 7 && Math.abs(v) < g.w / 2 + 6 && n.cost[k]) { a.nk.push([k, n.cost[k]]); n.cost[k] = 0; } } (this.gates || (this.gates = [])).push(a); return a;
+    a.nk = []; const n = this.nav, X = Math.cos(g.a), Z = Math.sin(g.a); for (let k = 0; k < N * N; k++) { const dx = n.cx(k) - g.x, dz = n.cz(k) - g.z, u = dx * X + dz * Z, v = -dx * Z + dz * X; if (Math.abs(u) < 7 && Math.abs(v) < g.w / 2 + 6 && n.cost[k]) { a.nk.push([k, n.cost[k]]); n.cost[k] = 0; } } (this.gates || (this.gates = [])).push(a); n.label(); return a;
   }
-  opened(a) { for (const [k, c] of a.nk) this.nav.cost[k] = c; this.opT = 0; this.falls.push({ a, t: 0 }); const m = this.m, p = a.pos; m.s.fx.destroy(p, 3); if (m.s.fx.dust) m.s.fx.dust(p, 2.6); m._say(m.pi % 2 ? "o" : "c", m.pi === 0 ? "문 열렸다! 안에 있던 전차가 나올 거야." : m.pi === 1 ? "성문이 뚫렸어요. 이제 포대를 끄면 됩니다." : "마지막 문이야. 안쪽 포대만 정리하자."); m.s.hud.toast("성문 돌파", "#ffe2a0", 2, 28); for (const p2 of this.pl) if (p2 && !p2.go && p2.k === "tank" && p2.t < 0) { p2.t = 0; break; } }
+  opened(a) { for (const [k, c] of a.nk) this.nav.cost[k] = c; this.nav.label(); this.opT = 0; this.falls.push({ a, t: 0 }); const m = this.m, p = a.pos; m.s.fx.destroy(p, 3); if (m.s.fx.dust) m.s.fx.dust(p, 2.6); m._say(m.pi % 2 ? "o" : "c", m.pi === 0 ? "문 열렸다! 안에 있던 전차가 나올 거야." : m.pi === 1 ? "성문이 뚫렸어요. 이제 포대를 끄면 됩니다." : "마지막 문이야. 안쪽 포대만 정리하자."); m.s.hud.toast("성문 돌파", "#ffe2a0", 2, 28); for (const p2 of this.pl) if (p2 && !p2.go && p2.k === "tank" && p2.t < 0) { p2.t = 0; break; } }
   _fall(dt) { for (const f of this.falls) { f.t += dt; const u = Math.min(1, f.t / 1.1), e = u * u; f.a.leaf.forEach((L, i) => { L.rotation.z = e * (1.45 + i * 0.06); L.rotation.y = (i ? 1 : -1) * e * 0.12; }); if (f.t > 5) f.a.grp.position.y -= dt * 0.8; if (f.t > 9) { f.a.grp.visible = false; f.d = 1; } } if (this.falls.length && this.falls[0].d) this.falls.shift(); }
   // 전차는 길 위에 세우고 길 찾기를 붙인다
-  spot(x, z) { const k = this.nav.snap(x, z, this.used); if (k < 0) return null; this.used.add(k); return new V3(this.nav.cx(k), this.m.s.world.h(this.nav.cx(k), this.nav.cz(k)), this.nav.cz(k)); }
+  spot(x, z, cp) { const k = this.nav.snap(x, z, this.used, cp); if (k < 0) return null; this.used.add(k); return new V3(this.nav.cx(k), this.m.s.world.h(this.nav.cx(k), this.nav.cz(k)), this.nav.cz(k)); }
   hook(a) { if (a && a.unit && TANK.has(a.utype)) { a.unit.nav = this.nav; a.unit.nv = null; } return a; }
   // 진지까지 길로 90~190m 떨어진, 조종사에게서 먼 칸
   _mouth(P) {
-    const n = this.nav, b = n.snap(P.x, P.z), me = this.m.me.pos; let best = -1, bs = -1e9; if (b < 0) return null; for (let k = 0; k < N * N; k += 1) { if (n.road && !n.on[k] || !n.cost[k] || n.cp[k] !== n.cp[b]) continue; const x = n.cx(k), z = n.cz(k), d = hyp(x - P.x, z - P.z), q = hyp(x - me.x, z - me.z); if (d < 70 || d > 220 || q < 80) continue; const s = q - Math.abs(d - 130) * 0.6; if (s > bs) { bs = s; best = k; } }
-    if (best < 0) return null; const path = n.find(best, b); return path && path.length > 6 ? path : null;
+    const n = this.nav, me = this.m.me.pos, R = (this.F[this.m.pts.indexOf(P)] || { R: 50 }).R, b0 = n.snap(P.x, P.z), T = [], by = new Map();
+    // 진지에 닿아 있는 땅이 여럿이면(절벽 · 벽 사이) 가까운 땅부터 차례로 본다
+    for (let k = 0; k < N * N; k++) { if (!n.cost[k]) continue; const d = hyp(n.cx(k) - P.x, n.cz(k) - P.z), c = n.cp[k], q = by.get(c); if (d < R - 8 && (!q || d < q[1])) by.set(c, [k, d]); }
+    for (const [k] of [...by.values()].filter((q) => q[1] < 50).sort((a, b) => a[1] - b[1])) if (!T.some((t) => n.cp[t] === n.cp[k])) T.push(k);
+    if (b0 >= 0 && hyp(n.cx(b0) - P.x, n.cz(b0) - P.z) < 50 && !T.some((t) => n.cp[t] === n.cp[b0])) T.push(b0);
+    // 도로 위 먼 곳이 먼저, 없으면 도로 밖이나 조금 가까운 곳
+    const near = (b) => hyp(n.cx(b) - P.x, n.cz(b) - P.z) < 34, I = T.filter(near), D = new Int16Array(N * N);
+    for (const [road, lo, far, A] of [[1, 9, 80, I], [0, 9, 80, I], [0, 6, 50, I], [0, 3, 30, I], [1, 9, 80, T], [0, 6, 50, T]]) for (const b of A) {   /* lo: 길로 몇 칸 이상 떨어진 데서 (한 칸 8m). 멀리 돌아오는 길은 고르지 않는다 */
+      D.fill(-1); D[b] = 0; const Q = [b]; for (let h = 0; h < Q.length; h++) { const k = Q[h], i = k % N; if (D[k] > 26) break; for (const q of [i ? k - 1 : -1, i < N - 1 ? k + 1 : -1, k - N, k + N]) if (q >= 0 && q < N * N && n.cost[q] && D[q] < 0 && Math.abs(n.y[q] - n.y[k]) <= 4.6) { D[q] = D[k] + 1; Q.push(q); } }
+      let best = -1, bs = -1e9; const want = Math.max(lo + 1, R / 8 + 7); for (const k of Q) { if (D[k] < lo || road && n.road && !n.on[k]) continue; const x = n.cx(k), z = n.cz(k), q = hyp(x - me.x, z - me.z); if (q < far) continue; const s = Math.min(q, 150) * 0.04 - Math.abs(D[k] - want); if (s > bs) { bs = s; best = k; } }
+      if (best < 0) continue; const path = n.find(best, b); if (path && path.length > 2) return path;
+    }
+    return null;
   }
   // 전차 대열이 길을 따라 들어온다
   column(P, L, say) {
     const m = this.m, n = this.nav, path = this._mouth(P); if (!path || !L.length) return false; const U = [];
-    L.slice(0, 6).forEach((u, i) => { const k = path[Math.min(i * 2, path.length - 1)], a = m._unit(u, P, i, null, new V3(n.cx(k), m.s.world.h(n.cx(k), n.cz(k)), n.cz(k))); if (!a) return; const d = this.spot(P.x + rnd(-28, 28), P.z + rnd(-28, 28)); if (d) { a.unit.home.copy(d); a.unit.march = { x: d.x, z: d.z }; } P.U.push(a); U.push(a); });
+    L.slice(0, 6).forEach((u, i) => { const k = path[Math.min(i * 2, path.length - 1)], a = m._unit(u, P, i, null, new V3(n.cx(k), m.s.world.h(n.cx(k), n.cz(k)), n.cz(k))); if (!a) return; const d = this.spot(P.x + rnd(-28, 28), P.z + rnd(-28, 28), n.cp[k]); if (d) { a.unit.home.copy(d); a.unit.march = { x: d.x, z: d.z }; } P.U.push(a); U.push(a); });
     if (!U.length) return false; this.col = U; if (say) { m._say(...say); m.s.hud.toast("적 전차 대열", "#ff8a6a", 2, 26); } return true;
   }
   // 바위 뒤에 숨어 있던 적이 길 양옆에서 튀어나온다
@@ -136,10 +204,10 @@ export class Ops {
   // ── 상황 ──
   tick(dt) {
     this._jet(dt); this._fall(dt); const m = this.m; if (m.phase !== "fight" || !this.P) { if (m.phase === "boss" && !this.jets) { this.bt = (this.bt || 0) + dt; if (this.bt > 24 && !this.bossB) { this.bossB = 1; const T = m.pts[2].U.filter((a) => a.alive), q = T.length ? T[0].pos : m.C; this.strike(new V3(q.x - m.dirF.x * 40, 0, q.z - m.dirF.z * 40), new V3(q.x + m.dirF.x * 40, 0, q.z + m.dirF.z * 40), ["c", "주변에 남은 놈들은 폭격기가 맡을게. 대장만 봐!"]); } } return; }
-    const P = this.P, D = this.done, tl = P.T.filter((a) => a.alive).length, dm = hyp(m.me.pos.x - P.x, m.me.pos.z - P.z), n = this.alive; this.t += dt; if (this.opT !== undefined) this.opT += dt; this.release(dt, m.me.pos);
+    const P = this.P, D = this.done, tl = P.T.filter((a) => a.alive).length, dm = hyp(m.me.pos.x - P.x, m.me.pos.z - P.z), n = this.alive; this.t += dt; if (this.opT !== undefined) this.opT += dt; this.release(dt, m.me.pos); this._patrol(dt, m.me.pos);
     if (this.amb && this.t > 2 && dm < P.gap * 0.62 && dm > 62) this.ambush(P);
     // 포탑이 절반 무너지거나 오래 끌면 뒤에 있던 전차가 길로 들어온다
-    if (!D.col && this.wait.length && n < CAP - 3 && (tl <= P.T.length / 2 || this.t > 45) && dm < 170 && (D.cw = (D.cw || 0) - dt) < 0 && !(P.gate && P.gate.alive && this.t < 90)) { D.cw = 4; D.cn = (D.cn | 0) + 1; if (D.cn > 4) D.col = 1; const W = this.wait, L = [...W.filter((u) => TANK.has(u)), "tank", "lighttank", "tank"].slice(0, 5); if (this.column(P, L, ["o", m.pi === 0 ? "적 전차가 길을 따라 옵니다." : m.pi === 1 ? "또 전차 대열이에요. 길 쪽을 보세요." : "마지막 전차 부대가 길로 들어와요."])) { D.col = 1; D.colT = this.t; this.wait = W.filter((u) => !TANK.has(u)); } }
+    if (!D.col && this.wait.length && n < CAP - 3 && (tl <= P.T.length / 2 || this.t > 45) && dm < 170 && (D.cw = (D.cw || 0) - dt) < 0 && !(P.gate && P.gate.alive && this.t < 90)) { D.cw = 4; D.cn = (D.cn | 0) + 1; if (D.cn > 4) D.col = 1; const W = this.wait, L = [...W.filter((u) => TANK.has(u)), "tank", "lighttank", "tank"].slice(0, 5); if (this.column(P, L, ["o", m.pi === 0 ? "적 전차가 길을 따라 옵니다." : m.pi === 1 ? "또 전차 대열이에요. 길 쪽을 보세요." : "마지막 전차 부대가 길로 들어와요."])) { D.col = 1; D.colT = this.t; this.wait = W.filter((u) => !TANK.has(u)); } else if (D.col) { /* 섬이라 전차가 못 온다: 드론 편대가 대신 온다 */ this.wait = W.filter((u) => !TANK.has(u)); m.dLeft += 6; m.dT = 0; m._say("o", "섬이라 전차는 못 와요. 대신 드론 편대가 날아옵니다."); } }
     // 대열이 길에 늘어섰을 때 폭격
     if (D.colT && !D.bomb && this.t > D.colT + 6) { const L = this.col.filter((a) => a.alive); D.bomb = 1; if (L.length > 1) this.strike(L[L.length - 1].pos.clone(), L[0].pos.clone(), ["c", m.pi === 0 ? "길에 줄지어 있네. 폭격기 보낼게, 비켜 있어!" : m.pi === 1 ? "한 번 더 폭격할게. 길에서 떨어져!" : "폭격기 마지막 한 번이야. 잘 써!"]); }
     // 남은 보병 로봇은 조금씩 채운다

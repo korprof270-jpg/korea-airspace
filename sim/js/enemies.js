@@ -243,7 +243,7 @@ export class Units {
       for (const k in u.cool) u.cool[k] -= dt * (u.cdK || 1);
       if (u.tac && u.tac.on && u.tac.fireK !== 1 && u.cool.gun > 0) u.cool.gun -= dt * (u.tac.fireK - 1);   // 엄호 조는 조금 빨리, 다가가는 조는 조금 느리게 쏜다
       if (!u.root.alive && !u.dead) { u.dead = true; u.deadT = 0; for (const p of u.parts) if (p.alive) c.kill(p, null); if (u.onDeath) u.onDeath(); }
-      if (u.dead) { u.deadT += dt; if (u.dying) u.dying(dt); continue; }
+      if (u.dead) { u.deadT += dt; if (u._sv && u._sv.d > 0) { const v = u._sv, m = Math.min(v.d, dt * (0.6 + v.d)), p = u.group.position; v.d -= m; p.x += v.x * m; p.z += v.z * m; p.y = this.w.h(p.x, p.z); } if (u.dying) u.dying(dt); continue; }
       if (!u.root.targetable) continue;
       if ((u.think = (u.think || 0) - dt) <= 0) { u.think = 0.35; u.target = u.pickTarget ? u.pickTarget() : this.pick(u, u.root.pos, u.range); }
       // 공정한 사선: 움직이는 표적(플레이어·드론)은 실제로 보일 때만 겨눈다 (벽·천장 너머로 쏘지 않게, 0.25초 캐시 · fairfire.js)

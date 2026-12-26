@@ -183,7 +183,13 @@ export class Tactics {
     const gy = w.h(nx, nz);
     if (Math.abs(gy - g.position.y) > probe * 0.25 + 0.4) return false;
     _p.set(nx + fx * probe, gy + probe * 0.9 + 1, nz + fz * probe);
-    w.col.skip = u; const b = w.col.blocked(_p, probe * 0.45); w.col.skip = null;
+    w.col.skip = u; let b = w.col.hitBy(_p, probe * 0.45);
+    if (b && b !== true && u.nav) {   /* 길로 다니는 전차: 부서진 전차는 옆으로 밀어내고, 서로 엉키면 잠깐 겹쳐 빠져나간다 */
+      const off = [], now = this.U.c.s.time; for (let i = 0; i < 4 && b && b !== true && b.owner && b.owner.unit; i++) {
+        const o = b.owner, q = o.unit; if (!o.alive) { b.off = true; const x = q.group.position.x - g.position.x, z = q.group.position.z - g.position.z, s = x * fz - z * fx > 0 ? 1 : -1; if (!q._sv) q._sv = { x: fz * s, z: -fx * s, d: 4.2 }; }
+        else if (q.nav && ((u.stuck || 0) > 0.8 || u._gh > now)) { if (!(u._gh > now)) u._gh = now + 2.5; b.off = true; off.push(b); } else break; b = w.col.hitBy(_p, probe * 0.45);
+      } for (const c of off) c.off = false;
+    } w.col.skip = null;
     if (b) return false;
     g.position.set(nx, gy, nz);
     return true;

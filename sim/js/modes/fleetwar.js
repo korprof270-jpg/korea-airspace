@@ -16,8 +16,10 @@ import { FW_MID as MID, FW_K as K, FW_SIZE, FW_LOW } from "../maps/fwzones.js";
 import { SpaceBattle } from "../fleetwarmap.js";
 import { HoloUI } from "../fleetwarholo.js";
 import { FwEvents } from "./fwevents.js";
+import { WarpGate } from "./planetwar.js";
 import * as FW from "../fleetwarcore.js";
 import { hullGeo } from "../fleetwarmap.js";
+const KN = { flag: "기함", bat: "전함", car: "항모", cru: "순양함", des: "구축함" };
 import { shipBoxes, shipSpot } from "../shipwreck.js";
 import { HexHits } from "../shieldskin.js";
 import { phoneLite } from "../modeltier.js";
@@ -410,7 +412,7 @@ export class FleetWarMode extends CombatMode {
     if (!this.warm) this.warm = 1; else if (this.warm === 1) { this.warm = 2; this._warm(); }   // 두 번째 갱신: 툰 재질로 바뀐 뒤
     this._botLod(dt); this.combat.hullA = this.state === "run" && !this.big.inside && this.me.alive ? this._hullRay(this.combat.aimRange) : null; this._eye();
     if (this.state === "countdown") { this.count = 99; if ((this.cd -= dt) <= 0) this.state = "run"; }
-    super.update(dt);
+    { const k = this.acut && this.cut; if (k) this.cut = null; super.update(dt); if (k) this.cut = k; }   /* 지원 함대를 비추는 동안에도 싸움은 이어진다 */
     b.dragK = this.big.inside ? 1 : 0.3; this._boost(dt);
     // 전투 sim (30Hz)
     B.dr.on = this.me.alive && !this.over ? 1 : 0; if (!this.big.inside) { B.dr.x = b.pos.x / K; B.dr.z = b.pos.z / K; B.dr.y = (b.pos.y - MID) / K; B.dr.vx = b.vel.x / K; B.dr.vy = b.vel.y / K; B.dr.vz = b.vel.z / K; } else B.dr.y = undefined;   // 내가 있는 줄은 조금 더 잘 민다
@@ -430,10 +432,56 @@ export class FleetWarMode extends CombatMode {
     if (this.wpA) { const w = this.wpA, s = B.S[w.id]; if (!w.on && s && s.warp <= 0) { w.on = 1; simToWorld(s, _a); const d = _a.distanceTo(this.s.camera.position); this.combat.snd.playAt("farboom", _a, this.s.camera, 0.8, 1.6, 1600); if (d < 700 && this.s.feel) { this.s.feel.addTrauma(0.3 * (1 - d / 700)); this.s.feel.rumble(0.4, 0.3, 200); } } if ((w.t -= dt) <= 0) this.wpA = null; }
     this.holo.bp = this.st ? FW.fleetOf(this.st).bp : -1; this.holo.update(dt); this.big.update(dt);
     if (!this.big.inside) this._space(dt, b);
+    this._arrTick(dt);
     if (this.over) { if ((this.over.t += dt) > 3 && !this.left) setTimeout(() => this._leave(), 0); return; }
     if (this.state === "run") { if (!this.big.inside) { this._cannon(dt); this._flak(dt); } this._smoke(dt); }
     if (B.over && !this.over) this._end(B.over.win ? "win" : "lose");
     this.time = B.t;
+  }
+  // ── 지원 함대의 등장 ── 도착할 자리 뒤에 관문이 열리고 함대가 줄지어 튀어나온다. 큰 증원이면 카메라가 잠깐 그 앞을 비춘다
+  //  · 비추는 동안 내 드론은 제자리에 멈추고 다치지 않는다 · 화면을 누르면 바로 돌아온다 · 50초에 한 번까지만
+  _arrive(sd, L) {
+    const B = this.B, fl = [...new Set(L.map((s) => s.fl))].map((i) => B.F[i]).filter(Boolean), cap = L.filter((s) => FW.isCap(s)); if (!cap.length) return;
+    (this.arr = this.arr || []).push({ sd, L: cap, fl, wait: 0, gates: null, big: cap.length >= 5 || fl.some((f) => f.hero) || cap.some((s) => s.giant || s.k === "flag" || s.k === "bat") });
+  }
+  _arrTick(dt) {
+    for (const G of this.wgs || []) { G.update(dt); } if (this.wgs) this.wgs = this.wgs.filter((G) => !G.done);
+    if (this.acut) this._acutTick(dt); if (!this.arr) return;
+    for (const a of this.arr) {
+      const S = a.L.filter((s) => !s.dead && s.warp > 0); if (!S.length) { a.done = 1; continue; } const w0 = Math.min(...S.map((s) => s.warp)); if (w0 > 2.2) continue; a.done = 1;
+      for (const f of a.fl.slice(0, 3)) {   // 함대마다 관문 하나: 맨 뒤 배의 꽁무니에 선다
+        const M = S.filter((s) => s.fl === f.id); if (!M.length) continue; const s0 = M[0], d = new V3(Math.sin(s0.yaw), 0, Math.cos(s0.yaw)), c = new V3(); let bk = 0, wd = 0; for (const s of M) c.add(simToWorld(s, _a)); c.multiplyScalar(1 / M.length);
+        for (const s of M) { const l = FW.CL[s.k].len * K * SZ, q = simToWorld(s, _a).sub(c), u = q.dot(d); bk = Math.min(bk, u - l * 0.62); wd = Math.max(wd, Math.hypot(q.x * d.z - q.z * d.x, q.y) + l * 0.3); }
+        const G = new WarpGate(this.s.world.scene, c.addScaledVector(d, bk - 6), d, clamp(wd * 1.25, 34, 190), a.sd ? 0xa8482a : 0x3f7f9e); G.hold = 0.5 - Math.max(...M.map((s) => s.warp)) - 0.9; (this.wgs = this.wgs || []).push(G);
+      }
+      this.combat.snd.playAt("whoosh", simToWorld(S[0], _a), this.s.camera, 1, 0.42, 2200);
+      if (a.big && !this.acut && this.state === "run" && !this.over && this.me.alive && !this.big.inside && !this.big.fade && this.B.t > (this.acN || 6)) this._acut(a, S);
+    }
+    this.arr = this.arr.filter((a) => !a.done);
+  }
+  _acut(a, S) {
+    const s0 = S[0], F = new V3(Math.sin(s0.yaw), 0, Math.cos(s0.yaw)), sd = new V3(F.z, 0, -F.x), C = new V3(), col = this.s.world.col; const pw = (f) => (f.hero ? 99 : 0) + S.reduce((q, s) => q + (s.fl === f.id ? FW.CL[s.k].len : 0), 0), fm = a.fl.slice().sort((x, y) => pw(y) - pw(x))[0], T = S.filter((s) => s.fl === fm.id); let R = 0; /* 대장 함대를 가까이서 본다 */ for (const s of T) C.add(simToWorld(s, _a)); C.multiplyScalar(1 / T.length); for (const s of T) R = Math.max(R, simToWorld(s, _a).distanceTo(C) + FW.CL[s.k].len * K * SZ * 0.55); R = clamp(R, 46, 320);
+    let best = null, bs = -1e9; for (const x of [1, -1]) for (const up of [0.3, 0.7, -0.35]) {   // 바위나 다른 배가 가리지 않는 쪽에서 본다
+      const p = C.clone().addScaledVector(F, R * 1.2).addScaledVector(sd, x * R * 0.78); p.y += up * R * 0.8; let k = -Math.abs(up - 0.3) * 1.5; for (let i = 0; i <= 8; i++) if (col.blocked(_b.copy(p).lerp(C, i / 9), i ? 8 : 26)) k -= i ? 1.2 : 6; for (const o of this.B.S) if (!o.dead && o.warp <= 0 && FW.isCap(o) && simToWorld(o, _b).distanceTo(p) < FW.CL[o.k].len * K * SZ * 0.6 + 40) k -= 4; if (k > bs) { bs = k; best = { p, x }; }
+    }
+    const N = {}; for (const s of S) N[s.k] = (N[s.k] || 0) + 1; const h = a.fl.find((f) => f.hero), nm = h ? h.name.split(" · ") : null;
+    this.acut = { t: 0, D: 4.3, C, F, sd: sd.multiplyScalar(best.x), p: best.p, R, a, S, inv: this.me.invulnerable, l1: nm ? nm[0] : a.sd ? "적 지원 함대" : "아군 지원 함대", l2: nm && nm[1] ? nm[1] : "", l3: ["flag", "bat", "car", "cru", "des"].filter((k) => N[k]).map((k) => `${KN[k]} ${N[k]}`).join("  ") };
+    this.cut = { intro: 1 }; this.s.player.frozen = true; this.me.invulnerable = true; this.acN = this.B.t + 50;
+    this._skip = () => { const c = this.acut; if (c && c.t > 0.4) c.t = Math.max(c.t, c.D - 0.55); }; addEventListener("pointerdown", this._skip, true); addEventListener("keydown", this._skip, true);
+  }
+  _acutTick(dt) {
+    const c = this.acut, ez = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }; c.t += dt; if (c.t >= c.D || this.over || !this.me.alive) return this._acutEnd();
+    const u = c.t / c.D, mix = Math.min(ez(c.t / 0.6), ez((c.D - c.t) / 0.55)), p = _a.copy(c.p).addScaledVector(c.F, c.R * 0.35 * u).addScaledVector(c.sd, c.R * 0.3 * u), l = _b.copy(c.C).addScaledVector(c.F, c.R * (-0.5 + 0.6 * ez(u * 1.3)));
+    this.s.debugCam = { pos: [p.x, p.y + c.R * 0.08 * u, p.z], look: [l.x, l.y, l.z], fov: 62, mix };
+    for (const s of c.S) if (!s._bm && s.warp <= 0) { s._bm = 1; if ((c.bm = (c.bm || 0) + 1) < 5) { this.combat.snd.playAt("farboom", simToWorld(s, _a), this.s.camera, 0.7, 1.5, 2000); if (this.s.feel) this.s.feel.addTrauma(s.k === "des" ? 0.12 : 0.22); } }
+  }
+  _acutEnd() {
+    const c = this.acut; if (!c) return; this.acut = null; this.cut = null; this.s.debugCam = null; if (!this.over) this.s.player.frozen = false; this.me.invulnerable = c.inv; removeEventListener("pointerdown", this._skip, true); removeEventListener("keydown", this._skip, true); this.wpA = this.wpA || { sd: c.a.sd, id: c.S[0].id, t: 5, on: 1 };
+  }
+  _acutHud(h) {
+    const c = this.acut, g = h.g, u = h.u, k = clamp(Math.min(c.t / 0.5, (c.D - c.t) / 0.45), 0, 1), b = h.H * 0.085 * k, col = c.a.sd ? "#ffb294" : "#a8e4ff"; g.save(); g.fillStyle = "rgba(2,4,9,0.92)"; g.fillRect(0, 0, h.W, b); g.fillRect(0, h.H - b, h.W, b);
+    const q = clamp((c.t - 0.7) / 0.5, 0, 1) * k, x = Math.max(h.L.l, h.W * 0.06), y = h.H * 0.76; g.globalAlpha = q; g.fillStyle = col; g.fillRect(x, y - 24 * u, 3 * u, (c.l3 ? 54 : 32) * u);
+    h.text(c.l1, x + 12 * u, y, { size: 27, color: "#fff" }); if (c.l2) h.text(c.l2, x + 12 * u, y - 30 * u, { size: 14, color: col }); if (c.l3) h.text(c.l3, x + 12 * u, y + 22 * u, { size: 14, color: col }); g.restore();
   }
   // 우주 공간: 싸움터의 두 배 가까이 나갈 수 있고, 아주 멀리 나가면 벽에 부딪히는 대신 서서히 힘이 돌려세운다
   _space(dt, b) {
@@ -446,13 +494,16 @@ export class FleetWarMode extends CombatMode {
   _events(B) {
     // 격침 알림 · 전투 포인트 · 증원 워프
     if (B.bp > 0 && this.st) { FW.fleetOf(this.st).bp += B.bp; B.bp = 0; }
+    let come = null;
     for (const e of B.ev) {
+      if (e.t === "warp" && e.in && B.S[e.id] && !B.S[e.id].jw) (come || (come = [[], []]))[B.S[e.id].side].push(B.S[e.id]);   /* 전장 안에서 뛰는 도약은 뺀다 */
       if (e.t === "kill") {
         if (e.side === 1 || e.k !== "des") this.holo.kill(e);
         if (e.my && this.me.alive) { this.s.game.sound.play("bigkill"); const f = this.s.feel; if (f) { f.addTrauma(e.k === "des" ? 0.35 : 0.55); f.rumble(0.9, 0.7, e.k === "des" ? 260 : 480); } }
       } else if (e.t === "jump") this.combat.snd.playAt("whoosh", simToWorld(B.S[e.id], _a), this.s.camera, 0.8, e.k === "dash" ? 0.8 : 0.6, 1400);
       else if (e.t === "warp" && e.in) { const w = this.wpA; if (!w || w.sd !== e.side || w.t < 5) { this.wpA = { sd: e.side, id: e.id, t: 7, on: 0 }; this.combat.snd.playAt("whoosh", simToWorld(B.S[e.id], _a), this.s.camera, 0.9, 0.5, 1600); } }
     }
+    if (come) come.forEach((L, sd) => { if (L.length) this._arrive(sd, L); });
     // 소리: 큰 함선이 가라앉을 때 (렌더러가 B.ev 를 비우기 전에 훑는다)
     this.sndN = 0;
     if (this.me.alive) for (const e of B.ev) if (e.t === "rock") { _a.set(e.x * K, MID + e.y * K, e.z * K); const d = _a.distanceTo(this.s.camera.position); if (d < 700 && this.time > (this.rkS || 0)) { this.rkS = this.time + 0.4; this.combat.snd.playAt("farboom", _a, this.s.camera, 0.55, 0.7, 700); if (d < 160 && this.s.feel) this.s.feel.addTrauma(0.25 * (1 - d / 160)); } }
@@ -477,6 +528,7 @@ export class FleetWarMode extends CombatMode {
 
   // ── HUD ──
   hud(h) {
+    if (this.acut) return this._acutHud(h);
     drawCombatHud(this.combat, h, { radar: false });   // 레이더 대신 전장 지도 단추
     const g = h.g, u = h.u, L = h.L, B = this.B, cam = this.s.camera;
     if (this.state === "countdown") { const k = clamp(1 - this.cd / 1.8, 0, 1); if (k < 0.5) { g.fillStyle = `rgba(2,5,12,${1 - k / 0.5})`; g.fillRect(0, 0, h.W, h.H); } return; }
@@ -534,6 +586,7 @@ export class FleetWarMode extends CombatMode {
   }
 
   dispose() {
+    this._acutEnd(); for (const G of this.wgs || []) G.dispose(); this.wgs = null;
     this.s.player.body.dragK = 1;
     for (const [, P] of [...this.prox]) { try { this._dropProxy(P); } catch (_) { /* 정리 실패는 무시 */ } }
     if (this.big) this.big.dispose(); if (this.sb) this.sb.dispose();
