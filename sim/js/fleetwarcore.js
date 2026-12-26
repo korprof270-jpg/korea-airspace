@@ -893,7 +893,7 @@ function advance(s, vw, dt, K = 1) {
   fwd(s, _f); s.x += _f.x * s.sp * dt; s.y += _f.y * s.sp * dt; s.z += _f.z * s.sp * dt;
   s.rol += (clamp(-s.yr / Math.max(0.1, C.tr) * 0.55, -0.7, 0.7) - s.rol) * Math.min(1, dt * 2.2);
   // 전장 가장자리: 안쪽으로 돌린다
-  const A = ARENA; if (Math.abs(s.x) > A.x || Math.abs(s.y) > A.y || Math.abs(s.z) > A.z) { s.x = clamp(s.x, -A.x * 1.04, A.x * 1.04); s.y = clamp(s.y, -A.y * 1.05, A.y * 1.05); s.z = clamp(s.z, -A.z * 1.04, A.z * 1.04); }
+  const A = ARENA; if (Math.abs(s.x) > A.x || Math.abs(s.y) > A.y || Math.abs(s.z) > A.z) { const m = (s.sp + 90) * dt, q = (v, l) => v + clamp(clamp(v, -l, l) - v, -m, m); s.x = q(s.x, A.x * 1.04); s.y = q(s.y, A.y * 1.05); s.z = q(s.z, A.z * 1.04); }
 }
 
 // ── 명령 ──
