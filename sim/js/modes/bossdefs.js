@@ -213,7 +213,7 @@ export function pickSlot(map, type, role, slot) {
 }
 // ── 진영 미션의 최종 보스: 미션마다 다른 몸 (묶음 결전은 네 팔 로봇 그대로) ──
 //  FBOX: 크기 1일 때 가장 긴 변(m) — 큰 차체는 78m · 쌍포 거인 자리는 44m 가 되게 배율을 맞춘다. 함선 차체에는 비행 원형도 떠 있는 보스로 쓴다(f_*)
-const FBOX = { n_hound: 15, n_scorpion: 14, b_forge: 15, n_brawler: 12, n_sniper: 19, n_centipede: 33, n_tripod: 27, n_knight: 20, b_colossus: 15, n_walker: 31, n_serpent: 39, n_gyro: 20, b_hive: 18, n_blimp: 28, n_swarm: 18, b_halo: 18, f_manta: 19, f_heli: 18, f_tilt: 21, f_wing: 26, f_morph: 14 };
+const FBOX = { n_hound: 15, n_scorpion: 14, b_forge: 15, n_brawler: 12, n_sniper: 19, n_centipede: 33, n_tripod: 27, n_knight: 20, b_colossus: 15, n_walker: 31, n_serpent: 39, n_gyro: 20, b_hive: 18, n_blimp: 28, n_swarm: 18, b_halo: 18, f_manta: 19, f_heli: 18, f_tilt: 21, f_wing: 26, f_morph: 14, b_manta: 19, n_heli: 18, n_tilt: 21, n_wing: 26, n_morph: 14 };
 for (const [k, b] of [["f_manta", "b_manta"], ["f_heli", "n_heli"], ["f_tilt", "n_tilt"], ["f_wing", "n_wing"], ["f_morph", "n_morph"]]) { const d = DEFS[b], q = (L) => { const r = L.filter((p) => compatible(p, "ship", true)); return r.length > 1 ? r : [...r, "barrage", "fan"]; }; DEFS[k] = { ...d, type: "ship", fin: true, roles: [], p1: q(d.p1), p2: q(d.p2), p3: q(d.p3) }; }
 const FGND = ["n_brawler", "n_hound", "n_scorpion", "b_forge", "n_tripod", "n_sniper", "n_centipede", "n_knight", "b_colossus", "n_walker", "n_serpent"], FSHP = ["f_heli", "b_halo", "f_tilt", "n_gyro", "f_manta", "b_hive", "f_morph", "n_swarm", "f_wing", "n_blimp"];
 const FBIG = new Set([5, 7, 12, 15, 20, 22, 27, 30]), FOFF = { earth: 0, machine: 4, ail: 7 };
@@ -254,7 +254,7 @@ export class ThemedBoss {
     const mo = this.th.motion || {};
     this.float = !!mo.float; this.sea = !!mo.sea;
     const lord = !!this.def.lord;
-    let S = lord && !this.indoor ? lordSize(a, this.def.s) : a.stBoss && a.finDef === defKey ? (a.unit && a.unit.type === "mech" ? 44 : 78) / FBOX[defKey] : this.def.s;
+    let S = lord && !this.indoor ? lordSize(a, this.def.s) : a.stBoss && a.finDef === defKey ? (a.unit && a.unit.type === "mech" ? 44 : a.unit ? 78 : 58) / (FBOX[defKey] || 20) : this.def.s;
     const Q = this.w.quality || "med";
     this.M = buildBossModel(this.def.arch, this.th.skin, this.th.deco, S, Q);
     // 실내: 그 방의 천장 높이 40% · 좁은 쪽 폭 30% 안에 들게 줄인다 (작아지면 한 번 더 짓는다)
