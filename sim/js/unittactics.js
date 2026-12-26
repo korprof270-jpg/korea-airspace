@@ -199,7 +199,7 @@ export class Tactics {
 
   // 전차: 차체를 목표 쪽으로 돌려 전진, 목표가 바로 뒤면 후진. 닿으면 표적 쪽으로 차체를 돌린다
   drive(u, dt, speed, turnRate, reach, probe) {
-    const T = u.tac, U = this.U; if (u.nav) return this._road(u, dt, speed, turnRate, probe);
+    const T = u.tac, U = this.U; if (u.hold !== undefined) return this._hold(u, dt, probe); if (u.nav) return this._road(u, dt, speed, turnRate, probe);
     if (!T || !T.on || !T.goal || U.c.s.time < T.wT) return U.walk(u, dt, speed, turnRate, reach, probe);
     if (u.goalT > 0) u.goalT -= dt;
     const g = u.group, q = this._aim(u), dx = q.x - g.position.x, dz = q.z - g.position.z, d = Math.hypot(dx, dz);
@@ -215,10 +215,12 @@ export class Tactics {
     u.stuck = Math.max(0, (u.stuck || 0) - dt * 0.5); if ((T.okT = (T.okT || 0) + dt) > 3) { T.okT = 0; T.dn = 0; }
     return v;
   }
+  // 대형을 지키고 선다 (u.hold = 바라볼 방향각). 표적이 있으면 차체를 조금만 돌린다
+  _hold(u, dt, probe) { const b = u.hold; let w = Math.atan2(-Math.cos(b), -Math.sin(b)); const T = u.tac; if (T && T.on && T.fx !== undefined) w += clamp(wrap(Math.atan2(-(T.fx - u.group.position.x), -(T.fz - u.group.position.z)) - w), -0.5, 0.5); u.yaw = easeTurn(u, "yr", u.yaw, w, 0.5, dt, 4); u.group.rotation.y = u.yaw; return this._roll(u, 0, dt, probe); }
   // 길로 다니는 전차 (u.nav = modes/planetops.js RoadNav): 가라는 곳(u.march) → 싸울 자리 → 제 자리 둘레 순찰. 앞차와 거리를 두고, 막히면 다른 길로 돈다
   _road(u, dt, speed, turnRate, probe) {
     const T = u.tac, g = u.group.position, U = this.U, now = U.c.s.time; let W = u.march; if (W && Math.hypot(W.x - g.x, W.z - g.z) < 12) W = u.march = null;
-    if (!W) { if (T && T.on && T.goal) W = T.goal; else { if (!u.pat || now > u.pat.t) { const a = Math.random() * 6.283, r = 12 + Math.random() * 46; u.pat = { x: u.home.x + Math.cos(a) * r, z: u.home.z + Math.sin(a) * r, t: now + 9 + Math.random() * 8 }; } W = u.pat; } }
+    if (!W) { if (T && T.on && T.goal) W = T.goal; else if (u.slot) W = u.slot; else { if (!u.pat || now > u.pat.t) { const a = Math.random() * 6.283, r = 12 + Math.random() * 46; u.pat = { x: u.home.x + Math.cos(a) * r, z: u.home.z + Math.sin(a) * r, t: now + 9 + Math.random() * 8 }; } W = u.pat; } }
     const q = u.nav.steer(u, W, dt, now); if (!q) return this._roll(u, 0, dt, probe); const dx = q.x - g.x, dz = q.z - g.z, d = Math.hypot(dx, dz);
     if (q.end && d < 4.5) { if (T && T.on && T.fx !== undefined) u.yaw = easeTurn(u, "yr", u.yaw, Math.atan2(-(T.fx - g.x), -(T.fz - g.z)), turnRate * 0.6, dt, 4); u.group.rotation.y = u.yaw; return this._roll(u, 0, dt, probe); }
     const want = Math.atan2(-dx, -dz); u.yaw = easeTurn(u, "yr", u.yaw, want, turnRate * 1.6, dt, 4); u.group.rotation.y = u.yaw; const df = Math.abs(wrap(want - u.yaw)); if (df > 1.1) return this._roll(u, 0, dt, probe);
@@ -243,7 +245,7 @@ export class Tactics {
   }
   // 보행 로봇: 어느 쪽으로든 걷는다(옆걸음·뒷걸음은 조금 느리게). 몸은 걷는 쪽으로 천천히 돈다
   stride(u, dt, speed, turnRate, reach, probe) {
-    const T = u.tac, U = this.U;
+    const T = u.tac, U = this.U; if (u.hold !== undefined) return this._hold(u, dt, probe);
     if (!T || !T.on || !T.goal || U.c.s.time < T.wT) return U.walk(u, dt, speed, turnRate, reach, probe);
     if (u.goalT > 0) u.goalT -= dt;
     const g = u.group, q = this._aim(u), dx = q.x - g.position.x, dz = q.z - g.position.z, d = Math.hypot(dx, dz);

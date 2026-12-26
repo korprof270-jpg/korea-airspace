@@ -10,6 +10,7 @@ import { Blinkers, beam, dome, octa, ring, trussBridge, shuttle, fuelTank, gasSp
 import { dish, dish as bigDish } from "./moon-kit.js";
 import { lavaTexture } from "./empire-kit.js";
 import { rng } from "../config.js";
+import { forts } from "./planetkit.js";
 
 import { glow, P, dim, pick, Space, scatter, tent, sandbags, rails, lattice, polyD, DEG } from "./region/rkit.js";
 
@@ -95,7 +96,7 @@ function make(id, at, o) {
       try {
         w.terrain(G.h, G.col, { flat: o.flat || D.flat || "dirt", flatTint: o.tint || D.tint || "1.02, 1.0, 1.0", rockTint: o.rtint || D.rtint, rockLo: 0.2, rockHi: 0.42, seg: w.quality === "low" ? 200 : 300 }); beyond(w, at, G); if (D.sea !== undefined && !o.dry) w.water(D.sea - G.base, D.seaC || 0x1f5f7a);
         const K = { blink: new Blinkers(w), h: G.h }, sp = new Space([], [], { keep: [...o.pads.map(([x, z, r]) => [x, z, r * 0.95]), [o.spawn[0], o.spawn[1], 34]] });
-        (o.pre || (() => {}))(w, K, sp); landing(w, K, ...o.spawn); o.build(w, K, sp);
+        (o.pre || (() => {}))(w, K, sp); landing(w, K, ...o.spawn); o.build(w, K, sp); forts(w, K, id, { ...o, _sp: sp }, D);
         const r = w.rand, C = o.rocks || D.rocks; scatter(w, sp, 27, 520, (x, z) => {
           const k = r() * 0.99 + 0.005, y = w.h(x, z), sl = Math.abs(w.h(x + 4, z) - w.h(x - 4, z)) + Math.abs(w.h(x, z + 4) - w.h(x, z - 4)); if (k > (o.few || 1) && k < 0.62 || !sp.free(x, z, 5) || sl > 9 || o.no && o.no(x, z, y) || D.sea !== undefined && y < D.sea - G.base + 1.5 || D.grade && o.road && polyD([o.road], x, z) < 13 || o.g && o.g.deck) return 0;
           if (k < 0.4) { for (let i = 0; i < 3; i++) w.rock(x + (r() - 0.5) * 12, z + (r() - 0.5) * 12, 0.7 + r() * 1.6, pick(w, C)); return 7; }

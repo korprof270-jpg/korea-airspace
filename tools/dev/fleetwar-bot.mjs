@@ -4,7 +4,7 @@
 //  환경값: UP 단계마다 오르는 강화 (기본 3) · FLT 함대
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 const FW = await import("../../sim/js/fleetwarcore.js"), [MODE = "war", ...A] = process.argv.slice(2), [N = 6, LV = 1, SK = 0, DR = 0] = A.map(Number), SG = await import("../../sim/js/fleetsiege.js"), { PLANETS } = await import("../../sim/js/maps/planets.js"), why = {}, L = [], FL = process.env.FLT || "pole"; let W = 0;
-const war = (g) => { const st = FW.newState("mid", 1000 + g * 77), up = Math.min(20, (LV - 1) * (+process.env.UP || 3)); st.wl = LV; for (const q of FW.FF.FLEETS) { FW.fleetOf(st, q.id); if (q.id === FL) for (const k in st.fl.L[FL]) st.fl.L[FL][k] = k === "trn" ? 0 : up; } FW.enter(st); FW.pickFleet(st, FL); return st; };
+const war = (g) => { const st = FW.newState("mid", 1000 + g * 77), up = Math.min(20, (LV - 1) * (+process.env.UP || 3)); st.wl = LV; FW.fleetOf(st, FL); for (const k in st.fl.L.me) st.fl.L.me[k] = k === "trn" ? 0 : up; FW.enter(st); FW.pickFleet(st, FL); return st; };
 const drain = (O) => { O.ev.length = O.nt.length = O.msg.length = 0; };
 if (MODE === "battle") {
   for (let g = 0; g < N; g++) { const st = war(g), O = st.orb; let n = 0; while (!O.over && !O.bt.some((b) => b.me) && n++ < 9000) { FW.warStep(O, 0.1); drain(O); } const b = O.bt.find((q) => q.me); if (!b) { L.push("-"); continue; } const sp = FW.zoneSpec(st, b.i), B = FW.runZone(sp, { passive: SK === 1 }), o = FW.zoneOutcome(B); W += o.win ? 1 : 0; const k = (o.win ? "W:" : "L:") + o.why; why[k] = (why[k] || 0) + 1; L.push(`${o.win ? "W" : "L"}${Math.round(o.t)}s(${sp.a.toFixed(1)}:${sp.e.toFixed(1)})`); }

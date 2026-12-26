@@ -1,5 +1,6 @@
 // 점령전의 작전 상황 (planetwar.js 가 부른다)
 //  · RoadNav: 지역 맵의 길(map.siege.road)과 막히지 않은 땅을 8m 격자로 떠서 전차가 다닐 길을 찾는다. 길 위가 가장 싸므로 되도록 길로 다닌다
+//  · 성문과 대형: 요새 성문(gate)이 부서져야 안쪽 전차대가 나온다. 수비대는 병과마다 줄을 맞춰 서 있다가(form) 가까운 부대부터 차례로 움직인다(release)
 //  · Ops: 전차 대열 증원 · 이동 중 매복 · 지휘소의 지원 호출 · 아군 폭격. 한꺼번에 살아 있는 적은 CAP 를 넘지 않고, 남은 수비대는 길로 뒤따라 들어온다
 import * as THREE from "../../vendor/three.module.min.js";
 const V3 = THREE.Vector3, _p = new V3(), clamp = (v, a, b) => (v < a ? a : v > b ? b : v), rnd = (a, b) => a + Math.random() * (b - a), hyp = Math.hypot;
@@ -13,7 +14,7 @@ export class RoadNav {
     const land = w.def.land, H = (x, z, y) => (land ? (land(x, z) ? w.def.height(x, z) : y) : w.h(x, z)); /* 뜬 갑판: 허공 쪽은 경사로 치지 않는다 */
     for (let k = 0; k < N * N; k++) {
       const x = this.cx(k), z = this.cz(k), y = this.y[k], s = Math.max(Math.abs(H(x + 4, z, y) - H(x - 4, z, y)), Math.abs(H(x, z + 4, y) - H(x, z - 4, y))) / 8, rd = this.road ? this.dist(x, z) : 99;
-      let ok = s < (rd < 6 ? 0.62 : 0.5) && !(w.waterY !== undefined && y <= w.waterY + 0.6) && !(w.def.land && !w.def.land(x, z)); if (ok) ok = !w.col.blocked(_p.set(x, y + 3.4, z), rd < 6 ? 1.9 : 2.6);
+      let ok = s < (rd < 6 ? 0.75 : 0.5) && !(w.waterY !== undefined && y <= w.waterY + 0.6) && !(w.def.land && !w.def.land(x, z)); if (ok) ok = !w.col.blocked(_p.set(x, y + 3.4, z), rd < 6 ? 1.9 : 2.6);
       this.on[k] = rd < 6 ? 1 : 0; this.cost[k] = ok ? (rd < 6 ? 1 : rd < 14 ? 2.4 : 4.2) + s * 6 : 0;
     }
     // 이어진 땅끼리 번호를 매긴다. 건물 사이에 갇힌 작은 자리(30칸 미만)는 전차가 못 쓰는 땅으로 친다
@@ -47,14 +48,49 @@ export class RoadNav {
 }
 
 export class Ops {
-  constructor(m) { this.m = m; this.nav = new RoadNav(m.s.world, m.sg.road); this.bombs = []; this.jets = null; this.wait = []; this.used = new Set(); this.pops = []; }
+  constructor(m) { this.m = m; this.nav = new RoadNav(m.s.world, m.sg.road); this.bombs = []; this.jets = null; this.wait = []; this.used = new Set(); this.pops = []; this.F = m.s.world.forts || []; this.pl = []; this.falls = []; }
   get alive() { let n = 0; for (const a of this.m.combat.actors) if (a.alive && a.team === 1 && (a.kind === "bot" || a.unit && a.unit.root === a)) n++; return n; }
   // 새 진지: 수비대는 맵이 정한 부대의 세 배. 다 세우지 않고 일부는 길로 뒤따라 온다
   garrison(P) {
-    this.P = P; this.t = 0; this.done = {}; this.used.clear(); this.wait = []; this.col = null; const room = Math.max(5, CAP - 14 - this.alive); const m = this.m, L = P.u.slice(), T = P.u.filter((u) => TANK.has(u)), R = P.u.filter((u) => !TANK.has(u) && !/frigate|destroyer|cruiser|carrier/.test(u)), G = [...T, ...R];
+    this.P = P; this.t = 0; this.done = {}; this.used.clear(); this.took = []; this.pl = []; this.opT = P.gate ? undefined : 0; this.wait = []; this.col = null; const room = Math.max(5, CAP - 14 - this.alive); const m = this.m, L = P.u.slice(), T = P.u.filter((u) => TANK.has(u)), R = P.u.filter((u) => !TANK.has(u) && !/frigate|destroyer|cruiser|carrier/.test(u)), G = [...T, ...R];
     if (G.length) for (let k = 0, n = P.u.length * 3 + Math.min(4, m.lv >> 1); k < n; k++) (k < P.u.length * 2 && L.length < room ? L : this.wait).push(k % 3 === 1 && this.nav.road ? ["tank", "lighttank", "heavytank"][k % 9 / 3 | 0] || "tank" : G[k % G.length]);
     this.amb = m.pi > 0 ? 1 : 0; return L;
   }
+  // ── 대형 ── 같은 병과끼리 넷씩 묶어 간격을 두고 세운다. 앞줄 전차 · 가운데 로봇 · 뒷줄 포대. 돌려주는 값: L 과 같은 차례의 자리(없으면 null)
+  form(P, L, out = 0) {
+    const w = this.m.s.world, F = this.F[this.m.pi], a0 = F ? F.ang : Math.atan2(this.m.cur.z - P.z, this.m.cur.x - P.x), R = F ? F.R : 56, res = L.map(() => null), took = this.took || (this.took = []), q = _p, blk = [...P.T, P.core].filter(Boolean);
+    const G = { tank: [], gun: [], bot: [] }; L.forEach((u, i) => { if (/frigate|destroyer|cruiser|carrier/.test(u)) return; G[u === "missiletank" || u === "mortarbot" || u === "aa" ? "gun" : TANK.has(u) ? "tank" : "bot"].push(i); });
+    const SH = { tank: [[0, -9], [0, 9], [-19, -9], [-19, 9]], wedge: [[0, 0], [-14, -14], [-14, 14], [-28, 0]], gun: [[0, -24], [0, -8], [0, 8], [0, 24]], bot: [[0, -21], [0, -7], [0, 7], [0, 21]] }; let no = 0;
+    const land = w.def.land, H = (x, z) => (land ? w.def.height(x, z) : w.h(x, z)), fit = (x, z, tank) => { if (Math.abs(x) > 262 || Math.abs(z) > 262 || land && !land(x, z)) return false; if (tank && !this.nav.cost[this.nav.at(x, z)]) return false; const y = H(x, z); if (w.waterY !== undefined && y < w.waterY + 0.8 || Math.abs(H(x + 4, z) - H(x - 4, z)) > 4.4 || Math.abs(H(x, z + 4) - H(x, z - 4)) > 4.4) return false; if (w.col.blocked(q.set(x, y + 3.4, z), tank ? 3 : 2.4)) return false; for (const t of took) if (hyp(t[0] - x, t[1] - z) < 13.2) return false; for (const b of blk) if (hyp(b.pos.x - x, b.pos.z - z) < 9) return false; return true; };
+    for (const k of ["tank", "gun", "bot"]) for (let i = 0; i < G[k].length; i += 4) {
+      const I = G[k].slice(i, i + 4), S = k === "tank" && no % 2 ? SH.wedge : SH[k], ot = out || k === "tank" && no === 1 && F && F.gate ? 1 : 0, want = ot ? R + 34 : k === "tank" ? R - 22 : k === "gun" ? 6 : R - 34; let best = null, bs = -1e9;
+      for (let da = 0; da <= 12; da++) for (const sg of da ? [1, -1] : [1]) for (let r = ot ? R + 26 : -6; r <= (ot ? R + 62 : R - 10); r += 6) for (const tw of [0, 0.5, -0.5]) {
+        const a = a0 + sg * da * 0.24, cx = P.x + Math.cos(a) * r, cz = P.z + Math.sin(a) * r, b = a0 + tw + (r > 16 ? sg * da * 0.12 : 0), fx = Math.cos(b), fz = Math.sin(b), Q = I.map((_, j) => [cx + fx * S[j][0] - fz * S[j][1], cz + fz * S[j][0] + fx * S[j][1]]), n = Q.filter(([x, z]) => fit(x, z, k === "tank")).length, s = n * 40 - Math.abs(r - want) * 0.5 - da * 2.2 - Math.abs(tw) * 6 - (k === "gun" && da < 2 && r > 20 ? 8 : 0); if (s > bs) { bs = s; best = { Q, b, n }; }
+      }
+      if (!best || !best.n) continue; const g = no++; I.forEach((id, j) => { const [x, z] = best.Q[j]; if (!fit(x, z, k === "tank")) return; res[id] = { p: new V3(x, w.h(x, z), z), b: best.b, g, k }; }); I.forEach((id) => { if (res[id]) took.push([res[id].p.x, res[id].p.z]); });
+    }
+    // 넷이 함께 설 자리가 없던 것은 앞을 보고 맞춘 바둑판 칸에 하나씩 (간격은 그대로)
+    const fx = Math.cos(a0), fz = Math.sin(a0), C = []; for (let r = -48; r <= R + 58; r += 15) for (let v = -60; v <= 60; v += 15) C.push([r, v, Math.abs(r - R * 0.35) + Math.abs(v) * 0.7 + (Math.abs(r - R) < 14 ? 60 : 0)]); C.sort((a, b) => a[2] - b[2]);
+    for (const k of ["tank", "gun", "bot"]) { let g = -1; for (const i of G[k]) { if (res[i]) continue; for (const [r, v] of C) { const x = P.x + fx * r - fz * v, z = P.z + fz * r + fx * v; if (!fit(x, z, k === "tank")) continue; if (g < 0) g = no++; res[i] = { p: new V3(x, w.h(x, z), z), b: a0, g, k }; took.push([x, z]); break; } } }
+    return res;
+  }
+  // 대형 자리에 세운다: 풀릴 때까지 그 자리에서 앞을 보고 쏘기만 한다
+  hold(a, o) { const u = a.unit; if (!u) return; u.hold = o.b; u.slot = { x: o.p.x, z: o.p.z }; { const g = u.group.position, dx = o.p.x - g.x, dy = o.p.y - g.y, dz = o.p.z - g.z; g.copy(o.p); a.pos.x += dx; a.pos.y += dy; a.pos.z += dz; } u.yaw = Math.atan2(-Math.cos(o.b), -Math.sin(o.b)); u.group.rotation.y = u.yaw; u.home.copy(o.p); (this.pl[o.g] || (this.pl[o.g] = { L: [], k: o.k, t: -1 })).L.push(a); }
+  // 부대를 하나씩 푼다: 성문이 부서졌거나, 맞았거나, 조종사가 가까이 왔을 때. 한 부대 안에서도 앞에서부터 조금씩 늦게 움직인다
+  release(dt, me) {
+    const gate = this.P.gate && this.P.gate.alive; let k = 0; for (const p of this.pl) { if (!p || p.go) continue; if (p.t < 0) { let hit = false; for (const a of p.L) { const d = hyp(a.pos.x - me.x, a.pos.z - me.z); if (d < (gate ? 46 : 62) || d < 125 && (!a.alive || a.hp < a.maxHp * 0.9)) hit = true; }   /* 멀리서 떨어지는 함대 포탄에는 대열을 지킨다 */
+      if (hit || !gate && (this.P.gate ? this.opT > 3 + k * 4 : this.t > 30 + k * 5)) p.t = 0; k++; continue; }
+      p.t += dt; let left = 0; p.L.forEach((a, i) => { const u = a.unit; if (!a.alive || u.hold === undefined) return; if (p.t > i * 0.7) { u.hold = undefined; u.pat = null; u.goal = null; } else left++; }); if (!left) p.go = 1; }
+  }
+  // ── 성문짝 ── 두 짝. 부서지면 안쪽으로 넘어가 가라앉는다
+  gate(P, i) {
+    const F = this.F[i], g = F && F.gate; if (!g) return null; const m = this.m, w = m.s.world, c = m.combat, S = this.gm || (this.gm = { b: new THREE.BoxGeometry(1, 1, 1), M: {} }), mt = (h, e) => S.M[h + "" + e] || (S.M[h + "" + e] = e ? new THREE.MeshBasicMaterial({ color: h }) : new THREE.MeshStandardMaterial({ color: h, roughness: 0.72, metalness: 0.45 })), G = new THREE.Group(), lv = []; G.position.set(g.x, g.y, g.z); G.rotation.y = -g.a;
+    for (const s of [-1, 1]) { const L = new THREE.Group(); L.position.z = s * g.w / 4; const B = (x, y, z, a, b, d, h, e = 0) => { const q = new THREE.Mesh(S.b, mt(h, e)); q.position.set(x, y, z); q.scale.set(a, b, d); q.castShadow = !e; L.add(q); }; const H = g.h, W = g.w / 2 - 0.1; B(0, H / 2 - 1, 0, 1.3, H + 2, W, 0x4a4d52); B(0.75, H / 2, 0, 0.5, H * 0.92, W * 0.9, 0x5e5a54); for (const y of [0.16, 0.5, 0.84]) B(1.05, H * y, 0, 0.6, 0.9, W, 0x33363b); for (const z of [-0.36, 0, 0.36]) B(1.05, H / 2, W * z, 0.55, H * 0.94, 0.7, 0x3a3d42); B(1.2, H * 0.67, 0, 0.3, 0.7, W * 0.7, 0xb8862a); B(1.2, H * 0.33, 0, 0.3, 0.35, W * 0.7, 0xff8a4a, 1); G.add(L); lv.push(L); }
+    w.scene.add(G); const q = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), -g.a), col = w.col.addBox(new V3(g.x, g.y + g.h / 2 - 1, g.z), new V3(1.2, g.h / 2 + 1, g.w / 2), q), a = c.addProp(new THREE.Object3D(), { name: "성문", team: 1, radius: 5.5, hitR: 5, hp: 430 * m.hpK, maxHp: 430 * m.hpK, collider: col }); a.pos.set(g.x, g.y + g.h * 0.5, g.z); col.owner = a; a.pwGate = 1; a.leaf = lv; a.grp = G; a.gi = i;
+    a.nk = []; const n = this.nav, X = Math.cos(g.a), Z = Math.sin(g.a); for (let k = 0; k < N * N; k++) { const dx = n.cx(k) - g.x, dz = n.cz(k) - g.z, u = dx * X + dz * Z, v = -dx * Z + dz * X; if (Math.abs(u) < 7 && Math.abs(v) < g.w / 2 + 6 && n.cost[k]) { a.nk.push([k, n.cost[k]]); n.cost[k] = 0; } } (this.gates || (this.gates = [])).push(a); return a;
+  }
+  opened(a) { for (const [k, c] of a.nk) this.nav.cost[k] = c; this.opT = 0; this.falls.push({ a, t: 0 }); const m = this.m, p = a.pos; m.s.fx.destroy(p, 3); if (m.s.fx.dust) m.s.fx.dust(p, 2.6); m._say(m.pi % 2 ? "o" : "c", m.pi === 0 ? "문 열렸다! 안에 있던 전차가 나올 거야." : m.pi === 1 ? "성문이 뚫렸어요. 이제 포대를 끄면 됩니다." : "마지막 문이야. 안쪽 포대만 정리하자."); m.s.hud.toast("성문 돌파", "#ffe2a0", 2, 28); for (const p2 of this.pl) if (p2 && !p2.go && p2.k === "tank" && p2.t < 0) { p2.t = 0; break; } }
+  _fall(dt) { for (const f of this.falls) { f.t += dt; const u = Math.min(1, f.t / 1.1), e = u * u; f.a.leaf.forEach((L, i) => { L.rotation.z = e * (1.45 + i * 0.06); L.rotation.y = (i ? 1 : -1) * e * 0.12; }); if (f.t > 5) f.a.grp.position.y -= dt * 0.8; if (f.t > 9) { f.a.grp.visible = false; f.d = 1; } } if (this.falls.length && this.falls[0].d) this.falls.shift(); }
   // 전차는 길 위에 세우고 길 찾기를 붙인다
   spot(x, z) { const k = this.nav.snap(x, z, this.used); if (k < 0) return null; this.used.add(k); return new V3(this.nav.cx(k), this.m.s.world.h(this.nav.cx(k), this.nav.cz(k)), this.nav.cz(k)); }
   hook(a) { if (a && a.unit && TANK.has(a.utype)) { a.unit.nav = this.nav; a.unit.nv = null; } return a; }
@@ -99,11 +135,11 @@ export class Ops {
   }
   // ── 상황 ──
   tick(dt) {
-    this._jet(dt); const m = this.m; if (m.phase !== "fight" || !this.P) { if (m.phase === "boss" && !this.jets) { this.bt = (this.bt || 0) + dt; if (this.bt > 24 && !this.bossB) { this.bossB = 1; const T = m.pts[2].U.filter((a) => a.alive), q = T.length ? T[0].pos : m.C; this.strike(new V3(q.x - m.dirF.x * 40, 0, q.z - m.dirF.z * 40), new V3(q.x + m.dirF.x * 40, 0, q.z + m.dirF.z * 40), ["c", "주변에 남은 놈들은 폭격기가 맡을게. 대장만 봐!"]); } } return; }
-    const P = this.P, D = this.done, tl = P.T.filter((a) => a.alive).length, dm = hyp(m.me.pos.x - P.x, m.me.pos.z - P.z), n = this.alive; this.t += dt;
+    this._jet(dt); this._fall(dt); const m = this.m; if (m.phase !== "fight" || !this.P) { if (m.phase === "boss" && !this.jets) { this.bt = (this.bt || 0) + dt; if (this.bt > 24 && !this.bossB) { this.bossB = 1; const T = m.pts[2].U.filter((a) => a.alive), q = T.length ? T[0].pos : m.C; this.strike(new V3(q.x - m.dirF.x * 40, 0, q.z - m.dirF.z * 40), new V3(q.x + m.dirF.x * 40, 0, q.z + m.dirF.z * 40), ["c", "주변에 남은 놈들은 폭격기가 맡을게. 대장만 봐!"]); } } return; }
+    const P = this.P, D = this.done, tl = P.T.filter((a) => a.alive).length, dm = hyp(m.me.pos.x - P.x, m.me.pos.z - P.z), n = this.alive; this.t += dt; if (this.opT !== undefined) this.opT += dt; this.release(dt, m.me.pos);
     if (this.amb && this.t > 2 && dm < P.gap * 0.62 && dm > 62) this.ambush(P);
     // 포탑이 절반 무너지거나 오래 끌면 뒤에 있던 전차가 길로 들어온다
-    if (!D.col && this.wait.length && n < CAP - 3 && (tl <= P.T.length / 2 || this.t > 45) && dm < 170) { D.col = 1; const W = this.wait, L = [...W.filter((u) => TANK.has(u)), "tank", "lighttank", "tank"].slice(0, 5); this.wait = W.filter((u) => !TANK.has(u)); if (this.column(P, L, ["o", m.pi === 0 ? "적 전차가 길을 따라 옵니다." : m.pi === 1 ? "또 전차 대열이에요. 길 쪽을 보세요." : "마지막 전차 부대가 길로 들어와요."])) D.colT = this.t; }
+    if (!D.col && this.wait.length && n < CAP - 3 && (tl <= P.T.length / 2 || this.t > 45) && dm < 170 && (D.cw = (D.cw || 0) - dt) < 0 && !(P.gate && P.gate.alive && this.t < 90)) { D.cw = 4; D.cn = (D.cn | 0) + 1; if (D.cn > 4) D.col = 1; const W = this.wait, L = [...W.filter((u) => TANK.has(u)), "tank", "lighttank", "tank"].slice(0, 5); if (this.column(P, L, ["o", m.pi === 0 ? "적 전차가 길을 따라 옵니다." : m.pi === 1 ? "또 전차 대열이에요. 길 쪽을 보세요." : "마지막 전차 부대가 길로 들어와요."])) { D.col = 1; D.colT = this.t; this.wait = W.filter((u) => !TANK.has(u)); } }
     // 대열이 길에 늘어섰을 때 폭격
     if (D.colT && !D.bomb && this.t > D.colT + 6) { const L = this.col.filter((a) => a.alive); D.bomb = 1; if (L.length > 1) this.strike(L[L.length - 1].pos.clone(), L[0].pos.clone(), ["c", m.pi === 0 ? "길에 줄지어 있네. 폭격기 보낼게, 비켜 있어!" : m.pi === 1 ? "한 번 더 폭격할게. 길에서 떨어져!" : "폭격기 마지막 한 번이야. 잘 써!"]); }
     // 남은 보병 로봇은 조금씩 채운다
@@ -111,5 +147,5 @@ export class Ops {
     // 지휘소가 오래 살아 있으면 드론을 더 부른다
     if (!D.call && P.core.alive && this.t > 70 && dm < 160) { D.call = 1; m.dLeft += 8; m.dT = 0; m._say("o", "지휘소가 지원을 부르고 있어요. 저것부터 꺼야 합니다."); m.s.hud.toast("적 지원 호출", "#ff8a6a", 2, 26); }
   }
-  dispose() { const sc = this.m.s.world.scene; for (const q of this.all || []) sc.remove(q); if (this.bg) { this.bg.dispose(); this.bm.dispose(); } }
+  dispose() { const sc = this.m.s.world.scene; for (const q of this.all || []) sc.remove(q); if (this.bg) { this.bg.dispose(); this.bm.dispose(); } for (const a of this.gates || []) sc.remove(a.grp); if (this.gm) { this.gm.b.dispose(); for (const k in this.gm.M) this.gm.M[k].dispose(); } }
 }

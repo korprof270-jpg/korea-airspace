@@ -295,9 +295,9 @@ const GAR = (O, w, hq) => (w === EMP ? (hq ? 15 : 8.5) * O.K : w === ME ? (hq ? 
 const mkF = (O, own, c, m, nm, s, x = {}) => { const f = { id: O.fid++, own, c, nx: -1, pr: 0, T: 1, path: [], od: null, h: [1, 0, 0], n: Math.round(m * 10) / 10, m: Math.round(m * 10) / 10, nm, st: s, fo: -1, tk: rnd(orr(O)) * 4, fix: 0, ht: -99, form: "str", sh: 6, r: "main", ...x }; f.h = own === EMP ? [-1, 0, 0] : [1, 0, 0]; O.F.push(f); return f; };
 const empF = (O, c, X, nm) => mkF(O, EMP, c, 9 * O.K, nm, { a: X.a, d: X.d, s: X.s, t: X.t }, { form: X.best, sh: 7, r: "main" });
 // 우리 함대의 실제 능력치 = 기본 + 강화
-export function syncFl(st) { const O = st.orb; if (!O || !O.F) return; const f0 = O.flt; for (const f of O.F) if (f.own === ME) { const F = FF.fleetById(f.fl); if (!F) continue; const L = (fleetOf(st, f.fl), st.fl.L[f.fl] || {}); f.nm = F.n; f.form = FF.BASEFORM("sig", F); f.st = { a: F.a + (L.atk | 0) * 0.75, d: F.d + (L.def | 0) * 0.75, s: F.s + (L.spd | 0) * 0.35, t: F.t + (L.trn | 0) * 0.5 }; } fleetOf(st, f0); }
+export function syncFl(st) { const O = st.orb; if (!O || !O.F) return; const f0 = O.flt; for (const f of O.F) if (f.own === ME) { const F = FF.fleetById(f.fl); if (!F) continue; const L = f.auto ? {} : fleetOf(st, f.fl).lv; f.nm = f.auto ? F.n : FF.MYNM; f.form = FF.BASEFORM("sig", F); f.st = { a: F.a + (L.atk | 0) * 0.75, d: F.d + (L.def | 0) * 0.75, s: F.s + (L.spd | 0) * 0.35, t: F.t + (L.trn | 0) * 0.5 }; } fleetOf(st, f0); }
 export function pickFleet(st, id) {   // 내 함대 + 스스로 움직이는 우리 함대 둘(하나는 나를 따르고 하나는 집 쪽을 지킨다)
-  const O = st.orb; O.flt = id; O.F = O.F.filter((f) => f.own !== ME); const P = planetsOf(O)[O.hm[ME]].ring.slice(), k = Math.max(1, O.K), L = FF.FLEETS.filter((q) => q.id !== id), s = Math.abs(O.seed) % L.length;
+  const O = st.orb; O.flt = id; O.F = O.F.filter((f) => f.own !== ME); const P = planetsOf(O)[O.hm[ME]].ring.slice(), k = Math.max(1, O.K), L = FF.FLEETS.filter((q) => q.id !== id && q.id !== "pole"), s = Math.abs(O.seed) % L.length;
   P.sort((a, b) => V.len(V.sub(cellsOf(O)[a].pos, cellsOf(O)[O.cap[EMP]].pos)) - V.len(V.sub(cellsOf(O)[b].pos, cellsOf(O)[O.cap[EMP]].pos)));
   const f = mkF(O, ME, P[0], FN, "", null, { fl: id, sh: 8 }); for (let j = 0; j < 2; j++) mkF(O, ME, P[(j * 2 + 1) % P.length], FN * 0.9 * k, "", null, { fl: L[(s + j * 2) % L.length].id, auto: j + 1, sh: 6 }); O.F.unshift(O.F.splice(O.F.indexOf(f), 1)[0]);
   syncFl(st); look(O); const E = natBy(O.nats[0]); tell(O, f, STORY[O.hm[EMP]].why, 1); tell(O, f, `${PNAME[O.hm[EMP]]}에 있는 기계제국 본거지를 무너뜨리면 우리가 이겨. 그 전에 바깥 요새 ${O.fkN}곳부터 쳐야 해. 우리 기지는 ${jo(PNAME[O.hm[ME]], "이야", "야")}. 비워 두지 마.`, 1); tell(O, f, "지구를 뺀 행성에서는 벌써 전투가 벌어지고 있어. 급한 데부터 도우러 가자.", 1); if (E) { const g = O.F.find((q) => q.own === O.nats[0]); tell(O, g, `${jo(E.s2, "이", "가")} ${PNAME[O.hm[O.nats[0]]]}에서 기계제국과 싸우는 중이다. 둘레를 일부 빼앗겼지만 요새는 지키고 있다.`); }
@@ -528,7 +528,7 @@ export const WX = [
   { n: "초속 돌풍", d: "바람이 불면 모두 훨씬 빨라진다", tip: "바람을 타고 파고들어라", cn: "순풍 돛", cd: "돌풍이 불면 우리만 빨라진다", say: "o|돌풍이 불어요. 평소보다 빨라지니 거리 조심하세요.", T0: 34, C: 64, D: 16 },
 ];
 const DEPQ = ["des:aa", "cru", "cru:shd", "bat"];
-// 포인트와 강화는 행성이 바뀌어도 쌓인다. st.fl = { bp 포인트, L: { 함대: { atk, def, spd, trn } } } · lv 는 지금 고른 함대(id)의 단계
+// 포인트와 강화는 행성이 바뀌어도 쌓인다. st.fl = { bp 포인트, L: { me: { atk, def, spd, trn } } } · 스타일을 바꿔도 강화는 그대로다
 export const fleetOf = (st, id) => {
   const f = st.fl && typeof st.fl === "object" ? st.fl : (st.fl = {}), fs = FF.fsOf(st), at = id || st.orb && st.orb.flt || fs.last || "pole"; f.bp = Math.max(0, +f.bp || 0);
   if (!f.L) {   // 예전 저장: 행성마다 새로 모으던 강화와 훈장을 옮긴다
@@ -537,7 +537,11 @@ export const fleetOf = (st, id) => {
     f.bp += 12 * (fs.pt | 0); delete fs.up; delete fs.pt; delete f.v20; delete f.up; delete f.q; delete f.n;
   }
   for (const q in FF.OLDFL) if (f.L[q]) { for (const k in UPG) for (let n = Math.min(f.L[q][k] | 0, UPG[k].max) - 1; n >= 0; n--) f.bp += Math.floor(UPG[k].c + UPG[k].s * n); delete f.L[q]; }   // 없어진 함대에 쓴 포인트는 돌려준다
-  f.lv = f.L[at] || (f.L[at] = {}); for (const k in UPG) f.lv[k] = clamp(f.lv[k] | 0, 0, UPG[k].max); return f;
+  if (!f.L.me) {   // 함대마다 따로 올리던 강화: 가장 많이 올린 것을 우리 함대 것으로 삼고 나머지는 포인트로 돌려준다
+    const sum = (q) => { let n = 0; for (const k in UPG) n += f.L[q][k] | 0; return n; }, ks = Object.keys(f.L).sort((a, b) => sum(b) - sum(a) || (b === at) - (a === at)); const me = ks.length ? f.L[ks[0]] : {};
+    for (const q of ks.slice(1)) for (const k in UPG) for (let n = Math.min(f.L[q][k] | 0, UPG[k].max) - 1; n >= 0; n--) f.bp += Math.floor(UPG[k].c + UPG[k].s * n); f.L = { me };
+  }
+  f.lv = f.L.me; for (const k in UPG) f.lv[k] = clamp(f.lv[k] | 0, 0, UPG[k].max); return f;
 };
 export const upCost = (st, k, id) => Math.floor(UPG[k].c + UPG[k].s * fleetOf(st, id).lv[k]);
 export const canUp = (st, k, id) => { const f = fleetOf(st, id); return f.lv[k] >= UPG[k].max ? "최대" : f.bp < upCost(st, k, id) ? "포인트 부족" : ""; };

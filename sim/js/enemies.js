@@ -197,6 +197,7 @@ export class Units {
 
   // 지상 이동: 목표점으로 몸을 돌리고 전진. 앞이 막히거나 턱이 높으면 다른 목표를 잡는다
   walk(u, dt, speed, turnRate, reach, probe) {
+    if (u.hold !== undefined) return this.tac._hold(u, dt, probe);
     speed *= u.mvK || 1;   // 다리·궤도가 부서진 보스 (hitzones.js)
     const g = u.group, w = this.w;
     if (!u.goal || Math.hypot(u.goal.x - g.position.x, u.goal.z - g.position.z) < reach || u.stuck > 1.6 || (u.goalT -= dt) < 0) {

@@ -357,7 +357,7 @@ const T = {
   },
   a_fwrosx() { this._fw.ros = 0; this.redraw(); },
   a_fwnat(v) { const O = FW.load().orb, i = O.cap[+v]; if (i === undefined) return; this._ov.focus(i, 24); this._fw.ros = +v; this.game.sound.play("click"); this.redraw(); },
-  // ── 우리 함대: 행성에 들어설 때 고르고(pick), 포인트로 능력치를 하나씩 올린다(up) ──
+  // ── 우리 함대: 전쟁을 시작할 때 스타일을 고르고(pick), 포인트로 능력치를 하나씩 올린다(up) ──
   _fwFlId(st) { const f = FF.fsOf(st), m = st.orb && FW.myF(st.orb); return m ? m.fl : this._fw.fsel || f.last || "pole"; },
   _fwFleets(st) {
     const u = this._fw, O = st.orb, md = O && O.flt ? "up" : "pick", id = this._fwFlId(st), S = FF.statOf(st, id), F = FF.fleetById(id), W = FW.fleetOf(st, id), G = F.sig, B = FF.FORM[G.form]; this._fwBrdInput();
@@ -368,10 +368,10 @@ const T = {
     for (const [k, v] of Object.entries(G.sh || {})) ft.push(row(FW.CL[k] ? FW.CL[k].name : k === "sup" ? "지원함" : FW.ROLE[k].name, v / 2.2, `×${v}`));
     const KS = [["a", "atk"], ["d", "def"], ["s", "spd"], ["t", "trn"]].map(([k, q]) => { const why = FW.canUp(st, q, id); return `<div class="br"><span>${FW.UPG[q].n}</span><i><s style="width:${Math.min(100, F[k] / 30 * 100)}%"></s><s class="ad" style="width:${W.lv[q] / 30 * 100}%"></s></i><b>${F[k] + W.lv[q]}</b><button data-a="fwup" data-v="${q}" ${why ? "disabled" : ""} aria-label="${FW.UPG[q].n} 올리기">${why === "최대" ? "최대" : `+1<small>${FW.upCost(st, q, id)}</small>`}</button></div>`; }).join("");
     const T = md === "pick" ? FF.FLEETS : [];
-    return `<div class="screen fwscr fwfl${hdWants() ? " hd" : ""}" style="--k:${F.c}"><style>${CSS}</style>${this._fwHead(`<h2>${{ pick: "내 함대", up: "함대 강화" }[md]}</h2><span class="tg gold">전투 포인트 <b>${Math.floor(W.bp)}</b></span><span class="sp"></span>`, md === "pick" ? "fwout" : "fwupok")}
-      <div class="fwb"><div class="fwl"><div class="fwholo flv"><div class="fcap"><b>${F.n}</b><span>고유 대형 ${B.ic} ${G.n} · ${B.n} 바탕</span></div><div class="fsay">${F.say}.<br>${G.tip}.</div></div></div>
-      <div class="fwside">${T.length > 1 ? `<div class="ftabs">${T.map((q) => `<button class="ftb${q.id === id ? " on" : ""}" style="--k:${q.c}" data-a="fwfl" data-v="${q.id}">${q.n.replace(" 함대", "")}</button>`).join("")}</div>` : ""}<div class="fsc"><h6>능력치 · 전쟁이 끝나도 그대로 남는다</h6><div class="st4">${KS}</div><h6>고유 대형 · 특징</h6>${ft.join("")}</div>
-      <button class="go pick" data-a="${md === "up" ? "fwupok" : "fwflok"}">${md === "up" ? "완료" : "이 함대와 출발"}</button></div></div></div>`;
+    return `<div class="screen fwscr fwfl${hdWants() ? " hd" : ""}" style="--k:${F.c}"><style>${CSS}</style>${this._fwHead(`<h2>${{ pick: "함대 스타일", up: "함대 강화" }[md]}</h2><span class="tg gold">전투 포인트 <b>${Math.floor(W.bp)}</b></span><span class="sp"></span>`, md === "pick" ? "fwout" : "fwupok")}
+      <div class="fwb"><div class="fwl"><div class="fwholo flv"><div class="fcap"><b>${FF.MYNM} · ${F.ty}</b><span>고유 대형 ${B.ic} ${G.n} · ${B.n} 바탕</span></div><div class="fsay">${F.say}.<br>${G.tip}.</div></div></div>
+      <div class="fwside">${T.length > 1 ? `<div class="ftabs">${T.map((q) => `<button class="ftb${q.id === id ? " on" : ""}" style="--k:${q.c}" data-a="fwfl" data-v="${q.id}">${q.ty}</button>`).join("")}</div>` : ""}<div class="fsc"><h6>능력치 · 전쟁이 끝나도 그대로 남는다</h6><div class="st4">${KS}</div><h6>고유 대형 · 특징</h6>${ft.join("")}</div>
+      <button class="go pick" data-a="${md === "up" ? "fwupok" : "fwflok"}">${md === "up" ? "완료" : "이 스타일로 출발"}</button></div></div></div>`;
   },
   a_fwfl(v) { this._fw.fsel = v; this.redraw(); },
   a_fwup(k) { const st = FW.load(); if (!st || !st.orb) return; if (FW.buyUp(st, k, null, this._fwFlId(st))) { FW.store(st); this.game.sound.play("upgrade"); } this.redraw(); },

@@ -3,7 +3,7 @@
 import * as THREE from "../../vendor/three.module.min.js";
 import { M, beam, boulder } from "./canyon-kit.js";
 import { octa, ring, dome, dish } from "./moon-kit.js";
-import { smoke } from "./outpost-kit.js";
+import { smoke, hedgehog } from "./outpost-kit.js";
 import { lavaTexture } from "./empire-kit.js";
 import { fbm } from "./canyon-terrain.js";
 import { glow, P, dim, lattice, DEG } from "./region/rkit.js";
@@ -121,3 +121,109 @@ export function rampart(w, K, sp, o) {
   for (const s of [-1, 1]) { const a = g + s * (gap - 0.12), [x, z] = at(a, 2), y = w.h(x, z), ry = -a / DEG; w.box(x, y - 8, z, 20, h + 33, 18, d, { ry, mat: "std:concrete", tile: 5 }); w.box(x, y + h + 25, z, 23, 3, 21, IRON, { ry, mat: "std:panel", tile: 4 }); const [bx, bz] = at(a, 12.4); P(w, bx, y + 14, bz, 0.6, h * 0.8, 1.2, gl, { ry, mat: "glow" }); K.blink.add(x, y + h + 30, z, EN, 0.6, s > 0 ? 1 : 0); }
 }
 export { smoke, dome, dish, glow };
+
+// ══ 지역 방어요새 ══ 진지마다 둘레에 성벽 · 모서리 탑 · 성문을 세운다 (mars.js landKit 이 맵을 지을 때 부른다)
+//  · 길이 성벽을 지나는 곳은 문이 된다. 적이 막는 쪽(앞 진지에서 오는 길)이 성문이고, 나머지는 트인 길목이다
+//  · 낭떠러지 · 물 · 건물 · 갑판 밖에는 벽을 놓지 않으므로 지형이 성벽의 일부가 된다
+//  · 결과는 w.forts[진지 번호] 에 남는다: { x, z, R, ang, gate: { x, z, y, ry, w, h }, tops: [포탑을 얹을 자리] } — 포탑과 성문짝은 planetwar.js · planetops.js 가 올린다
+const FORT = {
+  mars: ["earth", "rock", "city", "steel", "ice", "basalt"], venus: ["conc", "rock", "basalt", "steel", "steel", "basalt"], merc: ["earth", "rock", "basalt", "conc", "conc"],
+  earth: ["earth", "city", "conc", "ice", "adobe", "rock"], jup: ["steel", "steel", "steel", "steel", "steel", "steel"], sat: ["ice", "ice", "steel", "steel", "steel"], nep: ["ice", "crystal", "steel", "conc", "ice", "ice"],
+};
+// c 벽 · d 어두운 부분 · g 불빛 · h 높이 · n 모서리 수
+const FST = {
+  earth: { h: 7, n: 7, g: 0xffb060 }, rock: { h: 10, n: 6, g: 0xffb060 }, city: { h: 8, n: 4, c: 0x6a6e74, d: 0x3c4046, g: 0xffa04a }, steel: { h: 9, n: 8, c: 0x5c6068, d: 0x34383e, g: 0xff9a4a },
+  ice: { h: 10, n: 6, c: 0xa8bcc8, d: 0x5a6c78, g: 0x8fd8ff }, basalt: { h: 11, n: 6, c: 0x3a3433, d: 0x26211f, g: 0xff6a2a }, conc: { h: 9, n: 6, c: 0x7a766e, d: 0x4c4a46, g: 0xffb060 }, adobe: { h: 9, n: 4, c: 0xb08a5c, d: 0x7c5c3a, g: 0xffb060 }, crystal: { h: 10, n: 6, c: 0x8898a4, d: 0x4a5a68, g: 0x9fe8ff },
+};
+const styleOf = (id) => { const [p, r] = id.split("_r"); return (FORT[p] || [])[r - 1] || "conc"; };
+export function forts(w, K, id, o, R) {
+  const kind = styleOf(id), S = { ...FST[kind] }, RK = o.rocks || R.rocks, pts = o.pts, deck = o.g && o.g.deck, V = (x, y, z) => new THREE.Vector3(x, y, z); if (S.c === undefined) S.c = dim(kind === "earth" ? RK[0] : RK[1] ?? RK[0], 0.82); if (S.d === undefined) S.d = dim(S.c, 0.6); S.rk = RK;
+  let sd = (o.seed || 1) >>> 0; const rnd = () => ((sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0) / 4294967296);   // 맵의 난수를 건드리지 않는다
+  const roads = deck ? deck.B.map(([a, b]) => { const L = hyp(b[0] - a[0], b[1] - a[1]) || 1, x = (b[0] - a[0]) / L * 40, z = (b[1] - a[1]) / L * 40; return [[a[0] - x, a[1] - z], [a[0], a[1]], [b[0], b[1]], [b[0] + x, b[1] + z]]; }) : o.road ? [o.road] : [];
+  const rdist = (x, z) => { let b = 1e9; for (const L of roads) for (let i = 1; i < L.length; i++) { const [ax, az] = L[i - 1], dx = L[i][0] - ax, dz = L[i][1] - az, t = cl(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); b = Math.min(b, hyp(x - ax - dx * t, z - az - dz * t)); } return b; };
+  const land = w.def.land, q = V(0, 0, 0), wet = (x, z) => w.waterY !== undefined && w.h(x, z) < w.waterY + 0.8, all = [...pts, o.boss], used = [];
+  const ok = (x, z, r) => { if (hyp(x, z) > 292 || Math.abs(x) > 284 || Math.abs(z) > 284 || wet(x, z)) return false; if (land) for (const [a, b] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) if (!land(x + a, z + b)) return false; const y = w.h(x, z), m = Math.max(Math.abs(w.h(x + 4, z) - w.h(x - 4, z)), Math.abs(w.h(x, z + 4) - w.h(x, z - 4))); if (m > 7.5) return false; for (const h of [r + 2.2, r + 5, 13]) if (w.col.blocked(q.set(x, y + h, z), r)) return false; return !used.some((u) => hyp(u[0] - x, u[1] - z) < u[2]); };
+  // 전차가 다닐 길이 끊기지 않게: RoadNav 와 같은 8m 격자로 막힌 칸을 떠 두고, 벽을 놓아 본 뒤에도 이어지는지 본다
+  const N = 68, CX = (i) => (i + 0.5) * 8 - 272, gy = new Float32Array(N * N), fr = new Uint8Array(N * N), Hd = (x, z, y) => (land ? (land(x, z) ? w.def.height(x, z) : y) : w.h(x, z));
+  for (let k = 0; k < N * N; k++) { const x = CX(k % N), z = CX((k / N) | 0), y = (gy[k] = land ? w.def.height(x, z) : w.h(x, z)), on = !land && rdist(x, z) < 6, sl = Math.max(Math.abs(Hd(x + 4, z, y) - Hd(x - 4, z, y)), Math.abs(Hd(x, z + 4, y) - Hd(x, z - 4, y))) / 8; fr[k] = sl < (on ? 0.75 : 0.5) && !(w.waterY !== undefined && y <= w.waterY + 0.6) && !(land && !land(x, z)) && !w.col.blocked(q.set(x, y + 3.4, z), on ? 1.9 : 2.6) && !all.some((a) => hyp(a.x - x, a.z - z) < 11 || (a.tur || []).some((t) => hyp(a.x + t[0] - x, a.z + t[1] - z) < 7.2)) ? 1 : 0; }
+  const flood = (bl) => { const S = new Uint8Array(N * N), Q = []; let b = -1, bd = 1e9; for (let k = 0; k < N * N; k++) if (fr[k] && !bl[k]) { const d = hyp(CX(k % N) - o.spawn[0], CX((k / N) | 0) - o.spawn[1]); if (d < bd) { bd = d; b = k; } } if (b < 0) return S; Q.push(b); S[b] = 1; while (Q.length) { const k = Q.pop(), i = k % N; for (const j of [i ? k - 1 : -1, i < N - 1 ? k + 1 : -1, k - N, k + N]) if (j >= 0 && j < N * N && fr[j] && !bl[j] && !S[j] && Math.abs(gy[j] - gy[k]) <= 4.6) { S[j] = 1; Q.push(j); } } return S; };
+  const block = (bl, x, z, r) => { const a = Math.floor((x - r + 272) / 8), b = Math.floor((z - r + 272) / 8), n = Math.ceil(r / 4) + 1; for (let j = Math.max(0, b); j <= Math.min(N - 1, b + n); j++) for (let i = Math.max(0, a); i <= Math.min(N - 1, a + n); i++) if (hyp(CX(i) - x, CX(j) - z) < r) bl[i + j * N] = 1; };
+  // 돌아간 네모(가운데 x,z · 앞뒤 반폭 hu · 옆 반폭 hv · 방향각 a)에 걸리는 칸
+  const boxB = (bl, x, z, hu, hv, a) => { const C = Math.cos(a), Z = Math.sin(a), r = hyp(hu, hv) + 8, i0 = Math.max(0, Math.floor((x - r + 272) / 8)), i1 = Math.min(N - 1, Math.floor((x + r + 272) / 8)), j0 = Math.max(0, Math.floor((z - r + 272) / 8)), j1 = Math.min(N - 1, Math.floor((z + r + 272) / 8)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = CX(i) - x, dz = CX(j) - z; if (Math.abs(dx * C + dz * Z) < hu && Math.abs(-dx * Z + dz * C) < hv) bl[i + j * N] = 1; } };
+  let done = new Uint8Array(N * N); const S0 = flood(done), inFort = (S, P, r) => { let n = 0; for (let k = 0; k < N * N; k++) if (S[k] && hyp(CX(k % N) - P.x, CX((k / N) | 0) - P.z) < r) n++; return n; };
+  const parts = (b) => [...b.segs.map((G) => [G, (l) => boxB(l, G[0], G[1], 7.6, G[3] / 2 + 2.9, -G[2] * DEG)]), ...b.corners.map((c) => [c, (l) => block(l, c[0], c[1], 11.4)]), ...(b.gate && !b.boss ? [-1, 1].map((s) => [b.gate, (l) => boxB(l, b.gx - Math.sin(b.rot) * s * 15.6, b.gz + Math.cos(b.rot) * s * 15.6, 9.6, 7.3, b.rot)]) : [])];
+  const mark = (b) => { const l = done.slice(); for (const q of parts(b)) q[1](l); return l; }, linked = (l) => { const S1 = flood(l); return all.every((a) => inFort(S1, a, 27) >= inFort(S0, a, 27) * 0.6); };
+  // 출발지에서 그 진지까지, 벽을 가장 적게 지나는 길을 찾아 거기 걸린 벽 토막을 뺀다
+  const carve = (b, P) => { const S1 = flood(b.bl); if (inFort(S1, P, 27) >= inFort(S0, P, 27) * 0.6 || !inFort(S0, P, 27)) return; const G = new Float32Array(N * N).fill(1e9), from = new Int32Array(N * N).fill(-1); let Q = []; for (let k = 0; k < N * N; k++) if (S1[k]) { G[k] = 0; Q.push(k); }
+    while (Q.length) { const R = []; for (const k of Q) { const i = k % N; for (const j of [i ? k - 1 : -1, i < N - 1 ? k + 1 : -1, k - N, k + N]) if (j >= 0 && j < N * N && S0[j] && !done[j] && Math.abs(gy[j] - gy[k]) <= 4.6) { const g = G[k] + (b.bl[j] ? 12 : 1); if (g < G[j] - 1e-3) { G[j] = g; from[j] = k; R.push(j); } } } Q = R; }
+    let e = -1; for (let k = 0; k < N * N; k++) if (G[k] < 1e8 && hyp(CX(k % N) - P.x, CX((k / N) | 0) - P.z) < 20 && (e < 0 || G[k] < G[e])) e = k; const way = []; for (; e >= 0; e = from[e]) if (b.bl[e]) way.push(e); if (!way.length) return; const cut = new Set(); for (const q of parts(b)) { const l = new Uint8Array(N * N); q[1](l); if (way.some((k) => l[k])) cut.add(q[0]); } b.segs = b.segs.filter((q) => !cut.has(q)); b.corners = b.corners.filter((q) => !cut.has(q)); if (cut.has(b.gate)) b.gate = null; };
+  w.forts = []; w.forts.rd = rdist;
+  all.forEach((P, pi) => {
+    const boss = pi === 3; if (boss && P.fort) { w.forts.push(null); return; }
+    const pv = pi ? all[pi - 1] : { x: o.spawn[0], z: o.spawn[1] }, front = Math.atan2(pv.z - P.z, pv.x - P.x), near = deck ? 99 : Math.min(...all.filter((a) => a !== P).map((a) => hyp(a.x - P.x, a.z - P.z) * 0.5), hyp(o.spawn[0] - P.x, o.spawn[1] - P.z) - 42), pad = (o.pads.find((a) => hyp(a[0] - P.x, a[1] - P.z) < 14) || [0, 0, 44])[2], mt = Math.max(30, ...(P.tur || []).filter((t) => !t[2]).map((t) => hyp(t[0], t[1])));
+    // 크기: 진지 시설과 포탑을 품을 만큼. 가까운 이웃과는 겹치지 않게
+    const base = deck ? pad - 5 : cl(Math.max(pad + 16, mt + 13), 46, 64), cand = (deck ? [0, -4, -8] : [0, 5, -5, -9]).map((d) => Math.min(base + d, Math.max(38, near - 6))); let best = null;
+    for (const ap of cand) for (const op of [14.5, 21, 29]) {
+      if (op > 14.5 && best && best.link) break;
+      // 길이 둘레를 지나는 자리들. 앞 진지 쪽에 가장 가까운 것이 성문
+      const X = []; for (const L of roads) for (let i = 1; i < L.length; i++) { const D = hyp(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]), n = Math.max(1, Math.ceil(D / 2)); let r0 = null; for (let k = 0; k <= n; k++) { const x = lerp(L[i - 1][0], L[i][0], k / n) - P.x, z = lerp(L[i - 1][1], L[i][1], k / n) - P.z, r = hyp(x, z); if (r0 !== null && (r0 < ap) !== (r < ap)) X.push(Math.atan2(z, x)); r0 = r; } }
+      const da = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))); X.sort((a, b) => da(a, front) - da(b, front)); const g = X.length && da(X[0], front) < 1.75 ? X[0] : null; let n = S.n; if (deck) n = 8; const rot = (g ?? front), C = [], segs = []; for (let i = 0; i < n; i++) { const a = rot + (i + 0.5) / n * 2 * PI, r = ap / Math.cos(PI / n); C.push([P.x + Math.cos(a) * r, P.z + Math.sin(a) * r, a]); }
+      const gx = P.x + Math.cos(rot) * ap, gz = P.z + Math.sin(rot) * ap, gate = g !== null && !wet(gx, gz) && (!land || land(gx, gz)) ? [gx, gz] : null, lim = boss ? [1.15, 4] : pi === 0 ? [0, 2.2] : [0, 4]; let good = 0, tot = 0;
+      for (let i = 0; i < n; i++) { const [ax, az] = C[i], [bx, bz] = C[(i + 1) % n], L = hyp(bx - ax, bz - az), m = Math.max(2, Math.round(L / 7.6)), ry = Math.atan2(bx - ax, bz - az) / DEG; for (let k = 0; k < m; k++) { const t = (k + 0.5) / m, x = ax + (bx - ax) * t, z = az + (bz - az) * t, a = da(Math.atan2(z - P.z, x - P.x), rot); if (a < lim[0] || a > lim[1]) continue; tot++; if (rdist(x, z) < op || gate && hyp(x - gx, z - gz) < 21 || !ok(x, z, 2.6)) continue; good++; segs.push([x, z, ry, L / m, i, k]); } }
+      const corners = C.filter(([x, z]) => { const a = da(Math.atan2(z - P.z, x - P.x), rot); return a >= lim[0] - 0.1 && a <= lim[1] + 0.2 && rdist(x, z) > op + 4.5 && !(gate && hyp(x - gx, z - gz) < 22) && ok(x, z, 5.5); }), sc = good / Math.max(1, tot) + (gate ? 0.25 : 0) + ap * 0.002;
+      const c0 = { segs, corners, gate, gx, gz, rot, boss }; let bl = mark(c0), link = linked(bl); if (!best || +link > +best.link || link === best.link && sc > best.sc) best = { ...c0, bl, link, sc, ap, good, tot };
+    }
+    // 그래도 길이 막히면, 막힌 길목의 벽만 걷어 내 드나드는 틈을 낸다
+    for (let t = 0; t < 5 && !best.link; t++) { for (const a of all) carve(best, a); best.bl = mark(best); best.link = linked(best.bl); best.good = best.segs.length; }
+    const B = best, F = { link: +B.link, x: P.x, z: P.z, R: B.ap, ang: B.rot, gate: null, tops: [], good: B.good, tot: B.tot }; w.forts.push(F); done = B.bl;
+    if (B.gate && !boss) F.gate = gateWay(w, K, S, kind, B.gate[0], B.gate[1], B.rot, F, rnd); if (B.gate) sp0(o, B.gate[0], B.gate[1], 24);
+    const near2 = (x, z) => B.corners.some((c) => hyp(c[0] - x, c[1] - z) < 5.4); for (const G of B.segs) if (!near2(G[0], G[1])) { wall(w, K, S, kind, G, rnd); used.push([G[0], G[1], 5]); sp0(o, G[0], G[1], 9); }
+    for (const [x, z, a] of B.corners) { const y = tower(w, K, S, kind, x, z, -a / DEG + 90, S.h + 6 + (pi > 1 ? 2 : 0), rnd); F.tops.push({ x, z, y, a: Math.abs(Math.atan2(Math.sin(a - B.rot), Math.cos(a - B.rot))) }); used.push([x, z, 9]); sp0(o, x, z, 13); }
+    // 지휘소는 성문에서 먼 안쪽, 길을 비켜서
+    if (!boss) { let bs = -1e9; for (let r = 12; r <= Math.min(B.ap - 11, 40); r += 4) for (let i = 0; i < 16; i++) { const a = B.rot + i / 16 * 2 * PI, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r, rd = Math.min(rdist(x, z), 30); if (rd < 10.5 || (P.tur || []).some((t) => hyp(P.x + t[0] - x, P.z + t[1] - z) < 13) || !ok(x, z, 6)) continue; const sc = -Math.cos(a - B.rot) * r - Math.abs(w.h(x + 5, z) - w.h(x - 5, z)) * 3 - Math.abs(w.h(x, z + 5) - w.h(x, z - 5)) * 3; if (sc <= bs) continue; const l = done.slice(); block(l, x, z, 9.5); if (!linked(l)) continue; bs = sc; F.core = [x, z]; } if (F.core) { const l = done.slice(); block(l, F.core[0], F.core[1], 9.5); done = l; used.push([F.core[0], F.core[1], 9]); sp0(o, F.core[0], F.core[1], 12); } }
+    F.tops.sort((a, b) => (b.gate | 0) - (a.gate | 0) || a.a - b.a);
+  });
+}
+const sp0 = (o, x, z, r) => { if (o._sp) o._sp.take(x, z, r); };
+// 성벽 한 토막. 자리표: u 바깥(+) · v 벽을 따라
+function wall(w, K, S, kind, [x, z, ry, l, , k], R) {
+  const F = frame(x, z, ry), y = w.h(x, z), y0 = Math.min(y, w.h(...F(0, l / 2)), w.h(...F(0, -l / 2)), w.h(...F(4, 0)), w.h(...F(-3, 0))) - 2.5, h = S.h, H = y + h - y0, B = (u, v, yy, a, b, d, c, o = {}) => { const [p, q] = F(u, v); return w.box(p, yy, q, a, b, d, c, { ry, ...o }); }, L = l + 0.5, lit = (yy, u = 0) => k % 2 === 0 && B(u, 0, yy, 0.3, 0.32, l * 0.5, S.g, { mat: "glow", col: false });
+  if (kind === "earth") {   // 다진 흙둑: 양쪽이 비스듬하고 위에 모래주머니와 버팀목
+    const c = S.c; B(0, 0, y0, 4.6, H - 0.6, L, dim(c, 0.86), { mat: "std:dirt", tile: 5 }); B(3.9, 0, y0 - 0.8, 3.4, H * 1.06, L, c, { rz: 33, mat: "std:dirt", tile: 5 }); B(-3.5, 0, y0 - 0.6, 2.6, H * 0.98, L, dim(c, 0.92), { rz: -28, mat: "std:dirt", tile: 5 }); B(0, 0, y + h - 0.8, 5.2, 0.5, L, 0x5a4a3a, { mat: "std:concrete", tile: 3 });
+    for (let i = 0; i < 4; i++) { const v = (i - 1.5) * l / 4; for (let j = 0; j < 2; j++) { const [p, q] = F(1.9, v + j * 0.9); w.blob(p, y + h + 0.1 + j * 0.75, q, 0.75, 0.52, 1.12, j ? 0xa08a64 : 0x8e7a58, { col: false, mat: "std:dirt" }); } } for (const v of [-l * 0.36, l * 0.36]) B(-2.6, v, y0, 0.55, H + 0.9, 0.55, 0x4a3a2c, { col: false });
+  } else if (kind === "rock") {   // 바위를 쌓은 옹벽: 앞면에 바위가 박혀 있고 콘크리트 갓을 씌웠다
+    const c = S.c; B(0, 0, y0, 5.4, H - 1, L, c, { mat: "std:rock", tile: 6 }); B(3, 0, y0 - 0.5, 2.4, H * 0.96, L, dim(c, 1.08), { rz: 11, mat: "std:rock", tile: 6 }); for (let i = 0; i < 4; i++) { const [p, q] = F(3.6 + R() * 1.3 - i * 0.3, (R() - 0.5) * l), r = 1.8 + R() * 1.5; w.blob(p, y0 + 1.5 + i * (H - 4) / 3.4, q, r, r * 0.8, r * 1.15, S.rk[(R() * S.rk.length) | 0], { col: false, mat: "std:rock", grad: [0.6, 1.08] }); }
+    B(0.2, 0, y + h - 1.1, 6.6, 1.1, L, 0x6a665e, { mat: "std:concrete", tile: 4 }); for (const v of [-l * 0.27, l * 0.27]) B(2.5, v, y + h, 1.3, 1.7, l * 0.3, 0x5c5852, { mat: "std:concrete", tile: 3 }); lit(y + h - 2.1, 4.1);
+  } else if (kind === "steel") {   // 철판 방벽: 앞판 · 갈비뼈 · 안쪽 버팀대
+    B(0, 0, y0, 2.6, H, L, S.c, { mat: "std:panel", tile: 4 }); B(1.7, 0, y0 + 1, 1.6, H * 0.6, L, S.d, { rz: 9, mat: "std:panel", tile: 3 }); B(0, 0, y + h, 4.6, 0.8, L, S.d, { mat: "std:panel", tile: 3 }); B(1.9, 0, y + h + 0.8, 0.5, 1.8, l * 0.72, S.c, { mat: "std:panel", tile: 2 });
+    for (const v of [-l / 2, 0]) { B(1.7, v, y0, 1.7, H + 0.6, 0.9, S.d, { col: false, mat: "std:panel", tile: 2 }); B(-3, v, y0, 0.7, H * 0.94, 0.7, S.d, { rz: -34, col: false }); } B(1.45, l / 4, y + h * 0.62, 0.3, 1, l * 0.34, 0xb8862a, { col: false }); lit(y + h * 0.84, 1.5);
+  } else if (kind === "ice") {   // 얼음 덩이를 쇠틀로 묶은 벽
+    const Q = [0x9cb8c8, 0xb4ccd8, 0x86a4b6]; B(-0.6, 0, y0, 3.6, H - 0.8, L, dim(S.c, 0.8), { mat: "std:rock", tile: 7 }); for (let r = 0; r < 3; r++) for (let i = 0; i < 2; i++) { const bh = (H - 1) / 3; B(1.7 - r * 0.45 + R() * 0.6, (i - 0.5) * l / 2 + (r % 2 ? 0.8 : -0.8), y0 + r * bh, 3.2, bh - 0.12, l / 2 - 0.14, Q[(R() * 3) | 0], { ry: ry + (R() - 0.5) * 5, mat: "std:rock", tile: 6, col: r < 1 || i < 1 }); }
+    B(0.4, 0, y + h - 0.9, 5.2, 0.7, L, S.d, { mat: "std:panel", tile: 3 }); B(2.2, 0, y + h - 0.2, 0.9, 1.7, l * 0.6, 0x7e929e, { mat: "std:panel", tile: 2 }); B(3.3, l / 2, y0, 0.8, H + 0.6, 0.8, 0x4c5a64, { col: false, mat: "std:panel", tile: 2 }); lit(y + h - 1.5, 3.3);
+  } else if (kind === "crystal") {   // 콘크리트 벽을 뚫고 자란 결정
+    B(0, 0, y0, 4.4, H - 1, L, S.c, { mat: "std:concrete", tile: 5 }); B(2.4, 0, y0, 1.8, H * 0.8, L, S.d, { rz: 12, mat: "std:concrete", tile: 4 }); B(0, 0, y + h - 1, 5.6, 1, L, S.d, { mat: "std:panel", tile: 4 }); if (k % 2) for (let i = 0; i < 3; i++) { const [p, q] = F(3 + R(), (R() - 0.5) * l), t = 5 + R() * 7; w.cone(p, y - 1, q, 1 + R() * 0.7, t, [0x8fcbe6, 0xc6ecfa, 0x6fb0d8][i], { col: false, rx: (R() - 0.5) * 26, rz: (R() - 0.5) * 26 }); } lit(y + h - 2, 2.4);
+  } else if (kind === "basalt") {   // 검은 돌기둥을 세워 만든 벽, 틈으로 붉은 빛이 샌다
+    B(0, 0, y0, 4.4, H - 2, L, S.d, { mat: "std:rock", tile: 6 }); for (let i = 0; i < 4; i++) { const v = (i - 1.5) * l / 4, [p, q] = F(1.7 + (i % 2) * 0.9, v), t = H - 1.6 + R() * 3.4; w.cyl(p, y0, q, l / 7, t, i % 2 ? S.c : dim(S.c, 0.82), { rt: l / 8, mat: "std:rock", tile: 5, col: i % 2 === 0 }); } B(-0.8, 0, y + h - 2, 4.4, 0.9, L, 0x4a4442, { mat: "std:panel", tile: 4 }); if (k % 2) B(3.3, 0, y + 1, 0.3, h * 0.5, 0.42, S.g, { col: false, mat: "glow" });
+  } else if (kind === "city") {   // 길거리 바리케이드: 방호벽 위에 컨테이너와 철망
+    const CC = [0x4e5a62, 0x6a4a3a, 0x5c6048, 0x55585e]; B(2.6, 0, y0, 1.7, y - y0 + 2.6, L, 0x8e8a82, { mat: "std:concrete", tile: 3 }); B(3.3, 0, y0, 1.6, y - y0 + 1.5, L, 0x7c7870, { rz: 16, mat: "std:concrete", tile: 3, col: false }); for (let j = 0; j < 2; j++) B(-0.4 + (R() - 0.5) * 0.7, 0, (j ? y : y0) + j * 3.1, 3.4, 3 + (j ? 0 : y - y0), l - 0.15, CC[(R() * 4) | 0], { mat: "std:corrug", tile: 2.4 }); B(0.9, 0, y + 6.1, 0.18, 2.4, L, 0x4a4e54, { col: false }); for (const v of [-l / 2, 0]) B(0.9, v, y + 6, 0.35, 3.2, 0.35, 0x2c3036, { col: false }); lit(y + 5.7, 1.5);
+  } else {   // conc · adobe: 비스듬한 앞면과 총안이 있는 성벽
+    const ad = kind === "adobe", m = "std:concrete"; B(-0.4, 0, y0, 4.6, H, L, S.c, { mat: m, tile: 5 }); B(2.7, 0, y0 - 0.4, 2.6, H * 0.98, L, dim(S.c, 1.06), { rz: ad ? 9 : 14, mat: m, tile: 5 }); B(0, 0, y + h, 6, 0.7, L, S.d, { mat: m, tile: 4, col: false }); for (const v of ad ? [-l * 0.33, 0, l * 0.33] : [-l * 0.26, l * 0.26]) B(2.2, v, y + h + 0.6, 1.3, 1.9, l * (ad ? 0.18 : 0.3), dim(S.c, 0.88), { mat: m, tile: 3 });
+    if (ad) for (const v of [-l * 0.3, l * 0.3]) B(3, v, y + h - 1.6, 2.6, 0.4, 0.4, 0x5a4028, { col: false }); else { B(3.5, l / 2, y0, 2.2, H * 0.9, 1.5, S.d, { rz: 12, mat: m, tile: 3, col: false }); B(2.9, 0, y + h * 0.55, 1.2, 0.7, 2.6, 0x16140f, { col: false }); } lit(y + h - 1.4, ad ? 2.7 : 2.6);
+  }
+}
+// 모서리 탑. 돌려주는 값: 포탑을 얹을 바닥 높이
+function tower(w, K, S, kind, x, z, ry, h, R) {
+  const y = w.h(x, z), y0 = Math.min(y, w.h(x + 5, z), w.h(x - 5, z), w.h(x, z + 5), w.h(x, z - 5)) - 2.5, T = y + h, m = { earth: "std:concrete", rock: "std:rock", steel: "std:panel", ice: "std:rock", basalt: "std:rock", city: "std:corrug", adobe: "std:concrete" }[kind] || "std:concrete", c = kind === "earth" ? 0x7c6e5e : S.c, d = kind === "earth" ? 0x4e463c : S.d;
+  if (kind === "steel" || kind === "city") { for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const F = frame(x, z, ry), p = F(a * 4.6, b * 4.6), q = F(a * 3.9, b * 3.9), r = F(-a * 4.2, b * 4.2); beam(w, [p[0], y0, p[1]], [q[0], T - 1, q[1]], 1.3, d); beam(w, [p[0], y + 1, p[1]], [r[0], T - 3, r[1]], 0.5, dim(c, 0.9), { col: false }); } w.box(x, y0, z, 6, T - y0 - 4, 6, c, { ry, mat: m, tile: 3 }); }
+  else { w.cyl(x, y0, z, 7.4, T - y0 - 1.4, c, { rt: 5.6, mat: m, tile: 5 }); w.cyl(x, y0, z, 8.4, (T - y0) * 0.3, d, { rt: 7.4, mat: m, tile: 5, col: false }); if (kind === "rock" || kind === "ice") for (let i = 0; i < 5; i++) { const a = R() * 6.28, r = 2 + R() * 1.4; w.blob(x + Math.cos(a) * 6.6, y0 + 2 + R() * 6, z + Math.sin(a) * 6.6, r, r * 0.8, r, S.rk[(R() * S.rk.length) | 0], { col: false, mat: "std:rock" }); } }
+  octa(w, x, T - 1.5, z, 7.6, 1.5, d, { mat: "std:panel", ry }); for (let i = 0; i < 8; i++) { const a = i / 8 * 2 * PI, p = x + Math.cos(a) * 6.7, q = z + Math.sin(a) * 6.7; w.box(p, T, q, 0.8, 1.3, 3.1, dim(c, 0.9), { ry: -a / DEG, mat: m, tile: 3, col: false }); } for (let i = 0; i < 4; i++) { const a = i / 4 * 2 * PI + 0.4; w.box(x + Math.cos(a) * 7.2, T - 2.6, z + Math.sin(a) * 7.2, 0.3, 0.4, 2.6, S.g, { ry: -a / DEG, mat: "glow", col: false }); }
+  return T;
+}
+// 성문: 두 문루와 위를 가로지르는 들보. 문짝은 전투가 시작될 때 단다
+function gateWay(w, K, S, kind, x, z, a, F, R) {
+  const W = 22, G = frame(x, z, -a / DEG), y = w.h(x, z), h = 12, tops = [], m = kind === "steel" || kind === "city" ? "std:panel" : kind === "rock" || kind === "basalt" || kind === "ice" ? "std:rock" : "std:concrete", c = kind === "earth" ? 0x7c6e5e : S.c, d = kind === "earth" ? 0x4e463c : S.d; const yaw = -a / DEG, land = w.def.land; const bad = [-1, 1].some((s) => { const [p, q] = G(0, s * (W / 2 + 4.6)); return land && !land(p, q) || w.col.blocked(new THREE.Vector3(p, w.h(p, q) + 7, q), 3); }); if (bad) return null;   /* 문루 둘이 다 설 자리가 있을 때만 */
+  for (const s of [-1, 1]) { const [p, q] = G(0, s * (W / 2 + 4.6)); const yy = w.h(p, q), y0 = Math.min(yy, w.h(...G(5, s * (W / 2 + 4.6))), w.h(...G(-5, s * (W / 2 + 4.6)))) - 3, T = y + h + 6; w.box(p, y0, q, 11, T - y0 - 1.5, 9, c, { ry: yaw, mat: m, tile: 5 }); const [e, f] = G(5.6, s * (W / 2 + 4.6)); w.box(e, y0, f, 3, (T - y0) * 0.72, 7.4, d, { ry: yaw, rz: 9, mat: m, tile: 4, col: false }); w.box(p, T - 1.5, q, 13.4, 1.5, 11, d, { ry: yaw, mat: "std:panel", tile: 4 }); for (const [u, v, lx, lz] of [[6.2, 0, 0.9, 10], [-6.2, 0, 0.9, 10], [0, 5, 11, 0.9], [0, -5, 11, 0.9]]) { const [i, j] = G(u, s * (W / 2 + 4.6) + v); w.box(i, T, j, lx, 1.3, lz, dim(c, 0.9), { ry: yaw, mat: m, tile: 3, col: false }); } const [i, j] = G(7.1, s * (W / 2 + 1.6)); w.box(i, y + 3, j, 0.4, h * 0.6, 0.6, S.g, { ry: yaw, mat: "glow", col: false }); tops.push({ x: p, z: q, y: T, a: 0, gate: 1 }); }
+  w.box(x, y + h + 0.6, z, 5, 3, W + 1, d, { ry: yaw, mat: "std:panel", tile: 4 }); for (let i = -2; i <= 2; i++) { const [p, q] = G(2.7, i * 3.8); w.box(p, y + h + 1.2, q, 0.4, 1.7, 1.9, i & 1 ? 0xb8862a : 0x2a2c30, { ry: yaw, col: false }); }
+  for (const s of [-1, 1]) for (let i = 0; i < 2; i++) { const [p, q] = G(19 + i * 9, s * (19 + i * 5)); if (!w.col.blocked(new THREE.Vector3(p, w.h(p, q) + 2, q), 2) && !(land && !land(p, q))) hedgehog(w, p, w.h(p, q), q, 1.7, R() * 90); }   // 문 앞 장애물
+  F.tops.unshift(...tops); return { x, z, y, a, w: W, h, c, d };
+}
