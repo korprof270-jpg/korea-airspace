@@ -68,7 +68,7 @@ export class FwEvents {
       return;
     }
     c.fire += dt; const k = clamp(1 - c.fire / 2.6, 0, 1); this.orb.scale.setScalar(7.5 * k + 0.01); this.orb2.scale.setScalar(6.7 * k + 0.01);
-    if (!c.done && c.fire > 1.5) { c.done = 1; const p = this.w(c.tg, _b).clone(); FW.sink(B, c.tg.id); this._shake(p, 0.8, 900); this.say("c|늦었다… 아군 함선이 두 동강 났어. 다음엔 꼭 막자."); }
+    if (!c.done && c.fire > 1.5) { c.done = 1; const p = this.w(c.tg, _b).clone(); FW.sink(B, c.tg.id); this._shake(p, 0.8, 900); this.say("c|막지 못했다. 아군 함선 한 척이 격침됐어. 다음 발은 꼭 막아."); }
     if (c.fire > 3) this._chEnd();
   }
   // 노려지는 아군: 기함과 호위 대상은 빼고 가까운 대형함
@@ -78,7 +78,7 @@ export class FwEvents {
   // 포구 · 동력로가 부서졌다
   onKill(a) {
     const m = this.m;
-    if (a.fwMz && this.ch) { const s = this.ch.s, p = a.pos.clone(); this._chEnd(); m.sb.boom(p.x / K, (p.y - MID) / K, p.z / K, 110); m.sb.debris(p.x / K, (p.y - MID) / K, p.z / K, 26, 14, 200); m.s.fx.destroy(p, 1.6); this._shake(p, 0.7, 500); s.tuk = (s.tuk ?? 1) * 0.6; FW.ram(m.B, s.id, 0.3, !this.held(s)); this.say("c|포구가 터졌다! 잘했어, 지금 다 같이 밀어붙여!"); return true; }
+    if (a.fwMz && this.ch) { const s = this.ch.s, p = a.pos.clone(); this._chEnd(); m.sb.boom(p.x / K, (p.y - MID) / K, p.z / K, 110); m.sb.debris(p.x / K, (p.y - MID) / K, p.z / K, 26, 14, 200); m.s.fx.destroy(p, 1.6); this._shake(p, 0.7, 500); s.tuk = (s.tuk ?? 1) * 0.6; FW.ram(m.B, s.id, 0.3, !this.held(s)); this.say("c|포구를 부쉈다! 저 배는 이제 못 쏜다. 전 함대, 밀어붙여!"); return true; }
     if (a.fwCore && this.in) { this.in.esc = BOARD.esc; m.combat.removeActor(a); this.in.a = null; m.s.fx.destroy(IN.core, 1.8); this._shake(IN.core, 0.8, 300); this.note(`${BOARD.esc}초 안에 탈출`, 1); return true; }
     return false;
   }
@@ -91,7 +91,7 @@ export class FwEvents {
       let best = null, bd = 760; for (const s of B.S) { if (s.dead || s.side !== 1 || s.warp > 0 || !["flag", "bat", "car"].includes(s.k) || this.held(s) || (this.ch && this.ch.s === s) || (s.sh > s.shM * 0.06 && B.t < 100)) continue; const d = this.w(s, _a).distanceTo(me.pos); if (d < bd) { bd = d; best = s; } }
       if (!best) return;
       this.loc(best, 1, 0, 0, _a).sub(this.w(best, _b)); const sd = _a.dot(_b.copy(me.pos).sub(this.w(best, _c))) > 0 ? 1 : -1;
-      this.gate = { s: best, sd, t: 0 }; this.door.visible = true; this.say("c|저 배 격납고 문이 열렸다. 안으로 뛰어들어서 심장부를 날려 버려!");
+      this.gate = { s: best, sd, t: 0 }; this.door.visible = true; this.say("c|저 배 격납고가 열렸다. 안으로 들어가면 동력로를 직접 부술 수 있다.");
     }
     const q = this.gate, s = q.s; q.t += dt;
     if (s.dead || q.t > 75) { this.gate = null; this.door.visible = false; this.bT = 20; return; }

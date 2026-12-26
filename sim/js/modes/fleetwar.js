@@ -150,7 +150,7 @@ export class FleetWarMode extends CombatMode {
   // 내 출격 자리: 표적에 가장 가까운 아군 대형함의 바로 뒤 위 — 아군 함선이 눈앞에서 적과 맞붙는 모습을 보며 나간다. 함선 몸통과 겹치면 옆으로 비킨다
   _nearPt() {
     const B = this.B, own = this._anchor(0), foe = this._ships(1, (s) => FW.isCap(s) || s.k === "sta"); if (!own || !foe.length) return null;
-    const P = B.pl && B.pl[B.ph.i], r = P && P.ref ? B.S[B.ref[P.ref]] : null, o = simToWorld(own, new V3()), q = new V3();
+    const P = B.pl && B.pl[B.ph.i], r = P ? FW.phTgt(B) : null, o = simToWorld(own, new V3()), q = new V3();
     let t = r && !r.dead && r.side === 1 && r.warp <= 0 ? r : null;
     if (!t) { let bd = 1e9; for (const s of foe) { const d = simToWorld(s, q).distanceTo(o); if (d < bd) { bd = d; t = s; } } }
     const T = simToWorld(t, new V3()), dir = o.sub(T); dir.y = 0; const dist = dir.length() || 1; dir.divideScalar(dist);
@@ -170,13 +170,15 @@ export class FleetWarMode extends CombatMode {
     if (a.ai.target || a.ai.goal) return null; if (a.fwIn) return a.fwIn;
     const side = a.team === 1 ? 1 : 0, B = this.B, g = a.fwG || (a.fwG = new V3());
     let t = null;
-    if (side === 0) { const P = B.pl && B.pl[B.ph.i], r = P && P.ref ? B.S[B.ref[P.ref]] : B.tg; t = r && !r.dead ? r : null; }   // 아군 편대: 지금 단계의 표적 쪽으로
+    if (side === 0) { const P = B.pl && B.pl[B.ph.i], r = FW.phTgt(B), gd = P && P.k === "grd" && r && this._foeBy(r); t = gd || r; }   // 아군 편대: 지금 단계의 표적 쪽으로
     if (!t) { const L = this._ships(side, (s) => FW.isCap(s)); t = L.length ? L[(a.id * 7) % L.length] : null; }
     if (!t) return null;
     const ph = this.time * 0.25 + a.id, R = Math.max(40, FW.CL[t.k].len * K * SZ * 0.9);
     simToWorld(t, g); g.x += Math.cos(ph) * R; g.y += Math.sin(ph * 0.7) * R * 0.25 + 8; g.z += Math.sin(ph) * R;
     return g;
   }
+
+  _foeBy(s) { let b = null, bd = 2400; for (const q of this._ships(1, (e) => FW.isCap(e))) { const d = Math.hypot(q.x - s.x, q.y - s.y, q.z - s.z); if (d < bd) { bd = d; b = q; } } return b; }
 
   // ── 대리 몸체: 가까운 대형함 · 약점 ──
   // 선체 충돌 상자: 모델 몸통에 바짝 붙인다 — 부위 구(WPOS)가 표면 밖으로 튀어나와 레이저가 먼저 닿게
@@ -346,9 +348,11 @@ export class FleetWarMode extends CombatMode {
     }
     return best;
   }
+  _onAim(s) { const cam = this.s.camera; cam.getWorldDirection(_c); simToWorld(s, _a).sub(cam.position); const d = _a.length() || 1; return _a.divideScalar(d).dot(_c) > Math.cos(Math.min(0.5, 0.09 + FW.CL[s.k].len * K * SZ * 0.5 / d)); }
   _cannon(dt) {
     const B = this.B, c = this.combat; if (!B.cn || !this.me.alive || this.state !== "run") return;
     let id = -1; const a = c.aim; if (a && a.fwShip && this._bigTarget(a.fwShip)) id = a.fwShip.id; else if (a && a.fwW && this._bigTarget(B.S[a.fwW.id])) id = a.fwW.id; else id = this._viewTarget();
+    const mk = B.pl && B.pl[B.ph.i]; if (mk && mk.k === "mark") { const q = FW.phTgt(B); if (q && this._onAim(q)) id = q.id; FW.markAim(B, id, dt); this.cnId = id; return; }   // 포격 유도: 표적을 겨누고 있으면 함대가 쏜다
     FW.cannonAim(B, id, dt);   // 버튼 없이: 대형함을 2초쯤 조준하고 있으면 저절로 요청된다
     this.cnId = id;
   }
@@ -486,11 +490,11 @@ export class FleetWarMode extends CombatMode {
       const w = this.wpA, s = B.S[w.id], col = w.sd ? "#ff9a80" : "#8fe0ff"; if (s && !s.dead) { simToWorld(s, _a); const pr = h.project(_a, cam, _p); g.save(); g.globalAlpha = clamp(w.t / 1.2, 0, 1) * clamp((7 - w.t) / 0.5, 0, 1) * 0.95; if (pr.on) h.text(`${w.sd ? "적" : "아군"} 증원 ${Math.round(_a.distanceTo(cam.position))}m`, _p.x, _p.y - 34 * u, { size: 13, color: col, align: "center" }); else this._edgeArrow(h, _p, col, w.sd ? "적 증원" : "아군 증원"); g.restore(); }
     }
     if (P && !this.big.inside && !this.big.fade && me.alive && !this.over && h.lvl !== "off") {
-      let t = P.ref ? B.S[B.ref[P.ref]] : B.tg; if (P.k === "gen" || P.k === "eng" || P.k === "tur") t = B.tg;
-      if (t && !t.dead && t.warp <= 0) {
+      const t = FW.phTgt(B), CO = t && !t.side ? "#9fffb0" : "#7fe8ff";   // 지켜야 할 아군은 연두색
+      if (t) {
         simToWorld(t, _a); const d = _a.distanceTo(cam.position), pr = h.project(_a, cam, _p), R = FW.CL[t.k].len * K * SZ * 0.55;
-        if (pr.on) { if (!this.prox.has(t.id)) h.bracket(_a, cam, R, "#7fe8ff", `${P.op || "표적"} ${Math.round(d)}m`, 1, 2); else { g.save(); g.globalAlpha = 0.9; h.text(`${Math.round(d)}m`, _p.x, _p.y - Math.min(h.H * 0.3, R / Math.max(d, 1) * h.H) - 8 * u, { size: 12, color: "#7fe8ff", align: "center", shadow: false }); g.restore(); } }
-        else this._edgeArrow(h, _p, "#7fe8ff", `${Math.round(d)}m`);
+        if (pr.on) { if (!this.prox.has(t.id)) h.bracket(_a, cam, R, CO, `${t.side ? (P.k === "lane" ? "전선의 적" : P.op || "표적") : "지킬 배"} ${Math.round(d)}m`, 1, 2); else { g.save(); g.globalAlpha = 0.9; h.text(`${Math.round(d)}m`, _p.x, _p.y - Math.min(h.H * 0.3, R / Math.max(d, 1) * h.H) - 8 * u, { size: 12, color: CO, align: "center", shadow: false }); g.restore(); } }
+        else this._edgeArrow(h, _p, CO, `${t.side ? "" : "지킬 배 "}${Math.round(d)}m`);
       }
     }
     if (this.state === "run" && !this.over) { const r = this.mapRect(h); this.holo._box(g, r.x, r.y, r.w, r.h, 0.9, "#7fe8ff", u); h.text(L.touch ? "전장 지도" : "전장 지도 N", r.x + r.w / 2, r.y + r.h / 2 + u, { size: 12, align: "center", base: "middle", color: "#eaffff", shadow: false }); }

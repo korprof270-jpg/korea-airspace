@@ -187,7 +187,7 @@ const KNAME = { des: "구축함", cru: "순양함", bat: "전함", car: "항모"
 const HCOL = "#7fe8ff", HWARN = "#ffb070", HRED = "#ff8a78";
 export class HoloUI {
   constructor() { this.reset(); }
-  reset() { this.pan = null; this.q = []; this.icon = null; this.notes = []; this.badge = null; this.t = 0; this.tg = null; }
+  reset() { this.pan = null; this.q = []; this.tk = null; this.tq = []; this.icon = null; this.notes = []; this.badge = null; this.t = 0; this.tg = null; }
   // 격침: 가운데 위에 배 모양이 두 동강 나며 이름이 뜬다. 내가 잡은 배는 크게, 아군이 잡은 배는 한 줄로
   kill(e) {
     const n = KNAME[e.k] || "함선"; if (e.side === 1 && e.my) { this.kq = this.kq || []; if (this.kq.length < 3) this.kq.push({ k: e.k, n, bp: e.bp, age: 0 }); return; }
@@ -197,12 +197,12 @@ export class HoloUI {
   push(e, B) {
     if (e.t === "ph") {
       const tgS = e.ref >= 0 ? B.S[e.ref] : B.tg, k = tgS ? tgS.k : "cru";
-      const P = { kind: "op", pk: e.k, title: e.op, line: e.ln, say: (e.say || "").replace(/^\w\|/, ""), tl: e.tl, k, ref: e.ref >= 0 ? e.ref : B.tg ? B.tg.id : -1, i: e.i, N: e.N, age: 0, dur: e.i === 0 ? 7.5 : 6, shrink: 0 };
+      const P = { kind: "op", pk: e.k, title: e.op, line: e.ln, tl: e.tl, k, ref: e.ref >= 0 ? e.ref : B.tg ? B.tg.id : -1, i: e.i, N: e.N, age: 0, dur: e.i === 0 ? 7.5 : 6, shrink: 0 };
       this.icon = { title: e.op, line: e.ln, tl: e.tl, k, i: e.i, N: e.N, t0: B.t, shown: 0, ref: P.ref, prog: 0 };
-      this.q.push(P);
-    } else if (e.t === "alert") this.q.push({ kind: "alert", title: e.sd ? "적 신호" : "아군 신호", line: e.txt, big: e.big, sd: e.sd, k: e.big ? "bat" : "cru", age: -(e.delay || 0), dur: 4.2, ref: -1, shrink: 0 });
-    else if (e.t === "hero") { const H = FH.heroById(e.id); this.q.push({ kind: "hero", h: H, title: e.sd ? "적 영웅 합류" : "아군 영웅 합류", line: H.n, sub: `${FH.FAC[H.fac].n} · ${H.fl}`, sk: H.sk.n, tip: H.sk.tip, sd: e.sd, k: e.k, age: 0, dur: 5.5, ref: -1, shrink: 0 }); }
-    else if (e.t === "com") { if (!this.pan && !this.q.length) this.q.push({ kind: "say", h: e.id ? FH.heroById(e.id) : null, title: `${e.n} · ${e.fl}`, line: e.txt, sd: 0, age: 0, dur: 5.2, ref: -1, shrink: 0 }); }
+      this.q.push(P); if (e.say) { const c = e.say[0] === "c", H = c ? FH.heroById(FW.whoC()) : null; this.tq = this.tq.filter((x) => x.kind !== "say"); this.tq.push({ kind: "say", h: H, title: c ? `${H.n} · 편대장` : `${FH.OPER.n} · ${FH.OPER.fl}`, line: e.say.slice(2), sd: 0, age: -0.8, dur: 6.2 }); }
+    } else if (e.t === "alert") { if (this.notes.length < 4) this.notes.push({ txt: e.delay > 8 ? `${e.txt} · ${Math.round(e.delay)}초` : e.txt, sd: e.sd, age: 0, dur: 4, big: e.big }); }
+    else if (e.t === "hero") { const H = FH.heroById(e.id); this.tq.push({ kind: "hero", h: H, title: e.sd ? "적 영웅 합류" : "아군 영웅 합류", line: H.n, sub: `${FH.FAC[H.fac].n} · ${H.fl}`, sk: H.sk.n, tip: H.sk.tip, sd: e.sd, k: e.k, age: 0, dur: 5.5, ref: -1, shrink: 0 }); }
+    else if (e.t === "com") { if (!this.tk && !this.tq.length) this.tq.push({ kind: "say", h: e.id ? FH.heroById(e.id) : null, title: `${e.n} · ${e.fl}`, line: e.txt, sd: 0, age: 0, dur: 5.4 }); }
     else if (e.t === "arrive") this.notes.push({ txt: e.txt, sd: e.sd, age: 0, dur: 3.4, big: e.big || e.giant });
     else if (e.t === "note") this.notes.push({ txt: e.txt, sd: e.sd || 0, res: e.res, age: 0, dur: 3.2 });
     else if (e.t === "phdone") { if (this.icon) this.icon.done = e.ok ? 1 : -1; if (e.tl) this.notes.push({ txt: e.ok ? "작전 성공" : "시간 초과", sd: e.ok ? 0 : 1, age: 0, dur: 3.2, res: e.ok ? 1 : -1 }); }
@@ -214,9 +214,10 @@ export class HoloUI {
     if (!this.pan && this.q.length) { const n = this.q.shift(); this.pan = n; }
     const P = this.pan;
     if (P) { P.age += dt; if (P.age > P.dur + 0.7) { this.pan = null; if (P.kind === "op" && this.icon) this.icon.shown = 1; } }
-    for (let i = this.notes.length - 1; i >= 0; i--) { this.notes[i].age += dt; if (this.notes[i].age > this.notes[i].dur) this.notes.splice(i, 1); }
+    if (!this.tk && this.tq.length) this.tk = this.tq.shift(); if (this.tk && (this.tk.age += dt) > this.tk.dur + 0.7) this.tk = null;   // 통신은 목표와 따로 흐른다
+    if (this.notes.length > 6) this.notes.splice(3, this.notes.length - 6); /* 가운데에는 한 가지씩: 격침 → 알림 둘까지 → 점수. 나머지는 차례를 기다린다 */ const kl = this.kq && this.kq.length, nb = this.notes.length; if (!kl) for (let i = Math.min(2, this.notes.length) - 1; i >= 0; i--) { this.notes[i].age += dt; if (this.notes[i].age > this.notes[i].dur) this.notes.splice(i, 1); }
     if (this.kq && this.kq.length) { const q = this.kq[0]; q.age += dt; if (q.age > (this.kq.length > 1 ? 1.5 : 2.8)) this.kq.shift(); }
-    if (this.badge) { this.badge.age += dt; if (this.badge.age > 4.4) this.badge = null; }
+    if (this.badge && !kl && !nb) { this.badge.age += dt; if (this.badge.age > 4.4) this.badge = null; }
   }
   _box(g, x, y, w, h, a, col, u) {
     g.save(); g.globalAlpha *= a; g.fillStyle = "rgba(10,60,84,0.34)"; g.fillRect(x, y, w, h);
@@ -231,49 +232,56 @@ export class HoloUI {
     g.save();
     const P = this.pan;
     if (P && P.age >= 0) {
-      const big = P.kind === "op", hr = P.kind === "hero", sy = P.kind === "say", W0 = (big ? 310 : hr ? 372 : sy ? 300 : 230) * u, H0 = (big ? 128 : hr ? 100 : sy ? 62 : 78) * u, X0 = L.l + 8 * u, Y0 = L.t + 6 * u;
+      const W0 = this._lw(h, 300 * u), H0 = 100 * u, X0 = L.l + 8 * u, Y0 = L.t + 6 * u;
       const ex = sstep(P.age / 0.5), sh = sstep((P.age - P.dur) / 0.7);
       let x = X0, y = Y0, w = W0, hh = H0 * ex, a = Math.min(1, P.age / 0.4) * 0.92;
-      if (sy) a *= 1 - sh; else if (sh > 0) { const ic = this._iconRect(h), k = sh; x = X0 + (ic.x - X0) * k; y = Y0 + (ic.y - Y0) * k; w = W0 + (ic.w - W0) * k; hh = H0 + (ic.h - H0) * k; a = 0.92 * (1 - k * 0.6); }
-      const tint = P.kind !== "op" && P.sd ? HRED : col;
+      if (sh > 0) { const ic = this._iconRect(h), k = sh; x = X0 + (ic.x - X0) * k; y = Y0 + (ic.y - Y0) * k; w = W0 + (ic.w - W0) * k; hh = H0 + (ic.h - H0) * k; a = 0.92 * (1 - k * 0.6); }
+      const tint = col;
       this._box(g, x, y, w, hh, a, tint, u);
       if (ex > 0.7 || sh > 0) {
         g.save(); g.beginPath(); g.rect(x, y, w, hh); g.clip(); g.globalAlpha *= a * (1 - sh);
         const ct = sstep((P.age - 0.3) / 0.4);
         g.globalAlpha *= ct;
-        if (sy) {
-          const fs = 50 * u, face = P.h && FH.drawFace(g, P.h, x + 6 * u, y + 6 * u, fs), tx = x + (face ? 64 : 10) * u, mw = w - (tx - x) - 8 * u; h.text(P.title, tx, y + 17 * u, { size: 11, color: "#ffe2a8", shadow: false });
-          if (!P.ls) { g.font = `600 ${12.5 * u}px sans-serif`; P.ls = []; let s = ""; for (const k of P.line.split(" ")) { const n = s ? s + " " + k : k; if (s && g.measureText(n).width > mw * 0.97) { P.ls.push(s); s = k; } else s = n; } P.ls.push(s); }
-          P.ls.slice(0, 2).forEach((s, i) => h.text(s, tx, y + (34 + i * 17) * u, { size: 12.5, color: "#eaffff", shadow: false }));
-        } else if (hr) {
-          const fs = 84 * u; if (FH.drawFace(g, P.h, x + 8 * u, y + 8 * u, fs)) { g.strokeStyle = tint; g.lineWidth = u; g.strokeRect(x + 8 * u, y + 8 * u, fs, fs); }
-          const tx = x + 102 * u; h.text(P.title, tx, y + 18 * u, { size: 11, color: tint, shadow: false }); h.text(P.line, tx, y + 39 * u, { size: 18, color: "#eaffff", shadow: false }); h.text(P.sub, tx, y + 56 * u, { size: 11.5, color: "#bfe9f5", shadow: false }); h.text(P.sk, tx, y + 74 * u, { size: 12.5, color: "#ffe08a", shadow: false }); h.text(P.tip, tx, y + 90 * u, { size: 10.5, color: "#d5eef6", shadow: false });
-        } else {
-        h.text(P.kind === "op" ? `작전 ${P.i + 1}/${P.N}` : P.title, x + 10 * u, y + 15 * u, { size: 10, color: tint, shadow: false, mono: true });
-        h.text(P.kind === "op" ? P.title : P.line, x + 10 * u, y + (P.kind === "op" ? 34 : 38) * u, { size: P.kind === "op" ? 17 : 14, color: "#eaffff", shadow: false });
-        if (P.kind === "op") { h.text(P.line, x + 10 * u, y + 54 * u, { size: 12, color: tint, shadow: false }); if (P.say) h.text(P.say, x + 10 * u, y + 72 * u, { size: 11, color: "#bfe9f5", shadow: false }); if (P.tl) h.text(`제한 ${Math.round(P.tl)}초`, x + 10 * u, y + 90 * u, { size: 11, color: HWARN, shadow: false, mono: true }); }
+        h.text(`작전 ${P.i + 1}/${P.N}`, x + 10 * u, y + 15 * u, { size: 10, color: tint, shadow: false, mono: true });
+        h.text(P.title, x + 10 * u, y + 36 * u, { size: 17, color: "#eaffff", shadow: false });
+        h.text(P.line, x + 10 * u, y + 57 * u, { size: 12, color: tint, shadow: false }); if (P.tl) h.text(`제한 ${Math.round(P.tl)}초`, x + 10 * u, y + 80 * u, { size: 11, color: HWARN, shadow: false, mono: true });
         // 와이어프레임 모형 (패널이 보이는 동안만 돈다)
-        const wx = x + w - (big ? 74 : 44) * u, wy = y + (big ? 56 : 40) * u, sz = (big ? 46 : 30) * u;
+        const wx = x + w - 46 * u, wy = y + 50 * u, sz = 36 * u;
         drawWire(g, wireModel(P.k), wx, wy, sz, this.t * 0.7, 0.42, tint, 0.9, 1.1 * u, wireMarks(P.k, P.pk));
-        if (big && ctx) this._radar(g, x + w - 112 * u, y + hh - 34 * u, 24 * u, ctx, P.ref, u);
-        }
         g.restore();
       }
       // 주사선: 펼쳐지는 동안 위에서 아래로 한 번 훑는다
       if (P.age < 0.7) { const sy = y + hh * sstep(P.age / 0.6); g.save(); g.globalAlpha *= 0.6 * (1 - P.age / 0.7); g.fillStyle = col; g.fillRect(x, sy, w, 1.5 * u); g.restore(); }
     }
     // 작은 목표 아이콘
-    if (this.icon && (this.icon.shown || (P && P.kind !== "op"))) this._icon(h, B, u);
+    if (this.icon && !P) this._icon(h, B, u);
+    this._talk(h, u, P ? 116 : this.icon && this.icon.tl ? 114 : 106);
     // 알림
     let ny = L.t + 8 * u + this._boss(h, B, u);
-    for (const n of this.notes) {
+    const kl = this.kq && this.kq.length; if (!kl) for (const n of this.notes.slice(0, 2)) {
       const k = sstep(n.age / 0.5) * sstep((n.dur - n.age) / 0.6), w = 250 * u, x = L.cx - w / 2, y = ny + 36 * u;
       g.save(); g.globalAlpha *= k * 0.95; this._box(g, x, y, w, 26 * u, 1, n.sd ? HRED : n.res ? (n.res > 0 ? "#9fffb0" : HWARN) : col, u);
       h.text(n.txt, L.cx, y + 14 * u, { size: n.big ? 15 : 13, color: n.sd ? "#ffd0c8" : "#eaffff", shadow: false, align: "center", base: "middle" }); g.restore(); ny += 32 * u;
     }
-    if (this.kq && this.kq.length) this._kill(h, this.kq[0], u);
-    if (this.badge) this._badge(h, u);
+    if (kl) this._kill(h, this.kq[0], u, ny + 36 * u);
+    if (this.badge && !kl && !this.notes.length) this._badge(h, u);
     if (B.cn) this._cannon(h, B, u);
+    g.restore();
+  }
+  // 통신 · 영웅 합류: 목표판 바로 아래에 따로 뜬다. 목표판이 커지면 같이 내려간다
+  _talk(h, u, top) {
+    const P = this.tk, g = h.g; this.tkY = this.tkY === undefined ? top : this.tkY + (top - this.tkY) * 0.12; if (!P || P.age < 0) return;
+    const hr = P.kind === "hero", w = this._lw(h, (hr ? 340 : 296) * u), x = h.L.l + 8 * u, y = h.L.t + this.tkY * u, tint = P.sd ? HRED : HCOL, a = sstep(P.age / 0.4) * (1 - sstep((P.age - P.dur) / 0.7)) * 0.92; if (a <= 0.01) return;
+    if (!hr && !P.ls) { g.font = `600 ${12.5 * u}px sans-serif`; const mw = w - (P.h ? 72 : 18) * u; P.ls = []; let s = ""; for (const k of P.line.split(" ")) { const n = s ? s + " " + k : k; if (s && g.measureText(n).width > mw * 0.97) { P.ls.push(s); s = k; } else s = n; } P.ls.push(s); }
+    const hh = (hr ? 92 : Math.max(P.h ? 62 : 0, 30 + Math.min(3, P.ls.length) * 17)) * u * sstep(P.age / 0.45); this._box(g, x, y, w, hh, a, tint, u);
+    g.save(); g.beginPath(); g.rect(x, y, w, hh); g.clip(); g.globalAlpha *= a * sstep((P.age - 0.2) / 0.4);
+    if (hr) {
+      const fs = 76 * u; if (FH.drawFace(g, P.h, x + 8 * u, y + 8 * u, fs)) { g.strokeStyle = tint; g.lineWidth = u; g.strokeRect(x + 8 * u, y + 8 * u, fs, fs); }
+      const tx = x + 94 * u; h.text(P.title, tx, y + 17 * u, { size: 11, color: tint, shadow: false }); h.text(P.line, tx, y + 37 * u, { size: 17, color: "#eaffff", shadow: false }); h.text(P.sub, tx, y + 53 * u, { size: 11, color: "#bfe9f5", shadow: false }); h.text(P.sk, tx, y + 69 * u, { size: 12, color: "#ffe08a", shadow: false }); h.text(P.tip, tx, y + 84 * u, { size: 10.5, color: "#d5eef6", shadow: false });
+    } else {
+      const face = P.h && FH.drawFace(g, P.h, x + 6 * u, y + 6 * u, 50 * u), tx = x + (P.h ? 64 : 10) * u; void face; h.text(P.title, tx, y + 17 * u, { size: 11, color: "#ffe2a8", shadow: false });
+      P.ls.slice(0, 3).forEach((s, i) => h.text(s, tx, y + (34 + i * 17) * u, { size: 12.5, color: "#eaffff", shadow: false }));
+    }
     g.restore();
   }
   // 적 주함: 이름 · 체력 · 지금 부리는 재주와 끊는 법. 반환 = 알림을 내려 놓을 높이
@@ -285,15 +293,16 @@ export class HoloUI {
     if (G) this.gL = `${G.n} · ${G.tip}`; if (this.gK > 0.03 && this.gL) { g.globalAlpha *= this.gK; h.text(this.gL, h.L.cx, y + 21 * u, { size: 12, color: "#ffe2a8", align: "center" }); if (c) { g.fillStyle = "rgba(255,226,168,0.75)"; g.fillRect(h.L.cx - w * 0.3 * (1 - c.t / c.T), y + 27 * u, w * 0.6 * (1 - c.t / c.T), 2 * u); } }
     g.restore(); return (this.gK > 0.03 ? 46 : 22) * u;
   }
-  _kill(h, q, u) {
-    const g = h.g, a = sstep(q.age / 0.3) * sstep((2.8 - q.age) / 0.7), w = 268 * u, hh = 58 * u, x = h.L.cx - w / 2, y = h.H * 0.27 - hh / 2, sp = sstep((q.age - 0.25) / 1.3), M = wireModel(q.k), cx = x + 52 * u, cy = y + hh / 2, sz = 26 * u;
+  _kill(h, q, u, y) {
+    const g = h.g, a = sstep(q.age / 0.3) * sstep((2.8 - q.age) / 0.7), w = 268 * u, hh = 58 * u, x = h.L.cx - w / 2, sp = sstep((q.age - 0.25) / 1.3), M = wireModel(q.k), cx = x + 52 * u, cy = y + hh / 2, sz = 26 * u;
     g.save(); g.globalAlpha *= a; this._box(g, x, y, w, hh, 0.95, "#ffd88a", u);
     for (const s of [-1, 1]) { g.save(); g.beginPath(); g.rect(s < 0 ? x : cx + sp * 9 * u, y, s < 0 ? cx - x - sp * 9 * u : w, hh); g.clip(); g.translate(s * sp * 9 * u, sp * 5 * u * (s < 0 ? 1 : -0.4)); g.translate(cx, cy); g.rotate(s * sp * 0.22); g.translate(-cx, -cy); drawWire(g, M, cx, cy, sz, PI / 2, 0.35, "#ff8a78", 1 - sp * 0.55, 1.3 * u); g.restore(); }
     h.text(`${q.n} 격침`, x + 104 * u, y + 24 * u, { size: 20, color: "#fff2d6", shadow: false }); h.text(`전투 포인트 +${Math.round(q.bp * 10) / 10}`, x + 104 * u, y + 44 * u, { size: 12, color: "#ffd88a", shadow: false }); g.restore();
   }
-  _iconRect(h) { const u = h.u; return { x: h.L.l + 8 * u, y: h.L.t + 6 * u, w: 226 * u, h: 92 * u }; }
+  _lw(h, w) { return Math.min(w, h.L.cx - h.L.l - 154 * h.u); }   // 왼쪽 상자는 가운데 체력 막대에 닿지 않게
+  _iconRect(h) { const u = h.u; return { x: h.L.l + 8 * u, y: h.L.t + 6 * u, w: this._lw(h, 226 * u), h: 92 * u }; }
   _icon(h, B, u) {
-    const I = this.icon, r = this._iconRect(h), g = h.g, P = this.pan; if (P && P.kind === "op") return;
+    const I = this.icon, r = this._iconRect(h), g = h.g;
     const k = I.shown ? 1 : 0.7, PL = B.pl || []; g.save(); g.globalAlpha *= k;
     // 홀로그램 임무판: 위로 퍼지는 빛 받침 위에 지금 임무, 그 아래로 다음 임무들
     const gr = g.createLinearGradient(0, r.y + r.h, 0, r.y); gr.addColorStop(0, "rgba(127,232,255,0.2)"); gr.addColorStop(1, "rgba(127,232,255,0.02)"); g.fillStyle = gr; g.beginPath(); g.moveTo(r.x + 22 * u, r.y + r.h); g.lineTo(r.x + r.w - 22 * u, r.y + r.h); g.lineTo(r.x + r.w, r.y); g.lineTo(r.x, r.y); g.fill();
@@ -305,6 +314,7 @@ export class HoloUI {
     g.fillStyle = "rgba(127,232,255,0.18)"; g.fillRect(r.x + 58 * u, r.y + 41 * u, r.w - 70 * u, 4 * u); g.fillStyle = HCOL; g.fillRect(r.x + 58 * u, r.y + 41 * u, (r.w - 70 * u) * prog, 4 * u);
     for (let q = 0; q < I.N; q++) { g.fillStyle = q < I.i ? (PL[q] && PL[q].res === false ? HWARN : HCOL) : q === I.i ? "#eaffff" : "rgba(127,232,255,0.25)"; g.fillRect(r.x + 10 * u + q * 7 * u, r.y + 50 * u, 5 * u, 3 * u); }
     for (let q = 1; q < 3; q++) { const N = PL[I.i + q]; if (N) h.text(`${I.i + q + 1}. ${N.op || (this.pht && this.pht[N.k] ? this.pht[N.k][0] : "")}`, r.x + 12 * u, r.y + (52 + q * 15) * u, { size: 11, color: q === 1 ? "#a9d8e6" : "#7fa9b8", shadow: false }); }
+    { const c = PL[I.i] && (PL[I.i].k === "grd" || PL[I.i].k === "esc") && B.S[B.esc]; if (c && !c.dead) { const k = clampH((c.hp + c.sh) / (c.hpM + c.shM), 0, 1); this.gdK = this.gdI === I.i ? this.gdK + (k - this.gdK) * 0.12 : k; this.gdI = I.i; g.fillStyle = "rgba(159,255,176,0.16)"; g.fillRect(r.x + 58 * u, r.y + 48 * u, r.w - 70 * u, 4 * u); g.fillStyle = k > 0.35 ? "#9fffb0" : HWARN; g.fillRect(r.x + 58 * u, r.y + 48 * u, (r.w - 70 * u) * this.gdK, 4 * u); } }   // 지키는 배의 체력
     if (this.bp >= 0) { h.text("포인트", r.x + r.w - 40 * u, r.y + 84 * u, { size: 10, color: "#d9c08a", align: "right", shadow: false }); h.text(`${Math.floor(this.bp)}`, r.x + r.w - 10 * u, r.y + 84 * u, { size: 15, color: "#ffd88a", align: "right", shadow: false, mono: true }); }
     if (I.tl && B.ph) {
       const left = clampH(1 - (B.t - B.pl[I.i].t0) / I.tl, 0, 1), sm = this.tlS === undefined || this.tlI !== I.i ? 1 : this.tlS; this.tlS = sm + (left - sm) * 0.15; this.tlI = I.i;
@@ -327,10 +337,10 @@ export class HoloUI {
     h.text("임무 점수", cx, cy + R + 14 * u, { size: 11, color: HCOL, shadow: false, align: "center", base: "middle" }); g.restore();
   }
   _cannon(h, B, u) {
-    const c = B.cn; if (!c || (c.cred <= 0 && c.st === "idle" && c.cd <= 0)) return;
+    const mp = B.pl && B.pl[B.ph.i], mk = mp && mp.k === "mark" ? mp : null, c = B.cn; if (!mk && (!c || c.cred <= 0 && c.st === "idle" && c.cd <= 0)) return;
     const g = h.g, w = 190 * u, x = h.L.cx - w / 2, y = h.L.b - 70 * u;
     let lab, k, col = HCOL;
-    if (c.st === "charge") { lab = "주포 충전"; k = c.t / c.dur; } else if (c.st === "fire") { lab = "주포 발사"; k = 1 - c.t / c.dur; col = "#eaffff"; }
+    if (mk) { lab = "포격 유도"; k = mk.m / mk.n; col = mk.on1 ? "#ffe08a" : HCOL; } else if (c.st === "charge") { lab = "주포 충전"; k = c.t / c.dur; } else if (c.st === "fire") { lab = "주포 발사"; k = 1 - c.t / c.dur; col = "#eaffff"; }
     else if (c.cd > 0) { lab = "재충전"; k = 1 - c.cd / 45; col = "#7a98a8"; } else if (c.lock) { lab = "주포 잠김"; k = 0; col = "#7a98a8"; }
     else if (c.mark > 0.05) { lab = "표적 지정"; k = c.mark / 2.2; } else { lab = `주포 지원 ×${c.cred}`; k = 1; }
     this.cK = this.cK === undefined ? k : this.cK + (k - this.cK) * 0.2;
