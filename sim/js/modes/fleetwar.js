@@ -73,7 +73,7 @@ export class FleetWarMode extends CombatMode {
     const B = this.B; B.wantEv = true; B.auto = 1; this.sortLeft += B.up.re; this.hp0 = this.me.maxHp; this.me.maxHp *= B.up.mh; this.me.hp = this.me.maxHp;
     const root = (this.root = new THREE.Group()); root.scale.setScalar(K); root.position.set(0, MID, 0); s.world.scene.add(root);
     this.host = { root, camera: s.camera, K, sz: SZ, camLocal: new V3() };
-    this.sb = new SpaceBattle(s.game.renderer, q, this.host); this.sb.bind(B);
+    this.sb = new SpaceBattle(s.game.renderer, q, this.host); this.sb.bind(B); for (const q of B.S) if (q.k === "sta") this._shapeBoxes(q);   /* 요새의 충돌 몸은 미리 만들어 둔다 */
     s.player.body.dragK = 0.3;
     // 보이지 않는 포대(함포 사격의 주인) · 약점 표지 재료
     this.flakA = c.addProp(new THREE.Object3D(), { name: "", noTarget: true, team: 1, radius: 1, hp: 1e6, maxHp: 1e6, static: true, targetable: false, noTarget: true, invulnerable: true });

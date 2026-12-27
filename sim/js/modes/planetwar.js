@@ -50,7 +50,7 @@ export class PlanetWarMode extends CombatMode {
         L = L.concat([[o ? o.x - p.x : Math.sin(q) * 46, o ? o.z - p.z : Math.cos(q) * 46]]); }
       for (const [dx, dz, hi] of L) { const x = p.x + dx, z = hi ? this._line(x) + dz : p.z + dz, a = c.spawnTurret(x, z, 1, { name: "방어 포탑", hp: 165 * this.hpK, range: 105 + this.lv * 2, ...(hi ? { y: w.h(x, z) + 0.6 } : {}) }); a.pw = p; p.T.push(a); }
       const fx = p.x - Math.sin(ang) * 26, fz = p.z - Math.cos(ang) * 26, q = fo && fo.core ? { x: fo.core[0], z: fo.core[1] } : c.openSpot ? c.openSpot(fx, fz) : { x: fx, z: fz }, core = c.spawnCore(q.x, q.z, 1, { hp: 520 * this.hpK, name: `${p.nm} 지휘소` }); core.pw = p; core.model.scale.setScalar(1.7); core.pos.y += 4.6; p.core = core; core.hitR = 5; core.radius = 5;
-      core.invulnerable = true; core.onBlocked = () => { if (!(this.blkT > this.s.time)) { this.blkT = this.s.time + 3; this.s.hud.toast(this._step(p) === 0 ? "성문부터 뚫어야 한다" : "포대를 먼저 꺼야 지휘소가 열린다", "#ffd0a0", 1.6, 20); } };
+      core.invulnerable = true; core.targetable = false;   /* 차례가 되면 열린다 (_core) */
     });
     if (fort) { const b = this.sg.boss, v = new V3(b.x, w.h(b.x, b.z), b.z); this.offs.push(buildSite(w, v, "citadel", b.rot || 0, 1.45, null)); }
     for (let i = 0; i < 5; i++) { const a = c.spawnBot({ kind: "ace", team: 0, respawns: true, name: `편대 ${i + 1}`, pos: this._spawn({ team: 0 }).pos }); a.wing = 1; }
@@ -151,7 +151,13 @@ export class PlanetWarMode extends CombatMode {
   _drones(dt) {
     this.D = this.D.filter((a) => a.alive); if (this.dLeft <= 0 || this.D.length >= this.nD || (this.dT -= dt) > 0) return; this.dT = 1.1; this.dLeft--; const t = this.phase === "boss" ? this.sg.boss : this.pts[this.pi], y = this.s.world.h(t.x, t.z), n = this.dLeft, air = this.phase === "fight" && this.ops.airAt(); const a = this.combat.spawnBot({ kind: n % 4 === 3 ? "ace" : n % 3 === 2 ? "jet" : "grunt", team: 1, temp: true, hpScale: 0.65 + this.lv * 0.05, pos: new V3(t.x + rnd(-50, 50), y + 34 + rnd(0, 24), t.z + rnd(-50, 50)) }); if (a) { a.ai.home = air ? air.clone() : new V3(t.x, y, t.z); this.D.push(a); }
   }
+  // 지휘소는 언제 쏴도 부서진다. 성문이나 포대가 남아 있으면 단단하고(0.4배), 먼저 무너지면 남은 포대도 멈춘다
+  _core(P) {
+    const a = P.core; if (!a.alive) return this._clear(P); if (a.invulnerable) { a.invulnerable = false; a.targetable = true; a.guardK = 0.4; }
+    if (a.guardK < 1) { if (this._step(P) === 2) { a.guardK = 1; this.s.hud.toast("지휘소 방어가 풀렸다", "#ffe2a0", 1.8, 24); } else if (!P.tip && a.hp < a.maxHp) { P.tip = 1; this.s.hud.toast("포탑을 끄면 지휘소가 더 빨리 무너진다", "#ffd0a0", 2, 20); } }
+  }
   _clear(P) {
+    for (const a of P.T) if (a.alive) this._rout(a); if (P.gate && P.gate.alive) { this.combat.kill(P.gate, null); P.op = 1; this.ops.falls.push({ a: P.gate, t: 0 }); }
     P.done = true; for (const a of P.X || []) if (a.alive) this._rout(a); const fx = this.s.fx; fx.destroy(P.core.pos, 4); this.s.game.sound.play("bigkill"); this.s.hud.toast(`${P.nm} 점령`, "#7fffb0", 2.2, 30); (this.burn = this.burn || []).push({ p: P.v.clone(), t: 0 }); this.me.hp = Math.min(this.me.maxHp, this.me.hp + this.me.maxHp * 0.4);
     if (this.pi < 2) { this.phase = "move"; this.moveT = 2.4; } else { this.phase = "move"; this.moveT = 3.2; this._say("c", this.sg.boss.fort ? "진지는 다 비었어. 이제 요새야." : "이 근처 대장이 오고 있어. 준비해."); }
   }
@@ -210,7 +216,7 @@ export class PlanetWarMode extends CombatMode {
     super.update(dt); this._gateTick(dt); this._insTick(dt); this._fleetTick2(dt); this._shots(dt); this._burn(dt); this._msgTick(dt);
     if (this.over) { if ((this.over.t += dt) > 4.6 && !this.left) setTimeout(() => this._leave(), 0); return; }
     if (this.state !== "run") return; this.phT += dt; if (this.cut) return; this._drain(dt); if (this.over) return; this._reinf(dt); this._drones(dt); this.ops.tick(dt);
-    if (this.phase === "fight") { const P = this.pts[this.pi]; if (P.gate && !P.gate.alive && !P.op) { P.op = 1; this.ops.opened(P.gate); } if (P.core.invulnerable && this._step(P) === 2) { P.core.invulnerable = false; this.s.hud.toast("지휘소가 열렸다", "#ffe2a0", 1.8, 24); } if (!P.core.alive && this._step(P) === 2) this._clear(P); }
+    if (this.phase === "fight") { const P = this.pts[this.pi]; if (P.gate && !P.gate.alive && !P.op) { P.op = 1; this.ops.opened(P.gate); } this._core(P); }
     else if (this.phase === "move") { if ((this.moveT -= dt) < 0) { if (this.pi < 2) this._go(this.pi + 1); else this._bossGo(); } }
     else if (this.phase === "boss") this._bossTick(dt);
   }
