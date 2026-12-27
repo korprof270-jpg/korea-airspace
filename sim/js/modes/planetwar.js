@@ -2,6 +2,7 @@
 //  · 진지 셋을 차례로 무너뜨린다: 진지마다 포탑 + 지휘소. 둘 다 부수면 살아남은 수비대는 다음 진지로 물러난다
 //  · 하늘에는 내 함대가 떠서 진지를 두들긴다. 살아 있는 포탑·함선이 함대 병력을 계속 깎고, 바닥나면 퇴각한다. 이긴 뒤 남은 병력은 전쟁 지도로 이어진다
 //  · 중간에 적 증원(근처에 적 함대가 있을 때) · 아군 증원(동맹 함대가 있고 우리가 밀릴 때)이 워프 관문으로 들어온다
+//  · 적 함대가 처음부터 진지 너머 하늘에 떠 있다(_foeIn). 우리 함대와 포를 주고받으며 진지가 무너질 때마다 뒤로 물러나고, 둘째 · 셋째 진지와 보스 때 워프로 더 온다. 쏴서 떨어뜨릴 수 있다
 //  · 진지를 모두 얻으면 보스. 전쟁 차수가 오르면 둘째 · 셋째 보스가 뒤따라 나온다
 //  cfg.pw = { p, r, i, lv, nm, ra(내 함대 병력 비율), ships, nat, ally: 이름|"", foe: 적 증원 여부, got: [얻은 지역 번호], need: 지역 번호가 끝판인가 }
 import * as THREE from "../../vendor/three.module.min.js";
@@ -16,6 +17,7 @@ import { hullGeo, shipHull } from "../fleetwarmap.js";
 
 const V3 = THREE.Vector3, UP = new V3(0, 1, 0), _a = new V3(), _b = new V3(), _q = new THREE.Quaternion(), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random() * (b - a);
 const LIVES = 5, FLEE = 0.15, WARN = 0.3, SHIP = new Set(["frigate", "destroyer", "cruiser", "carrier"]), LEN = { flag: 88, bat: 70, cru: 50, des: 34, car: 66 }, BLUE = 0x7fd4ff, RED = 0xff8458;
+const EN_NM = { cru: "적 순양함", des: "적 구축함", bat: "적 전함", car: "적 항공모함" }, EN_HP = { cru: 720, des: 430, bat: 1300, car: 1100 };
 const WHO = { c: ["서하린", "#9fe8ff"], o: ["윤채아", "#ffd6a0"] };
 // 지역마다 첫 통신 (서하린은 반말, 윤채아는 존댓말)
 const HELLO = [
@@ -38,7 +40,7 @@ export class PlanetWarMode extends CombatMode {
   start() {
     const s = this.s, w = s.world; s.slowMo = () => {}; const c = this.initCombat({ onKill: (a, k) => this._onKill(a, k), onDamage: (a, n, k) => this._onDmg(a, n, k), spawnPoint: (a) => this._spawn(a), botGoal: (a) => this._goal(a) });
     c.units.seen = { has: () => true, add() {} };   // 적 종류 설명 줄은 끈다
-    c.diff = { ...c.diff, dmg: c.diff.dmg * 0.72 * (1 + Math.min(0.8, this.lv * 0.05)) };
+    this.dm0 = c.diff.dmg * 0.72 * (1 + Math.min(0.8, this.lv * 0.05)); c.diff = { ...c.diff, dmg: 0.82 * c.diff.dmg * 0.72 * (1 + Math.min(0.8, this.lv * 0.05)) };
     const sp = s.map.spawn; this.home = new V3(...sp.pos); this.placePlayer(this.home, sp.yaw * Math.PI / 180); this.cur = this.home.clone();
     // 진지: 시설 · 포탑 · 지휘소
     this.offs = []; const got = this.pw.got || [], fort = this.sg.boss.fort;
@@ -54,7 +56,7 @@ export class PlanetWarMode extends CombatMode {
     });
     if (fort) { const b = this.sg.boss, v = new V3(b.x, w.h(b.x, b.z), b.z); this.offs.push(buildSite(w, v, "citadel", b.rot || 0, 1.45, null)); }
     for (let i = 0; i < 5; i++) { const a = c.spawnBot({ kind: "ace", team: 0, respawns: true, name: `편대 ${i + 1}`, pos: this._spawn({ team: 0 }).pos }); a.wing = 1; }
-    this.ops = new Ops(this); this.pts.forEach((p, i) => { p.gate = this.ops.gate(p, i); }); this._fleetIn();
+    this.ops = new Ops(this); this.pts.forEach((p, i) => { p.gate = this.ops.gate(p, i); }); this.ops.spread(); this._fleetIn(); this._foeIn();
   }
   // 진지 안의 순서: 0 성문(문루 포탑과 문짝) → 1 안쪽 포대 → 2 지휘소
   _front(P) { return [...P.T.filter((a) => a.front && a.alive), ...(P.gate && P.gate.alive ? [P.gate] : [])]; }
@@ -65,7 +67,7 @@ export class PlanetWarMode extends CombatMode {
   // ══ 하늘의 함대 ══
   _ship(k, side, nat = "") {
     const { hull, glow } = hullGeo(k, side, 1, nat), g = new THREE.Group(), gm = this.gm || (this.gm = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })), hm = this.hm || (this.hm = shipHull()); hm.color.setRGB(0.86, 1.05, 1.34); const a = new THREE.Mesh(hull, hm), b = new THREE.Mesh(glow, gm); g.add(a, b); this.geos = (this.geos || []).concat([hull, glow]); g.traverse((m) => { m.frustumCulled = true; m.userData.lod = false; }); this.s.world.scene.add(g);
-    return { g, k, len: LEN[k], side, cd: rnd(0, 2), ph: rnd(0, 6), st: "in", v: 0 };
+    return { g, k, len: LEN[k] * (side ? 1.4 : 1), side, cd: rnd(0, 2), ph: rnd(0, 6), st: "in", v: 0 };
   }
   get fwd() { const p = this.pts[clamp(this.pi, 0, 2)], t = this.phase === "boss" || this.phase === "win" ? this.sg.boss : p; return _b.set(t.x - this.home.x, 0, t.z - this.home.z).normalize().clone(); }
   // 배가 떠 있을 자리: 지금 진지에서 출발지 쪽으로 물러난 하늘에 편대를 이룬다
@@ -73,6 +75,32 @@ export class PlanetWarMode extends CombatMode {
     const t = this.phase === "boss" || this.phase === "win" ? this.sg.boss : this.pts[clamp(this.pi, 0, 2)], f = this.dirF || (this.dirF = this.fwd), S = side ? [[-90, 0], [90, 20], [0, 60]] : [[0, 0], [-62, 34], [64, 30], [-30, 78], [34, 84], [-104, 66], [108, 70], [0, 122], [-70, 130]]; const [x, z] = S[i % S.length], bk = 128 + z; const X = t.x - f.x * bk + f.z * x, Z = t.z - f.z * bk - f.x * x;
     return _a.set(clamp(X, -430, 430), Math.max(this.s.world.h(clamp(X, -430, 430), clamp(Z, -430, 430)), this.s.world.h(t.x, t.z)) + 112 + (i % 3) * 13, clamp(Z, -430, 430));
   }
+  // 적 함대의 자리: 지금 진지 너머 하늘. 우리 함대와 마주 본다
+  _slotE(i) {
+    const t = this.phase === "boss" || this.phase === "win" ? this.sg.boss : this.pts[clamp(this.pi, 0, 2)], f = this.dirF || (this.dirF = this.fwd), [x, z] = [[0, 34], [-84, 8], [82, 14], [-42, 84], [48, 90], [-128, 62], [126, 70]][i % 7], q = 96 + z, X = clamp(t.x + f.x * q + f.z * x, -420, 420), Z = clamp(t.z + f.z * q - f.x * x, -420, 420), w = this.s.world;
+    return _a.set(X, Math.max(w.h(X, Z), w.h(t.x, t.z)) + 108 + (i % 3) * 14, Z);
+  }
+  get foes() { return this.fleet2.filter((s) => s.side === 1 && s.a && s.a.alive); }
+  _foe(k) {
+    const s = this._ship(k, 1), hp = EN_HP[k] * this.hpK; s.a = this.combat.addProp(new THREE.Object3D(), { name: EN_NM[k], team: 1, radius: s.len * 0.17, hitR: s.len * 0.21, hp, maxHp: hp }); s.a.foeShip = s; s.st = "fly"; s.v = 0; this.fleet2.push(s); return s;
+  }
+  _foeIn() { this.pi = 0; const L = ["bat", "cru", "des"]; if (this.lv >= 4) L.push("des"); if (this.pw.foe) L.push("des"); L.forEach((k, i) => { const s = this._foe(k); s.g.scale.setScalar(s.len); s.g.position.copy(this._slotE(i)); s.g.rotation.y = Math.atan2(-this.dirF.x, -this.dirF.z); s.a.pos.copy(s.g.position); }); }
+  // 적 함대가 워프로 들어온다
+  _foeWarp(L, say, toast = "적 함대 출현") {
+    const n = this.foes.length; L = L.slice(0, Math.max(0, 6 - n)); if (!L.length) return; const f = this.dirF, at = this._slotE(0).clone().addScaledVector(f, 70); at.y += 16; const G = this._open(at, f.clone().negate(), 40 + L.length * 9 + (L.includes("car") ? 14 : 0), RED);
+    L.forEach((k, j) => { const s = this._foe(k); s.st = "in"; s.g.rotation.y = Math.atan2(-f.x, -f.z); s.a.pos.copy(at); s.a.targetable = false; G.add({ g: s.g, s: s.len, len: s.len, off: [(j - (L.length - 1) / 2) * 46, (j % 2) * 16 - 4], wait: j * 0.5, out: 34 + j * 10, onOut: () => { s.st = "fly"; s.v = 24; s.a.targetable = true; } }); }); if (say) this._say(...say); this.s.hud.toast(toast, "#ff8a6a", 2, 28);
+  }
+  // 가장 많이 맞은 적함 하나가 떨어진다
+  _foeDrop() { const L = this.foes.sort((a, b) => a.a.hp / a.a.maxHp - b.a.hp / b.a.maxHp); if (L.length > 1) this.combat.kill(L[0].a, null); }
+  _foeTick(dt) {
+    let k = 0; for (const s of this.fleet2) { if (s.side !== 1 || !s.a) continue; if (s.st === "in") continue; s.a.pos.copy(s.g.position); if (!s.a.alive && s.st === "fly") { s.st = "down"; s.roll = (k++ % 2 ? 1 : -1) * rnd(0.07, 0.13); this.s.fx.destroy(_a.copy(s.g.position), 3.4); this.combat.snd.playAt("explode", s.g.position, this.s.camera, 1, 0.7, 560); if (this.phase !== "win" && !this.ev.foe1) { this.ev.foe1 = 1; this._say("c", "적함 하나 떨어졌어. 우리 배들이 훨씬 편해질 거야."); } continue; }
+      // 가까이 오면 조종사에게도 쏜다
+      if (s.st === "fly" && this.state === "run" && !this.cut && !this.over && (s.fc = (s.fc ?? rnd(2, 5)) - dt) < 0) { s.fc = rnd(2.6, 4.2); const m = this.me, d = m.alive ? s.g.position.distanceTo(m.pos) : 1e9; if (d < 135 && !this.s.world.col.blocked(s.g.position, 1)) { const p = s.g.position.clone(); p.y -= s.len * 0.1; for (let i = 0; i < 2; i++) { const v = m.pos.clone().add(new V3(rnd(-3, 3), rnd(-2, 2), rnd(-3, 3))).sub(p).normalize(); this.combat.fireLaser(s.a, p.clone().addScaledVector(v, s.len * 0.24), v, 5, RED, 92); } } } }
+    const P = this.phase === "fight"; if (P && this.pi > 0 && this.phT > 9 && !this.ev["fw" + this.pi]) { this.ev["fw" + this.pi] = 1; if (this.pi === 1) this._foeWarp(this.pw.foe ? ["cru", "des", "des"] : ["cru", "des"], ["o", "적 함대가 워프해 옵니다. 진지 뒤쪽 하늘이에요."]); else this._foeWarp(this.pw.foe || this.lv >= 4 ? ["car", "des", "des"] : ["car", "des"], ["c", "항공모함이 왔어. 우리 배들이 붙잡고 있을게."]); }
+    if (this.phase === "boss" && this.phT > 16 && !this.ev.fwb) { this.ev.fwb = 1; this._foeWarp(this.lv >= 4 ? ["cru", "des", "des"] : ["cru", "des"], ["o", "대장을 지키러 적 함대가 더 옵니다!"]); }
+  }
+  // 싸움이 끝나면 남은 적함은 뱃머리를 돌려 관문으로 달아난다
+  _foeOut() { const S = this.foes.filter((s) => s.st === "fly"); if (!S.length) return; const f = this.dirF, m = new V3(); for (const s of S) { m.add(s.g.position); s.a.targetable = false; s.a.alive = false; } m.divideScalar(S.length).addScaledVector(f, 80); const G = this._open(m, f, 66, RED); S.forEach((s, j) => { s.st = "leave"; s.back = 1; G.add({ g: s.g, s: s.len, len: s.len, leave: 1, off: [(j % 3 - 1) * 30, (j % 2) * 14 - 6], wait: 0.9 + j * 0.25 }); }); }
   _open(pos, dir, R, col) { const G = new WarpGate(this.s.world.scene, pos, dir, R, col); this.gates.push(G); this.s.game.sound.play("whoosh", 0.8); return G; }
   // 시작: 상륙 지점 뒤 하늘이 열리고 함대가 머리 위로 나온다
   _fleetIn() {
@@ -86,24 +114,25 @@ export class PlanetWarMode extends CombatMode {
     this.introT += dt; const t = this.introT, D = this.introD, skip = this.introSkip || (t > 0.4 && this.s.game.input.take("fire")); if (skip && !this.introSkip) { this.introSkip = 1; this.introD = Math.min(D, t + 0.7); }
     const f = this.dirF, p = this.home, u = clamp(t / 5.2, 0, 1), e = u * u * (3 - 2 * u), side = 74 - e * 40, ah = 96 - e * 62; const mix = Math.min(clamp(t / 0.6, 0, 1), clamp((this.introD - t) / 0.7, 0, 1)), gy = this.s.world.h(p.x + f.x * ah + f.z * side, p.z + f.z * ah - f.x * side);
     this.s.debugCam = { pos: [p.x + f.x * ah + f.z * side, Math.max(gy, p.y) + 9 + e * 12, p.z + f.z * ah - f.x * side], look: [p.x - f.x * (120 - 150 * e), p.y + 84 - e * 8, p.z - f.z * (120 - 150 * e)], fov: 64, mix: mix * mix * (3 - 2 * mix) };
-    if (t >= this.introD) { this.introT = -1; this.cut = null; this.s.debugCam = null; this._go(0); const L = this.sg.say || HELLO[this.pw.r] || HELLO[0]; this._say("c", L[0], 1.2); this._say("o", L[1], 2); }
+    if (t >= this.introD) { this.introT = -1; this.cut = null; this.s.debugCam = null; this._go(0); const L = this.sg.say || HELLO[this.pw.r] || HELLO[0]; this._say("c", L[0], 1.2); this._say("o", L[1], 2); if (this.ops.nO > 3) this._say("o", "진지 밖에도 적 거점이 흩어져 있습니다. 지나는 길에 끄면 함대가 덜 맞아요.", 5); }
   }
   // 함대가 떠 있는 자리로 옮겨 가며 포를 쏜다. 병력 비율만큼만 남고 나머지는 연기를 뿜으며 떨어진다
   _fleetTick2(dt) {
     const c = this.combat, w = this.s.world, fx = this.s.fx, F = this.fleet2.filter((s) => s.side === 0 && s.st !== "down" && s.st !== "gone" && s.st !== "jet"), t = this.s.time; if (this.phase !== "in") this.dirF.lerp(this.fwd, Math.min(1, dt * 0.25)).normalize();
-    let i = 0; for (const s of this.fleet2) {
+    let i = 0, ei = 0; for (const s of this.fleet2) {
       const g = s.g; if (s.st === "in" || s.st === "gone") continue;
       if (s.st === "down") { s.v2 = (s.v2 || 0) + dt * 7; g.position.y -= s.v2 * dt; g.position.addScaledVector(this.dirF, dt * 9); g.rotation.z += dt * s.roll; g.rotation.x += dt * 0.07; if ((s.sm = (s.sm || 0) - dt) < 0) { s.sm = 0.16; fx.smoke(_a.copy(g.position).add(_b.set(rnd(-8, 8), 4, rnd(-8, 8))), 7, 2.6, 0.1, 3); } if (g.position.y < w.h(g.position.x, g.position.z) + 4) { fx.destroy(g.position, 4); fx.dust && fx.dust(g.position, 3); s.st = "gone"; g.visible = false; } continue; }
-      if (s.st === "leave" || s.st === "jet") continue;
-      const q = this._slot(i++, s.side), d = _b.copy(q).sub(g.position), D = d.length(); s.v += (Math.min(26, D * 0.35) - s.v) * Math.min(1, dt * 0.9); if (D > 0.5) g.position.addScaledVector(d.divideScalar(D), Math.min(D, s.v * dt)); g.position.y += Math.sin(t * 0.7 + s.ph) * dt * 0.5;
-      const want = D > 45 ? Math.atan2(d.x, d.z) : Math.atan2(this.dirF.x, this.dirF.z); let da = want - g.rotation.y; while (da > Math.PI) da -= 6.283; while (da < -Math.PI) da += 6.283; g.rotation.y += clamp(da, -0.35 * dt, 0.35 * dt); g.rotation.z += (clamp(-da, -0.2, 0.2) - g.rotation.z) * dt;
-      if (this.state === "run" && !this.cut && this.phase !== "in" && (s.cd -= dt) < 0) { s.cd = rnd(1.1, 2.3) * (s.k === "flag" ? 0.8 : 1); const T = this._tgt(g.position); if (T) this._fire(g.position, T, s); }
+      if (s.st === "leave" || s.st === "jet") { if (s.back) { let d = Math.atan2(this.dirF.x, this.dirF.z) - g.rotation.y; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; g.rotation.y += clamp(d, -2.2 * dt, 2.2 * dt); } continue; }
+      const q = s.side ? this._slotE(ei++) : this._slot(i++, 0), hd = s.side ? -1 : 1, d = _b.copy(q).sub(g.position), D = d.length(); s.v += (Math.min(26, D * 0.35) - s.v) * Math.min(1, dt * 0.9); if (D > 0.5) g.position.addScaledVector(d.divideScalar(D), Math.min(D, s.v * dt)); g.position.y += Math.sin(t * 0.7 + s.ph) * dt * 0.5;
+      const want = D > 45 ? Math.atan2(d.x, d.z) : Math.atan2(this.dirF.x * hd, this.dirF.z * hd); let da = want - g.rotation.y; while (da > Math.PI) da -= 6.283; while (da < -Math.PI) da += 6.283; g.rotation.y += clamp(da, -0.35 * dt, 0.35 * dt); g.rotation.z += (clamp(-da, -0.2, 0.2) - g.rotation.z) * dt;
+      if (this.state === "run" && !this.cut && this.phase !== "in" && (s.cd -= dt) < 0) { s.cd = rnd(1.1, 2.3) * (s.k === "flag" ? 0.8 : 1); const T = s.side ? this._ours() : this._tgt(g.position); if (T) this._fire(g.position, T, s); }
     }
     // 병력만큼 남기기
     if (this.phase !== "in" && this.phase !== "flee" && F.length > 1) { const need = Math.max(1, Math.ceil(this.nShip() * this.fr / this.fr0)); if (F.length > need && F.every((s) => s.st === "fly")) { const s = F[F.length - 1]; s.st = "down"; s.roll = rnd(-0.12, 0.12) || 0.08; fx.destroy(_a.copy(s.g.position), 3); this.combat.snd.playAt("explode", s.g.position, this.s.camera, 0.9, 0.8, 500); if (!this.ev.ship1) { this.ev.ship1 = 1; this._say("o", "한 척 떨어졌습니다. 포탑이 남아 있으면 계속 맞습니다."); } } }
   }
   nShip() { return this.shN || (this.shN = this.fleet2.filter((s) => s.side === 0).length); }
-  _tgt(p) { const L = [], P = this.pts[this.pi]; if (this.phase === "boss") for (const b of this.boss || []) if (b.alive) L.push(b); if (P && this.phase === "fight") for (const a of [...this._aims(P), ...P.U]) if (a.alive) L.push(a); return L.length ? L[(Math.random() * L.length) | 0] : null; }
+  _ours() { const L = this.fleet2.filter((s) => s.side === 0 && s.st === "fly"); return L.length ? { pos: L[(Math.random() * L.length) | 0].g.position } : null; }
+  _tgt(p) { const E = this.foes; if (E.length && Math.random() < 0.5) return E[(Math.random() * E.length) | 0].a; const L = [], P = this.pts[this.pi]; if (this.phase === "boss") for (const b of this.boss || []) if (b.alive) L.push(b); if (P && this.phase === "fight") for (const a of [...this._aims(P), ...P.U]) if (a.alive) L.push(a); return L.length ? L[(Math.random() * L.length) | 0] : null; }
   _fire(from, a, s) {
     const n = s.k === "flag" ? 3 : 2, col = s.side ? RED : BLUE; for (let i = 0; i < n; i++) this._shot(_a.copy(from).add(_b.set(rnd(-1, 1) * s.len * 0.12, -s.len * 0.06, rnd(-1, 1) * s.len * 0.2)), a, col, i * 0.13, s.side ? 0 : (a.isStageBoss ? 9 : 6) * (s.k === "flag" ? 1.5 : 1));
   }
@@ -118,12 +147,12 @@ export class PlanetWarMode extends CombatMode {
     this.sh.count = n; this.sh.instanceMatrix.needsUpdate = true; this.sh.instanceColor.needsUpdate = true;
   }
   // 함대 포격은 도울 뿐이다: 지휘소와 보스를 바닥까지 깎지는 않는다
-  _hold(a) { return (a === (this.pts[this.pi] || {}).core || a.pwGate || a.isStageBoss) && a.hp < a.maxHp * 0.25; }
+  _hold(a) { return (a === (this.pts[this.pi] || {}).core || a.pwGate || a.isStageBoss || a.foeShip) && a.hp < a.maxHp * 0.25; }
   gun() { return this.gunA || (this.gunA = this.combat.addProp(new THREE.Object3D(), { name: "아군 함대", team: 0, radius: 1, hp: 1e6, maxHp: 1e6, targetable: false, noTarget: true, invulnerable: true })); }
   // 살아 있는 대공 전력이 함대를 깎는다
   _drain(dt) {
     let W = 0; if (this.phase === "fight") { const P = this.pts[this.pi]; W = P.T.filter((a) => a.alive).length * 0.5 + (P.core.alive ? 0.6 : 0); for (const a of P.U) if (a.alive) W += SHIP.has(a.utype) ? 1.5 : a.utype === "aa" || a.utype === "missiletank" ? 0.45 : 0.08; }
-    else if (this.phase === "boss") W = (this.boss || []).filter((b) => b.alive).length * 4.5; this.fr = Math.max(0, this.fr - W * 0.00019 * (1 + this.lv * 0.05) * dt);
+    else if (this.phase === "boss") W = (this.boss || []).filter((b) => b.alive).length * 4.5; W += this.foes.length * 0.5; this.fr = Math.max(0, this.fr - W * 0.000165 * (1 + this.lv * 0.05) * dt);
     if (W && (this.aaT = (this.aaT || 0) - dt) < 0) { this.aaT = rnd(0.5, 1.2) * (W > 5 ? 0.7 : 1); const S = this.fleet2.filter((s) => s.st === "fly" && s.side === 0), A = this.phase === "boss" ? this.boss.filter((b) => b.alive) : [...this.pts[this.pi].T, ...this.pts[this.pi].U].filter((a) => a.alive); if (S.length && A.length) { const a = A[(Math.random() * A.length) | 0], s = S[(Math.random() * S.length) | 0]; this._shot(a.pos.clone().add(new V3(0, 2, 0)), { pos: s.g.position }, RED, 0, 0); } }
     if (!this.ev.warn && this.fr < WARN) { this.ev.warn = 1; this._say("c", "함대가 버티기 힘들어. 빨리 끝내지 못하면 물러나야 해."); this.s.hud.toast("함대 병력이 얼마 남지 않았다", "#ff8a6a", 2.4, 24); }
     if (this.fr <= this.fleeAt) this._flee();
@@ -136,7 +165,7 @@ export class PlanetWarMode extends CombatMode {
     let hi = 0, sh = 0; const TR = this.ops.terrain(P, L, i), FM = this.ops.form(P, L); this.ops.post(P, L, FM, TR); L.forEach((u, k) => { const h = P.hi && u === "sniperbot" && P.hi[hi] ? P.hi[hi++] : null, o = h ? null : FM[k]; let at = o ? o.p : null; if (SHIP.has(u)) { const f = this.dirF, j = sh++, s = j % 2 ? 1 : -1, r = (j >> 1) * 46 + 24, y = Math.max(w.h(P.x, P.z), P.v.y) + 50; at = new V3(P.x - f.z * s * r + f.x * 14, 0, P.z + f.x * s * r + f.z * 14); at.y = Math.max(y, w.h(at.x, at.z) + 40); } const a = this._unit(u, P, k, h, at); if (a) { if (o) (o.keep ? this.ops.perch(a, o) : this.ops.hold(a, o)); P.U.push(a); } });
     this.ops.patrol(P, TR);
     if (prev) { const S = prev.U.filter((a) => a.alive); prev.U = []; const M = S.slice(0, 7), O = this.ops.form(P, M.map((a) => a.utype), P.gate ? 1 : 0); S.forEach((a, k) => { if (k < 7) { P.U.push(a); const o = O[k], u = a.unit; if (u) u.hold = undefined; if (o && u && u.home && !SHIP.has(a.utype)) { u.home.copy(o.p); if (u.nav) u.march = { x: o.p.x, z: o.p.z }; u.slot = u.march || null; } else this._move(a, P); } else this._rout(a); }); }   // 살아남은 수비대는 넷까지 이 진지로 물러나고 나머지는 흩어진다
-    this.nD = 7 + Math.min(5, i + Math.floor(this.lv / 2)); this.dT = 1; this.dLeft = this.nD * 2 + 3 + i * 3; this.D = this.D || [];
+    this.nD = 7 + Math.min(5, i + Math.floor(this.lv / 2)); this.dT = 1; if (i) this._foeDrop(); this.dLeft = this.nD * 2 + 3 + i * 3; this.D = this.D || [];
     this.goalTxt = P.nm; if (i) { this._say(i === 1 ? "o" : "c", i === 1 ? `다음은 ${P.nm}입니다. 함대도 앞으로 나갑니다.` : `${P.nm}만 넘기면 대장이 나올 거야.`); }
   }
   _unit(u, P, k, hi, at) {
@@ -176,7 +205,7 @@ export class PlanetWarMode extends CombatMode {
 
   // ══ 보스 ══
   _bossGo() {
-    const B = this.sg.boss, N = Math.min(B.L.length, B.fort ? (this.lv >= 8 ? 3 : this.lv >= 3 ? 2 : 1) : this.lv >= 5 ? 2 : 1); this.phase = "boss"; this.phT = 0; this.bossQ = B.L.slice(0, N); this.bossN = N; this.boss = []; this.cur = this.pts[2].v.clone(); this.C = new V3(B.x, this.s.world.h(B.x, B.z), B.z); this.dLeft = 12 + this.lv; this.nD = 6; this.pts[2].U.filter((a) => a.alive).forEach((a, k) => (k < 6 ? this._move(a, { x: B.x, z: B.z, v: this.C }) : this._rout(a))); this._boss();
+    const B = this.sg.boss, N = Math.min(B.L.length, B.fort ? (this.lv >= 8 ? 3 : this.lv >= 3 ? 2 : 1) : this.lv >= 5 ? 2 : 1); this.phase = "boss"; this.combat.diff.dmg = this.dm0; /* 진지에서는 쏘는 적이 많아 한 발을 조금 약하게, 보스는 그대로 */ this.phT = 0; this.bossQ = B.L.slice(0, N); this.bossN = N; this.boss = []; this.cur = this.pts[2].v.clone(); this.C = new V3(B.x, this.s.world.h(B.x, B.z), B.z); this._foeDrop(); this.dLeft = 12 + this.lv; this.nD = 6; this.pts[2].U.filter((a) => a.alive).forEach((a, k) => (k < 6 ? this._move(a, { x: B.x, z: B.z, v: this.C }) : this._rout(a))); this._boss();
   }
   _boss() {
     const o = this.bossQ.shift(); if (!o) return; const c = this.combat, w = this.s.world, C = this.C, f = this.dirF, sec = this.boss.length > 0, B = this.sg.boss; let a, k = this.hpK * (B.fort ? 1.15 : 0.85) * (sec ? 0.75 : 1);
@@ -194,7 +223,7 @@ export class PlanetWarMode extends CombatMode {
 
   // ══ 끝 ══
   _win() {
-    if (this.over) return; this.phase = "win"; this.over = { res: "win", t: 0 }; for (const a of this.combat.actors.slice()) if (a.alive && a.team === 1 && (a.kind === "bot" || a.unit && a === a.unit.root)) this.combat.kill(a, null); this.me.invulnerable = true; this.s.game.sound.play("win"); this.s.hud.toast(this.pw.last ? `${this.pw.pn || "행성"} 함락` : `${this.s.map.name} 점령`, "#7fffb0", 3.6, 38); this._say("c", this.pw.last ? "끝났어. 이 별은 이제 우리 거야." : "여긴 됐어. 다음 자리로 가자."); }
+    if (this.over) return; this.phase = "win"; this.over = { res: "win", t: 0 }; for (const a of this.combat.actors.slice()) if (a.alive && a.team === 1 && (a.kind === "bot" || a.unit && a === a.unit.root)) this.combat.kill(a, null); this._foeOut(); this.me.invulnerable = true; this.s.game.sound.play("win"); this.s.hud.toast(this.pw.last ? `${this.pw.pn || "행성"} 함락` : `${this.s.map.name} 점령`, "#7fffb0", 3.6, 38); this._say("c", this.pw.last ? "끝났어. 이 별은 이제 우리 거야." : "여긴 됐어. 다음 자리로 가자."); }
   // 함대가 뱃머리를 돌려 관문으로 빠져나간다
   _flee(why) {
     if (this.over) return; this.phase = "flee"; this.over = { res: "retreat", t: 0 }; this.combat.frozen = true; this.msgs.length = 0; this.s.player.frozen = true; this.s.hud._say = this.s.hud._sayQ = null; this.cut = { intro: 1 }; this._say("c", why || "더는 안 되겠어. 다들 물러나자. 다음에 다시 오면 돼."); this.s.game.sound.play("fail"); this.s.hud.toast("퇴각", "#ffb08a", 3.4, 40); const f = this.dirF.clone().negate(), S = this.fleet2.filter((s) => s.side === 0 && (s.st === "fly" || s.st === "in")); if (!S.length) return; const m = new V3(); for (const s of S) m.add(s.g.position); m.divideScalar(S.length).addScaledVector(f, 70); m.y += 16;
@@ -213,7 +242,7 @@ export class PlanetWarMode extends CombatMode {
   update(dt) {
     if (this.introT >= 0) { this._introStep(dt); this.combat.units.update(dt); this._gateTick(dt); this._fleetTick2(dt); return; }
     if (this.phase === "flee") { this._gateTick(dt); this._fleetTick2(dt); this._shots(dt); this._msgTick(dt); this._fleeCam(dt); if ((this.over.t += dt) > 4.8 && !this.left) setTimeout(() => this._leave(), 0); return; }
-    super.update(dt); this._gateTick(dt); this._insTick(dt); this._fleetTick2(dt); this._shots(dt); this._burn(dt); this._msgTick(dt);
+    super.update(dt); this._gateTick(dt); this._insTick(dt); this._fleetTick2(dt); this._foeTick(dt); this._shots(dt); this._burn(dt); this._msgTick(dt);
     if (this.over) { if ((this.over.t += dt) > 4.6 && !this.left) setTimeout(() => this._leave(), 0); return; }
     if (this.state !== "run") return; this.phT += dt; if (this.cut) return; this._drain(dt); if (this.over) return; this._reinf(dt); this._drones(dt); this.ops.tick(dt);
     if (this.phase === "fight") { const P = this.pts[this.pi]; if (P.gate && !P.gate.alive && !P.op) { P.op = 1; this.ops.opened(P.gate); } this._core(P); }
