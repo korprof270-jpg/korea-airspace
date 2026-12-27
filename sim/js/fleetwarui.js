@@ -240,7 +240,7 @@ const T = {
   // ── 지역 점령전 ── 내 함대가 닿은 지역으로 드론이 들어간다. 지금 병력과 둘레의 함대가 그대로 옮겨 간다
   a_fwrg() {
     const G = this._fw.sg, B = G && G.B, n = B && SG.regionAt(B), [st, O] = this._fwOrb(); if (!n || !n.map || !O || B.duel) return; const m = B.me, S = B.s, al = SG.nearBy(B, n, 0)[0] || SG.live(B, 0).find((u) => u !== m && !(u.brk > 0)), pn = FW.PNAME[B.p]; G.rg = n.i; G.sk = n.i; FW.setWho(GP.PCHARS[GP.pilotChar()].who); FW.store(st); this.game.sound.play("confirm");
-    this.game.startSession({ mode: "siege", map: n.map, difficulty: st.diff, title: `${pn} · ${n.nm}`, pw: { p: B.p, r: n.r, i: G.i, lv: S.lv + Math.max(0, n.d - 1), nm: m.nm, ra: m.n / m.m, ally: al ? al.nm : "", foe: SG.nearBy(B, n, 1).length > 0, got: SG.taken(B), last: n.i === B.fort, pn, seed: S.seed } });
+    this.game.startSession({ mode: "siege", map: n.map, difficulty: st.diff, title: `${pn} · ${n.nm}`, pw: { p: B.p, r: n.r, i: G.i, op: SG.opsOf(n).includes(G.op) ? G.op : "front", lv: Math.max(1, S.lv + Math.max(0, n.d - 1) - (n.weak ? 2 : 0)), nm: m.nm, ra: m.n / m.m, ally: al ? al.nm : "", foe: SG.nearBy(B, n, 1).length > 0, got: SG.taken(B), last: n.i === B.fort, pn, seed: S.seed } });
   },
   // ── 다음 지역 고르기 ── 점령전에 들어왔을 때와 한 지역이 끝날 때마다 지도를 멈춰 두고 갈 수 있는 지역을 표시한다. 지역을 누르면 카드가 옆에 뜨고, 거기서 정하면 함대가 달려가 바로 들어간다
   _fwPick2(E, G, B, dt, V) {
@@ -250,11 +250,13 @@ const T = {
     const key = sh ? (n ? `${n.i}|${L.includes(n)}` : "h") : ""; if (E.pk._k !== key) { E.pk._k = key; E.pk.hidden = !sh; if (n) { const o = {}, r = gameRect(this.root.querySelector(".fwholo.sgm")); V.nodeAt(n, o); SiegePick.card(E.pk, B, n, L.includes(n), o.x > r.left + r.width / 2); } else if (sh) SiegePick.hint(E.pk); E.pk.hidden = !sh; if (sh) B.dq = null; } return sh;
   },
   a_fwpkx() { this._fw.sg.cd = -1; this.game.sound.play("click"); },
-  a_fwpkgo(v) { const G = this._fw.sg, B = G.B, n = B.N[+v]; if (!n || G.trip || !SG.fronts(B).includes(n)) return; G.pick = 0; G.cd = -1; G.tut = 9; if (n.map) G.trip = SiegePick.start(B, n); else SG.go(B, B.me, n.i); this._sv.wave(n.x, n.z, 1.5, 0xffd060, 0.9); this.game.sound.play("confirm"); },
+  a_fwpkop(v) { const G = this._fw.sg; SiegePick.ops(this.root.querySelector(".pks"), G.B.N[+v]); this.game.sound.play("click"); },
+  a_fwpkbk() { const E = this._fw.sg.el; if (E) E.pk._k = ""; this.game.sound.play("click"); },
+  a_fwpkgo(v) { const [vi, op] = String(v).split(":"), G = this._fw.sg, B = G.B, n = B.N[+vi]; if (!n || G.trip || !SG.fronts(B).includes(n)) return; G.op = op || "front"; G.pick = 0; G.cd = -1; G.tut = 9; if (n.map) G.trip = SiegePick.start(B, n); else SG.go(B, B.me, n.i); this._sv.wave(n.x, n.z, 1.5, 0xffd060, 0.9); this.game.sound.play("confirm"); },
   a_fwrgno() { const G = this._fw.sg, n = SG.regionAt(G.B); if (n) G.sk = n.i; this.game.sound.play("click"); },
   // 지역 맵에서 돌아왔다: 남은 병력과 결과를 지도에 옮긴다
   fwRegionDone(rep) {
-    const g = this.game; this.sel.mode = "fleetwar"; this._group = null; g.quit(); this.show("setup"); const u = this._fwU(), G = u.sg; if (!G) return this.redraw(); const n = G.B.N[G.rg], win = rep.res === "win"; if (n) { SG.regionDone(G.B, n.i, win, rep.ra); this._fwRegionSave(); G.B.nt.unshift(win ? { t: `${n.nm} 점령 · 남은 병력 ${Math.round(rep.ra * 100)}%`, sd: 1 } : { t: "퇴각했다. 대열을 갖추고 다시 가자", sd: -1 }); G.B.nt.length = 1; G.ntT = 0; } G.rg = G.sk = -1; G.pick = 1; this.redraw();
+    const g = this.game; this.sel.mode = "fleetwar"; this._group = null; g.quit(); this.show("setup"); const u = this._fwU(), G = u.sg; if (!G) return this.redraw(); const n = G.B.N[G.rg], win = rep.res === "win"; if (n) { SG.regionDone(G.B, n.i, win, rep.ra, rep.pw && rep.pw.op); G.op = "front"; this._fwRegionSave(); G.B.nt.unshift(win ? { t: `${n.nm} 점령 · 남은 병력 ${Math.round(rep.ra * 100)}%`, sd: 1 } : rep.pw && rep.pw.op === "hunt" ? { t: "암살에 실패했다. 함대는 그대로다", sd: -1 } : { t: "퇴각했다. 대열을 갖추고 다시 가자", sd: -1 }); G.B.nt.length = 1; G.ntT = 0; } G.rg = G.sk = -1; G.pick = 1; this.redraw();
   },
   // 얻은 지역은 물러나도 남는다
   _fwRegionSave() { const G = this._fw.sg, [st, O] = this._fwOrb(); if (!O || !G) return; FW.regionsSet(O, G.i, SG.taken(G.B)); FW.store(st); },
