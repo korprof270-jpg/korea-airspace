@@ -127,7 +127,7 @@ export const nearBy = (B, n, sd) => live(B, sd).filter((u) => u !== B.me && !(u.
 export const OPS = {
   front: { n: "정면 돌파", d: "함대와 함께 진지 셋을 부수고 대장을 잡는다", g: "이기면 병력 8% 회복" },
   sup: { n: "보급 끊기", d: "본대가 오기 전에 흩어진 시설 다섯을 부순다", g: "이기면 이웃 지역이 약해진다" },
-  hunt: { n: "지휘관 암살", d: "혼자 숨어들어 대장만 잡고 빠져나온다", g: "이기면 둘레의 적 함대가 흩어진다" },
+  hunt: { n: "지휘관 암살", d: "혼자 숨어들어 대장만 잡고 빠져나온다", g: "이기면 가까운 적 함대 셋이 흩어진다" },
 };
 export const opsOf = (n) => (n.k === "fort" ? ["front"] : n.wary ? ["front", "sup"] : ["front", "sup", "hunt"]);
 // 지역 맵에서 돌아왔다: ra 남은 병력의 몫. 이기면 지역을 얻고 둘레의 적은 흩어진다. 물러나면 뒤로 빠져 대열을 다시 갖춘다
@@ -135,7 +135,7 @@ export function regionDone(B, i, win, ra, op = "front") {
   const n = B.N[i], m = B.me; if (!n || !m || B.over) return; m.n = m.m * clamp(ra, 0.1, 1); m.tg = -1;
   if (!win && op === "hunt") { n.wary = 1; m.path = []; m.to = -1; m.sp = 0; note(B, `${n.nm}의 경계가 심해졌다`, -1); return; }   /* 함대는 싸우지 않았으니 그대로다 */
   if (!win) { n.hp = Math.max(n.m * 0.2, n.hp * 0.8); n.ht = B.t; rout(B, m); return; }
-  if (op === "front") m.n = Math.min(m.m, m.n + m.m * 0.08); if (op === "sup") for (const j of n.adj) if (B.N[j].own && B.N[j].k !== "base") { B.N[j].weak = 1; B.N[j].hp *= 0.75; } if (op === "hunt") for (const u of live(B, 1)) if (D2(u, n) < 7) { u.dr = Math.max(0, u.dr - 30); if (!(u.brk > 0)) rout(B, u); }
+  if (op === "front") m.n = Math.min(m.m, m.n + m.m * 0.08); if (op === "sup") for (const j of n.adj) if (B.N[j].own && B.N[j].k !== "base") { B.N[j].weak = 1; B.N[j].hp *= 0.75; } if (op === "hunt") for (const u of live(B, 1).sort((a, b) => D2(a, n) - D2(b, n)).slice(0, 3)) { u.dr = Math.max(0, u.dr - 30); if (!(u.brk > 0)) rout(B, u); }
   for (const u of live(B, 1)) if (D2(u, n) < 3.4) { u.n *= 0.72; if (!(u.brk > 0)) rout(B, u); } m.dr = m.dm; m.ki = Math.min(100, m.ki + 30); m.path = []; EV(B, { t: "fall", i }); if (n.k === "fort") { n.hp = 0; B.over = { win: true, why: "fort" }; return; }
   own(B, n, 0); n.hp = n.m * 0.7; if (n.rk === "city") for (const u of live(B, 0)) u.n = Math.min(u.m, u.n + u.m * 0.1);
 }
