@@ -325,14 +325,14 @@ export class FleetWarMode extends CombatMode {
     if (this.state === "countdown") this.state = "run";
     this.over = { res, t: 0 }; this.combat.frozen = res !== "abort";
     this.s.game.sound.play(res === "win" ? "win" : res === "abort" ? "click" : "fail");
-    this.holo.notes.push({ txt: res === "win" ? "구역 확보" : res === "lose" ? "작전 실패" : "철수", sd: res === "win" ? 0 : 1, age: 0, dur: 3.5, big: 1 });
+    this.holo.notes.push({ txt: res === "win" ? (this.fw.spec && FW.ZOP[this.fw.spec.op] || {}).w || "구역 확보" : res === "lose" ? "작전 실패" : "철수", sd: res === "win" ? 0 : 1, age: 0, dur: 3.5, big: 1 });
   }
   _leave() {
     if (this.left) return; this.left = true;
     const g = this.s.game, res = this.over ? this.over.res : "abort", B = this.B;
     if (g.session !== this.s) return;
     const deaths = this.me ? this.me.deaths || 0 : 0;
-    const rep = { res, zi: this.fw.zi, B, deaths, ratio: clamp(FW.ratio_(B, 0), 0.2, 1), out: FW.zoneOutcome(B) };
+    const rep = { res, zi: this.fw.zi, op: this.fw.spec && this.fw.spec.op, B, deaths, ratio: clamp(FW.ratio_(B, 0), 0.2, 1), out: FW.zoneOutcome(B) };
     if (this.st) { if (B.bp) { FW.fleetOf(this.st).bp += B.bp; B.bp = 0; } FW.store(this.st); }
     g.ui.fwZoneDone(rep);
   }

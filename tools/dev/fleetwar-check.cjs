@@ -69,7 +69,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   // 내 함대 옆 명령창 · 열리면 시간이 멈춘다 · 못 본 적은 감춘다
   await wait(1500); await page.evaluate(() => window.__game.ui.a_fwopen()); await wait(900); await shot("2-menu");
   const m1 = await page.evaluate(async () => { const FW = await import("./js/fleetwarcore.js"), u = window.__game.ui, V = u._ov, O = V.O, R = document.querySelector(".hm").getBoundingClientRect(), o = {}; V.flScr(FW.myF(O), o); return { b: [...document.querySelectorAll(".hm .c1 button")].map((e) => e.textContent), in: R.left >= 0 && R.right <= innerWidth && R.top >= 0 && R.bottom <= innerHeight, hide: o.x > R.left && o.x < R.right && o.y > R.top && o.y < R.bottom, t: O.t, hid: O.F.filter((f) => !FW.seeF(O, f)).length, leak: O.F.filter((f) => !f.fix && !FW.seeF(O, f) && V.fp[f.id] && V.fp[f.id].s > 0.6).length, mine: O.F.filter((f) => f.own === 1 && !f.auto).length }; });
-  chk(["이동", "공격", "방어", "매복", "폭격", "참전"].every((n) => m1.b.includes(n)), `함대 옆 명령창: ${m1.b.join(" · ")}`); chk(m1.in && !m1.hide, "명령창이 화면 안에 있고 내 함대를 가리지 않는다"); chk(m1.hid > 0 && !m1.leak && m1.mine === 1, `못 본 적 함대 ${m1.hid}개는 보이지 않는다 · 내 함대는 하나`);
+  chk(["이동", "공격", "방어", "매복", "폭격", "가짜 함대", "참전"].every((n) => m1.b.includes(n)), `함대 옆 명령창: ${m1.b.join(" · ")}`); chk(m1.in && !m1.hide, "명령창이 화면 안에 있고 내 함대를 가리지 않는다"); chk(m1.hid > 0 && !m1.leak && m1.mine === 1, `못 본 적 함대 ${m1.hid}개는 보이지 않는다 · 내 함대는 하나`);
   await wait(900); chk((await IN("return FW.load().orb.t")) === m1.t, "명령창을 열면 시간이 멈춘다");
   // 명령 → 칸이 밝아진다 → 그 칸을 누른다 → 시간이 흐르고 움직인다
   await page.evaluate(() => window.__game.ui.a_fwcmd("mv")); await wait(1500); await page.waitForFunction(() => { const V = window.__game.ui._ov; return Math.abs(V.d - V.dT) < 0.05 && Math.abs(V.el - V.elT) < 0.005 && Math.abs(Math.sin(V.az - V.azT)) < 0.005 && V.p.distanceTo(V.pT) < 0.03; }, null, LONG); await shot("2-cells");
@@ -126,8 +126,10 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   await IN('const st = FW.newState("mid", 4242); FW.enter(st); FW.pickFleet(st, "wolf"); FW.store(st); window.__game.ui.show("setup"); return 0'); await wait(900);
 
   // ── 3) 출격
+  { const o = await IN(`const st = FW.newState("mid", 591); FW.enter(st); FW.pickFleet(st, "pole"); const W = st.orb, C = FW.cellsOf(W), run = (s) => { for (let i = 0; i < s * 10; i++) FW.warStep(W, 0.1); }; run(2); const q = W.sl.find((x) => x.o === -1), f = FW.myF(W), z0 = W.Z[q.i].n; f.c = q.m; f.nx = -1; f.path = []; f.od = null; run(12); const cut = q.cut > W.t, z1 = W.Z[q.i].n; const T = FW.targets(W, "dec"); FW.command(W, "dec", T[0].i); const g = W.F.find((x) => x.fake && x.own === 1); const e = W.F.find((x) => x.own === -1 && !x.fix && x.id); e.hid = 1; const h = FW.seeF(W, e); return { cut, z0, z1, fake: !!g, me: !!FW.orderOf(W), h }`); chk(o.cut && o.z1 < o.z0 && o.fake && !o.h, `보급선 · 가짜 함대 · 숨은 적 (${JSON.stringify(o)})`); }
   const zi1 = await IN("const O = FW.load().orb; for (let i = 0; i < 9000 && !O.over && !O.bt.some((b) => b.me); i++) FW.warStep(O, 0.1); const b = O.bt.find((q) => q.me); return b ? b.i : -1"); chk(zi1 >= 0, `참전할 싸움 (${zi1})`); await wait(1200); await shot("2-clash");
-  await page.evaluate((i) => { const u = window.__game.ui; u.a_fwgo(i); }, zi1);
+  { const o = await IN(`const u = window.__game.ui, L = FW.zoneOps(O, ${zi1}); if (L.length > 1) u.a_fwgo(${zi1}); const n = document.querySelectorAll(".gop .op").length; const T = ["cap", "hold", "out"].map((op) => { const B = FW.makeBattle(FW.zoneSpec(FW.load(), ${zi1}, op)), c = (sd) => B.S.filter((q) => q.side === sd && FW.isCap(q)).length; return [B.pl.length, c(0), c(1)]; }); return { L, n, T }`); chk(o.L.length === 1 || o.n === o.L.length && o.T[0][1] * 1.4 < o.T[0][2] && o.T[1][1] * 1.4 < o.T[1][2] && o.T[2][0] === 3, `참전하기 전에 목표를 고른다 (${JSON.stringify(o)})`); }
+  await page.evaluate((i) => { const u = window.__game.ui; u.a_fwgo(i + ":front"); }, zi1);
   await page.waitForFunction(() => window.__game.state === "play" && window.__game.session && window.__game.session.mode && window.__game.session.mode.B, null, LONG);
   await IN(`m.__log = []; const o = m.holo.push.bind(m.holo); m.holo.push = (e, b) => { m.__log.push(e.t + (e.ok === undefined ? '' : e.ok ? ':ok' : ':no')); return o(e, b); };
     let n = 0; const of = m.combat.fireLaser.bind(m.combat); m.combat.fireLaser = function (a, ...r) { if (a && a.isPlayer) m.__shots = (m.__shots || 0) + 1; return of(a, ...r); };`);
@@ -228,7 +230,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   // 패배 경로: 재출격 소진 → 패배 반영
   const zi2 = await IN("const O = FW.load().orb; for (let i = 0; i < 9000 && !O.over && !O.bt.some((b) => b.me); i++) FW.warStep(O, 0.1); const b = O.bt.find((q) => q.me); return b ? b.i : -1");
   chk(zi2 >= 0, `다음 싸움에 참전 가능 (${zi2})`);
-  await page.evaluate((i) => { window.__game.ui.a_fwgo(i); }, zi2);
+  await page.evaluate((i) => { window.__game.ui.a_fwgo(i + ":front"); }, zi2);
   await page.waitForFunction(() => window.__game.session && window.__game.session.mode && window.__game.session.mode.state === "run", null, LONG);
   await IN("m.sortLeft = 0; m.combat.damage(m.me, 99999, null); return 0");
   await page.waitForFunction(() => window.__game.state !== "play" || !!document.querySelector(".fwor"), null, { timeout: 60000 }).catch(() => {});
