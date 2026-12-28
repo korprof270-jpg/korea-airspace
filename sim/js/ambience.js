@@ -107,7 +107,7 @@ export class Ambience {
       fragmentShader: `varying vec4 vC; void main(){ float d = length(gl_PointCoord - 0.5);
         float a = smoothstep(0.5, 0.05, d), core = smoothstep(0.22, 0.0, d); if (a * vC.a < 0.004) discard;
         float hot = step(0.3, max(vC.r, max(vC.g, vC.b)));   // 어두운 색 = 연기 덩이 (빛나지 않음)
-        gl_FragColor = vec4(vC.rgb * (1.0 + hot * (1.6 + core * 2.0)), min(1.0, a * vC.a * (1.0 + hot * core))); }`,
+        gl_FragColor = vec4(vC.rgb * (1.0 + hot * (0.35 + core * 0.7)), min(1.0, a * vC.a)); }`,
     });
     this.glow = new THREE.Points(gg, this.glowMat);
     this.glow.frustumCulled = false; this.glow.renderOrder = 21;
@@ -206,20 +206,20 @@ export class Ambience {
     if (f.t < 0) return;
     f.pos.addScaledVector(f.drift, dt);
     if ((f.ev -= dt) <= 0) {
-      f.ev = rnd(0.05, 0.28);
+      f.ev = rnd(0.35, 0.8);
       const side = Math.random() < 0.5 ? 1 : -1, ax = f.axis;
       // 양 진영이 축을 따라 마주 보고 쏜다
       const x = f.pos.x + ax.x * side * rnd(10, 30) + rnd(-12, 12), y = f.pos.y + rnd(-10, 10), z = f.pos.z + ax.z * side * rnd(10, 30) + rnd(-12, 12);
       const col = side > 0 ? 0x7fc4ff : 0xff6a4a;
       _v.set(-ax.x * side + rnd(-0.35, 0.35), ax.y * -side + rnd(-0.2, 0.2), -ax.z * side + rnd(-0.35, 0.35)).normalize();
-      this._glow(x, y, z, 0, 0, 0, side > 0 ? 0xbfe4ff : 0xffc080, rnd(0.12, 0.2), rnd(8, 12));   // 먼 거리라 실제보다 크게
+      this._glow(x, y, z, 0, 0, 0, side > 0 ? 0xbfe4ff : 0xffc080, rnd(0.7, 1), rnd(6, 9));   // 먼 거리라 실제보다 크게
       this._tracer(x, y, z, _v.x, _v.y, _v.z, col);
       if (Math.random() < 0.45) this._tracer(x + rnd(-2, 2), y + rnd(-2, 2), z + rnd(-2, 2), _v.x, _v.y, _v.z, col);
     }
     if ((f.boom -= dt) <= 0) {
       f.boom = rnd(1.2, 3.8);
       const x = f.pos.x + rnd(-25, 25), y = f.pos.y + rnd(-12, 12), z = f.pos.z + rnd(-25, 25), big = Math.random() < 0.25;
-      this._glow(x, y, z, 0, 0, 0, 0xfff0c0, 0.3, big ? 30 : 20, 0.8);
+      this._glow(x, y, z, 0, 0, 0, 0xffd9a0, 0.9, big ? 22 : 14, 0.8);
       this._glow(x, y, z, 0, 1.5, 0, 0xff8a2a, big ? 1.4 : 1, big ? 36 : 24, 0.6);
       // 폭발 뒤 남는 검은 연기 덩이 (낮에도 잘 보인다)
       if (!this.vacuum) this._glow(x, y + 2, z, rnd(-1, 1), 2.5, rnd(-1, 1), this.night ? 0x141418 : 0x2a2a2e, rnd(2.5, 3.5), big ? 18 : 12, 1.6);
@@ -246,17 +246,17 @@ export class Ambience {
       for (let j = 0; j < 2; j++) {
         const i = k * 2 + j;
         if (!r || !r.on) { S[i] = 0; continue; }
-        const age = this.t - r.t0, fade = Math.min(1, age * 3) * Math.max(0, Math.min(1, (WRECK_LIFE - age) / 10));
+        const age = this.t - r.t0, fade = Math.min(1, age * 1.6) * Math.max(0, Math.min(1, (WRECK_LIFE - age) / 10));
         if (fade <= 0) { r.on = false; S[i] = 0; continue; }
-        const fl = 0.7 + 0.3 * Math.sin(this.t * (9 + j * 4) + r.ph + j) * Math.sin(this.t * 5.3 + r.ph * 2);
+        const fl = 0.92 + 0.08 * Math.sin(this.t * 1.7 + r.ph + j);   // 천천히 숨 쉬는 정도만 (깜빡이지 않게)
         P[i * 3] = r.x + (j ? 0.6 : -0.4); P[i * 3 + 1] = r.y + (j ? 0.9 : 0.3) + fl * 0.3; P[i * 3 + 2] = r.z + (j ? -0.3 : 0.4);
-        const f2 = fade * fl * (age < 1.5 ? 1.4 : 1);
+        const f2 = fade * fl * (j ? 0.55 : 0.42);
         C[i * 4] = 1; C[i * 4 + 1] = j ? 0.62 : 0.42; C[i * 4 + 2] = j ? 0.25 : 0.12; C[i * 4 + 3] = f2;
-        S[i] = (2.4 + r.big * 1.2) * (j ? 1.5 : 2.3) * (0.85 + 0.25 * fl);
+        S[i] = (1.1 + r.big * 0.55) * (j ? 0.8 : 1.5) * fl;   /* 잔해 크기의 낮은 불 — 뒤에 있는 적을 가리지 않는다 */
       }
     }
     for (let k = 0; k < this.cols.length; k++) {
-      const i = this.nW * 2 + k, p = this.cols[k].pos, fl = 0.75 + 0.25 * Math.sin(this.t * 7 + k * 3) * Math.sin(this.t * 3.1 + k);
+      const i = this.nW * 2 + k, p = this.cols[k].pos, fl = 0.92 + 0.08 * Math.sin(this.t * 1.5 + k * 3);
       P[i * 3] = p.x; P[i * 3 + 1] = p.y + 2; P[i * 3 + 2] = p.z;
       C[i * 4] = 1; C[i * 4 + 1] = 0.5; C[i * 4 + 2] = 0.18; C[i * 4 + 3] = fl * fogK(p.x, p.y, p.z) * 0.9;
       S[i] = 9 * fl;
@@ -269,7 +269,7 @@ export class Ambience {
       V[j + 1] -= this.gGrav[i] * dt;
       P[j] += V[j] * dt; P[j + 1] += V[j + 1] * dt; P[j + 2] += V[j + 2] * dt;
       const fk = fogK(P[j], P[j + 1], P[j + 2]);
-      C[i * 4] = this.gBase[j]; C[i * 4 + 1] = this.gBase[j + 1]; C[i * 4 + 2] = this.gBase[j + 2]; C[i * 4 + 3] = k * fk;
+      C[i * 4] = this.gBase[j]; C[i * 4 + 1] = this.gBase[j + 1]; C[i * 4 + 2] = this.gBase[j + 2]; { const mx = this.gMax[i], up = Math.min(1, (mx - this.gLife[i]) / Math.min(0.35, mx * 0.45)); C[i * 4 + 3] = k * fk * up * up * (3 - 2 * up); }   /* 서서히 차올랐다 사그라진다 */
       S[i] = this.gLife[i] > 0 ? this.gS0[i] * (1 + this.gGrow[i] * (1 - k)) : 0;
     }
     const ga = this.glowGeo.attributes;

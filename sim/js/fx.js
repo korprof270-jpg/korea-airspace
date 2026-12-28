@@ -593,7 +593,27 @@ export class FX {
     this.ring(pos, 0xffd2a0, 6 * s, 0.5);
     const h = y - this._groundY(x, z);
     if (h < 2.5 * s + 1 && h > -2) { _p.set(x, y - Math.max(0, h) + 0.3, z); this.dust(_p, 5, 0.9 * s, 5 * s, 0x4c463e, 1.9); }   // 폭풍이 지면을 쓸어 먼지가 퍼진다
+    if (s >= 0.9) {                      // 불붙은 파편: 포물선으로 날아가며 연기 꼬리를 남긴다
+      const nt = Math.round(Math.min(7, 2 + 2 * sm) * q);
+      for (let i = 0; i < nt; i++) this._trail(pos, s);
+    }
     this.scorch(pos, s);
+  }
+  _trail(pos, s) {
+    const T = this.trails || (this.trails = []); if (T.length > 26) return;
+    const a = Math.random() * 6.283, v = (7 + Math.random() * 9) * (0.6 + 0.4 * Math.min(3, s));
+    T.push({ p: pos.clone(), x: Math.cos(a) * v, y: (0.45 + Math.random() * 0.8) * v, z: Math.sin(a) * v, t: 0, life: 0.8 + Math.random() * 0.7, n: 0, s: (0.22 + Math.random() * 0.16) * (0.7 + 0.3 * Math.min(3, s)) });
+  }
+  _trailUpdate(dt) {
+    const T = this.trails; if (!T) return;
+    for (let i = T.length - 1; i >= 0; i--) {
+      const d = T[i]; d.t += dt; if (d.t >= d.life) { T.splice(i, 1); continue; }
+      d.y -= 13 * dt; d.p.x += d.x * dt; d.p.y += d.y * dt; d.p.z += d.z * dt;
+      if (d.p.y < this._groundY(d.p.x, d.p.z)) { this.dust(d.p, 1, 0.4, 1, 0x4c463e, 0.8); T.splice(i, 1); continue; }
+      if ((d.n -= dt) > 0) continue; d.n = 0.045;
+      const k = 1 - d.t / d.life, g = 0.1 + Math.random() * 0.05;
+      this.vol.spawnVol(d.p.x, d.p.y, d.p.z, d.x * 0.08, 0.3, d.z * 0.08, g, g, g, 0.7 + 0.5 * k, d.s * (0.6 + 0.5 * k), -0.3, 2.1, 0.95 * k, 3.4, 0.05, 0.5 + 0.2 * k);
+    }
   }
 
   // 격파 폭발: 여러 겹으로 터진다 — 솟아오르는 큰 불덩이 → 2차 폭발 연쇄 → 옅은 이중 충격파 → 오래 남아 흘러가는 검은 연기 기둥과 불씨
@@ -695,7 +715,7 @@ export class FX {
   shieldBreak(pos, r, col = 0x46b4ff) { (this.hex || (this.hex = new HexHits(this.scene))).shards(pos, null, r, col, 14, 0.2, 0.85); }
   ring(pos, color, radius, life = 0.45) {
     const f = this._slot(this.rings);
-    f.on = true; f.t = 0; f.life = life; f.radius = radius; f.op = 0.22;
+    f.on = true; f.t = 0; f.life = life; f.radius = radius; f.op = 0.11;   /* 옅게: 겹겹이 원으로 보이지 않게 */
     f.pos.copy(pos); f.col.set(color);
   }
 
@@ -735,6 +755,7 @@ export class FX {
     this.vol.update(dt, scale, viewH, this.wind, this.density >= 1 && this.col && this.col.heightFn ? (this._gfn || (this._gfn = (x, z) => this.col.height(x, z))) : null);
     this.streak.update(dt, scale);
     if (this.hex) this.hex.step(dt);
+    this._trailUpdate(dt);
     if (this.lastBlast) this.lastBlast.t += dt;
     const L = this.later;
     for (let i = L.length - 1; i >= 0; i--) if ((L[i].t -= dt) <= 0) { const e = L[i]; L.splice(i, 1); e.f(); }
