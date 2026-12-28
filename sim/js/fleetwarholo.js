@@ -307,7 +307,7 @@ export class HoloUI {
     h.text(`${q.n} 격침`, x + 104 * u, y + 24 * u, { size: 20, color: "#fff2d6", shadow: false }); h.text(`전투 포인트 +${Math.round(q.bp * 10) / 10}`, x + 104 * u, y + 44 * u, { size: 12, color: "#ffd88a", shadow: false }); g.restore();
   }
   _lw(h, w) { return Math.min(w, h.L.cx - h.L.l - 154 * h.u); }   // 왼쪽 상자는 가운데 체력 막대에 닿지 않게
-  _iconRect(h) { const u = h.u; return { x: h.L.l + 8 * u, y: h.L.t + 6 * u, w: this._lw(h, 226 * u), h: 92 * u }; }
+  _iconRect(h) { const u = h.u; return { x: h.L.l + 8 * u, y: h.L.t + 6 * u, w: this._lw(h, Math.max(176, 226 * u)), h: 92 * u }; }
   _icon(h, B, u) {
     const I = this.icon, r = this._iconRect(h), g = h.g;
     const k = I.shown ? 1 : 0.7, PL = B.pl || []; g.save(); g.globalAlpha *= k;
