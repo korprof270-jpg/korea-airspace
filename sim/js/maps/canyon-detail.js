@@ -560,7 +560,7 @@ function finishFx(w, S) {
   }
   if (S.blink.length) {
     const b = prop(w, S.blink.map(([x, y, z, rr]) => [T.oct, M(x, y, z, rr, rr * 1.2, rr), 0xff3030]), "glow", false);
-    w.updaters.push((dt, t) => { b.visible = t % 1.7 < 0.85; });
+    void b;
   }
 }
 

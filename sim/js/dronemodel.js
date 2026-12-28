@@ -868,11 +868,11 @@ export function buildDrone(look, scale = 1, opts = {}) {
     if (discMat2) discMat2.opacity = sb * 0.34;
     const mode = look.ledMode || "solid";
     if (mode === "off") ledMat.color.setRGB(0.03, 0.03, 0.03);
-    else if (mode === "blink") ledMat.color.copy(ledBase).multiplyScalar(Math.sin(time * 9) > 0 ? 1 : 0.08);
+    else if (mode === "blink") ledMat.color.copy(ledBase).multiplyScalar(0.54 + 0.46 * Math.sin(time * 4));
     else if (mode === "rainbow") ledMat.color.setHSL((time * 0.4) % 1, 1, 0.55).multiplyScalar(2.6);
     else if (mode === "breathe") ledMat.color.copy(ledBase).multiplyScalar(0.12 + 0.88 * (0.5 + 0.5 * Math.sin(time * 2.6)) ** 2);
-    else if (mode === "police") { const k = Math.floor(time * 6) % 4; ledMat.color.setRGB(k < 2 ? 2.6 : 0.05, 0.05, k < 2 ? 0.05 : 2.6); }
-    else if (mode === "strobe") ledMat.color.copy(ledBase).multiplyScalar((time * 4) % 1 < 0.12 ? 1.6 : 0.04);
+    else if (mode === "police") { const k = 0.5 + 0.5 * Math.sin(time * 3.4); ledMat.color.setRGB(0.05 + 2.55 * k, 0.05, 2.6 - 2.55 * k); }
+    else if (mode === "strobe") ledMat.color.copy(ledBase).multiplyScalar(0.15 + 1.35 * (0.5 + 0.5 * Math.sin(time * 5)) ** 3);
     else ledMat.color.copy(ledBase);
     for (const f of partTicks) f(dt, time);
   };

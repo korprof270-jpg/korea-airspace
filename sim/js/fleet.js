@@ -63,7 +63,7 @@ function warnMat() {
         float fill = (1.0 - smoothstep(lv - 0.02, lv, vP.y)) * 0.1;
         float line = 1.0 - smoothstep(0.0, 0.06, abs(vP.y - lv));
         float grid = smoothstep(0.92, 1.0, sin(atan(vP.z, vP.x) * 8.0 + uT * 1.5) * 0.5 + 0.5) * 0.5 + smoothstep(0.9, 1.0, sin(vP.y * 12.0) * 0.5 + 0.5) * 0.25;
-        float blink = 0.7 + 0.3 * sin(uT * (8.0 + uP * 20.0));
+        float blink = 0.8 + 0.12 * sin(uT * 2.2);
         float a = (f * 0.65 + fill + line * 0.7 + grid * f * 0.8 + 0.03) * blink;
         gl_FragColor = vec4(uC * a, a); }`,
   });
@@ -784,7 +784,7 @@ export class Fleet {
     const sh = this.flag[1], u = this.bubble.material.uniforms;
     u.uT.value = this.t;
     sh.hitK = Math.max(0, (sh.hitK || 0) - dt * 3); u.uHit.value = sh.hitK;
-    if (this.bubbleOff !== undefined || sh.dead) { this.bubbleOff = Math.max(0, (this.bubbleOff ?? 1) - dt * 1.5); u.uOn.value = this.bubbleOff * (0.5 + 0.5 * Math.sin(this.t * 60)); if (this.bubbleOff <= 0) this.bubble.visible = false; }
+    if (this.bubbleOff !== undefined || sh.dead) { this.bubbleOff = Math.max(0, (this.bubbleOff ?? 1) - dt * 1.5); u.uOn.value = this.bubbleOff; if (this.bubbleOff <= 0) this.bubble.visible = false; }
   }
 
   // ── 아군 기함: 보급 ──

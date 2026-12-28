@@ -152,7 +152,7 @@ export function drawCombatHud(c, h, o = {}) {
     g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = "rgba(10,16,30,0.82)"; g.fill();
     g.lineWidth = 2.5 * u; g.strokeStyle = col; g.stroke();
     h.text(it.icon, x, y + 1 * u, { size: r / u * 1.05, align: "center", base: "middle", color: col, shadow: false });
-    if (d < 60 && full) h.text(can ? `${it.name} ${d.toFixed(0)}m` : "칸 가득", x, y - r - 5 * u, { size: 11, align: "center", color: col });
+    if (d < 60 && full && !h.simple) h.text(can ? `${it.name} ${d.toFixed(0)}m` : "칸 가득", x, y - r - 5 * u, { size: 11, align: "center", color: col });
     h.fade(1);
   }
 
@@ -262,7 +262,7 @@ function edgeArrows(h) {
     const k = clamp((o.d - 25) / (P.edgeR - 25), 0, 1), sz = (16 - 6 * k) * u * K;
     h.fade(1 - 0.35 * k);
     h.chevron(x, y, o.ang, sz, FAR_COL, 3);
-    if (_ord[q] < 3 && settings.hud.distance !== false) {   // 가장 가까운 셋은 거리 숫자 (화살표 안쪽)
+    if (!h.simple && _ord[q] < 3 && settings.hud.distance !== false) {   // 가장 가까운 셋은 거리 숫자 (화살표 안쪽)
       h.fade(1 - 0.2 * k);
       h.text(`${Math.round(o.d)}m`, x - Math.cos(o.ang) * (sz * 1.5 + 10 * u * K), y - Math.sin(o.ang) * (sz * 1.1 + 6 * u * K) + 4 * u * K, { size: 12 * K, align: "center", mono: true, color: "#ffb0b0" });
     }
@@ -604,9 +604,11 @@ function drawRadar(c, h, range) {
   // 전방 시야 부채꼴 + 회전 스윕
   g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, -Math.PI / 2 - 0.6, -Math.PI / 2 + 0.6); g.closePath();
   g.fillStyle = "rgba(196,214,224,0.1)"; g.fill();
+  if (!h.simple) {
   const sw = (h.t * 1.8) % (Math.PI * 2);
   g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R - 1.5 * u, sw - 0.5, sw); g.closePath();
   g.fillStyle = "rgba(196,214,224,0.12)"; g.fill();
+  }
   g.beginPath(); g.arc(cx, cy, R - 1.5 * u, 0, 7); g.lineWidth = 1.5 * u; g.strokeStyle = "rgba(196,214,224,0.55)"; g.stroke();
 
   const cs = Math.cos(yaw), sn = Math.sin(yaw), lim = R - 5 * u;
@@ -645,10 +647,10 @@ function drawRadar(c, h, range) {
   }
   if (h.obj && h.obj.pos) dot(h.obj.pos, h.obj.color || HC.ok, 3.2 * u, 2);
   // 북쪽 표시 + 내 기체
-  h.text("북", cx + sn * (R + 1 * u), cy - cs * (R + 1 * u), { size: 10, align: "center", base: "middle", color: "#ff8a7a" });
+  if (!h.simple) h.text("북", cx + sn * (R + 1 * u), cy - cs * (R + 1 * u), { size: 10, align: "center", base: "middle", color: "#ff8a7a" });
   g.beginPath(); g.moveTo(cx, cy - 7 * u); g.lineTo(cx + 5 * u, cy + 5 * u); g.lineTo(cx, cy + 2 * u); g.lineTo(cx - 5 * u, cy + 5 * u); g.closePath();
   h.fill2("#ffffff", 2);
-  if (h.lvl === "full") h.text(`${range}m`, cx + R * 0.72, cy + R * 0.98, { size: 9, align: "center", color: HC.dim });
+  if (h.lvl === "full" && !h.simple) h.text(`${range}m`, cx + R * 0.72, cy + R * 0.98, { size: 9, align: "center", color: HC.dim });
 }
 
 function drawBoard(c, h) {

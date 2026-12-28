@@ -1513,10 +1513,10 @@ export class StrikeMode extends CombatMode {
     // 위 가운데 작전 판(작전·STAGE·목숨·구역 설명·점수)·지나온 임무·혼자/윙맨 구성 줄은 없앴다 (사용자 결정: 화면 글자 줄이기)
     if (!this.out) {
       // ⓟ 판: 포인트와 짧은 여는 방법만 (업그레이드 현황 글자는 없앴다 — 창 안에서 본다). 누르면 업그레이드 창
-      const x = L.l, y = L.t + 6 * u, w = 132 * u, hh = 40 * u, D = me.aos;
+      const x = L.l, y = L.t + 6 * u, w = 132 * u, hh = (h.simple ? 30 : 40) * u, D = me.aos;
       h.plate(x, y, w, hh, { skew: 0.08, fill: "rgba(8,12,26,0.86)", accent: "#ffd24a" });
-      h.text(`ⓟ ${Math.floor(D.pts)}`, x + 14 * u, y + 14 * u, { size: 15, base: "middle", bold: true, color: "#ffd24a", shadow: false });
-      h.text(this.combat.touchUI() ? "눌러서 업그레이드" : "[B] 업그레이드", x + 14 * u, y + 30 * u, { size: 10, base: "middle", color: "#9aa8bc", shadow: false });
+      h.text(`ⓟ ${Math.floor(D.pts)}`, x + 14 * u, y + (h.simple ? 16 : 14) * u, { size: 15, base: "middle", bold: true, color: "#ffd24a", shadow: false });
+      if (h.simple) h.text("강화", x + w - 12 * u, y + 16 * u, { size: 12, align: "right", base: "middle", color: "#e8f0fa", shadow: false }); else h.text(this.combat.touchUI() ? "눌러서 업그레이드" : "[B] 업그레이드", x + 14 * u, y + 30 * u, { size: 10, base: "middle", color: "#9aa8bc", shadow: false });
       this.panelRect = { x, y, w, h: hh, f: this.hudN };
     }
     // 이동 단계: 안내판 글자 없이 다음 구역 쪽 화살표만. 새 목적지가 정해지면 그때 한 줄로 알려 준다 (예 "→ 천변 67m")

@@ -2,7 +2,7 @@
 const KEY = "haneulgil-fpv-v1";
 
 // 게임 버전: 업데이트할 때마다 올린다 (첫 화면 왼쪽 아래에 표시)
-export const VERSION = "V3.21";
+export const VERSION = "V3.22";
 
 export const FLIGHT_MODES = ["ACRO", "LOITER"];
 export const FLIGHT_MODE_INFO = {
@@ -54,6 +54,7 @@ export const RATE_PRESETS = {
 export const HUD_DENSITY = ["full", "minimal", "off"];
 export const HUD_DENSITY_NAMES = { full: "전체", minimal: "최소", off: "끄기" };
 export const HUD_ITEMS = [
+  ["simple", "간단한 화면", "싸움에 꼭 필요한 것만 (끄면 아래 계기가 모두 나온다)"],
   ["battery", "배터리", "왼쪽 위 배터리 잔량"],
   ["sticks", "스틱 움직임", "좌·우 스틱 위치와 궤적"],
   ["speed", "속도계", "아래쪽 속도 표시 (km/h)"],
@@ -81,7 +82,7 @@ export const HUD_PRESETS = {
 export function applyHudPreset(id) {
   const p = HUD_PRESETS[id];
   if (!p) return;
-  for (const [k] of HUD_ITEMS) if (k !== "enemyOutline" && k !== "enemyMark" && k !== "comms") settings.hud[k] = p.on ? p.on.includes(k) : true;   // 적 윤곽선·적 위치 표시는 계기가 아니라 프리셋과 무관
+  for (const [k] of HUD_ITEMS) if (k === "simple") settings.hud.simple = false; else if (k !== "enemyOutline" && k !== "enemyMark" && k !== "comms") settings.hud[k] = p.on ? p.on.includes(k) : true;   // 적 윤곽선·적 위치 표시는 계기가 아니라 프리셋과 무관
   settings.hud.density = "full";
   save();
 }
@@ -123,7 +124,7 @@ export const DEFAULTS = {
   // HUD 표시 항목 (설정에서 켜고 끔). density: full | minimal | off, opacity 0.3~1, scale 0.8~1.3
   hud: {
     sticks: true, speed: true, altitude: true, distance: true, mode: true, horizon: true, compass: true, radar: true, gateArrow: true,
-    throttle: true, guideLine: true, pathGuide: true, enemyOutline: false, enemyMark: true, markSize: 1.25, comms: true, density: "full", opacity: 1, scale: 1,
+    throttle: true, guideLine: true, pathGuide: true, enemyOutline: false, enemyMark: true, markSize: 1.25, comms: true, simple: true, density: "full", opacity: 1, scale: 1,
   },
   // 화면 효과: 흔들림 세기(0~1.5), 색 번쩍임 세기(0~1), 진동(게임패드·모바일)
   // reduceMotion: 슬로모션·히트스톱·보스 등장 카메라 회전을 끄고 흔들림을 크게 줄인다 (기기의 '동작 줄이기' 설정이 기본값)

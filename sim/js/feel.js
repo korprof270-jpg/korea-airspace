@@ -395,17 +395,17 @@ export class Feel {
     this.lowK += (low - this.lowK) * Math.min(1, dt * 1.6);
     if (this.lowK < 0.003 && low === 0) this.lowK = 0;
 
-    // 미사일 경보: 가까울수록 빨리 깜빡인다 (초당 3회 이하)
+    // 미사일 경보: 테두리가 서서히 붉어진다
     if (warn) {
       const near = c.warnDist !== undefined ? 1 - clamp(c.warnDist / 120, 0, 1) : 0.5;
       this.warnPh += dt * (0.9 + 0.5 * near);   // 느린 숨쉬기(0.9~1.4Hz) — 빠르게 깜박이지 않는다
-      this.warnA = Math.min(1, this.warnA + dt * 8);
-    } else this.warnA = Math.max(0, this.warnA - dt * 4);
+      this.warnA = Math.min(1, this.warnA + dt * 3);
+    } else { this.warnA = Math.max(0, this.warnA - dt * 3); if (!this.warnA) this.warnPh = 0; }
 
     // 신호 끊김: 추락·격추·EMP 동안은 일정 수준 유지
     if (pl.crashed && !this.over) hold = 0.36;
     if (dead) hold = Math.max(hold, 0.3);
-    if (stun) { hold = Math.max(hold, 0.42 + 0.12 * Math.sin(this.t * 23)); if (this.trauma < 0.22) this.trauma = 0.22; }
+    if (stun) { hold = Math.max(hold, 0.42); if (this.trauma < 0.22) this.trauma = 0.22; }
     this.breakup = Math.max(hold, this.breakup - dt * (this.breakup > 0.6 ? 2.6 : 1.3));
     const lr = Math.min(1, dt * 5);
     this.deadA += ((dead ? 1 : 0) - this.deadA) * (dead ? Math.min(1, dt * 2.5) : Math.min(1, dt * 8));
@@ -708,11 +708,11 @@ export class Feel {
       this._layer(g, im.vigRed, a * (1 - 0.5 * b), W, H);
       if (b > 0.05) this._side(g, im.sideRed, a * b, this.hurtAng, W, H);
     }
-    if (this.stunA > 0.01) this._layer(g, im.vigBlue, this.stunA * (0.5 + 0.06 * Math.sin(t * 19)) * F, W, H);
-    if (this.heatA > 0.01) this._side(g, im.sideOrange, this.heatA * (0.34 + 0.1 * Math.sin(t * 9)) * F, Math.PI / 2, W, H);
+    if (this.stunA > 0.01) this._layer(g, im.vigBlue, this.stunA * 0.5 * F, W, H);
+    if (this.heatA > 0.01) this._side(g, im.sideOrange, this.heatA * 0.36 * F, Math.PI / 2, W, H);
 
     // 4) 테두리: 미사일 경보 · 부스터 · 과충전 · 짧은 번쩍임
-    if (this.warnA > 0.01) this._layer(g, im.frameRed, this.warnA * (0.34 + 0.24 * (0.5 - 0.5 * Math.cos(this.warnPh * 6.2832))) * F, W, H);
+    if (this.warnA > 0.01) this._layer(g, im.frameRed, this.warnA * (0.36 + 0.1 * Math.min(1, this.warnPh * 0.4)) * F, W, H);
     if (this.boostK > 0.01) this._layer(g, im.thinYellow, this.boostK * 0.3 * F, W, H);
     if (this.overK > 0.01) this._layer(g, im.thinMagenta, this.overK * (0.2 + 0.06 * Math.sin(t * 7)) * F, W, H);
     for (const f of this.slots) if (f.a > 0.004 && f.img) this._layer(g, f.img, f.a * F, W, H);

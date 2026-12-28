@@ -30,6 +30,8 @@ const MODE_COLOR = { ACRO: "#ff5a1f", LOITER: "#2f7dff" };
 const CAM_SHORT = { fpv: "FPV", chase: "3인칭" };
 const COMPASS = { 0: "북", 90: "동", 180: "남", 270: "서" };
 // 최소 표시 수준에서도 남기는 항목
+// 간단한 화면: 싸울 때 / 싸우지 않을 때(레이싱 등) 감추는 계기
+const HIDE_C = new Set(["battery", "mode", "compass", "horizon", "speed", "altitude", "throttle", "distance"]), HIDE_N = new Set(["battery", "mode", "compass", "horizon", "throttle"]);
 const MINIMAL = new Set(["distance", "gateArrow", "reticle", "panels", "markers"]);
 const TRAIL = 6;
 const PAD_SHORT = { xbox: "Xbox", ps: "PS", switch: "Switch", generic: "패드", rc: "RC" };
@@ -100,6 +102,7 @@ export class Hud {
   vis(key) {
     if (this.lvl === "off") return false;
     if (this.lvl === "minimal" && !MINIMAL.has(key)) return false;
+    if (this.simple && (this._cb ? HIDE_C : HIDE_N).has(key)) return false;
     return settings.hud[key] !== false;
   }
   // 불투명도(HUD 전체 설정값이 곱해짐)
@@ -175,12 +178,12 @@ export class Hud {
 
   // 기울어진 계기판(평행사변형). o: { accent, fill, skew, r, side }
   // 홀로그램 패널: 허공에 투사된 듯한 반투명 화면 (무전·설명용)
-  //  o.col 색 · o.k 0→1 열림(가운데 선에서 위아래로 펼쳐짐) · o.t 시간(깜빡임·주사선 흐름) · o.emit 아래 투사점 [x,y]
+  //  o.col 색 · o.k 0→1 열림(가운데 선에서 위아래로 펼쳐짐) · o.t 시간(주사선 흐름) · o.emit 아래 투사점 [x,y]
   holo(x, y, w, h, o = {}) {
     const g = this.g, u = this.u, col = o.col || (_hdTone ? "#b9d6e2" : "#5ff0ff"), t = o.t || 0, k = Math.max(0, Math.min(1, o.k ?? 1));
     const cy = y + h / 2, hh = Math.max(2 * u, h * k);
-    const fl = k < 1 ? 0.6 + Math.random() * 0.4 : 0.9 + 0.1 * Math.sin(t * 37) * Math.sin(t * 11.3);   // 열리는 동안 크게 깜빡
-    const gx = (Math.sin(t * 13.7) > 0.985) ? (Math.random() - 0.5) * 8 * u : 0;                          // 가끔 옆으로 튀는 글리치
+    const fl = 0.35 + 0.65 * k;   // 열리는 만큼 서서히 (깜빡임 없음)
+    const gx = 0;
     const X = x + gx, Y = cy - hh / 2;
     g.save();
     g.globalAlpha *= fl;
@@ -483,6 +486,7 @@ export class Hud {
   _layout(session) {
     const u = this.u, W = this.W, H = this.H, sf = this.safe, L = this.L;
     const game = session && session.game;
+    this._cb = !!(session && session.mode.combat); this.simple = settings.hud.simple !== false && !!session && session.cfg.mode !== "training";
     const touch = !!game && (game.input.device === "touch" || !!(game.touchWanted && game.touchWanted()));
     L.touch = touch; L.combat = !!(session && session.mode.combat);
     L.cx = W / 2; L.cy = H / 2;
@@ -797,7 +801,7 @@ export class Hud {
       this.segbar(bx, by, bw, bh, k, cb.hpSegs || 12, col);   // hpSegs: 팀 파이트는 에너지 3칸
       if (me.shield > 0) { g.fillStyle = INK; g.fillRect(bx - 1 * u, by - 7 * u, bw + 2 * u, 6 * u); g.fillStyle = HC.cyan; g.fillRect(bx, by - 6 * u, bw * clamp(me.shield / 120, 0, 1), 4 * u); }
       this.text(`${Math.max(0, Math.ceil(me.hp))}`, x + w - 12 * u, y + h / 2 + 1 * u, { size: 22, align: "right", base: "middle", mono: true, color: low ? "#ff6b5a" : "#fff" });
-      if (cb.skill) this._skillPct(cb.skill, x + 16 * u, y - 9 * u);
+      if (cb.skill && !(this.simple && L.touch)) this._skillPct(cb.skill, x + 16 * u, y - 9 * u);
     }
     if (!L.sticks) return;
     // 스틱 모니터(궤적 포함)
@@ -846,6 +850,7 @@ export class Hud {
   //  앞 줄이 아직 떠 있으면 그 줄이 끝난 뒤에 이어서 (대기는 하나 — 가장 새 것만)
   say(text, color = "#bff8ff", dur = 2.6) {
     if (!text) return;
+    if (this.simple && /^[→←↑↓↰↱].*\d+m$/.test(text)) return;   // 거리는 화살표가 알려 준다
     const o = this._say, n = { text, color, t: 0, dur };
     if (o && o.text === text) return;
     if (o && o.t < o.dur) { if (!this._sayQ || this._sayQ.text !== text) this._sayQ = n; return; }
@@ -876,6 +881,12 @@ export class Hud {
     const out = Math.max(Math.abs(b.pos.x), Math.abs(b.pos.z)) - R;
     if (pl.crashed) this.banner("추락! 재배치 중…", H * 0.36, HC.warn, 24);
     else if (b.flipped && b.onGround) this.banner(`뒤집혔습니다 — ${this.keyName("reset", "리셋 버튼", true)} 다시 세우기`, H * 0.36, HC.gold, 18);
+    // 간단한 화면: 리셋은 뒤집혔을 때만, 점수판은 사람끼리 겨룰 때만 (평소에는 일시정지 메뉴에 있다)
+    if (this.L.touch && typeof document !== "undefined") {
+      const T = this._tb || (this._tb = ["reset", "score"].map((k) => document.querySelector(`#touch [data-act="${k}"]`))), c = session.mode.combat;
+      const hd = [this.simple && !(b.flipped && b.onGround), !c || this.simple && !(session.cfg.net || session.cfg.pvp || c.ffa || c.multi)];
+      T.forEach((e, i) => { if (e && e.hidden !== hd[i]) e.hidden = hd[i]; });
+    }
     void out;   // 구역 이탈 경고는 없앴다 (경계는 보이지 않는 벽으로 막는다)
   }
 

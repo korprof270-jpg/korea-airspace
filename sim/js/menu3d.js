@@ -173,7 +173,7 @@ function vTracking() {
       for (const v of cs) { put(apex); put(v); }
       for (let i = 0; i < 4; i++) { put(cs[i]); put(cs[(i + 1) % 4]); }
       lg.attributes.position.needsUpdate = true;
-      rec.position.copy(me.position).add(_y.set(0, 0.07, 0)); rec.visible = Math.sin(t * 6) > -0.2;
+      rec.position.copy(me.position).add(_y.set(0, 0.07, 0)); rec.visible = true;
     },
   };
 }
@@ -452,7 +452,7 @@ function vSkill(id, lv = 1, br = null) {
         const f = foes[0], at = _p.copy(f.m.position); at.y = 0.005;
         const mk1 = u > 0.2 && u < 1.6;
         S.mark.visible = S.mark2.visible = S.guide.visible = mk1;
-        const blink = 0.6 + 0.4 * Math.sin(u * (10 + u * 20));
+        const blink = 0.8;
         S.mark.position.copy(at); S.mark.rotation.x = -Math.PI / 2; S.mark.scale.setScalar(0.2); S.mark.material.opacity = 0.9 * blink;
         S.mark2.position.copy(at); S.mark2.rotation.x = -Math.PI / 2; S.mark2.scale.setScalar(0.2 * (1 - clamp01((u - 0.2) / 1.4)) + 0.02);
         S.guide.position.set(at.x, 1.6, at.z); S.guide.scale.set(0.005, 3.2, 0.005); S.guide.material.opacity = 0.3 + 0.4 * clamp01((u - 0.2) / 1.4);

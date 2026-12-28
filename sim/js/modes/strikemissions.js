@@ -41,7 +41,19 @@ export function installMissions(P) {
   Object.assign(P, {
     // 장치 점: [x,y,z] 는 절대 높이, [x,y,z,1] 은 땅에서 잰 높이
     _devP(q) { const w = this.s.world; return new V3(q[0], q[3] ? w.h(q[0], q[2]) + q[1] : q[1], q[2]); },
-    _devPts() { if (this.mx && this.mx.pts) return this.mx.pts; const d = this.st.dev; return d && d.pts ? d.pts.map((q) => this._devP(q)) : []; },
+    _devPts() { if (this.mx && this.mx.pts) return this.mx.pts; const d = this.st.dev; if (!d || !d.pts) return []; const C = this._dpC || (this._dpC = new Map()); if (!C.has(d)) C.set(d, d.pts.map((q) => this._devFree(this._devP(q)))); return C.get(d).map((p) => p.clone()); },
+    // 장치 자리가 구조물에 걸리면 가장 가까운 빈 곳으로 비켜 놓는다 (움직이는 것·적의 몸은 보지 않는다. 모두 같은 자리)
+    _devFree(p) {
+      const w = this.s.world, R = 2.2, bad = (q) => { const c = w.col.hitBy(q, R); return c === true || (!!c && !c.owner && !c.dyn); };
+      if (!bad(p)) return p;
+      const q = p.clone(), lim = w.size - 2;
+      for (const r of [0, 2.5, 4, 6, 8, 11, 14]) for (const dy of [0, 2.5, 5, -3, 8]) for (let k = 0; k < (r ? 12 : 1); k++) {
+        q.set(p.x + Math.cos(k * 0.5236) * r, p.y + dy, p.z + Math.sin(k * 0.5236) * r);
+        if (Math.max(Math.abs(q.x), Math.abs(q.z)) > lim || q.y - w.h(q.x, q.z) < 2.4 || (w.def.land && !w.def.land(q.x, q.z)) || bad(q)) continue;
+        return q;
+      }
+      return p;
+    },
     _cnt(n) { return Math.min(9, Math.max(1, Math.round(n * cntK(this)))); },
 
     // 연쇄 표적 위에 띄우는 순서 번호 (캔버스 글자 스프라이트, 고정 밝기)

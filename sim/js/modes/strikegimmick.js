@@ -509,10 +509,10 @@ export class StrikeGimmicks {
   // 한 번에 주는 피해 (보스는 최대 체력 비율). 돌려주는 값: 실제로 깎인 양
   _hurt(o, D, k = 1, why = "") {
     const boss = this._isBoss(o), br = boss ? this._brain(o) : null, air = !!br && br.type !== "ground", amt = (boss ? Math.max(D.bossMin || 0, o.maxHp * D.boss * (air ? 1.7 : 1)) : D.foe) * k, hp0 = o.hp;   // 공중 보스는 솟는 불길에 곧게 맞는다(쓸 기믹이 적어 더 크게)
-    const gk = o.guardK;
-    if (br) o.guardK = 1;   // 환경 피해는 보스 장치의 방어를 뚫는다 (bossparts.js BossRig)
+    const gk = o.guardK, pls = o.plates;
+    if (br) { o.guardK = 1; o.plates = null; }   // 환경 피해는 보스 장치의 방어를 뚫는다 (bossparts.js BossRig)
     this.c.damage(o, amt, this.me.alive ? this.me : null, o.pos);
-    if (br) o.guardK = gk;
+    if (br) { o.guardK = gk; o.plates = pls; }
     const got = hp0 - Math.max(0, o.hp);
     if (br && br.rig) { br.rig.envHit(got); br.rig.envBlast(o.pos, this._bodyR(o) + 12, 0.7); }   // 곁의 장치는 크게 상한다
     if (boss && why) { const b = this._brain(o); if (b && D.stag) b.gimStagger(D.stag); this.log(why, "boss", { name: o.name, dmg: Math.round(got), of: Math.round(o.maxHp), stag: b ? D.stag : 0, shielded: !!o.invulnerable }); }

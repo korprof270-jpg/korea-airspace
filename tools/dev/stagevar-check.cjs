@@ -45,7 +45,7 @@ const OPS = opsArg === "1-15" ? Array.from({ length: 15 }, (_, i) => i + 1) : op
           const sv = col.items.filter((c) => c.tag === "sv"), probs = [];
           const P = (x, y, z) => ({ x, y, z, distanceToSquared(o) { return (this.x - o.x) ** 2 + (this.y - o.y) ** 2 + (this.z - o.z) ** 2; } });
           const V = new (s.camera.position.constructor)();
-          const hit = (x, z, ups, r) => { for (const u of ups) { V.set(x, w.h(x, z) + u, z); for (const c of sv) if (col._dist(c, V) < r) return true; } return false; };
+          const hit = (x, z, ups, r) => { for (const u of ups) { V.set(x, w.h(x, z) + u, z); for (const c of sv) if (!(w.def._surf && c.c && c.c.y < V.y - 40) && col._dist(c, V) < r) return true; } return false; };
           for (const z of ZONES[w.def.id] || []) {
             if (hit(z.x, z.z, [4, 15, 30], Math.min(z.r || 25, 30) * 0.85)) probs.push(`구역 중심 막힘: ${z.name}`);
             const d = z.dev;
@@ -58,7 +58,7 @@ const OPS = opsArg === "1-15" ? Array.from({ length: 15 }, (_, i) => i + 1) : op
           }
           if (hit(m.home.x, m.home.z, [4, 12], 20)) probs.push("출발 기지 막힘");
           const sp = w.def.spawn && w.def.spawn.pos; if (sp && hit(sp[0], sp[2], [3], 10)) probs.push("기본 스폰 막힘");
-          if (hit(m.fin.x, m.fin.z, [5, 20], 85)) probs.push("요새 자리 막힘");
+          { const sf = w.def._surf; if (w.stage && w.stage.surface) w.def._surf = true;   /* 지상 출구 광장 최종전: 지상 바닥 높이로 잰다 (지하 구조물은 상관없다) */ if (hit(m.fin.x, m.fin.z, [5, 20], 85)) probs.push("요새 자리 막힘"); w.def._surf = sf; }
           if (hit(m.gate.x, m.gate.z, [5, 15], 30)) probs.push("결전장 막힘");
           const dF = SV ? Math.hypot(m.fin.x - SV.fin[0], m.fin.z - SV.fin[1]) : 0;
           if (dF > 40) probs.push(`요새가 예상 자리에서 ${dF.toFixed(0)}m 벗어남`);

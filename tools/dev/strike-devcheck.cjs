@@ -15,6 +15,7 @@ const ALL = ["city", "city_r1", "city_r2", "city_r3", "canyon_r1", "canyon_r2", 
       const g = window.__game; g.ui.hide(); g.frame = () => {};
       const { ZONES } = await import("/js/modes/strikezones.js");
       const { MAPS } = await import("/js/maps/index.js");
+      if (!MAPS[id]) return { skip: true };
       if (g.session) { g.session.dispose(); g.session = null; }
       const { Session } = await import("/js/session.js"); const out = [];
       // 맵 id 가 실제로 불려 오는 작전(지역 맵은 그 묶음 첫 작전, 기본맵은 13) — op 1 이면 기본·다른 지역 맵이 지역 맵 city_r1 로 바뀐다
@@ -23,7 +24,7 @@ const ALL = ["city", "city_r1", "city_r2", "city_r3", "canyon_r1", "canyon_r2", 
       if (s.world.def && s.world.def.id && s.world.def.id !== id) out.push(`  (주의) 작전 ${op} 에서 ${id} 대신 ${s.world.def.id} 맵이 열림`);
       const m = s.mode, w = s.world, lim = w.size - 2;
       const chk = (zn, tag, q) => {
-        const p = m._devP(q), gh = w.h(p.x, p.z), r = Math.max(Math.abs(p.x), Math.abs(p.z));   // 비행 한계: 축마다 ±(size-2)
+        const p = tag.includes("#") ? m._devFree(m._devP(q)) : m._devP(q), gh = w.h(p.x, p.z), r = Math.max(Math.abs(p.x), Math.abs(p.z));   // 비행 한계: 축마다 ±(size-2)
         const prob = [];
         if (w.col.blocked(p, 2.2)) prob.push("구조물 속");
         if (p.y - gh < 1.5) prob.push(`땅에 묻힘(${(p.y - gh).toFixed(1)})`);
@@ -61,6 +62,7 @@ const ALL = ["city", "city_r1", "city_r2", "city_r3", "canyon_r1", "canyon_r2", 
       s.dispose(); g.session = null;
       return { out, nb, links };
     }, id);
+    if (r.skip) { console.log(`== ${id} 없는 맵 — 건너뜀`); continue; }
     bad += r.nb;
     console.log(`== ${id}\n` + r.out.join("\n") + "\n  이웃:\n   " + r.links.join("\n   "));
   }

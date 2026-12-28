@@ -195,9 +195,8 @@ export class Session {
         }
       }
       const tx = x + (src ? 68 : 16) * u + P.gx, n = Math.max(0, Math.floor((e - 0.2) * 34));   // 초당 34자 타자
-      h.holoText(`◢ ${who}`, tx, y + 17 * u, { size: 11.5, base: "middle", bold: true, color: col });
-      h.text("● REC", x + w - 12 * u, y + 15 * u, { size: 9, base: "middle", align: "right", color: Math.sin(m.time * 6) > 0 ? "#ff5a5a" : "#ff5a5a44", shadow: false, mono: true });
-      h.holoText(line.slice(0, n) + (n < line.length && Math.sin(m.time * 20) > 0 ? "▌" : ""), tx, y + 40 * u, { size: 14, base: "middle", color: "#eafcff", glow: col, blur: 6 });
+      h.holoText(who, tx, y + 17 * u, { size: 11.5, base: "middle", bold: true, color: col });
+      h.holoText(line.slice(0, n), tx, y + 40 * u, { size: 14, base: "middle", color: "#eafcff", glow: col, blur: 6 });
       g.restore();
     }
     g.restore();

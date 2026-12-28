@@ -1833,24 +1833,19 @@ export class UI {
     const s = this.game.session;
     return `<div class="screen center"><div class="box">
       <h2>일시정지</h2><div class="sub">${esc(s ? s.mode.title : "")}</div>
-      <div class="opt" style="justify-content:center">${this.seg("flightMode", FLIGHT_MODES.map((m) => [m, FLIGHT_MODE_INFO[m].label]), s ? s.player.flightMode : settings.flightMode, "pfm")}</div>
-      <div class="opt" style="justify-content:center">${this.seg("camera", Object.entries(CAMERA_NAMES), s ? s.player.camMode : settings.camera, "pcam")}</div>
-      <div class="opt" style="justify-content:center">${this.seg("stickMode", [[1, "MODE 1"], [2, "MODE 2"], [3, "MODE 3"], [4, "MODE 4"]], settings.stickMode, "set")}</div>
-      <div class="opt" style="justify-content:center"><span class="lbl">HUD</span>${this.seg("hud.density", HUD_DENSITY.map((k) => [k, HUD_DENSITY_NAMES[k]]), settings.hud.density, "set")}</div>
       <div class="list">
         <button class="primary" data-a="resume">계속하기</button>
         ${s && s.cfg.mode === "fleetwar" ? `<button data-a="go" data-v="fwmap">전장 지도</button>` : ""}
         ${s && s.mode.demoKey ? `<button data-a="replay">🎬 시범 다시 보기</button>` : ""}
         ${s && s.cfg.pvp ? "" : `<button data-a="restart">다시 시작</button>`}
-        <button data-a="hud">HUD·효과 설정</button>
+        <button data-a="unstick">기체 리셋</button>
         <button data-a="go" data-v="settings">설정</button>
         <button data-a="go" data-v="help">조작법</button>
         <button data-a="quit">${s && s.cfg.pvp ? "경기 나가기" : "메인 메뉴로"}</button>
       </div>${s && s.cfg.net ? `<p class="muted" style="font-size:12px">온라인 경기는 멈추지 않습니다 — 기체는 제자리 비행 중</p>` : ""}</div></div>`;
   }
-  a_pfm(v) { const s = this.game.session; if (s) s.player.setFlightMode(v); this.redraw(); }
-  a_pcam(v) { const s = this.game.session; if (s) { s.player.camMode = v; s.player.camInit = false; } settings.camera = v; save(); this.redraw(); }
   a_resume() { this.game.resume(); }
+  a_unstick() { this.game.resume(); this.game.input.queue.push("reset"); }
   a_replay() { const m = this.game.session && this.game.session.mode; this.game.resume(); if (m && m.startDemo) m.startDemo(); }
   a_restart() { this.game.restart(); }
   a_quit() { this.game.quit(); }

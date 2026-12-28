@@ -374,7 +374,7 @@ function eiaTick(kind, N, ph) {
       const bl = N.blink.children[0], be = N.blinkEye.children[0];
       return (dt, thr, t) => {
         N.shell.rotation.y += dt * (1.5 + thr * 2); N.shell.rotation.x += dt * 0.8;
-        const on = Math.sin(t * (7 + thr * 6) + ph) > 0.2;
+        const on = true;   /* 늘 켜 둔다 (깜빡임 없음) */
         const pal = bl.userData.pal; bl.material = on ? pal.red : pal.redOff; be.material = on ? pal.red : pal.redOff;
         const k = on ? 1.12 : 1; N.blinkEye.scale.setScalar(k);
         fl(thr, t);

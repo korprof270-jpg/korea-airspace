@@ -143,8 +143,9 @@ export class Units {
       let flat = 0;
       for (let k = 0; k < 6; k++) if (Math.abs(w.h(p.x + Math.cos(k * 1.047) * need, p.z + Math.sin(k * 1.047) * need) - p.y) <= 2.2) flat++;
       _a.copy(p); _a.y += need * 0.8 + 1;
-      if (flat === 6 && !w.col.blocked(_a, need * 0.7)) return p;
-      if (flat > fbN && (!w.def.land || w.def.land(p.x, p.z)) && !w.col.blocked(_a.set(p.x, p.y + 3, p.z), 1.5)) { fbN = flat; fb = p.clone(); }
+      const sunk = !!w.col.solidAt(_c.set(p.x, p.y + 0.8, p.z), 0.2);   /* 낮은 승강장·단 속에 발이 묻히는 자리는 건너뛴다 */
+      if (flat === 6 && !sunk && !w.col.blocked(_a, need * 0.7)) return p;
+      if (flat > fbN && !sunk && (!w.def.land || w.def.land(p.x, p.z)) && !w.col.blocked(_a.set(p.x, p.y + 3, p.z), 1.5)) { fbN = flat; fb = p.clone(); }
     }
     const wet = (px, pz) => w.waterY !== undefined && w.h(px, pz) <= w.waterY + 0.6;
     if (fb && !wet(fb.x, fb.z)) return p.copy(fb);

@@ -258,7 +258,7 @@ const H = {
     else if (kind === "frame") { desc = FRAMES[v].desc; tag = (GP.LOOK_FX.frame[v] && GP.LOOK_FX.frame[v].tag) || ""; }
     else if (kind === "canopy") desc = CANOPIES[v].desc;
     else if (kind === "skin") desc = SKINS[v].desc;
-    else if (kind === "led") desc = { solid: "늘 같은 밝기로 켜 둔다", off: "LED 를 끈 은밀 비행", blink: "또렷하게 깜빡인다", rainbow: "무지개색이 천천히 흐른다", breathe: "숨 쉬듯 밝아졌다 어두워진다", strobe: "짧고 강하게 번쩍인다", police: "빨강·파랑이 번갈아 돈다" }[v] || "";
+    else if (kind === "led") desc = { solid: "늘 같은 밝기로 켜 둔다", off: "LED 를 끈 은밀 비행", blink: "느리게 켜졌다 어두워진다", rainbow: "무지개색이 천천히 흐른다", breathe: "숨 쉬듯 밝아졌다 어두워진다", strobe: "가끔 밝게 차오른다", police: "빨강과 파랑이 서서히 바뀐다" }[v] || "";
     else if (kind === "trail") desc = v === "off" ? "꼬리빛을 남기지 않는다" : "비행하는 동안 이 색의 꼬리빛을 남긴다";
     else if (kind === "preset") desc = COLOR_PRESETS[+v].desc || "프레임·포인트·프로펠러·LED 색을 한 번에 바꾼다";
     else if (kind === "theme") desc = `${GP.THEMES[v].desc} · 외형과 무기 효과를 한 번에`;
