@@ -405,7 +405,7 @@ export class ThemedBoss {
     let gx = H.x + Math.cos(this.orbitA) * R, gz = H.z + Math.sin(this.orbitA) * R;
     let gy = this.w.h(gx, gz) + this.alt + Math.sin(this.t * (this.float ? 0.6 : 1.0)) * (this.float ? 4 : 2);
     if (this.indoor && this.sp) gy = Math.min(gy, this.w.h(gx, gz) + (this.sp.ceil - this.sp.floor) - this.M.H * 0.6 - 1.5);
-    let sp = 14 * this.orbK;
+    let sp = (this.dash ? 30 : 14) * this.orbK;
     if (this.goto) { gx = this.goto.x; gy = this.goto.y; gz = this.goto.z; sp = this.gotoSp; }
     _v.set(gx - a.pos.x, gy - a.pos.y, gz - a.pos.z);
     const L = _v.length(), step = Math.min(L, sp * dt);

@@ -27,12 +27,13 @@ export const PAT_BASE = {
   carpet: { name: "융단 폭격 — 경고 원 밖으로!", col: 0xff6a2a }, ringsaw: { name: "고리 칼날 — 위아래로 비켜라!", col: 0xffd060 },
   quad: { name: "사지 포화 — 조준선 밖으로!", col: 0xff5a3a }, gyre: { name: "회전 포화 — 광선 사이로 돌아라!", col: 0xff6a3a },
   spiral: { name: "나선 탄막 — 휘는 틈으로 돌아라!", col: 0xff8a5a, kind: "orb" }, meteor: { name: "유성 낙하 — 경고 원 밖으로!", col: 0xff9a3a },
+  zones: { name: "구역 포격 — 빈 곳으로 빠져라!", col: 0xff7a3a }, march: { name: "전진 포격 — 열린 길로!", col: 0xff6a3a }, strafe: { name: "횡단 폭격 — 지나갈 길에서 비켜라!", col: 0xff6a2a },
   cross: { name: "십자 포화 — 광선 사이로!", col: 0xff4a6a }, bloom: { name: "탄막 고리 — 틈으로 빠져나가라!", col: 0xff7ad0, kind: "orb" },
 };
 // 패턴마다 쓸 수 있는 차체 (T: 테마 보스만) — bossdefs COMPAT 에 더해진다
-export const PAT_COMPAT = { quad: ["groundT", "shipT", "airT"], gyre: ["groundT", "shipT", "airT"], rail: ["groundT", "shipT", "airT"], tail: ["groundT", "shipT", "airT"], downdraft: ["airT", "shipT"], split: ["groundT"], wall: ["groundT"], grab: ["groundT"], pods: ["groundT", "shipT", "airT"], tdash: ["airT"], carpet: ["airT", "shipT"], ringsaw: ["groundT", "shipT", "airT"] };
+export const PAT_COMPAT = { quad: ["groundT", "shipT", "airT"], gyre: ["groundT", "shipT", "airT"], rail: ["groundT", "shipT", "airT"], tail: ["groundT", "shipT", "airT"], downdraft: ["airT", "shipT"], split: ["groundT"], wall: ["groundT"], grab: ["groundT"], pods: ["groundT", "shipT", "airT"], tdash: ["airT"], carpet: ["airT", "shipT"], ringsaw: ["groundT", "shipT", "airT"], strafe: ["airT", "shipT"] };
 // 이 패턴 동안은 두뇌가 거점 이동을 멈춘다 (패턴이 직접 옮기거나 제자리에서 버틴다)
-export const PAT_HOLD = new Set(["grab", "tdash", "wall", "carpet", "downdraft", "rail", "cross", "gyre"]);
+export const PAT_HOLD = new Set(["strafe", "grab", "tdash", "wall", "carpet", "downdraft", "rail", "cross", "gyre"]);
 // 함께 겹쳐 쓸 수 있는 가벼운 패턴 (높은 작전·어려움: 큰 패턴과 동시에) — 보스를 옮기지 않는 것만
 export const OVERLAY = ["rain", "column", "mines", "lob", "ringsaw", "pods", "cloud"];
 
@@ -383,6 +384,61 @@ export const PATTERNS = {
       }
       return spots.some((s) => !s.done) || tt < T0 + DUR;
     }, end() { T.goto = null; T.snap = false; } };
+  },
+
+  // ══ 전장 전체를 쓰는 공격 (야외) ══
+  // 구역 포격: 표적이 있는 곳과 그 둘레의 넓은 구역이 차례로 터진다. 구역 사이 빈 곳은 늘 안전하다
+  _p_zones(t, fl, mid) {
+    if (!t) return;
+    const self = this, c = this.c, R = mid ? 20 : 26, n = mid ? 3 : this.ph === 3 ? 5 : 4, Z = [], a0 = Math.random() * Math.PI * 2;
+    for (let i = 0; i < n; i++) {
+      const an = a0 + (i / Math.max(1, n - 1)) * Math.PI * 2, d = i ? R * 2.5 : 0, p = new V3(t.pos.x + Math.cos(an) * d, 0, t.pos.z + Math.sin(an) * d); if (!this._inMap(p)) continue;
+      p.y = this._gy(p) + 0.3; Z.push({ p, at: 2.6 + i * 0.75, n: 0 });
+    }
+    if (!Z.length) return;
+    for (const z of Z) this.fx.circle(this, z.p, R, fl.col, z.at, 0, 4, 0.34);
+    this.act = { k: "zones", t: 0, step() {
+      for (const z of Z) while (z.n < 5 && this.t >= z.at + z.n * 0.1) {
+        const an = z.n * 1.26 + a0, r = z.n ? R * 0.62 : 0; _p.set(z.p.x + Math.cos(an) * r, 0, z.p.z + Math.sin(an) * r); _p.y = self._gy(_p) + 0.4; c.fx.explosion(_p, 1.25);
+        if (!z.n) { c.snd.playAt ? c.snd.playAt("explode", z.p, self.m.s.camera, 0.5) : 0; self._hurt(z.p, R, mid ? 24 : 32, 24); } z.n++;
+      }
+      return Z.some((z) => z.n < 5);
+    } };
+  },
+  // 전진 포격: 보스 앞에서 시작한 포격 줄이 전장을 가로질러 밀려온다. 줄마다 한 칸이 비어 있다
+  _p_march(t, fl, mid) {
+    if (!t) return;
+    const self = this, c = this.c, fx = this.fx, R = 11, W = 23, COL = mid ? 5 : 7, ROW = mid ? 5 : 7, STEP = 24, WARN = 1.7, GAP = 0.62;
+    const o = this._pos().clone(), d = new V3(t.pos.x - o.x, 0, t.pos.z - o.z), D = d.length(); if (D < 1) d.set(1, 0, 0); d.normalize();
+    const s0 = Math.max(16, D - STEP * (ROW - 2.5)), sx = -d.z, sz = d.x, L = []; let hole = (COL / 2) | 0;
+    for (let r = 0; r < ROW; r++) {
+      hole = Math.max(0, Math.min(COL - 1, hole + (Math.random() < 0.5 ? -1 : 1))); const q = { at: WARN + r * GAP, w: 0, done: 0, P: [] };
+      for (let i = 0; i < COL; i++) { if (i === hole) continue; const k = (i - (COL - 1) / 2) * W, f = s0 + r * STEP, p = new V3(o.x + d.x * f + sx * k, 0, o.z + d.z * f + sz * k); if (!this._inMap(p)) continue; p.y = this._gy(p) + 0.3; q.P.push(p); }
+      L.push(q);
+    }
+    this.act = { k: "march", t: 0, step() {
+      for (const q of L) {
+        if (!q.w && this.t >= q.at - WARN) { q.w = 1; for (const p of q.P) fx.circle(self, p, R, fl.col, WARN, 0, 2.5, 0.38); }
+        if (!q.done && this.t >= q.at) { q.done = 1; q.P.forEach((p, i) => { c.fx.explosion(p, 1.05); if (!i && c.snd.playAt) c.snd.playAt("explode", p, self.m.s.camera, 0.42); self._hurt(p, R, mid ? 20 : 26, 14); }); }
+      }
+      return L.some((q) => !q.done);
+    } };
+  },
+  // 횡단 폭격: 전장 한쪽 끝으로 물러났다가 표적 위를 지나 반대쪽 끝까지 폭탄을 떨어뜨리며 날아간다. 끝난 자리에 머문다
+  _p_strafe(t, fl, mid) {
+    const T = this.T, a = this.a; if (!T || !t) return;
+    const self = this, c = this.c, fx = this.fx, HALF = mid ? 75 : 110, GAP = 14, R = mid ? 8 : 10, V = mid ? 46 : 54, T0 = 2.8, tg = t.pos.clone(), d = new V3(tg.x - a.pos.x, 0, tg.z - a.pos.z); if (d.lengthSq() < 1) d.set(1, 0, 0); d.normalize();
+    const alt = Math.max(28, Math.min(44, a.pos.y - this._gy(a.pos))), at = (s) => { const p = new V3(tg.x + d.x * s, 0, tg.z + d.z * s); p.y = this._gy(p); return p; };
+    let e = HALF; while (e > 30 && !this._inMap(at(e))) e -= 10; let b = -HALF; while (b < -30 && !this._inMap(at(b))) b += 10;
+    const S0 = at(b), E = at(e); S0.y += alt; E.y += alt; const spots = []; for (let s = b + 20; s <= e - 6; s += GAP) { const p = at(s); p.y += 0.3; if (this._inMap(p)) spots.push({ p, s, done: 0, c: fx.circle(this, p, R, fl.col, T0, 9, 2.5, 0.38) }); }
+    T.goto = S0; T.gotoSp = 60; const p0 = new V3(), cur = new V3(); let go = 0, dur = 1;
+    this.act = { k: "strafe", t: 0, step() {
+      if (this.t < T0) return true;
+      if (!go) { go = 1; p0.copy(self._pos()); dur = Math.max(1, p0.distanceTo(E) / V); T.goto = cur; T.gotoSp = 400; T.snap = true; }
+      const k = Math.min(1, (this.t - T0) / dur); cur.lerpVectors(p0, E, k); const s = (cur.x - tg.x) * d.x + (cur.z - tg.z) * d.z;
+      for (const q of spots) if (!q.done && (s >= q.s || k >= 1)) { q.done = 1; fx.release(q.c); c.fx.explosion(q.p, 1.1); if (fl.puff) c.fx.puff(q.p, fl.puff, 2.6, 1.2, 3); if (c.snd.playAt) c.snd.playAt("explode", q.p, self.m.s.camera, 0.4); self._hurt(q.p, R, mid ? 22 : 28, Math.max(8, a.pos.y - q.p.y - 2)); }
+      return k < 1;
+    }, end() { for (const q of spots) if (!q.done) fx.release(q.c); T.goto = null; T.snap = false; if (go) { const P = self._pos(), u = a.unit; self.farGoal = new V3(P.x, self._gy(P), P.z); self.moveT = 5; if (u && u.home) { u.home.x = P.x; u.home.z = P.z; } } } };
   },
 
   // ── 십자 포화 (하드·헬) ──

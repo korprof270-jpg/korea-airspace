@@ -41,7 +41,7 @@ const BASE = {
 };
 Object.assign(BASE, PAT_BASE);   // 3차 패턴 10종 (bosspatterns.js): rail · tail · downdraft · split · wall · grab · pods · tdash · carpet · ringsaw
 // 저지: 큰 공격을 하는 동안 집중 사격으로 막대를 채우면 공격이 끊기고 잠시 무방비가 된다 (몸으로 들이받는 공격·소환은 끊지 못한다)
-const BREAKABLE = new Set(["barrage", "sweep", "slam", "rain", "fan", "gravity", "wave", "lob", "column", "rail", "quad", "gyre", "tail", "spiral", "meteor", "cross", "bloom", "carpet", "pods", "fissure"]);
+const BREAKABLE = new Set(["zones", "march", "barrage", "sweep", "slam", "rain", "fan", "gravity", "wave", "lob", "column", "rail", "quad", "gyre", "tail", "spiral", "meteor", "cross", "bloom", "carpet", "pods", "fissure"]);
 const BRK_CD = 13, BRK_STAG = 2.6;
 const FREE = new Set(["summon", "carrier"]);   // 표적이 안 보여도 시작하는 패턴 (부하 소환)
 const G_LOB = 30;
@@ -75,8 +75,11 @@ export class BossBrain {
     if (this.indoor) { const sp = indoorSpace(this.w, this.center.x, this.center.z); R = Math.min(R, sp ? Math.max(6, sp.w * 0.32) : 20); }
     this.R0 = R;
     this.anchors = this._anchors(this.center, R);
+    // 넓은 전장: 야외 보스는 가까운 거점 4곳 말고도 전장 바깥쪽 거점까지 크게 옮겨 다닌다
+    this.wide = !this.indoor && !(this.m.st && this.m.st.surf && type === "ground"); this.wideR = this.stage ? 165 : 115; this.farI = 0;
+    this.far = this.wide ? this._farAnchors(this.center) : [];
     this.reachC = new Map();
-    a.onRelocate = (p) => { this.center.set(p.x, this.center.y, p.z); this.anchors = this._anchors(this.center, Math.max(6, this.R0 * 0.6)); this.anchors0 = null; this.lureI = -1; };   // 갇혀서 옮겨지면 거점도 그 둘레로
+    a.onRelocate = (p) => { this.center.set(p.x, this.center.y, p.z); this.anchors = this._anchors(this.center, Math.max(6, this.R0 * 0.6)); this.anchors0 = null; this.lureI = -1; this.far = this.wide ? this._farAnchors(this.center) : []; this.farGoal = null; };   // 갇혀서 옮겨지면 거점도 그 둘레로
     this.ai = 0; this.moveT = 3; this.patT = 4;
     this.sets = this._sets();
     this.seq = this.sets[0];
@@ -118,6 +121,22 @@ export class BossBrain {
     while (out.length < 4) out.push(out[out.length % 2].clone());
     return out;
   }
+  // 바깥 거점: 둘레 8방향에서 지형 안쪽이고 설 수 있는 곳
+  _inMap(p) { const lim = (this.w.size || 300) - 60; return Math.abs(p.x) < lim && Math.abs(p.z) < lim && !this.w.offLand(p.x, p.z) && !(this.w.def.land && !this.w.def.land(p.x, p.z)); }
+  _farAnchors(C) {
+    const out = [], need = this.T ? Math.max(8, this.T.M.foot || this.T.M.R) : 8;
+    for (let i = 0; i < 8; i++) for (const k of [1, 0.75]) {
+      const an = (i / 8) * Math.PI * 2 + 0.2, x = C.x + Math.cos(an) * this.wideR * k, z = C.z + Math.sin(an) * this.wideR * k; _w.set(x, 0, z); if (!this._inMap(_w)) continue;
+      const p = this.type === "ground" && this.c.units ? this.c.units.groundSpot(x, z, 22, need).clone() : new V3(x, this._gy(_w), z); if (!this._inMap(p) || Math.hypot(p.x - x, p.z - z) > 40) continue;
+      out.push(p); break;
+    }
+    return out;
+  }
+  // 다음 바깥 거점: 지금 자리에서 멀고, 표적에게서 너무 멀지도 가깝지도 않은 곳
+  _pickFar() {
+    const t = this._target(), P = this._pos(), L = this.far.filter((p) => { const d = Math.hypot(p.x - P.x, p.z - P.z), q = t ? Math.hypot(p.x - t.pos.x, p.z - t.pos.z) : 80; return d > 60 && q > 35 && q < 190; });
+    return L.length ? L[Math.floor(Math.random() * L.length)] : null;
+  }
   // 이 자리에 보스 몸이 들어가나 (실내: 천장 높이·폭)
   _roomFor(p) {
     const T = this.T; if (!T) return true;
@@ -151,8 +170,14 @@ export class BossBrain {
     if (nSub && S.length >= 3 && ex.length) for (let i = 1; i <= nSub; i++) S.push([...new Set(S[2].concat(ex.slice(0, Math.min(ex.length, i))))]);   // 4단계: 3단계 패턴 + 나선 · 5단계: 거기에 유성 낙하
     return S;
   }
+  // 전장 전체를 쓰는 공격: 스테이지 보스는 1단계부터, 중간 보스는 2단계부터
+  _setsW() {
+    const S = this._sets0(); if (this.G || this.indoor || !this.wide) return S;
+    const run = compatible("strafe", this.type, !!this.T), W = this.stage ? [["zones"], run ? ["march", "strafe"] : ["march", "zones"], run ? ["strafe", "march", "zones"] : ["march", "zones"]] : [[], ["zones"], [run ? "strafe" : "march"]];
+    return S.map((L, i) => { const o = L.filter((k) => !W[i].includes(k)); W[i].forEach((k, j) => o.splice(Math.min(o.length, 1 + j * 2), 0, k)); return o; });
+  }
   _sets1() {
-    const S = this._sets0(), add = (this.m.tier && this.m.tier.add) || [];
+    const S = this._setsW(), add = (this.m.tier && this.m.tier.add) || [];
     if (!add.length) return S;
     const hell = add.length > 1, from = this.stage ? 1 : hell ? 1 : 2;
     return S.map((L, i) => { const A = i >= from ? add : this.stage && hell && i === 0 ? add.slice(0, 1) : []; if (!A.length) return L; const o = L.filter((k) => !A.includes(k)); o.splice(Math.min(1, o.length), 0, ...A); return o; });
@@ -342,26 +367,28 @@ export class BossBrain {
   // 이동: 거점을 차례로 (돌진·급강하 중에는 패턴이 직접 옮긴다)
   _move(dt) {
     const a = this.a, u = a.unit;
-    if ((this.moveT -= dt) <= 0) { this.moveT = this.ph === 3 ? 6 : 9; this.ai = (this.ai + 1 + Math.floor(Math.random() * 2)) % this.anchors.length; this._lure(); }
-    const goal = this.anchors[this.ai];
+    if ((this.moveT -= dt) <= 0) { this.moveT = this.ph === 3 ? 6 : 9; this.ai = (this.ai + 1 + Math.floor(Math.random() * 2)) % this.anchors.length; this._lure();
+      this.farGoal = this.lureI < 0 && this.far.length && (this.farI++ % 3) !== 2 && this.farT === undefined ? this._pickFar() : null;   // 세 번에 두 번은 전장을 가로질러 옮긴다
+      if (this.farGoal) this.moveT += 5; }
+    const goal = this.farGoal || this.anchors[this.ai], run = this.farGoal ? 1 : 0;
     if (this.act && (this.act.k === "charge" || this.act.k === "blink" || this.act.k === "dive" || this.act.k === "morph" || this.act.k === "drop" || this.act.k === "bore" || PAT_HOLD.has(this.act.k))) return;
     if (this.type === "ground" && u) {
       const g = u.group; _v.copy(goal).sub(g.position).setY(0);
-      const big = this.T ? 1 + this.T.S : g.scale.x, L = _v.length(), sp = (u.type === "titan" ? 4 + big * 0.6 : this.T && this.T.float ? 4.2 : 6.5) * (this.T ? this.T.spdK : 1) * (this.mvK || 1) * dt;   // 초거대일수록 보폭이 크다
+      const big = this.T ? 1 + this.T.S : g.scale.x, L = _v.length(), sp = (u.type === "titan" ? 4 + big * 0.6 : this.T && this.T.float ? 4.2 : 6.5) * (this.T ? this.T.spdK : 1) * (this.mvK || 1) * (run ? 2.3 : 1) * dt;   // 초거대일수록 보폭이 크다
       if (L > 2) {
         // 한 걸음 앞이 턱(높이 차 3m 넘게)이거나 벽·건물이면 서서 다음 거점으로 (벽·지하 방 위 칸을 뚫고 걷지 않게)
         _v.normalize(); const nx = g.position.x + _v.x * Math.min(sp, L), nz = g.position.z + _v.z * Math.min(sp, L), ny = this.w.h(nx, nz);
         const r = this.T ? Math.min(3, this.T.M.R * 0.4) : Math.min(3, (a.radius || 3) * 0.5), hy = this.T ? Math.min(this.T.M.cy, 4) : 2.5;
         this.w.col.skip = u; const wall = Math.abs(ny - g.position.y) > 3 || (this.w.offLand(nx, nz) && !this.w.offLand(g.position.x, g.position.z)) || !!this.w.col.solidAt(_p.set(nx + _v.x * r, ny + hy, nz + _v.z * r), r); this.w.col.skip = null;
-        if (wall) { this.moveT = Math.min(this.moveT, 0.3); }
+        if (wall) { this.moveT = Math.min(this.moveT, 0.3); this.farGoal = null; }
         else { g.position.set(nx, ny, nz); const yaw = turnTo(g.rotation.y, Math.atan2(-_v.x, -_v.z), dt * (this.T ? 1.2 : 99)); if (u.yaw !== undefined) u.yaw = yaw; g.rotation.y = yaw; }
       }
       if (u.home) u.home.copy(goal);
       if (!u.goal) u.goal = new V3();
       u.goal.copy(goal);
     } else if (u && u.home) {   // 함선: 궤도 중심을 옮긴다
-      u.home.x += (goal.x - u.home.x) * Math.min(1, dt * 0.25); u.home.z += (goal.z - u.home.z) * Math.min(1, dt * 0.25);
-    } else if (a.ai) a.ai.home = goal;
+      const dx = goal.x - u.home.x, dz = goal.z - u.home.z, L = Math.hypot(dx, dz), k = run && L > 1 ? Math.min(1, (24 * dt) / L) : Math.min(1, dt * 0.25); u.home.x += dx * k; u.home.z += dz * k;
+    } else if (a.ai) { a.ai.home = goal; if (this.T) this.T.dash = run; }
   }
   // 환경 유인: 아직 쓸 수 있는 맵 기믹(무너뜨리는 구조물·연료 탱크·고압선·분출구) 곁으로 다음 거점을 옮긴다 — 보스가 그 곁에 서 있을 때 쏘면 큰 피해
   //  (무너지는 쪽은 쏜 쪽 반대 · 곁에 보스가 있으면 보스 쪽으로 쓰러진다 — strikegimmick _up_fall)

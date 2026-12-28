@@ -200,7 +200,7 @@ const T = {
     const O = st.orb || (this._ov && this._ov.O), q = this.game.q; this._fwOrbInput(); this._zKey = ""; this._hm = this._rd = this._bx = this._cl = this._cpl = this._bm = this._tg = this._su = this._xl = null; u.domT = 0; u.rn = [null, null]; u.rt = [0.6, 1.8];
     if (O) { if (!this._ov) this._ov = new SolarView(); if (this._ov.O !== O) { this._ov.set(O); u.mn = 0; u.sub = ""; u.sel = -1; } this._ov.sel = u.sel; }
     const N = (n, h) => Array.from({ length: n }, () => h).join(""), labs = FW.PNAME.map((n, i) => `<div class="plab" data-p="${i}"><b>${n}</b><small></small></div>`).join("");
-    const ov = u.report ? this._fwReport(u.report) : st.part ? this._fwPartPick(u) : u.confirmLeave ? `<div class="fwov"><div class="fwbox"><h3>나가기</h3><p>전쟁은 지금 이대로 멈춰 있다. 나중에 이어서 할 수 있다.</p><div class="btns"><button data-a="fwleaveno">계속</button><button data-a="fwgive">포기</button><button class="pri" data-a="fwout">나간다</button></div></div></div>` : O && O.xq && !O.over ? this._fwEvBox(O) : u.ros && O ? this._fwRoster(O, u.ros) : u.go >= 0 && O && FW.btAt(O, u.go) ? this._fwGoAsk(O, u.go) : u.sa >= 0 && O ? this._fwSiegeAsk(O, u.sa) : u.pl >= 0 && O ? this._fwPlanetBox(O, u.pl) : "";
+    const ov = u.report ? this._fwReport(u.report) : st.part ? this._fwPartPick(u) : u.confirmLeave ? `<div class="fwov"><div class="fwbox"><h3>나가기</h3><p>전쟁은 지금 이대로 멈춰 있다. 나중에 이어서 할 수 있다.</p><div class="btns"><button data-a="fwleaveno">계속</button><button data-a="fwgive">포기</button><button class="pri" data-a="fwout">나간다</button></div></div></div>` : O && O.loot && !O.over ? this._fwLoot(O) : O && O.xq && !O.over ? this._fwEvBox(O) : u.ros && O ? this._fwRoster(O, u.ros) : u.go >= 0 && O && FW.btAt(O, u.go) ? this._fwGoAsk(O, u.go) : u.sa >= 0 && O ? this._fwSiegeAsk(O, u.sa) : u.pl >= 0 && O ? this._fwPlanetBox(O, u.pl) : "";
     return `<div class="screen fwscr fwor${hdWants() ? " hd" : ""}"><style>${CSS}</style>${this._fwHead(`${st.orb ? `<b class="orbt"></b><button class="bal" data-a="fwsit" aria-label="전황"><i><u class="a"></u><u class="n"></u><u class="e"></u></i><em></em></button>` : `<h2>태양계 전쟁</h2>`}<span class="sp"></span>${st.orb ? `<button class="gh" data-a="fwupgo">강화 <b class="orbm"></b></button>` : ""}`, "fwleave")}
       <div class="fwb"><div class="fwl"><div class="fwholo orb">${labs}${N(9, `<div class="clab"></div>`)}${N(3, `<div class="sus">?</div>`)}${N(8, `<div class="xel"></div>`)}${N(4, `<div class="cpl"></div>`)}${N(6, `<button class="bmk" data-a="fwgo" hidden></button>`)}<button class="bmk me sgb" data-a="fwsg" hidden>점령전</button><div class="ctag" hidden></div><div class="nats"></div><div class="rd" hidden></div><div class="rd" hidden></div><div class="hm" hidden></div><div class="pkb" hidden></div><div class="goal" hidden></div><div class="wnt"></div>
       <div class="wct" ${st.orb ? "" : "hidden"}><button data-a="fwwide" class="vw">전체</button></div><div class="wct r" ${st.orb ? "" : "hidden"}><button data-a="fwspd" class="spd"></button><button data-a="fwpz" class="pz" aria-label="멈춤"></button></div>${this._fwMsg()}</div></div></div>${ov}</div>`;
@@ -446,11 +446,16 @@ const T = {
       ${kv("결과", WHY[r.why] || "")}${kv("걸린 시간", clock(r.t))}${kv("이긴 싸움 · 진 싸움", `<i style="color:#4fe0ff">${r.zw}</i> · <i style="color:#ff6a50">${r.zl}</i>`)}${kv("포인트", `<i style="color:#ffd24a">+${r.pts}P</i>`)}${kv("전투 포인트", `<i style="color:#ffd24a">+${r.bp}</i>`)}${kv(r.s ? `설계도 · 도전 ★${r.s}` : "설계도", `<i style="color:#ffd24a">+${r.lab | 0}장</i>`)}
       ${r.win ? `<p>다음 전쟁은 적이 더 많고 판이 새로 짜인다.</p>` : ""}<div class="btns">${r.lab ? `<button data-a="fwlb" data-v="lg">연구소</button>` : ""}<button class="pri" data-a="fwok">${r.win ? "다음 전쟁" : "다시 싸운다"}</button></div></div></div>`;
   },
+  // 전리품: 이긴 싸움에서 나온 것
+  _fwLoot(O) { return `<div class="fwov"><div class="fwbox"><h3 style="color:#ffe2a0">전리품</h3>${O.loot.map((q) => `<div class="kv"><span>${esc(q.d)}</span><b style="color:${q.b ? "#ffb347" : "#ffd24a"}">${esc(q.n)}</b></div>`).join("")}<div class="btns"><button class="pri" data-a="fwloot">받기</button></div></div></div>`; },
+  a_fwloot() { const st = FW.load(), O = st && st.orb; if (!O) return; delete O.loot; if (O.lb) { FW.labOf(st).n += O.lb; O.lb = 0; } if (O.pt) { FW.fleetOf(st).bp += O.pt; O.pt = 0; } FW.store(st); this.game.sound.play("confirm"); this.redraw(); },
   _fwPartPick(u) {
     const L = partsLeft(), pk = u.pick;
     if (!L.length) return `<div class="fwov"><div class="fwbox"><h3>전쟁 승리 보상</h3><p>모든 파츠를 이미 갖고 있습니다.</p><div class="btns"><button class="pri" data-a="fwpartgo">+2000P 받기</button></div></div></div>`;
-    return `<div class="fwov"><div class="fwbox"><h3 style="color:#7fe6ff">전쟁 승리 보상 — 파츠 선택</h3><div class="pk">${L.map((q) => `<button data-a="fwpart" data-v="${q.slot}:${q.v}" class="${pk === q.slot + ":" + q.v ? "on" : ""}"><b>${esc(q.name)}</b><span>${q.sn} · ${esc(q.tag)}</span></button>`).join("")}</div>
-      <div class="btns"><button class="pri" data-a="fwpartgo" ${pk ? "" : "disabled"}>받기</button></div></div></div>`;
+    if (!L.some((q) => q.slot + ":" + q.v === pk)) { const st = FW.load(), k = st.pk && L.find((q) => q.slot + ":" + q.v === st.pk) || L[(Math.random() * L.length) | 0]; u.pick = st.pk = k.slot + ":" + k.v; FW.store(st); }   // 무작위로 하나. 다시 열어도 그대로다
+    const q = L.find((x) => x.slot + ":" + x.v === u.pick);
+    return `<div class="fwov"><div class="fwbox"><h3 style="color:#7fe6ff">전쟁 승리 보상</h3><div class="kv"><span>${q.sn} · ${esc(q.tag)}</span><b style="color:#ffd24a">${esc(q.name)}</b></div>
+      <div class="btns"><button class="pri" data-a="fwpartgo">받기</button></div></div></div>`;
   },
 
   // 프레임: 전쟁의 시간을 흘리고 지도를 그린다 (main.js 가 부른다)
@@ -458,7 +463,7 @@ const T = {
     if (this.screen !== "setup" || this.sel.mode !== "fleetwar") return false; dt = Math.min(0.05, dt);
     const flv = this.root.querySelector(".fwholo.flv"); if (flv && this._fv) { const r = gameRect(flv); this._fv.update(dt, { x: r.left, y: r.top, w: Math.max(50, r.width), h: Math.max(50, r.height) }, innerWidth, innerHeight); this.game.draw(this._fv.scene, this._fv.camera, mapBloom(this.game.q), 1); return true; }
     if (this._fw && this._fw.sg) return this._fwSiegeFrame(dt);
-    const orb = this.root.querySelector(".fwholo.orb"), V = this._ov; if (!orb || !V || !V.O) return false; const st = FW.load(), O = st && st.orb, u = this._fw, run = O && O.flt && this._fwRun() && !O.over && !O.xq;
+    const orb = this.root.querySelector(".fwholo.orb"), V = this._ov; if (!orb || !V || !V.O) return false; const st = FW.load(), O = st && st.orb, u = this._fw, run = O && O.flt && this._fwRun() && !O.over && !O.xq && !O.loot;
     if (run) { let t = dt * (u.sp || 1); while (t > 1e-6) { const k = Math.min(0.05, t); FW.warStep(O, k); t -= k; if (O.xq) { Object.assign(u, { mo: 0, sub: "", sel: -1 }); FW.store(st); this.game.sound.play("confirm"); this.redraw(); return true; } } if (O.pt) { FW.fleetOf(st).bp += O.pt; O.pt = 0; } if ((u.saveT += dt) > 6) { u.saveT = 0; FW.store(st); } this._fwCam(O, dt); }
     const r = gameRect(orb); V.update(dt * (run ? Math.sqrt(u.sp || 1) : 1), { x: r.left, y: r.top, w: Math.max(50, r.width), h: Math.max(50, r.height) }, innerWidth, innerHeight, run ? 1 : 0);
     if (O && O.over && !u.report) { if ((u.endT = (u.endT || 0) + dt) > 2.2) { u.endT = 0; this._fwOrbEnd(st); return true; } }
@@ -473,7 +478,7 @@ const T = {
   _fwNote(O, dt, orb) { const u = this._fw, e = orb.querySelector(".wnt"); if ((u.ntT = (u.ntT || 0) - dt) > 0) return; const q = O.nt.shift(); if (!q) { e.classList.remove("on"); return; } u.ntT = O.nt.length > 2 ? 1.6 : 2.8; e.textContent = q.t; e.className = "wnt on" + (q.sd > 0 ? " g" : q.sd < 0 ? " r" : ""); },
   // 전쟁이 끝났다: 정산
   _fwOrbEnd(st, forced) {
-    const u = this._fw, rep = FW.finishWar(st, forced); if (!rep) return; const K = (GP.FW_PTS_K[st.diff] || 1) * (1 + 0.15 * Math.min(10, rep.lv - 1)); rep.pts = Math.round((rep.win ? 1200 : 80) * K + Math.min(30, rep.zw) * 45 * K); rep.bp = Math.round((rep.win ? 40 + 10 * rep.lv : 10) * (1 + 0.2 * (FW.labOf(st).rs.ana | 0))); FW.fleetOf(st).bp += rep.bp; FW.store(st); GP.addPoints(rep.pts, rep.win ? `태양계 전쟁 ${rep.lv}차 승리` : "함대전 참전"); Object.assign(u, { report: rep, confirmLeave: false, sub: "", mo: 0, cine: 0, pz: 0 }); this.redraw();
+    const u = this._fw, rep = FW.finishWar(st, forced); if (!rep) return; const lk = 0.7 + Math.random(); if (rep.win) { const x = (Math.random() * 4) | 0; rep.lab += x; FW.labOf(st).n += x; } const K = (GP.FW_PTS_K[st.diff] || 1) * (1 + 0.15 * Math.min(10, rep.lv - 1)); rep.pts = Math.round((rep.win ? 1200 : 80) * K + Math.min(30, rep.zw) * 45 * K); rep.bp = Math.round((rep.win ? (40 + 10 * rep.lv) * lk : 10) * (1 + 0.2 * (FW.labOf(st).rs.ana | 0))); FW.fleetOf(st).bp += rep.bp; FW.store(st); GP.addPoints(rep.pts, rep.win ? `태양계 전쟁 ${rep.lv}차 승리` : "함대전 참전"); Object.assign(u, { report: rep, confirmLeave: false, sub: "", mo: 0, cine: 0, pz: 0 }); this.redraw();
   },
   // 입력: 한 손가락으로 돌리고, 두 손가락으로 당기거나 옮긴다. 내 함대를 누르면 시간이 멈추고 명령창이 열린다
   _fwOrbInput() {
@@ -544,13 +549,12 @@ const T = {
   },
   // 결과 창을 닫으면 다음 전쟁이 열린다
   a_fwok() { const u = this._fw; u.report = null; u.sel = -1; u.fup = 0; this.redraw(); },
-  a_fwpart(v) { this._fw.pick = v; this.redraw(); },
   a_fwpartgo() {
     const u = this._fw, st = FW.load(); if (!st || !st.part) return;
     const L = partsLeft();
     if (!L.length) GP.addPoints(2000, "태양계 전쟁");
     else { const q = L.find((x) => x.slot + ":" + x.v === u.pick); if (!q) return; GP.grantPart(0, Math.random, { kind: `part.${q.slot}`, v: q.v }); GP.claimParts(); this._fwSay(`${q.name} 획득`); }
-    st.part = 0; FW.store(st); u.pick = null; this.game.sound.play("confirm"); this.redraw();
+    st.part = 0; delete st.pk; FW.store(st); u.pick = null; this.game.sound.play("confirm"); this.redraw();
   },
 };
 

@@ -597,7 +597,7 @@ function xeHit(O, f, j) { const n = (O.xe || []).findIndex((e) => e.i === j); if
 export function xePick(O, a) {
   const e = O.xq, f = myF(O), C = cellsOf(O), o = orr(O); if (!e) return ""; if (a === "fight") return "fight"; O.xq = null; if (!f || f.fix) return ""; let s = "", g = 1;
   const cut = (k) => { f.n = Math.max(f.m * 0.12, f.n * (1 - k)); }, pt = (n) => { O.pt += n; }, hop = (t) => { f.c = t; f.nx = -1; f.pr = 0; f.path = []; f.od = null; f.hid = 0; f.fo = f.tg = -1; O.xc = -1; EV(O, { t: "warp", c: t, own: ME }); };
-  if (a === "win") { pt(24); s = "해적 두목을 잡았다 · 전투 포인트 +24"; } else if (a === "lose") { cut(0.3); g = -1; s = "해적에게 배를 빼앗겼다"; }
+  if (a === "win") { pt(8); loot(O, 1.3); s = "해적 두목을 잡았다"; } else if (a === "lose") { cut(0.3); g = -1; s = "해적에게 배를 빼앗겼다"; }
   else if (a === "push") { cut(0.15); pt(10); s = "해적을 쫓아냈다 · 전투 포인트 +10"; } else if (a === "pay") { pt(-8); s = "통행료를 냈다"; g = 0; }
   else if (a === "fix") { f.n = Math.min(f.m, f.n + f.m * 0.45); s = "배를 고쳤다 · 병력 +45%"; } else if (a === "gun") { f.bst = O.t + 90; s = "함포를 손봤다 · 90초 동안 공격 +25%"; }
   else if (a === "wait") { f.wtT = O.t + 10; s = "바위가 지나가기를 기다린다"; g = 0; } else if (a === "dash") { if (rnd(o) < 0.5) s = "무사히 빠져나왔다"; else { cut(0.18); g = -1; s = "바위에 부딪혀 배를 잃었다"; } } else if (a === "dig") { cut(0.06); pt(8); s = "바위를 부쉈다 · 전투 포인트 +8"; }
@@ -725,6 +725,14 @@ export const zoneBlock = (O, i) => { const b = btAt(O, i); return O.over ? "전�
 const V3of = (C, i) => C[i].pos;
 const sides = (O, b) => { const L = b.f.map((id) => fById(O, id)).filter((f) => f && !f.fix && !f.fake), E = L.filter((f) => foes(O, ME, f.own)), A = L.filter((f) => allied(O, ME, f.own)), z = b.cs.filter((c) => cellsOf(O)[c].p >= 0 && O.Z[c].n > 0); return { A, E, ze: z.filter((c) => foes(O, ME, O.Z[c].own)), za: z.filter((c) => allied(O, ME, O.Z[c].own)) }; };
 // 드론으로 싸운 결과를 반영한다. res: win | lose · ratio 우리 쪽에 남은 힘
+// 전리품: 직접 싸워 이길 때마다 하나가 무작위로 나온다. O.loot 는 화면에 보여 줄 목록, O.lb 는 받을 설계도. k 크기
+export function loot(O, k = 1) {
+  const f = myF(O), o = orr(O), q = (a, b) => Math.max(1, Math.round((a + rnd(o) * (b - a)) * k)), L = [["bp", 32], ["big", 6], ["lab", 18], ["gun", 14], ["scan", 12]]; if (f && !f.fix && f.n < f.m * 0.9) L.push(["fix", 20]);
+  let r = rnd(o) * L.reduce((s, x) => s + x[1], 0), t = "bp"; for (const x of L) if ((r -= x[1]) < 0) { t = x[0]; break; } let n = "", d = "";
+  if (t === "lab") { const v = q(1, 2.4); O.lb = (O.lb | 0) + v; n = `설계도 ${v}장`; d = "연구소에서 쓴다"; } else if (t === "gun" && f) { f.bst = Math.max(f.bst || 0, O.t) + 90; n = "새 포탄"; d = "90초 동안 공격 +25%"; } else if (t === "scan") { O.rdr = Math.max(O.rdr || 0, O.t) + 60; n = "적 암호표"; d = "60초 동안 모든 적 함대가 보인다"; }
+  else if (t === "fix") { f.n = Math.min(f.m, f.n + f.m * 0.4); n = "수리 부품"; d = "내 함대 병력 +40%"; } else { const v = t === "big" ? q(45, 70) : q(10, 26); O.pt += v; n = `전투 포인트 ${v}`; d = t === "big" ? "적의 보급 창고를 통째로 찾았다" : "함대 강화에 쓴다"; }
+  (O.loot || (O.loot = [])).push({ n, d, b: t === "big" ? 1 : 0 }); if (O.loot.length > 4) O.loot.shift(); return t;
+}
 export function zoneResult(O, i, res, ratio = 0.6, op = "front") {
   const b = btAt(O, i); O.in = -1; if (!b) return; const { A, E, ze, za } = sides(O, b), win = res === "win"; ratio = clamp(ratio, 0.1, 1);
   if (win && op !== "front" && ZOP[op]) {
@@ -732,9 +740,9 @@ export function zoneResult(O, i, res, ratio = 0.6, op = "front") {
     if (op === "cap") { const X = E.slice().sort((x, y) => y.n - x.n)[0], p = V3of(C, b.i); if (X) { X.hf = me ? me.id : -1; X.n = 0; fall(O, X); } for (const f of O.F.filter((f) => !f.fix && !f.fake && foes(O, ME, f.own)).sort((x, y) => V.len(V.sub(C[x.c].pos, p)) - V.len(V.sub(C[y.c].pos, p))).slice(0, 2)) flee(f, 0.55); for (const f of A) { f.n = Math.max(f.m * 0.35, f.n * 0.8); f.ht = -99; } }
     else if (op === "hold") { for (const f of A) { f.n = f.m; f.ht = -99; } for (const c of za) O.Z[c].n = Math.max(O.Z[c].n, GAR(O, O.Z[c].own, 0)); for (const f of E) flee(f, 0.5); }
     else for (const f of A) { f.n = Math.max(f.m * 0.8, f.n); f.ht = -99; if (f.own !== ME) continue; f.c = O.cap[ME] ?? f.c; f.nx = -1; f.path = []; f.od = null; f.fo = f.tg = -1; EV(O, { t: "warp", c: f.c, own: ME }); }
-    O.pt += 14; O.bt = O.bt.filter((q) => q !== b); look(O); judge(O); return;
+    O.pt += 5; loot(O, 1.3); O.bt = O.bt.filter((q) => q !== b); look(O); judge(O); return;
   }
-  if (win) { const me = myF(O); for (const f of E) { f.hf = me ? me.id : -1; f.n = 0; fall(O, f); } for (const c of ze) { O.Z[c].n = O.cap[O.Z[c].own] === c ? O.Z[c].n * 0.25 : 0; O.Z[c].h = O.t; } for (const f of A) { f.n = Math.max(f.m * 0.3, f.n * (0.55 + 0.45 * ratio)); f.ht = -99; } O.pt += 10; }
+  if (win) { const me = myF(O); for (const f of E) { f.hf = me ? me.id : -1; f.n = 0; fall(O, f); } for (const c of ze) { O.Z[c].n = O.cap[O.Z[c].own] === c ? O.Z[c].n * 0.25 : 0; O.Z[c].h = O.t; } for (const f of A) { f.n = Math.max(f.m * 0.3, f.n * (0.55 + 0.45 * ratio)); f.ht = -99; } O.pt += 4; loot(O); }
   else { for (const f of A) { f.n *= 0.35; f.ht = O.t; } for (const c of za) O.Z[c].n *= 0.5; for (const f of E) f.n *= 0.6 + 0.4 * ratio; O.pt += 4; } O.bt = O.bt.filter((q) => q !== b); judge(O);
 }
 // ── 요새전 ── 내 함대가 열린 요새 옆에 있으면 들어갈 수 있다. 그동안 지도의 시간은 멈춘다
@@ -747,15 +755,15 @@ export function siegeSpec(st, i) {
 // 결과를 전쟁에 옮긴다. rem = { 함대 번호: 남은 몫 }, hp 요새에 남은 병력의 몫
 export function siegeResult(O, i, win, rem, hp = 1) {
   const C = cellsOf(O), me = myF(O); for (const id in rem) { const f = fById(O, +id); if (!f || f.fix) continue; const ours = allied(O, ME, f.own); f.n = f.m * rem[id]; f.ht = O.t; f.od = null; f.path = []; f.fo = f.tg = -1; if (!(rem[id] > 0.05)) { if (!ours && me) f.hf = me.id; fall(O, f); } else if (ours) f.n = Math.max(f.n, f.m * (win ? 0.4 : 0.25)); }
-  const z = O.Z[i]; O.bt = O.bt.filter((b) => !b.cs.includes(i)); if (win) { if (O.rg) delete O.rg[C[i].p]; z.n = 0; O.pt += 15; for (const g of O.F) if (!g.fix && g.c === i && foes(O, ME, g.own)) { g.hf = me ? me.id : -1; fall(O, g); } take(O, me || { own: ME }, i, C); z.n = GAR(O, ME, 0) * 0.6; for (const c of planetsOf(O)[C[i].p].ring) if (!O.F.some((g) => g.c === c && !g.fix && foes(O, ME, g.own))) O.Z[c].own = ME; } else { z.n *= 0.7 + 0.28 * clamp(hp, 0, 1); z.h = O.t; O.pt += 4; } planetTurn(O); look(O); judge(O);
+  const z = O.Z[i]; O.bt = O.bt.filter((b) => !b.cs.includes(i)); if (win) { if (O.rg) delete O.rg[C[i].p]; z.n = 0; O.pt += 6; loot(O, 1.6); for (const g of O.F) if (!g.fix && g.c === i && foes(O, ME, g.own)) { g.hf = me ? me.id : -1; fall(O, g); } take(O, me || { own: ME }, i, C); z.n = GAR(O, ME, 0) * 0.6; for (const c of planetsOf(O)[C[i].p].ring) if (!O.F.some((g) => g.c === c && !g.fix && foes(O, ME, g.own))) O.Z[c].own = ME; } else { z.n *= 0.7 + 0.28 * clamp(hp, 0, 1); z.h = O.t; O.pt += 4; } planetTurn(O); look(O); judge(O);
 }
 // ── 지역 점령전 ── 행성을 지역으로 나눠 하나씩 빼앗는다(maps/planets.js). 얻은 지역은 요새 주인이 바뀌기 전까지 남는다. 끝판 지역을 얻으면 행성이 넘어온다
 export function regionsOf(O, i) { const p = cellsOf(O)[i].p, W = O.rg || (O.rg = {}), own = O.Z[i].own; if (!W[p] || W[p].own !== own) W[p] = { own, got: [] }; return W[p]; }
 // 전장 지도에서 우리 지역이 바뀌었다. 처음 얻은 지역마다 포인트를 주고 요새 병력이 줄어든다
-export function regionsSet(O, i, got) { const W = regionsOf(O, i), pd = W.pd || (W.pd = W.got.slice()); for (const r of got) if (!pd.includes(r)) { pd.push(r); O.Z[i].n *= 0.88; O.pt += 6; } W.got = got.slice(); }
+export function regionsSet(O, i, got) { const W = regionsOf(O, i), pd = W.pd || (W.pd = W.got.slice()); for (const r of got) if (!pd.includes(r)) { pd.push(r); O.Z[i].n *= 0.88; O.pt += 2; loot(O, 0.6); } W.got = got.slice(); }
 // 전쟁 끝: 이기면 다음 전쟁은 한 단계 어렵고 판도 새로 짜인다. 지면 같은 단계를 새 판으로 다시 한다
 export function finishWar(st, forced) {
-  const O = st.orb; if (!O) return null; if (!O.over && forced) O.over = { win: false, why: forced }; if (!O.over) return null; const win = O.over.win, lv = O.lv;
+  const O = st.orb; if (!O) return null; if (!O.over && forced) O.over = { win: false, why: forced }; if (!O.over) return null; const win = O.over.win, lv = O.lv; if (O.lb) labOf(st).n += O.lb; if (O.pt) fleetOf(st).bp += O.pt; O.lb = O.pt = 0;
   if (win) { st.stats.won++; st.wl = lv + 1; if (st.wl % 3 === 1) st.part = 1; } else { st.stats.lost++; st.wt = (st.wt | 0) + 1; }
   const rep = { lv, win, why: O.over.why, t: Math.round(O.t), zw: O.zw, zl: O.zl, epi: win ? STORY[O.hm[EMP]].epi : "", best: 0 }; if (win && (!st.bt || O.t < st.bt)) st.bt = Math.round(O.t); if (!cdOn(O, "hate")) st.rel = O.rel; if (win) { const L = labOf(st), s = cdStar(O.cd), nw = Object.keys(CDN).filter((k) => cdOn(O, k) && !L.cl[k]); for (const k of nw) L.cl[k] = 1; rep.s = s; rep.nw = nw; rep.lab = cdPay(s) + nw.length * 3; L.n += rep.lab; } else { rep.s = cdStar(O.cd); rep.nw = []; rep.lab = 0; } st.at = -1; st.orb = null; return rep;
 }
