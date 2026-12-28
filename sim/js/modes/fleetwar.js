@@ -213,7 +213,7 @@ export class FleetWarMode extends CombatMode {
   }
   _mkProxy(s) {
     const c = this.combat, w = this.s.world, node = new THREE.Object3D(); w.scene.add(node);
-    const nm = (s.side ? "적 " : "아군 ") + (s.giant ? "거대 기함" : s.rl ? FW.ROLE[s.rl].name : CAPN[s.k]), enemy = s.side === 1;
+    const nm = (s.side ? "적 " : "아군 ") + (s.leg ? "전설 함선" : s.giant ? "거대 기함" : s.rl ? FW.ROLE[s.rl].name : CAPN[s.k]), enemy = s.side === 1;
     const a = c.addProp(node, { name: nm, team: s.side, radius: FW.CL[s.k].len * K * SZ * 0.4, hp: 1000, maxHp: 1000, static: true, targetable: enemy, flagship: true, armor: 1 });
     a.fwShip = s; a.ai = { lastHit: null, lastHitT: 0 }; a.hitR = Math.max(1, FW.CL[s.k].len * K * SZ * 0.08);   // 몸 구는 작게 — 몸통 맞춤은 충돌 상자가 받고, 부위는 자기 구에 닿을 때만
     const cols = w.rider(node, this._shapeBoxes(s), enemy ? "enemy" : "mover"); for (const cc of cols) cc.owner = a; a.colliders = cols;
