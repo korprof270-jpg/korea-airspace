@@ -258,13 +258,13 @@ export class HoloUI {
     this._talk(h, u, P ? 116 : this.icon && this.icon.tl ? 114 : 106);
     // 알림
     let ny = L.t + 8 * u + this._boss(h, B, u);
-    const kl = this.kq && this.kq.length; if (!kl) for (const n of this.notes.slice(0, 2)) {
+    const kl = this.kq && this.kq.length, fk = this._fork(h, B, u, ny + 34 * u); if (!kl && !fk) for (const n of this.notes.slice(0, 2)) {
       const k = sstep(n.age / 0.5) * sstep((n.dur - n.age) / 0.6), w = 250 * u, x = L.cx - w / 2, y = ny + 36 * u;
       g.save(); g.globalAlpha *= k * 0.95; this._box(g, x, y, w, 26 * u, 1, n.sd ? HRED : n.res ? (n.res > 0 ? "#9fffb0" : HWARN) : col, u);
       h.text(n.txt, L.cx, y + 14 * u, { size: n.big ? 15 : 13, color: n.sd ? "#ffd0c8" : "#eaffff", shadow: false, align: "center", base: "middle" }); g.restore(); ny += 32 * u;
     }
-    if (kl) this._kill(h, this.kq[0], u, ny + 36 * u);
-    if (this.badge && !kl && !this.notes.length) this._badge(h, u);
+    if (kl && !fk) this._kill(h, this.kq[0], u, ny + 36 * u);
+    if (this.badge && !kl && !fk && !this.notes.length) this._badge(h, u);
     if (B.cn) this._cannon(h, B, u);
     g.restore();
   }
@@ -283,6 +283,13 @@ export class HoloUI {
       P.ls.slice(0, 3).forEach((s, i) => h.text(s, tx, y + (34 + i * 17) * u, { size: 12.5, color: "#eaffff", shadow: false }));
     }
     g.restore();
+  }
+  // 갈림길: 카드 둘 가운데 하나를 누른다 (자판 1 · 2). 아래 줄이 남은 시간
+  _fork(h, B, u, y) {
+    const F = B.fork, g = h.g; this.fkR = null; if (!F || B.over) return false; const D = FW.FORK[F.k], a = sstep((B.t - F.t0) / 0.45) * sstep((F.end - B.t) / 0.5), w = Math.max(124, Math.min(168 * u, (h.L.r - h.L.l) * 0.23)), hh = 54 * u, gp = 8 * u, x0 = h.L.cx - w - gp / 2;
+    g.save(); g.globalAlpha *= a; h.text(D.t(F), h.L.cx, y + 11 * u, { size: 14, color: "#ffe2a8", align: "center" }); const yy = y + 20 * u, R = [];
+    [D.a, D.b].forEach((o, i) => { const x = x0 + i * (w + gp); R.push({ x, y: yy, w, h: hh }); this._box(g, x, yy, w, hh, 0.95, HCOL, u); h.text(h.L.touch ? o[0] : `${i + 1}  ${o[0]}`, x + w / 2, yy + 22 * u, { size: 16, color: "#eaffff", align: "center", shadow: false }); let s = 11; g.font = `600 ${s * u}px sans-serif`; const m = g.measureText(o[1]).width; if (m > w - 14 * u) s *= (w - 14 * u) / m; h.text(o[1], x + w / 2, yy + 41 * u, { size: s, color: "#bfe9f5", align: "center", shadow: false }); });
+    g.fillStyle = "rgba(127,232,255,0.25)"; g.fillRect(x0, yy + hh + 5 * u, w * 2 + gp, 2.5 * u); g.fillStyle = "#ffe2a8"; g.fillRect(x0, yy + hh + 5 * u, (w * 2 + gp) * clampH((F.end - B.t) / FW.FORKT, 0, 1), 2.5 * u); g.restore(); this.fkR = R; return true;
   }
   // 적 주함: 이름 · 체력 · 지금 부리는 재주와 끊는 법. 반환 = 알림을 내려 놓을 높이
   _boss(h, B, u) {

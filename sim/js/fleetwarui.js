@@ -520,9 +520,10 @@ const T = {
   _fwRadarTap() {
     addEventListener("pointerdown", (e) => {
       const g = this.game, s = g.session, h = g.hud; if (g.state !== "play" || !s || s.cfg.mode !== "fleetwar" || s.mode.state !== "run" || !h.L || !s.mode.mapRect || e.target.closest && e.target.closest("button")) return;
-      const p = gamePt(e); const r = s.mode.mapRect(h); if (p.x < r.x - 8 || p.x > r.x + r.w + 8 || p.y < r.y - 6 || p.y > r.y + r.h + 6) return; e.preventDefault(); e.stopPropagation(); g.sound.play("click"); g.pause("fwmap");
+      const p = gamePt(e), fk = s.mode.holo && s.mode.B.fork && s.mode.holo.fkR; if (fk) { const i = fk.findIndex((q) => p.x > q.x - 4 && p.x < q.x + q.w + 4 && p.y > q.y - 4 && p.y < q.y + q.h + 6); if (i >= 0) { e.preventDefault(); e.stopPropagation(); if (FW.forkPick(s.mode.B, i)) g.sound.play("click"); return; } } const r = s.mode.mapRect(h); if (p.x < r.x - 8 || p.x > r.x + r.w + 8 || p.y < r.y - 6 || p.y > r.y + r.h + 6) return; e.preventDefault(); e.stopPropagation(); g.sound.play("click"); g.pause("fwmap");
     }, true);
   },
+  _fwForkKey() { addEventListener("keydown", (e) => { const i = e.code === "Digit1" ? 0 : e.code === "Digit2" ? 1 : -1, g = this.game, s = g.session; if (i < 0 || g.state !== "play" || !s || s.cfg.mode !== "fleetwar" || !s.mode.B || !s.mode.B.fork) return; e.preventDefault(); e.stopPropagation(); if (FW.forkPick(s.mode.B, i)) g.sound.play("click"); }, true); },
   // 드론 참전: 그 싸움을 직접 치른다. 그동안 전쟁의 시간은 멈춘다
   // 칸 이벤트: 고를 때까지 시간이 멈춘다
   _fwEvBox(O) { const e = O.xq, X = FW.XEV[e.k], T = (t) => esc(FW.xeText(O, e, t)), bp = FW.fleetOf(FW.load()).bp; return `<div class="fwov"><div class="fwbox gop"><h3 style="color:${HEX6(X.c)}">${X.n}</h3><p>${T(X.d)}</p>${X.o.map(([k, n, d]) => `<button class="op" data-a="fwev" data-v="${k}" ${(k === "pay" || k === "fuel") && bp + O.pt < 8 ? "disabled" : ""}><b>${n}</b>${d ? `<span>${T(d)}</span>` : ""}</button>`).join("")}</div></div>`; },
@@ -558,7 +559,7 @@ export const FW_META = { name: "함대전", en: "FLEET WAR", c: "#4aa8ff" };
 export function installFleetWar(UI) {
   Object.assign(UI.prototype, T);
   const P = UI.prototype, setup = P.s_setup, back = P.a_back, quit = P.a_quit;
-  const init = P.show; P.show = function (...a) { if (!this._fwRT) { this._fwRT = 1; this._fwRadarTap(); } return init.apply(this, a); };
+  const init = P.show; P.show = function (...a) { if (!this._fwRT) { this._fwRT = 1; this._fwRadarTap(); this._fwForkKey(); } return init.apply(this, a); };
   P.s_setup = function (...a) { return this.sel.mode === "fleetwar" ? this.s_fleetwar() : setup.apply(this, a); };
   // 뒤로: 전쟁 화면에서는 나갈지 묻는다
   T._fwBack = UI.prototype._fwBack = function () { return back.call(this); };

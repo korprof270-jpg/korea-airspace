@@ -1557,11 +1557,49 @@ function rockStep(B, dt) {
   for (const f of B.FI) { if (f.dead) continue; for (const r of R) { if (r.dead) continue; const X = f.x - r.x, Y = f.y - r.y, Z = f.z - r.z, D = r.r + 70, d2 = X * X + Y * Y + Z * Z; if (d2 > D * D) continue; const d = Math.sqrt(d2) || 1, q = (D - d) * Math.min(1, dt * 7); f.x += X / d * q; f.y += Y / d * q; f.z += Z / d * q; } }
 }
 // ── 전투를 dt 초 진행한다 ──
+// ── 갈림길 ── 직접 참전한 전투에서 몇 번, 전황을 보고 둘 중 하나를 고른다. 어느 쪽이 나은지는 그때의 전선 · 선체 · 지원에 달렸다. 안 고르면 함대가 하던 대로 싸운다
+export const FORK = {
+  rush: { t: (F) => `적이 ${LANEN[F.ln]}으로 몰린다`, a: ["막아선다", "그 줄을 지킨다"], b: ["빈 곳을 친다", "나머지 줄을 민다"], say: (F) => `c|적이 ${LANEN[F.ln]}으로 몰려와. 막을까, 비어 있는 쪽을 칠까?`,
+    ok: ["몰려온 적을 막아 냈다", "비어 있던 줄을 밀어냈다"] },
+  bait: { t: (F) => `${LANEN[F.ln]}의 적이 앞으로 나온다`, a: ["끌어들인다", "한꺼번에 쏜다"], b: ["맞선다", "바로 화력을 높인다"], say: () => "c|적이 너무 앞으로 나왔어. 끌어들여서 한 번에 칠 수도 있어.",
+    ok: ["끌려온 적에게 일제 사격", "정면에서 맞붙는다"] },
+  help: { t: () => "아군 증원이 길을 묻는다", a: ["바로 부른다", "지금 옆으로 온다"], b: ["뒤로 돌린다", "늦게 적 뒤를 친다"], say: () => "o|증원 함대가 근처에 왔어요. 바로 부를까요, 적 뒤로 돌릴까요?",
+    ok: ["증원 함대 합류", "증원 함대가 적의 뒤로 돈다"] },
+  open: { t: () => "적 포화가 잠깐 멎었다", a: ["몰아친다", "화력 ↑ 보호막 ↓"], b: ["숨을 고른다", "보호막을 채운다"], say: () => "o|적 포화가 잠깐 멎었어요. 몰아칠지, 보호막을 채울지 골라 주세요.",
+    ok: ["모든 포를 앞으로", "보호막을 다시 채웠다"] },
+};
+export const FORKT = 14;
+const FKL = ["open", "rush", "help", "bait"];
+function forkTick(B, dt) {
+  for (const q of B.fkq || []) if (!q.done && B.t >= q.t) {
+    q.done = 1; const E = foesOf(B, 0);
+    if (q.k === "volley") { for (const s of E) if (laneAt(s.z) === q.ln) { s.sh *= 0.2; s.hp -= Math.min(s.hp * 0.5, s.hpM * 0.09 * (s.lk ?? 1)); s.mkT = B.t + 20; } laneBoost(B, LZ[q.ln], 0.9); B.pev.push({ t: "note", txt: FORK.bait.ok[0], sd: 0, res: 1 }); }
+    else if (q.k === "rear") { spawnWave(B, 0, "mid", { flank: 1 }); for (const s of E) { s.sh *= 0.4; s.mkT = B.t + 12; } for (const L of B.fr) L.b += 0.4; }
+  }
+  const F = B.fork; if (F) { if (B.t >= F.end) { B.fork = null; if (F.k === "rush") B.fr[F.ln].b -= 0.4; } return; }
+  if ((B.fkT = (B.fkT ?? 42) - dt) > 0 || (B.fkN | 0) >= 4) return; B.fkT = 6;
+  if (B.drs || B.sch && B.sch.length && B.t < 30 || !B.fr) return;
+  let k = FKL[((B.spec.seed >>> 3) + (B.fkN | 0)) % 4]; if (k === "help" && !B.rq[0].length) k = "open";
+  const E = foesOf(B, 0); if (!E.length) return; const n = [0, 0, 0]; for (const s of E) n[laneAt(s.z)] += CL[s.k].pw; const ln = n.indexOf(Math.max(...n));
+  B.fork = { k, ln, t0: B.t, end: B.t + FORKT }; B.fkN = (B.fkN | 0) + 1; B.fkT = 62 + rnd(B) * 16; say(B, FORK[k].say(B.fork));
+}
+// 전황에 맞는 쪽: 밀리는 줄이면 막고 버티는 줄이면 빈 곳을 친다 · 무너지기 직전이면 물러나지 않는다 · 밀리면 증원을 바로 부른다 · 보호막이 넉넉하면 몰아친다
+const forkBest = (B, F) => { const v = B.fr[F.ln].v, P = palsOf(B, 0); return F.k === "rush" ? (v < -0.1 ? 0 : 1) : F.k === "bait" ? (v < -0.35 ? 1 : 0) : F.k === "help" ? (frontAvg(B) < -0.15 ? 0 : 1) : palsOf(B, 0).reduce((a, s) => a + s.sh / s.shM, 0) / Math.max(1, palsOf(B, 0).length) > 0.6 ? 0 : 1; };
+export function forkPick(B, i) {
+  const F = B.fork; if (!F || B.over) return false; const ok = forkBest(B, F) === i; B.fork = null; B.fkR = (B.fkR | 0) + (ok ? 1 : 0);
+  for (const q of B.fr) q.v = clamp(q.v + (ok ? 0.07 : -0.07), -0.95, 0.95); if (ok) { B.bp = (B.bp || 0) + 2; for (const s of palsOf(B, 0)) s.hp = Math.min(s.hpM, s.hp + s.hpM * 0.08); }
+  B.pev.push({ t: "note", txt: ok ? "좋은 판단이었다 · 전투 포인트 +2" : "적이 그 틈을 파고든다", sd: ok ? 0 : 1, res: ok ? 1 : 0 }); const L = B.fr[F.ln], H = B.hfx = B.hfx || [], Q = B.fkq = B.fkq || []; B.fkP = (B.fkP | 0) + 1;
+  if (F.k === "rush") { if (!i) { L.b += L.v < -0.1 ? 0.6 : 0.15; H.push({ sd: 0, t: B.t + 28, d: -0.35 }); } else { L.b -= L.v < -0.1 ? 0.95 : 0.4; for (const q of B.fr) if (q !== L) q.b += 0.75; } }
+  else if (F.k === "bait") { if (!i) { L.b -= 0.35; Q.push({ k: "volley", ln: F.ln, t: B.t + 13 }); } else H.push({ sd: 0, t: B.t + 26, g: 0.35 }); }
+  else if (F.k === "help") { const w = B.rq[0].shift(); if (!i) { B.nearW = 1; if (w) reinforce(B, 0, w); B.nearW = 0; } else Q.push({ k: "rear", t: B.t + 38 }); }
+  else if (!i) { H.push({ sd: 0, t: B.t + 25, g: 0.55 }); for (const s of palsOf(B, 0)) s.sh *= 0.55; } else for (const s of palsOf(B, 0)) s.sh = Math.min(s.shM, s.sh + s.shM * 0.6);
+  if (!(F.k === "bait" && !i)) B.pev.push({ t: "note", txt: FORK[F.k].ok[i ? 1 : 0], sd: 0, res: 1 }); return true;
+}
 export function step(B, dt) {
   if (B.over) return;
   B.t += dt;
   B.in.msl = 1; B.in.fire = 1;
-  rockStep(B, dt); roleTick(B, dt); raidTick(B, dt); retreatTick(B, dt); bossTick(B, dt); heroTick(B, dt); crewTick(B); wxTick(B, dt); formTick(B, dt); foeForm(B, dt); if (B.hex) hexTick(B, dt); if (B.cmd) { helmTick(B, dt); planTick(B, dt); } else answerForm(B); ramTick(B, dt); scenTick(B, dt); mileTick(B); if (B.wantEv) commsTick(B, dt); cannonTick(B, dt);
+  rockStep(B, dt); roleTick(B, dt); raidTick(B, dt); retreatTick(B, dt); bossTick(B, dt); heroTick(B, dt); crewTick(B); wxTick(B, dt); formTick(B, dt); foeForm(B, dt); if (B.hex) hexTick(B, dt); if (B.cmd) { helmTick(B, dt); planTick(B, dt); } else { answerForm(B); if (!B.hex) forkTick(B, dt); } ramTick(B, dt); scenTick(B, dt); mileTick(B); if (B.wantEv) commsTick(B, dt); cannonTick(B, dt);
   // 증원
   for (const sd of [0, 1]) { const q = B.rq[sd]; while (q.length && B.t >= q[0].t) reinforce(B, sd, q.shift()); }
   // 지휘관
@@ -2146,6 +2184,7 @@ export function autoDrone(B, o = {}) {
   const dt = o.dt || 0.25;
   B._ad = (B._ad || 0) + dt; if (B._ad < (o.every || 5)) return; B._ad = 0;
   const wl = B.fr.indexOf(B.fr.reduce((a, b) => (b.v < a.v ? b : a))); B.dr = { x: laneX(B, wl), z: LZ[wl], on: 1 };   // 가장 밀리는 줄을 돕는다
+  if (B.fork && o.fork !== false) { const F = B.fork, gd = forkBest(B, F); forkPick(B, o.fork === "rand" ? (rnd(B) < 0.5 ? 0 : 1) : o.fork === "bad" ? 1 - gd : gd); }
   const all = B.S.filter((s) => !s.dead && s.side === 1 && s.wp && s.warp <= 0), near = all.filter((s) => laneAt(s.z) === wl), foes = near.length ? near : all;
   const P = B.pl && B.pl[B.ph.i];
   if (P && P.k === "pts") visitPoint(B); if (P && P.k === "mark") markAim(B, B.ref[P.ref], (o.every || 5) * 0.6); if (P && P.k === "lane") B.dr = { x: laneX(B, P.lane), z: LZ[P.lane], on: 1 }; if (P && P.k === "flee") weakHit(B, B.ref[P.ref], "eng");
@@ -2159,7 +2198,7 @@ export function autoDrone(B, o = {}) {
 }
 export function runZone(spec, o = {}) {
   const B = makeBattle(spec); B.auto = 1; const dt = o.dt || 0.25;
-  while (!B.over) { step(B, dt); if (!o.passive) autoDrone(B, { dt, cannon: o.cannon !== false, every: o.every }); if (o.cmd >= 2) { B.botK = o.cmd === 3 ? 0.5 : 0; autoCmd(B, dt); } B.ev.length = 0; B.pev.length = 0; }
+  while (!B.over) { step(B, dt); if (!o.passive) autoDrone(B, { dt, cannon: o.cannon !== false, every: o.every, fork: o.fork }); if (o.cmd >= 2) { B.botK = o.cmd === 3 ? 0.5 : 0; autoCmd(B, dt); } B.ev.length = 0; B.pev.length = 0; }
   return B;
 }
 // 드론으로 싸울 전투의 사양: 지도 위 양쪽의 힘 · 칸의 지형과 시나리오. nat 은 상대 나라의 배 모양
