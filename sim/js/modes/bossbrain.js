@@ -40,6 +40,9 @@ const BASE = {
   web: { name: "그물 격자 — 틈으로 빠져나가라!", col: 0x5af0ff }, drop: { name: "천장 낙하 — 빛 원 밖으로!", col: 0xffb030 }, bore: { name: "굴착 돌진 — 옆으로 비켜라!", col: 0xffb030, puff: 0x8a7a68 },
 };
 Object.assign(BASE, PAT_BASE);   // 3차 패턴 10종 (bosspatterns.js): rail · tail · downdraft · split · wall · grab · pods · tdash · carpet · ringsaw
+// 저지: 큰 공격을 하는 동안 집중 사격으로 막대를 채우면 공격이 끊기고 잠시 무방비가 된다 (몸으로 들이받는 공격·소환은 끊지 못한다)
+const BREAKABLE = new Set(["barrage", "sweep", "slam", "rain", "fan", "gravity", "wave", "lob", "column", "rail", "quad", "gyre", "tail", "spiral", "meteor", "cross", "bloom", "carpet", "pods", "fissure"]);
+const BRK_CD = 13, BRK_STAG = 2.6;
 const FREE = new Set(["summon", "carrier"]);   // 표적이 안 보여도 시작하는 패턴 (부하 소환)
 const G_LOB = 30;
 
@@ -82,6 +85,8 @@ export class BossBrain {
     this.lastPos = this._pos().clone(); this.stuckT = 0; this.lureI = -1; this.anchors0 = null;
     this.goal = new V3();
     // 대사: 등장(컷신이 끝난 뒤) · 2단계 · 3단계 · 격파 — 보스당 각각 한 번
+    this.brk = null; this.brkCd = 5; this.brkOpen = 0; this.brkN = 0; this.fireW = 0; this.fireT = 0; this.fireP = 0;   // fireP: 요즘 화력(초당) — 막대 크기를 그 사람 화력에 맞춘다
+    a.breakHit = (n) => { this.fireW += n; if (this.brk) this.brk.v += n; };
     this.lines = linesFor(this.th.fac, this.map, a.name); this.said = {}; this.introT = 0.8;
     this.lineCol = a.stBoss || a.isStageBoss ? "#ff5a66" : "#ffb02e";
   }
@@ -231,6 +236,7 @@ export class BossBrain {
     }
     if (this.D) this.D.update(this.m.s.time);
     if (this.links) this._linkTick();
+    this._breakTick(dt);
     this.rig.update(dt); this.evo.update(dt); if (a.hz) a.hz.tick(dt);
     // 실드 기믹 (스테이지 보스, 체력 50%)
     if (!this.shieldDone && f < 0.5 && !(this.act && this.act.k === "morph")) this._shieldOn();
@@ -257,7 +263,21 @@ export class BossBrain {
     const opN = (this.m.op && this.m.op.n) || 1;
     this.patT = (ph === 3 ? 3.2 : ph === 2 ? 4.6 : 6.2) * (this.stage ? 1 : 1.25) * this.rig.patK() * (1 - 0.05 * this.rig.st) * (1 - Math.min(0.2, (opN - 1) * 0.015)) * ((this.m.tier && this.m.tier.pat) || 1) * (1 - 0.1 * (this.sub || 0)) * (this.slowK || 1);   // 뒤 작전일수록 조금 잦게 · 난이도(하드·헬): 공격 간격 단축
     this._start(k);
+    if (this.act && BREAKABLE.has(this.act.k) && this.brkCd <= 0 && !(this.rig.ex > 0)) this.brk = { v: 0, need: Math.max(170, Math.min(1100, this.fireP * (this.stage ? 2.1 : 1.7))), act: this.act };
     this._combo(k);
+  }
+  _breakTick(dt) {
+    if ((this.fireT += dt) >= 1) { this.fireP = Math.max(this.fireP * 0.985, this.fireW / this.fireT); this.fireT = this.fireW = 0; }
+    if (this.brkCd > 0) this.brkCd -= dt;
+    if (this.brkOpen > 0) this.brkOpen -= dt;
+    const B = this.brk; this.a.brkHud = B ? Math.min(1, B.v / B.need) : 0; this.a.brkOn = !!B;
+    if (!B) return;
+    if (this.act !== B.act) { this.brk = null; this.brkCd = 3; return; }   // 못 끊었다: 곧 다시 기회가 온다
+    if (B.v < B.need) return;
+    this.brk = null; this.brkCd = BRK_CD; this.brkOpen = BRK_STAG; this.brkN++;
+    this.gimStagger(BRK_STAG);
+    this.c.fx.ring(this.a.pos, 0xffd27a, (this.a.radius || 4) * 2, 0.7);
+    this.m.s.hud.toast("공격 저지! 지금 몰아쳐라", "#ffd27a", 1.6, 24); this.m.s.game.sound.play("lap");
   }
   // 다음 패턴: 부서진 부위에 묶인 패턴은 건너뛴다 (모두 막히면 기본 사격 휩쓸기)
   // 부위를 잃으면: lose 패턴을 버리고 gain 가운데 이 차체가 쓸 수 있는 것을 모든 단계에 끼운다 (못 쓰게 된 것만큼 다른 공격으로 바꾼다)
@@ -942,7 +962,7 @@ export class BossBrain {
   }
   _cleanup() {
     if (this.cleaned) return;
-    this.cleaned = true; this.a.gateHp = 0; this.evo.cleanup();
+    this.cleaned = true; this.a.gateHp = 0; this.a.breakHit = null; this.a.brkOn = false; this.brk = null; this.evo.cleanup();
     if (!this.a.alive) { this.rig.finish(); this._line("down"); } else clearLines();   // 격파: 방식별 보너스 + 마지막 한 줄 · 판 종료(살아 있는 채 정리): 자막 지우기
     if (this.bubble) { this.bubble.visible = false; this.bubble = null; }
     for (const g of this.gens) if (g.alive) this.c.kill(g, null);

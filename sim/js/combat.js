@@ -731,6 +731,7 @@ export class Combat {
     return true;
   }
   damage(a, amount, attacker, point) {
+    if (attacker && attacker.isPlayer && amount > 0) { const bt = a.weakOf || a; if (bt.breakHit) bt.breakHit(amount); }   // 보스 저지 막대 (막히기 전 화력으로 센다)
     if (a.plates && a.alive && amount > 0 && !this.frozen && attacker && attacker !== a) for (const pl of a.plates) {
       if (!pl.visible || (pl.front && _p1.copy(attacker.pos).sub(a.pos).normalize().dot(pl.front) < 0.3)) continue;
       this._plateHit(a, pl, amount, attacker, point); return;

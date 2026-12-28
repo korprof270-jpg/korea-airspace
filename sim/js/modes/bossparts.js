@@ -248,6 +248,7 @@ export class BossRig {
     if (this.ex > 0) return EXP_K;
     if (b.empT > 0) return EXP_K * 0.7;                                    // EMP(전력 장치): 전원이 끊겨 막이 꺼지고 코어가 드러난다 (장갑 ×1.4 는 따로)
     if (b.act && b.act.k === "morph") return 0.001;                       // 변신하는 동안
+    if (b.brkOpen > 0) return 1.5;                                          // 공격을 저지당한 동안: 무방비
     if (b.links) return b.linkGuard === undefined ? 1 : b.linkGuard;      // 방어망 코어: 연결된 포탑이 살아 있는 동안
     let live = 0, tot = 0; for (const d of this.devs) { tot += ROLES[d.role].w; if (d.alive) live += ROLES[d.role].w; }
     if (this.ph > 1 && live) return 1 - LOCK[this.mid ? 1 : 0][this.ph > 2 ? 1 : 0];   // 2단계부터: 장치가 하나라도 남아 있으면 거의 막힌다
@@ -318,7 +319,7 @@ export class BossRig {
       if (this.ex <= 0 && !held) this._rearm();
     } else if (this.core) this.core.visible = false;
     a.guardK = this.guard();
-    if (this.tellT > 0 && (this.tellT -= dt) <= 0) this.m.s.hud.toast(this.mode === "seq" ? "표시된 장치부터 하나씩 부숴라" : `첫 장치를 부수면 ${this.syncMax}초 안에 나머지도 부숴라`, "#ffd27a", 2.8, 22);
+    if (this.tellT > 0 && (this.tellT -= dt) <= 0) this.m.s.hud.toast(this.mode === "seq" ? "표시된 장치부터 하나씩 부숴라" : "첫 장치를 부수면 나머지도 서둘러 부숴라", "#ffd27a", 2.8, 22);
     if ((this.hintT -= dt) <= 0) { this.hintT = 0.25; this._hud(); this._hint(); }
   }
   // 무장 포대: 충전(예고선 1.2초, 포구 빛이 서서히 커진다) → 3연사. 방치할수록 간격이 짧아진다
@@ -350,13 +351,16 @@ export class BossRig {
     this.m.s.hud.toast(`${R.name} 파괴${left ? ` · 남은 장치 ${left}` : ""}`, hex(R.col), 1.1, 20);
     b.patT = Math.max(b.patT, 1.2);
     if (d.role === "sensor") b.patT += 0.8;   // 눈이 먼 보스: 잠깐 굼뜨다
-    if (left && this.mode === "sync" && !(this.syncT > 0)) this.syncT = this.syncMax;
+    if (left && this.mode === "sync" && !(this.syncT > 0)) this.syncT = this._syncNeed();
     this._hud();
     if (!left) this._expose();
   }
+  // 한꺼번에 부수기 제한 시간: 남은 장치를 지금 화력으로 부술 만큼은 준다
+  _syncNeed() { let hp = 0; for (const d of this.devs) if (d.alive) hp += d.hp; return Math.round(clampN(3 + (hp / Math.max(60, this.b.fireP)) * 1.35, this.syncMax, 32)); }
   _expose() {
     const a = this.a, b = this.b;
-    this.syncT = 0; this.ex = this.exMax = this.exMaxT * (1 + 0.4 * Math.min(3, this.round++));   // 같은 단계에서 다시 열면 더 오래 열려 있다 (화력이 약해도 끝이 나게) this.expN++; this.neg = 0;
+    this.syncT = 0; this.ex = this.exMax = this.exMaxT * (1 + 0.4 * Math.min(3, this.round++));   // 같은 단계에서 다시 열면 더 오래 열려 있다 (화력이 약해도 끝이 나게)
+    this.expN++; this.neg = 0;
     if (!this.core) { this.core = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0xaaf2ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); this.core.userData.keep = true; this.w.scene.add(this.core); }
     b.gimStagger(2.4);
     this.m.s.hud.toast(`${a.name} 코어 노출 — 집중 사격! (${Math.round(this.exMax)}초)`, "#9ff0ff", 2.2, 24);

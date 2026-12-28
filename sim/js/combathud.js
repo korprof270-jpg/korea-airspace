@@ -76,6 +76,9 @@ function bossBars(c, h) {
     h.segbar(x + 8 * u, y + 10 * u, bw - 14 * u, 12 * u, k, 20, col);
     { const pl = plateOf(a); if (pl) h.bar(x + 8 * u, y + 5 * u, bw - 14 * u, 3 * u, pl.hp / pl.max, "#9fd8ff"); }
     h.text(`${Math.ceil(k * 100)}%`, x + bw + 14 * u, y + 17 * u, { size: 12, base: "middle", mono: true, color: "#fff" });
+    if (a.brkOn) {   // 저지 막대: 채우면 지금 하는 공격이 끊긴다
+      const bw2 = Math.min(200 * u, W * 0.28); h.bar(W / 2 - bw2 / 2, y + 54 * u, bw2, 6 * u, a.brkHud, "#ffb84a"); h.text("집중 사격", W / 2 - bw2 / 2 - 8 * u, y + 57 * u, { size: 12, align: "right", base: "middle", color: "#ffb84a" });
+    }
     y += 44 * u;
     const R = a.rigHud;   // 보스 장치(modes/bossparts.js): 남은 장치 칸 · 코어 노출 시간 막대
     if (R && R.devs.length) {

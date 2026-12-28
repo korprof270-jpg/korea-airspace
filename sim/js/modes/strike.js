@@ -140,18 +140,18 @@ const OP_TEXT = [
 ];
 // 보스 목록: unit = 지상·함선 유닛, bot = 드론형. hp 는 배율, n 은 마릿수
 const BOSS = {
-  gunMid: { bot: "gunship", hp: 2.2, name: "강습선" },
+  gunMid: { bot: "gunship", hp: 6, name: "강습선" },
   turtle: { unit: "heavytank", scale: 1.7, hp: 3.5, name: "철갑 거북" },
   sniperK: { unit: "sniperbot", scale: 1.5, hp: 3, name: "저격 대장" },
   giant: { unit: "mech", scale: 1.5, hp: 0.9, name: "강철 거인" },
   msltank: { unit: "missiletank", scale: 1.5, hp: 3, name: "미사일 포대장" },
   twin: { unit: "mech", scale: 2.85, hp: 1.2, name: "쌍포 거인" },
-  aceK: { bot: "ace", hp: 4, n: 2, name: "붉은 에이스" },
-  gunK: { bot: "gunship", hp: 4.5, name: "강습선 편대장" },
-  destK: { unit: "destroyer", hp: 1.6, name: "구축함 '송곳'" },
-  carrier: { unit: "carrier", hp: 1.3, name: "항모 '벌집'", fname: "부유 병기 '벌집'" },
+  aceK: { bot: "ace", hp: 6.5, n: 2, name: "붉은 에이스" },
+  gunK: { bot: "gunship", hp: 8, name: "강습선 편대장" },
+  destK: { unit: "destroyer", hp: 4.4, name: "구축함 '송곳'" },
+  carrier: { unit: "carrier", hp: 3.2, name: "항모 '벌집'", fname: "부유 병기 '벌집'" },
   shieldK: { unit: "shieldbot", scale: 1.5, hp: 2.5, n: 2, name: "방패 대장" },
-  cruiser: { unit: "cruiser", hp: 1.5, name: "순양함 '철벽'" },
+  cruiser: { unit: "cruiser", hp: 3, name: "순양함 '철벽'" },
   mortarK: { unit: "mortarbot", scale: 1.5, hp: 2.5, n: 2, name: "포격 대장" },
   titan: { unit: "titan", scale: 6.5, hp: 1.1, name: "초거대 로봇 '골리앗'" },
   fortress: { unit: "flagship", hp: 1.4, name: "공중 요새 '심판'" },
@@ -1012,7 +1012,7 @@ export class StrikeMode extends CombatMode {
   _spawnBoss(key, isBoss, final, at) {
     if (this.tight) return this._spawnIndoor(isBoss, final, at);   // 실내: 방에 맞는 실내 보스 (함선·거대로봇 대신)
     this._rng(); const rnd = this.rr;
-    const c = this.combat, C = at || this.target, B = BOSS[key], lvl = this.lvl;
+    const c = this.combat, C = at || this.target, B = BOSS[key], lvl = this.lvl * (key === "twin" && isBoss && this.op.n > 15 ? 1.7 : 1);
     const n = B.n || 1, out = [], S = this._inState(C);
     // 코앞·눈앞(150m 안)이면 구역 바깥쪽에서 등장: 지상 보스는 걸어 들어오고(_bossIn), 함선은 궤도 중심이 구역으로 옮겨 오고, 비행 보스는 날아온다
     let ox = 0, oz = 0, moved = false;

@@ -96,7 +96,7 @@ const BODY = { ground: "turtle", ship: "cruiser", air: "gunMid" };
         me.hp = me.maxHp; s.update(dt); n++;
         if (n % 100 === 0) tr.push(Math.round((a.hp / a.maxHp) * 100));
       }
-      return { built: rig.built, nd: rig.devs.length, cut: !!m.cut, t: +(s.time - t0).toFixed(1), dead: !a.alive, hpLeft: a.alive ? +(a.hp / a.maxHp).toFixed(3) : 0, healed: Math.round(rig.healed), broken: rig.broken, expN: rig.expN, rearm: rig.rearm, tr };
+      return { built: rig.built, nd: rig.devs.length, cut: !!m.cut, t: +(s.time - t0).toFixed(1), dead: !a.alive, hpLeft: a.alive ? +(a.hp / a.maxHp).toFixed(3) : 0, healed: Math.round(rig.healed), broken: rig.broken, expN: rig.expN, brkN: br.brkN, rearm: rig.rearm, tr };
     };
     return true;
   }, [DPS, CAP]);
@@ -118,7 +118,7 @@ const BODY = { ground: "turtle", ship: "cruiser", air: "gunMid" };
         const T = window.__bt, { m, s, c, me, V3 } = T, a = T.a, br = T.br, rig = br.rig, G = m.gim;
         a.invulnerable = false;
         if (path !== "env" && m.gim) { m.gim.clear(); T.step(0.1); }   // 정면·장치 경로는 맵 기믹의 도움 없이
-        const devAct = () => { for (const r of ORDER) for (const d of rig.devs) if (d.alive && d.role === r && d.k > 0.4) return d.act; if (br.links) { const t = br.links.find((x) => x.alive); if (t) return t; } return null; };   // 방어망 코어는 연결된 포탑
+        const devAct = () => { if (rig.mode === "seq") { const d = rig.cur(); if (d) return d.act; } for (const r of ORDER) for (const d of rig.devs) if (d.alive && d.role === r && d.k > 0.4) return d.act; if (br.links) { const t = br.links.find((x) => x.alive); if (t) return t; } return null; };   // 방어망 코어는 연결된 포탑
         if (path === "front") return Object.assign({ path }, T.run(() => a));
         if (path === "dev") {
           const q0 = devAct(), h0 = q0 && q0.hp; if (q0) c.damage(q0, 50, me, q0.pos); const dbgQ = q0 && [h0, q0.hp, q0.invulnerable, q0.team, q0.alive, q0.hidden, q0.dead, q0.calm, q0.armor, q0.guardK, c.frozen, q0.remote, q0.isPlayer, q0.onBlocked ? 1 : 0, m.state, m.phase, s.time]; const out = T.run(() => (rig.exposed ? a : devAct() || a)); out.dbgQ = dbgQ;
@@ -150,7 +150,7 @@ const BODY = { ground: "turtle", ship: "cruiser", air: "gunMid" };
     }
     // 노출·장치·환경 스크린샷은 정의 하나(처음 것)와 최종만
     const cl = (r) => (r ? (r.skip ? `-(${r.skip})` : r.dead ? `${r.t}s` : `미달 ${(100 - r.hpLeft * 100).toFixed(0)}%/${r.t}s`) : "?");
-    console.log(`${d.k.padEnd(14)} ${String(info.name).slice(0, 18).padEnd(18)} hp ${String(info.hp).padStart(6)} 장치 ${info.nDev}(${info.roles.join("/")}) 노출 ${info.exMax}s | 정면 ${cl(d.front)} 회복 ${d.front.healed} | 장치 ${cl(d.dev)} 노출 ${d.dev.expN}회 재가동 ${d.dev.rearm} | 환경 ${d.env.skip ? d.env.skip : `${d.env.k} ${d.env.envPct}% → ${cl(d.env)}`}`);
+    console.log(`${d.k.padEnd(14)} ${String(info.name).slice(0, 18).padEnd(18)} hp ${String(info.hp).padStart(6)} 장치 ${info.nDev}(${info.roles.join("/")}) 노출 ${info.exMax}s | 정면 ${cl(d.front)} 회복 ${d.front.healed} | 장치 ${cl(d.dev)} 노출 ${d.dev.expN}회 재가동 ${d.dev.rearm} 저지 ${d.front.brkN}·${d.dev.brkN} | 환경 ${d.env.skip ? d.env.skip : `${d.env.k} ${d.env.envPct}% → ${cl(d.env)}`}`);
     if (process.env.DBG) console.log(JSON.stringify({ d: d.dev }));
     table.push(d);
   }
