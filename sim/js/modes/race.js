@@ -422,7 +422,7 @@ export class RaceMode extends Mode {
     h.text(this.loop ? "랩" : "구간", x + 20 * u, y + 20 * u, { size: 12, base: "middle", color: "#b4c2d4", shadow: false });
     h.text(this.loop ? `${Math.min(this.lap + 1, this.laps)}/${this.laps}` : "주행", x + (this.loop ? 44 : 52) * u, y + 19 * u, { size: this.loop ? 24 : 18, base: "middle", mono: this.loop, shadow: false });
     h.text(`${gi}/${n}`, x + pw - 12 * u, y + 19 * u, { size: 18, align: "right", base: "middle", mono: true, color: GREEN, shadow: false });
-    h.text("게이트", x + pw - 12 * u - (String(gi).length + String(n).length + 1) * 11.5 * u, y + 20 * u, { size: 11, align: "right", base: "middle", color: "#b4c2d4", shadow: false });
+    if (!h.simple) h.text("게이트", x + pw - 12 * u - (String(gi).length + String(n).length + 1) * 11.5 * u, y + 20 * u, { size: 11, align: "right", base: "middle", color: "#b4c2d4", shadow: false });
     if (full) {
       // 게이트 진행 칸
       const bx = x + 16 * u, bw = pw - 32 * u, by = y + 36 * u, bh = 8 * u;

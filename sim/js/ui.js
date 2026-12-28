@@ -1833,8 +1833,8 @@ export class UI {
     const s = this.game.session;
     return `<div class="screen center"><div class="box">
       <h2>일시정지</h2><div class="sub">${esc(s ? s.mode.title : "")}</div>
-      <div class="list">
-        <button class="primary" data-a="resume">계속하기</button>
+      <div class="list"${window.innerHeight < 560 ? ' style="display:grid;grid-template-columns:1fr 1fr;gap:8px"' : ""}>
+        <button class="primary"${window.innerHeight < 560 ? ' style="grid-column:1/-1"' : ""} data-a="resume">계속하기</button>
         ${s && s.cfg.mode === "fleetwar" ? `<button data-a="go" data-v="fwmap">전장 지도</button>` : ""}
         ${s && s.mode.demoKey ? `<button data-a="replay">🎬 시범 다시 보기</button>` : ""}
         ${s && s.cfg.pvp ? "" : `<button data-a="restart">다시 시작</button>`}

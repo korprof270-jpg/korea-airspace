@@ -392,7 +392,7 @@ const z = sz * Math.min(1, clamp(_a.distanceTo(cam.position) / 5.6, 0.3, 1) * 0.
       else { h.fade(0.9); gg.setLineDash([5 * u, 3 * u]); h.stroke2(css, 3.2 * u); gg.setLineDash([]); }
       h.fade(1);
       const dTxt = this.indoor ? `길 ${Math.round(this.left)}m` : `${Math.round(me.pos.distanceTo(g.p))}m`;
-      h.text(dTxt, x, y + r * 1.2 + 15 * u, { size: 13, align: "center", base: "middle", mono: true, color: "#fff" });
+      if (!h.simple) h.text(dTxt, x, y + r * 1.2 + 15 * u, { size: 13, align: "center", base: "middle", mono: true, color: "#fff" });
     }
     if (!this.on) return;
     // 다음 꺾임·층 안내: 늘 떠 있는 안내판 대신, 새 꺾임이 다음 안내가 될 때와 25m 앞으로 다가왔을 때 한 줄씩 (h.say — 거리 표시 아래 ~2.6초)
