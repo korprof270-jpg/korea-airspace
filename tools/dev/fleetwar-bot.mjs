@@ -19,7 +19,7 @@ if (MODE === "battle") {
         else if (!od && f.tg < 0 && f.n > f.m * (SK > 1 ? 0.75 : 0.4)) {
           const E = C[O.cap[-1]].pos, D = (i) => Math.hypot(C[i].pos[0] - E[0], C[i].pos[2] - E[2]), T = FW.targets(O, "at").filter((q) => !q.war), v = (q) => Math.min(q.r, 2) + q.sd * 0.3 - q.t / 40 - D(q.i) * 0.03, K = SK > 1 ? T.filter((q) => q.r > 1.05).sort((a, b) => v(b) - v(a)) : T;
           const RT = !(K[0] && C[K[0].i].p >= 0) ? FW.targets(O, "mv").filter((q) => C[q.i].rg >= 0 && !FW.allied(O, 1, O.Z[q.i].own) && (!O.Z[q.i].own || FW.foes(O, 1, O.Z[q.i].own))).filter((q) => { const w = O.Z[FW.planetsOf(O)[C[q.i].rg].c[0]].own; return w && FW.foes(O, 1, w); }).sort((a, b) => a.t + D(a.i) * 0.5 - b.t - D(b.i) * 0.5)[0] : null;
-          if (RT && !(K[0] && K[0].t < RT.t)) FW.command(O, "mv", RT.i); else if (K[0]) FW.command(O, "at", K[0].i); else { const M = FW.targets(O, "mv").filter((q) => D(q.i) > 5).sort((a, b) => D(a.i) - D(b.i))[0]; if (M && f.n > f.m * 0.9 && D(M.i) < D(f.c) - 1) FW.command(O, "mv", M.i); }
+          if (RT && !(K[0] && K[0].t < RT.t)) FW.command(O, "mv", RT.i); else if (K[0]) FW.command(O, "at", K[0].i); else { const M = FW.targets(O, "mv").filter((q) => D(q.i) > 5).sort((a, b) => D(a.i) - D(b.i))[0]; const S = FW.fortsOf(O).find((q) => !q.lock); if (S && f.n > f.m * 0.85) FW.command(O, "sg", S.i); else if (M && f.n > f.m * 0.9 && D(M.i) < D(f.c) - 1) FW.command(O, "mv", M.i); }
         }
       }
     }
