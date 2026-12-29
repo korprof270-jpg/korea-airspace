@@ -9,48 +9,48 @@ const rnd = (T) => { T.seed = (T.seed + 0x6d2b79f5) | 0; let t = Math.imul(T.see
 export const W = 12, H = 7, MAXN = 10, AURA = 2;
 // 함급: 전함 > 순양함 > 구축함 > 전함. 항모는 멀리서만 친다
 export const KIND = {
-  flag: { n: "지휘함", a: 8, d: 9, mv: 4, r: [1, 2], ds: "가까운 전대를 강하게 한다. 무너지면 함대가 물러난다" },
-  bat: { n: "전함", a: 9, d: 8, mv: 3, r: [1, 2], ds: "두 칸까지 포격한다. 순양함에 강하다" },
-  cru: { n: "순양함", a: 8.5, d: 7, mv: 4, r: [1, 1], ds: "구축함에 강하다" },
-  des: { n: "구축함", a: 8, d: 5.5, mv: 6, r: [1, 1], ds: "가장 멀리 움직인다. 전함에 강하다" },
-  car: { n: "항모", a: 8, d: 4.5, mv: 3, r: [2, 3], ds: "세 칸 밖까지 전투기를 보낸다. 붙으면 약하다" },
-  sta: { n: "요새", a: 8.5, d: 10, mv: 0, r: [1, 2], ds: "움직이지 않는다. 무너뜨리면 이긴다" },
-  dep: { n: "기지", a: 5, d: 8, mv: 0, r: [1, 1], ds: "움직이지 않는다. 부수면 이긴다" },
-  tur: { n: "포탑", a: 8, d: 5.5, mv: 0, r: [1, 3], ds: "움직이지 않는다. 세 칸까지 포격한다" },
-  tra: { n: "수송함", a: 2.5, d: 10, mv: 1, r: [1, 1], ds: "오른쪽 끝으로 달아난다" },
-  col: { n: "정거장", a: 4, d: 8.5, mv: 0, r: [1, 2], ds: "지켜야 할 곳. 무너지면 진다" },
+  flag: { n: "지휘함", a: 8, d: 9, mv: 4, r: [1, 2], ds: "쓰러지면 끝. 두 칸 안 전대 공격 +15%" },
+  bat: { n: "전함", a: 9, d: 8, mv: 3, r: [1, 2], ds: "순양함에 강함" },
+  cru: { n: "순양함", a: 8.5, d: 7, mv: 4, r: [1, 1], ds: "구축함에 강함" },
+  des: { n: "구축함", a: 8, d: 5.5, mv: 6, r: [1, 1], ds: "전함에 강함" },
+  car: { n: "항모", a: 8, d: 4.5, mv: 3, r: [2, 3], ds: "멀리서 공격. 붙으면 약함" },
+  sta: { n: "요새", a: 8.5, d: 10, mv: 0, r: [1, 2], ds: "부수면 승리" },
+  dep: { n: "기지", a: 5, d: 8, mv: 0, r: [1, 1], ds: "부수면 승리" },
+  tur: { n: "포탑", a: 8, d: 5.5, mv: 0, r: [1, 3], ds: "세 칸까지 포격" },
+  tra: { n: "수송함", a: 2.5, d: 10, mv: 1, r: [1, 1], ds: "오른쪽 끝으로 도망감" },
+  col: { n: "정거장", a: 4, d: 8.5, mv: 0, r: [1, 2], ds: "부서지면 패배" },
 };
 // 습격으로 얻는 장비: 그 전쟁이 끝날 때까지 내 함대에 붙는다
 export const PART = {
-  gun: { n: "대구경 주포", d: "내 전대의 공격 +10%" }, arm: { n: "이중 장갑", d: "내 전대의 방어 +10%" }, eng: { n: "도약 엔진", d: "내 전대가 한 칸 더 움직인다" },
-  sco: { n: "정밀 조준기", d: "전함과 지휘함의 사거리 +1" }, com: { n: "지휘 컴퓨터", d: "필살기를 첫 턴부터, 한 턴 빨리 다시 쓴다" }, rep: { n: "수리 드론", d: "지휘함 두 칸 안의 전대가 턴마다 2씩 회복한다" }, shd: { n: "보호막 발생기", d: "첫 적 차례에 받는 피해가 절반이 된다" },
+  gun: { n: "대구경 주포", d: "공격 +10%" }, arm: { n: "이중 장갑", d: "방어 +10%" }, eng: { n: "도약 엔진", d: "이동 +1" },
+  sco: { n: "정밀 조준기", d: "전함·지휘함 사거리 +1" }, com: { n: "지휘 컴퓨터", d: "필살기 1턴 빨리" }, rep: { n: "수리 드론", d: "지휘함 근처 턴마다 +2" }, shd: { n: "보호막 발생기", d: "첫 적 차례 피해 절반" },
 };
 export const BEAT = { bat: "cru", cru: "des", des: "bat" };
 export const edge = (a, b) => (BEAT[a.k] === b.k ? 1 : BEAT[b.k] === a.k ? -1 : 0);
 // 지형: c 드는 이동력 · d 막는 피해 · far 멀리서 쏠 수 없다 · no 못 지나간다
 export const TERR = [
   { n: "우주", c: 1, d: 0, ds: "" },
-  { n: "소행성 지대", c: 2, d: 0.28, ds: "받는 피해가 28% 줄어든다. 지나가는 데 두 배 걸린다" },
-  { n: "성운", c: 1, d: 0.1, far: 1, ds: "안에 있으면 옆 칸에서만 공격받는다" },
-  { n: "큰 바위", c: 99, d: 0, no: 1, ds: "지나갈 수 없다" },
+  { n: "소행성 지대", c: 2, d: 0.28, ds: "피해 −28%, 이동 느림" },
+  { n: "성운", c: 1, d: 0.1, far: 1, ds: "멀리서 못 맞힘" },
+  { n: "큰 바위", c: 99, d: 0, no: 1, ds: "못 지나감" },
 ];
 // 필살기: 두 번째 턴부터, 한 번 쓰면 CD 턴을 기다린다
 export const CD = 4;
 export const SKILL = {
-  charge: { n: "돌격", d: "이번 턴 모든 전대의 공격이 30% 세진다" }, volley: { n: "일제 포격", d: "다섯 칸 안의 적 하나와 그 둘레를 포격한다", aim: 1 },
-  guard: { n: "방어진", d: "다음 적 차례에 받는 피해가 절반이 된다" }, swarm: { n: "전투기 출격", d: "지휘함에서 네 칸 안의 모든 적을 공격한다" },
-  raid: { n: "기습", d: "이번 턴 한 칸 더 움직이고 반격받지 않는다" }, jam: { n: "교란", d: "다음 적 차례에 적의 공격이 40% 약해진다" },
+  charge: { n: "돌격", d: "이번 턴 공격 +30%" }, volley: { n: "일제 포격", d: "다섯 칸 안 범위 포격", aim: 1 },
+  guard: { n: "방어진", d: "다음 적 차례 피해 절반" }, swarm: { n: "전투기 출격", d: "네 칸 안 모든 적 공격" },
+  raid: { n: "기습", d: "이번 턴 이동 +1, 반격 없음" }, jam: { n: "교란", d: "다음 적 차례 적 공격 −40%" },
 };
 const FTAC = { wolf: "charge", rock: "guard", pole: "volley", hawk: "volley", hive: "swarm", fog: "raid" }, FCM = { wolf: "doyun", rock: "baek", pole: "harin", hawk: "baek", hive: "bau", fog: "harin" }, HTAC = { gradon: "guard", bella: "volley", varga: "charge", eunha: "jam" }, EH = ["gradon", "bella", "varga", "eunha"], RTAC = { wall: "guard", gun: "volley", fast: "raid", air: "swarm" };
 // 목표
 export const GOAL = {
-  front: { n: "정면 승부", d: "적 지휘함을 무너뜨리면 그 함대가 물러난다", t: 12 },
-  hold: { n: "버티기", d: "여섯 턴 동안 지휘함을 지킨다", g: "이기면 적은 반으로 줄고 우리는 회복한다", t: 6 },
-  out: { n: "포위 탈출", d: "지휘함을 왼쪽 끝 탈출구로 보낸다", g: "이기면 함대를 살려 기지로 돌아간다", t: 8 },
-  base: { n: "거점 습격", d: "적 기지를 부순다", t: 10 },
-  cut: { n: "보급로 차단", d: "수송함이 달아나기 전에 두 척을 잡는다", t: 8 },
-  save: { n: "구원", d: "정거장을 일곱 턴 지키거나 적 지휘함을 모두 무너뜨린다", t: 7 },
-  siege: { n: "점령전", d: "적 요새를 무너뜨린다", t: 14 },
+  front: { n: "정면 승부", d: "적 지휘함 격침", t: 12 },
+  hold: { n: "버티기", d: "6턴 버티기", g: "적 절반, 우리 회복", t: 6 },
+  out: { n: "포위 탈출", d: "지휘함을 왼쪽 끝으로", g: "기지로 복귀", t: 8 },
+  base: { n: "거점 습격", d: "적 기지 파괴", t: 10 },
+  cut: { n: "보급로 차단", d: "수송함 2척 격침", t: 8 },
+  save: { n: "구원", d: "정거장 7턴 지키기", t: 7 },
+  siege: { n: "점령전", d: "적 요새 파괴", t: 14 },
 };
 
 // ── 육각 칸 ── 한 줄 건너 반 칸씩 밀린 판
@@ -177,7 +177,7 @@ export function aiStep(T, sd = T.side, only) {   // only: 이 함대들만 (우�
   if (T.over) return null; const mine = (g) => g.sd === sd && !g.out && (!only || only(g));
   for (const g of T.G) if (mine(g) && skillOk(T, g)) { const f = flagOf(T, g), E = live(T, 1 - sd), nr = E.filter((e) => live(T, sd).some((u) => dist(u.c, e.c) <= u.mv + u.r[1])).length; if (g.sk === "volley") { const L = skillT(T, g).map((e) => ({ e, s: (e.ld ? 2 : 1) + E.filter((q) => dist(q.c, e.c) === 1).length + (e.n <= 3 ? 1 : 0) })).sort((a, b) => b.s - a.s)[0]; if (L && L.s >= 2) return skill(T, g, L.e); } else if (g.sk === "swarm" ? skillT(T, g).length >= 2 : nr >= (g.sk === "guard" || g.sk === "jam" ? 3 : 2)) { const r = skill(T, g); if (r) return r; } }
   const L = live(T, sd).filter((u) => !u.act && mine(T.G[u.g])).sort((a, b) => PRI[a.k] - PRI[b.k] || a.id - b.id); if (!L.length) return null; const E = live(T, 1 - sd), me0 = T.U[0]; let best = null;
-  if (L[0].k === "tra") {   // 수송함은 싸우지 않고 오른쪽 끝으로 달아난다
+  if (L[0].k === "tra") {   // 수송함은 싸우지 않고 오른쪽 끝으로 도망감
     const u = L[0], R = reach(T, u); let b = null; for (const c in R) if (!R[c].x) { const s = (c % W) * 2 - Math.abs(((c / W) | 0) - 3) * 0.1 - R[c].t * 0.01; if (!b || s > b.s) b = { c: +c, s }; } const P = b && b.c !== u.c ? move(T, u, b.c) : null; wait(T, u); if (u.c % W === W - 1) { u.esc = u.n; u.n = 0; } check(T); return { t: "mv", u: u.id, p: P };
   }
   const threat = (c, u) => E.reduce((s, e) => s + (dist(e.c, c) <= e.mv + e.r[1] ? 0.32 * power(T, e, u, e.c, c) : 0), 0);
