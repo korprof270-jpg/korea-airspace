@@ -1837,11 +1837,12 @@ export class UI {
         <button class="primary"${window.innerHeight < 560 ? ' style="grid-column:1/-1"' : ""} data-a="resume">계속하기</button>
         
         ${s && s.mode.demoKey ? `<button data-a="replay">🎬 시범 다시 보기</button>` : ""}
-        ${s && s.cfg.pvp ? "" : `<button data-a="restart">다시 시작</button>`}
+        ${s && (s.cfg.pvp || s.cfg.mode === "fleetwar") ? "" : `<button data-a="restart">다시 시작</button>`}
         <button data-a="unstick">기체 리셋</button>
         <button data-a="go" data-v="settings">설정</button>
         <button data-a="go" data-v="help">조작법</button>
-        <button data-a="quit">${s && s.cfg.pvp ? "경기 나가기" : "메인 메뉴로"}</button>
+        ${s && s.cfg.mode === "fleetwar" ? `<button data-a="go" data-v="fwmap">전장 지도</button>` : ""}
+        <button data-a="quit">${s && s.cfg.pvp ? "경기 나가기" : s && s.cfg.mode === "fleetwar" ? "퇴각" : "메인 메뉴로"}</button>
       </div>${s && s.cfg.net ? `<p class="muted" style="font-size:12px">온라인 경기는 멈추지 않습니다 — 기체는 제자리 비행 중</p>` : ""}</div></div>`;
   }
   a_resume() { this.game.resume(); }

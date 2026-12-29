@@ -95,7 +95,7 @@ const PAL = [
   { hull: 0xa3abb3, dark: 0x4a525b, trim: 0x64788c, acc: 0x4fd8ff, gl2: 0xffe2b0, deck: 0x6d757d },
   { hull: 0x77675c, dark: 0x3a322f, trim: 0x84402e, acc: 0xff5a30, gl2: 0xffa860, deck: 0x51463f },
 ];
-class Parts {
+export class Parts {
   constructor(lod = 1) { this.h = []; this.hc = []; this.g = []; this.gc = []; this.lod = lod; }
   _a(geo, col, glow) { (glow ? this.g : this.h).push(geo); (glow ? this.gc : this.hc).push(col); return this; }
   box(w, h, l, x, y, z, col, glow, rot) { const g = new THREE.BoxGeometry(w, h, l); if (rot) g.applyMatrix4(_m.makeRotationFromEuler(_e.set(rot[0], rot[1], rot[2]))); g.translate(x, y, z); return this._a(g, col, glow); }
@@ -773,6 +773,8 @@ export class SpaceBattle {
         for (let i = 0; i < n; i++) this.later.push({ t: 0.25 + i * (e.k === "sta" ? 0.35 : 0.22), x: s.x + (hsh(e.id + i, 1) - 0.5) * r * 1.3, y: s.y + (hsh(e.id + i, 2) - 0.5) * r * 0.4, z: s.z + (hsh(e.id + i, 3) - 0.5) * r * 1.3, size: r * (0.5 + 0.5 * hsh(i, e.id)) });
         if (s.dmg) s.dmg.forEach((h, i) => { this._at(s, h.x, h.y, h.z, _v); this.later.push({ t: 0.05 + i * 0.16, x: _v.x, y: _v.y, z: _v.z, size: r * 0.55 }); });   // 부서졌던 자리부터 차례로 터진다
         this.debris(s.x, s.y, s.z, e.k === "des" ? 14 : 30, r * 0.09, r * 1.3);
+      } else if (e.t === "rise") {   // 보스가 다시 일어난다: 선체 곳곳이 차례로 터지고 장갑이 떨어져 나간다
+        const s = S[e.id], r = s.r; this.ring(s.x, s.y, s.z, r * 1.2); this.debris(s.x, s.y, s.z, 20, r * 0.1, r); for (let i = 0; i < 8; i++) this.later.push({ t: i * 0.24, x: s.x + (hsh(e.id + i, 1) - 0.5) * r * 1.4, y: s.y + (hsh(e.id + i, 2) - 0.5) * r * 0.4, z: s.z + (hsh(e.id + i, 3) - 0.5) * r * 1.4, size: r * 0.7 });
       } else if (e.t === "rock") {   // 바위에 부딪힘: 먼지가 일고 선체가 파인다
         const s = S[e.id], n = Math.round((e.brk ? 14 : 8) * this.Q.fxm); for (let i = 0; i < n; i++) { const a = hsh(i, e.rk) * PI * 2, c = (hsh(i + 4, e.rk) - 0.5) * 2, v = e.r * (0.25 + hsh(i + 8, 3) * 0.6); this.spr(1, e.x, e.y, e.z, Math.cos(a) * v, c * v, Math.sin(a) * v, 3.4, e.r * 0.25, e.r * 1.1, 0x6a6158, 0.5, 1.1); }
         this.debris(e.x, e.y, e.z, e.brk ? 22 : 9, e.r * (e.brk ? 0.22 : 0.07), e.r * 0.9);

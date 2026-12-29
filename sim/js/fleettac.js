@@ -17,7 +17,7 @@ export const KIND = {
   sta: { n: "요새", a: 8.5, d: 10, mv: 0, r: [1, 2], ds: "움직이지 않는다. 무너뜨리면 이긴다" },
   dep: { n: "기지", a: 5, d: 8, mv: 0, r: [1, 1], ds: "움직이지 않는다. 부수면 이긴다" },
   tur: { n: "포탑", a: 8, d: 5.5, mv: 0, r: [1, 3], ds: "움직이지 않는다. 세 칸까지 포격한다" },
-  tra: { n: "수송함", a: 2.5, d: 7, mv: 2, r: [1, 1], ds: "오른쪽 끝으로 달아난다" },
+  tra: { n: "수송함", a: 2.5, d: 10, mv: 1, r: [1, 1], ds: "오른쪽 끝으로 달아난다" },
   col: { n: "정거장", a: 4, d: 8.5, mv: 0, r: [1, 2], ds: "지켜야 할 곳. 무너지면 진다" },
 };
 // 습격으로 얻는 장비: 그 전쟁이 끝날 때까지 내 함대에 붙는다
@@ -99,7 +99,7 @@ function posts(T, s) {
   const add = (sd, nm, L, ow, K) => { const g = T.G.length; T.G.push({ sd, fid: -20 - g, own: ow, nm, fl: "", cm: null, sk: "guard", cd: 99, auto: sd ? 0 : 1, out: 0, m: 0, buff: "", nf: 1, post: 1 }); for (const [k, c, r, key] of L) { const Q = KIND[k]; let t = r * W + c; if (T.tr[t] === 3) T.tr[t] = 0; if (at(T, t)) { const o = at(T, t); o.c = -1; o.c = near(T, t === c + r * W ? t + (sd ? -1 : 1) : t); } T.tr[t] = 0; T.U.push({ id: T.U.length, g, sd, k, n: MAXN, c: t, a: Q.a * K, d: Q.d * K, mv: Q.mv, r: Q.r, mvd: 0, act: 0, gd: 0, ld: false, key: key ? 1 : 0 }); T.G[g].m += MAXN; } }, K = s.pk || 1;
   if (T.op === "siege") for (const u of T.U) if (u.bs !== undefined) u.key = 1;   /* 요새를 지키는 보스도 무너뜨려야 한다 */
   if (T.op === "siege") add(1, s.pn || "요새 수비대", [["sta", W - 1, 3, 1], ...TP], own, K); else if (T.op === "base") add(1, "기지 수비대", [["dep", 9, 3, 1], ...TP], own, K);
-  else if (T.op === "cut") add(1, "수송 선단", [["tra", 6, 1, 1], ["tra", 7, 3, 1], ["tra", 6, 5, 1]], own, K); else if (T.op === "save") add(0, s.sn || "아군 정거장", [["col", 1, 3, 1]], s.so || 1, 1);
+  else if (T.op === "cut") add(1, "수송 선단", [["tra", 7, 1, 1], ["tra", 8, 3, 1], ["tra", 7, 5, 1]], own, K); else if (T.op === "save") add(0, s.sn || "아군 정거장", [["col", 1, 3, 1]], s.so || 1, 1);
 }
 // 습격으로 얻은 장비를 내 함대에 붙이고, 올 지원을 적어 둔다
 function perks(T, s) {

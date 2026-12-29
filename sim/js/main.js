@@ -13,6 +13,7 @@ import "./modes/strike.js";   // 서바이벌 · 돌파 작전 (맵마다 작전
 import "./modes/raid.js";   // 레이드 · 우주 전쟁 (1시간 공동 보스전, 참가·관전)
 import "./modes/dronetag.js";   // 드론 태그 (링 점령전, 15단계)
 import "./modes/planetwar.js";   // 점령전: 행성 지역을 드론으로 빼앗는다
+import "./modes/fleetwar.js";   // 행성 함대전: 드론으로 참가한다 (fleetwarui.js a_drgo → 이 모드)
 import { UI } from "./ui.js";
 import { PadUI } from "./padui.js";
 import { Perf } from "./perf.js";
@@ -315,7 +316,7 @@ class Game {
       this.input.update(dt);                             // 게임패드 메뉴 입력·일시정지 버튼
       if (this.input.take("pause")) this.resume();
       this.input.flush();
-      this.draw(s.world.scene, s.camera, s.world.bloom, s.world.exposure);
+      if (!(this.ui.fwMapFrame && this.ui.fwMapFrame(dt))) this.draw(s.world.scene, s.camera, s.world.bloom, s.world.exposure);
     } else {
       this.input.update(dt);
       this.input.flush();
