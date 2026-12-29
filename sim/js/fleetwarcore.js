@@ -1,9 +1,10 @@
 // 함대전 (미션 모드 "fleetwar") — 규칙과 전투 계산만 둔다. 화면·3D 와 무관 (fleetwarui.js · fleetwarmap.js · fleetwarholo.js · fleettacview.js · tools/dev/fleetwar-bot.mjs 가 쓴다)
-//  · 태양계 전쟁(war): 행성 일곱의 겉면 칸 + 그 사이를 채우는 육각 우주 칸(mapOf)이 전장 하나. 우리 · 휴마 연합 나라들 · 기계제국이 땅을 나눠 갖고 시간이 흐르는 대로 모두 함께 움직인다(warStep)
+//  · 태양계 전쟁(war): 행성 일곱의 겉면 칸 + 그 사이를 채우는 육각 우주 칸(mapOf)이 전장 하나. 우리 · 휴마 연합 나라들 · 기계제국이 땅을 나눠 갖고 턴을 넘길 때마다 모두 함께 움직인다(warStep)
 //    내 함대 하나에만 명령한다(command: 이동 · 공격 · 방어 · 매복 · 폭격). 나머지 함대는 특징에 따라 스스로 움직인다. 이동 시간은 기동력과 땅에 따라 다르고(stepT), 옆이나 뒤에서 치면 더 세다(sideOf · FLK)
 //    기계제국 본거지를 무너뜨리면 승리, 우리 기지를 뺏기거나 30분(WAR_T)이 지나면 패배. 이기면 다음 전쟁이 한 단계 어렵고 판도 새로 짜인다(finishWar). 함대 강화와 점수는 이어진다
 //    기계제국은 모두의 적이다. 나라와는 우리가 하기에 따라 동맹 · 중립 · 적대가 된다(rel). 나라마다 함대 수 · 역할 · 능력치가 다르다(fleetform.js NATIONS · ROLES)
-//  · 우리 편의 싸움에 드론으로 참전하면 초대규모 함대전(B: 양 진영 대형함 수십 척 + 전투기 수백 기). 플레이어는 FPV 드론으로 직접 싸운다(modes/fleetwar.js). 함선 약점(포탑·엔진·실드 발생기·함교) 파괴가 격침에 보태진다
+//  · 내 함대가 적 함대와 맞닿으면 시간이 멈추고 전투판으로 들어간다(ctSpec → fleettac.js → ctEnd). 화면은 턴마다 TN 초씩만 흘린다
+//  · B(makeBattle · step)는 점령전의 하늘 싸움과 규칙 점검이 쓰는 큰 함대 전투다. 함선 약점(포탑·엔진·실드 발생기·함교) 파괴가 격침에 보태진다
 //    구역 전투는 시나리오(SCEN)대로 2~4단계로 진행 — 지원 함대 워프·측면 매복·거대 기함 출현·아군 대함대 도착 같은 반전과, 제한 시간 안에 중계함/보급선/비컨/재머를 부수면 상황이 바뀌는 분기(타임어택)가 있다
 //  · 아군 기함 주포 지원(집속 레이저): 표적을 지시하면 충전 → 발사. 구역당 1~3회
 //  · 저장: records.fleetwar (v 19 — 그전 저장은 버리고, 행성별로 싸우던 저장은 함대 강화만 남기고 새 전쟁으로 연다). 드론 전투는 저장하지 않는다(나가면 그 싸움은 하던 대로 이어진다)
@@ -525,12 +526,12 @@ export function ctOps(s) { if (s.pir) return ["front"]; const v = (L) => L.reduc
 export const ctAuto = (O) => { const s = ctSpec(O); if (!s) { O.ct = null; return null; } const T = TC.autoRun(TC.makeTac({ ...s, op: "front" })); ctEnd(O, T); return T; };
 // 전투판의 결과를 지도에 옮긴다
 export function ctEnd(O, T) {
-  const q = O.ct, m = myF(O), C = cellsOf(O); O.ct = null; if (!q || !m) return; const ov = T.over || { win: false, draw: 1 }, L = TC.left(T), me = L[0], te = (Math.floor(O.t / TN + 1e-6) + 1) * TN; m.sf = te; m.od = null; m.path = []; m.fo = m.tg = -1; m.hid = 0; m.ht = O.t; O.bt = O.bt.filter((b) => !b.f.includes(m.id));
-  if (q.pir) { m.n = Math.max(m.m * 0.2, m.n * me.k); if (ov.win) m.n = Math.min(m.m, m.n + m.m * 0.15); xePick(O, ov.win ? "win" : "lose"); return; }
+  const q = O.ct, m = myF(O), C = cellsOf(O); O.ct = null; if (!q || !m) return; const od = m.od, go = () => { if (od && !m.fix && !["at", "amb", "run"].includes(od.k)) command(O, od.k, od.i); };   /* 이기면 가던 길을 마저 간다 */ const ov = T.over || { win: false, draw: 1 }, L = TC.left(T), me = L[0], te = (Math.floor(O.t / TN + 1e-6) + 1) * TN; m.sf = te; m.od = null; m.path = []; m.fo = m.tg = -1; m.hid = 0; m.ht = O.t; O.bt = O.bt.filter((b) => !b.f.includes(m.id));
+  if (q.pir) { m.n = Math.max(m.m * 0.2, m.n * me.k); if (ov.win) m.n = Math.min(m.m, m.n + m.m * 0.15); xePick(O, ov.win ? "win" : "lose"); if (ov.win) go(); return; }
   const flee = (f, k) => { f.n = Math.max(f.m * 0.12, f.n * k); f.ht = O.t; f.hid = 0; f.fo = f.tg = -1; const R = reach(O, f, 200); let t = -1, bt = 1e9; for (const c in R) if (C[c].p >= 0 && allied(O, f.own, O.Z[c].own) && R[c].t < bt) { bt = R[c].t; t = +c; } f.od = t >= 0 ? { k: "run", i: t } : null; f.path = t >= 0 ? pathTo(R, t) : []; };
   for (const g of L.slice(1)) { const f = fById(O, g.id); if (!f || f.fix) continue; const dead = g.out || g.k <= 0.01; if (g.sd) { if (dead) { f.hf = m.id; f.n = 0; fall(O, f); } else if (ov.win) flee(f, g.k * (T.op === "hold" ? 0.5 : 0.8)); else { f.n = Math.max(f.m * 0.15, f.n * g.k); f.ht = O.t; f.sf = te; } } else if (dead) { f.hf = q.e; f.n = 0; fall(O, f); } else f.n = Math.max(f.m * 0.15, f.n * g.k); }
   if (ov.win && T.op === "out") { m.n = Math.max(m.m * 0.5, m.n * me.k); m.c = O.cap[ME] ?? m.c; m.nx = -1; EV(O, { t: "warp", c: m.c, own: ME }); O.pt += 5; loot(O, 1.2); }
-  else if (ov.win) { m.n = T.op === "hold" ? m.m : Math.min(m.m, Math.max(m.m * 0.35, m.n * me.k + m.m * 0.2)); O.pt += 4; loot(O, T.op === "hold" ? 1.4 : 1); }
+  else if (ov.win) { m.n = T.op === "hold" ? m.m : Math.min(m.m, Math.max(m.m * 0.35, m.n * me.k + m.m * 0.2)); O.pt += 4; loot(O, T.op === "hold" ? 1.4 : 1); go(); }
   else if (ov.draw) { m.n = Math.max(m.m * 0.15, m.n * me.k * (ov.why === "ret" ? 0.85 : 1)); m.sf = te + TN; const b = C[m.c].adj.filter((j) => C[j].p < 0 && open(O, m, j, C) && !O.F.some((f) => !f.fix && f.c === j)).sort((x, y) => V.len(V.sub(C[y].pos, C[fById(O, q.e).c].pos)) - V.len(V.sub(C[x].pos, C[fById(O, q.e).c].pos)))[0]; if (b !== undefined) m.c = b; note(O, "교전에서 물러났다", -1, m.c); }
   else { m.hf = q.e; m.n = 0; fall(O, m); O.pt += 3; } look(O); judge(O);
 }
@@ -598,7 +599,7 @@ function advise(O, C) {
 //  우주 칸 곳곳에 일이 숨어 있다. 내 함대가 STEPN 칸 안으로 다가가면 무슨 일인지 보이고, 그 칸에 들어서면 고를 때까지 시간이 멈춘다(O.xq)
 //  O.xe = [{ i 칸, k 종류, w 관련된 나라, s 보인다 }] · O.xq 지금 고르고 있는 이벤트
 export const STEPN = 3, XEV = {
-  pir: { n: "우주 해적", c: 0xff8a4a, d: "해적선이 길을 막고 통행료를 내라고 한다.", o: [["fight", "직접 나간다", "해적선단과 맞붙는다. 이기면 전투 포인트와 전리품"], ["push", "함대로 밀어낸다", "배를 15% 잃는다. 전투 포인트 +10"], ["pay", "통행료를 낸다", "전투 포인트 −8"]] },
+  pir: { n: "우주 해적", c: 0xff8a4a, d: "해적선이 길을 막고 통행료를 내라고 한다.", o: [["fight", "맞서 싸운다", "해적선단과 맞붙는다. 이기면 전투 포인트와 전리품"], ["push", "함대로 밀어낸다", "배를 15% 잃는다. 전투 포인트 +10"], ["pay", "통행료를 낸다", "전투 포인트 −8"]] },
   rep: { n: "떠돌이 수리함", c: 0x7dffb0, d: "수리함 한 척이 일감을 찾고 있다. 한 가지만 부탁할 수 있다.", o: [["fix", "배를 고친다", "병력 +45%"], ["gun", "함포를 손본다", "5턴 동안 공격 +25%"]] },
   ast: { n: "소행성 무리", c: 0xc8b08a, d: "바위가 떼로 날아온다.", o: [["wait", "지나갈 때까지 기다린다", "한 턴 멈춘다. 잃는 배는 없다"], ["dash", "뚫고 지나간다", "절반은 멀쩡하고, 절반은 배를 18% 잃는다"], ["dig", "함포로 부순다", "배를 6% 잃는다. 전투 포인트 +8"]] },
   amb: { n: "기계제국 습격", c: 0xff5a48, d: "숨어 있던 기계제국 함대가 뒤를 잡았다.", o: [["meet", "뱃머리를 돌려 맞선다", "적 함대 하나와 싸운다. 전투 포인트 +10"], ["flee", "온 길로 물러난다", "배를 10% 잃고 싸움은 피한다"]] },
