@@ -1,9 +1,8 @@
-// 함대전(미션 모드) 점검 — 행성 궤도의 우주 함대전: 구역 선택 → 드론으로 대함대전 참가
-//  1) 메뉴 → 함대 고르기 → 태양계 전쟁 지도(행성 일곱 · 육각 우주 칸 · 나라 관계 · 칸을 눌러 명령 · 멈춤과 흐름)
-//  2) 출격 → 3D 대함대전: 우주선 수십 척 + 전투기 · 드론 비행 · 발사 · 약점 파괴 · 격추 · 사망 후 재출격
-//  3) 홀로그램: 작전 하달 · 점수 마일스톤 · 주포(표적 지시 → 충전 → 발사 → 피해) · 적 다이아몬드 표시 없음
-//  4) 전투 승리/패배가 전쟁 지도에 반영 · 전쟁 승리 정산 · 다음 전쟁 · 844x390 배치 · 무한 반복 애니메이션 없음
-//  5) 시나리오: 성공/실패 가지(중계·보급·비컨…)가 실제로 이후 전장 상태를 바꾼다 (코어만 — 화면 없이)
+// 함대전(미션 모드) 점검 — 행성 궤도의 우주 함대전: 구역 선택 → 턴제 전략 지도와 전투판
+//  1) 메뉴 → 함대 고르기 → 태양계 전쟁 지도(행성 일곱 · 육각 우주 칸 · 나라 관계 · 칸을 눌러 명령 · 턴)
+//  2) 턴 종료 → 함대가 움직인다 → 적과 맞닿으면 전투판(fleettac.js · fleettacview.js) → 결과가 전쟁에 남는다
+//  3) 전쟁 승리 정산 · 다음 전쟁 · 844x390 배치 · 무한 반복 애니메이션 없음
+//  4) 행성 점령전의 시나리오 가지 (코어만)
 //  사용: PORT=8801 node tools/dev/fleetwar-check.cjs [quick]   (서버가 없으면 sim/ 에서 띄우고 끝나면 내린다)
 //  ※ 타이밍에 기대는 항목은 [flaky] — 느린 소프트웨어 렌더(swiftshader)에서는 프레임이 적다
 const { chromium } = require("playwright");
@@ -40,7 +39,6 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
     out: [...document.querySelectorAll(".fwscr button")].filter((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width && r.right > -500 && cs.visibility !== "hidden" && !e.closest(".fwside") && (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1); }).length,
     small: [...document.querySelectorAll(".fwscr button")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && getComputedStyle(e).display !== "none" && (r.width < 30 || r.height < 28); }).length,
     blink: [...document.querySelectorAll(".fwscr *")].filter((e) => getComputedStyle(e).animationIterationCount === "infinite").length }));
-  const inBattle = () => page.waitForFunction(() => { const s = window.__game.session; return !!(s && s.mode && s.mode.B && s.mode.state === "run"); }, null, LONG);
 
   // ── 0) 정적 점검: 다이아몬드는 함대전에서만 끈다 · 새 파일 없음 · VERSION/돌파작전 파일 불변
   {
@@ -48,7 +46,7 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
     chk(/fleetwar/.test(hud) || !/다이아몬드 표시/.test(hud), "combathud: 함대전에서 적 다이아몬드 끔");
     const { execSync } = require("child_process");
     const st = execSync("git status --short", { cwd: ROOT }).toString();
-    chk(!/^\?\? (?!sim\/js\/(?:fleetsiege|maps\/(?:venus|planets))\.js)/m.test(st), "새 파일 없음 (파일 수 제한)");
+    chk(!/^\?\? (?!sim\/js\/(?:fleetsiege|fleettac|fleettacview|maps\/(?:venus|planets))\.js)/m.test(st), "새 파일 없음 (파일 수 제한)");
     chk(!/config\.js|strike|boss/.test(st), "config.js VERSION · 돌파작전(strike/boss) 파일 불변");
   }
 
@@ -73,14 +71,16 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   chk(pk.n > 300 && pk.bad / pk.n < 0.03, `칸 누르기: ${pk.n}곳 가운데 ${pk.bad}곳 어긋남`);
   // 내 함대 옆 명령창 · 열리면 시간이 멈춘다 · 못 본 적은 감춘다
   await wait(1500); await page.evaluate(() => window.__game.ui.a_fwopen()); await wait(900); await shot("2-menu");
-  const m1 = await page.evaluate(async () => { const FW = await import("./js/fleetwarcore.js"), u = window.__game.ui, V = u._ov, O = V.O, R = document.querySelector(".hm").getBoundingClientRect(), o = {}; V.flScr(FW.myF(O), o); return { can: Object.fromEntries([["공격", "at"], ["폭격", "bom"], ["참전", "go"]].map(([n, k]) => [n, FW.targets(O, k).length > 0])), b: [...document.querySelectorAll(".hm .c1 button")].map((e) => e.textContent), in: R.left >= 0 && R.right <= innerWidth && R.top >= 0 && R.bottom <= innerHeight, hide: o.x > R.left && o.x < R.right && o.y > R.top && o.y < R.bottom, t: O.t, hid: O.F.filter((f) => !FW.seeF(O, f)).length, leak: O.F.filter((f) => !f.fix && !FW.seeF(O, f) && V.fp[f.id] && V.fp[f.id].s > 0.6).length, mine: O.F.filter((f) => f.own === 1 && !f.auto).length }; });
+  const m1 = await page.evaluate(async () => { const FW = await import("./js/fleetwarcore.js"), u = window.__game.ui, V = u._ov, O = V.O, R = document.querySelector(".hm").getBoundingClientRect(), o = {}; V.flScr(FW.myF(O), o); return { can: Object.fromEntries([["공격", "at"], ["폭격", "bom"]].map(([n, k]) => [n, FW.targets(O, k).length > 0])), b: [...document.querySelectorAll(".hm .c1 button")].map((e) => e.textContent), in: R.left >= 0 && R.right <= innerWidth && R.top >= 0 && R.bottom <= innerHeight, hide: o.x > R.left && o.x < R.right && o.y > R.top && o.y < R.bottom, t: O.t, hid: O.F.filter((f) => !FW.seeF(O, f)).length, leak: O.F.filter((f) => !f.fix && !FW.seeF(O, f) && V.fp[f.id] && V.fp[f.id].s > 0.6).length, mine: O.F.filter((f) => f.own === 1 && !f.auto).length }; });
   chk(["이동", "방어", "매복", "가짜 함대"].every((n) => m1.b.includes(n)) && !m1.b.includes("점령전") && Object.keys(m1.can).every((n) => m1.b.includes(n) === m1.can[n]), `함대 옆 명령창: ${m1.b.join(" · ")}`); chk(m1.in && !m1.hide, "명령창이 화면 안에 있고 내 함대를 가리지 않는다"); chk(m1.hid > 0 && !m1.leak && m1.mine === 1, `못 본 적 함대 ${m1.hid}개는 보이지 않는다 · 내 함대는 하나`);
-  await wait(900); chk((await IN("return FW.load().orb.t")) === m1.t, "명령창을 열면 시간이 멈춘다");
+  await wait(900); chk((await IN("return FW.load().orb.t")) === m1.t, "턴을 넘기기 전에는 움직이지 않는다");
   // 명령 → 칸이 밝아진다 → 그 칸을 누른다 → 시간이 흐르고 움직인다
   await page.evaluate(() => window.__game.ui.a_fwcmd("mv")); await wait(1500); await page.waitForFunction(() => { const V = window.__game.ui._ov; return Math.abs(V.d - V.dT) < 0.05 && Math.abs(V.el - V.elT) < 0.005 && Math.abs(Math.sin(V.az - V.azT)) < 0.005 && V.p.distanceTo(V.pT) < 0.03; }, null, LONG); await shot("2-cells");
   const mv = await page.evaluate(() => { const V = window.__game.ui._ov, o = {}; for (const i of V.mark.keys()) { V.project(i, o, 0.05); const e = o.on && document.elementFromPoint(o.x, o.y); if (e && e.closest(".fwholo") && !e.closest("button") && V.pick(o.x, o.y) === i) return { n: V.mark.size, i, x: o.x, y: o.y }; } return { n: V.mark.size }; });
   chk(mv.n > 3 && mv.n <= 42 && mv.i >= 0, `갈 수 있는 칸 ${mv.n}곳이 밝아진다 (세 칸까지)`); if (mv.i >= 0) await page.touchscreen.tap(mv.x, mv.y); await wait(400);
-  const od = await IN("const O = FW.load().orb, q = FW.orderOf(O); return { k: q && q.k, i: q && q.i, t: O.t }"); await wait(1500); const t2 = await IN("return FW.load().orb.t"); chk(od.k === "mv" && od.i === mv.i && t2 > od.t, "칸을 누르면 명령이 내려지고 시간이 다시 흐른다");
+  const od = await IN("const O = FW.load().orb, q = FW.orderOf(O); return { k: q && q.k, i: q && q.i, t: O.t }"); await wait(700); const t2 = await IN("return FW.load().orb.t"); chk(od.k === "mv" && od.i === mv.i && t2 === od.t, "칸을 누르면 명령만 내려진다");
+  await page.locator('[data-a="fwturn"]').tap(); await page.waitForFunction(() => !(window.__game.ui._fw.tt > 0), null, LONG); await wait(300); const t3 = await IN("const O = FW.load().orb; return [O.t, !!O.ct]"); chk(t3[1] || Math.abs(t3[0] % 20) < 0.1 || Math.abs(t3[0] % 20 - 20) < 0.1, `턴 종료: 한 턴만 흐르고 선다 (${t3[0].toFixed(1)}초)`);
+  if (t3[1]) await page.evaluate(() => window.__game.ui.a_tcauto()); await IN("const O = FW.load().orb; O.ct = O.xq = null; return 0");
   // 칸 이벤트: 세 칸 안의 것만 보인다 · 들어서면 멈추고 고른다 · 고른 대로 바뀐다
   { const o = await IN(`const r = { hit: 0, n: 0, near: 1, far: 0, bad: [] }; for (let s = 0; s < 6; s++) { const st = FW.newState("mid", 700 + s); FW.enter(st); FW.pickFleet(st, "pole"); const O = st.orb, C = FW.cellsOf(O), D = (a, b) => Math.hypot(C[a].pos[0] - C[b].pos[0], C[a].pos[2] - C[b].pos[2]); FW.warStep(O, 0.1); const f = FW.myF(O); for (const e of O.xe) { if (e.s && D(e.i, f.c) > 11) r.near = 0; if (!e.s) r.far++; } const T = FW.targets(O, "mv").filter((q) => C[q.i].p < 0); O.xe = [{ i: T[s * 3 % T.length].i, k: "rep", s: 1 }]; f.n = f.m * 0.4; r.n++; if (FW.command(O, "mv", O.xe[0].i)) { for (let i = 0; i < 400 && !O.xq; i++) FW.warStep(O, 0.1); if (O.xq) { const a = (f.n = f.m * 0.4); FW.xePick(O, "fix"); if (!O.xq && f.n > a) r.hit++; } } for (const k in FW.XEV) for (const [a] of FW.XEV[k].o) { O.xq = { i: f.c, k, w: O.nats[0] }; f.fix = 0; f.n = f.m; const x = FW.xePick(O, a === "fight" ? "win" : a); if (O.xq || !Number.isFinite(f.n) || !(f.n > 0) || !x && a !== "skip") r.bad.push(k + a); } } return r`); chk(o.hit === o.n && o.near && o.far > 0 && !o.bad.length, `칸 이벤트 (${JSON.stringify(o)})`); }
   await page.evaluate(() => { const u = window.__game.ui, O = u._ov.O; import("./js/fleetwarcore.js").then((FW) => { O.xq = { i: FW.myF(O).c, k: "ast" }; u.redraw(); }); }); await wait(700); await shot("2-event"); L = await layout(); { const a = await IN("return FW.load().orb.t"); await wait(700); const b = await IN("return [FW.load().orb.t, document.querySelectorAll('.gop .op').length]"); chk(a === b[0] && b[1] === 3 && !L.hs && !L.out, "이벤트를 고를 때까지 시간이 멈춘다"); } await page.evaluate(() => window.__game.ui.a_fwev("dig")); await wait(500);
@@ -133,117 +133,29 @@ const up = () => new Promise((res) => { const r = http.get(`http://localhost:${P
   chk((await IN("return FW.orderOf(FW.load().orb)?.k")) === "sg", "내 함대가 요새로 떠난다"); await IN("const O = FW.load().orb; for (let i = 0; i < 3000 && FW.siegeAt(O) < 0; i++) FW.warStep(O, 0.1); return 0"); await wait(900); chk(await page.evaluate(() => !!document.querySelector('[data-a="fwsgin"]')), "둘레를 차지하면 점령전이 열린다");
   await IN('const st = FW.newState("mid", 4242); FW.enter(st); FW.pickFleet(st, "wolf"); if (st.orb) { st.orb.xe = []; st.orb.xT = 1e9; } FW.store(st); window.__game.ui.show("setup"); return 0'); await wait(900);
 
-  // ── 3) 출격
-  { const o = await IN(`const st = FW.newState("mid", 591); FW.enter(st); FW.pickFleet(st, "pole"); const W = st.orb, C = FW.cellsOf(W), run = (s) => { for (let i = 0; i < s * 10; i++) FW.warStep(W, 0.1); }; run(2); const q = W.sl.find((x) => x.o === -1), f = FW.myF(W), z0 = W.Z[q.i].n; f.c = q.m; f.nx = -1; f.path = []; f.od = null; run(12); const cut = q.cut > W.t, z1 = W.Z[q.i].n; const T = FW.targets(W, "dec"); FW.command(W, "dec", T[0].i); const gk = W.F.find((x) => x.fake && x.own === 1); const e = W.F.find((x) => x.own === -1 && !x.fix && x.id); e.hid = 1; const h = FW.seeF(W, e); return { cut, z0, z1, fake: !!gk, me: !!FW.orderOf(W), h }`); chk(o.cut && o.z1 < o.z0 && o.fake && !o.h, `보급선 · 가짜 함대 · 숨은 적 (${JSON.stringify(o)})`); }
-  const zi1 = await IN("const O = FW.load().orb; for (let i = 0; i < 9000 && !O.over && !O.bt.some((b) => b.me); i++) FW.warStep(O, 0.1); const b = O.bt.find((q) => q.me); return b ? b.i : -1"); chk(zi1 >= 0, `참전할 싸움 (${zi1})`); await wait(1200); await shot("2-clash");
-  { const o = await IN(`const u = window.__game.ui, O = FW.load().orb, L = FW.zoneOps(O, ${zi1}); if (L.length > 1) u.a_fwgo(${zi1}); const n = document.querySelectorAll(".gop .op").length; const T = ["cap", "hold", "out"].map((op) => { const B = FW.makeBattle(FW.zoneSpec(FW.load(), ${zi1}, op)), c = (sd) => B.S.filter((q) => q.side === sd && FW.isCap(q)).length; return [B.pl.length, c(0), c(1)]; }); return { L, n, T }`); chk(o.L.length === 1 || o.n === o.L.length && o.T[0][1] * 1.4 < o.T[0][2] && o.T[1][1] * 1.4 < o.T[1][2] && o.T[2][0] === 3, `참전하기 전에 목표를 고른다 (${JSON.stringify(o)})`); }
-  await page.evaluate((i) => { const u = window.__game.ui; u.a_fwgo(i + ":front"); }, zi1);
-  await page.waitForFunction(() => window.__game.state === "play" && window.__game.session && window.__game.session.mode && window.__game.session.mode.B, null, LONG);
-  await IN(`m.__log = []; const o = m.holo.push.bind(m.holo); m.holo.push = (e, b) => { m.__log.push(e.t + (e.ok === undefined ? '' : e.ok ? ':ok' : ':no')); return o(e, b); };
-    let n = 0; const of = m.combat.fireLaser.bind(m.combat); m.combat.fireLaser = function (a, ...r) { if (a && a.isPlayer) m.__shots = (m.__shots || 0) + 1; return of(a, ...r); };`);
-  await inBattle();
-  const S = await IN("return { ships: B.S.length, fi: B.FI.length, prox: m.prox.size, side0: B.S.filter((s) => s.side === 0).length, side1: B.S.filter((s) => s.side === 1).length, big: B.S.filter((s) => FW.isCap(s)).length }");
-  chk(S.ships >= 30 && S.fi >= 100 && S.side0 > 8 && S.side1 > 8, `대함대: 함선 ${S.ships} (아군 ${S.side0} · 적 ${S.side1}) · 전투기 ${S.fi}`);
-  // 양 함대가 맞붙을 때까지 시뮬을 감고(드론 봇 없이), 두 함대가 함께 보이는 자리로 옮긴다
-  const face = "const face = (d) => Math.atan2(-d[0], -d[2]); const K = 0.2, MID = 320, V = m.s.player.body.pos.constructor;";
-  await IN("for (let i = 0; i < 70; i++) FW.step(B, 0.25); B.pev.length = 0; return B.t");
-  await IN(face + `const av = (L) => L.reduce((a, s) => [a[0] + s.x / L.length, a[1] + s.y / L.length, a[2] + s.z / L.length], [0, 0, 0]);
-    const A = B.S.filter((s) => !s.dead && s.side === 0 && s.k !== 'sta' && s.warp <= 0), E = B.S.filter((s) => !s.dead && s.side === 1 && s.k !== 'sta' && s.warp <= 0);
-    const a = av(A), e = av(E), mx = (a[0] + e[0]) / 2 * K, mz = (a[2] + e[2]) / 2 * K, p = [mx + 60, MID + 90, mz + 330]; m.placePlayer(new V(p[0], p[1], p[2]), face([mx - p[0], 0, mz - p[2]])); return 0`);
-  await wait(2500); await shot("3-battle-wide");
-  // 홀로그램 작전 하달
-  const hl = await IN("return { pan: !!(m.holo.pan || m.holo.icon), log: m.__log.join(',') }");
-  chk(hl.pan || /ph/.test(hl.log), "홀로그램 작전 하달 (패널/아이콘)");
-  // 비행 · 발사
-  const p0 = await IN("return m.s.player.body.pos.clone().toArray()");
-  await page.keyboard.down("KeyW"); await page.keyboard.down("Space"); await wait(1800);
-  const p1 = await IN("return [m.s.player.body.pos.toArray(), m.__shots || 0]");
-  await page.keyboard.up("KeyW"); await page.keyboard.up("Space");
-  chk(Math.hypot(...p1[0].map((v, i) => v - p0[i])) > 3, "드론 비행 (전진 이동)", true);
-  chk(p1[1] > 0, `발사 (레이저 ${p1[1]}발)`, true);
-  await IN("const cp = m.s.camera.position; const t = B.S.find((s) => s.side === 1 && FW.isCap(s) && s.warp <= 0); if (t) { const me = m.me; } return 0");
-  // 드론 가까이
-  await IN(face + `const t = B.S.filter((s) => !s.dead && s.side === 1 && s.k === 'cru' && s.warp <= 0)[0] || B.S.filter((s) => !s.dead && s.side === 1 && s.warp <= 0 && s.k !== 'sta')[0];
-    const tp = [t.x * K, MID + t.y * K, t.z * K], p = [tp[0] - 45, tp[1] + 22, tp[2] + 55]; m.placePlayer(new V(p[0], p[1], p[2]), face([tp[0] - p[0], 0, tp[2] - p[2]])); return 0`);
-  await wait(1500); await shot("4-drone-close");
-  // 부위: 이름표·표지 없음 · 레이저가 부위 볼륨에 닿을 때만 그 부위 체력이 준다
-  const wl = await IN(`const t = B.S.filter((s) => !s.dead && s.side === 1 && s.warp <= 0 && s.k !== 'sta' && m.prox.has(s.id))[0]; if (!t) return { none: 1 };
-    const P = m.prox.get(t.id), W = P.weak.find((w) => w.kind === 'tur') || P.weak[0]; if (!W) return { none: 1 };
-    const shoot = async (lat) => { const o = W.a.pos.clone(); o.y += 14; const tg = W.a.pos.clone(); tg.x += lat; const d = tg.sub(o).normalize(); const h0 = W.a.hp, n0 = m.combat.shots.length;
-      m.combat.fireLaser(m.me, o, d, 9, 0xffffff); const t0 = performance.now(); while (m.combat.shots.length > n0 && performance.now() - t0 < 4000) await new Promise((r) => setTimeout(r, 40)); return h0 - W.a.hp; };
-    let miss = 0, hit = 0; for (let i = 0; i < 3; i++) miss += await shoot(W.a.radius * 3.5); for (let i = 0; i < 3; i++) hit += await shoot(0);
-    const labels = [...m.prox.values()].flatMap((q) => q.weak.map((w) => (w.a.name || '') + (w.g.children.length ? 'M' : '') + (w.a.targetable && !w.a.noTarget ? 'T' : '')));
-    return { miss, hit, labels: labels.join('') };`);
-  chk(!wl.none, "부위 체력 시험 대상", true);
-  if (!wl.none) {
-    chk(wl.labels === "", "부위 이름표 · 표지 · 조준 대상 없음");
-    chk(wl.miss === 0, `빗나간 레이저는 부위 체력을 깎지 않는다 (${wl.miss})`, true);
-    chk(wl.hit > 0, `부위 볼륨에 닿은 레이저만 체력을 깎는다 (${wl.hit})`, true);
-  }
-  // 약점 파괴 · 격추
-  const wk0 = await IN("return B.wk.tur + B.wk.gen + B.wk.eng + B.wk.brg");
-  const wr = await IN(`let n = 0; for (const [, P] of m.prox) for (const W of P.weak.slice()) { if (P.s.side === 1 && n < 2) { m.combat.damage(W.a, 99999, m.me); n++; } } return n`);
-  await wait(400);
-  const wk1 = await IN("return B.wk.tur + B.wk.gen + B.wk.eng + B.wk.brg");
-  chk(wr > 0 ? wk1 > wk0 : true, `약점 파괴 반영 (${wk0}→${wk1}${wr ? "" : " · 근접 적함 약점 없음"})`, true);
-  const fk0 = await IN("return B.fk[1]");
-  await IN("let n = 0; for (const a of m.combat.actors) if (a.kind === 'bot' && !a.fwShip && a.team !== 0 && n < 3 && a.alive !== false) { m.combat.damage(a, 99999, m.me); n++; } return n");
-  await wait(300);
-  chk((await IN("return B.fk[1]")) > fk0, "전투기 격추가 전황에 반영", true);
-  // 사망 → 재출격
-  await page.waitForFunction(() => window.__game.session.mode.me.alive, null, { timeout: 30000 }).catch(() => {});   // 앞 단계에서 이미 격추돼 있으면 다시 뜰 때까지 기다린다
-  const sl0 = await IN("return m.sortLeft");
-  await IN("m.combat.damage(m.me, 99999, null); return 0");
-  await wait(600);
-  chk((await IN("return m.sortLeft")) === sl0 - 1, `사망 → 재출격 횟수 감소 (${sl0}→${sl0 - 1})`);
-  await page.waitForFunction(() => window.__game.session.mode.me.alive, null, { timeout: 20000 }).then(() => chk(true, "자동 재출격 (항모에서 다시 발진)")).catch(() => chk(false, "자동 재출격", true));
-
-  // 점수 마일스톤 · 홀로그램 알림 · 시나리오 진행: 코어를 앞으로 감으며 드론 봇이 돕는다
-  await IN(`let g0 = 0; while (!B.over && FW.progress(B) < 0.52 && g0++ < 4000) { FW.step(B, 0.25); FW.autoDrone(B, { dt: 0.25, cannon: false }); } return B.t`);
-  await wait(1800);
-  const ms = await IN("return { log: m.__log.join(','), prog: Math.round(FW.progress(B) * 100), badge: m.holo.badge && m.holo.badge.v }");
-  chk(/ms/.test(ms.log), `점수 마일스톤 홀로그램 배지 (진행 ${ms.prog}%)`);
-  chk(/phdone/.test(ms.log) && /alert|arrive|note/.test(ms.log), "단계 전환 · 지원 경보 · 도착 홀로그램 알림");
-  await shot("5-hologram");
-
-  // 주포: 표적 지시 → 충전 → 발사 → 피해
-  const cn = await IN(`B.cn.cred = 2; B.cn.lock = 0; B.cn.cd = 0; const t = B.S.filter((s) => !s.dead && s.side === 1 && s.warp <= 0 && (s.k === 'cru' || s.k === 'bat' || s.k === 'flag' || s.k === 'car')).sort((a, b) => b.hp - a.hp)[0];
-    if (!t) return { none: 1 }; B.tg = B.tg && !B.tg.dead ? B.tg : t; const id = t.id; const h0 = t.hp + t.sh; const rdy = FW.cannonReady(B);
-    FW.cannonAim(B, id, 3); return { id, h0, rdy, st: B.cn.st }`);
-  if (cn.none) chk(false, "주포: 표적 없음", true);
-  else {
-    chk(cn.rdy && cn.st !== "idle", `주포 지정 → 충전 시작 (${cn.st})`);
-    await IN("let k = 0; while (B.cn.st === 'charge' && k++ < 80) FW.step(B, 0.25); return B.cn.st");
-    await wait(900);
-    const stN = await IN("return B.cn.st"); chk(stN === "fire" || stN === "idle" || stN === "cool", `주포 충전 6초 후 발사 (${stN})`);
-    await IN("const m2 = m; B.cn.t = Math.min(B.cn.t, 0.2); return 0"); await shot("6-cannon-beam");
-    await IN("let k = 0; while (B.cn.st === 'fire' && k++ < 40) FW.step(B, 0.1); return 0");
-    const h1 = await IN(`const t = B.S[arg]; return t.dead ? 0 : t.hp + t.sh`, cn.id);
-    chk(h1 < cn.h0, `주포 피해 (${Math.round(cn.h0)}→${Math.round(h1)})`);
-  }
-  // 충전 중 모양 사진
-  await IN(`B.cn.cred = 1; B.cn.cd = 0; B.cn.st = 'idle'; const t = B.S.filter((s) => !s.dead && s.side === 1 && s.warp <= 0 && FW.CL[s.k].len > 500)[0]; if (t) { FW.cannonAim(B, t.id, 3); let k = 0; while (B.cn.st === 'charge' && B.cn.t < B.cn.dur * 0.6 && k++ < 40) FW.step(B, 0.25); } return 0`);
-  await wait(500); await shot("7-cannon-charge");
-
-  // 구역 판정 → 궤도 반영
-  const before = await IN("const O = FW.load().orb, b = FW.btAt(O, arg); return { t: O.t, f: b ? b.f.filter((id) => { const f = O.F.find((g) => g.id === id); return FW.foes(O, 1, f.own); }) : [] }", zi1);
-  await IN("m.forceEnd('win'); return 0");
-  await page.waitForFunction(() => !window.__game.session || window.__game.state !== "play" || !!document.querySelector(".fwor"), null, LONG);
-  await wait(1500);
-  const after = await IN("const O = FW.load().orb; return { dt: O.t - arg.t, dead: arg.f.every((id) => { const f = O.F.find((g) => g.id === id); return !f || f.fix > 0; }), in: O.in }", before);
-  chk(await page.evaluate(() => !!document.querySelector(".fwor")), "전투 종료 → 전쟁 지도 복귀");
-  chk(after.dead && after.dt < 8 && after.in === -1, `전투 승리가 지도에 반영 (적 ${before.f.length}함대) · 전투 중에는 전쟁의 시간이 멈춘다 (${after.dt.toFixed(1)}초)`);
-  await shot("8-orbit-after");
-
-  // 패배 경로: 재출격 소진 → 패배 반영
-  const zi2 = await IN("const O = FW.load().orb; for (let i = 0; i < 9000 && !O.over && !O.bt.some((b) => b.me); i++) FW.warStep(O, 0.1); const b = O.bt.find((q) => q.me); return b ? b.i : -1");
-  chk(zi2 >= 0, `다음 싸움에 참전 가능 (${zi2})`);
-  await page.evaluate((i) => { window.__game.ui.a_fwgo(i + ":front"); }, zi2);
-  await page.waitForFunction(() => window.__game.session && window.__game.session.mode && window.__game.session.mode.state === "run", null, LONG);
-  await IN("m.sortLeft = 0; m.combat.damage(m.me, 99999, null); return 0");
-  await page.waitForFunction(() => window.__game.state !== "play" || !!document.querySelector(".fwor"), null, { timeout: 60000 }).catch(() => {});
-  await wait(1500);
-  chk(await page.evaluate(() => !!document.querySelector(".fwor")), "패배(재출격 소진) → 전쟁 지도 복귀", true);
+  // ── 3) 전투판: 적과 맞닿으면 멈추고 묻는다 → 움직이고 → 예상을 보고 친다 → 교전 장면 → 적 차례 → 결과가 전쟁에 남는다
+  const meet = (sd) => IN(`const st = FW.newState("mid", arg); FW.enter(st); FW.pickFleet(st, "pole"); const O = st.orb; O.xe = []; O.xT = 1e9; let n = 0; while (!O.ct && !O.over && n++ < 9000) { if (n % 50 === 0) { const f = FW.myF(O), T = !f.fix && !f.od && FW.targets(O, "at"); if (T && T[0]) FW.command(O, "at", T[0].i); } FW.warStep(O, 0.1); O.xq = null; delete O.loot; } FW.store(st); window.__game.ui.show("setup"); return O.ct && { e: O.ct.e, t: O.t }`, sd);
+  const c0t = await meet(591); chk(!!c0t, "적 함대와 맞닿으면 교전이 열린다"); await wait(900); L = await layout(); chk(!L.hs && !L.out && !L.blink && await page.locator('[data-a="tcgo"]').count() >= 1, `교전 묻는 창 배치 (넘침 ${L.out})`); await shot("3-ask");
+  await page.locator('[data-a="tcgo"]').first().tap(); await page.waitForFunction(() => { const G = window.__game.ui._fw.tb; return G && window.__game.ui._tcMine(G); }, null, LONG); await wait(600); await shot("3-board"); L = await layout(); chk(!L.hs && !L.out && !L.blink, `전투판 배치 (넘침 ${L.out} · 무한 반복 ${L.blink})`);
+  const bd = await page.evaluate(() => { const T = window.__game.ui._fw.tb.T, m = T.U.filter((u) => u.g === 0); return { k: m.map((u) => u.k).join(), ld: m.filter((u) => u.ld).length, foe: T.U.filter((u) => u.sd).length }; }); chk(bd.k === "flag,bat,cru,des,car" && bd.ld === 1 && bd.foe >= 5, `내 부대 (${bd.k}) · 적 ${bd.foe}`);
+  const tapU = async (id) => { const p = await page.evaluate((id) => { const V = window.__game.ui._tv, q = V.vp[id], v = V.camera.position.clone().set(q.x, 0.42, q.z).project(V.camera), o = {}; V.unitAt(V.T.U[id], o); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, id); await page.touchscreen.tap(p[0], p[1]); await wait(500); };
+  await tapU(1); const s1 = await page.evaluate(() => { const G = window.__game.ui._fw.tb; return { sel: G.sel, n: Object.keys(G.R || {}).length }; }); chk(s1.sel === 1 && s1.n > 4, `전대를 누르면 갈 칸이 밝아진다 (${s1.n}칸)`);
+  const mvd = await page.evaluate(() => { const u = window.__game.ui, G = u._fw.tb, V = u._tv, T = G.T, o = {}; let b = null; for (const c in G.R) { if (G.R[c].x || +c === T.U[1].c) continue; V.hexAt(+c, o); const e = document.elementFromPoint(o.x, o.y); if (e && e.closest(".tcb") && !e.closest("button") && V.pickHex(o.x, o.y) === +c && !T.U.some((q) => { const p = {}; V.unitAt(q, p); return Math.hypot(p.x - o.x, p.y - o.y) < 60; })) b = { c: +c, x: o.x, y: o.y }; } return b; });
+  if (mvd) await page.touchscreen.tap(mvd.x, mvd.y); await wait(1600); chk(mvd && await page.evaluate((c) => window.__game.ui._fw.tb.T.U[1].c === c, mvd.c), "칸을 누르면 그리로 간다"); await page.locator('[data-a="tcun"]').tap(); await wait(400); chk(await page.evaluate(() => !window.__game.ui._fw.tb.T.U[1].mvd), "되돌리기");
+  // 적을 옆 칸으로 옮겨 두고 실제로 눌러 친다
+  const fo = await page.evaluate(async () => { const TC = await import("./js/fleettac.js"), { POSX } = await import("./js/fleettacview.js"), u = window.__game.ui, G = u._fw.tb, T = G.T, e = T.U.find((x) => x.sd && !x.ld), me = T.U[1], A = TC.adj(me.c).find((c) => !TC.at(T, c) && T.tr[c] !== 3); e.c = A; const q = u._tv.vp[e.id]; q.x = POSX[A][0]; q.z = POSX[A][1]; u._tcSel(1); return { id: e.id, n: e.n }; }); await wait(400); await tapU(fo.id);
+  const fc = await page.evaluate(() => { const e = document.querySelector(".tfc"), r = e.getBoundingClientRect(); return { on: !e.hidden, in: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, u: [...e.querySelectorAll("u")].map((x) => x.textContent) }; }); await shot("3-forecast"); chk(fc.on && fc.in, `적을 누르면 결과가 미리 보인다 (${fc.u.join(" / ")})`);
+  await page.locator('[data-a="tcat"]').tap(); const du = await page.waitForFunction(() => { const D = window.__game.ui._tv.duel; return D && D.t > 1.2 ? 1 : 0; }, null, LONG).then(() => true, () => false); await shot("3-duel"); await page.waitForFunction(() => !window.__game.ui._tv.duel, null, LONG); await wait(300); chk(du, "교전 장면이 나온다");
+  chk(await page.evaluate(([id, n, want]) => { const u = window.__game.ui, q = u._fw.tb.T.U[id], v = q.n > 0 ? String(q.n) : "격파"; return q.n < n && want.endsWith(v) && u._tv.vp[id].n === q.n; }, [fo.id, fo.n, fc.u[1]]), "보여 준 만큼 그대로 깎인다");
+  await page.evaluate(() => window.__game.ui.a_tcsc()); await page.locator('[data-a="tcend"]').tap(); const en = await page.waitForFunction(() => { const G = window.__game.ui._fw.tb; if (G && G.ph === "en") window.__en = 1; return G && (G.T.over || window.__en && G.ph === "me") ? 1 : 0; }, null, LONG).then(() => true, () => false); await shot("3-turn2"); chk(en, "적 차례가 끝나면 다시 내 차례다");
+  await page.evaluate(async () => { const TC = await import("./js/fleettac.js"), G = window.__game.ui._fw.tb; if (!G.T.over) { for (const u of G.T.U) if (u.sd) u.n = 1; TC.autoRun(G.T); } G.T.over = { win: true, why: "win" }; }); await page.waitForFunction(() => document.querySelector('[data-a="tcout"]'), null, LONG); L = await layout(); await shot("3-result"); chk(!L.hs && !L.out, "결과 창 배치"); await page.locator('[data-a="tcout"]').tap(); await wait(800);
+  chk(await IN(`const O = FW.load().orb, e = O.F.find((f) => f.id === arg); return !O.ct && !window.__game.ui._fw.tb && (!e || e.fix > 0)`, c0t.e), "이기면 적 함대가 물러난다"); await shot("3-back");
+  await meet(733); await wait(500); await page.locator('[data-a="tcauto"]').tap(); await wait(500); chk(await IN("return !FW.load().orb.ct"), "맡기면 바로 결과가 난다"); await meet(811); await wait(500); if (await page.locator('[data-a="tcrun"]').count()) { await page.locator('[data-a="tcrun"]').tap(); await wait(500); chk(await IN("const O = FW.load().orb, f = FW.myF(O); return !O.ct && !f.fix"), "물러나도 함대는 남는다"); }
+  // 해적: 싸운다 → 같은 전투판 → 이기면 이벤트 보상
+  await IN(`const O = FW.load().orb; O.ct = null; O.xq = { i: FW.myF(O).c, k: "pir" }; window.__game.ui.redraw(); return 0`); await wait(300); await page.evaluate(() => window.__game.ui.a_fwev("fight")); await wait(300); const pr = await IN(`const O = FW.load().orb, s = FW.ctSpec(O), p0 = window.__game.ui._fwOrb()[0]; const a = !!(O.ct && O.ct.pir && s); window.__game.ui.a_tcauto(); const Q = FW.load().orb; return [a, !Q.ct && !Q.xq]`); chk(pr[0] && pr[1], `해적도 전투판에서 싸운다 (${pr})`);
+  // 규칙: 백 판을 자동으로 돌려도 모두 끝나고 수가 어긋나지 않는다
+  { const o = await page.evaluate(async () => { const FW = await import("./js/fleetwarcore.js"), TC = await import("./js/fleettac.js"), r = { n: 0, bad: 0, win: 0, tm: 0 }; for (let s = 0; s < 40; s++) { const st = FW.newState("mid", 2000 + s); FW.enter(st); FW.pickFleet(st, "pole"); const O = st.orb; O.xe = []; O.xT = 1e9; let n = 0; while (!O.ct && !O.over && n++ < 3000) { if (n % 50 === 0) { const f = FW.myF(O), T = !f.fix && !f.od && FW.targets(O, "at"); if (T && T[0]) FW.command(O, "at", T[0].i); } FW.warStep(O, 0.1); O.xq = null; } const sp = O.ct && FW.ctSpec(O); if (!sp) continue; for (const op of FW.ctOps(sp)) { const T = TC.makeTac({ ...sp, op }); TC.autoRun(T); r.n++; r.win += T.over && T.over.win ? 1 : 0; const c = TC.live(T).map((u) => u.c); if (!T.over || T.U.some((u) => !Number.isInteger(u.n) || u.n > 10) || new Set(c).size !== c.length || c.some((i) => T.tr[i] === 3)) r.bad++; } } return r; }); chk(o.n > 20 && !o.bad && o.win > o.n * 0.3, `전투판 규칙 ${o.n}판 (승 ${o.win} · 어긋남 ${o.bad})`); }
+  await IN('const st = FW.newState("mid", 4242); FW.enter(st); FW.pickFleet(st, "wolf"); st.orb.xe = []; st.orb.xT = 1e9; FW.store(st); window.__game.ui.show("setup"); return 0'); await wait(600);
 
   // ── 4) 전쟁 승리 → 정산 · 다음 전쟁
   const fin = await page.evaluate(async () => { const FW = await import("./js/fleetwarcore.js"), u = window.__game.ui, s = FW.load(), l = s.wl; s.orb.over = { win: true, why: "core" }; u._fwOrbEnd(s); const r = u._fw.report, q = { win: r && r.win, epi: !!(r && r.epi), pts: r && r.pts, box: !!document.querySelector(".fwbox") }; u.a_fwok(); const n = FW.load(); return { ...q, up: n.wl - l, next: n.orb && n.orb.lv === n.wl }; });

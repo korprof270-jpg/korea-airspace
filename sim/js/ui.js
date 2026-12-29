@@ -143,7 +143,7 @@ const HUB = {
   // 첫 페이지: 연습 · 스토리 · 레이싱 · 돌파 작전 · 함대전 (서바이벌과 미션 묶음은 메뉴에서 뺐다. 서바이벌 코드는 스토리 임무가 함께 쓴다)
   race: { name: "레이싱", en: "RACING", c: "#ff5a1f", img: "1-race", desc: "게이트를 지나 결승선까지" },
   strike: { name: "돌파 작전", en: "STRIKE", c: "#35ff7a", img: "orbit", desc: "진영 셋의 미션 30개를 차례로 돌파" },
-  fleetwar: { name: FW_META.name, en: FW_META.en, c: FW_META.c, img: "fleet", desc: "드론으로 뛰어드는 대규모 우주 함대전" },
+  fleetwar: { name: FW_META.name, en: FW_META.en, c: FW_META.c, img: "fleet", desc: "함대를 이끌고 태양계를 되찾는 턴제 전략전" },
   game: { name: "게임 모드", en: "GAME", c: "#ff5a1f", img: "9-empire", desc: "레이싱·공중전으로 겨루기", items: ["race", "strike", "fleetwar"], hidden: true },   // 드론 태그·깃발뺏기는 메뉴에서 뺐다 (코드는 남겨 둠)   // 트래킹·프리스타일은 메뉴에서 숨김 (코드는 남겨 둠) //   // 레이드는 메뉴에서 뺐다 (사용자 요청)
 };
 const SUB = {
@@ -633,7 +633,7 @@ export class UI {
     }
     const G = HUB[this._group] && HUB[this._group].items ? HUB[this._group] : HUB.game;
     const pic = { strike: "strike", fleetwar: "story-moon", race: "race", survival: "teamfight", mission: "strike" };
-    const dsc = { strike: "진영 셋의 미션 30개를 차례로 돌파", fleetwar: "행성 궤도의 우주 함대전 — 구역을 골라 드론으로 대함대전에 참가" };
+    const dsc = { strike: "진영 셋의 미션 30개를 차례로 돌파", fleetwar: "태양계를 두고 벌이는 턴제 함대전" };
     const rows = G.items.map((k, i) => { const m = Object.assign({}, MODE_META[k], SUB[k]);
       return this._hcard("sub", k, { c: m.c, en: m.en, name: m.name, desc: m.desc || dsc[k], pic: pic[k] || k }, i); }).join("");
     return this._lscreen("lm-" + (this._group || "game"), G.c, G.en, G.name, this._list(rows, G.name));
@@ -1835,7 +1835,7 @@ export class UI {
       <h2>일시정지</h2><div class="sub">${esc(s ? s.mode.title : "")}</div>
       <div class="list"${window.innerHeight < 560 ? ' style="display:grid;grid-template-columns:1fr 1fr;gap:8px"' : ""}>
         <button class="primary"${window.innerHeight < 560 ? ' style="grid-column:1/-1"' : ""} data-a="resume">계속하기</button>
-        ${s && s.cfg.mode === "fleetwar" ? `<button data-a="go" data-v="fwmap">전장 지도</button>` : ""}
+        
         ${s && s.mode.demoKey ? `<button data-a="replay">🎬 시범 다시 보기</button>` : ""}
         ${s && s.cfg.pvp ? "" : `<button data-a="restart">다시 시작</button>`}
         <button data-a="unstick">기체 리셋</button>
