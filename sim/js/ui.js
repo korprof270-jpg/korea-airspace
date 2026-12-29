@@ -17,7 +17,7 @@ import { TF_ROLES } from "./modes/teamfight.js";
 // 팀 파이트 맵: 맵 재디자인으로 넓어져도 원래 팀 파이트에 쓰던 맵은 그대로 고를 수 있게 한다 (전장은 맵 가운데 진영 좌표를 쓴다)
 const TF_MAPS = new Set(["city", "orbit", "empire", "outpost", "foundry", "spaceport", "ailsea", "ailwood", "ailsky"]);
 const SV_TYPES = {
-  tf: { name: "팀 파이트", icon: "⚔️", variant: "tf", size: "전용 맵", pool: TF_MAP_LIST, fit: () => true, desc: "넓은 단일 맵의 팀전. 숨은 적 기지 3곳을 찾아 부수거나 제한 시간 점수로 겨룹니다" },
+  tf: { name: "팀 파이트", icon: "⚔️", variant: "tf", size: "전용 맵", pool: TF_MAP_LIST, fit: () => true, desc: "숨은 적 기지 3곳을 찾는 팀전" },
   strike: { name: "돌파 작전", icon: "✈️", variant: "strike", size: "보통 크기 이상 맵", fit: (mp) => mp.size >= 230 && mp.size < 460, desc: "캠페인마다 미션 1→30. 목숨 5개" },
   // 공방전은 메뉴에서 뺐다 (사용자 요청)
   // 기지전(AOS)은 메뉴에서 뺐다 (사용자 요청). 업그레이드 창 등 코드는 레이드가 함께 쓴다
@@ -83,53 +83,53 @@ const chImg = (map) => CH_IMG[map] || (/^ail/.test(map) ? "strike-ail" : "story-
 //  ★ 표시 = 묶음 최종전(5·7·12·15)
 const STRIKE_OPS = [
   ["선발 정찰", "쉬움", 3, 0, "외곽 · 낮. 적 경계선을 뚫고 본진 성문 앞에서 '쌍포 거인'과 결전."],
-  ["외곽 교란", "쉬움", 3, 0, "외곽 · 저녁. 보급선을 흔들고 초거대 로봇 '골리앗'을 쓰러뜨린다."],
+  ["외곽 교란", "쉬움", 3, 0, "외곽 · 저녁. 보급선을 끊고 '골리앗' 처치"],
   ["고속도로 돌파", "쉬움+", 3, 1, "외곽 · 밤. 적 진격로가 된 간선도로를 따라 돌파하고 부유 병기 '벌집'을 격파."],
   ["물류단지 강습", "보통", 4, 1, "외곽 · 폭풍. 적 보급이 모이는 물류단지를 강습해 부유 병기 '폭군'을 격파."],
-  ["외곽 사령부 결전", "★ 묶음 결전", 4, 2, "외곽 최종전 · 붉은 밤. 외곽 사령부를 지키는 공중 요새 '심판'과 호위 순양함을 떨어뜨린다."],
-  ["지하 침투", "보통+", 3, 1, "지하·내부 · 좁은 통로. 지하철·하수도로 숨어든 적을 낮게 파고들어 '쌍포 거인'을 쓰러뜨린다."],
+  ["외곽 사령부 결전", "★ 묶음 결전", 4, 2, "외곽 최종전 · 붉은 밤. 공중 요새 '심판' 격추"],
+  ["지하 침투", "보통+", 3, 1, "지하 · 좁은 통로. 숨은 적을 쫓아 '쌍포 거인' 처치"],
   ["지하 요새 공성", "★ 묶음 결전", 4, 2, "지하·내부 최종전. 지하 깊은 곳의 적 요새 공성전: 방공 포대 → 실드 발생기 → 요새 핵심."],
-  ["경계 잠입", "어려움", 4, 1, "경계 · 저녁. 도심 경계의 폐허 사이로 잠입해 '골리앗'을 쓰러뜨린다."],
+  ["경계 잠입", "어려움", 4, 1, "경계 · 저녁. 폐허로 숨어들어 '골리앗' 처치"],
   ["폐허 교전", "어려움", 4, 1, "경계 · 밤. 격전지가 된 폐허를 뚫고 부유 병기 '벌집'과 호위 순양함을 격파."],
   ["방어선 붕괴", "어려움+", 4, 2, "경계 · 폭풍. 경계 방어선을 무너뜨리고 부유 병기 '폭군'과 호위 순양함을 격파."],
-  ["경계 요새 포위", "매우 어려움", 5, 2, "경계 · 공성 전야. 요새 외곽 진지를 걷어 내고 공중 요새 '심판'을 떨어뜨린다."],
-  ["경계 요새 공성", "★ 묶음 결전", 5, 3, "경계 최종전 · 불타는 하늘. 요새를 함락하면 '골리앗 Mk.II'가 성문 앞을 막아선다."],
-  ["심장부 진입", "매우 어려움+", 5, 2, "심장부 · 폭풍. 도심 한복판으로 진입해 공중 요새 '심판'과 호위 순양함을 떨어뜨린다."],
-  ["적 본진 강습", "지옥", 5, 2, "심장부 · 요새 앞. 적 본진 방어를 강습하고 '골리앗 Mk.II'와 호위 순양함을 쓰러뜨린다."],
-  ["최종 병기 저지", "★ 1막 결전", 5, 4, "심장부 최종전. 요새를 함락한 뒤 깨어나는 최종 병기 '오메가'를 저지한다."],
+  ["경계 요새 포위", "매우 어려움", 5, 2, "경계 · 공성 전야. 바깥 진지를 부수고 '심판' 격추"],
+  ["경계 요새 공성", "★ 묶음 결전", 5, 3, "경계 최종전 · 불타는 하늘. 요새 점령 후 '골리앗 Mk.II' 처치"],
+  ["심장부 진입", "매우 어려움+", 5, 2, "심장부 · 폭풍. 도심에서 '심판' 격추"],
+  ["적 본진 강습", "지옥", 5, 2, "심장부 · 요새 앞. '골리앗 Mk.II' 처치"],
+  ["최종 병기 저지", "★ 1막 결전", 5, 4, "심장부 최종전. 최종 병기 '오메가' 처치"],
   // 2막 16~30
-  ["달아난 신호", "2막 시작", 4, 2, "외곽. 끝난 줄 알았던 명령이 다시 내려온다. 신호를 쫓는다."],
-  ["새 집결지 소각", "어려움", 4, 2, "외곽. 새로 모인 적의 집결지를 태운다."],
-  ["해안 봉쇄", "어려움", 4, 2, "외곽. 적의 길목을 하나씩 막는다."],
+  ["달아난 신호", "2막 시작", 4, 2, "외곽. 다시 켜진 신호 추적"],
+  ["새 집결지 소각", "어려움", 4, 2, "외곽. 적 집결지 폭격"],
+  ["해안 봉쇄", "어려움", 4, 2, "외곽. 적 길목 차단"],
   ["보급 차단", "어려움+", 4, 2, "외곽. 적 보급선을 끊고 부유 병기 '폭군'을 격파."],
-  ["전진 기지 결전", "★ 묶음 결전", 4, 4, "외곽 최종전. 전진 기지의 '골리앗 Mk.II'를 쓰러뜨린다."],
-  ["깊은 통로", "어려움+", 4, 3, "지하·내부. 더 깊은 통로로 내려간다."],
-  ["지하 핵심 공성", "★ 묶음 결전", 4, 4, "지하·내부 최종전. 지하 핵심을 함락한다."],
-  ["폐허 탈환", "매우 어려움", 4, 3, "경계. 되돌아온 적을 몰아낸다."],
-  ["공장 지대 강습", "매우 어려움", 4, 3, "경계. 다시 켜진 공장을 멈춘다."],
-  ["협공", "매우 어려움", 4, 3, "경계. 양쪽에서 적을 둘로 나눈다."],
-  ["포위망 돌파", "매우 어려움+", 5, 3, "경계. 둘러싼 적을 안에서 뚫는다."],
-  ["제2 요새 공성", "★ 묶음 결전", 5, 5, "경계 최종전. 두 번째 요새를 무너뜨린다."],
-  ["마지막 단서", "지옥", 5, 4, "심장부. 모든 일의 시작점을 찾는다."],
-  ["최후 방어선", "지옥", 5, 4, "심장부. 결전 전날의 총공격을 막는다."],
-  ["시원 병기", "★ 최종 결전", 5, 8, "심장부 최종전. 시원 병기 '오메가 제로'를 끝낸다."],
+  ["전진 기지 결전", "★ 묶음 결전", 4, 4, "외곽 최종전. '골리앗 Mk.II' 처치"],
+  ["깊은 통로", "어려움+", 4, 3, "지하. 더 깊은 곳으로"],
+  ["지하 핵심 공성", "★ 묶음 결전", 4, 4, "지하 최종전. 지하 기지 점령"],
+  ["폐허 탈환", "매우 어려움", 4, 3, "경계. 돌아온 적 소탕"],
+  ["공장 지대 강습", "매우 어려움", 4, 3, "경계. 공장 가동 중단"],
+  ["협공", "매우 어려움", 4, 3, "경계. 적 갈라놓기"],
+  ["포위망 돌파", "매우 어려움+", 5, 3, "경계. 포위 돌파"],
+  ["제2 요새 공성", "★ 묶음 결전", 5, 5, "경계 최종전. 두 번째 요새 파괴"],
+  ["마지막 단서", "지옥", 5, 4, "심장부. 신호의 근원 찾기"],
+  ["최후 방어선", "지옥", 5, 4, "심장부. 총공격 방어"],
+  ["시원 병기", "★ 최종 결전", 5, 8, "심장부 최종전. '오메가 제로' 처치"],
 ];
 const STRIKE_DIFF = RUN_DIFF;
 const STRIKE_N = STRIKE_OPS.length;
 
 const MODE_META = {
-  training: { name: "비행훈련", en: "TRAINING", icon: "🎓", c: "#ffd24a", desc: "ACRO 비행을 단계별로 배웁니다.",
-    long: "스틱을 놓아도 수평으로 돌아오지 않는 ACRO(수동) 모드를 처음부터 배웁니다. 과목마다 주어진 과제를 순서대로 해내면 다음 과목이 열립니다.", tags: ["3개 과정 · 17개 과목", "과제별 요령 안내", "ACRO 전용"] },
-  race: { name: "레이싱", en: "RACE", icon: "🏁", c: "#ff5a1f", desc: "게이트를 통과하며 기록을 다툽니다.",
-    long: "맵 전체를 도는 코스를 라이벌 7기와 겨룹니다. 화살표가 기체 아래에서 코스를 따라 이어집니다.", tags: [`코스 ${RACE_MAPS.reduce((a, m) => a + m.courses.length, 0)}개`, "라이벌 7기", "랩 기록"] },
-  tracking: { name: "트래킹", en: "TRACK", icon: "🎥", c: "#21d4fd", desc: "움직이는 피사체를 따라가며 촬영합니다.",
-    long: "달리는 차, 강을 내려가는 보트, 곡예 드론을 화면 가운데에 담아 끝까지 따라가면 추적 점수가 오릅니다.", tags: ["피사체 17종", "프레이밍 점수", "시네 비행 연습"] },
-  freestyle: { name: "프리스타일", en: "FREESTYLE", icon: "🌀", c: "#b44cff", desc: "묘기를 이어 콤보 점수를 쌓습니다.",
+  training: { name: "비행훈련", en: "TRAINING", icon: "🎓", c: "#ffd24a", desc: "ACRO 비행 배우기",
+    long: "ACRO 비행을 처음부터 배워요.", tags: ["3개 과정 · 17개 과목", "과제별 요령 안내", "ACRO 전용"] },
+  race: { name: "레이싱", en: "RACE", icon: "🏁", c: "#ff5a1f", desc: "게이트를 통과하는 레이스",
+    long: "라이벌 7기와 겨루는 레이스예요.", tags: [`코스 ${RACE_MAPS.reduce((a, m) => a + m.courses.length, 0)}개`, "라이벌 7기", "랩 기록"] },
+  tracking: { name: "트래킹", en: "TRACK", icon: "🎥", c: "#21d4fd", desc: "따라가며 촬영하기",
+    long: "차, 보트, 드론을 화면 가운데에 담고 따라가세요.", tags: ["피사체 17종", "프레이밍 점수", "시네 비행 연습"] },
+  freestyle: { name: "프리스타일", en: "FREESTYLE", icon: "🌀", c: "#b44cff", desc: "묘기로 콤보 쌓기",
     long: "파워 루프, 배럴 롤, 다이브, 다리 밑과 건물 틈 통과를 끊기지 않게 이어 콤보 배율을 올리세요.", tags: ["통과 지점 190곳+", "콤보 최대 ×5", "자유 비행"] },
   survival: { name: "서바이벌", en: "SURVIVAL", icon: "⚔️", c: "#ff3d5a", desc: "AI 드론과 싸우는 점수제 전투",
-    long: "레이저와 유도 미사일, 실드·부스터·EMP 아이템으로 AI 드론과 점수를 겨룹니다. 격추되면 5초 뒤 다시 출격합니다.", tags: ["데스매치·팀전·4팀 점령전", "아이템 6종", "5초 재출격"] },
-  challenge: { name: "스토리", en: "STORY", icon: "📖", c: "#3dd68c", desc: "이야기를 따라 임무를 깹니다.",
-    long: "입단 시험부터 마지막 결전까지. 맵마다 이어지는 이야기를 따라 레이싱·추적·호위·방어·보스전을 한 단계씩 깨 나가세요.", tags: ["단계별 잠금 해제", "윙맨 편대", "별 3개 평가"] },
+    long: "AI 드론과 싸워 점수를 겨뤄요. 격추되면 5초 뒤 재출격.", tags: ["데스매치·팀전·4팀 점령전", "아이템 6종", "5초 재출격"] },
+  challenge: { name: "스토리", en: "STORY", icon: "📖", c: "#3dd68c", desc: "이야기 따라 임무하기",
+    long: "입단 시험부터 마지막 결전까지, 이야기를 따라가요.", tags: ["단계별 잠금 해제", "윙맨 편대", "별 3개 평가"] },
   ctf: CTF_META,   // 깃발뺏기 (ctfui.js)
 };
 // 타이틀 배경 장면 (sim/img/title): 파일 이름, 아래 작은 표시
@@ -148,7 +148,7 @@ const HUB = {
 };
 const SUB = {
   training: { img: "7-training" },
-  trick: { name: "트릭 연습", en: "TRICKS", c: "#ff5ad6", img: "3-freestyle", desc: "시범을 보고 묘기를 따라 합니다." },
+  trick: { name: "트릭 연습", en: "TRICKS", c: "#ff5ad6", img: "3-freestyle", desc: "시범 보고 따라 하기" },
   free: { name: "자유 비행", en: "FREE FLIGHT", c: "#21d4fd", img: "8-snow", desc: "시간 제한 없는 자유 비행" },
   raid: { name: "레이드", en: "RAID · 우주 전쟁", c: "#b44cff", img: "4-story", desc: "매시 정각부터 1시간 열리는 공동 보스전" },
   race: { img: "1-race" }, tracking: { img: "5-tracking" }, freestyle: { img: "3-freestyle" }, survival: { img: "9-empire" },
@@ -162,7 +162,7 @@ const SUB = {
 const TRAILS = [["off", "끄기"], ["#ffffff", "흰색"], ["#ff5a1f", "주황"], ["#21d4fd", "하늘"], ["#ff2bd6", "분홍"], ["#3dff7c", "초록"], ["#ffc46a", "귀환 금빛"], ["#ff4a4a", "용광로 불씨"], ["#b98cff", "어미별 보라"]];   // 뒤 셋: 돌파 작전 하드 완주 전용 (garage.js STRIKE_GIFTS)
 // 격납고 외형: 카테고리 · LED 모드 설명 · 미리보기용 설정 조각
 const LOOK_CATS = [["frame", "프레임"], ["canopy", "캐노피"], ["skin", "스킨"], ["preset", "색 조합"], ["paint", "페인트"], ["led", "LED"], ["trail", "연기"], ["cls", "등급"]];
-const LED_DESC = { solid: "늘 같은 밝기로 켜 둔다", off: "LED 를 끈 은밀 비행", blink: "또렷하게 깜빡이는 점멸", rainbow: "무지개색이 천천히 흐른다", breathe: "숨 쉬듯 천천히 밝아졌다 어두워진다", strobe: "짧고 강하게 번쩍이는 스트로브", police: "빨강·파랑이 번갈아 도는 경광등" };
+const LED_DESC = { solid: "항상 켜짐", off: "LED 를 끈 은밀 비행", blink: "또렷하게 깜빡이는 점멸", rainbow: "무지개색", breathe: "천천히 밝아졌다 어두워짐", strobe: "짧고 강하게 번쩍이는 스트로브", police: "빨강·파랑이 번갈아 도는 경광등" };
 const COLOR_KEYS = ["frameColor", "accentColor", "propColor", "ledColor"];
 function lookPatch(kind, v) {
   if (kind === "frame") return { frame: v };
@@ -448,9 +448,9 @@ export class UI {
   _openDiff(andStart) {
     this._ovStart = !!andStart;
     const cur = settings.difficulty, info = {
-      easy: { icon: "🟢", lines: ["적 계급: 병 위주 (이병~병장)", "느리고 조준이 서툽니다", "받는 피해 60%"] },
+      easy: { icon: "🟢", lines: ["적 계급: 병 위주 (이병~병장)", "느리고 잘 못 맞힘", "받는 피해 60%"] },
       normal: { icon: "🟡", lines: ["적 계급: 부사관 위주 (하사~원사)", "균형 잡힌 기본 난이도", "받는 피해 100%"] },
-      hard: { icon: "🔴", lines: ["적 계급: 장교 위주 (소위~대위 이상)", "빠르고 정확합니다", "받는 피해 130%"] },
+      hard: { icon: "🔴", lines: ["적 계급: 장교 위주 (소위~대위 이상)", "빠르고 잘 맞힘", "받는 피해 130%"] },
     };
     const cards = Object.entries(DIFFICULTY).map(([k, v]) => `<button class="dcard ${k === cur ? "sel" : ""} d-${k}" data-a="diffpick" data-v="${k}">
         <span class="di">${info[k].icon}</span><b>${v.name}</b><ul>${info[k].lines.map((l) => `<li>${l}</li>`).join("")}</ul>
@@ -520,9 +520,9 @@ export class UI {
     this._coopName = (getNick && getNick()) || "파일럿";
     let t = null; try { t = await connect(); } catch (_) { t = null; }
     const st = () => this.root.querySelector("[data-coopst]");
-    if (!t || typeof t.join !== "function") { if (st()) st().textContent = "온라인 방을 쓸 수 없습니다 — 혼자(AI 윙맨)로 출격합니다"; this._coop = { offline: true }; this._coopDraw(); return; }
+    if (!t || typeof t.join !== "function") { if (st()) st().textContent = "온라인이 안 돼서 혼자 출격해요"; this._coop = { offline: true }; this._coopDraw(); return; }
     let r = null; try { r = await Promise.race([t.join(room), new Promise((res) => setTimeout(() => res(null), 8000))]); } catch (_) { r = null; }
-    if (!r) { if (st()) st().textContent = "방에 들어가지 못했습니다 — 혼자(AI 윙맨)로 출격합니다"; this._coop = { offline: true }; this._coopDraw(); return; }
+    if (!r) { if (st()) st().textContent = "방에 못 들어가서 혼자 출격해요"; this._coop = { offline: true }; this._coopDraw(); return; }
     const me = t.me();
     this._coop = { t, r, me, j: Date.now() };
     r.presence({ n: this._coopName, j: this._coop.j, cs: 1 });
@@ -541,7 +541,7 @@ export class UI {
     const ps = this._coopPeers(), four = ps.slice(0, 4), host = four[0], meIn = four.some((p) => p.me);
     list.innerHTML = four.map((p, i) => `<li>${esc(p.n)}${p.me ? " (나)" : ""}${i === 0 ? " · 방장" : ""}</li>`).join("") + (ps.length > 4 ? `<li style="opacity:.6">대기 ${ps.length - 4}명 (가득 참)</li>` : "");
     const amHost = host && host.me;
-    if (st) st.textContent = !meIn ? "방이 가득 찼습니다 (4인). 자리가 나면 들어갑니다" : amHost ? `참가자 ${four.length}명 — 준비되면 출격을 누르세요${four.length === 1 ? " (혼자면 AI 윙맨 3기)" : ""}` : "방장이 출격을 누르면 시작합니다";
+    if (st) st.textContent = !meIn ? "방이 꽉 찼어요. 자리 나면 들어가요" : amHost ? `참가자 ${four.length}명 — 준비되면 출격을 누르세요${four.length === 1 ? " (혼자면 AI 윙맨 3기)" : ""}` : "방장을 기다리는 중";
     btn.disabled = !amHost; btn.textContent = amHost ? `출격 시작 (${four.length}명) →` : "방장 대기 중…";
     // 방장이 출격을 누르면: go = { t, sd, ids } → 모두 같은 설정으로 시작
     const g = host && host.go;
@@ -572,8 +572,8 @@ export class UI {
   s_raid() {
     const now = Date.now(), left = 3600 - Math.floor((now % 3600000) / 1000), wv = Math.floor(((now % 3600000) / 1000) / 600) + 1;
     const cards = [
-      ["join", { name: "참가", en: "JOIN RAID", c: "#ff3d4d", img: "9-empire", desc: "지금 진행 중인 레이드에 바로 합류. 맞히고 격추해 모은 ⓟ로 화력·장갑·기동·스킬을 강화합니다.", list: ["언제든 참가·이탈", "ⓟ 업그레이드", "연속 격추 궤도 폭격"] }],
-      ["spec", { name: "관전", en: "SPECTATE", c: "#21d4fd", img: "4-story", desc: "싸우지 않고 보스와 참가자들을 따라다니며 지켜봅니다. [발사] 버튼으로 대상을 바꿉니다.", list: ["보스·참가자 시점 전환", "피해 순위판"] }],
+      ["join", { name: "참가", en: "JOIN RAID", c: "#ff3d4d", img: "9-empire", desc: "진행 중인 레이드에 바로 합류", list: ["언제든 참가·이탈", "ⓟ 업그레이드", "연속 격추 궤도 폭격"] }],
+      ["spec", { name: "관전", en: "SPECTATE", c: "#21d4fd", img: "4-story", desc: "싸우지 않고 구경만. [발사]로 대상 변경", list: ["보스·참가자 시점 전환", "피해 순위판"] }],
     ].map(([k, o], i) => this._hcard("raidgo", k, o, i)).join("");
     setTimeout(() => this._raidStatus(), 0);
     return this._lscreen("lm-raid", "#b44cff", "RAID · 우주 전쟁", "레이드", `<p class="hint2">이번 레이드: 웨이브 ${wv}/6 · 정각까지 ${Math.floor(left / 60)}분 ${left % 60}초<br><span data-raidst>온라인 방 확인 중…</span></p>${this._list(cards, "레이드")}`);
@@ -582,7 +582,7 @@ export class UI {
     const el = this.root.querySelector("[data-raidst]"); if (!el) return;
     let t = null; try { t = await connect(); } catch (_) { t = null; }
     const el2 = this.root.querySelector("[data-raidst]"); if (!el2) return;
-    el2.textContent = t && t.kind === "room" ? `온라인 방 연결 가능 · 지금 접속 ${t.lobby.peers().length}명 — 같은 링크로 들어온 사람과 함께 싸웁니다` : t ? "같은 브라우저의 다른 탭끼리만 연결됩니다 (온라인 방은 claude.ai 링크에서)" : "온라인 방을 쓸 수 없어 AI 윙맨과 혼자 진행합니다 (온라인은 claude.ai 링크에서)";
+    el2.textContent = t && t.kind === "room" ? `온라인 방 연결 가능 · 지금 접속 ${t.lobby.peers().length}명 — 같은 링크로 들어온 사람과 함께 싸웁니다` : t ? "같은 브라우저의 다른 탭끼리만 연결됩니다 (온라인 방은 claude.ai 링크에서)" : "온라인이 안 돼서 혼자 진행해요";
   }
   async a_raidgo(v) {
     if (this._raidBusy) return; this._raidBusy = true;
@@ -726,7 +726,7 @@ export class UI {
     const talk = st.talk.map((l) => { const [who, line] = l.includes("|") ? l.split("|") : ["", l]; return `<div class="ln"><b style="color:${SY.CAST[who] || "#dfe7f1"}">${esc(who)}</b><span>${esc(line)}</span></div>`; }).join("");
     let brief = `<div class="brief"><div class="bk">${KIND[st.kind]} · CHAPTER ${ch.no}${rt ? rt.id.toUpperCase() : ""}-${st.no} · ${esc(SY.stageMap(st).name)}</div><div class="talk">${talk}</div>${(() => { const md = SY.missionMod(st), OB = SY.objectivesOf(st);
       return `${md && md.note ? `<div class="mnote">⚑ 작전 변경 · ${esc(md.note)}</div>` : ""}<div class="objs"><b>목표 — ${OB.list.length}개 중 ${OB.need}개 이상 달성</b><ul>${OB.list.map((o) => `<li class="${o.req ? "req" : ""}">${o.req ? "★ " : ""}${esc(o.text)}${o.req ? " <i>핵심</i>" : ""}</li>`).join("")}</ul></div>`; })()}${SY.preScene(st) && open ? `<button class="ghost scenebtn" data-a="scene">▶ ${SY.sceneSeen(st) ? "장면 다시 보기" : "출격 전 장면 미리 보기"}</button>` : ""}</div>`;
-    if (!open) brief += `<p class="hint2">${SY.chapterOpen(ch) ? "앞 단계를 먼저 깨야 열립니다." : "앞 장을 먼저 끝내야 열립니다."}</p>`;
+    if (!open) brief += `<p class="hint2">${SY.chapterOpen(ch) ? "앞 단계를 먼저 깨세요." : "앞 장을 먼저 끝내세요."}</p>`;
     if (usesTeam(st)) brief += `<div class="opt"><label>편대</label>${this.seg("team", [[0, "혼자"], [1, "2기 편대"], [3, "4기 편대"]], s.team ?? st.o.team ?? 0)}<div class="hint">윙맨이 늘면 적도 늘어납니다. 권장: ${[0, 1, 3].includes(st.o.team) ? ["혼자", "2기 편대", "", "4기 편대"][st.o.team] : "혼자"}</div></div>`;
     brief += `<div class="opt"><label>비행 모드</label>${this.seg("flightMode", FLIGHT_MODES.map((k) => [k, FLIGHT_MODE_INFO[k].label]), settings.flightMode, "set")}</div>`;
     brief += `<div class="opt"><label>시점</label>${this.seg("camera", Object.entries(CAMERA_NAMES), settings.camera, "set")}</div>`;
@@ -776,7 +776,7 @@ export class UI {
     return `<div class="bonds">${BONDS.map((n) => {
       const v = Math.max(0, rel(n)), lv = Math.min(5, Math.floor(v / 2)), known = this._met(n);
       return `<div class="bond ${known ? "" : "unk"}" style="--nc:${SY.CAST[n]}">${portrait(n) ? `<i class="face${hasArt(n) ? " art" : ""}" style="background-image:url('${portrait(n, v >= 4 ? "smile" : "normal")}')"></i>` : `<i class="face ini">${known ? n.replace(/^강 /, "").slice(0, 1) : "?"}</i>`}<div><b>${known ? n : "???"}</b><small>${known ? esc(SY.CAST_ROLE[n] || "") : "아직 만나지 않았다"}</small><span class="hearts">${"♥".repeat(lv)}${"♡".repeat(5 - lv)}</span></div></div>`;
-    }).join("")}</div><p class="hint2">장면 속 선택으로 관계가 깊어집니다.</p>`;
+    }).join("")}</div><p class="hint2">선택에 따라 더 친해져요.</p>`;
   }
 
   // 스토리 화면 위쪽 탭: 본편 · 인연 · 엔딩
@@ -813,7 +813,7 @@ export class UI {
     }).join(""));
     const open = BD.epOpen(ep), done = BD.epDone(ep), seen = BD.epSeen(ep), avail = open || done;
     let info = `<div class="brief"><div class="bk">인연 · ${esc(known ? who : "???")} ${ep.no}편${ep.stage ? ` · ${KIND[ep.stage.kind]} · ${esc(MAPS[ep.stage.chapter.map].name)}` : " · 이야기"}</div>`;
-    info += `<p>${avail ? esc(ep.desc) : "아직 열리지 않은 이야기입니다. 아래 조건을 채우면 열립니다."}</p>`;
+    info += `<p>${avail ? esc(ep.desc) : "아직 잠겼어요. 조건은 아래에."}</p>`;
     info += `<ul class="bhint">${BD.hintOf(ep).map(([ok, t]) => `<li class="${ok ? "ok" : ""}">${ok ? "✔" : "✖"} ${esc(t)}</li>`).join("")}</ul>`;
     if (ep.stage && avail) {
       const OB = BD.objectivesOf(ep.stage), md = SY.missionMod(ep.stage);
@@ -822,7 +822,7 @@ export class UI {
     if (avail && seen && ep.stage) info += `<button class="ghost scenebtn" data-a="bondplay" data-v="${ep.id}">▶ 출격 전 이야기 다시 보기</button>`;
     if (done && BD.bondScene(ep, "post")) info += `<button class="ghost scenebtn" data-a="bondpostplay" data-v="${ep.id}">▶ 임무 뒤 이야기 다시 보기</button>`;
     info += `</div>`;
-    const body = `<p class="hint2 intro">동료별 이야기. 장면 속 선택으로 관계가 깊어집니다.</p>`
+    const body = `<p class="hint2 intro">동료별 이야기. 선택에 따라 더 친해져요.</p>`
       + this._lsec(1, "동료", `${known ? who : "???"} · 관계 ${rel(who)}`, `<div class="bonds bpick">${cards}</div>`)
       + this._lsec(2, "이야기", `${ep.no}편 ${avail ? ep.title : "🔒"}`, rows)
       + this._lsec(3, "정보", "", info);
@@ -869,7 +869,7 @@ export class UI {
       ${ck(st.fin >= 3, `인연 이야기를 끝까지 함께한 동료 ${st.fin}명 <small>(3명 이상)</small>`)}
       ${ck(st.team >= 15, `노을 밖의 편대 동료들과의 관계 합 ${st.team} <small>(15 이상)</small>`)}</ul>
       <p class="hint2">${fin ? `지금 관계로 마지막 장면을 보면 <b>「${esc(now.title)}」</b>에 닿습니다.` : "본편 8장을 끝내면 관계와 선택에 따라 엔딩이 정해집니다."}</p></div>`;
-    const body = `<p class="hint2 intro">결말은 선택과 인연에 따라 달라집니다.</p>`
+    const body = `<p class="hint2 intro">선택에 따라 결말이 달라져요.</p>`
       + this._lsec(1, "엔딩 목록", `${got}/${BD.ENDINGS.length} 수집`, `<div class="ecards">${cards}</div>`)
       + this._lsec(2, "엔딩 조건", "", status);
     return this._storyShell("ENDINGS", "엔딩 목록", body, `<div class="startbar"><span class="sum">엔딩 ${got}/${BD.ENDINGS.length} 수집</span><button class="primary" data-a="stab" data-v="main">본편으로 <span aria-hidden="true">→</span></button></div>`);
@@ -919,7 +919,7 @@ export class UI {
     let brief = `<div class="brief"><div class="bk">${co.en} · ${co.name} ${cur.no}</div><p>${esc(cur.brief)}</p>
       <ol class="tasks">${cur.tasks.map((t) => `<li>${esc(t.text)}</li>`).join("")}</ol>
       <div class="goal">평가 <b>★★★ 추락 없이 ${cur.par}초 안에</b></div></div>`;
-    if (!open) brief += `<p class="hint2">앞 과목을 먼저 통과해야 열립니다.</p>`;
+    if (!open) brief += `<p class="hint2">앞 과목을 먼저 통과하세요.</p>`;
     brief += `<div class="opt"><label>훈련장</label><b>${esc(MAPS[TR.groundOf(cur)].name)}</b></div>`;
     brief += `<div class="opt"><label>시점</label>${this.seg("camera", Object.entries(CAMERA_NAMES), settings.camera, "set")}</div>`;
     if (cur.demo) brief += `<p class="hint2">🎬 시범 비행 후 따라 합니다. 훈련 중 E 키로 다시 봅니다.</p>`;
@@ -979,8 +979,8 @@ export class UI {
     } else if (s.mode === "freestyle") {
       const best = records[`freestyle:${map.id}`];
       t2 = "진행 방식"; p2 = s.fs === "timed" ? "2분 점수 도전" : "자유 비행";
-      step2 = this._prow("fs", "timed", s.fs === "timed", { c: m.c, en: "SCORE ATTACK", name: "2분 점수 도전", desc: "제한 시간 안에 묘기와 통과 지점으로 최고 점수에 도전합니다.", badge: best ? "최고 " + best + "점" : "" }, 0)
-        + this._prow("fs", "free", s.fs === "free", { c: m.c, en: "FREE FLIGHT", name: "자유 비행", desc: "시간 제한 없이 맵을 돌아다니며 연습합니다. Esc 로 끝냅니다." }, 1);
+      step2 = this._prow("fs", "timed", s.fs === "timed", { c: m.c, en: "SCORE ATTACK", name: "2분 점수 도전", desc: "시간 안에 최고 점수 도전", badge: best ? "최고 " + best + "점" : "" }, 0)
+        + this._prow("fs", "free", s.fs === "free", { c: m.c, en: "FREE FLIGHT", name: "자유 비행", desc: "시간 제한 없는 연습. Esc로 끝내기" }, 1);
       opts += `<p class="hint2">묘기를 끊기지 않게 이어 콤보 배율을 올리세요.</p>`;
     } else if (s.mode === "survival") {
       t2 = "미션 종류"; p2 = svT.name;
@@ -1002,9 +1002,9 @@ export class UI {
         opts += `<div class="opt"><label>목표</label>${this.seg("svGoal", [["bases", "기지 파괴"], ["score", "점수전"]], s.svGoal === "score" ? "score" : "bases")}</div>`;
         opts += `<div class="opt"><label>역할</label>${this.seg("tfRole", Object.values(TF_ROLES).map((r) => [r.id, `${r.icon} ${r.name}`]), s.tfRole)}<div class="hint">${TF_ROLES[s.tfRole].desc}</div></div>`;
         opts += `<div class="opt"><label>인원</label>${this.seg("tfSize", [[3, "3:3"], [4, "4:4"], [5, "5:5"]], s.tfSize || 4)}<div class="hint">나 + AI 윙맨 대 AI 팀</div></div>` + this._diff();
-        opts += `<p class="hint2">${s.svGoal === "score" ? "6분 뒤 팀 점수가 높은 쪽이 이깁니다. 숨은 기지를 찾고 부수면 가산점." : "6분 안에 숨은 적 기지 3곳을 모두 부수면 이깁니다. 4m 안으로 다가가면 드러납니다."}</p>`;
+        opts += `<p class="hint2">${s.svGoal === "score" ? "6분 뒤 점수가 높은 팀이 승리. 기지를 부수면 가산점." : "6분 안에 숨은 기지 3곳 파괴. 4m까지 다가가면 보여요."}</p>`;
       } else if (s.variant === "tdm") {
-        opts += `<p class="hint2">5분 팀전. 팀 점수가 높은 쪽이 승리합니다.</p>`;
+        opts += `<p class="hint2">5분 팀전. 점수가 높은 팀이 승리.</p>`;
       } else {
         opts += `<p class="hint2">공격 성공 시 전선 전진, 수비 실패 시 후퇴. 끝까지 밀면 승리.</p>`;
       }
@@ -1261,7 +1261,7 @@ export class UI {
       const color = (key, label) => `<div class="opt"><label>${label}</label>${paint ? `<input type="color" value="${d[key]}" data-set="drone.${key}">` : `<span class="hint">커스텀 페인트 필요</span>`}</div>`;
       const ids = this._lids(cat);
       body = `<div class="lcats" role="tablist">${LOOK_CATS.map(([k, l]) => `<button class="${cat === k ? "on" : ""}" data-a="glcat" data-v="${k}">${l}${k === "paint" || k === "cls" ? "" : `<small>${this._lids(k).filter((v) => this._lown(k, v)).length}/${this._lids(k).length}</small>`}</button>`).join("")}</div>
-        <p class="hint2">카드를 누르면 왼쪽 기체에 입혀 봅니다.</p>`;
+        <p class="hint2">카드를 누르면 미리 입혀 봐요.</p>`;
       if (cat === "paint") {
         body += `<div class="icards">${this._icard("paint", "on")}</div>
           <h3>커스텀 색</h3>${color("frameColor", "프레임")}${color("accentColor", "포인트")}${color("propColor", "프로펠러")}${color("ledColor", "LED")}`;
@@ -1333,7 +1333,7 @@ export class UI {
       body = `<h3 style="margin-top:0">일일 퀘스트 <small>초기화까지 ${hm(rin.daily)}</small></h3>${q.daily.map(qrow).join("")}<div class="qb ${q.dailyBonus ? "done" : ""}">모두 달성 보너스 +${GP.DAILY_BONUS}P ${q.dailyBonus ? "✔" : ""}</div>
         <h3>주간 퀘스트 <small>초기화까지 ${hm(rin.weekly)}</small></h3>${q.weekly.map(qrow).join("")}<div class="qb ${q.weeklyBonus ? "done" : ""}">모두 달성 보너스 +${GP.WEEKLY_BONUS}P ${q.weeklyBonus ? "✔" : ""}</div>
         <h3>업적 (인게임 과제)</h3><div class="achs">${GP.ACH.map((a) => { const st = GP.achState(a), dv = a.div || 1; return `<div class="ach ${st.max ? "done" : ""}"><b>${a.name}</b><small>${st.max ? "모든 단계 달성" : `${Math.floor(st.v / dv)} / ${a.tiers[st.got] / dv}${a.unit} · 다음 +${a.pts[st.got]}P`}</small><span class="tiers">${a.tiers.map((_, n) => `<i class="${n < st.got ? "on" : ""}"></i>`).join("")}</span></div>`; }).join("")}</div>
-        <p class="hint2">퀘스트·업적은 달성 즉시 포인트가 지급됩니다.</p>`;
+        <p class="hint2">달성하면 바로 포인트를 받아요.</p>`;
     }
     return `<div class="screen hangar">
       <div class="view"><button class="back" data-a="back">← 뒤로</button><div class="stg" data-stage><div class="tip">드래그해서 돌려 보기</div></div>${this._gsum()}</div>

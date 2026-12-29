@@ -258,13 +258,13 @@ const H = {
     else if (kind === "frame") { desc = FRAMES[v].desc; tag = (GP.LOOK_FX.frame[v] && GP.LOOK_FX.frame[v].tag) || ""; }
     else if (kind === "canopy") desc = CANOPIES[v].desc;
     else if (kind === "skin") desc = SKINS[v].desc;
-    else if (kind === "led") desc = { solid: "늘 같은 밝기로 켜 둔다", off: "LED 를 끈 은밀 비행", blink: "느리게 켜졌다 어두워진다", rainbow: "무지개색이 천천히 흐른다", breathe: "숨 쉬듯 밝아졌다 어두워진다", strobe: "가끔 밝게 차오른다", police: "빨강과 파랑이 서서히 바뀐다" }[v] || "";
-    else if (kind === "trail") desc = v === "off" ? "꼬리빛을 남기지 않는다" : "비행하는 동안 이 색의 꼬리빛을 남긴다";
-    else if (kind === "preset") desc = COLOR_PRESETS[+v].desc || "프레임·포인트·프로펠러·LED 색을 한 번에 바꾼다";
+    else if (kind === "led") desc = { solid: "항상 켜짐", off: "LED 를 끈 은밀 비행", blink: "느리게 켜졌다 꺼짐", rainbow: "무지개색", breathe: "천천히 밝아졌다 어두워짐", strobe: "가끔 밝아짐", police: "빨강 ↔ 파랑" }[v] || "";
+    else if (kind === "trail") desc = v === "off" ? "꼬리빛 없음" : "이 색으로 꼬리빛";
+    else if (kind === "preset") desc = COLOR_PRESETS[+v].desc || "색을 한 번에 변경";
     else if (kind === "theme") desc = `${GP.THEMES[v].desc} · 외형과 무기 효과를 한 번에`;
     else if (kind === "cls") desc = DRONE_CLASSES[v].desc;
-    else if (kind === "paint") desc = "프레임·포인트·프로펠러·LED 색을 직접 칠한다";
-    else if (kind.startsWith("fx.")) desc = "전투에서 보이는 연출만 바뀐다";
+    else if (kind === "paint") desc = "부분마다 직접 칠하기";
+    else if (kind.startsWith("fx.")) desc = "보이는 연출만 변경";
 
     // 능력치 비교
     let cmp = "", note = "";
@@ -305,7 +305,7 @@ const H = {
       const lvRow = `<div class="hg-lv"><span class="pips p20">${Array.from({ length: PM }, (_, i) => `<i class="${i < lv ? "on" : i >= CAP ? "lkd" : ""} ${i >= PT ? "md" : i >= 5 ? "hi" : ""}"></i>`).join("")}</span><small>Lv.${lv}/${PM} · 단계마다 ${esc(GP.effText(V.per))}${lv >= PT ? " (11단계부터 40%)" : lv >= 5 ? " (6단계부터 60%)" : ""}</small></div>
         <div class="hg-ms"><i class="${lv >= 3 ? "on" : ""}">${lv >= 3 ? "✔" : "🔒"} 3단계 · ${esc(GP.effText(V.b3))}</i><i class="${lv >= 5 ? "on" : ""}">${lv >= 5 ? "✔" : "🔒"} 5단계 · ${esc(GP.effText(V.b5))}</i><i class="${lv >= PT ? "on" : ""}">${lv >= PT ? "✔" : "🔒"} ${PT}단계 · ${esc(GP.effText(V.b10))}</i><i class="${lv >= PM ? "on" : ""}">${lv >= PM ? "✔" : "🎖"} 11~${PM}단계 · 포인트 + 훈장으로 계속 성장</i></div>`;
       let up = "";
-      if (!own) up = `<p class="hg-nt">구매하면 업그레이드할 수 있습니다</p>`;
+      if (!own) up = `<p class="hg-nt">사면 업그레이드할 수 있어요</p>`;
       else if (lv < PM) {
         // 버튼에 두 비용을 함께: "Lv.12 → 13 · 8,400P + 🎖2". 하나라도 모자라면 끄고 무엇이 모자란지 적는다
         const why = lvLock ? `파일럿 Lv.${lv + 1} 필요` : [pts < cost ? `${(cost - pts).toLocaleString()}P 부족` : "", mds < md ? `훈장 🎖${md - mds} 부족` : ""].filter(Boolean).join(" · ");
@@ -432,7 +432,7 @@ const H = {
       rows.push(row(`step ${n > 1 ? "rng" : ""} ${lv >= e ? "on" : done ? "half" : ""} ${inR ? "nx" : ""}`, label, "단계", nd));
       t = e;
     }
-    const tree = `<div class="hg-tree ${own ? "" : "nown"}" style="--k:${ck(k.color)}">${rows.join("")}</div>${own ? "" : `<p class="hg-nt">스킬을 구매하면 트리를 올릴 수 있습니다</p>`}`;
+    const tree = `<div class="hg-tree ${own ? "" : "nown"}" style="--k:${ck(k.color)}">${rows.join("")}</div>${own ? "" : `<p class="hg-nt">스킬을 사면 올릴 수 있어요</p>`}`;
     // 상세: 고른 노드 · 수치 비교 · 버튼
     const cur = GP.skillStat(id, lv, br);
     let cmpLv = lv < MAX ? lv + 1 : null, cmpBr = br.slice(), ndBox = "", ndAct = "";
@@ -448,7 +448,7 @@ const H = {
       else if (got) ndAct = `<button class="primary small re" data-a="gskre" data-v="${sel.lv}.${sel.c}" ${pts < rc ? "disabled" : ""}>⇄ 이 갈래로 바꾸기 · ${P(rc)}</button>${pts < rc ? `<span class="why">${(rc - pts).toLocaleString()}P 부족</span>` : ""}`;
       else if (sel.lv === lv + 1) ndAct = buyBtn(sel.lv, sel.c, o && o.name);
       else ndAct = `<span class="hg-nt">🔒 Lv.${lv + 1} 부터 차례로 올립니다</span>`;
-      ndBox = `<div class="hg-ndx ${m ? "ms" : ""}"><small>Lv.${sel.lv} ${f ? `분기 ${sel.c ? "B" : "A"}` : m ? "이정표" : "단계"}</small><b>${esc(o ? o.name : "수치 강화")}</b><p>${esc(o ? o.desc : "이 단계는 고르는 것 없이 수치만 오른다.")}</p></div>`;
+      ndBox = `<div class="hg-ndx ${m ? "ms" : ""}"><small>Lv.${sel.lv} ${f ? `분기 ${sel.c ? "B" : "A"}` : m ? "이정표" : "단계"}</small><b>${esc(o ? o.name : "수치 강화")}</b><p>${esc(o ? o.desc : "수치만 올라가요")}</p></div>`;
     }
     const nx = cmpLv ? GP.skillStat(id, cmpLv, cmpBr) : null;
     const rowsT = GP.skillRows(id).map(([key, nm, un]) => { const a = cur[key], b = nx ? nx[key] : a, d = b !== a, good = key === "cost" || key === "take" || key === "delay" ? b < a : b > a; return `<tr><th>${nm}</th><td>${a}${un}</td><td class="${d ? (good ? "up" : "dn") : ""}">${d ? `${b}${un}` : "–"}</td></tr>`; }).join("");
@@ -539,7 +539,7 @@ const H = {
     const lv = GP.skillLv(v), nl = lv + 1, cs = GP.skillCost(nl), c = el && el.dataset.c === "1" ? 1 : 0, f = GP.skillFork(v, nl), m = GP.skillMs(v, nl);
     if (!GP.skillUp(v, c)) {
       const why = [GP.spPoints() < cs.sp ? `SP ${cs.sp} 필요 · SP 는 포인트로 삽니다` : "", GP.points() < cs.pts ? `${cs.pts.toLocaleString()}P 필요` : "", GP.medals() < cs.md ? `훈장 🎖${cs.md} 필요 · 돌파 작전 3단계 이상 승리로 획득` : ""].filter(Boolean).join(" · ");
-      return (this._gnote(lv >= GP.SKILL_MAX ? "이미 최대 단계입니다" : lv >= GP.upCap() ? `파일럿 Lv.${nl} 필요` : !GP.skillOwns(v) ? "스킬을 먼저 구매하세요" : `강화 재료가 부족합니다 (${why})`, true), this.redraw());
+      return (this._gnote(lv >= GP.SKILL_MAX ? "최대 단계예요" : lv >= GP.upCap() ? `파일럿 Lv.${nl} 필요` : !GP.skillOwns(v) ? "스킬을 먼저 구매하세요" : `강화 재료가 부족합니다 (${why})`, true), this.redraw());
     }
     this._gnote(`${k.name} Lv.${nl}${f ? ` · ${f[c].name}` : m ? ` · ★ ${m.name}` : " · 수치 강화"} · -${cs.sp} SP${cs.pts ? ` · -${cs.pts.toLocaleString()}P` : ""}${cs.md ? ` · -🎖${cs.md}` : ""}`);
     this._skPv = v; this._skNode = null; this._skSeen = true;   // 트리를 다시 그리면 다음 단계가 보이게 맞춘다
@@ -575,7 +575,7 @@ const H = {
     const lv = GP.partLv(slot, k), cost = GP.upCost(slot, k, lv), md = GP.upMedals(lv);
     if (!GP.upgrade(slot, k)) {
       const why = [GP.points() < cost ? `${cost.toLocaleString()}P 필요` : "", GP.medals() < md ? `훈장 🎖${md} 필요 · 돌파 작전 3단계 이상 승리로 획득` : ""].filter(Boolean).join(" · ");
-      return (this._gnote(lv >= GP.PART_MAX ? "이미 최대 단계입니다" : lv >= GP.upCap() ? `파일럿 Lv.${lv + 1} 필요` : !GP.variantOwns(slot, k) ? "부품을 먼저 구매하세요" : `강화 재료가 부족합니다 (${why})`, true), this.redraw());
+      return (this._gnote(lv >= GP.PART_MAX ? "최대 단계예요" : lv >= GP.upCap() ? `파일럿 Lv.${lv + 1} 필요` : !GP.variantOwns(slot, k) ? "부품을 먼저 구매하세요" : `강화 재료가 부족합니다 (${why})`, true), this.redraw());
     }
     const nl = lv + 1;
     this._gnote(`${V.name} Lv.${nl}${nl === 3 ? ` · 추가 효과: ${GP.effText(V.b3)}` : nl === 5 ? ` · 추가 효과: ${GP.effText(V.b5)}` : nl === GP.PART_PT_MAX ? ` · 10단계 추가 효과: ${GP.effText(V.b10)}` : nl === GP.PART_MAX ? " · 최대 단계" : ""}${md ? ` · -🎖${md}` : ""}`);
