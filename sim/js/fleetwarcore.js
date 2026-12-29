@@ -658,11 +658,11 @@ export function xePick(O, a) {
   else if (a === "save") { cut(0.12); chRel(O, e.w, 38); s = `${natBy(e.w).s2} 배를 구했다`; } else if (a === "fuel") { pt(-8); chRel(O, e.w, 18); s = `${natBy(e.w).s2}에 연료를 나눠 줬다`; } else if (a === "skip" && e.k === "sos") { chRel(O, e.w, -8); s = "구조 신호를 지나쳤다"; g = -1; }
   else if (a === "yes") { chRel(O, e.w, 100 - relOf(O, e.w) > 0 ? Math.max(0, 62 - relOf(O, e.w)) : 0); for (const w of O.nats) if (w !== e.w) chRel(O, w, -12); s = `${jo(natBy(e.w).s2, "과", "와")} 손을 잡았다`; } else if (a === "gift") { pt(10); s = "선물을 받았다 · 전투 포인트 +10"; }
   else if (a === "deep") { if (rnd(o) < 0.7) { pt(18); s = "쓸 만한 부품을 찾았다 · 전투 포인트 +18"; } else { cut(0.15); g = -1; s = "안에 남은 탄약이 터졌다"; } } else if (a === "skim") { pt(6); s = "부품을 챙겼다 · 전투 포인트 +6"; }
-  else if (a === "fwd") { const Q = fortsOf(O).find((q) => !q.lock), E = Q && Q.i, P = E !== undefined && planetsOf(O)[C[E].p], t = P && P.ring.flatMap((c) => C[c].adj).filter((c) => C[c].p < 0 && !(C[c].rg >= 0) && open(O, f, c, C) && !O.F.some((q) => !q.fix && q.c === c))[0]; if (t !== undefined && t !== false) { hop(t); s = `${PNAME[C[E].p]} 앞으로 건너왔다`; } else { s = "워프 문이 열리지 않는다"; g = 0; } }
+  else if (a === "fwd") { const Q = fortsOf(O).find((q) => !q.lock), E = Q && Q.i, P = E !== undefined && planetsOf(O)[C[E].p], t = P && P.ring.flatMap((c) => C[c].adj).filter((c) => C[c].p < 0 && !(C[c].rg >= 0) && open(O, f, c, C) && !O.F.some((q) => !q.fix && q.c === c))[0]; if (t !== undefined && t !== false) { hop(t); s = `${PNAME[C[E].p]} 앞으로 건너왔다`; } else { s = "워프 문이 안 열린다"; g = 0; } }
   else if (a === "home") { const t = planetsOf(O)[O.hm[ME]].ring.find((c) => !O.F.some((q) => !q.fix && q.c === c)); if (t !== undefined) hop(t); s = "지구로 돌아왔다"; }
-  else if (a === "scan") { O.rdr = O.t + 60; s = "3턴 동안 모든 적 함대가 보인다"; }
-  else if (a === "lie") { let n = 0; for (const q of O.F) if (q.own === EMP && !q.fix && q.tg < 0 && q.od && (q.od.k === "at" || q.od.k === "amb")) { q.od = null; q.path = []; q.hid = 0; q.tk = 16; n++; } O.tgt = O.nats[0] || 0; O.tgT = O.t + 90; s = n ? "적이 거짓 신호를 쫓아간다" : "신호를 보냈다. 한동안 우리를 노리지 않는다"; }
-  { const G = { win: ["bp", "전투 포인트 8", "해적 두목이 갖고 있었다"], push: ["bp", "전투 포인트 10", "해적이 버리고 갔다"], fix: ["fix", "병력 +45%", "수리함이 배를 고쳤다"], gun: ["gun", "손본 함포", "5턴 동안 공격 +25%"], dig: ["bp", "전투 포인트 8", "바위 속에서 나왔다"], save: ["ally", natBy(e.w) && natBy(e.w).s2, "사이가 크게 좋아졌다"], yes: ["ally", natBy(e.w) && natBy(e.w).s2, "동맹이 됐다"], gift: ["bp", "전투 포인트 10", "사절이 두고 간 선물"], skim: ["bp", "전투 포인트 6", "난파선에서 챙겼다"], scan: ["scan", "적 함대 위치", "3턴 동안 모두 보인다"] }[a]; if (a === "deep" && g > 0) gain(O, "bp", "전투 포인트 18", "난파선 안쪽에서 찾았다"); else if (G) gain(O, G[0], G[1], G[2], G[0] === "ally" ? { w: e.w } : {}); }
+  else if (a === "scan") { O.rdr = O.t + 60; s = "3턴 동안 적이 다 보임"; }
+  else if (a === "lie") { let n = 0; for (const q of O.F) if (q.own === EMP && !q.fix && q.tg < 0 && q.od && (q.od.k === "at" || q.od.k === "amb")) { q.od = null; q.path = []; q.hid = 0; q.tk = 16; n++; } O.tgt = O.nats[0] || 0; O.tgT = O.t + 90; s = n ? "적이 속았다!" : "가짜 신호를 보냈다"; }
+  { const G = { win: ["bp", "전투 포인트 8", "해적 두목 것"], push: ["bp", "전투 포인트 10", "해적이 두고 갔다"], fix: ["fix", "병력 +45%", "수리 완료"], gun: ["gun", "손본 함포", "5턴 동안 공격 +25%"], dig: ["bp", "전투 포인트 8", "바위 속에서 발견"], save: ["ally", natBy(e.w) && natBy(e.w).s2, "사이 많이 좋아짐"], yes: ["ally", natBy(e.w) && natBy(e.w).s2, "이제 동맹"], gift: ["bp", "전투 포인트 10", "사절의 선물"], skim: ["bp", "전투 포인트 6", "난파선에서"], scan: ["scan", "적 함대 위치", "3턴 동안 적이 다 보임"] }[a]; if (a === "deep" && g > 0) gain(O, "bp", "전투 포인트 18", "난파선 안쪽에서 발견"); else if (G) gain(O, G[0], G[1], G[2], G[0] === "ally" ? { w: e.w } : {}); }
   if (s) note(O, s, g, f.c); return s;
 }
 // ══ 보급선과 속임수 ══
@@ -783,8 +783,8 @@ const gain = (O, ic, n, d, x = {}) => { (O.loot || (O.loot = [])).push({ ic, n, 
 export function loot(O, k = 1) {
   const f = myF(O), o = orr(O), q = (a, b) => Math.max(1, Math.round((a + rnd(o) * (b - a)) * k)), L = [["bp", 32], ["big", 6], ["lab", 18], ["gun", 14], ["scan", 12]]; if (f && !f.fix && f.n < f.m * 0.9) L.push(["fix", 20]);
   let r = rnd(o) * L.reduce((s, x) => s + x[1], 0), t = "bp"; for (const x of L) if ((r -= x[1]) < 0) { t = x[0]; break; } let n = "", d = "";
-  if (t === "lab") { const v = q(1, 2.4); O.lb = (O.lb | 0) + v; n = `설계도 ${v}장`; d = "연구용"; } else if (t === "gun" && f) { f.bst = Math.max(f.bst || 0, O.t) + 100; n = "새 포탄"; d = "5턴 동안 공격 +25%"; } else if (t === "scan") { O.rdr = Math.max(O.rdr || 0, O.t) + 60; n = "적 암호표"; d = "3턴 동안 모든 적 함대가 보인다"; }
-  else if (t === "fix") { f.n = Math.min(f.m, f.n + f.m * 0.4); n = "수리 부품"; d = "내 함대 병력 +40%"; } else { const v = t === "big" ? q(45, 70) : q(10, 26); O.pt += v; n = `전투 포인트 ${v}`; d = t === "big" ? "적의 보급 창고를 통째로 찾았다" : "함대 강화용"; }
+  if (t === "lab") { const v = q(1, 2.4); O.lb = (O.lb | 0) + v; n = `설계도 ${v}장`; d = "연구용"; } else if (t === "gun" && f) { f.bst = Math.max(f.bst || 0, O.t) + 100; n = "새 포탄"; d = "5턴 동안 공격 +25%"; } else if (t === "scan") { O.rdr = Math.max(O.rdr || 0, O.t) + 60; n = "적 암호표"; d = "3턴 동안 적이 다 보임"; }
+  else if (t === "fix") { f.n = Math.min(f.m, f.n + f.m * 0.4); n = "수리 부품"; d = "내 함대 병력 +40%"; } else { const v = t === "big" ? q(45, 70) : q(10, 26); O.pt += v; n = `전투 포인트 ${v}`; d = t === "big" ? "적 보급 창고 발견!" : "함대 강화용"; }
   gain(O, t, n, d, { b: t === "big" ? 1 : 0 }); return t;
 }
 
