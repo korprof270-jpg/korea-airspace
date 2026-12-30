@@ -7,7 +7,9 @@ import { heroById } from "./fleetform.js";
 import { PLANETS } from "./maps/planets.js";
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const rnd = (T) => { T.seed = (T.seed + 0x6d2b79f5) | 0; let t = Math.imul(T.seed ^ (T.seed >>> 15), T.seed | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-export const W = 16, H = 10, MAXN = 10, AURA = 2;
+export const W = 24, H = 15, MAXN = 10, AURA = 2;
+const FAR = 1.07;   // 넓은 판에서는 적이 띄엄띄엄 닿으니 그만큼 세게
+const OF = 3;   // 양 끝에서 이만큼 안쪽에서 시작한다 (뒤로 돌아갈 자리)
 // 함급: 전함 > 순양함 > 구축함 > 전함. 항모는 멀리서만 친다
 export const KIND = {
   flag: { n: "지휘함", a: 8, d: 9, mv: 5, r: [1, 2], ds: "쓰러지면 끝. 두 칸 안 전대 공격 +15%" },
@@ -40,8 +42,8 @@ export const TERR = [
 // 행성의 땅에서는 이름만 바뀐다
 const PIT = ["용암 구덩이", "용암 구덩이", "깊은 바다", "협곡", "소용돌이", "소용돌이", "얼음 틈"], PTN = ["평지", "언덕", "짙은 안개", "산", "", "연료 탱크"];
 export const terN = (T, k) => (!T.gr ? TERR[k].n : k === 4 ? PIT[T.gr.p] : PTN[k]);
-// 땅 높이(0~1 로 고른 값) — 판의 칸과 화면의 땅이 같은 함수를 쓴다. 판의 한 칸은 약 66m
-const GU = 38;
+// 땅 높이(0~1 로 고른 값) — 판의 칸과 화면의 땅이 같은 함수를 쓴다. 판의 한 칸은 약 48m
+export const GU = 28;
 export const cellXZ = (i) => { const c = i % W, r = (i / W) | 0; return [(c + (r & 1) * 0.5 - (W - 0.5) / 2) * Math.sqrt(3), (r - (H - 1) / 2) * 1.5]; };
 export function groundH(gr, x, z) { const P = PLANETS[gr.p], L = P.half * 0.97, X = clamp(gr.at[0] + x * GU, -L, L), Z = clamp(gr.at[1] + z * GU, -L, L); return P.h(X, Z); }
 // 거점: 멈춰 서면 우리 것이 된다
@@ -63,13 +65,13 @@ export const SKILL = {
 const FTAC = { wolf: "charge", rock: "guard", pole: "volley", hawk: "volley", hive: "swarm", fog: "raid" }, FCM = { wolf: "doyun", rock: "baek", pole: "harin", hawk: "baek", hive: "bau", fog: "harin" }, HTAC = { gradon: "guard", bella: "volley", varga: "charge", eunha: "jam" }, EH = ["gradon", "bella", "varga", "eunha"], RTAC = { wall: "guard", gun: "volley", fast: "raid", air: "swarm" };
 // 목표
 export const GOAL = {
-  front: { n: "정면 승부", d: "적 지휘함 격침", t: 14 },
+  front: { n: "정면 승부", d: "적 지휘함 격침", t: 16 },
   hold: { n: "버티기", d: "7턴 버티기", g: "적 절반, 우리 회복", t: 7 },
-  out: { n: "포위 탈출", d: "지휘함을 왼쪽 끝으로", g: "기지로 복귀", t: 10 },
-  base: { n: "거점 습격", d: "적 기지 파괴", t: 13 },
-  cut: { n: "보급로 차단", d: "수송함 2척 격침", t: 9 },
+  out: { n: "포위 탈출", d: "지휘함을 왼쪽 끝으로", g: "기지로 복귀", t: 12 },
+  base: { n: "거점 습격", d: "적 기지 파괴", t: 16 },
+  cut: { n: "보급로 차단", d: "수송함 2척 격침", t: 12 },
   save: { n: "구원", d: "정거장 8턴 지키기", t: 8 },
-  siege: { n: "점령전", d: "적 요새 파괴", t: 17 },
+  siege: { n: "점령전", d: "적 요새 파괴", t: 20 },
 };
 
 // ── 육각 칸 ── 한 줄 건너 반 칸씩 밀린 판
@@ -91,17 +93,17 @@ export const EXIT = Array.from({ length: H }, (_, r) => r * W);
 //  s = { seed, lv 전쟁 단계, op 목표, sd 우리가 어디서 덮쳤나 0 정면 1 옆 2 뒤, amb 1 우리가 매복 · -1 적이 매복, by 0 우리가 걸었다 · 1 적이 걸었다, p 가까운 행성, a: [우리 함대], e: [적 함대] }
 //  함대 = { id, nm, own, fl, r, st { a, d, s, t }, n, m, bst 공격 배율, k 강함 배율, cm }
 const sk = (v) => 1 + (v - 5) * 0.04;
-const MR = 4, TPL = ["flag", "bat", "cru", "des", "car"], XTRA = ["cru", "des", "bat"];
+const MR = (H - 1) >> 1, TPL = ["flag", "bat", "cru", "des", "car"], XTRA = ["cru", "des", "bat"];
 export function makeTac(s) {
   const T = { W, H, s, seed: s.seed | 0, tr: new Array(W * H).fill(0), U: [], G: [], sp: [], cp: 1, turn: 1, side: s.by ? 1 : 0, op: GOAL[s.op] ? s.op : "front", max: 0, over: null, n: 0, log: [] }; T.max = GOAL[T.op].t;
-  // 지형: 양 끝 두 줄은 비워 두고 가운데에 뭉쳐 놓는다
+  // 지형: 두 함대가 서는 자리는 비워 두고 가운데에 뭉쳐 놓는다
   T.gr = s.gr || null; const mid = [], put = (k, n, sz) => { for (let j = 0; j < n; j++) { let c = mid[(rnd(T) * mid.length) | 0]; for (let q = 0; q < sz; q++) { if (T.tr[c] === 0) T.tr[c] = k; const L = ADJ[c].filter((i) => mid.includes(i)); if (!L.length) break; c = L[(rnd(T) * L.length) | 0]; } } };
-  for (let i = 0; i < W * H; i++) { const c = i % W; if (c > 2 && c < W - 3) mid.push(i); } const TR = s.ter || [3, 2, 2];
+  for (let i = 0; i < W * H; i++) { const c = i % W; if (c > OF + 2 && c < W - OF - 3) mid.push(i); } const TR = s.ter || [3, 2, 2];
   if (T.gr) {   // 행성의 땅: 높은 곳은 산과 언덕, 낮은 곳은 구덩이
     const h = T.tr.map((_, i) => groundH(T.gr, ...cellXZ(i))), S = h.slice().sort((a, b) => a - b), q = (k) => S[Math.min(S.length - 1, (k * S.length) | 0)]; T.gr = { ...T.gr, lo: q(0.02), a: q(0.72), b: q(0.88), hi: S[S.length - 1] }; const flat = T.gr.hi - T.gr.lo < 6;
-    if (flat) { put(1, 3, 3); put(3, 3, 1); } else for (const i of mid) if (h[i] >= T.gr.b) T.tr[i] = 3; else if (h[i] >= T.gr.a) T.tr[i] = 1; put(2, 2, 3); const L = mid.filter((i) => T.tr[i] === 0).sort((a, b) => h[a] - h[b]).slice(0, 14); for (let j = 0; j < 3 && L.length; j++) T.tr[L.splice((rnd(T) * L.length) | 0, 1)[0]] = 4; put(5, T.gr.k === "mine" ? 7 : 4, 1);
-  } else { put(1, TR[0] + 2, 3); put(2, TR[1] + 1, 3); put(3, TR[2] + 1, 1); put(4, 2, 1); put(5, 4, 1); }
-  if (T.gr) SPK[T.gr.k || "tank"].forEach((k, j) => { const c = near(T, [[6, 2], [8, 5], [10, 7]][j].reduce((x, y) => x + y * W) + ((rnd(T) * 2) | 0)); T.tr[c] = 0; T.sp.push({ c, k, sd: j === 2 ? 1 : -1 }); });
+    if (flat) { put(1, 6, 3); put(3, 3, 2); } else { for (const i of mid) if (h[i] >= T.gr.b) T.tr[i] = 3; else if (h[i] >= T.gr.a) T.tr[i] = 1; } put(2, 4, 3); const L = mid.filter((i) => T.tr[i] === 0).sort((a, b) => h[a] - h[b]).slice(0, 26); for (let j = 0; j < 6 && L.length; j++) T.tr[L.splice((rnd(T) * L.length) | 0, 1)[0]] = 4; put(5, T.gr.k === "mine" ? 11 : 7, 1);
+  } else { put(1, TR[0] * 2 + 2, 3); put(2, TR[1] * 2 + 1, 3); put(3, TR[2] * 2 + 1, 1); put(4, 3, 1); put(5, 7, 1); }
+  if (T.gr) SPK[T.gr.k || "tank"].forEach((k, j) => { const c = near(T, [[9, 3], [11, 7], [14, 11]][j].reduce((x, y) => x + y * W) + ((rnd(T) * 2) | 0)); T.tr[c] = 0; T.sp.push({ c, k, sd: j === 2 ? 1 : -1 }); });
   if (!open(T)) for (let i = 0; i < T.tr.length; i++) if (T.tr[i] === 3) T.tr[i] = 1;
   if (!open(T)) for (let i = 0; i < T.tr.length; i++) if (T.tr[i] > 2) T.tr[i] = 0;
   s.a.forEach((f, j) => group(T, 0, f, j, j ? ["bat", "cru", "des"].slice(0, 2) : TPL));
@@ -109,32 +111,32 @@ export function makeTac(s) {
   posts(T, s); perks(T, s);
   // 덮친 쪽의 덕: 옆이나 뒤에서 치거나 매복에 걸리면 처음부터 배를 잃고 시작한다
   const cut = s.amb > 0 ? 0.25 : s.sd === 2 ? 0.2 : s.sd === 1 ? 0.1 : 0, vic = s.amb < 0 ? 0 : 1, k = s.amb < 0 ? 0.12 : cut; if (k) for (const u of T.U) if (u.sd === vic) u.n = Math.max(1, Math.round(u.n * (1 - k))); T.cut = [vic, k];
-  if (T.op === "out") { const to = (u, c, r) => { u.c = -1; u.c = near(T, clamp(r, 0, H - 1) * W + c); }, L = T.U.filter((u) => !u.sd); for (const u of L) { const [c, r] = cr(u.c); to(u, c + 4, r); } let j = 0; for (const u of T.U) if (u.sd && !u.ld && (u.k === "des" || u.k === "cru") && j < 3) to(u, 1, [2, 7, 5][j++]); }   /* 포위: 적 몇이 탈출구 앞을 막고 있다 */
+  if (T.op === "out") { const to = (u, c, r) => { u.c = -1; u.c = near(T, clamp(r, 0, H - 1) * W + c); }, L = T.U.filter((u) => !u.sd); for (const u of L) { const [c, r] = cr(u.c); to(u, c + 5, r); } let j = 0; for (const u of T.U) if (u.sd && !u.ld && (u.k === "des" || u.k === "cru") && j < 3) to(u, 2, [4, 11, 8][j++]); }   /* 포위: 적 몇이 탈출구 앞을 막고 있다 */
   for (const u of T.U) u.h = u.sd ? Math.PI : 0; T.G.forEach((g, i) => { if (!g.post) g.fm = i ? ["wedge", "wall", "moon"][(rnd(T) * 3) | 0] : "wedge"; }); if (T.pt.has("com")) T.cp += 2;
   begin(T); return T;
 }
 const no = (T, c) => TERR[T.tr[c]].no;
 function open(T) { const S = new Set([MR * W]), Q = [MR * W]; while (Q.length) for (const j of ADJ[Q.pop()]) if (!S.has(j) && !no(T, j)) { S.add(j); Q.push(j); } return T.tr.every((k, i) => TERR[k].no || S.has(i)); }
-// 싸우기 전 자리 잡기: 왼쪽 네 줄 안에서 옮기거나 서로 바꾼다
-export const depOk = (T, c) => c >= 0 && c % W < 4 && !no(T, c) && !(at(T, c) && at(T, c).g !== 0);
+// 싸우기 전 자리 잡기: 왼쪽 일곱 줄 안에서 옮기거나 서로 바꾼다
+export const depOk = (T, c) => c >= 0 && c % W < OF + 4 && !no(T, c) && !(at(T, c) && at(T, c).g !== 0);
 export function place(T, u, c) { if (u.g !== 0 || !depOk(T, c) || c === u.c) return false; const o = at(T, c); if (o) o.c = u.c; u.c = c; return true; }
 // 자리 [앞으로 몇 칸, 가운데 줄에서 몇 칸]
 const POS = { flag: [1, 0], bat: [3, -1], cru: [3, 1], des: [3, 3], car: [1, -2] }, PX = [[2, -3], [1, 2], [1, -1]], P2 = [[[1, 3], [0, 2]], [[1, -3], [0, -3]]], P3 = [[[1, -3], [0, -3]], [[1, 3], [0, 3]]];
 function group(T, sd, f, j, tpl) {
-  const cm = f.cm !== undefined ? f.cm : f.fl ? FCM[f.fl] : f.own === -1 ? EH[Math.abs(T.seed + j) % 4] : "", h = cm ? heroById(cm) : null, g = T.G.length, k = f.k || 1, ms = clamp(Math.floor((f.st.s - 4) / 3), 0, 2);
+  const cm = f.cm !== undefined ? f.cm : f.fl ? FCM[f.fl] : f.own === -1 ? EH[Math.abs(T.seed + j) % 4] : "", h = cm ? heroById(cm) : null, g = T.G.length, k = (f.k || 1) * (sd ? FAR : 1), ms = clamp(Math.floor((f.st.s - 4) / 3), 0, 2);
   T.G.push({ sd, fid: f.id, own: f.own, nm: f.nm, fl: f.fl || "", cm: h, sk: f.sk || FTAC[f.fl] || HTAC[cm] || RTAC[f.r] || "charge", cd: 1, auto: !sd && j ? 1 : 0, out: 0, m: 0, buff: "", nf: tpl.includes("flag") ? 0 : 1 });   // nf 지휘함 없이 온 전대
   tpl.forEach((kk, i) => {
-    const K = KIND[kk], [f0, r0] = j ? (j > 1 ? P3 : P2)[sd ? 1 : 0][i] || [0, 3] : i < 5 ? POS[kk] : PX[i - 5], r = clamp(MR + (sd ? -r0 : r0) + (j > 1 ? Math.sign(r0) : 0), 0, H - 1), c = sd ? W - 1 - f0 : f0; let t = r * W + c; if (at(T, t) || no(T, t)) t = near(T, t);
+    const K = KIND[kk], [f0, r0] = j ? (j > 1 ? P3 : P2)[sd ? 1 : 0][i] || [0, 3] : i < 5 ? POS[kk] : PX[i - 5], r = clamp(MR + (sd ? -r0 : r0) + (j > 1 ? Math.sign(r0) : 0), 0, H - 1), c = sd ? W - 1 - OF - f0 : OF + f0; let t = r * W + c; if (at(T, t) || no(T, t)) t = near(T, t);
     const u = { id: T.U.length, g, sd, k: kk, n: clamp(Math.round(MAXN * f.n / f.m), 2, MAXN), c: t, a: K.a * sk(f.st.a) * k * (f.bst || 1), d: K.d * sk(f.st.d) * k, mv: K.mv + ms, r: K.r, mvd: 0, act: 0, gd: 0, ld: kk === "flag" }; if (u.ld && f.boss) { u.bs = f.boss - 1; u.b0 = f.boss; u.a *= 1.06; u.d *= 1.08; u.r = [1, 3]; T.G[g].boss = 1; } T.U.push(u); T.G[g].m += u.n;
   });
 }
 // 스테이지에만 있는 것: 요새와 포탑, 기지, 수송함, 지켜야 할 정거장. key 를 어떻게 하느냐로 승부가 난다
 function posts(T, s) {
-  const own = s.e[0] ? s.e[0].own : -1, n = s.tn || 0, TP = [[11, 1], [11, 7], [10, 4], [12, 3], [12, 6]].slice(0, n).map(([c, r]) => ["tur", c, r]);
+  const own = s.e[0] ? s.e[0].own : -1, n = s.tn || 0, TP = [[16, 4], [16, 10], [15, 7], [17, 6], [17, 9]].slice(0, n).map(([c, r]) => ["tur", c, r]);
   const add = (sd, nm, L, ow, K) => { const g = T.G.length; T.G.push({ sd, fid: -20 - g, own: ow, nm, fl: "", cm: null, sk: "guard", cd: 99, auto: sd ? 0 : 1, out: 0, m: 0, buff: "", nf: 1, post: 1 }); for (const [k, c, r, key] of L) { const Q = KIND[k]; let t = r * W + c; if (no(T, t)) T.tr[t] = 0; if (at(T, t)) { const o = at(T, t); o.c = -1; o.c = near(T, t === c + r * W ? t + (sd ? -1 : 1) : t); } T.tr[t] = 0; T.U.push({ id: T.U.length, g, sd, k, n: MAXN, c: t, a: Q.a * K, d: Q.d * K, mv: Q.mv, r: Q.r, mvd: 0, act: 0, gd: 0, ld: false, key: key ? 1 : 0 }); T.G[g].m += MAXN; } }, K = s.pk || 1;
   if (T.op === "siege") for (const u of T.U) if (u.bs !== undefined) u.key = 1;   /* 요새를 지키는 보스도 무너뜨려야 한다 */
-  if (T.op === "siege") add(1, s.pn || "요새 수비대", [["sta", W - 1, MR, 1], ...TP], own, K); else if (T.op === "base") add(1, "기지 수비대", [["dep", W - 2, MR, 1], ...TP], own, K);
-  else if (T.op === "cut") add(1, "수송 선단", [["tra", 8, 1, 1], ["tra", 9, 4, 1], ["tra", 8, 7, 1]], own, K); else if (T.op === "save") add(0, s.sn || "아군 정거장", [["col", 2, MR, 1]], s.so || 1, 1);
+  if (T.op === "siege") add(1, s.pn || "요새 수비대", [["sta", W - 1 - OF, MR, 1], ...TP], own, K); else if (T.op === "base") add(1, "기지 수비대", [["dep", W - 2 - OF, MR, 1], ...TP], own, K);
+  else if (T.op === "cut") add(1, "수송 선단", [["tra", 13, 3, 1], ["tra", 14, 7, 1], ["tra", 13, 11, 1]], own, K); else if (T.op === "save") add(0, s.sn || "아군 정거장", [["col", OF + 2, MR, 1]], s.so || 1, 1);
 }
 // 습격으로 얻은 장비를 내 함대에 붙이고, 올 지원을 적어 둔다
 function perks(T, s) {
