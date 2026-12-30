@@ -133,7 +133,7 @@ function posts(T, s) {
   const own = s.e[0] ? s.e[0].own : -1, n = s.tn || 0, TP = [[11, 1], [11, 7], [10, 4], [12, 3], [12, 6]].slice(0, n).map(([c, r]) => ["tur", c, r]);
   const add = (sd, nm, L, ow, K) => { const g = T.G.length; T.G.push({ sd, fid: -20 - g, own: ow, nm, fl: "", cm: null, sk: "guard", cd: 99, auto: sd ? 0 : 1, out: 0, m: 0, buff: "", nf: 1, post: 1 }); for (const [k, c, r, key] of L) { const Q = KIND[k]; let t = r * W + c; if (no(T, t)) T.tr[t] = 0; if (at(T, t)) { const o = at(T, t); o.c = -1; o.c = near(T, t === c + r * W ? t + (sd ? -1 : 1) : t); } T.tr[t] = 0; T.U.push({ id: T.U.length, g, sd, k, n: MAXN, c: t, a: Q.a * K, d: Q.d * K, mv: Q.mv, r: Q.r, mvd: 0, act: 0, gd: 0, ld: false, key: key ? 1 : 0 }); T.G[g].m += MAXN; } }, K = s.pk || 1;
   if (T.op === "siege") for (const u of T.U) if (u.bs !== undefined) u.key = 1;   /* 요새를 지키는 보스도 무너뜨려야 한다 */
-  if (T.op === "siege") add(1, s.pn || "요새 수비대", [["sta", W - 1, MR, 1], ...TP], own, K); else if (T.op === "base") add(1, "기지 수비대", [["dep", 12, MR, 1], ...TP], own, K);
+  if (T.op === "siege") add(1, s.pn || "요새 수비대", [["sta", W - 1, MR, 1], ...TP], own, K); else if (T.op === "base") add(1, "기지 수비대", [["dep", W - 2, MR, 1], ...TP], own, K);
   else if (T.op === "cut") add(1, "수송 선단", [["tra", 8, 1, 1], ["tra", 9, 4, 1], ["tra", 8, 7, 1]], own, K); else if (T.op === "save") add(0, s.sn || "아군 정거장", [["col", 2, MR, 1]], s.so || 1, 1);
 }
 // 습격으로 얻은 장비를 내 함대에 붙이고, 올 지원을 적어 둔다

@@ -136,7 +136,7 @@ export const STGUI = {
   a_plopen() { const u = this._fw; if (u.tt > 0) return; Object.assign(u, { sol: 0, mo: 0, sub: "", sel: -1 }); this.game.sound.play("confirm"); this.redraw(); },
   a_plend() { const [st, O] = this._fwOrb(); if (O) { delete O.cp.fin; FW.store(st); } this.game.sound.play("confirm"); this.redraw(); },
   // 행성 이야기의 끝
-  _plEnd(O) { const e = O.cp.fin; return `<div class="fwov"><div class="fwbox ple"><h3 style="color:${e.e < 0 ? "#ffab98" : "#ffe2a0"}">${FW.PNAME[e.p]}</h3>${img(this.game, `w_${e.p}`)}<p>${esc(FW.cpEnd(e))}</p><div class="btns"><button class="pri" data-a="plend">다음 행성</button></div></div></div>`; },
+  _plEnd(O) { const e = O.cp.fin; return `<style>${PL_CSS}</style><div class="fwov"><div class="fwbox ple"><h3 style="color:${e.e < 0 ? "#ffab98" : "#ffe2a0"}">${FW.PNAME[e.p]}</h3>${img(this.game, `w_${e.p}`)}<p>${esc(FW.cpEnd(e))}</p><div class="btns"><button class="pri" data-a="plend">다음 행성</button></div></div></div>`; },
   _plInput() {
     if (this._plIn) return; this._plIn = true; const pts = new Map(); let moved = 0, pinch = 0, ang = 0, cx = 0, cy = 0; const on = () => this.screen === "setup" && this._pv && this.root.querySelector(".fwholo.plm");
     this.root.addEventListener("pointerdown", (e) => { if (!on() || !e.target.closest(".fwholo.plm")) return; pts.set(e.pointerId, gamePt(e)); if (pts.size === 1) moved = 0; pinch = 0; });
