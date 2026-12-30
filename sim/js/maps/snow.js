@@ -179,7 +179,7 @@ export default {
   id: "snow",
   real: "snow",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "설국 산장",
-  desc: "겨울 알프스 마을. 슬로프와 곤돌라, 스키 점프대, 얼어붙은 호수, 크레바스와 얼음 동굴, 댐과 철도역이 있다",
+  desc: "스키장이 있는 겨울 마을",
   size: 400,
   ceiling: 230,
   seed: 73,

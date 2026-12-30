@@ -127,7 +127,7 @@ export default {
   id: "ailsea",
   real: "alien",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "빛 바다",
-  desc: "섬 남쪽의 얕은 바다. 산호 섬과 물에 잠긴 도시가 있고 한가운데에 큰 소용돌이가 있다",
+  desc: "소용돌이 치는 얕은 바다",
   size: 310,
   ceiling: 190,
   seed: 471,

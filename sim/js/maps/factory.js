@@ -258,7 +258,7 @@ export default {
   id: "factory",
   real: "coast",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "석양의 항만",
-  desc: "항만 공장 단지. 부두 크레인과 야적장, 조선소, 정유 단지, 변전소, 해상 플랫폼이 있다. 통과할 틈이 많다",
+  desc: "틈이 많은 항구 공장",
   size: 360,
   seed: 23,
   env: {

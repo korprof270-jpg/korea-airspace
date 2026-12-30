@@ -78,7 +78,7 @@ export default {
   id: "aildune",
   real: "desert",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "유리 사막",
-  desc: "섬 서쪽의 결정 사막. 공명 숲, 결정 다리가 놓인 협곡, 가시 둥지, 반쯤 묻힌 순례상과 함선이 있다",
+  desc: "결정이 솟은 사막",
   size: 320,
   ceiling: 200,
   seed: 612,

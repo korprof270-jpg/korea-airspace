@@ -111,7 +111,7 @@ const G = (t, x, y, z, o = {}) => ({ t, p: [x, y, z], ...o });
 const DEF = {
   id: "city",
   name: "네온 시티",
-  desc: "밤의 도심. 모노레일이 다니는 금융가, 천변, 야시장, 대관람차가 있다",
+  desc: "모노레일이 다니는 밤 도심",
   size: 320,
   ceiling: 170,
   seed: 37,

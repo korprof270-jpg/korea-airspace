@@ -144,7 +144,7 @@ export default {
   id: "airbase",
   real: "day",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "비행기지",
-  desc: "연합 공군기지. 활주로와 격납고, 관제탑, 레이더, 유류고가 있고 담장 밖에는 방공 언덕과 탄약고, 마을과 논이 있다",
+  desc: "활주로가 넓은 공군기지",
   size: 340,
   ceiling: 170,
   seed: 909,

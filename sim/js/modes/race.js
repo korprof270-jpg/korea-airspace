@@ -232,7 +232,7 @@ export class RaceMode extends Mode {
     const g = this.loop ? 0 : this.sGate[0], v = clamp(this.s.player.body.vel.length(), 9, 26), gap = this.loop ? 2.8 : Math.min(2.8, (g - 1) / (this.bots.length + 1));
     this.bots.forEach((b, i) => { b.d = g - 3 - i * gap; b.v = v; b.model.visible = true; b.av.set(0, 0, 0); });
     this._moveBots(0);
-    this.s.hud.toast(`라이벌 ${this.bots.length}기 합류`, "#ffb86b", 1.8);
+    this.s.hud.toast(`라이벌 ${this.bots.length}대가 같이 달려요`, "#ffb86b", 1.8);
   }
   // 코스 위에서 내가 있는 거리 (라이벌이 너무 멀어지지 않게 속도를 조금 맞추는 데 쓴다)
   _myD() {
@@ -273,7 +273,7 @@ export class RaceMode extends Mode {
       this.lap++;
       const best = submitRecord(this.lapKey, lt, true);
       s.game.sound.play("lap");
-      s.hud.toast(`랩 ${this.lap}  ${fmtTime(lt)}${best ? "  ★ 최고 기록" : ""}`, best ? "#ffd24a" : "#fff", 2);
+      s.hud.toast(`랩 ${this.lap}  ${fmtTime(lt)}${best ? "  ★ 내 최고 기록" : ""}`, best ? "#ffd24a" : "#fff", 2);
       if (this.lap >= this.laps) return this._finish();
     }
     if (!this.loop && this.passed >= n) return this._finish();
@@ -389,7 +389,7 @@ export class RaceMode extends Mode {
     if (this.tlim && this.state === "run" && this.time > this.tlim) {
       if (this.guide) this.guide.setTarget(null);
       this.s.game.sound.play("fail");
-      return this.finish({ title: "시간 초과", sub: "침투 실패 — 경보가 울렸습니다", win: false, stars: 0, lines: [{ label: "통과 게이트", value: `${this.passed} / ${this.gates.length * (this.loop ? this.laps : 1)}` }] });
+      return this.finish({ title: "시간 초과", sub: "늦었어요. 경보가 울렸어요", win: false, stars: 0, lines: [{ label: "통과 게이트", value: `${this.passed} / ${this.gates.length * (this.loop ? this.laps : 1)}` }] });
     }
     // 다음 게이트는 일정한 밝기로 켠다 (깜박임 없음 — setState 가 정한 세기 그대로)
     this.cueT += dt;

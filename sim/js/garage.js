@@ -946,57 +946,57 @@ const cleanDoc = (d) => (d && typeof d === "object" && typeof d.h === "string" &
 const DEV = Math.random().toString(36).slice(2, 10);
 // 등록: 이름이 비어 있으면 만들고 지금 진행을 올린다. 반환 { ok, msg }
 export async function pilotRegister(name, code) {
-  if (!pilotNameOk(name)) return { ok: false, msg: "이름은 2~12자 (한글·영문·숫자·_ -)" };
-  if (!pilotCodeOk(code)) return { ok: false, msg: "코드는 영문·숫자 4~12자" };
-  const db = await pilotDb(); if (!db) return { ok: false, msg: "이 환경에서는 쓸 수 없습니다" };
+  if (!pilotNameOk(name)) return { ok: false, msg: "이름은 2~12자로 해 주세요 (한글·영문·숫자·_ -)" };
+  if (!pilotCodeOk(code)) return { ok: false, msg: "코드는 영문·숫자 4~12자로 해 주세요" };
+  const db = await pilotDb(); if (!db) return { ok: false, msg: "여기서는 쓸 수 없어요" };
   try {
     const h = await hashOf(name, code), ref = db.doc(`pilots/${nameId(name)}`);
-    if (typeof ref.acquire === "function") { const r = await tmo(ref.acquire({ holder: DEV, ttlMs: 8000 })); if (!r || !r.acquired) return { ok: false, msg: "잠시 뒤 다시 시도하세요" }; }
+    if (typeof ref.acquire === "function") { const r = await tmo(ref.acquire({ holder: DEV, ttlMs: 8000 })); if (!r || !r.acquired) return { ok: false, msg: "조금 있다가 다시 해 보세요" }; }
     const snap = await tmo(ref.get());
-    if (snap.exists && cleanDoc(snap.data())) return { ok: false, msg: "이미 사용 중인 이름입니다" };
+    if (snap.exists && cleanDoc(snap.data())) return { ok: false, msg: "누가 벌써 쓰는 이름이에요" };
     const pack = pilotPack();
     await tmo(ref.set({ name: String(name).trim().slice(0, 12), h, v: 1, p: pack, t: Date.now() }));
     const s = S(); s.pl.acct = { name: String(name).trim().slice(0, 12), id: nameId(name), h }; s.pl.last = JSON.stringify(pack); changed();
-    return { ok: true, msg: "등록했습니다" };
-  } catch (e) { return { ok: false, msg: "연결하지 못했습니다" }; }
+    return { ok: true, msg: "등록했어요" };
+  } catch (e) { return { ok: false, msg: "연결이 안 돼요" }; }
 }
 // 로그인(다른 기기): 이름+코드가 맞으면 진행을 내려받아 이 기기를 그 파일럿으로
 export async function pilotLogin(name, code) {
-  if (!pilotNameOk(name) || !pilotCodeOk(code)) return { ok: false, msg: "이름 또는 코드가 맞지 않습니다" };
-  const db = await pilotDb(); if (!db) return { ok: false, msg: "이 환경에서는 쓸 수 없습니다" };
+  if (!pilotNameOk(name) || !pilotCodeOk(code)) return { ok: false, msg: "이름이나 코드가 틀렸어요" };
+  const db = await pilotDb(); if (!db) return { ok: false, msg: "여기서는 쓸 수 없어요" };
   try {
     const h = await hashOf(name, code), snap = await tmo(db.doc(`pilots/${nameId(name)}`).get()), d = snap.exists ? cleanDoc(snap.data()) : null;
-    if (!d || d.h !== h) return { ok: false, msg: "이름 또는 코드가 맞지 않습니다" };
+    if (!d || d.h !== h) return { ok: false, msg: "이름이나 코드가 틀렸어요" };
     pilotApply(d.p);
     const s = S(); s.pl.acct = { name: typeof d.name === "string" ? d.name.slice(0, 12) : String(name).trim(), id: nameId(name), h }; s.pl.last = JSON.stringify(pilotPack()); changed();
-    return { ok: true, msg: "불러왔습니다" };
-  } catch (e) { return { ok: false, msg: "연결하지 못했습니다" }; }
+    return { ok: true, msg: "불러왔어요" };
+  } catch (e) { return { ok: false, msg: "연결이 안 돼요" }; }
 }
-export function pilotLogout() { const s = S(); delete s.pl.acct; delete s.pl.last; changed(); return { ok: true, msg: "로그아웃했습니다" }; }
+export function pilotLogout() { const s = S(); delete s.pl.acct; delete s.pl.last; changed(); return { ok: true, msg: "로그아웃했어요" }; }
 // 변경: 현재 코드 확인 → 이름이 다르면 새 이름 등록 후 옛 문서 삭제, 새 코드가 있으면 코드 변경
 export async function pilotChange(name, code, newCode) {
-  const s = S(), a = s.pl.acct; if (!a) return { ok: false, msg: "로그인이 필요합니다" };
+  const s = S(), a = s.pl.acct; if (!a) return { ok: false, msg: "먼저 로그인하세요" };
   const nc = newCode ? newCode : code;
-  if (!pilotNameOk(name)) return { ok: false, msg: "이름은 2~12자 (한글·영문·숫자·_ -)" };
-  if (!pilotCodeOk(nc) || !pilotCodeOk(code)) return { ok: false, msg: "코드는 영문·숫자 4~12자" };
-  const db = await pilotDb(); if (!db) return { ok: false, msg: "이 환경에서는 쓸 수 없습니다" };
+  if (!pilotNameOk(name)) return { ok: false, msg: "이름은 2~12자로 해 주세요 (한글·영문·숫자·_ -)" };
+  if (!pilotCodeOk(nc) || !pilotCodeOk(code)) return { ok: false, msg: "코드는 영문·숫자 4~12자로 해 주세요" };
+  const db = await pilotDb(); if (!db) return { ok: false, msg: "여기서는 쓸 수 없어요" };
   try {
-    if ((await hashOf(a.name, code)) !== a.h) return { ok: false, msg: "코드가 맞지 않습니다" };
+    if ((await hashOf(a.name, code)) !== a.h) return { ok: false, msg: "코드가 틀렸어요" };
     const nid = nameId(name), h = await hashOf(name, nc), pack = pilotPack();
     if (nid === a.id) {
       await tmo(db.doc(`pilots/${a.id}`).set({ name: String(name).trim().slice(0, 12), h, v: 1, p: pack, t: Date.now() }));
       a.name = String(name).trim().slice(0, 12); a.h = h; s.pl.last = JSON.stringify(pack); changed();
-      return { ok: true, msg: "코드를 바꿨습니다" };
+      return { ok: true, msg: "코드를 바꿨어요" };
     }
     const ref = db.doc(`pilots/${nid}`);
-    if (typeof ref.acquire === "function") { const r = await tmo(ref.acquire({ holder: DEV, ttlMs: 8000 })); if (!r || !r.acquired) return { ok: false, msg: "잠시 뒤 다시 시도하세요" }; }
+    if (typeof ref.acquire === "function") { const r = await tmo(ref.acquire({ holder: DEV, ttlMs: 8000 })); if (!r || !r.acquired) return { ok: false, msg: "조금 있다가 다시 해 보세요" }; }
     const snap = await tmo(ref.get());
-    if (snap.exists && cleanDoc(snap.data())) return { ok: false, msg: "이미 사용 중인 이름입니다" };
+    if (snap.exists && cleanDoc(snap.data())) return { ok: false, msg: "누가 벌써 쓰는 이름이에요" };
     await tmo(ref.set({ name: String(name).trim().slice(0, 12), h, v: 1, p: pack, t: Date.now() }));
     try { await tmo(db.doc(`pilots/${a.id}`).delete()); } catch (_) { /* 옛 문서는 다음에 정리 */ }
     s.pl.acct = { name: String(name).trim().slice(0, 12), id: nid, h }; s.pl.last = JSON.stringify(pack); changed();
-    return { ok: true, msg: "이름을 바꿨습니다" };
-  } catch (e) { return { ok: false, msg: "연결하지 못했습니다" }; }
+    return { ok: true, msg: "이름을 바꿨어요" };
+  } catch (e) { return { ok: false, msg: "연결이 안 돼요" }; }
 }
 // 맞추기: 원격에 더 앞선 진행(경험치)이 있으면 받아 오고, 아니면 바뀐 내 진행을 올린다. 한 번에 하나만 쓴다
 let syncing = false, syncTimer = 0;

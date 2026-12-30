@@ -120,7 +120,7 @@ export default {
   id: "ail",
   real: "alien",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "에일 행성 어미별",
-  desc: "에일의 본거지인 공중 섬. 돔 도시와 합창당, 첨탑 숲, 모함, 포자 들판, 빛 늪이 있다. 섬 사이로 떨어지지 않게 주의",
+  desc: "섬 사이로 떨어지기 쉬워요",
   size: 330,
   ceiling: 200,
   seed: 307,

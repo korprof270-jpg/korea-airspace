@@ -111,7 +111,7 @@ export default {
   id: "moon",
   real: "space",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "달 기지",
-  desc: "달 기지. 돔과 연결 통로, 로켓 발사대, 매스 드라이버, 채굴 크레이터, 용암 동굴이 있다",
+  desc: "구덩이 많은 달 기지",
   size: 400,
   ceiling: 200,
   seed: 73,

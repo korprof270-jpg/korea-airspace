@@ -122,7 +122,7 @@ export default {
   id: "spaceport",
   real: "day",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "제국 궤도 발사기지",
-  desc: "바닷가의 기계제국 발사기지. 궤도 엘리베이터, 발사대 셋, 함대 항만과 해안포, 화물역과 수리 독이 있다",
+  desc: "바닷가 로켓 발사장",
   size: 310,   // V1.73: 230 → 310. 비행 한계는 308
   ceiling: 220,
   seed: 733,

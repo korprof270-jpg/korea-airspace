@@ -523,7 +523,7 @@ export default {
   id: "canyon",
   real: "day",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "붉은 협곡",
-  desc: "댐에서 호수까지 강이 이어지는 협곡. 폭포, 돌다리와 흔들다리, 광산, 풍력 단지, 메사 천문대가 있다",
+  desc: "강과 폭포가 있는 협곡",
   size: 400,
   ceiling: 190,
   seed: 51,

@@ -636,7 +636,7 @@ export default {
   id: "island",
   real: "coast",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "화산섬",
-  desc: "열대 화산섬. 분화구와 용암 강, 용암 동굴, 라군과 수상 방갈로, 폭포와 신전, 활주로가 있다",
+  desc: "용암이 흐르는 화산섬",
   size: 400,
   ceiling: 210,
   seed: 77,

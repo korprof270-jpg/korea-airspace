@@ -108,7 +108,7 @@ export default {
   id: "ailsky",
   real: "alien",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "폭풍 무덤",
-  desc: "섬 북쪽의 폭풍 지대. 구름 위 고원 사이에 추락한 기함이 걸려 있다. 번개가 자주 친다",
+  desc: "번개가 자주 쳐요",
   size: 315,
   ceiling: 180,
   seed: 919,

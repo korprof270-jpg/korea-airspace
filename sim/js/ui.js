@@ -120,8 +120,8 @@ const STRIKE_N = STRIKE_OPS.length;
 const MODE_META = {
   training: { name: "비행훈련", en: "TRAINING", icon: "🎓", c: "#ffd24a", desc: "ACRO 비행 배우기",
     long: "ACRO 비행을 처음부터 배워요.", tags: ["3개 과정 · 17개 과목", "과제별 요령 안내", "ACRO 전용"] },
-  race: { name: "레이싱", en: "RACE", icon: "🏁", c: "#ff5a1f", desc: "게이트를 통과하는 레이스",
-    long: "라이벌 7기와 겨루는 레이스예요.", tags: [`코스 ${RACE_MAPS.reduce((a, m) => a + m.courses.length, 0)}개`, "라이벌 7기", "랩 기록"] },
+  race: { name: "레이싱", en: "RACE", icon: "🏁", c: "#ff5a1f", desc: "라이벌 일곱 대와 달리기",
+    long: "라이벌 일곱 대랑 붙어요. 먼저 들어오면 이겨요.", tags: [`코스 ${RACE_MAPS.reduce((a, m) => a + m.courses.length, 0)}개`, "라이벌 7기", "랩 기록"] },
   tracking: { name: "트래킹", en: "TRACK", icon: "🎥", c: "#21d4fd", desc: "따라가며 촬영하기",
     long: "차, 보트, 드론을 화면 가운데에 담고 따라가세요.", tags: ["피사체 17종", "프레이밍 점수", "시네 비행 연습"] },
   freestyle: { name: "프리스타일", en: "FREESTYLE", icon: "🌀", c: "#b44cff", desc: "묘기로 콤보 쌓기",
@@ -201,7 +201,7 @@ function padDiag() {
   else {
     try {
       const list = Array.from(navigator.getGamepads() || []).filter(Boolean);
-      out.push(list.length ? `브라우저가 본 장치 ${list.length}개: ${list.map((p) => `${p.id} (축 ${p.axes.length}·버튼 ${p.buttons.length}${p.connected ? "" : "·끊김"})`).join(", ")}` : "브라우저가 본 패드 0개 — 패드 버튼을 눌러도 계속 0개면 기기·브라우저가 패드를 넘겨주지 않는 것");
+      out.push(list.length ? `브라우저가 본 장치 ${list.length}개: ${list.map((p) => `${p.id} (축 ${p.axes.length}·버튼 ${p.buttons.length}${p.connected ? "" : "·끊김"})`).join(", ")}` : "브라우저가 본 패드 0개. 패드 버튼을 눌러도 0개면 이 브라우저에서는 못 써요");
     } catch (e) { out.push("패드 목록 읽기 실패: " + (e && e.name || "오류")); }
   }
   return out.join(" · ");
@@ -332,7 +332,7 @@ export class UI {
       box.dataset.name = name; box.dataset.n = String(inp.padAxes.length); box.dataset.diag = diag;
       box.innerHTML = name
         ? `<div style="font-size:13px;font-weight:700">🎮 ${esc(inp.padInfo ? inp.padInfo.name : "게임패드")} 연결됨</div><div class="muted" style="font-size:12px">${esc(name)}</div><div class="axes">${inp.padAxes.map((_, i) => `<div class="axis">축 ${i}<div class="b"><i data-ax="${i}"></i></div></div>`).join("")}</div>`
-        : `<div class="muted">연결된 게임패드/조종기가 없습니다. USB·블루투스로 연결한 뒤 아무 버튼이나 눌러 보세요.</div><div class="muted" style="font-size:11.5px;margin-top:6px">진단: ${esc(diag)}</div>`;
+        : `<div class="muted">조종기가 없어요. 연결한 다음 아무 버튼이나 눌러 보세요.</div><div class="muted" style="font-size:11.5px;margin-top:6px">진단: ${esc(diag)}</div>`;
     }
     box.querySelectorAll("[data-ax]").forEach((el) => { el.style.left = `${(inp.padAxes[+el.dataset.ax] * 0.5 + 0.5) * 100}%`; });
   }
@@ -1131,20 +1131,20 @@ export class UI {
     const c = this._cal, inp = this.game.input, w = this.root.querySelector("#calibwiz");
     if (!c || !w) return;
     const ax = inp.padAxes, n = Math.min(c.n, ax.length);
-    if (!inp.padInfo || inp.padInfo.id !== c.id) { w.innerHTML = `<div class="panel calib"><b>조종기 연결이 끊겼습니다.</b> <button data-a="calibcancel">닫기</button></div>`; return; }
+    if (!inp.padInfo || inp.padInfo.id !== c.id) { w.innerHTML = `<div class="panel calib"><b>조종기 연결이 끊겼어요.</b> <button data-a="calibcancel">닫기</button></div>`; return; }
     const DIRS = [["ly", 1, "왼쪽 스틱을 <b>위로</b> 끝까지"], ["lx", 1, "왼쪽 스틱을 <b>오른쪽으로</b> 끝까지"], ["ry", 1, "오른쪽 스틱을 <b>위로</b> 끝까지"], ["rx", 1, "오른쪽 스틱을 <b>오른쪽으로</b> 끝까지"]];
     let msg = "", prog = 0;
     if (c.step === 0) {                       // 중앙: 손을 떼고 2초
       c.t += dt; prog = c.t / 2;
       for (let i = 0; i < n; i++) { c.c[i] = c.c[i] === undefined ? ax[i] : c.c[i] * 0.8 + ax[i] * 0.2; c.lo[i] = Math.min(c.lo[i] ?? ax[i], ax[i]); c.hi[i] = Math.max(c.hi[i] ?? ax[i], ax[i]); }
-      msg = "1/3 · 스틱에서 손을 떼고 그대로 두세요 (스프링 없는 스로틀은 <b>맨 아래</b>로)";
+      msg = "1/3 · 스틱에서 손을 떼고 가만히 두세요 (스로틀이 저절로 안 돌아오면 <b>맨 아래</b>로)";
       if (c.t >= 2) { c.step = 1; c.t = 0; }
     } else if (c.step === 1) {                // 범위: 크게 돌리기
       c.t += dt;
       for (let i = 0; i < n; i++) { c.lo[i] = Math.min(c.lo[i], ax[i]); c.hi[i] = Math.max(c.hi[i], ax[i]); }
       const moved = Array.from({ length: n }, (_, i) => c.hi[i] - c.lo[i] > 1.2).filter(Boolean).length;
       prog = Math.min(1, moved / 4);
-      msg = `2/3 · 두 스틱을 <b>끝까지</b> 크게 여러 바퀴 돌리세요 (${moved}개 축 감지). 다 됐으면 ‘다음’`;
+      msg = `2/3 · 두 스틱을 <b>끝까지</b> 크게 여러 바퀴 돌리세요 (${moved}개 찾음). 다 돌렸으면 ‘다음’`;
     } else {                                  // 축 지정: 방향마다 가장 크게 움직인 축
       const k = c.step - 2, d = DIRS[k];
       if (!d) {
@@ -1160,11 +1160,11 @@ export class UI {
       const frac = best >= 0 ? Math.abs(bv) / span : 0;
       prog = frac;
       if (frac > 0.75) { c.t += dt; if (c.t > 0.5) { c.axes[d[0]] = { i: best, inv: bv < 0 }; c.step++; c.t = 0; this.game.sound.play("beep"); } } else c.t = 0;
-      msg = `3/3 · ${d[2]} 밀고 잠시 유지하세요` + (best >= 0 && frac > 0.3 ? ` (축 ${best})` : "");
+      msg = `3/3 · ${d[2]} 밀고 잠깐 기다리세요` + (best >= 0 && frac > 0.3 ? ` (축 ${best})` : "");
     }
     if (w.dataset.step !== String(c.step)) {
       w.dataset.step = String(c.step);
-      w.innerHTML = `<div class="panel calib"><div class="ct">🎯 조종기 캘리브레이션</div><div class="cm"></div><div class="cbar"><i></i></div>
+      w.innerHTML = `<div class="panel calib"><div class="ct">🎯 조종기 맞추기</div><div class="cm"></div><div class="cbar"><i></i></div>
         <div class="ca">${c.step === 1 ? `<button class="primary" data-a="calibnext">다음</button>` : ""}<button data-a="calibcancel">취소</button></div></div>`;
     }
     const cm = w.querySelector(".cm"), bar = w.querySelector(".cbar i");
@@ -1618,64 +1618,64 @@ export class UI {
       const sm = STICK_MODES[settings.stickMode];
       body = `
         <div class="opt"><label>처음 안내</label><button class="ghost" data-a="tutreplay">📘 안내 다시 보기</button>
-          <div class="hint">안내와 첫 비행 코치를 다시 봅니다.</div></div>
+          <div class="hint">처음에 봤던 안내를 다시 볼 수 있어요.</div></div>
         <div class="opt"><label>스틱 모드</label>${this.seg("stickMode", [[1, "MODE 1"], [2, "MODE 2"], [3, "MODE 3"], [4, "MODE 4"]], settings.stickMode, "set")}
           <div class="hint">${sm.desc}. 키보드: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 왼쪽 · 방향키 오른쪽 스틱</div></div>
         <div class="opt"><label>비행 모드</label>${this.seg("flightMode", FLIGHT_MODES.map((m) => [m, FLIGHT_MODE_INFO[m].label]), settings.flightMode, "set")}
-          <div class="hint"><b>${FLIGHT_MODE_INFO[settings.flightMode].ko}</b> — ${FLIGHT_MODE_INFO[settings.flightMode].desc}. 비행 중 <kbd>1</kbd> <kbd>2</kbd> · <kbd>M</kbd></div></div>
-        ${this.pct("gravityFeel", "중력 반영", 0, 1, 0.05, "높일수록 중력이 세져 스로틀이 더 필요합니다")}
-        ${this.toggle("hoverThrottle", "스로틀 중앙 = 호버", "스틱 중앙에서 제자리 비행 (RC 조종기는 끄기)")}
+          <div class="hint"><b>${FLIGHT_MODE_INFO[settings.flightMode].ko}</b>: ${FLIGHT_MODE_INFO[settings.flightMode].desc} 비행 중에는 <kbd>1</kbd> <kbd>2</kbd> · <kbd>M</kbd></div></div>
+        ${this.pct("gravityFeel", "중력 반영", 0, 1, 0.05, "올릴수록 무거워져서 스로틀을 더 써야 해요")}
+        ${this.toggle("hoverThrottle", "스로틀 중앙 = 호버", "스틱을 가운데 두면 그 높이에 떠 있어요 (RC 조종기를 쓰면 끄세요)")}
         ${this.toggle("invertPitch", "피치 반전")}
         <div class="opt"><label>자동 사격</label>${this.seg("autoFire", [["off", "끄기"], ["touch", "터치·패드일 때"], ["on", "항상"]], settings.autoFire, "set")}
-          <div class="hint">조준선에 적이 걸리면 자동 발사</div></div>
-        ${this.toggle("crashAssist", "충돌 보정", "가벼운 접촉은 튕겨내고 계속 비행")}
+          <div class="hint">조준선에 적이 들어오면 알아서 쏴요</div></div>
+        ${this.toggle("crashAssist", "충돌 보정", "살짝 부딪힌 건 튕겨 나가고 계속 날아요")}
         <h3>조준</h3>
-        ${this.toggle("aim.gimbal", "수평 안정 조준", "ACRO 외 모드에서 총구가 기울기를 무시하고 수평을 따름")}
-        ${this.pct("aim.gimbalPitch", "기울기 따라가기", 0, 0.6, 0.05, "카메라 위아래 기울기를 따르는 비율")}
+        ${this.toggle("aim.gimbal", "수평 안정 조준", "기체가 기울어도 총은 똑바로 쏴요 (아크로 제외)")}
+        ${this.pct("aim.gimbalPitch", "기울기 따라가기", 0, 0.6, 0.05, "고개를 들거나 숙일 때 총이 얼마나 따라갈지")}
         <div class="opt"><label>조준 보조</label>${this.seg("aim.assist", [["weak", "약"], ["mid", "중"], ["strong", "강"]], settings.aim.assist, "set")}
-          <div class="hint">조준선 근처 적에게 탄을 모아 주는 세기 (약 5° · 중 10° · 강 15°)</div></div>
-        ${this.toggle("aim.lead", "예상 위치 표시", "쏴야 할 곳에 작은 고리 표시")}
-        ${this.toggle("aim.autoBtn", "자동 조준 버튼", "누르는 동안 가까운 적 추적, 레이저 피해 ×0.85 · <kbd>G</kbd> · 마우스 오른쪽 · 패드 ▲")}
+          <div class="hint">조금 빗나가도 맞게 도와줘요 (약 5° · 중 10° · 강 15°)</div></div>
+        ${this.toggle("aim.lead", "예상 위치 표시", "움직이는 적의 어디를 쏘면 맞는지 작은 고리로 알려 줘요")}
+        ${this.toggle("aim.autoBtn", "자동 조준 버튼", "누르고 있으면 가까운 적을 따라가요. 대신 레이저가 조금 약해져요 (×0.85) · <kbd>G</kbd> · 마우스 오른쪽 · 패드 ▲")}
         <h3>레이트 (ACRO 감도)</h3>
         <div class="opt"><label>프리셋</label>${this.seg("ratePreset", Object.entries(RATE_PRESETS).map(([k, v]) => [k, v.name]), settings.ratePreset, "rate")}</div>
         ${this.range("rates.rp.center", "롤·피치 중앙 감도", 30, 400, 10, "°/s")}
-        ${this.range("rates.rp.max", "롤·피치 최대 각속도", 200, 1200, 10, "°/s")}
+        ${this.range("rates.rp.max", "롤·피치 최고 속도", 200, 1200, 10, "°/s")}
         ${this.range("rates.rp.expo", "롤·피치 엑스포", 0, 1, 0.05)}
         ${this.range("rates.yaw.center", "요 중앙 감도", 30, 400, 10, "°/s")}
-        ${this.range("rates.yaw.max", "요 최대 각속도", 100, 1000, 10, "°/s")}
+        ${this.range("rates.yaw.max", "요 최고 속도", 100, 1000, 10, "°/s")}
         ${this.range("rates.yaw.expo", "요 엑스포", 0, 1, 0.05)}
         <h3>기본 (GPS) 모드</h3>
         ${this.range("loiterSpeed", "최대 이동 속도", 4, 25, 1, "m/s")}`;
     } else if (t === "camera") {
       body = `
         <div class="opt"><label>기본 시점</label>${this.seg("camera", Object.entries(CAMERA_NAMES), settings.camera, "set")}
-          <div class="hint">설정 화면에서 바꿉니다 (키보드: <kbd>C</kbd>)</div></div>
-        ${this.range("camTilt", "FPV 카메라 각도", 0, 60, 1, "°", "레이싱 30~45°, 촬영 10~20° 추천")}
+          <div class="hint">비행 중에도 바꿀 수 있어요 (키보드: <kbd>C</kbd>)</div></div>
+        ${this.range("camTilt", "FPV 카메라 각도", 0, 60, 1, "°", "레이싱은 30~45°, 촬영은 10~20°가 편해요")}
         ${this.range("fov", "시야각 (FOV)", 60, 130, 1, "°")}
         <div class="opt"><label>계기 표시</label><button class="ghost" data-a="tab" data-v="hud">HUD 설정 열기 →</button></div>`;
     } else if (t === "hud") {
       const h = settings.hud;
       body = `
         <div class="opt"><label>표시 수준</label>${this.seg("hud.density", HUD_DENSITY.map((k) => [k, HUD_DENSITY_NAMES[k]]), h.density, "set")}
-          <div class="hint">전체 · 최소(핵심만) · 끄기. 비행 중 <kbd>H</kbd> 키</div></div>
+          <div class="hint">최소로 하면 꼭 필요한 것만 남아요. 비행 중에는 <kbd>H</kbd></div></div>
         <div class="opt"><label>한 번에 설정</label><div class="chips">${Object.entries(HUD_PRESETS).map(([k, v]) => `<button class="chip" data-a="hudpreset" data-v="${k}">${v.name}</button>`).join("")}</div></div>
         <h3>계기별 표시</h3>
         <div class="switches">${HUD_ITEMS.map(([k, label, hint]) => this.sw(`hud.${k}`, label, hint)).join("")}</div>
         <h3>모양</h3>
         ${this.pct("hud.scale", "HUD 크기", 0.8, 1.3, 0.05)}
         <div class="opt"><label>표적 표시 크기</label>${this.seg("hud.markSize", [[1, "보통"], [1.25, "크게"], [1.5, "아주 크게"]], h.markSize || 1.25, "set")}
-          <div class="hint">적 표식·꺾쇠·화면 밖 화살표·거리 숫자의 크기 (적 위치 표시 강화가 켜져 있을 때)</div></div>
+          <div class="hint">적 표시와 화살표, 거리 숫자의 크기예요. ‘적 위치 표시 강화’를 켰을 때만 바뀌어요</div></div>
         ${this.pct("hud.opacity", "HUD 불투명도", 0.3, 1, 0.05)}
         <h3>화면 효과</h3>
-        ${this.pct("fx.shake", "화면 흔들림", 0, 1.5, 0.05, "충돌·피격·발사 때 흔들림 세기")}
-        ${this.pct("fx.hitShake", "피격 흔들림", 0, 1, 0.05, "맞았을 때 휘청이는 세기")}
-        ${this.toggle("fx.dmgFx", "손상 표시", "체력이 줄면 불꽃·연기, 화면 가장자리가 붉어짐")}
-        ${this.pct("fx.flash", "색 번쩍임", 0, 1, 0.05, "피격·명중·부스트 때 색 효과 세기")}
-        ${this.toggle("fx.rumble", "진동", "게임패드·휴대폰 진동")}
-        ${this.toggle("fx.cockpit", "조종석 효과", "1인칭 캐노피 틀·반사·속도선 등")}
-        ${this.toggle("perfHud", "성능 표시", "FPS·프레임 시간 표시 (F3)")}
-        ${this.toggle("fx.fleet", "대규모 전투 함대", "대규모 전투의 하늘 함대 (느리면 끄기)")}
-        ${this.toggle("fx.reduceMotion", "움직임 줄이기", "슬로모션·카메라 회전·흔들림 줄임 (멀미 시)")}`;
+        ${this.pct("fx.shake", "화면 흔들림", 0, 1.5, 0.05, "부딪히거나 쏠 때 얼마나 흔들릴지")}
+        ${this.pct("fx.hitShake", "피격 흔들림", 0, 1, 0.05, "맞았을 때 얼마나 휘청일지")}
+        ${this.toggle("fx.dmgFx", "손상 표시", "체력이 줄면 불꽃과 연기가 나고 화면 가장자리가 붉어져요")}
+        ${this.pct("fx.flash", "색 번쩍임", 0, 1, 0.05, "맞거나 맞혔을 때 화면 색이 얼마나 바뀔지")}
+        ${this.toggle("fx.rumble", "진동", "게임패드나 휴대폰이 울려요")}
+        ${this.toggle("fx.cockpit", "조종석 효과", "1인칭에서 조종석 틀과 유리 반사, 속도선이 보여요")}
+        ${this.toggle("perfHud", "성능 표시", "화면이 얼마나 부드러운지 숫자로 보여 줘요 (F3)")}
+        ${this.toggle("fx.fleet", "대규모 전투 함대", "큰 전투 때 하늘에 함대가 떠요. 느리면 끄세요")}
+        ${this.toggle("fx.reduceMotion", "움직임 줄이기", "화면이 덜 돌고 덜 흔들려요. 멀미 나면 켜세요")}`;
     } else if (t === "pilot") {
       body = this._plBody();
     } else if (t === "input") {
@@ -1689,39 +1689,39 @@ export class UI {
       body = `
         <h3 style="margin-top:0">게임패드 / RC 조종기 (USB·블루투스)</h3>
         <div id="padlive" class="panel" style="padding:12px 14px"></div>
-        <div class="opt"><label>캘리브레이션</label><button class="primary" data-a="calib" ${info ? "" : "disabled"}>🎯 조종기 캘리브레이션</button>${settings.gamepad.calib && info && settings.gamepad.calib.id === info.id ? ` <button data-a="calibreset">초기화</button>` : ""}
-          <div class="hint">스틱 중앙·끝 값을 직접 맞춥니다.${settings.gamepad.calib && info && settings.gamepad.calib.id === info.id ? " <b>지금 이 조종기의 캘리브레이션이 적용되어 있습니다.</b>" : ""}</div></div>
+        <div class="opt"><label>조종기 맞추기</label><button class="primary" data-a="calib" ${info ? "" : "disabled"}>🎯 조종기 맞추기</button>${settings.gamepad.calib && info && settings.gamepad.calib.id === info.id ? ` <button data-a="calibreset">초기화</button>` : ""}
+          <div class="hint">스틱이 쏠리거나 끝까지 안 먹으면 여기서 맞추세요.${settings.gamepad.calib && info && settings.gamepad.calib.id === info.id ? " <b>이 조종기는 맞춰 뒀어요.</b>" : ""}</div></div>
         <div id="calibwiz"></div>
         <div class="opt"><label>축 배치</label>${this.seg("gamepad.layout", [["auto", "자동 (종류별)"], ["custom", "직접 지정"]], settings.gamepad.layout, "set")}
-          <div class="hint">축이 엉뚱하면 ‘직접 지정’으로 바꾸세요.</div></div>
-        <p class="muted" style="font-size:13px">${custom ? "반응하는 축 번호와 반전을 지정하세요." : "자동 배치 사용 중"}</p>
+          <div class="hint">스틱이 엉뚱하게 움직이면 ‘직접 지정’으로 바꾸세요.</div></div>
+        <p class="muted" style="font-size:13px">${custom ? "스틱을 움직여 보고 반응하는 번호를 고르세요. 거꾸로면 ‘반전’을 켜세요." : "알아서 맞춰 뒀어요."}</p>
         ${row("lx", "왼쪽 스틱 가로")}${row("ly", "왼쪽 스틱 세로")}${row("rx", "오른쪽 스틱 가로")}${row("ry", "오른쪽 스틱 세로")}
-        ${this.range("gamepad.deadzone", "데드존", 0, 0.3, 0.01)}
+        ${this.range("gamepad.deadzone", "데드존", 0, 0.3, 0.01, "", "손을 뗐는데도 움직이면 조금 올리세요")}
         <h3>진동</h3>
-        ${this.toggle("fx.rumble", "진동", "명중·피격·폭발 등에서 진동")}
+        ${this.toggle("fx.rumble", "진동", "맞히거나 맞거나 터질 때 울려요")}
         ${this.range("fx.rumbleK", "진동 세기", 0, 1.5, 0.05)}
-        ${this.toggle("fx.rumbleEngine", "엔진 진동", "비행 중 엔진 떨림 (게임패드)")}
+        ${this.toggle("fx.rumbleEngine", "엔진 진동", "나는 동안 엔진이 웅웅 떨려요 (게임패드)")}
         <div class="opt"><label>진동 테스트</label><button data-a="rumbletest" ${info ? "" : "disabled"}>📳 진동 시험</button>
-          <div class="hint">${info ? (inp.canRumble() ? "진동을 지원합니다." : "이 조종기는 진동을 지원하지 않습니다.") : "연결된 게임패드가 없습니다."}</div></div>
+          <div class="hint">${info ? (inp.canRumble() ? "이 조종기는 진동이 돼요." : "이 조종기는 진동이 안 돼요.") : "연결된 게임패드가 없어요."}</div></div>
         ${G ? `<h3>버튼 (${esc(info.name)})</h3>
-          <div class="hint" style="margin:-4px 0 8px">‘변경’ 후 버튼을 누르세요 (Esc 취소)</div>
+          <div class="hint" style="margin:-4px 0 8px">‘변경’을 누르고 쓰고 싶은 버튼을 누르세요. Esc로 취소</div>
           <table class="keys btnmap">${PAD_ACTS.map(([k, label]) => `<tr><td>${kb(G[k] || "—")}</td><td>${label}</td><td><button data-a="rebind" data-v="${k}" class="${this._rebind === k ? "on" : ""}">${this._rebind === k ? "버튼을 누르세요…" : "변경"}</button></td></tr>`).join("")}
           <tr><td>${info.type === "rc" ? "오른쪽 스틱" : "십자키 / 왼쪽 스틱"} · ${kb(G.ok)} ${kb(G.back)}</td><td>메뉴 이동 · 확인 · 뒤로</td><td></td></tr></table>
           ${(settings.gamepad.btn || {})[info.id] ? `<button data-a="rebindreset">버튼 기본값으로</button>` : ""}` : ""}
         <h3>터치</h3>
-        <div class="opt"><label>화면 가상 스틱</label>${this.seg("touchSticks", [["auto", "자동"], ["on", "항상"], ["off", "끄기"]], settings.touchSticks, "set")}<div class="hint">자동: 패드 연결 시 숨김</div></div>
-        <div class="opt"><label>버튼 위치</label><button data-a="touchposreset" ${Object.keys(settings.touchPos || {}).length ? "" : "disabled"}>버튼 위치 초기화</button><div class="hint">길게 눌러 옮기기</div></div>`;
+        <div class="opt"><label>화면 가상 스틱</label>${this.seg("touchSticks", [["auto", "자동"], ["on", "항상"], ["off", "끄기"]], settings.touchSticks, "set")}<div class="hint">자동으로 두면 패드를 연결했을 때 숨겨요</div></div>
+        <div class="opt"><label>버튼 위치</label><button data-a="touchposreset" ${Object.keys(settings.touchPos || {}).length ? "" : "disabled"}>버튼 위치 초기화</button><div class="hint">비행 중에 버튼을 길게 눌러 끌면 옮길 수 있어요</div></div>`;
     } else {
       body = `
         <div class="opt"><label>그래픽</label>${this.seg("quality", ["auto", "low", "med", "high"].map((k) => [k, QUALITY_NAMES[k]]), settings.quality, "set")}
-          <div class="hint">자동은 프레임에 맞춰 조절합니다. 다음 비행부터 적용.${this._qnow()}</div></div>
+          <div class="hint">자동은 기기에 맞춰 알아서 바꿔요. 다음 비행부터 바뀌어요.${this._qnow()}</div></div>
         <div class="opt"><label>그래픽 스타일</label>${this.seg("gfxStyle", [["basic", "기본"], ["hd", "실사"]], settings.gfxStyle, "set")}
           <div class="hint">${this._hdHint()}</div></div>
         <h3>소리</h3>
-        ${this.toggle("mute", "음소거", "모든 소리 끄기")}
-        ${this.pct("musicVolume", "음악", 0, 1, 0.05, "메뉴·비행·장면 곡")}
-        ${this.pct("volume", "효과음", 0, 1, 0.05, "비행·전투·메뉴 효과음")}
-        ${this.pct("voiceVolume", "대사", 0, 1, 0.05, "대화 넘김 소리")}
+        ${this.toggle("mute", "음소거", "소리를 다 꺼요")}
+        ${this.pct("musicVolume", "음악", 0, 1, 0.05, "배경 음악 크기")}
+        ${this.pct("volume", "효과음", 0, 1, 0.05, "날고 쏘고 누를 때 나는 소리")}
+        ${this.pct("voiceVolume", "대사", 0, 1, 0.05, "대화를 넘길 때 나는 소리")}
         ${this._diff()}
         <div class="opt"><label>초기화</label><button class="ghost" data-a="reset">설정을 기본값으로</button></div>`;
     }
@@ -1732,9 +1732,9 @@ export class UI {
     </div></div>`;
   }
   _hdHint() {
-    if (settings.gfxStyle !== "hd") return "실사: 내 드론·함대전 우주·도시 하늘이 사진 같은 그림으로 바뀝니다. 다음 비행부터 적용.";
-    const s = HD.state, note = s === "loading" ? " 에셋을 받는 중이에요." : s === "fail" ? " 에셋을 받지 못해 기본으로 보여요." : "";
-    return `기기에 따라 느려질 수 있어요. 버벅이면 기본으로 돌아오세요.${note}`;
+    if (settings.gfxStyle !== "hd") return "실사로 하면 드론과 우주, 도시 하늘이 사진처럼 보여요. 다음 비행부터 바뀌어요.";
+    const s = HD.state, note = s === "loading" ? " 그림을 받는 중이에요." : s === "fail" ? " 그림을 못 받아서 기본으로 보여요." : "";
+    return `느려질 수 있어요. 버벅이면 기본으로 바꾸세요.${note}`;
   }
   _qnow() {
     const q = this.game.qinfo ? this.game.qinfo() : null;
@@ -1747,19 +1747,19 @@ export class UI {
     const st = this._pl || (this._pl = { name: "", code: "", nc: "", msg: "", bad: false, busy: false }), a = GP.pilotAcct(), x = GP.pilotXp();
     if (this._plDb === undefined) { this._plDb = null; GP.pilotDb().then((db) => { this._plDb = !!db; if (this.screen === "settings" && this.tab === "pilot") { this._plRead(); this.redraw(); } }); }
     const off = this._plDb !== true || st.busy ? "disabled" : "";
-    const line = a ? `연결됨 · ${esc(a.name)}` : this._plDb === true ? "이 기기에만 저장 중" : this._plDb === false ? "이 기기에만 저장됩니다 (온라인 저장소 없음)" : "확인하는 중";
+    const line = a ? `연결됨 · ${esc(a.name)}` : this._plDb === true ? "이 기기에만 저장 중" : this._plDb === false ? "이 기기에만 저장돼요 (온라인 저장이 안 되는 곳이에요)" : "확인하는 중";
     const fld = (id, label, val, ph, type = "text") => `<div class="opt"><label>${label}</label><input id="${id}" type="${type}" value="${esc(val)}" placeholder="${ph}" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:140px;max-width:260px"></div>`;
     return `<div class="opt"><label>파일럿</label><b>Lv.${x.lv}</b><span class="muted">${line}</span></div>
       ${fld("pl-name", a ? "이름" : "이름", a && !st.name ? a.name : st.name, "2~12자")}
       ${fld("pl-code", a ? "현재 코드" : "코드", st.code, "영문·숫자 4~12자", "password")}
       ${a ? fld("pl-nc", "새 코드", st.nc, "바꿀 때만", "password") : ""}
       <div class="opt"><label></label>${a ? `<button class="primary" style="min-height:44px;min-width:64px" data-a="plchange" ${off}>변경 저장</button><button class="ghost" style="min-height:44px;min-width:64px" data-a="pllogout">로그아웃</button>` : `<button class="primary" style="min-height:44px;min-width:64px" data-a="plreg" ${off}>등록</button><button class="ghost" style="min-height:44px;min-width:64px" data-a="pllogin" ${off}>로그인</button>`}
-        <div class="hint" role="status" style="${st.bad ? "color:#ff9a8a" : ""}">${esc(st.msg || (a ? "다른 기기에서는 같은 이름과 코드로 로그인하세요." : "이름은 한 사람만 쓸 수 있습니다. 코드는 서버에 암호화해 올립니다."))}</div></div>`;
+        <div class="hint" role="status" style="${st.bad ? "color:#ff9a8a" : ""}">${esc(st.msg || (a ? "다른 기기에서도 이 이름과 코드로 이어 할 수 있어요." : "이름은 먼저 쓴 사람 거예요. 코드는 암호로 바꿔서 저장해요."))}</div></div>`;
   }
   _plRead() { const g = (id) => { const e = this.root.querySelector("#" + id); return e ? e.value : null; }, st = this._pl || (this._pl = {}); for (const [k, id] of [["name", "pl-name"], ["code", "pl-code"], ["nc", "pl-nc"]]) { const v = g(id); if (v !== null) st[k] = v; } return st; }
   async _plRun(fn) {
-    const st = this._plRead(); st.busy = true; st.msg = "처리 중"; st.bad = false; this.redraw();
-    let r; try { r = await fn(st); } catch (_) { r = { ok: false, msg: "연결하지 못했습니다" }; }
+    const st = this._plRead(); st.busy = true; st.msg = "잠시만요"; st.bad = false; this.redraw();
+    let r; try { r = await fn(st); } catch (_) { r = { ok: false, msg: "연결이 안 돼요" }; }
     st.busy = false; st.msg = r.msg; st.bad = !r.ok; if (r.ok) { st.code = ""; st.nc = ""; st.name = ""; }
     if (this.screen === "settings" && this.tab === "pilot") this.redraw();
   }
@@ -1790,22 +1790,22 @@ export class UI {
     const ch = { throttle: "스로틀(상승/하강)", yaw: "요(좌우 회전)", pitch: "피치(전진/후진)", roll: "롤(좌우 이동)" };
     return `<div class="screen dim"><div class="wrap">
       <div class="head"><button class="back" data-a="back">← 뒤로</button><h2>🎮 조작법</h2><button class="ghost" data-a="tutreplay" style="margin-left:auto">📘 안내 다시 보기</button></div>
-      <div class="panel">${this.game.touchWanted() ? `<table class="keys">${[["왼쪽 스틱", `위아래 <b>${ch[m.ly]}</b> · 좌우 <b>${ch[m.lx]}</b>`], ["오른쪽 스틱", `위아래 <b>${ch[m.ry]}</b> · 좌우 <b>${ch[m.rx]}</b>`], ["레이저 · 미사일", "적을 조준점에 두면 저절로 나간다"], ["◎ 스킬", "테두리가 켜지면 쓸 수 있다"], ["≫ 회피", "두 번까지 이어서 쓴다. 잠깐 무적"], ["아래 양쪽 둥근 칸", "주운 아이템. 누르면 쓴다"], ["버튼 옮기기", "버튼을 길게 누른 채 끌어다 놓는다"], ["리셋", "마지막 지점에서 다시"]].map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}</table><p class="muted">키보드를 연결했다면</p>` : ""}<table class="keys">
+      <div class="panel">${this.game.touchWanted() ? `<table class="keys">${[["왼쪽 스틱", `위아래 <b>${ch[m.ly]}</b> · 좌우 <b>${ch[m.lx]}</b>`], ["오른쪽 스틱", `위아래 <b>${ch[m.ry]}</b> · 좌우 <b>${ch[m.rx]}</b>`], ["레이저 · 미사일", "적을 조준점에 두면 알아서 나가요"], ["◎ 스킬", "테두리가 켜지면 쓸 수 있어요"], ["≫ 회피", "두 번까지 이어서 써요. 잠깐 안 맞아요"], ["아래 양쪽 둥근 칸", "주운 아이템이에요. 누르면 써요"], ["버튼 옮기기", "버튼을 길게 눌러서 끌어다 놓으세요"], ["리셋", "마지막 지점에서 다시 시작해요"]].map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}</table><p class="muted">키보드를 연결했다면</p>` : ""}<table class="keys">
         <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>왼쪽 스틱 세로 — <b>${ch[m.ly]}</b> <span class="muted">(MODE ${settings.stickMode})</span></td></tr>
         <tr><td><kbd>A</kbd> <kbd>D</kbd></td><td>왼쪽 스틱 가로 — <b>${ch[m.lx]}</b></td></tr>
         <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>오른쪽 스틱 세로 — <b>${ch[m.ry]}</b></td></tr>
         <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>오른쪽 스틱 가로 — <b>${ch[m.rx]}</b></td></tr>
-        <tr><td><kbd>Shift</kbd></td><td>누르는 동안 스틱을 절반만 (정밀 조종)</td></tr>
+        <tr><td><kbd>Shift</kbd></td><td>누르고 있으면 스틱이 절반만 먹어요 (섬세하게 날 때)</td></tr>
         <tr><td><kbd>1</kbd> <kbd>2</kbd> / <kbd>M</kbd></td><td>비행 모드: 아크로 · 기본(GPS) (<kbd>M</kbd> 은 번갈아 전환)</td></tr>
         <tr><td><kbd>C</kbd></td><td>시점 전환: 1인칭(FPV) ↔ 3인칭(추적)</td></tr>
-        <tr><td><kbd>X</kbd></td><td>스킬 발동 (전투 · 게이지가 차면)</td></tr>
-        <tr><td><kbd>V</kbd></td><td>고속 회피 (전투 · 2회 충전, 6초마다 1회 회복 · 잠깐 무적, 노리던 미사일 유도 끊기)</td></tr>
+        <tr><td><kbd>X</kbd></td><td>스킬 쓰기 (싸울 때 게이지가 차면)</td></tr>
+        <tr><td><kbd>V</kbd></td><td>빠르게 피하기 (두 번까지, 6초마다 한 번씩 다시 차요 · 잠깐 안 맞고 미사일도 따돌려요)</td></tr>
         <tr><td><kbd>R</kbd></td><td>마지막 체크포인트에서 다시 시작 / 뒤집힌 기체 세우기</td></tr>
         <tr><td><kbd>Space</kbd></td><td>레이저 발사 (전투 모드)</td></tr>
-        <tr><td><kbd>G</kbd> · 마우스 오른쪽</td><td>자동 조준 (누르는 동안 조준선 근처 적 추적 · 피해 ×0.85)</td></tr>
-        <tr><td><kbd>F</kbd></td><td>미사일 발사 — 적을 조준선 근처에 두면 자동 락온</td></tr>
-        <tr><td><kbd>E</kbd></td><td>보관 중인 아이템 사용 (실드·부스트·과충전·EMP)</td></tr>
-        <tr><td><kbd>Q</kbd></td><td>쓸 아이템 바꾸기 (최대 2개 보관, 가득 차면 더 집을 수 없음)</td></tr>
+        <tr><td><kbd>G</kbd> · 마우스 오른쪽</td><td>자동 조준 (누르고 있으면 가까운 적을 따라가요 · 피해 ×0.85)</td></tr>
+        <tr><td><kbd>F</kbd></td><td>미사일 쏘기 (적을 조준선 근처에 두면 알아서 따라가요)</td></tr>
+        <tr><td><kbd>E</kbd></td><td>주운 아이템 쓰기 (실드·부스트·과충전·EMP)</td></tr>
+        <tr><td><kbd>Q</kbd></td><td>쓸 아이템 바꾸기 (두 개까지 들 수 있어요)</td></tr>
         <tr><td><kbd>Tab</kbd></td><td>점수판 보기 (전투 모드)</td></tr>
         <tr><td><kbd>H</kbd></td><td>HUD 표시 수준 전환: 전체 → 최소 → 끄기 <span class="muted">(계기별 표시는 설정 &gt; HUD·효과)</span></td></tr>
         <tr><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td>일시정지</td></tr>
@@ -1813,9 +1813,9 @@ export class UI {
       <p class="muted" style="font-size:13px;line-height:1.6">
         ${this._padHelp()}<br>
         <b>RC 조종기</b>: USB 조이스틱 모드로 연결 → 설정 &gt; 입력장치에서 축을 지정하고, 스로틀이 고정식이면 “스로틀 중앙 = 호버”를 끄세요.<br>
-        <b>모바일</b>: 화면 왼쪽/오른쪽을 누르면 가상 스틱이 나타납니다. 계기 표시·시점·비행 모드는 설정에서 바꿉니다.<br>
-        <b>게이트 안내</b>: 레이싱에서는 내 기체 아래에서 다음 지점까지 화살표가 이어집니다. 게이트가 화면 밖이면 중앙의 큰 화살표가 방향과 거리를 알려 줍니다.<br>
-        <b>처음이라면</b>: 기본(GPS) 모드 + 3인칭 시점으로 시작해 보세요. 익숙해지면 ACRO + 1인칭이 가장 자유롭습니다.</p></div>
+        <b>모바일</b>: 화면 왼쪽/오른쪽을 누르면 스틱이 나와요. 계기나 시점, 비행 모드는 설정에서 바꾸세요.<br>
+        <b>게이트 안내</b>: 레이싱에서는 내 드론 아래에서 다음 지점까지 화살표가 이어져요. 게이트가 안 보이면 가운데 큰 화살표를 따라가세요.<br>
+        <b>처음이라면</b>: 기본(GPS) 모드에 3인칭으로 시작해 보세요. 손에 익으면 아크로에 1인칭이 제일 재밌어요.</p></div>
     </div></div>`;
   }
 
@@ -1825,7 +1825,7 @@ export class UI {
     const G = info ? info.glyphs : glyphsFor("xbox");
     const name = info ? info.name : "게임패드";
     if (info && info.type === "rc") return `<b>${name}</b>: 스틱은 실제 조종처럼 쓰고, 스위치 ${kb(G.fire)} 레이저 · ${kb(G.missile)} 미사일 · ${kb(G.skill)} 스킬 · ${kb(G.dodge)} 회피 · ${kb(G.reset)} 리셋 · ${kb(G.camera)} 시점. 메뉴는 오른쪽 스틱으로 이동, ${kb(G.ok)} 확인 · ${kb(G.back)} 뒤로.`;
-    return `<b>${name}</b>: 스틱 2개 = 좌/우 스틱, ${kb(G.fire)} 레이저, ${kb(G.missile)} 미사일, ${kb(G.skill)} 스킬, ${kb(G.dodge)} 고속 회피, ${kb(G.item)} 아이템 사용, 십자키 좌·우 아이템 교체, ${kb(G.reset)} 리셋, ${kb(G.camera)} 시점, ${kb(G.modeNext)} 비행 모드, ${kb(G.pause)} 일시정지. 메뉴는 십자키·스틱으로 이동하고 ${kb(G.ok)} 확인 · ${kb(G.back)} 뒤로.${info ? "" : " PlayStation·Switch Pro 컨트롤러를 연결하면 그 버튼 글자로 바뀝니다."}`;
+    return `<b>${name}</b>: 스틱 2개 = 좌/우 스틱, ${kb(G.fire)} 레이저, ${kb(G.missile)} 미사일, ${kb(G.skill)} 스킬, ${kb(G.dodge)} 고속 회피, ${kb(G.item)} 아이템 사용, 십자키 좌·우 아이템 교체, ${kb(G.reset)} 리셋, ${kb(G.camera)} 시점, ${kb(G.modeNext)} 비행 모드, ${kb(G.pause)} 일시정지. 메뉴는 십자키·스틱으로 이동하고 ${kb(G.ok)} 확인 · ${kb(G.back)} 뒤로.${info ? "" : " PlayStation·Switch Pro 컨트롤러를 연결하면 그 버튼 글자로 바뀌어요."}`;
   }
 
   // ── 일시정지 ──

@@ -296,7 +296,7 @@ export default {
   id: "arena",
   real: "indoor",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "네온 아레나",
-  desc: "실내 드론 경기장. S자 터널·큐브 정글·헬릭스·메자닌·행잉 블록이 색색의 구역을 이루는 근접 비행과 전투의 무대",
+  desc: "터널이 많은 실내 경기장",
   size: 104,
   bounds: [HX, HZ, HH],   // 실내 벽·지붕 안쪽 (가로 ±100 · 세로 ±64 · 높이 48): 코인·깃발처럼 자리를 고르는 코드가 벽 밖에 놓지 않게
   ceiling: 58,

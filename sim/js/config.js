@@ -2,12 +2,12 @@
 const KEY = "haneulgil-fpv-v1";
 
 // 게임 버전: 업데이트할 때마다 올린다 (첫 화면 왼쪽 아래에 표시)
-export const VERSION = "V3.30";
+export const VERSION = "V3.31";
 
 export const FLIGHT_MODES = ["ACRO", "LOITER"];
 export const FLIGHT_MODE_INFO = {
-  ACRO: { label: "아크로", ko: "아크로 (수동)", desc: "자동 수평 없음. 스틱 = 회전 속도. 플립·롤 등 모든 기동 가능" },
-  LOITER: { label: "기본 (GPS)", ko: "기본 (GPS)", desc: "스틱을 놓으면 제자리 정지. 스틱 = 이동 속도" },
+  ACRO: { label: "아크로", ko: "아크로 (수동)", desc: "저절로 수평이 안 돼요. 어렵지만 플립이나 롤까지 다 할 수 있어요." },
+  LOITER: { label: "기본 (GPS)", ko: "기본 (GPS)", desc: "스틱을 놓으면 그 자리에 멈춰요. 처음이면 이걸로 하세요." },
 };
 
 // 스틱 모드: 왼쪽/오른쪽 스틱의 세로·가로 축이 어떤 채널인지
@@ -21,23 +21,23 @@ export const STICK_MODES = {
 // 기체 등급 (비행 성능). 외형과는 별개로 고를 수 있다.
 export const DRONE_CLASSES = {
   freestyle: {
-    name: "프리스타일 5인치", desc: "균형 잡힌 만능 기체. 묘기와 일반 비행에 적합",
+    name: "프리스타일 5인치", desc: "무난해요. 묘기도 되고 그냥 날아도 좋아요",
     mass: 0.72, twr: 6.0, cdaF: 0.013, cdaT: 0.032, pitchSpeed: 52, rateTau: 0.035, motorTau: 0.04, radius: 0.18, scale: 1.0,
   },
   racer: {
-    name: "레이서 5인치", desc: "가볍고 빠르다. 추력이 강해 스로틀이 예민함",
+    name: "레이서 5인치", desc: "가볍고 빨라요. 스로틀이 예민해요",
     mass: 0.56, twr: 8.0, cdaF: 0.010, cdaT: 0.028, pitchSpeed: 62, rateTau: 0.028, motorTau: 0.03, radius: 0.17, scale: 0.95,
   },
   cine: {
-    name: "시네우프 3인치", desc: "느리고 부드럽다. 트래킹·근접 촬영에 적합",
+    name: "시네우프 3인치", desc: "느리고 부드러워요. 가까이서 찍기 좋아요",
     mass: 0.42, twr: 3.4, cdaF: 0.016, cdaT: 0.030, pitchSpeed: 30, rateTau: 0.05, motorTau: 0.05, radius: 0.15, scale: 0.8,
   },
   longrange: {
-    name: "롱레인지 7인치", desc: "묵직하고 안정적. 고속 순항과 운반에 유리",
+    name: "롱레인지 7인치", desc: "묵직해서 잘 안 흔들려요. 멀리 가거나 짐을 나를 때 좋아요",
     mass: 1.05, twr: 4.6, cdaF: 0.016, cdaT: 0.045, pitchSpeed: 58, rateTau: 0.05, motorTau: 0.06, radius: 0.22, scale: 1.3,
   },
   whoop: {
-    name: "타이니 우프", desc: "손바닥만 한 초소형. 좁은 틈새 비행 연습용",
+    name: "타이니 우프", desc: "손바닥만 해요. 좁은 틈을 지나는 연습에 좋아요",
     mass: 0.032, twr: 3.0, cdaF: 0.0022, cdaT: 0.004, pitchSpeed: 16, rateTau: 0.04, motorTau: 0.03, radius: 0.06, scale: 0.4,
   },
 };
@@ -54,23 +54,23 @@ export const RATE_PRESETS = {
 export const HUD_DENSITY = ["full", "minimal", "off"];
 export const HUD_DENSITY_NAMES = { full: "전체", minimal: "최소", off: "끄기" };
 export const HUD_ITEMS = [
-  ["simple", "간단한 화면", "싸움에 꼭 필요한 것만 (끄면 아래 계기가 모두 나온다)"],
-  ["battery", "배터리", "왼쪽 위 배터리 잔량"],
-  ["sticks", "스틱 움직임", "좌·우 스틱 위치와 궤적"],
-  ["speed", "속도계", "아래쪽 속도 표시 (km/h)"],
-  ["altitude", "고도계", "아래쪽 고도 표시와 상승·하강률"],
-  ["distance", "목표 거리", "다음 게이트·피사체·표적까지 거리"],
-  ["mode", "비행 모드", "아크로·기본(GPS) 현재 모드 배지"],
-  ["throttle", "스로틀 게이지", "현재 추력 막대"],
-  ["horizon", "수평선·자세", "피치 사다리와 기울기 표시"],
-  ["compass", "나침반", "기수 방위와 목표 방향"],
-  ["radar", "레이더", "전투 모드의 주변 적·아군·아이템"],
-  ["gateArrow", "게이트 방향 안내", "다음 게이트 쪽을 가리키는 화살표"],
-  ["guideLine", "코스 안내선", "다음 게이트 화살표·빛기둥"],
-  ["pathGuide", "길 안내선", "돌파 작전의 길 안내 화살표"],
-  ["enemyOutline", "적 윤곽선 빛", "적 둘레의 붉은 테두리"],
-  ["enemyMark", "적 위치 표시 강화", "적 표식·화면 밖 화살표·위협 방향"],
-  ["comms", "작전 통신 문구", "돌파 작전 중 아군 통신 한 줄 (왼쪽 위)"],
+  ["simple", "간단한 화면", "싸울 때 꼭 필요한 것만 보여 줘요 (끄면 아래 계기가 다 나와요)"],
+  ["battery", "배터리", "왼쪽 위에 남은 배터리"],
+  ["sticks", "스틱 움직임", "스틱을 어떻게 움직이는지"],
+  ["speed", "속도계", "아래쪽에 지금 속도 (km/h)"],
+  ["altitude", "고도계", "아래쪽에 지금 높이와 오르내리는 빠르기"],
+  ["distance", "목표 거리", "다음에 갈 곳까지 얼마나 남았는지"],
+  ["mode", "비행 모드", "지금 아크로인지 기본(GPS)인지"],
+  ["throttle", "스로틀 게이지", "스로틀을 얼마나 줬는지"],
+  ["horizon", "수평선·자세", "기체가 얼마나 기울었는지"],
+  ["compass", "나침반", "지금 보는 쪽과 가야 할 쪽"],
+  ["radar", "레이더", "싸울 때 주변 적과 아군, 아이템"],
+  ["gateArrow", "게이트 방향 안내", "다음 게이트가 어느 쪽인지 화살표로"],
+  ["guideLine", "코스 안내선", "다음 게이트까지 이어지는 화살표"],
+  ["pathGuide", "길 안내선", "돌파 작전에서 갈 길을 화살표로"],
+  ["enemyOutline", "적 윤곽선 빛", "적 둘레에 붉은 테두리"],
+  ["enemyMark", "적 위치 표시 강화", "적 표시와 화면 밖 화살표, 공격이 오는 쪽"],
+  ["comms", "작전 통신 문구", "돌파 작전 때 왼쪽 위에 뜨는 아군 말 한 줄"],
 ];
 // 한 번에 바꾸는 HUD 프리셋
 export const HUD_PRESETS = {

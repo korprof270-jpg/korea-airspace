@@ -141,7 +141,7 @@ export default {
   id: "frost",
   real: "snow",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "설원 통신기지",
-  desc: "설원의 전초기지. 신호탑과 대형 접시 안테나 셋, 격납고, 얼음 협곡, 추락한 수송함, 무너진 도시가 있다",
+  desc: "얼음 협곡이 있는 기지",
   size: 340,                                                          // 확장 250 → 340 (지형 칸 3.4 m 를 지키려고 seg 300 → 352)
   ceiling: 190,
   seed: 631,

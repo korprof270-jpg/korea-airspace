@@ -124,7 +124,7 @@ export default {
   id: "empire",
   real: "volcanic",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "기계제국 수도",
-  desc: "기계제국의 수도. 중앙 첨탑, 적층 공장, 용광로 구덩이, 조립동, 대형 컨베이어, 케이블 숲이 있다",
+  desc: "첨탑이 솟은 제국 수도",
   size: 310,
   ceiling: 200,
   seed: 307,

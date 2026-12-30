@@ -98,7 +98,7 @@ export default {
   id: "ailwood",
   real: "alien",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "포자 숲",
-  desc: "섬 동쪽의 거대 버섯 숲. 쓰러진 어미나무의 뿌리 굴 안으로 날아서 들어갈 수 있다",
+  desc: "나무뿌리 속도 날 수 있어요",
   size: 320,
   ceiling: 190,
   seed: 811,

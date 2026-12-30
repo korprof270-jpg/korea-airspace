@@ -124,7 +124,7 @@ export default {
   id: "foundry",
   real: "snow",   // 반실사 그래픽('높음' 품질만 · realfx.js BIOME · maps/real-kit.js) — 보통·낮음은 예전 그대로
   name: "거신 공창",
-  desc: "설산 골짜기의 기계제국 조립 공창. 지름 120 m 조립 구덩이, 쇳물 수로와 고로, 대형 크레인, 부품 야적장이 있다",
+  desc: "설산 속 로봇 공장",
   size: 320,
   ceiling: 200,
   seed: 6117,
