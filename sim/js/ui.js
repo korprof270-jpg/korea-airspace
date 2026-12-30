@@ -922,7 +922,7 @@ export class UI {
     if (!open) brief += `<p class="hint2">앞 과목을 먼저 통과하세요.</p>`;
     brief += `<div class="opt"><label>훈련장</label><b>${esc(MAPS[TR.groundOf(cur)].name)}</b></div>`;
     brief += `<div class="opt"><label>시점</label>${this.seg("camera", Object.entries(CAMERA_NAMES), settings.camera, "set")}</div>`;
-    if (cur.demo) brief += `<p class="hint2">🎬 시범 비행 후 따라 합니다. 훈련 중 E 키로 다시 봅니다.</p>`;
+    if (cur.demo) brief += `<p class="hint2">🎬 시범을 보고 따라 해요. E 키로 다시 볼 수 있어요.</p>`;
     brief += `<p class="hint2">ACRO 전용 · 추락하면 출발 지점부터 다시</p>`;
     const body = this._lsec(1, "과정 선택", co.name, coCards)
       + this._lsec(2, "과목 선택", `${cur.no}. ${cur.name}`, lCards)
