@@ -1164,7 +1164,7 @@ export class UI {
     }
     if (w.dataset.step !== String(c.step)) {
       w.dataset.step = String(c.step);
-      w.innerHTML = `<div class="panel calib"><div class="ct">🎯 조종기 맞추기</div><div class="cm"></div><div class="cbar"><i></i></div>
+      w.innerHTML = `<div class="panel calib"><div class="ct">🎯 조종기 캘리브레이션</div><div class="cm"></div><div class="cbar"><i></i></div>
         <div class="ca">${c.step === 1 ? `<button class="primary" data-a="calibnext">다음</button>` : ""}<button data-a="calibcancel">취소</button></div></div>`;
     }
     const cm = w.querySelector(".cm"), bar = w.querySelector(".cbar i");
@@ -1639,10 +1639,10 @@ export class UI {
         <h3>레이트 (ACRO 감도)</h3>
         <div class="opt"><label>프리셋</label>${this.seg("ratePreset", Object.entries(RATE_PRESETS).map(([k, v]) => [k, v.name]), settings.ratePreset, "rate")}</div>
         ${this.range("rates.rp.center", "롤·피치 중앙 감도", 30, 400, 10, "°/s")}
-        ${this.range("rates.rp.max", "롤·피치 최고 속도", 200, 1200, 10, "°/s")}
+        ${this.range("rates.rp.max", "롤·피치 최대 각속도", 200, 1200, 10, "°/s")}
         ${this.range("rates.rp.expo", "롤·피치 엑스포", 0, 1, 0.05)}
         ${this.range("rates.yaw.center", "요 중앙 감도", 30, 400, 10, "°/s")}
-        ${this.range("rates.yaw.max", "요 최고 속도", 100, 1000, 10, "°/s")}
+        ${this.range("rates.yaw.max", "요 최대 각속도", 100, 1000, 10, "°/s")}
         ${this.range("rates.yaw.expo", "요 엑스포", 0, 1, 0.05)}
         <h3>기본 (GPS) 모드</h3>
         ${this.range("loiterSpeed", "최대 이동 속도", 4, 25, 1, "m/s")}`;
@@ -1689,8 +1689,8 @@ export class UI {
       body = `
         <h3 style="margin-top:0">게임패드 / RC 조종기 (USB·블루투스)</h3>
         <div id="padlive" class="panel" style="padding:12px 14px"></div>
-        <div class="opt"><label>조종기 맞추기</label><button class="primary" data-a="calib" ${info ? "" : "disabled"}>🎯 조종기 맞추기</button>${settings.gamepad.calib && info && settings.gamepad.calib.id === info.id ? ` <button data-a="calibreset">초기화</button>` : ""}
-          <div class="hint">스틱이 쏠리거나 끝까지 안 먹으면 여기서 맞추세요.${settings.gamepad.calib && info && settings.gamepad.calib.id === info.id ? " <b>이 조종기는 맞춰 뒀어요.</b>" : ""}</div></div>
+        <div class="opt"><label>캘리브레이션</label><button class="primary" data-a="calib" ${info ? "" : "disabled"}>🎯 조종기 캘리브레이션</button>${settings.gamepad.calib && info && settings.gamepad.calib.id === info.id ? ` <button data-a="calibreset">초기화</button>` : ""}
+          <div class="hint">스틱이 쏠리거나 끝까지 안 먹으면 여기서 맞추세요.${settings.gamepad.calib && info && settings.gamepad.calib.id === info.id ? " <b>이 조종기는 캘리브레이션을 해 뒀어요.</b>" : ""}</div></div>
         <div id="calibwiz"></div>
         <div class="opt"><label>축 배치</label>${this.seg("gamepad.layout", [["auto", "자동 (종류별)"], ["custom", "직접 지정"]], settings.gamepad.layout, "set")}
           <div class="hint">스틱이 엉뚱하게 움직이면 ‘직접 지정’으로 바꾸세요.</div></div>
