@@ -13,6 +13,8 @@ import * as FH from "./fleetform.js";
 export { FF };
 import { records, save } from "./config.js";
 import * as TC from "./fleettac.js";
+import { PLANETS as PLN } from "./maps/planets.js";
+import { TALE, FIN, taleOf } from "./fleetstory.js";
 
 export const VER = 19;
 export const DIFFS = [["easy", "쉬움"], ["normal", "보통"], ["mid", "중상"], ["hard", "어려움"]];
@@ -241,7 +243,7 @@ export const SCEN_KEYS = Object.keys(SCEN);
 export function load() {   // 없어진 함대는 이어받는 함대로. 행성을 하나씩 정복하던 예전 진행은 1차 전쟁부터 다시 연다(강화와 포인트는 그대로)
   const s = records.fleetwar; if (!s || s.v !== VER) return null; const f = FF.fsOf(s); if (FF.OLDFL[f.last]) f.last = FF.OLDFL[f.last];
   if (!s.wl) { s.wl = 1; s.wt = 0; s.orb = null; s.at = -1; s.part = 0; s.over = ""; s.stats = { won: 0, lost: 0 }; for (const k of ["done", "tries", "lives", "paid"]) delete s[k]; }
-  if (s.orb && s.orb.v !== 9) { s.orb = null; s.at = -1; } return s;
+  if (s.orb && s.orb.v !== 9) { s.orb = null; s.at = -1; } if (s.orb) cpFix(s.orb); return s;
 }
 export function store(s) { records.fleetwar = s; save(); }
 export function clear() { delete records.fleetwar; save(); }
@@ -387,7 +389,7 @@ export function leave(st) { st.at = -1; st.orb = null; }
 // 기계제국 요새 앞에서는 적대하지 않는 나라가 쥔 타일도 우리 몫으로 친다 (함께 싸우는 중이다)
 export const ringOf = (O, w, p) => { const P = planetsOf(O)[p], L = P.ring, e = w === ME && O.Z[P.c[0]].own === EMP; return { n: L.reduce((a, i) => a + (O.Z[i].own && (allied(O, w, O.Z[i].own) || e && isNat(O.Z[i].own) && !foes(O, ME, O.Z[i].own)) ? 1 : 0), 0), N: L.length, need: Math.ceil(L.length / 2) }; };
 // 기계제국 본거지는 바깥 요새를 먼저 무너뜨려야 열린다 { n 무너뜨린 수, need }
-export const coreGate = (O) => ({ n: O.cp ? O.cp.n : 0, need: CPS.length - 1 });
+export const coreGate = (O) => ({ n: O.cp ? O.cp.n : 0, need: 19 });
 export const openF = (O, w, i) => { const p = cellsOf(O)[i].p; if (p < 0) return true; if (O.cap[EMP] === i && coreGate(O).n < coreGate(O).need) return false; if (w === ME && O.cp && O.cp.L.some((q) => q.i === i)) return true; const r = ringOf(O, w, p); return r.n >= r.need; };
 
 // ── 보이는 곳 ── 우리와 동맹의 칸 · 함대 둘레 두 칸
@@ -438,7 +440,7 @@ function siegeGo(O, f, C) {
 // 스테이지로 가는 명령: 그 자리나 바로 옆 칸에 닿으면 판이 열린다
 function stGo(O, f, C) {
   const o = f.od; if (!o || o.k !== "st" || f.nx >= 0 || f.path.length || O.t < (f.sgT || 0)) return; const q = O.cp && O.cp.L[o.x]; if (!q) { f.od = null; return; } o.i = q.i;
-  if (f.c === q.i || C[f.c].adj.includes(q.i)) { f.od = null; O.ct = { st: o.x, e: -1, by: 0, sd: 0, amb: 0 }; return; } if (f.tg >= 0) return; f.sgT = O.t + 0.6; const R = reach(O, f, 900), T = [q.i, ...C[q.i].adj].filter((c) => R[c] && c !== f.c && open(O, f, c, C)).sort((a, b) => R[a].t - R[b].t)[0]; if (T !== undefined) { f.path = pathTo(R, T); return; }
+  if (q.k === "go" && (f.c === q.i || C[f.c].adj.includes(q.i))) { f.od = null; O.cp.pl = q.p; cpNew(O); return; } if (f.c === q.i || C[f.c].adj.includes(q.i)) { f.od = null; O.ct = { st: o.x, e: -1, by: 0, sd: 0, amb: 0 }; return; } if (f.tg >= 0) return; f.sgT = O.t + 0.6; const R = reach(O, f, 900), T = [q.i, ...C[q.i].adj].filter((c) => R[c] && c !== f.c && open(O, f, c, C)).sort((a, b) => R[a].t - R[b].t)[0]; if (T !== undefined) { f.path = pathTo(R, T); return; }
   let b = null; for (const g of O.F) if (!g.fix && !g.hid && foes(O, ME, g.own)) { const a = approach(O, f, g.c, R); if (a && a.j !== f.c && (!b || a.t < b.t)) b = a; } if (b) f.path = pathTo(R, b.j);   /* 적 함대가 길을 막고 있으면 그 함대부터 친다 */
 }
 // 그 칸(또는 바로 옆)까지 몇 턴인가
@@ -456,7 +458,8 @@ export function targets(O, k) {
   return L.sort((a, b) => !!a.war - !!b.war || a.t - b.t);
 }
 export function command(O, k, i) {
-  if (k === "st") { const f = myF(O); if (!f || f.fix || !O.cp || !O.cp.L[i]) return false; undo(O); f.od = { k, i: O.cp.L[i].i, x: i }; f.sgT = 0; stGo(O, f, cellsOf(O)); return true; }
+  if (k === "st") { const f = myF(O); if (!f || f.fix || !O.cp || !O.cp.L[i]) return false; undo(O); cpLeave(O, i);
+    if (O.cp.L[i].k !== "go") { const C = cellsOf(O), P = planetsOf(O)[O.cp.L[i].p], T = P.ring.filter((c) => c === f.c || !O.F.some((g) => !g.fix && g.c === c)); if (!P.ring.includes(f.c) && T.length) { f.c = T[0]; f.nx = -1; f.path = []; } f.od = null; O.ct = { st: i, e: -1, by: 0, sd: 0, amb: 0 }; return true; }   /* 행성 안에서는 바로 싸운다 */ f.od = { k, i: O.cp.L[i].i, x: i }; f.sgT = 0; stGo(O, f, cellsOf(O)); return true; }
   const f = myF(O), q = (k === "sg" ? fortsOf(O, 1).filter((x) => !x.lock) : targets(O, k)).find((x) => x.i === i); if (!f || !q) return false; if (k === "dec") return decoy(O, f, i); undo(O); f.od = { k, i }; if (q.war) { O.rel[q.war] = Math.min(relOf(O, q.war), 0); chRel(O, q.war, -60); for (const n of O.nats) if (n !== q.war) chRel(O, n, -8); }
   if (q.fl) f.od.f = q.fl; f.sgT = 0; if (k !== "sg") route(O, f); else f.path = []; if (k === "at") for (const g of wings(O)) { g.od = { k: "at", i, f: q.fl, jn: 1 }; route(O, g); } return true;
 }
@@ -789,45 +792,22 @@ export function loot(O, k = 1) {
 }
 
 // ══ 스테이지 ══
-//  전쟁 하나는 스무 스테이지다. 지도를 자유롭게 다니다가 표시된 자리에 닿으면 전투판이 열리고, 이기든 지든 다음으로 넘어간다. 마지막 본거지만 이길 때까지 다시 할 수 있다
-//  O.cp = { n 지금 몇째(0~19), L 고를 수 있는 곳 [{ k, i 칸, p 행성, w 나라, pt 장비 }], pt 얻은 장비, cut 끊은 보급, hard 놓친 싸움, lost 무너진 나라 [{ w, p }], see 안내를 봤다 }
-//  고른 것이 다음을 바꾼다: 구한 나라는 동맹이 되고 못 고른 나라는 무너진다 · 장비는 전쟁 내내 남는다 · 보급을 끊으면 다음 요새가 약해진다
-//  장마다 앞의 세 임무는 우주에서 전투판으로 치르고(갈림길), 넷째가 메인: 행성 앞에서 드론으로 직접 싸우는 함대전이다. 앞에서 고른 것이 메인에 그대로 이어진다
-const CPS = [["scout"], ["raid", "cut"], ["dual"], ["fort"], ["aid", "raid"], ["cut", "scout"], ["dual"], ["fort"], ["raid", "cut"], ["aid", "scout"], ["dual"], ["fort"], ["aid", "raid"], ["cut", "scout"], ["dual"], ["fort"], ["raid", "cut"], ["aid", "scout"], ["gate"], ["core"]];
-// 이야기: 스테이지마다 두 마디. b 는 바로 앞에서 졌을 때 (c 편대장 · o 관제)
-const CST = [
-  { t: "첫 신호", a: ["o|적 함대가 지구로 오고 있어요.", "c|오기 전에 먼저 나가자."] },
-  { t: "항로 기록", a: ["o|적 배에서 항로 기록을 건졌어요!", "c|정비창이냐 보급로냐, 네가 골라."], b: ["o|피해가 좀 있었지만 항로 기록은 건졌어요.", "c|괜찮아. 다음 거 하자."] },
-  { t: "구조 신호 둘", a: ["o|두 나라가 동시에 도와 달래요.", "c|한 곳밖에 못 가. 어디로 갈래?"] },
-  { t: "첫 요새", a: ["c|드디어 요새네. 가 보자.", "o|'녹슨 왕관'이 지키고 있어요. 조심하세요."] },
-  { t: "먼저 온 연락", a: ["o|같이 싸우자는 나라가 생겼어요!", "c|소문이 났나 봐. 어떻게 할래?"], b: ["o|그래도 같이 싸우자는 나라가 있어요.", "c|고맙네. 어떻게 할래?"] },
-  { t: "엇갈린 항로", a: ["o|수송함이 요새로 가고 있어요. 지구 쪽엔 적 함대도 있고요.", "c|둘 다는 못 막아."] },
-  { t: "번지는 불길", a: ["o|또 두 곳이 한꺼번에 당했어요.", "c|한 곳이라도 지키자."] },
-  { t: "안개 속의 포", a: ["c|안개 때문에 앞이 안 보여.", "o|'검은 톱니'가 그 안에 숨어 있어요."] },
-  { t: "우리 차례", a: ["c|이제 우리가 칠 차례야.", "o|지금 경비가 얇아요!"], b: ["c|졌다고 멈추면 더 밀려. 가자.", "o|지금 경비가 얇아요!"] },
-  { t: "친구와 집", a: ["o|동맹이 고전 중이에요. 지구로 가는 적도 보여요.", "c|네가 정해. 따라갈게."] },
-  { t: "보복", a: ["o|두 나라가 동시에 공격받아요!", "c|어디로 가?"] },
-  { t: "여왕의 둥지", a: ["o|'잿빛 여왕'이에요. 전투기가 끝도 없이 나와요.", "c|전투기는 됐고, 몸통을 치자."] },
-  { t: "좁혀 오는 원", a: ["c|우릴 둘러싸려는 것 같아.", "o|그 전에 한 군데는 다녀올 수 있어요."] },
-  { t: "마지막 수송대", a: ["o|수송함이랑 적 함대가 같이 떴어요.", "c|끊을까, 막을까?"] },
-  { t: "꺼져 가는 신호", a: ["o|두 나라가 포위됐어요. 시간이 없어요.", "c|한 곳은 꼭 살리자."] },
-  { t: "길목", a: ["c|여기만 넘으면 본거지야.", "o|'무쇠 심장'은 뒤로 돌아와요. 등 뒤 조심하세요!"] },
-  { t: "마지막 준비", a: ["o|본거지까지 얼마 안 남았어요.", "c|뭘 챙겨 갈래?"] },
-  { t: "비어 있는 집", a: ["o|적이 또 지구로 가고 있어요!", "c|돌아갈까, 그냥 갈까?"] },
-  { t: "강철 울타리", a: ["c|저걸 다 뚫어야 돼?", "o|네. '기계황제'도 나올 것 같아요."] },
-  { t: "기계제국의 심장", a: ["c|다 왔다. 끝내고 집에 가자.", "o|꼭 돌아오세요."] },
-];
-export function cpStory(O) { const c = O.cp, S = CST[Math.min(c.n, CST.length - 1)], w = !c.h || c.h[c.n - 1] !== 0, al = O.nats.some((n) => allied(O, ME, n)); return { t: S.t, l: S.z && !al ? S.z : !w && S.b ? S.b : S.a }; }
-// 이 장의 메인에 지금까지 쌓인 것
+//  전쟁 하나는 행성 다섯(스무 스테이지)이다. 행성마다 지역 셋을 전투판으로 지나고, 넷째 요새는 드론으로 직접 싸운다. 지역마다 상황과 선택지가 나온다(fleetstory.js)
+//  O.cp = { n 지금 몇째(0~19), pl 지금 행성(-1 이면 갈 행성을 고르는 중), L 고를 것 [{ k, i 칸, p 행성, r 지역, w 나라, fx 얻는 것, h 사람을 돌봤나, cx 조건, t 글 }], got 지나온 지역, hs 사람을 돌본 횟수,
+//           dn 끝낸 행성, end 결말 [{ p, e 0 사람 · 1 힘 · -1 짐 }], late 미뤄 둔 행성, pt 얻은 장비, cut 끊은 보급, hard 놓친 싸움, lost 무너진 나라 [{ w, p }], see 안내를 봤다 }
+//  고른 것이 다음을 바꾼다: 동맹과 장비는 전쟁 내내 남고, 결말은 다음 행성과 본거지까지 이어진다. 본거지만 이길 때까지 다시 할 수 있다
+export function cpStory(O) { const c = O.cp; if (c.pl < 0) return c.n >= 16 ? { t: "기계제국", l: ["o|" + FIN.call, "c|이제 끝내러 가자."] } : { t: "어디로 갈까", l: ["o|두 곳에서 연락이 왔어요.", c.n ? "c|늦게 가는 쪽은 적이 더 늘 거야." : "c|한 번에 한 곳밖에 못 가."] }; const T = taleOf(c); return { t: T[0], l: T[1] }; }
+export const regOf = (q) => (q.r >= 0 ? PLN[q.p].R[q.r] : null);
 export function cpMain(O) { const c = O.cp, ch = chOf(c.n); return { left: Math.min(CPT - 1, ch * 4 + 3) - c.n, boss: BOSS[ch].n, core: ch === 4, al: O.nats.filter((w) => allied(O, ME, w)), cut: ch === 4 ? c.cuts * 4 : Math.min(2, c.cut) * 15, pt: c.pt, hard: c.hard }; }
-export const CPN = ["지구 앞바다", "넓어지는 전선", "반격", "포위망", "기계제국"], CPT = CPS.length;
-export const CPK = {   // d 할 일 · f 졌을 때 · u 안 갔을 때
-  scout: { n: "요격", op: "front", d: "지구로 오는 적 막기", f: "적 증가", u: "적 증가" },
-  raid: { n: "거점 습격", op: "base", d: "적 정비창 부수기", f: "장비 없음" },
-  cut: { n: "보급로 차단", op: "cut", d: "수송함 잡기", f: "보상 없음" },
-  dual: { n: "구원", op: "save", d: "{n} 정거장 지키기", f: "{n} 함락", u: "{n} 함락" },
-  aid: { n: "동맹 지원", op: "front", d: "{n} 함대와 같이 싸우기", f: "{n} 사이 나빠짐", u: "{n} 사이 나빠짐" },
-  fort: { n: "행성 함대전", op: "siege", d: "드론 출격", f: "요새 못 찾음, 본거지 적 증가" },
+export const CPN = ["지구 앞바다", "넓어지는 전선", "반격", "포위망", "기계제국"], CPT = 20;
+export const CPK = {
+  go: { n: "이동", op: "", d: "", f: "" },   // d 할 일 · f 졌을 때 · u 안 갔을 때
+  scout: { n: "함대 격침", op: "front", d: "적 지휘함 잡기", f: "적 증가", u: "적 증가" },
+  raid: { n: "거점 습격", op: "base", d: "적 정비창 부수기", f: "적 증가" },
+  cut: { n: "보급로 차단", op: "cut", d: "수송함 잡기", f: "적 증가" },
+  dual: { n: "지키기", op: "save", d: "정거장 지키기", f: "사람들을 잃음" },
+  aid: { n: "함께 싸우기", op: "front", d: "같이 적 지휘함 잡기", f: "동맹 없음" },
+  fort: { n: "행성 함대전", op: "siege", d: "드론 출격", f: "행성을 잃음, 본거지 적 증가" },
   gate: { n: "방어선 돌파", op: "front", d: "본거지 앞 함대 뚫기", f: "본거지 적 증가" },
   core: { n: "본거지 결전", op: "siege", d: "드론 출격", f: "다시 도전 가능" },
 };
@@ -846,28 +826,26 @@ function cpSpot(O, p, no, C) {
 }
 const aidW = (O) => O.nats.filter((w) => O.cap[w] !== undefined && !foes(O, ME, w)).sort((a, b) => relOf(O, b) - relOf(O, a));
 export function cpNew(O) {
-  const c = O.cp || (O.cp = { n: 0, L: [], pt: [], cut: 0, hard: 0, cuts: 0, lost: [], see: 0 }), C = cellsOf(O), P = planetsOf(O), o = orr(O), A = aidW(O); c.L = []; c.see = 0; if (c.n >= CPT) return; let K = CPS[c.n].slice(); const no = [], out = P.filter((q) => O.Z[q.c[0]].own === EMP && O.cap[EMP] !== q.c[0]), emp = O.hm[EMP];
-  if (K[0] === "dual" && A.length < 2) K = ["raid", "scout"]; if (K[0] === "aid" && !A.length) K = [K[1] === "raid" ? "cut" : "raid", K[1]]; if (K[0] === "fort" && !out.length) K = ["scout"];
-  const add = (k, p, x = {}) => { const i = k === "fort" || k === "core" ? P[p].c[0] : cpSpot(O, p, no, C); no.push(i); c.L.push({ k, i, p, ...x }); };
-  for (const k of K) {
-    if (k === "dual") { const Q = A.slice(); for (let j = 0; j < 2; j++) { const w = Q.splice((rnd(o) * Q.length) | 0, 1)[0]; add(k, O.hm[w], { w }); } } else if (k === "aid") add(k, O.hm[A[0]], { w: A[0] });
-    else if (k === "fort") { const R = reach(O, myF(O), 900), t = (q) => Math.min(...q.ring.map((i) => (R[i] ? R[i].t : 999))); for (const q of out.sort((a, b) => t(a) - t(b)).slice(0, 2)) { const l = c.lost.find((x) => x.p === q.i); add(k, q.i, l ? { w: l.w } : {}); } }
-    else if (k === "raid") { const L = Object.keys(TC.PART).filter((q) => !c.pt.includes(q)); add(k, out.length ? out[(rnd(o) * out.length) | 0].i : emp, { pt: L.length ? L[(rnd(o) * L.length) | 0] : "" }); } else add(k, k === "scout" && c.n < 4 ? O.hm[ME] : emp);
-  }
+  const c = O.cp || (O.cp = { v: 2, n: 0, pl: -1, L: [], pt: [], cut: 0, hard: 0, cuts: 0, lost: [], see: 0 }), C = cellsOf(O), P = planetsOf(O), o = orr(O); if (c.v !== 2) Object.assign(c, { v: 2, n: c.n >= 20 ? 20 : (c.n >> 2) * 4, pl: -1, h: (c.h || []).slice(0, (c.n >> 2) * 4) });   /* 예전 저장: 그 장의 처음부터 */
+  c.got = c.got || []; c.dn = c.dn || []; c.end = c.end || []; c.late = c.late || []; c.hs = c.hs || 0; c.L = []; c.see = 0; if (c.n >= CPT) return; const s = c.n % 4, last = c.n >= 16, hq = O.hm[EMP];
+  if (c.pl < 0) { c.lt0 = c.late.slice(); const no = [], A = last ? [P[hq]] : P.filter((q) => q.i !== O.hm[ME] && q.i !== hq && !c.dn.includes(q.i)), T = []; { const j = A.findIndex((q) => c.late.includes(q.i)); if (j >= 0) T.push(A.splice(j, 1)[0]); } while (A.length && T.length < 2) T.push(A.splice((rnd(o) * A.length) | 0, 1)[0]);   /* 미뤄 둔 곳은 다시 나온다 */ for (const q of T) { const i = cpSpot(O, q.i, no, C); no.push(i); c.L.push({ k: "go", i, p: q.i, t: last ? FIN.call : TALE[q.i].call }); } return; }
+  const p = c.pl, w = O.nats.find((n) => O.hm[n] === p) || aidW(O)[0] || 0; if (s === 3) { c.L.push({ k: last ? "core" : "fort", i: P[p].c[0], p, r: PLN[p].R.length - 1, ...(c.lost.find((x) => x.p === p) ? { w: c.lost.find((x) => x.p === p).w } : {}) }); return; }
+  for (const [t, k, r, fx, h, cx] of taleOf(c)[2]) { const E = Object.keys(TC.PART).filter((x) => !c.pt.includes(x)); c.L.push({ k, i: P[p].ring[0], p, r, t, fx: fx === "ally" && !w ? "heal" : fx, h, cx, ...(w && (k === "dual" || k === "aid" || fx === "ally") ? { w } : {}), ...(fx === "pt" ? { pt: E.length ? E[(rnd(o) * E.length) | 0] : "" } : {}) }); }
 }
+export function cpFix(O) { if (O && O.cp && O.cp.v !== 2) { if (O.ct && O.ct.st !== undefined) O.ct = null; const m = myF(O); if (m && m.od && m.od.k === "st") { m.od = null; m.path = []; } cpNew(O); } }
 // 메인(행성) 전투: 드론으로 직접 싸운다. 전투판이 아니라 실시간 함대전(modes/fleetwar.js)으로 넘어간다
 export const isDr = (O) => { const q = O.ct; return !!q && (q.fo >= 0 || q.st !== undefined && !!O.cp.L[q.st] && (O.cp.L[q.st].k === "fort" || O.cp.L[q.st].k === "core")); };
 export function drSpec(st) {
   const O = st.orb, q = O.ct, c = O.cp, m = myF(O), free = q.st === undefined, Q = free ? { k: "fort", i: q.fo, p: cellsOf(O)[q.fo].p } : c.L[q.st], n = c.n, ch = chOf(n), core = Q.k === "core", id = m.fl || O.flt, sd = (O.seed ^ Math.imul(Q.i + 3 + (c.try | 0) * 17, 7919) ^ Math.imul(n + 1, 104729)) | 0, F = FF.foeDeploy(Q.p, core, st.diff, sd, O.last || "");
-  const a = clamp(atkP(O, m), 4, 9), cut = core ? 1 - 0.04 * c.cuts - 0.05 * Math.min(4, c.try | 0) : 1 - 0.15 * Math.min(2, c.cut), e = clamp((4.2 + 0.26 * n + 0.3 * Math.min(10, O.lv - 1)) * cut * (1 + 0.03 * Math.min(4, c.hard)), 3, 14), up = upSpec(st, id), P = new Set(c.pt), ad = (k, v) => { up[k] = (up[k] || 0) + v; };
+  const a = clamp(atkP(O, m), 4, 9), cut = core ? 1 - 0.04 * c.cuts - 0.05 * Math.min(4, c.try | 0) : 1 - 0.15 * Math.min(2, c.cut), e = clamp((4.2 + 0.26 * n + 0.3 * Math.min(10, O.lv - 1)) * cut * (1 + 0.03 * Math.min(4, c.hard)) * (!free && c.late.includes(Q.p) ? 1.06 : 1), 3, 14), up = upSpec(st, id), P = new Set(c.pt), ad = (k, v) => { up[k] = (up[k] || 0) + v; };
   if (P.has("gun")) ad("gun", 1); if (P.has("arm")) ad("hull", 1); if (P.has("eng")) ad("eng", 1); if (P.has("sco")) ad("can", 1); if (P.has("com")) ad("late", 1); if (P.has("rep")) ad("fix", 1); if (P.has("shd")) ad("sh", 1);
-  const al = O.nats.filter((w) => allied(O, ME, w) && w !== Q.w).slice(0, core ? 3 : 2).map((w) => natBy(w).s2), L = labOf(st); F.n = `${PNAME[Q.p]} 수비대`;
+  const al = O.nats.filter((w) => allied(O, ME, w) && w !== Q.w).slice(0, core ? 3 : 2).map((w) => natBy(w).s2), L = labOf(st); F.n = `${PNAME[Q.p]} 점령군`;
   return { p: Q.p, lv: Math.max(1, Math.min(6, 1 + ch + ((O.lv - 1) >> 1))), zi: Q.i, zr: ch / 4, seed: sd, diff: st.diff, op: "main", scen: "x_main", a, e, core: false, k: core ? "hq" : "dock", up, sh: null, shn: "", flt: FF.statOf(st, id), leg: L.le || "", cm: L.ce ? { id: L.ce, lv: L.cm[L.ce] } : null, dep: FF.depOf({ ...(st.dep || {}), form: O.form }), foe: F, nat: "", mb: free ? -1 : ch, al, last: core ? 1 : 0 };
 }
 export function drEnd(O, rep) { const res = rep.res; ctEnd(O, { dr: 1, op: "siege", k: rep.ratio, over: { win: res === "win", draw: res === "abort", why: res === "win" ? "siege" : res === "abort" ? "ret" : "flag" } }); }
 // 스테이지의 판: 누가 나오고, 무엇을 해야 하고, 몇째 턴에 누가 더 오는가
 function stSpec(O, q, m) {
-  const c = O.cp, n = c.n, ch = chOf(n), Q = q.st !== undefined ? c.L[q.st] : { k: "fort", i: q.fo, p: cellsOf(O)[q.fo].p }; if (!Q) return null; const free = q.st === undefined, S = CPK[Q.k], K0 = Math.max(1, O.K) ** 0.6, big = Q.k === "fort" || Q.k === "gate" || Q.k === "core", fin = Q.k === "core", K = K0 * (0.87 + Math.min(0.24, 0.13 * (O.lv - 1)) + (O.lv > 2 ? 0.008 : 0.0105) * n) * (1 + 0.03 * Math.min(4, c.hard)) * (cdOn(O, "dbl") ? 1.12 : 1) * (fin ? 1 - 0.04 * Math.min(5, c.try | 0) : n < 4 ? 0.97 : 1);   /* 본거지는 다시 갈 때마다 조금씩 지쳐 있다 */
+  const c = O.cp, n = c.n, ch = chOf(n), Q = q.st !== undefined ? c.L[q.st] : { k: "fort", i: q.fo, p: cellsOf(O)[q.fo].p }; if (!Q) return null; const free = q.st === undefined, S = CPK[Q.k], K0 = Math.max(1, O.K) ** 0.6, big = Q.k === "fort" || Q.k === "gate" || Q.k === "core", fin = Q.k === "core", K = K0 * (0.94 + Math.min(0.2, 0.1 * (O.lv - 1)) + 0.0065 * n) * (1 + 0.03 * Math.min(4, c.hard)) * (cdOn(O, "dbl") ? 1.12 : 1) * (fin ? 1 - 0.04 * Math.min(5, c.try | 0) : n < 4 ? 0.97 : 1) * (Q.cx === "hd" ? 1.12 : 1) * (c.late.includes(Q.p) ? 1.05 : 1);   /* 본거지는 다시 갈 때마다 조금씩 지쳐 있다 */
   const X = FF.FOES[(Q.p + n + O.lv) % 7], cut = big ? 1 - 0.15 * Math.min(2, c.cut) : 1, foe = (nm, j, x = {}) => ({ id: -60 - j, own: EMP, nm, fl: "", r: "main", st: { a: X.a, d: X.d, s: X.s, t: X.t }, n: 10 * cut, m: 10, k: K, look: "", ...x }), E = (j) => EMPN[(n * 3 + j + O.lv) % 8];
   const nat = (w, j) => { const N = natBy(w), [nm, r] = N.fl[j % N.fl.length], q = FF.ROLES[r].st; return { id: -30 - w * 3 - j, own: w, nm: `${N.s2} ${nm} 함대`, fl: "", r, st: { a: N.a + q[0], d: N.d + q[1], s: N.s + q[2], t: N.t + q[3] }, n: 9.5, m: 10, k: K0 * (0.95 + 0.008 * n), look: N.look }; };
   const al = O.nats.filter((w) => allied(O, ME, w) && w !== Q.w), B = BOSS[ch], boss = { ...foe(B.n, 9, { boss: ch > 2 ? 3 : 2, r: B.r, cm: "" }) }, a = [{ id: m.id, own: ME, nm: m.nm, fl: m.fl || "", r: m.r, st: { ...m.st }, n: m.n, m: m.m, bst: m.bst > O.t ? 1.25 : 1, k: 1, look: "" }], rein = [], hx = (ch > 2 ? 1 : 0) + (O.lv >= 12 ? 1 : 0), dep = ["flag", "cru", "des", "bat"]; let e = [foe(E(0), 0)], tn = 0, x = Math.max(0, hx);
@@ -875,14 +853,14 @@ function stSpec(O, q, m) {
   if (Q.k === "scout") { if (n > 4) more(3, 1, 0, foe(E(1), 1), ["cru", "des"]); }
   else if (Q.k === "raid") { e = [foe(E(0), 0, { tp: dep.slice(0, n > 8 ? 4 : 3) })]; tn = 1 + (n > 8 ? 1 : 0); more(4, 1, 5, foe(E(1), 1), n > 8 ? ["cru", "des"] : ["des", "des"]); }
   else if (Q.k === "cut") { e = [foe(E(0), 0, { tp: ["flag", "cru", "des", ...(n > 8 ? ["bat"] : [])] })]; }
-  else if (Q.k === "dual") { a.push(nat(Q.w, 0)); e = [foe(E(0), 0), ...(n > 12 ? [foe(E(1), 1, { tp: ["cru"] })] : [])]; more(3, 1, 0, foe(E(2), 2), ["cru", "des"]); }
-  else if (Q.k === "aid") { a.push(nat(Q.w, 0)); e = [foe(E(0), 0, { tp: ["flag", "bat", "cru", "des"] }), foe(E(1), 1)]; more(3, 1, 5, foe(E(2), 2), n > 14 ? ["bat", "des"] : ["des"]); }
+  else if (Q.k === "dual") { if (Q.w) a.push(nat(Q.w, 0)); e = [foe(E(0), 0), ...(n > 12 ? [foe(E(1), 1, { tp: ["cru"] })] : [])]; more(3, 1, 0, foe(E(2), 2), ["cru", "des"]); }
+  else if (Q.k === "aid") { if (Q.w) a.push(nat(Q.w, 0)); else a.push(foe("광부 함대", 0, { id: -29, own: ME, k: K0, n: 8, st: { a: 5, d: 5, s: 5, t: 5 } })); e = [foe(E(0), 0, { tp: ["flag", "bat", "cru", "des"] }), foe(E(1), 1)]; more(3, 1, 5, foe(E(2), 2), n > 14 ? ["bat", "des"] : ["des"]); }
   else if (Q.k === "fort") { e = [free ? foe(E(0), 0) : { ...boss, tp: ["flag", "bat", "cru", "des"] }]; tn = free ? 2 : 1 + (ch > 2 ? 1 : 0); if (!free) more(4, 1, 0, foe(E(1), 1), ["cru", "des"]); }
   else if (Q.k === "gate") { e = [foe(E(0), 0, { tp: ["flag", "bat", "cru", "des"] })]; more(4, 1, 2, { ...boss }, ["flag", "bat", "cru"]); }
   else { e = [{ ...boss, n: 10 * Math.max(0.7, 1 - 0.04 * c.cuts - 0.06 * Math.min(4, c.try | 0)) }, foe(E(1), 1)]; tn = 2; more(4, 1, 0, foe(E(2), 2), ["cru", "des"]); x = 1; }
   if (big) al.slice(0, fin ? 3 : 1).forEach((w, j) => more(2 + j * 2, 0, j % 2 ? 5 : 0, nat(w, j), ["cru", "bat", "des"].slice(0, fin || Q.k === "gate" ? 3 : 2))); else if (al.length && n % 2) more(4, 0, 0, nat(al[n % al.length], 1), ["cru"]);
   const ter = { scout: [3, 2, 1], raid: [5, 1, 2], cut: [2, 3, 1], dual: [2, 1, 1], aid: [3, 3, 1], fort: [3, 1, 2], gate: [4, 2, 3], core: [2, 2, 2] }[Q.k];
-  return { lv: O.lv, seed: (O.seed ^ Math.imul(n * 7 + (q.st | 0) + (c.try | 0) * 31 + 3, 0x9e3779b1)) | 0, by: 0, sd: 0, amb: 0, p: Q.p, c: m.c, a, e, op: S.op, x, tn, ter, rein, pt: c.pt, pk: Q.k === "cut" ? K * (1 + 0.02 * n) : K * (fin ? 1.08 : 0.95), sn: Q.w ? `${natBy(Q.w).s2} 정거장` : "", so: Q.w || 1, pn: `${PNAME[Q.p]} 수비대`, st: q.st, Q, boss: big && !free ? ch : -1, free: free ? 1 : 0 };
+  return { lv: O.lv, seed: (O.seed ^ Math.imul(n * 7 + (q.st | 0) + (c.try | 0) * 31 + 3, 0x9e3779b1)) | 0, by: 0, sd: 0, amb: Q.cx === "amb" ? 1 : 0, gr: Q.r >= 0 ? { p: Q.p, at: PLN[Q.p].R[Q.r].at, k: PLN[Q.p].R[Q.r].k } : null, p: Q.p, c: m.c, a, e, op: S.op, x, tn, ter, rein, pt: c.pt, pk: Q.k === "cut" ? K * (1 + 0.02 * n) : K * (fin ? 1.08 : 0.95), sn: Q.w ? `${natBy(Q.w).s2} 정거장` : "피난 정거장", so: Q.w || 1, pn: `${PNAME[Q.p]} 수비대`, st: q.st, Q, boss: big && !free ? ch : -1, free: free ? 1 : 0 };
 }
 // 나라가 무너진다 · 되찾는다
 function natFall(O, w) {
@@ -898,18 +876,20 @@ function stEnd(O, q, T, ov, me, m) {
   if (free) { if (win) { const l = c.lost.find((x) => x.p === Q.p); siegeResult(O, Q.i, true, {}, 1); if (l) natBack(O, l.w, l.p); } c.L.some((x) => x.i === Q.i) && win && cpNew(O); look(O); judge(O); return; }
   if (win) {
     bp(6 + n * 0.8 + (Q.k === "scout" ? 8 : 0) + (Q.k === "fort" || Q.k === "gate" ? 10 : 0));
-    if (Q.k === "raid") { if (Q.pt && !c.pt.includes(Q.pt)) { c.pt.push(Q.pt); gain(O, "p_" + Q.pt, TC.PART[Q.pt].n, TC.PART[Q.pt].d, { b: 1 }); } else loot(O, 1.6); }
-    else if (Q.k === "cut") { c.cut++; c.cuts++; O.lb = (O.lb | 0) + 1; gain(O, "cut", "적 보급 차단", "다음 요새 적 −15%", { b: 1 }); gain(O, "lab", "설계도 1장", "연구용"); }
-    else if (Q.k === "dual") { chRel(O, Q.w, Math.max(0, 65 - relOf(O, Q.w))); gain(O, "ally", `${N} 동맹`, "큰 전투에 지원", { w: Q.w, b: 1 }); }
-    else if (Q.k === "aid") { chRel(O, Q.w, Math.max(0, 60 - relOf(O, Q.w))); gain(O, "ally", `${N} 동맹`, "큰 전투에 지원", { w: Q.w, b: 1 }); loot(O, 1); }
-    else if (Q.k === "fort") { const l = c.lost.find((x) => x.p === Q.p); O.lb = (O.lb | 0) + 2; gain(O, "lab", "설계도 2장", "연구용"); siegeResult(O, Q.i, true, {}, 1); gain(O, "fort", `${PNAME[Q.p]} 요새`, l ? `${jo(natBy(l.w).s2, "이", "가")} 돌아왔다` : "여기서도 수리 가능", { p: Q.p, b: 1 }); if (l) natBack(O, l.w, l.p); }
-    else if (Q.k === "gate") loot(O, 2); else if (Q.k === "scout") loot(O, 1);
-  } else { if (Q.k === "aid") chRel(O, Q.w, -25); if (Q.k === "dual") natFall(O, Q.w); if (["scout", "fort", "gate"].includes(Q.k)) c.hard++; }
-  if (Q.k !== "dual" && Q.k !== "fort") for (const x of c.L) if (x !== Q) { if (x.k === "scout") { c.hard++; note(O, "놔둔 적이 더 들어왔다", -1, x.i); } else if (x.k === "aid") chRel(O, x.w, -12); }
-  if (Q.k === "dual") { for (const x of c.L) if (x !== Q && O.cap[x.w] !== undefined) { natFall(O, x.w); gain(O, "lost", `${natBy(x.w).s2} 함락`, "요새를 되찾으면 복귀", { w: x.w, r: 1 }); } if (!win) gain(O, "lost", `${N} 함락`, "요새를 되찾으면 복귀", { w: Q.w, r: 1 }); }
-  if (Q.k === "core") { if (win) { delete O.cap[EMP]; O.Z[Q.i].own = ME; O.zw++; c.n = CPT; } else { c.try = (c.try | 0) + 1; c.see = 0; } look(O); judge(O); return; }
-  if (Q.k === "fort") c.cut = 0; c.h = (c.h || []).concat(win ? 1 : 0); c.n++; look(O); cpNew(O); judge(O);
+    if (Q.h) c.hs++; const fx = Q.fx;
+    if (fx === "pt") { if (Q.pt && !c.pt.includes(Q.pt)) { c.pt.push(Q.pt); gain(O, "p_" + Q.pt, TC.PART[Q.pt].n, TC.PART[Q.pt].d, { b: 1 }); } else loot(O, 1.6); }
+    else if (fx === "cut") { c.cut++; c.cuts++; O.lb = (O.lb | 0) + 1; gain(O, "cut", "적 보급 차단", "이번 요새 적 −15%", { b: 1 }); gain(O, "lab", "설계도 1장", "연구용"); }
+    else if (fx === "ally" && Q.w) { chRel(O, Q.w, Math.max(0, 65 - relOf(O, Q.w))); gain(O, "ally", `${N} 동맹`, "요새 전투에 지원", { w: Q.w, b: 1 }); }
+    else if (fx === "heal") { m.n = m.m; gain(O, "fix", "함대 수리", "병력 100%", { b: 1 }); } else if (fx === "bp") bp(8 + n);
+    if (Q.k === "fort") { const l = c.lost.find((x) => x.p === Q.p), nw = O.Z[Q.i].own > 1 ? O.Z[Q.i].own : 0, e = c.hs >= 2 ? 0 : 1; c.end.push({ p: Q.p, e }); O.lb = (O.lb | 0) + 2; gain(O, "lab", "설계도 2장", "연구용"); if (nw) { m.ht = O.t; for (const f of O.F) if (!f.fix && foes(O, ME, f.own) && planetsOf(O)[Q.p].ring.includes(f.c)) { f.hf = m.id; f.n = 0; fall(O, f); } chRel(O, nw, Math.max(0, 70 - relOf(O, nw))); } else siegeResult(O, Q.i, true, {}, 1); if (l) natBack(O, l.w, l.p); gain(O, "fort", `${PNAME[Q.p]} 해방`, nw ? "수리 가능" : "우리 요새", { p: Q.p, b: 1 });
+      const w = nw || (l && l.w) || aidW(O)[0]; if (!e && w) { chRel(O, w, Math.max(0, 85 - relOf(O, w))); c.aid = (c.aid | 0) + 1; gain(O, "ally", `${natBy(w).s2} 함대 합류`, "본거지까지 함께", { w, b: 1 }); } else { const E = Object.keys(TC.PART).filter((x) => !c.pt.includes(x)); c.cuts += 2; if (E.length) { const k = E[(rnd(orr(O)) * E.length) | 0]; c.pt.push(k); gain(O, "p_" + k, TC.PART[k].n, TC.PART[k].d, { b: 1 }); } } }
+  } else { c.hard++; if (Q.k === "fort") { c.end.push({ p: Q.p, e: -1 }); const w = O.Z[Q.i].own; if (w > 1) { natFall(O, w); gain(O, "lost", `${natBy(w).s2} 함락`, "본거지 적 증가", { w, r: 1 }); } } }
+  if (Q.k === "core") { if (win) { delete O.cap[EMP]; O.Z[Q.i].own = ME; O.zw++; c.n = CPT; c.end.push({ p: Q.p, e: 0 }); } else { c.try = (c.try | 0) + 1; c.see = 0; } look(O); judge(O); return; }
+  if (Q.k === "fort") c.cut = 0; c.h = (c.h || []).concat(win ? 1 : 0); c.got.push(Q.r); if (Q.k === "fort") { c.dn.push(Q.p); c.fin = { p: Q.p, e: c.end[c.end.length - 1].e }; c.pl = -1; c.got = []; c.hs = 0; } c.n++; look(O); cpNew(O); judge(O);
 }
+// 갈 행성을 골랐다: 못 간 쪽은 적이 늘어난다
+export function cpLeave(O, x) { const c = O.cp; if (c.pl < 0) { c.late = (c.lt0 || []).slice(); c.L.forEach((q, i) => { if (i !== x && !c.late.includes(q.p)) c.late.push(q.p); }); } }
+export const cpEnd = (e) => (e.e < 0 ? "행성을 지키지 못했다. 다음 행성으로 물러난다." : TALE[e.p].end[e.e]);
 export function zoneResult(O, i, res, ratio = 0.6, op = "front") {
   const b = btAt(O, i); O.in = -1; if (!b) return; const { A, E, ze, za } = sides(O, b), win = res === "win"; ratio = clamp(ratio, 0.1, 1);
   if (win && op !== "front" && ZOP[op]) {

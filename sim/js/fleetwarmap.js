@@ -1502,10 +1502,10 @@ class HoloGround {
 }
 for (const k of ["h", "sh", "top", "_shade", "dispose"]) HoloGround.prototype[k] = Ground.prototype[k];
 const HOT = [1.0, 0.3, 0.09], HOCOL = { mine: [0.2, 0.72, 1.0], open: [1.0, 0.5, 0.2], lock: [0.26, 0.17, 0.13] };
-const HOLO = { v: "varying vec3 n,e;varying float y;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;e=-p.xyz;y=(modelMatrix*vec4(position,1.)).y;gl_Position=projectionMatrix*p;}",
+export const HOLO = { v: "varying vec3 n,e;varying float y;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;e=-p.xyz;y=(modelMatrix*vec4(position,1.)).y;gl_Position=projectionMatrix*p;}",
   f: "uniform vec3 c;varying vec3 n,e;varying float y;void main(){vec3 N=normalize(n);float f=pow(1.-abs(dot(N,normalize(e))),1.6),l=.35+.65*max(0.,dot(N,normalize(vec3(-.4,.8,.5))));float s=.92+.08*sin(y*52.);gl_FragColor=vec4((c*(.1+.85*l*l)+mix(c,vec3(1.),.4)*f*.7)*s,.96);\n#include <colorspace_fragment>\n}" };
 // 지역 시설 모형 (크기 1 = 반너비)
-function mark(k, m) {
+export function mark(k, m) {
   const g = new THREE.Group(), add = (geo, x, y, z, rx = 0, ry = 0, rz = 0) => { const a = new THREE.Mesh(geo, m); a.position.set(x, y, z); a.rotation.set(rx, ry, rz); g.add(a); return a; }, B = (x, y, z, a, b, c, ry) => add(new THREE.BoxGeometry(a, b, c), x, y, z, 0, ry), C = (x, y, z, r0, r1, h, n = 10) => add(new THREE.CylinderGeometry(r0, r1, h, n), x, y, z);
   if (k === "tank") for (const [x, z, r] of [[0, 0, 0.4], [-0.085, 0.045, 0.2], [0.075, 0.065, 0.7]]) { B(x, 0.012, z, 0.05, 0.018, 0.075, r); B(x, 0.03, z, 0.03, 0.018, 0.036, r); const b = add(new THREE.CylinderGeometry(0.004, 0.004, 0.06, 6), x + Math.sin(r) * 0.045, 0.033, z + Math.cos(r) * 0.045, PI / 2, 0, 0); b.rotation.set(PI / 2, 0, -r); }
   else if (k === "base") { C(0, 0.008, 0, 0.1, 0.11, 0.016, 6); for (const [x, z] of [[-0.045, 0.035], [0.045, 0.035]]) { C(x, 0.02, z, 0.034, 0.036, 0.008, 12); const c = add(new THREE.ConeGeometry(0.018, 0.075, 6), x, 0.045, z, PI / 2); c.scale.z = 0.6; } B(0, 0.04, -0.045, 0.05, 0.05, 0.04); C(0, 0.1, -0.045, 0.003, 0.005, 0.08, 6); }
