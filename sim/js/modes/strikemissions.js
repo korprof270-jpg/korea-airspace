@@ -23,9 +23,9 @@ import { GATE_FAC, ZONES, zoneGoal, plotOf } from "./strikezones.js";
 const V3 = THREE.Vector3;
 export const DEV_KINDS = ["destroy", "chain", "hold", ...X_KINDS];
 export const MT_DEV = {
-  destroy: { name: "파괴", icon: "💥", css: "#ff5a6a", col: 0xff5a6a, desc: "구조물의 약점을 모두 부숴라" },
-  chain: { name: "연쇄 폭파", icon: "⛓", css: "#ffa63a", col: 0xffa63a, desc: "표적을 번호 순서대로, 제한 시간 안에 연달아" },
-  hold: { name: "장치 사수", icon: "⚙", css: "#5affc8", col: 0x5affc8, desc: "장치를 노리는 적을 막아라 · 버티거나 처치 점수를 채워라" },
+  destroy: { name: "파괴", icon: "💥", css: "#ff5a6a", col: 0xff5a6a, desc: "구조물 약점을 다 부수기" },
+  chain: { name: "연쇄 폭파", icon: "⛓", css: "#ffa63a", col: 0xffa63a, desc: "번호대로, 시간 안에 줄줄이" },
+  hold: { name: "장치 사수", icon: "⚙", css: "#5affc8", col: 0x5affc8, desc: "장치 지키기. 버티거나 많이 잡으면 끝" },
   ...MT_X,
 };
 const TMAX = { destroy: 210, chain: 230 }, TMAX_IN = 280;   // 실내는 280초 (+ 작전 세기 × 10)
@@ -519,7 +519,7 @@ function installGates(P) {
       b.open = true; b.fade = quick ? 1 : 0;
       for (const a of b.guards) if (a.alive) { a.remoteKill = true; this.combat.kill(a, null); }
       if (!quick) {
-        this.s.hud.toast(`${b.nm} 해제 — 길이 열렸다`, b.css, 2, 24); this.s.game.sound.play("lap");
+        this.s.hud.toast(`${b.nm} 껐다. 이제 지나가도 돼`, b.css, 2, 24); this.s.game.sound.play("lap");
         this.combat.fx.ring(b.C.clone().setY(this.s.world.h(b.C.x, b.C.z) + 4), b.col, b.R * 0.8, 1.2);
         if (this.comms) this.comms.ev("open");
       }

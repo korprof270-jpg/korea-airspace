@@ -89,9 +89,9 @@ export const OPS = [
 ];
 export const opCleared = (mapId) => Math.max(0, Math.min(OPS.length, records[`strikeOp:${mapId}`] | 0));   // 옛 기록(작전 5·8까지)도 그대로: 8을 깼으면 9가 열린다
 const MT = {
-  infil: { name: "침투", icon: "🥷", css: "#b48cff", col: 0xb48cff, desc: "레이더 탐지권을 낮게 피해 데이터 노드 파괴", sites: ["radar", "relay", "bunker"] },
-  fight: { name: "교전", icon: "⚔", css: "#ff7a3a", col: 0xff7a3a, desc: "적 주력 2파 · 중간 보스 · 스테이지 보스", sites: ["flak", "armory", "power", "fuel"] },
-  seize: { name: "거점 방어", icon: "🛡", css: "#ffd24a", col: 0xffd24a, desc: "몰려오는 적 반격을 막아라 · 버티거나 처치 점수 달성", sites: ["fuel", "mine", "dock", "power", "armory"] },
+  infil: { name: "침투", icon: "🥷", css: "#b48cff", col: 0xb48cff, desc: "레이더에 안 걸리게 낮게 날아서 데이터 노드 부수기", sites: ["radar", "relay", "bunker"] },
+  fight: { name: "교전", icon: "⚔", css: "#ff7a3a", col: 0xff7a3a, desc: "적이 두 번 몰려오고, 두목 둘을 잡으면 끝", sites: ["flak", "armory", "power", "fuel"] },
+  seize: { name: "거점 방어", icon: "🛡", css: "#ffd24a", col: 0xffd24a, desc: "몰려오는 적 막기. 버티거나 많이 잡으면 끝", sites: ["fuel", "mine", "dock", "power", "armory"] },
   final: { name: "결전", icon: "☠", css: "#ff3d4d", col: 0xff3d4d },
   siege: { name: "공성", icon: "🏰", css: "#ff3d4d", col: 0xff3d4d },
   ...MT_DEV,   // 장치 전용 임무: 파괴 · 연쇄 폭파 · 장치 사수 (strikemissions.js) · 방화문 돌파 · 붕괴 터널 탈출 · 장갑 열차 추격 (strikeindoor.js)
@@ -100,43 +100,43 @@ const DEV = new Set(DEV_KINDS);
 const CHOICES = ["infil", "fight", "seize"], RADIO_WHO = "작전 사령부";
 // 맵마다 이야기 (적이 무엇을 하고 있는지). 없으면 기본 문장
 const STORY = {
-  city: "네온 시티의 전력망을 장악한 적이 도시 지하에 무기 공장을 숨겼다.",
-  canyon: "붉은 협곡 깊은 곳, 적이 채굴한 광석으로 거대 병기를 조립하고 있다.",
-  factory: "석양의 항만이 적 함대의 보급항으로 바뀌었다. 바다 쪽 출구를 막아야 한다.",
-  snow: "눈보라에 숨은 설국 산장 일대에 적 전진 기지가 들어섰다.",
-  island: "화산섬의 지열로 적이 동력로를 돌리고 있다. 분화구 너머가 본진이다.",
-  moon: "달 기지의 통신이 끊겼다. 적이 기지를 점령하고 궤도 포를 세우는 중이다.",
-  orbit: "궤도 요새 아크라이트 안쪽 고리를 적이 차지했다. 바깥 고리부터 되찾는다.",
-  empire: "기계제국 수도 한복판, 제국 근위대가 최종 병기를 깨우려 한다.",
-  airbase: "비행기지 활주로가 적 손에 넘어갔다. 격납고와 관제탑을 되찾아라.",
-  ail: "에일 행성 어미별 주변에 적 탐사선이 내려앉았다.",
-  outpost: "붉은 협곡 전초기지가 함락됐다. 적은 이곳을 발판 삼아 진격할 생각이다.",
-  vault: "제국 코어 저장고의 봉인이 풀리고 있다. 코어가 적 손에 넘어가기 전에 막아라.",
-  foundry: "거신 공창에서 적 거신이 하나둘 깨어난다. 생산 라인을 멈춰야 한다.",
-  spaceport: "제국 궤도 발사기지에서 적 함대가 출항 준비 중이다.",
-  aildune: "유리 사막 모래 밑에서 적 기지 신호가 잡혔다.",
-  ailsea: "빛 바다 위로 적 함대가 몰려든다. 해안 거점부터 차례로 무너뜨려라.",
-  ailwood: "포자 숲 깊숙이 적이 둥지를 틀었다. 숲길이 좁고 시야가 짧다.",
-  ailsky: "폭풍 무덤의 번개 속에 적 요새가 떠 있다.",
-  frost: "설원 통신기지가 적 교란 전파를 내보내고 있다. 중계소를 하나씩 꺼라.",
+  city: "적이 도시 전기를 끌어다 지하에서 무기를 만들고 있어요.",
+  canyon: "협곡 안쪽에서 적이 광석을 캐 커다란 병기를 짜맞추고 있어요.",
+  factory: "항만을 적 함대가 쓰고 있어요. 바다로 나가는 길을 막아야 해요.",
+  snow: "눈보라 속 산장에 적이 자리를 잡았어요.",
+  island: "적이 화산 열로 발전기를 돌려요. 본진은 분화구 너머예요.",
+  moon: "달 기지랑 연락이 끊겼어요. 적이 기지에서 큰 포를 세우고 있어요.",
+  orbit: "궤도 요새 안쪽을 적이 차지했어요. 바깥 고리부터 되찾아요.",
+  empire: "기계제국 수도예요. 근위대가 마지막 병기를 깨우려고 해요.",
+  airbase: "활주로를 뺏겼어요. 격납고랑 관제탑을 되찾아요.",
+  ail: "에일 행성 어미별에 적 탐사선이 내려왔어요.",
+  outpost: "붉은 협곡 전초기지를 뺏겼어요. 적은 여기서 더 밀고 올 생각이에요.",
+  vault: "코어 저장고가 열리고 있어요. 적이 가져가기 전에 막아요.",
+  foundry: "공창에서 거신이 하나씩 깨어나요. 공장을 세워야 해요.",
+  spaceport: "발사기지에서 적 함대가 떠날 준비를 해요.",
+  aildune: "유리 사막 모래 밑에서 적 기지 신호가 잡혔어요.",
+  ailsea: "빛 바다로 적 함대가 몰려와요. 바닷가부터 하나씩 밀어내요.",
+  ailwood: "포자 숲에 적이 둥지를 틀었어요. 길이 좁고 앞이 잘 안 보여요.",
+  ailsky: "번개 치는 하늘에 적 요새가 떠 있어요.",
+  frost: "설원 통신기지가 방해 전파를 쏘고 있어요. 중계소를 하나씩 꺼요.",
 };
 // 작전 이야기 (단계별 변형 brief·맵 STORY 가 없을 때의 첫 무전). 외곽 → 지하·내부 → 경계 → 심장부
 const OP_TEXT = [
-  "적 선발대가 들어왔다. 외곽 경계선을 뚫고 적 본진 앞까지 정찰하라.",
-  "적이 외곽에 보급 시설을 세웠다. 보급선을 흔들고 본진을 지키는 거대 병기를 쓰러뜨려라.",
-  "외곽 간선도로가 적 진격로다. 도로를 따라 돌파하고 부유 병기 '벌집'을 격파하라.",
-  "적 보급이 모이는 물류단지다. 지휘 체계를 끊고 부유 병기 '폭군'을 격파하라.",
-  "외곽 사령부가 드러났다. 외곽의 마지막 거점, 공중 요새 '심판'과 호위 순양함을 떨어뜨려라.",
-  "적은 지하로 숨어들었다. 좁은 통로를 낮게 파고들어 '쌍포 거인'을 쓰러뜨려라.",
-  "지하 깊은 곳에 적 요새가 있다. 방공 포대 → 실드 발생기 → 요새 핵심 순으로 함락하라.",
-  "지하를 빠져나와 도심 경계에 닿았다. 폐허 사이로 잠입해 '골리앗'을 쓰러뜨려라.",
-  "경계의 폐허가 격전지가 됐다. 교전을 뚫고 부유 병기 '벌집'과 호위함을 격파하라.",
-  "경계 방어선이 버틴다. 방어선을 무너뜨리고 부유 병기 '폭군'을 격파하라.",
-  "경계 요새를 포위한다. 외곽 진지를 걷어 내고 공중 요새 '심판'을 떨어뜨려라.",
-  "경계 요새 공성전. 요새를 함락하면 '골리앗 Mk.II'가 성문 앞을 막아선다.",
-  "드디어 심장부다. 도심 한복판으로 진입해 공중 요새 '심판'을 떨어뜨려라.",
-  "적 본진이 눈앞이다. 본진 방어를 강습하고 '골리앗 Mk.II'와 호위함을 쓰러뜨려라.",
-  "요새 안에서 최종 병기 '오메가'가 깨어난다. 요새를 무너뜨리고 오메가를 저지하라.",
+  "적 선발대가 들어왔어요. 외곽을 뚫고 적 본진 앞까지 살펴봐요.",
+  "적이 외곽에 보급소를 차렸어요. 보급부터 끊고 본진 앞 큰 놈을 쓰러뜨려요.",
+  "적이 외곽 도로로 밀고 와요. 도로를 따라가서 '벌집'을 떨어뜨려요.",
+  "적 짐이 다 모이는 물류단지예요. 여기서 '폭군'을 떨어뜨려요.",
+  "외곽 사령부를 찾았어요. 공중 요새 '심판'과 호위함을 떨어뜨려요.",
+  "적이 지하로 숨었어요. 좁은 통로로 낮게 들어가 '쌍포 거인'을 쓰러뜨려요.",
+  "지하 깊은 데 적 요새가 있어요. 포대, 실드 발전기, 핵심 순서로 부숴요.",
+  "지하를 나오니 도심 앞이에요. 폐허 사이로 숨어 들어가 '골리앗'을 쓰러뜨려요.",
+  "도심 앞 폐허에서 한판 붙어요. '벌집'과 호위함을 떨어뜨려요.",
+  "적 방어선이 단단해요. 뚫고 들어가 '폭군'을 떨어뜨려요.",
+  "적 요새를 둘러싸요. 바깥 진지를 치우고 '심판'을 떨어뜨려요.",
+  "이제 요새를 쳐요. 무너뜨리면 '골리앗 Mk.II'가 성문을 막고 나와요.",
+  "드디어 도심이에요. 한복판으로 들어가 '심판'을 떨어뜨려요.",
+  "적 본진이 바로 앞이에요. '골리앗 Mk.II'와 호위함을 쓰러뜨려요.",
+  "요새 안에서 '오메가'가 깨어나요. 요새를 무너뜨리고 오메가를 막아요.",
 ];
 // 보스 목록: unit = 지상·함선 유닛, bot = 드론형. hp 는 배율, n 은 마릿수
 const BOSS = {
@@ -460,7 +460,7 @@ export class StrikeMode extends CombatMode {
   buyLife() {
     const D = this.me.aos;
     if (this.lives >= LIFE_MAX) { this.s.hud.toast(`목숨은 최대 ${LIFE_MAX}개까지`, "#ffb02e", 1.2, 18); return false; }
-    if (!(D.pts >= LIFE_COST)) { this.s.hud.toast(`ⓟ가 부족합니다 (${LIFE_COST}ⓟ 필요)`, "#ffb02e", 1.2, 18); this.s.game.sound.play("click"); return false; }
+    if (!(D.pts >= LIFE_COST)) { this.s.hud.toast(`ⓟ가 모자라요 (${LIFE_COST}ⓟ 필요)`, "#ffb02e", 1.2, 18); this.s.game.sound.play("click"); return false; }
     D.pts -= LIFE_COST; this.lives++; this._saveRun();   // 산 목숨도 ⓟ와 함께 바로 저장
     this.s.hud.toast(`목숨 +1 (남은 목숨 ${this.lives})`, "#ff6b8a", 1.4, 22); this.s.game.sound.play("pickup");
     return true;
@@ -469,13 +469,13 @@ export class StrikeMode extends CombatMode {
   _downMates() { return this.co && this.ng.online ? this.ng.players().filter((p) => !p.me && this.ng.field(p.id, "out") && !(this.rvPend && this.rvPend[p.id] > this.s.time)) : []; }
   reviveMate() {
     const D = this.me.aos, list = this._downMates();
-    if (!list.length) { this.s.hud.toast("관전 중인 팀원이 없습니다", "#9fb4c8", 1.2, 18); return false; }
-    if (!(D.pts >= REVIVE_COST)) { this.s.hud.toast(`ⓟ가 부족합니다 (${REVIVE_COST}ⓟ 필요)`, "#ffb02e", 1.2, 18); this.s.game.sound.play("click"); return false; }
+    if (!list.length) { this.s.hud.toast("지금 관전 중인 팀원이 없어요", "#9fb4c8", 1.2, 18); return false; }
+    if (!(D.pts >= REVIVE_COST)) { this.s.hud.toast(`ⓟ가 모자라요 (${REVIVE_COST}ⓟ 필요)`, "#ffb02e", 1.2, 18); this.s.game.sound.play("click"); return false; }
     const t = list[0];
     D.pts -= REVIVE_COST; this.rvN = (this.rvN || 0) + 1; this._saveRun();
     (this.rvPend || (this.rvPend = {}))[t.id] = this.s.time + 4;   // 응답이 오기 전 같은 팀원을 두 번 사지 않게
     this.ng.setField("rv", [t.id, this.rvN]);
-    this.s.hud.toast(`${t.name} 구조 요청 — 곧 다시 출격합니다`, "#8cff4a", 1.6, 22); this.s.game.sound.play("pickup");
+    this.s.hud.toast(`${t.name}님을 살렸어요. 곧 다시 나와요`, "#8cff4a", 1.6, 22); this.s.game.sound.play("pickup");
     return true;
   }
   // 목숨이 다했을 때: 내 ⓟ 1000으로 스스로 부활 (협동은 관전 중 언제든, 혼자는 10초 안에)
@@ -485,7 +485,7 @@ export class StrikeMode extends CombatMode {
     this.me.aos.pts -= REVIVE_COST;
     this.reviveWait = 0;
     if (this.out) this._revived(null);
-    else { const me = this.me; this.lives = 1; this._runLives(); me.respawns = true; me.respawnT = 0.6; this.s.hud.toast("부활! 목숨 1개로 다시 출격", "#8cff4a", 2.2, 26); this.s.game.sound.play("lap"); }
+    else { const me = this.me; this.lives = 1; this._runLives(); me.respawns = true; me.respawnT = 0.6; this.s.hud.toast("살아났어요! 목숨 1개로 다시 나가요", "#8cff4a", 2.2, 26); this.s.game.sound.play("lap"); }
     return true;
   }
   _selfReviveTick(dt) {
@@ -507,7 +507,7 @@ export class StrikeMode extends CombatMode {
     const me = this.me, pl = this.s.player;
     this.out = false; this.lives = 1; this._runLives(); this.ng.setField("out", 0);
     me.respawns = true; me.targetable = true; me.respawnT = 0.6; pl.frozen = false;
-    this.s.hud.toast(by ? `${by}님이 살려 줬습니다! 목숨 1개로 다시 출격` : "부활! 목숨 1개로 다시 출격", "#8cff4a", 2.4, 26); this.s.game.sound.play("lap");
+    this.s.hud.toast(by ? `${by}님이 살려 줬어요! 목숨 1개로 다시 나가요` : "살아났어요! 목숨 1개로 다시 나가요", "#8cff4a", 2.4, 26); this.s.game.sound.play("lap");
   }
   // 진행 저장: 미션 도중 줄어든 목숨을 바로 적는다 (0이면 '격추된 채' 표시 — 그대로 나가면 실패로 처리)
   _runLives() { if (this.comms && this.lives > 0) this.comms.ev("life", { low: this.lives <= 2 }); if (this.runOn && this.state !== "done" && this.snap) { markLives(this.camp.id, this.op.n, this.snap, this.lives, this.tier.id); this._saveRun(); } }
@@ -938,14 +938,14 @@ export class StrikeMode extends CombatMode {
     const st = this.st, M = MT[st.type];
     // 진영 진행: 사령부 무전 패널(아래 가운데) 대신 통신 한 줄 — 첫 스테이지는 작전 목적(이야기), 그 뒤는 지휘관이 다음 구역을 한 줄로 (strikecomms.js)
     if (this.comms) { if (si === 0 && !st.surfB) this.comms.ev("start"); else this.comms.ev("order", { type: st.type, name: st.name, last: !!(st.last || st.surfA || st.surfB), si }); return; }
-    if (st.surfA) return this._say(["구역 확보. 마지막 관문, 빗물 저류조로 이동하라. 지하에 남은 적 병력을 모두 쓸어내라.", "저류조를 비우면 비상 수직구로 지상에 오른다. 적 본진은 지상이다."]);
-    if (st.surfB) return this._say(["저류조 확보. 지상으로, 저류조 동쪽 비상 수직구. 잠시 정비하고 올라가라.", st.type === "siege" ? "지상에 오르는 즉시 공성 개시. 외곽 방공 포대부터." : "지상에 오르는 즉시 최종 결전. 전 화력 집중."]);
-    if (st.last) return this._say([st.type === "siege" ? "구역 확보. 적 본진 요새로 이동하라. 들어서는 즉시 공성 개시, 외곽 방공 포대부터." : "구역 확보. 적 본진 성문 앞으로 이동하라. 마지막 결전, 전 화력 집중."]);
-    const open = si === 0 ? "작전 개시." : this.rp(["구역 확보 확인.", "잘했다. 쉴 틈 없다.", "정찰 보고 들어왔다.", "확보 확인. 곧바로 이동."]);
+    if (st.surfA) return this._say(["좋아, 여긴 끝났어. 마지막은 빗물 저류조야. 거기 남은 놈들만 치우자.", "저류조를 비우면 수직구로 올라갈 수 있어. 적 본진은 위에 있어."]);
+    if (st.surfB) return this._say(["저류조 끝났어. 동쪽 비상 수직구로 올라가. 그 전에 정비 좀 하고.", st.type === "siege" ? "올라가면 바로 요새야. 바깥 포대부터 부숴." : "올라가면 바로 마지막 싸움이야. 아끼지 말고 다 쏟아부어."]);
+    if (st.last) return this._say([st.type === "siege" ? "좋아, 여긴 끝났어. 이제 적 본진 요새야. 바깥 포대부터 부숴." : "좋아, 여긴 끝났어. 이제 적 본진 성문 앞이야. 마지막이니까 다 쏟아부어."]);
+    const open = si === 0 ? "자, 시작하자." : this.rp(["여긴 끝났어.", "잘했어. 바로 가자.", "다음 자리 찾았어.", "좋아, 다음."]);
     const goal = String(st.goal || M.desc).split(/\.\s*/).filter(Boolean).map((x) => x + ".");
     const SV = this.s.world.stage;   // 단계별 변형: 단계 이름 + 단계 브리핑 (없으면 맵 이야기)
     const intro = si === 0 ? [`미션 ${this.op.n}, ${this.op.name}${SV && SV.name ? ` — ${SV.name}` : ""}.`, (SV && SV.brief) || STORY[this.cmap] || OP_TEXT[this.op.n - 1] || ""] : [];   // 첫 브리핑도 따로 띄우지 않고 무전으로
-    this._say([...intro, `${open} ${M.name} 임무, 목표 ${st.name}. 놈들이 먼저 자리를 잡았다. 조심해서 붙어.`, ...goal], si === 0 ? 1.5 : 0.4);
+    this._say([...intro, `${open} 이번엔 ${st.name}, ${M.name}. 놈들이 먼저 와 있어. 조심해서 붙어.`, ...goal], si === 0 ? 1.5 : 0.4);
   }
 
   // ── 교전 ──
@@ -965,7 +965,7 @@ export class StrikeMode extends CombatMode {
     if (this.sub && !this.sub.done) { for (const it of this.sub.items) if (it.a && it.a.alive) this.combat.removeActor(it.a); this.sub.done = true; }
     const T = this.st.type;
     if (this.st.surfB) { this.s.world.def._surf = true; this._surfPurge(new Set(this.list)); }   // 지상 결전: 지하 잔당 정리 (협동 손님도) — 지상에 미리 놓인 적은 빼고
-    const line = this.st.surfB ? (T === "siege" ? "⚠ 지상 공성전 개시 — 외곽 방공 포대부터 부숴라" : "⚠ 지상 출구 광장 — 최종 결전") : { destroy: `파괴 개시 — ${(this.st.dev && this.st.dev.n) || "약점"}(빛나는 표적)을 모두 부숴라`, chain: `연쇄 폭파 — ${(this.st.dev && this.st.dev.n) || "표적"}을 1번부터 차례로! 다음 표적까지 시간 제한`, hold: `장치 사수 — ${(this.st.dev && this.st.dev.n) || "장치"}을 노리는 적을 막아라. 버티거나 처치 점수를 채워라`, breach: `방화문 돌파 — ${(this.st.dev && this.st.dev.n) || "방화문"}을 차례로 열고 안쪽 목표를 부숴라`, collapse: `붕괴 터널 탈출 — ${(this.st.dev && this.st.dev.n) || "표적"}을 부수고 무너지는 터널을 빠져나와라`, train: `장갑 열차 추격 — ${(this.st.dev && this.st.dev.n) || "장갑 열차"}를 맨 뒤 차량부터 부숴라`, infil: "침투 개시 — 붉은 기둥(레이더 탐지권) 안에서는 낮게! 데이터 노드를 모두 파괴", seize: "거점 방어 — 몰려오는 적을 막아라! 버티거나, 처치 점수를 채워라", fight: `들켰다! · ${this.st.name}`, final: "⚠ 적 본진 성문 앞 — 최종 결전", siege: "⚠ 공성전 개시 — 외곽 방공 포대부터 부숴라" }[T];
+    const line = this.st.surfB ? (T === "siege" ? "바깥 포대부터 부숴요" : "지상 출구 광장, 마지막 싸움이에요") : { destroy: `빛나는 ${(this.st.dev && this.st.dev.n) || "약점"}, 다 부숴요`, chain: `${(this.st.dev && this.st.dev.n) || "표적"}, 1번부터 번호대로! 쉬면 늦어요`, hold: `${(this.st.dev && this.st.dev.n) || "장치"} 지키기. 버티거나 많이 잡으면 끝나요`, breach: `${(this.st.dev && this.st.dev.n) || "방화문"}, 하나씩 열고 안으로 들어가요`, collapse: `${(this.st.dev && this.st.dev.n) || "표적"}, 부수고 무너지기 전에 나와요`, train: `${(this.st.dev && this.st.dev.n) || "장갑 열차"}, 맨 뒤 칸부터 부숴요`, infil: "레이더 안에서는 낮게! 데이터 노드를 다 부숴요", seize: "몰려오는 적 막기. 버티거나 많이 잡으면 끝나요", fight: `들켰다! · ${this.st.name}`, final: "적 본진 성문 앞, 마지막 싸움이에요", siege: "바깥 포대부터 부숴요" }[T];
     if (T === "fight" && this.st.surfA) this.s.hud.toast("지하부터 싹 비우자", MT[T].css, 3, 24);
     if (T !== "fight") this.s.hud.toast("들켰다!", "#ff8a3a", 2.2, 24);
     this.s.hud.toast(line || `${MT[T].name} 개시`, MT[T].css, 3, 26);
@@ -1195,7 +1195,7 @@ export class StrikeMode extends CombatMode {
     const full = T === "infil" && this.alFullAt >= 0 && k >= this.alFullAt;   // 침투: 작은 증원(드론 조금) · 전면 경보(에이스 + 드론 + 지상 로봇, 수·구성은 alertCnt·alertTier 로 더 세게)
     const spec = T === "infil" ? (full ? ["ace", this.op.t >= 3 ? 2 : 1, "drone", cnt(3)].concat(this.tight ? [] : ["robot", 1]) : ["drone", cnt(2)]) : T === "siege" ? (k % 2 ? ["ace", cnt(2), "drone", cnt(2)] : ["robot", cnt(1), "tank", cnt(1), "drone", cnt(3)]) : this.rp([["drone", cnt(3)], ["tank", cnt(1), "drone", cnt(2)], ["robot", cnt(1), "drone", cnt(2)], ["jet", 1, "drone", cnt(2)]]);
     this._push(this._group(spec, far, 40, 90));
-    this.s.hud.toast(T === "infil" ? "경보! 적이 더 온다" : "적이 더 온다", "#ff8a3a", 1.4, 22);
+    this.s.hud.toast(T === "infil" ? "적이 더 와요!" : "적이 더 온다", "#ff8a3a", 1.4, 22);
   }
 
   // ── 침투: 레이더 탐지권 + 데이터 노드 ──
@@ -1222,7 +1222,7 @@ export class StrikeMode extends CombatMode {
     const I = this.inf;
     if (I) {
       const ev = I.tick(dt); this.det = I.det;
-      if (!this._infSaid && this.me.alive) { this._infSaid = 1; this.s.hud.say(this.tight ? "붉은 빛을 피해라" : "붉은 그물 아래로 낮게", "#ff8a7a"); }
+      if (!this._infSaid && this.me.alive) { this._infSaid = 1; this.s.hud.say(this.tight ? "빨간 빛을 피해요" : "빨간 그물 밑으로 낮게", "#ff8a7a"); }
       if (ev === "small" || ev === "full") { if (this.auth) this._alarm(ev === "full"); else this.ng.setField("al", (this.alMine += ev === "full" ? 100 : 1)); }
       else if (ev === "wave" && this.auth) this._reinforce();
       if (ev === "full") { this.s.hud.say("⚠ 경보", "#ff5a5a"); if (this.comms) this.comms.ev("alarm"); }
@@ -1266,13 +1266,13 @@ export class StrikeMode extends CombatMode {
     if (this.sgPh === 1 && !L.some((a) => a.bat && a.alive)) {
       this.sgPh = 2; for (const a of L) if (a.gen) a.invulnerable = false;
       if (this.genB) { for (const b of this.genB) b.dispose(); this.genB = null; }
-      this.s.hud.toast("포대 끝 — 이제 실드 발전기 3대", "#ffb02e", 2.6, 26); this.s.game.sound.play("lap");
+      this.s.hud.toast("포대 끝! 이제 실드 발전기 3대", "#ffb02e", 2.6, 26); this.s.game.sound.play("lap");
       if (this.auth) this._reinforce();
     }
     if (this.sgPh === 2 && !L.some((a) => a.gen && a.alive)) {
       this.sgPh = 3; if (this.coreA) { this.coreA.invulnerable = false; this.coreA.bossBar = { name: "요새 핵심" }; }
       if (this.bubble) { this.bubble.visible = false; this.bubble = null; }
-      this.s.hud.toast("실드가 꺼졌다 — 핵심을 쏴!", "#35ff7a", 2.6, 28); this.s.game.sound.play("bigkill");
+      this.s.hud.toast("실드 꺼졌다! 핵심을 쏴!", "#35ff7a", 2.6, 28); this.s.game.sound.play("bigkill");
       if (this.auth) this._reinforce();
     }
     // 요새 포격: 탑에서 내 기체 쪽으로 일제 사격 (곧게 날아오는 미사일)
@@ -1349,11 +1349,11 @@ export class StrikeMode extends CombatMode {
     if (a.remoteKill) { if (a.stBoss && !this.bossDead) this._won(); return; }
     if (a === me) {
       this.lives--; this._runLives();
-      h.toast(this.lives > 0 ? `격추! 남은 목숨 ${this.lives}` : "목숨을 모두 잃었습니다", "#ff6b5a", 2, 26);
+      h.toast(this.lives > 0 ? `격추! 남은 목숨 ${this.lives}` : "목숨을 다 썼어요", "#ff6b5a", 2, 26);
       if (this.lives <= 0) {
         me.respawns = false;
         if (this.co && this.ng.online) { this.out = true; this.ng.setField("out", 1); }
-        else if (me.aos.pts >= REVIVE_COST) { this.reviveWait = 10; h.toast(`${REVIVE_COST}ⓟ로 부활할 수 있습니다 — 10초 안에`, "#8cff4a", 2.4, 24); }
+        else if (me.aos.pts >= REVIVE_COST) { this.reviveWait = 10; h.toast(`10초 안에 ${REVIVE_COST}ⓟ로 살아날 수 있어요`, "#8cff4a", 2.4, 24); }
         else this.endT = 2.2;
       }
       return;
@@ -1422,7 +1422,7 @@ export class StrikeMode extends CombatMode {
   // ── 협동 동기화 (0.25초마다) ──
   _coop() {
     const ng = this.ng, me = this.me, c = this.combat, others = ng.players().filter((p) => !p.me);
-    if (!this.auth) { if (!others.some((p) => p.id === this.co.host)) { this.hostGone = (this.hostGone || 0) + 0.25; if (this.hostGone > 6) { this.auth = true; this.s.hud.toast("방장이 나가 이어서 진행합니다", "#ffb02e", 2.2, 20); } } else this.hostGone = 0; }
+    if (!this.auth) { if (!others.some((p) => p.id === this.co.host)) { this.hostGone = (this.hostGone || 0) + 0.25; if (this.hostGone > 6) { this.auth = true; this.s.hud.toast("방장이 나가서 이어서 해요", "#ffb02e", 2.2, 20); } } else this.hostGone = 0; }
     ng.setField("kl", [this.wk, [...this.km]]);
     ng.setField("bd", [this.wk, this.myBossDmg]);
     ng.setField("sc", Math.round(me.score));
@@ -1546,7 +1546,7 @@ export class StrikeMode extends CombatMode {
       h.topEnd = Math.max(h.topEnd || 0, D.hint ? hy + 6 * u : hy - 14 * u);   // 보스 체력 바는 이 아래로
     }
     // 보스 공격 예고 글자 띠는 없앴다 (가운데 글자 없음 — 보스 예고 연출·위협 호가 대신)
-    if (this.out) { h.text(`관전 중${this.specT ? ` · ${this.specT.name}` : ""} · [발사] 다른 팀원`, cx, h.H * 0.8, { size: 15, align: "center", bold: true, color: "#9fd8ff" }); h.text(me.aos.pts >= REVIVE_COST ? `내 ${REVIVE_COST}ⓟ로 부활하거나, 팀원이 살려 주면 다시 출격합니다` : `팀원이 ${REVIVE_COST}ⓟ로 살려 주면 다시 출격합니다 (내 ⓟ ${Math.floor(me.aos.pts)}/${REVIVE_COST})`, cx, h.H * 0.8 + 20 * u, { size: 12, align: "center", color: "#8cff4a" }); }
+    if (this.out) { h.text(`관전 중${this.specT ? ` · ${this.specT.name}` : ""} · [발사] 다른 팀원`, cx, h.H * 0.8, { size: 15, align: "center", bold: true, color: "#9fd8ff" }); h.text(me.aos.pts >= REVIVE_COST ? `내 ${REVIVE_COST}ⓟ로 살아나거나, 팀원이 살려 주면 다시 나가요` : `팀원이 ${REVIVE_COST}ⓟ로 살려 주면 다시 나가요 (내 ⓟ ${Math.floor(me.aos.pts)}/${REVIVE_COST})`, cx, h.H * 0.8 + 20 * u, { size: 12, align: "center", color: "#8cff4a" }); }
     else if (this.co && this.ng.online && (this.hudN % 2 === 0 ? (this._dmC = this._downMates().length) : this._dmC)) h.text(`🤝 관전 중인 팀원 ${this._dmC}명 — 업그레이드 창에서 ${REVIVE_COST}ⓟ로 살리기`, cx, h.H * 0.7, { size: 13, align: "center", bold: true, color: "#8cff4a" });
   }
 

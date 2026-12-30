@@ -629,9 +629,9 @@ table.score tr.me td { color: var(--gold); font-weight: 700; }
 .vn-toast { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); padding: 8px 18px; border-radius: 999px; background: rgba(10, 15, 28, 0.85); color: #ff8fb0; font-weight: 900; font-size: 15px; opacity: 0; pointer-events: none; white-space: nowrap; }
 .vn-toast.on { animation: vntoast 2.2s ease-out forwards; }
 @keyframes vntoast { 0% { opacity: 0; transform: translate(-50%, 10px); } 12%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -8px); } }
-.vn-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
-.vn-flash.on { animation: vnflash 0.6s ease-out; }
-@keyframes vnflash { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+.vn-flash { position: absolute; inset: 0; background: #0b1016; opacity: 0; pointer-events: none; }
+.vn-flash.on { animation: vnflash 1.4s ease-in-out; }
+@keyframes vnflash { 0%, 100% { opacity: 0; } 40% { opacity: 0.45; } }
 @media (max-width: 640px) { .vn-box { padding: 22px 18px 18px; min-height: 120px; } .vn-title { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { .vn-img.on, .vn-cg.on, .vn.shake { animation: none; } }
 .brief .scenebtn { margin-top: 12px; width: 100%; }
